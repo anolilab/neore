@@ -168,6 +168,16 @@ describe(createReturnedPrompts, () => {
         ]);
     });
 
+    it("counts every refusal of a chat, even one already refused", () => {
+        const store = createReturnedPrompts();
+
+        store.forget("t1");
+        store.forget("t1");
+
+        expect(store.refusalCount("t1")).toBe(2);
+        expect(store.refusalCount("t2")).toBe(0);
+    });
+
     it("forgets one chat's items and leaves the others", () => {
         const store = createReturnedPrompts();
 

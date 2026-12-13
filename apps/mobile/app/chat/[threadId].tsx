@@ -278,23 +278,6 @@ const Chat = () => {
 
     useEffect(() => () => sendAbort.current?.abort(), []);
 
-    // A refusal another screen (or the thread list, or a saved-send lookup) records for this chat stops every read of it that began
-    // before: the same invalidation as a refusal this screen reads itself, so such a read cannot paint or save the chat back.
-    useEffect(() => {
-        if (threadId === undefined) {
-            return undefined;
-        }
-
-        return returnedPrompts.subscribe(() => {
-            if (!returnedPrompts.isRefused(threadId) || isRefused.current) {
-                return;
-            }
-
-            readGate.current.invalidate();
-            fillEpoch.current += 1;
-        });
-    }, [threadId]);
-
     // Every refusal path (a newest-page read, a fill's older page, a reply check) stops what could still write into the
     // chat: the send streaming into it, any read in flight and the fill. A read calls it as soon as the server refuses,
     // before the saved copy is dropped, so a fill page landing meanwhile neither shows nor saves its rows.
@@ -305,22 +288,50 @@ const Chat = () => {
         fillEpoch.current += 1;
     }, []);
 
+    // Nothing of a refused chat stays on screen: writes stop, and its rows, cursor and hole go.
+    const clearRefusedScreen = useCallback(() => {
+        stopWrites();
+        hasLiveRows.current = false;
+        historyRef.current = { olderCursor: undefined };
+        writeRows([]);
+        setCanLoadOlder(false);
+        setError(REFUSED_MESSAGE);
+    }, [stopWrites, writeRows]);
+
+    // A refusal another screen (or the thread list, or a saved-send lookup) records for the chat on screen is handled as one this
+    // screen reads itself: each new refusal, however many times the chat is refused, clears what is shown and stops what could write
+    // it back. `handledRefusals` counts the refusals this screen has dealt with, so a second one is not taken for the first.
+    const handledRefusals = useRef(0);
+
+    useEffect(() => {
+        if (threadId === undefined) {
+            return undefined;
+        }
+
+        handledRefusals.current = returnedPrompts.refusalCount(threadId);
+
+        return returnedPrompts.subscribe(() => {
+            const count = returnedPrompts.refusalCount(threadId);
+
+            if (count > handledRefusals.current) {
+                handledRefusals.current = count;
+                clearRefusedScreen();
+            }
+        });
+    }, [clearRefusedScreen, threadId]);
+
     // Locked, gone or no longer shared: the saved copy is dropped, and nothing of it stays on screen.
     const showRefused = useCallback(
         (refusedThreadId: string) => {
-            stopWrites();
-            hasLiveRows.current = false;
-            historyRef.current = { olderCursor: undefined };
-            writeRows([]);
-            setCanLoadOlder(false);
-            setError(REFUSED_MESSAGE);
+            clearRefusedScreen();
             // Its returned prompts may be saved messages of it: none stays to read or resend.
             returnedPrompts.forget(refusedThreadId);
+            handledRefusals.current = returnedPrompts.refusalCount(refusedThreadId);
 
             // A chat the server refuses is not reopened on launch, and only this account's record of it is forgotten.
             settleQuietly(accountId ? forgetLastThread({ threadId: refusedThreadId, userId: accountId }) : undefined);
         },
-        [accountId, stopWrites, writeRows],
+        [accountId, clearRefusedScreen],
     );
 
     // One older page of chat `id` from `cursor`, as the history takes it; `undefined` when it cannot be shown. A chat the

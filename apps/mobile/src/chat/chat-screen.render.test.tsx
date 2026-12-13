@@ -766,6 +766,35 @@ describe("the chat screen's composer", () => {
         stable.offline.cache = undefined;
     });
 
+    it("clears the chat on screen, and sets it refused, when another screen refuses it, however many times", async () => {
+        await openChat();
+
+        act(() => {
+            returnedPrompts.forget("t1");
+        });
+
+        // The rows are gone and the screen says why.
+        expect(mounted.container?.textContent).not.toContain("An earlier answer");
+        expect(mounted.container?.textContent).toContain("no longer available");
+
+        // The chat is read again and shows its history (it was unlocked meanwhile).
+        stable.offline.refreshTick = 1;
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await vi.waitFor(() => {
+            expect(mounted.container?.textContent).toContain("An earlier answer");
+        });
+
+        // A second lock of the same chat clears it again.
+        act(() => {
+            returnedPrompts.forget("t1");
+        });
+
+        expect(mounted.container?.textContent).not.toContain("An earlier answer");
+        stable.offline.refreshTick = 0;
+    });
+
     it("treats a start the server refuses for the chat like a refused read: no item is kept or given back", async () => {
         const { ChatError } = await import("@/chat/chat-api");
         const forgotten: string[][] = [];

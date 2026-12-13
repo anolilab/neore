@@ -47,6 +47,8 @@ export interface ReturnedPrompts {
     list: (chat: string) => ReadonlyArray<ReturnedPrompt>;
     /** Moves a chat's items to the end of another chat's list: a new chat that got its server thread id. */
     move: (from: string, to: string) => void;
+    /** How many refusals of the chat have been recorded: a screen compares it with what it has handled, so a second refusal is not missed. */
+    refusalCount: (chat: string) => number;
     /** Drops an item wherever it is now (a new chat's items move), or does nothing when it is gone. */
     remove: (id: string) => void;
     /** The ids of the items a resend is still settling, in any screen. The same set until it changes. */
@@ -81,6 +83,7 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
     let counter = 0;
     const refused = new Map<string, number>();
     const allowedFrom = new Map<string, number>();
+    const refusalCounts = new Map<string, number>();
     let resendingIds: ReadonlySet<string> = new Set();
 
     const notify = (): void => {
@@ -138,6 +141,7 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
             }
 
             refused.set(chat, Date.now());
+            refusalCounts.set(chat, (refusalCounts.get(chat) ?? 0) + 1);
             replace(chat, []);
 
             // An item the server saved into this chat is its content wherever the item is shown now.
@@ -169,6 +173,7 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
             // keeps the target of its first request, so a retry matches the server's record.
             replace(to, [...itemsOf(to), ...items.map((item) => retargeted(item, to))]);
         },
+        refusalCount: (chat) => refusalCounts.get(chat) ?? 0,
         remove: (id) => {
             const chat = chatOf(id);
 
