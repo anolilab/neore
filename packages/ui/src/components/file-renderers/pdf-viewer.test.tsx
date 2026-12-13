@@ -157,6 +157,26 @@ describe("pdf viewer save link", () => {
         });
     });
 
+    it("says the PDF could not be downloaded when the save fails, and opens no error tab for the expired link", async () => {
+        const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => new Response("expired", { status: 403 })),
+        );
+        render(<PdfViewer filename="report.pdf" url={PDF_URL} />);
+
+        act(() => {
+            saveLink()?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+        });
+
+        await vi.waitFor(() => {
+            expect(host.querySelector('[role="alert"]')?.textContent).toBe("The PDF could not be downloaded.");
+        });
+        // The alert is the message: no error tab is opened for the expired link.
+        expect(clickSpy).not.toHaveBeenCalled();
+    });
+
     it("holds a slow save open past the one-second default, then saves the file under its name", async () => {
         vi.useFakeTimers();
         const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});

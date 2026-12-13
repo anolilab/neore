@@ -143,6 +143,12 @@ const savesInFlight = new Set<string>();
 /** How `saveFromUrl` waits for the file. */
 export interface SaveOptions {
     /**
+     * Whether a failed save opens the URL in a new tab. `false` leaves the failure to `onFailure`: a caller that tells the user
+     * the save did not happen does not want the browser's error page as well. Default `true`.
+     */
+    fallback?: boolean;
+
+    /**
      * How long the response headers may take before the save gives way to the new tab; `null` waits for them. Default
      * {@link HEADERS_DEADLINE_MS}, for a save started by the click itself. A caller that awaits something first (the
      * vault asks for the link) has spent the click's activation already, so it waits instead.
@@ -273,6 +279,10 @@ export const saveFromUrl = async (url: string, filename?: string, fallbackName?:
             // A retry started by the callback is registered again: it takes over, and a second download from the new
             // tab would save the file twice.
             if (savesInFlight.has(url)) {
+                return;
+            }
+
+            if (options.fallback === false) {
                 return;
             }
 
