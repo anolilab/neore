@@ -2,6 +2,8 @@
 
 import type { GatewayModel } from "@neore/ai/models";
 
+import { findModelById } from "@/components/model-picker/utilities";
+
 import useFeatureFlaggedModels from "./use-feature-flagged-models";
 
 /**
@@ -98,7 +100,7 @@ export const useSpeechToTextModels = (): GatewayModel[] => {
 export const useModelById = (modelId: string): GatewayModel | undefined => {
     const models = useFeatureFlaggedModels();
 
-    return models.find((m) => m.id === modelId);
+    return findModelById(models, modelId);
 };
 
 export const useControlNetModels = (): GatewayModel[] => {

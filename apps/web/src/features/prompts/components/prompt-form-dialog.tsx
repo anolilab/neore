@@ -13,6 +13,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 
+import { findModelById } from "@/components/model-picker/utilities";
 import { EFFORT_LABEL_MESSAGES, ReasoningEffortSelector } from "@/features/chat/model-settings/reasoning-effort-selector";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useAction } from "@/lib/lunora/crpc";
@@ -364,7 +365,7 @@ const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDi
 
                                     <form.Subscribe selector={(state) => state.values.model}>
                                         {(model) => {
-                                            const selectedModel = models.find((m) => m.id === model);
+                                            const selectedModel = findModelById(models, model);
 
                                             if (!selectedModel) {
                                                 return null;
@@ -398,7 +399,7 @@ const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDi
                                     }}
                                 >
                                     {({ enabledFeatures, model, reasoningEffort }) => {
-                                        const selectedModel = models.find((m) => m.id === model);
+                                        const selectedModel = findModelById(models, model);
 
                                         if (!model && reasoningEffort === undefined && enabledFeatures.length === 0) {
                                             return null;

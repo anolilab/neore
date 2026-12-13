@@ -14,6 +14,7 @@ import type { RefObject } from "react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { findModelById } from "@/components/model-picker/utilities";
 import { ReasoningEffortSelector } from "@/features/chat/model-settings/reasoning-effort-selector";
 import ProjectRepoPicker from "@/features/projects/components/project-repo-picker";
 import PromptModelSelector from "@/features/prompts/components/prompt-model-selector";
@@ -84,7 +85,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
         retry: retryProjects,
     } = useTaskProjects(values.projectId);
     const models = useFeatureFlaggedModels();
-    const selectedModel = values.model ? models.find((model) => model.id === values.model) : undefined;
+    const selectedModel = findModelById(models, values.model);
 
     const errors = validateTaskForm(values);
     const hasErrors = Object.keys(errors).length > 0;

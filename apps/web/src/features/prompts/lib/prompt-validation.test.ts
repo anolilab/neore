@@ -38,6 +38,14 @@ describe("validatePromptSettings", () => {
             expect(result.isValid).toBe(true);
         });
 
+        it("accepts a saved retired id when the model that now runs it is available, and checks its settings", () => {
+            const models = [{ filterCapabilities: ["reasoning"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" } as unknown as GatewayModel];
+
+            expect(validatePromptSettings("cf-kimi-k2.5", undefined, undefined, models).isValid).toBe(true);
+            expect(validatePromptSettings("cf-kimi-k2.5", 2, undefined, models).isValid).toBe(true);
+            expect(validatePromptSettings("cf-kimi-k2.5", 2, undefined, mockModels).errors.model).toContain("no longer available");
+        });
+
         it("should return error for non-existent model", () => {
             const result = validatePromptSettings("non-existent", undefined, undefined, mockModels);
 

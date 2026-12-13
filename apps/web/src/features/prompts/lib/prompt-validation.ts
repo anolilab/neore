@@ -1,5 +1,7 @@
 import type { GatewayModel } from "@neore/ai/models";
 
+import { findModelById } from "@/components/model-picker/utilities";
+
 export interface ValidationResult {
     errors: {
         enabledFeatures?: string[];
@@ -32,7 +34,7 @@ const validatePromptSettings = (
     const errors: ValidationResult["errors"] = {};
 
     // Find the model in available models
-    const model = availableModels.find((m) => m.id === modelId);
+    const model = findModelById(availableModels, modelId);
 
     if (!model) {
         errors.model = `Model '${modelId}' is no longer available. Please select a different model.`;
