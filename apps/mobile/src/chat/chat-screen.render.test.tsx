@@ -566,6 +566,14 @@ describe("the chat screen's composer", () => {
     });
 
     it("finds the chat of a prompt whose answer was lost, and drops the item without resending when that chat was locked since", async () => {
+        const forgotten: string[][] = [];
+
+        stable.offline.cache = {
+            forgetThreads: async (ids: string[]) => {
+                forgotten.push(ids);
+            },
+            saveMessages: async () => {},
+        } as never;
         harness.routeThreadId = "new";
         harness.savedStart = { outcome: "locked", threadId: "t7" };
         act(() => {
@@ -585,6 +593,9 @@ describe("the chat screen's composer", () => {
 
         expect(harness.startedIds).toHaveLength(0);
         expect(returnedPrompts.isRefused("t7")).toBe(true);
+        // The refused chat's saved history is dropped too, so it does not reopen offline.
+        expect(forgotten).toContainEqual(["t7"]);
+        stable.offline.cache = undefined;
     });
 
     it("starts no second resend from the composer while the item is being resent elsewhere", async () => {

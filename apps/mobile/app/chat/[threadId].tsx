@@ -717,7 +717,14 @@ const Chat = () => {
         returnedPrompts.forget(saved.threadId, lookedUpAt);
 
         // A chat read successfully since the lookup began is open: the stale refusal stops nothing.
-        return returnedPrompts.isRefused(saved.threadId);
+        if (!returnedPrompts.isRefused(saved.threadId)) {
+            return false;
+        }
+
+        // A refused chat leaves nothing on the device to reopen offline: its saved history goes, as the thread list drops a locked one.
+        settleQuietly(cache?.forgetThreads([saved.threadId]));
+
+        return true;
     };
 
     // Sends the composer's prompt, or resends a returned prompt (`from`), which leaves the composer as it is.
