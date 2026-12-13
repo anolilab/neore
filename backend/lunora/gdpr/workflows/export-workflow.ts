@@ -25,6 +25,7 @@ import { onUserShard } from "../../lib/workflow-shard";
 import { stepDedupId } from "./dedup-id";
 import type { BrowserExportCursor } from "../../browser/gdpr";
 import { browserExportPageKey, browserExportPrefix, storeAllBrowserPages } from "../../browser/export-pages";
+import { RevocationsExportError, revocationsExportPageKey, storeAllRevocationPages } from "../../public-api/export-pages";
 import { GrantRevisionsExportError, grantRevisionsExportPageKey, storeAllGrantRevisionPages } from "../../agent/export-pages";
 import { learnedSkillsExportKey } from "../../skills/gdpr";
 import { collectAllGuides, collectAllPullRequestThreads, collectAllReviewDrafts } from "../../source-control/export-pages";
@@ -37,9 +38,6 @@ export interface ExportParams {
     userId: string;
 }
 
-/** The bytes of removed-host rows the export carries: the export file's call body is Lunora's 1 MiB, shared with every other section. */
-const MAX_REVOCATION_EXPORT_BYTES = 256 * 1024;
-
 /** The user-facing reason a failed export shows; never the raw error. */
 export const exportFailureMessage = (error: unknown): string => {
     if (error instanceof UsageExportError && error.reason === "changed") {
@@ -48,6 +46,10 @@ export const exportFailureMessage = (error: unknown): string => {
 
     if (error instanceof UsageExportError && error.reason === "too-large") {
         return "Your usage history is too large to export in one file; contact support";
+    }
+
+    if (error instanceof RevocationsExportError) {
+        return "Your removed callback hosts are too many to export in one file; contact support";
     }
 
     if (error instanceof GrantRevisionsExportError) {
@@ -362,41 +364,6 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                         { dedupId: stepDedupId(scope, "collect-event-webhooks") },
                     ),
             );
-            // The removed hosts, a page a step: they are rate-limited, not capped, so no step result holds them all. The export file's call
-            // carries them (Lunora's 1 MiB dispatch body), so the walk stops at a byte budget and the section says it was cut.
-            const revocations: unknown[] = [];
-            let revocationsTruncated = false;
-            let revocationBytes = 0;
-
-            let revocationCursor: string | null = null;
-
-            for (let page = 0; ; page += 1) {
-                const name = `collect-event-webhook-revocations-${String(page)}`;
-                const result = (await context.step.do(
-                    name,
-                    async () =>
-                        await context.run(
-                            internal.public_api.gdpr.collectEventWebhookRevocationsForExport,
-                            { ...(revocationCursor !== null && { cursor: revocationCursor }), userId },
-                            { dedupId: stepDedupId(scope, "collect-event-webhook-revocations", page) },
-                        ),
-                )) as { cursor?: string | null; revocations?: unknown[] };
-
-                revocations.push(...(result.revocations ?? []));
-                revocationBytes += JSON.stringify(result.revocations ?? []).length;
-
-                if (!result.cursor) {
-                    break;
-                }
-
-                if (revocationBytes >= MAX_REVOCATION_EXPORT_BYTES) {
-                    revocationsTruncated = true;
-                    break;
-                }
-
-                revocationCursor = result.cursor;
-            }
-
             const runWebhooks = await context.step.do(
                 "collect-run-webhooks",
                 async () =>
@@ -456,6 +423,22 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                             internal.agent.gdpr.storeGrantRevisionsExportPage,
                             { ...(cursor !== undefined && { cursor }), key: grantRevisionsExportPageKey(browserPrefix, page), runKey: scope, userId },
                             { dedupId: stepDedupId(scope, name) },
+                        ),
+                )) as { next?: string };
+            });
+
+            // The removed callback hosts (`public-api/gdpr.ts`): a page per step, stored under the run's prefix as the grant revisions are,
+            // so no step result or dispatch body carries them. Every page is stored; none is cut for a byte budget.
+            const eventWebhookRevocationPages = await storeAllRevocationPages(async (cursor, page) => {
+                const name = `collect-event-webhook-revocations-${String(page)}`;
+
+                return (await context.step.do(
+                    name,
+                    async () =>
+                        await context.run(
+                            internal.public_api.gdpr.storeEventWebhookRevocationsExportPage,
+                            { ...(cursor !== undefined && { cursor }), key: revocationsExportPageKey(browserPrefix, page), runKey: scope, userId },
+                            { dedupId: stepDedupId(scope, "collect-event-webhook-revocations", page) },
                         ),
                 )) as { next?: string };
             });
@@ -526,7 +509,8 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                             conversations,
                             devices,
                             evals,
-                            eventWebhooks: { ...(eventWebhooks as object), revocations, revocationsTruncated },
+                            eventWebhookRevocationPages,
+                            eventWebhooks,
                             files,
                             grantRevisionPages,
                             learnedSkillsStored,

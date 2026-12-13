@@ -14,7 +14,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { adminAction, adminMutation, adminQuery, rateLimit } from "../lib/crpc";
 import { withoutUndefined } from "../lib/patch";
-import { beginAccountMove, isAccountImporting, isAccountMerging } from "../lib/account-moves";
+import { beginCleanupLease } from "../lib/account-moves";
 import { callOnShard } from "../lib/cross-shard";
 import { decryptKey, encryptKey } from "../lib/encryption";
 import { ROOT_SHARD_KEY } from "../lib/shard-context";
@@ -185,10 +185,11 @@ export const executeCleanup = adminAction
                     // The check and the marker are one transaction, before anything of the guest is touched. The marker stays until the
                     // record is gone: a bearer still valid meanwhile is refused when it adds or removes a callback host, so no row or
                     // revocation is written after the erasure drained them.
-                    const { started } = await callOnShard(internal.admin.cleanup.beginCleanupErasure, { userId }, onUserShard);
+                    const runId = crypto.randomUUID();
+                    const { started } = await callOnShard(internal.admin.cleanup.beginCleanupErasure, { runId, userId }, onUserShard);
 
                     if (!started) {
-                        throw new LunoraError("CONFLICT", "This account is being merged, so it is kept");
+                        throw new LunoraError("CONFLICT", "This account is being merged or erased by another run, so it is kept");
                     }
 
                     try {
@@ -226,7 +227,7 @@ export const executeCleanup = adminAction
                     } catch (error) {
                         // The account stays: it must not be left locked as being deleted. Only this erasure's marker goes; a guest merge
                         // of the account that is still running keeps its own.
-                        await callOnShard(internal.lib.account_moves.endAccountMoveFor, { kind: "erasing", ownOnly: true, userId }, onUserShard);
+                        await callOnShard(internal.lib.account_moves.endAccountMoveFor, { kind: "erasing", ownOnly: true, runId, userId }, onUserShard);
 
                         throw error;
                     }
@@ -352,20 +353,14 @@ export const getEligibleUsers = internalQuery
     });
 
 /**
- * Marks the account as erasing, unless a live guest merge is moving it. Check and marker are one transaction, so a merge that starts
- * meanwhile finds the marker and stops, and a merge that is running is never stopped by it. Run on the account's shard.
+ * Takes the account's erasing marker for one cleanup run, as a lease (`lib/account-moves.ts#beginCleanupLease`), unless a live guest merge
+ * is moving it or another run holds it. Check and marker are one transaction. Run on the account's shard.
  */
 export const beginCleanupErasure = internalMutation
-    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .input({ runId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
     .output(v.object({ started: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
-        if ((await isAccountMerging(ctx, args.userId, ctx.now)) || (await isAccountImporting(ctx, args.userId, ctx.now))) {
-            return { started: false };
-        }
-
-        await beginAccountMove(ctx, args.userId, "erasing", ctx.now);
-
-        return { started: true };
+        return { started: await beginCleanupLease(ctx, args.userId, args.runId, ctx.now) };
     });
 
 /** Host-erasure calls one account's cleanup makes at most (a batch is 100 hosts and 100 revocations): 100,000 rows of each. */

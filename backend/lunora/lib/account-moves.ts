@@ -211,17 +211,60 @@ export const pinWritesInFlightUntil = async (context: Pick<QueryCtx, "db">, user
 };
 
 /**
+ * How long one admin cleanup run holds an account's erasing marker before a later run may take it over. A run that crashed leaves its
+ * marker (erasing markers never lapse otherwise), and this is how the account is freed again.
+ */
+export const CLEANUP_LEASE_MS = 30 * 60 * 1000;
+
+/**
+ * Takes the erasing marker for one admin cleanup run, as a lease. Refused (`false`) while a live merge is moving the account, while
+ * another run's lease is live, and while the marker is the account deletion's (no lease: it never lapses). A run that already holds it
+ * renews it, and a lapsed lease is taken over, so a run that crashed does not keep the account locked for good.
+ */
+export const beginCleanupLease = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<boolean> => {
+    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+
+    if (page.some((row) => (row.kind === "merging" || row.kind === "importing") && isLiveMarker(row, now))) {
+        return false;
+    }
+
+    const marker = page.find((row) => row.kind === "erasing");
+    const leaseUntil = now + CLEANUP_LEASE_MS;
+
+    if (marker === undefined) {
+        await context.db.insert("accountMoves", { createdAt: now, kind: "erasing", leaseId: runId, leaseUntil, userId });
+
+        return true;
+    }
+
+    if (marker.leaseId !== runId && (marker.leaseUntil === undefined || marker.leaseUntil > now)) {
+        return false;
+    }
+
+    await context.db.patch("accountMoves", marker._id, { leaseId: runId, leaseUntil });
+
+    return true;
+};
+
+/**
  * Removes the operation's marker once its move is finished. The leases go with the last marker: while another move is still running
  * its fence holds. Both name the account, so they must not outlive the moves.
  */
-export const endAccountMove = async (context: Pick<MutationCtx, "db">, userId: string, kind: AccountMoveKind, ownOnly = false): Promise<void> => {
+export const endAccountMove = async (
+    context: Pick<MutationCtx, "db">,
+    userId: string,
+    kind: AccountMoveKind,
+    ownOnly = false,
+    leaseId?: string,
+): Promise<void> => {
     const { page: moves } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
     const endsAccount = kind === "erasing" && !ownOnly;
 
     for (const row of moves) {
         // An erasure that finished ends the account, so every marker of it goes, a stale merge's too. A merge, or an erasure that is
-        // given up on (`ownOnly`, the account stays), ends only its own.
-        if (endsAccount || row.kind === kind) {
+        // given up on (`ownOnly`, the account stays), ends only its own. A cleanup's erasing marker is its own only while it holds the
+        // lease it took: a run that lost it to a later one releases nothing.
+        if (endsAccount || (row.kind === kind && (leaseId === undefined || row.leaseId === leaseId))) {
             await context.db.delete("accountMoves", row._id);
         }
     }
@@ -272,11 +315,13 @@ export const endAccountMoveFor = internalMutation
         kind: v.union(v.literal("erasing"), v.literal("importing"), v.literal("merging")),
         // An erasure given up on releases only its own marker: the account stays, so another move's marker must too.
         ownOnly: v.optional(v.boolean()),
+        // An admin cleanup run releases only the erasing marker it holds the lease of (`beginCleanupLease`).
+        runId: v.optional(v.string().max(MAX_LENGTH.id)),
         userId: v.string().max(MAX_LENGTH.id),
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        await endAccountMove(ctx, args.userId, args.kind, args.ownOnly === true);
+        await endAccountMove(ctx, args.userId, args.kind, args.ownOnly === true, args.runId);
 
         // An erasure also lifts the fence on the account's own shard. The owner shards' fences are lifted by the erasure's release step
         // (`gdpr/steps.ts#releasePinFences`), once both owner sweeps have run.

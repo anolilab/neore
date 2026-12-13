@@ -183,6 +183,10 @@ export const schema = defineSchema({
     accountMoves: defineTable({
         createdAt: v.number(),
         kind: v.union(v.literal("erasing"), v.literal("importing"), v.literal("merging")),
+        // An erasing marker the admin cleanup set (`admin/cleanup.ts`): the run that holds it, and when its hold ends. Another cleanup takes it
+        // over only after `leaseUntil`; a failing run releases only its own `leaseId`. Absent on the account deletion's marker, which never lapses.
+        leaseId: v.optional(v.string()),
+        leaseUntil: v.optional(v.number()),
         userId: v.string(),
     })
         .global()

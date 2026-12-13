@@ -261,17 +261,24 @@ describe("account deletion workflow: order", () => {
         expect(indexOfStep("delete-user-event-webhook-hosts-0")).toBeGreaterThan(indexOfStep("delete-user-settings"));
     });
 
-    it("fails the erasure past the host step ceiling, before the auth records are deleted", async () => {
+    it("starts a successor run past the host step ceiling, and does not delete the auth records in this one", async () => {
         const ref = "gdpr_steps_deletion_steps:deleteUserEventWebhookHosts";
 
         answer = (reference) => {
             return { cursor: null, hasMore: reference === ref };
         };
 
-        await expect(execute()).rejects.toThrow("delete-user-event-webhook-hosts");
+        await expect(execute()).resolves.toBeUndefined();
 
+        expect(runs().filter((entry) => entry.ref === ref)).toHaveLength(100);
+
+        const successor = runs().filter((entry) => entry.ref === "gdpr_steps_deletion_steps:scheduleErasureContinuation");
+
+        expect(successor).toHaveLength(1);
+        expect(successor[0]?.args).toStrictEqual({ requestId: PARAMS.requestId, userEmail: PARAMS.userEmail, userId: PARAMS.userId });
+        expect(stepNames()).toContain("continue-erasure-in-new-run");
         expect(stepNames()).not.toContain("delete-auth-records");
-        expect(runs().filter((entry) => entry.ref === ref).length).toBeLessThanOrEqual(100);
+        expect(completionIndex()).toBe(-1);
     });
 
     it("sweeps skills and plugins a second time, with the same bounded batches", async () => {

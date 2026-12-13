@@ -178,6 +178,18 @@
             }
           ]
         },
+        "leaseId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "leaseUntil": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "userId": {
           "kind": "string",
           "nullable": false,

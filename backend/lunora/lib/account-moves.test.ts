@@ -15,7 +15,9 @@ import {
     admitPinWrite,
     admitPinWriteAs,
     beginAccountMove,
+    CLEANUP_LEASE_MS,
     endAccountMove,
+    endAccountMoveFor,
     eraseWaitUntil,
     fencePinsOnShard,
     unfencePinsOnShard,
@@ -435,7 +437,9 @@ describe("the admin cleanup's erasing marker", () => {
         const harness = lunoraTest(schema as never);
 
         try {
-            expect(await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { userId: "user-idle" }))).toStrictEqual({
+            expect(
+                await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId: "user-idle" })),
+            ).toStrictEqual({
                 started: true,
             });
             expect(await markers(harness, "user-idle")).toStrictEqual(["erasing"]);
@@ -450,10 +454,88 @@ describe("the admin cleanup's erasing marker", () => {
         try {
             await harness.run(async (context: any) => await beginAccountMove(context, "user-merging", "merging", Date.now()));
 
-            expect(await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { userId: "user-merging" }))).toStrictEqual({
+            expect(
+                await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId: "user-merging" })),
+            ).toStrictEqual({
                 started: false,
             });
             expect(await markers(harness, "user-merging")).toStrictEqual(["merging"]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    const begin = async (harness: ReturnType<typeof lunoraTest>, userId: string, runId: string) =>
+        await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId, userId }));
+
+    it("refuses a second run while the first run's lease is live, and lets the first renew it", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            expect(await begin(harness, "user-lease", "run-a")).toStrictEqual({ started: true });
+            expect(await begin(harness, "user-lease", "run-b")).toStrictEqual({ started: false });
+            expect(await begin(harness, "user-lease", "run-a")).toStrictEqual({ started: true });
+            expect(await markers(harness, "user-lease")).toStrictEqual(["erasing"]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("lets a failing run release only its own lease", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await begin(harness, "user-own", "run-a");
+
+            // A run that never held the lease fails: the holder's marker stays.
+            await harness.run(
+                async (context: any) => await context.runMutation(endAccountMoveFor, { kind: "erasing", ownOnly: true, runId: "run-b", userId: "user-own" }),
+            );
+            expect(await markers(harness, "user-own")).toStrictEqual(["erasing"]);
+
+            await harness.run(
+                async (context: any) => await context.runMutation(endAccountMoveFor, { kind: "erasing", ownOnly: true, runId: "run-a", userId: "user-own" }),
+            );
+            expect(await markers(harness, "user-own")).toStrictEqual([]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("takes over a lapsed lease, so a run that crashed does not lock the account for good", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                await context.db.insert("accountMoves", {
+                    createdAt: 1,
+                    kind: "erasing",
+                    leaseId: "run-crashed",
+                    leaseUntil: Date.now() - CLEANUP_LEASE_MS,
+                    userId: "user-lapsed",
+                });
+            });
+
+            expect(await begin(harness, "user-lapsed", "run-b")).toStrictEqual({ started: true });
+
+            const rows = await harness.run(
+                async (context: any) => await context.db.accountMoves.findMany({ consistency: "primary", where: { userId: "user-lapsed" } }),
+            );
+
+            expect(rows.page).toHaveLength(1);
+            expect(rows.page[0].leaseId).toBe("run-b");
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("does not take over the account deletion's marker, which holds no lease", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await harness.run(async (context: any) => await beginAccountMove(context, "user-deleting", "erasing", 1));
+
+            expect(await begin(harness, "user-deleting", "run-a")).toStrictEqual({ started: false });
         } finally {
             harness.close();
         }

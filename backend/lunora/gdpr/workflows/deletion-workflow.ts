@@ -911,11 +911,21 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
         );
 
         // The erasing marker set earlier refuses a new approval, so this ends. One workflow step per batch, not one long drain: a failed
-        // batch is retried alone, and the rows an earlier batch erased stay erased. Past the ceiling the run fails here, before the
-        // auth records go, and a re-run carries on with what is left.
+        // batch is retried alone, and the rows an earlier batch erased stay erased. Past the step ceiling this run starts a successor for
+        // the rest of the erasure and ends: the auth records are deleted only once every host row is gone, by the run that finishes it.
         for (let round = 0; ; round += 1) {
             if (round >= MAX_HOST_ERASURE_STEPS) {
-                throw new Error(`delete-user-event-webhook-hosts: still had rows after ${String(MAX_HOST_ERASURE_STEPS)} steps`);
+                await context.step.do(
+                    "continue-erasure-in-new-run",
+                    async () =>
+                        await context.run(
+                            internal.gdpr.steps.deletion_steps.scheduleErasureContinuation,
+                            { requestId: args.requestId, userEmail: args.userEmail, userId: args.userId },
+                            { dedupId: stepDedupId(scope, "continue-erasure-in-new-run") },
+                        ),
+                );
+
+                return;
             }
 
             const name = `delete-user-event-webhook-hosts-${String(round)}`;

@@ -5,11 +5,15 @@
  * (step "collect-event-webhooks"). The log holds the owner's run and approval events; the subscriptions hold their callback URLs and
  * encrypted secrets, which the export leaves out. All are erased in batches, and the workflow calls again while `hasMore` says so.
  */
-import { v } from "lunorash/server";
+import { LunoraError, v } from "lunorash/server";
 
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { internalMutation, internalQuery } from "../_generated/server";
+import { internal } from "../_generated/internal";
+import { internalAction, internalMutation, internalQuery } from "../_generated/server";
+import { browserExportUserPrefix } from "../browser/export-pages";
+import { withDependency } from "../lib/dependency";
+import { MAX_LENGTH } from "../lib/validators";
 import { endSubscription } from "./event-webhook-end";
 import { MAX_SUBSCRIPTIONS } from "./events-webhook";
 
@@ -346,6 +350,55 @@ export const collectEventWebhookRevocationsForExport = internalQuery
                 return { host: row.host, revokedAt: row.createdAt };
             }),
         };
+    });
+
+/** The most a stored removed-host page can be: {@link EXPORT_REVOCATION_PAGE} rows of a host name (253 characters at most) and a time. */
+const REVOCATION_PAGE_MAX_BYTES = 512 * 1024;
+
+/**
+ * One page of the removed hosts ({@link collectEventWebhookRevocationsForExport}), read in this action's own query and stored at `key`
+ * (`export-pages.ts#revocationsExportPageKey`); only its `next` cursor goes back to the workflow. Nothing is stored once the run has
+ * stopped (`usage/gdpr.ts#exportRunStopped`), and a page whose write ends after it stopped is deleted again.
+ */
+export const storeEventWebhookRevocationsExportPage = internalAction
+    .input({
+        cursor: v.optional(v.string()),
+        key: v.string(),
+        runKey: v.string().max(MAX_LENGTH.key),
+        userId: v.string().max(MAX_LENGTH.id),
+    })
+    .output(v.object({ next: v.optional(v.string()) }))
+    .action(async ({ args: { cursor, key, runKey, userId }, ctx }) => {
+        // Only ever under the user's own export prefix: a key anywhere else would write another account's object.
+        if (!key.startsWith(browserExportUserPrefix(userId))) {
+            throw new LunoraError("FORBIDDEN", "A removed-host page belongs under the user's own export prefix");
+        }
+
+        const stopIfRunStopped = async (): Promise<void> => {
+            if ((await ctx.runQuery(internal.usage.gdpr.exportRunStopped, { runKey, userId })) !== true) {
+                return;
+            }
+
+            await withDependency("file storage", () => ctx.storage.delete(key));
+
+            throw new LunoraError("CONFLICT", "The export has stopped: its request ended or the account's deletion is underway");
+        };
+
+        await stopIfRunStopped();
+
+        const page = (await ctx.runQuery(internal.public_api.gdpr.collectEventWebhookRevocationsForExport, {
+            ...(cursor !== undefined && { cursor }),
+            userId,
+        })) as { cursor: string | null; revocations: { host: string; revokedAt: number }[] };
+        const blob = new Blob([JSON.stringify({ revocations: page.revocations })], { type: "application/json" });
+
+        await withDependency("file storage", () =>
+            ctx.storage.store(key, blob, { allowedContentTypes: ["application/json"], contentType: "application/json", maxSize: REVOCATION_PAGE_MAX_BYTES }),
+        );
+
+        await stopIfRunStopped();
+
+        return page.cursor === null ? {} : { next: page.cursor };
     });
 
 /**
