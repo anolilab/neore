@@ -15,6 +15,7 @@ import * as z from "zod";
 
 import useCaptcha from "@/features/auth/hooks/use-captcha";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { SIGN_IN_REDIRECT } from "@/features/auth/lib/sign-in-redirect";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import emailSchema from "@/features/auth/validators/email-schema";
 
@@ -42,11 +43,11 @@ const MagicLinkForm = ({
     const isHydrated = useIsHydrated();
     const { captchaRef, getCaptchaHeaders, resetCaptcha } = useCaptcha();
 
-    const { authClient, basePath, baseURL, persistClient, redirectTo: contextRedirectTo, toast, viewPaths } = useAuth();
+    const { authClient, basePath, baseURL, persistClient, toast, viewPaths } = useAuth();
 
     const search = useSearch({ strict: false });
 
-    const getRedirectTo = () => redirectToProperty || search.redirectTo || contextRedirectTo;
+    const getRedirectTo = () => redirectToProperty || search.redirectTo || SIGN_IN_REDIRECT;
 
     const getCallbackURL = () =>
         `${baseURL}${callbackURLProperty || (persistClient ? `${basePath}/${viewPaths.CALLBACK}?redirectTo=${encodeURIComponent(getRedirectTo())}` : getRedirectTo())}`;

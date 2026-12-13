@@ -21,6 +21,7 @@ import useOnSuccessTransition from "@/features/auth/hooks/use-success-transition
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { fileToBase64, resizeAndCropImage } from "@/features/auth/lib/image-utilities";
 import { withInviteToken } from "@/features/auth/lib/invite-token";
+import { SIGN_IN_REDIRECT } from "@/features/auth/lib/sign-in-redirect";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import type { PasswordValidation } from "@/features/auth/types/form-validation-types";
 import emailSchema from "@/features/auth/validators/email-schema";
@@ -65,7 +66,6 @@ const SignUpForm = ({
         nameRequired,
         navigate,
         persistClient,
-        redirectTo: contextRedirectTo,
         signUp: signUpOptions,
         toast,
         viewPaths,
@@ -85,7 +85,7 @@ const SignUpForm = ({
     const [avatarImage, setAvatarImage] = useState<string | null>(null);
     const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
-    const getRedirectTo = useCallback(() => redirectTo || search?.redirectTo || contextRedirectTo, [redirectTo, search?.redirectTo, contextRedirectTo]);
+    const getRedirectTo = useCallback(() => redirectTo || search?.redirectTo || SIGN_IN_REDIRECT, [redirectTo, search?.redirectTo]);
 
     const getCallbackURL = useCallback(
         () =>

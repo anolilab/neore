@@ -530,7 +530,6 @@ const RootComponent = () => {
                                             onSessionChange={handleSessionChange}
                                             onSessionSwitch={closeSidePanel}
                                             persistClient={false}
-                                            redirectTo="/chat"
                                             replace={handleReplace}
                                             twoFactor={TWO_FACTOR_METHODS}
                                         >

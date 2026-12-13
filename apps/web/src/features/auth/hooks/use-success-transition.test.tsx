@@ -77,12 +77,13 @@ describe("useOnSuccessTransition", () => {
         expect(harness.navigate).toHaveBeenCalledWith("/from-url");
     });
 
-    it("falls back to the auth context's default when there is no redirect at all", async () => {
+    it("goes to the chat when there is no redirect at all, not to the auth context's default, which other flows use", async () => {
         const { result } = renderHook(() => useOnSuccessTransition({}));
 
         await succeed(result);
 
-        expect(harness.navigate).toHaveBeenCalledWith("/context-default");
+        expect(harness.navigate).toHaveBeenCalledWith("/chat");
+        expect(harness.navigate).not.toHaveBeenCalledWith("/context-default");
     });
 
     it("refreshes the session but does not navigate when stayOnPage is set", async () => {

@@ -7,6 +7,7 @@ import { useCallback } from "react";
 
 import useSocialSignInTracking from "@/features/auth/hooks/use-social-signin-tracking";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { SIGN_IN_REDIRECT } from "@/features/auth/lib/sign-in-redirect";
 
 import type { Provider } from "../../lib/social-providers";
 import { getLocalizedError } from "../../lib/utilities";
@@ -36,15 +37,12 @@ const ProviderButton = ({
     socialLayout,
 }: ProviderButtonProperties) => {
     const { t } = useLingui();
-    const { authClient, basePath, baseURL, genericOAuth, persistClient, redirectTo: contextRedirectTo, social, toast, viewPaths } = useAuth();
+    const { authClient, basePath, baseURL, genericOAuth, persistClient, social, toast, viewPaths } = useAuth();
     const { trackSocialSignIn } = useSocialSignInTracking();
 
     const search = useSearch({ strict: false });
 
-    const getRedirectTo = useCallback(
-        () => redirectToProperty || search.redirectTo || contextRedirectTo,
-        [redirectToProperty, search.redirectTo, contextRedirectTo],
-    );
+    const getRedirectTo = useCallback(() => redirectToProperty || search.redirectTo || SIGN_IN_REDIRECT, [redirectToProperty, search.redirectTo]);
 
     const getCallbackURL = useCallback(
         () =>
