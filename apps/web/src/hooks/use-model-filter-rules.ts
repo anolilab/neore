@@ -1,7 +1,7 @@
 "use client";
 
 import type { GatewayModel } from "@neore/ai/models";
-import { GLOBAL_REGION } from "@neore/ai/models";
+import { GLOBAL_REGION, resolveRetiredModelId } from "@neore/ai/models";
 import type { QueryClient } from "@tanstack/react-query";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
@@ -51,11 +51,14 @@ const getModelRegions = (model: GatewayModel): string[] => {
  * Check if a model passes the filter rules.
  */
 const isModelAllowed = (model: GatewayModel, rules: ModelFilterRules): boolean => {
+    // A saved entry may still name a model Cloudflare removed: it stands for the model that now runs it.
+    const namesModel = (id: string): boolean => resolveRetiredModelId(id) === model.id;
+
     // Model ID allow-list
-    if (rules.allowedModels && rules.allowedModels.length > 0 && !rules.allowedModels.includes(model.id)) return false;
+    if (rules.allowedModels && rules.allowedModels.length > 0 && rules.allowedModels.every((id) => !namesModel(id))) return false;
 
     // Model ID block-list
-    if (rules.blockedModels && rules.blockedModels.length > 0 && rules.blockedModels.includes(model.id)) return false;
+    if (rules.blockedModels && rules.blockedModels.some((id) => namesModel(id))) return false;
 
     // Provider allow-list
     if (rules.allowedProviders && rules.allowedProviders.length > 0 && !rules.allowedProviders.includes(model.provider)) return false;
