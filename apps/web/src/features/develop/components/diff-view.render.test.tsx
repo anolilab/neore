@@ -6,7 +6,7 @@
 
 import { createHash } from "node:crypto";
 
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import DiffView from "./diff-view";
@@ -305,5 +305,41 @@ describe("DiffView with a pointer that can hover", () => {
         fireEvent.mouseLeave(row);
 
         expect(screen.queryAllByRole("button")).toHaveLength(0);
+    });
+
+    it("lets a keyboard user reach a line, see its copy control, and copy its link with Enter, with no button mounted on the other lines", async () => {
+        const writeText = vi.fn(async () => {});
+
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+        vi.stubGlobal("requestAnimationFrame", (callback: () => void) => {
+            callback();
+
+            return 0;
+        });
+        render(large());
+
+        // eslint-disable-next-line testing-library/no-node-access -- the row is the tab stop
+        const row = screen.getByText("+line 7").closest(".group") as HTMLElement;
+
+        await waitFor(() => {
+            expect(row.tabIndex).toBe(0);
+        });
+        expect(screen.queryAllByRole("button")).toHaveLength(0);
+
+        act(() => {
+            row.focus();
+        });
+
+        expect(await within(row).findByRole("button", { name: COPY_LINE_7 })).toBeTruthy();
+        expect(screen.getAllByRole("button")).toHaveLength(1);
+
+        fireEvent.keyDown(row, { key: "Enter" });
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(writeText).toHaveBeenCalledTimes(1);
+        expect(String((writeText.mock.calls as unknown[][])[0]?.[0])).toContain("R7");
+        vi.unstubAllGlobals();
     });
 });

@@ -1112,8 +1112,9 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         await screen.findByRole("button", { name: FILE_B });
 
         expect(screen.queryByRole("button", { name: FILE_ROW })).toBeNull();
+        // The list container is the element the fix hands focus to: the parent of the file list.
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
-        expect(document.activeElement).not.toBe(document.body);
+        expect(document.activeElement).toBe(screen.getByRole("list").parentElement);
     });
 
     it("leaves focus where it is when no line copy control held it at a head change", async () => {

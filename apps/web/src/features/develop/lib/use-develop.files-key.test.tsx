@@ -261,6 +261,37 @@ describe("usePullRequestFiles", () => {
         expect(result.current.data).toBeUndefined();
     });
 
+    it("ignores a denial that answers after a newer header read succeeded, so the header and the tab holding unsaved text stay", async () => {
+        const late = deferred<ReturnType<typeof page>>();
+
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce(page("old.ts")).mockReturnValueOnce(late.promise);
+
+        const client = new QueryClient();
+        const headerKey = ["develop", "user", "pull", address];
+
+        client.setQueryData(headerKey, { detail: { headSha: "a".repeat(40) }, status: "ok" });
+
+        const { rerender, result } = mountOnHeadA(client);
+
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "old.ts" }] }));
+        // The next head's read starts, and is slow.
+        rerender({ baseBranch: "main", headSha: "b".repeat(40) });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(2));
+
+        // Access came back: a newer header read succeeded while that request was out.
+        act(() => {
+            client.setQueryData(headerKey, { detail: { headSha: "b".repeat(40) }, status: "ok" });
+        });
+
+        await act(async () => {
+            late.reject(Object.assign(new Error("forbidden"), { code: "FORBIDDEN" }));
+            await late.promise.catch(() => {});
+        });
+
+        expect(client.getQueryData(headerKey)).toMatchObject({ status: "ok" });
+    });
+
     const denial = () => Object.assign(new Error("forbidden"), { code: "FORBIDDEN" });
 
     it("does not bring the earlier list back while Try again reads after a coded FORBIDDEN", async () => {

@@ -704,6 +704,44 @@ describe("ReviewPanel", () => {
         }
     });
 
+    it("saves typed text with the verdict just chosen in this panel, even though the draft has not rendered it yet", async () => {
+        let answerVerdict: (outcome: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const verdictSave = new Promise<{ status: string }>((resolve) => {
+            answerVerdict = resolve;
+        });
+
+        account.userId = "user";
+        setReview.mockReset();
+        setReview.mockImplementationOnce(async () => await verdictSave).mockResolvedValue({ status: "ok" });
+        submit.mockClear();
+
+        const { unmount } = render(panelOf(27));
+
+        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(1);
+        });
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed with the verdict" } });
+        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        // The verdict save answers; the draft the panel reads still shows the older verdict.
+        await act(async () => {
+            answerVerdict({ status: "ok" });
+            await verdictSave;
+        });
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(2);
+        });
+
+        expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Typed with the verdict", verdict: "approve" }));
+
+        unmount();
+    });
+
     it("posts a draft without comments that sits on an earlier commit as it is stored, on the head the reviewer confirmed, without saving it again", async () => {
         setReview.mockReset();
         setReview.mockResolvedValue({ status: "ok" });

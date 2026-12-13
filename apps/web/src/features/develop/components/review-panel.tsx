@@ -281,6 +281,7 @@ const ReviewPanel = ({
         }
 
         const startedUnder = { grant, userId };
+        const chosenAtStart = chosenVerdict.current;
 
         setSubmitting(true);
         setFeedback(null);
@@ -297,8 +298,9 @@ const ReviewPanel = ({
             // account or its grant changed while the earlier saves ran, `saveReview` does not write: it would overwrite the new account's draft.
             // A draft without comments is posted on the head the server verified (it has no line to pin it to an earlier commit), so nothing is
             // rewritten just to move it. A draft with comments is pinned to its commit and warns of it.
-            // Typed text goes with the verdict as stored after the earlier saves, not the one this render started with: that could undo a save.
-            if (dirty && !(await saveReview({ body: summary, verdict: chosenVerdict.current ?? storedNow.current?.verdict ?? null }))) {
+            // Typed text goes with the verdict this panel chose (captured when the submit began: the saves clear it, and the stored draft may
+            // not have rendered yet), else the one stored after the earlier saves, which another panel's queued save may have changed.
+            if (dirty && !(await saveReview({ body: summary, verdict: chosenVerdict.current ?? chosenAtStart ?? storedNow.current?.verdict ?? null }))) {
                 return;
             }
 

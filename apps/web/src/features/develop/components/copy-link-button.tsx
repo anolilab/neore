@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { DiffSide } from "@neore/backend/source-control/types";
 import { Button } from "@neore/ui/components/button";
 import { Check, Link as LinkIcon } from "lucide-react";
-import type { FocusEvent, RefObject } from "react";
+import type { FocusEvent, KeyboardEvent, RefObject } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { diffLineUrl } from "../lib/deep-links";
@@ -395,9 +395,12 @@ export const useCoarsePointer = (): boolean => {
 
 /**
  * Whether one row shows its copy control: while the pointer is on it, focus is inside it, or `keep` holds (its link was just copied). Every other row
- * mounts none, so a long patch is not a button, a tab stop and an effect per line. The returned handlers go on the row.
+ * mounts none, so a long patch is not a button and an effect per line. The returned handlers go on the row.
+ *
+ * `onActivate` is for a row with no other tab stop (no comment button): the row itself is then the stop, focus reveals its control,
+ * and Enter or Space on the row copies the line's link, so a keyboard user can copy without a hover.
  */
-export const useRowReveal = (keep: boolean) => {
+export const useRowReveal = (keep: boolean, onActivate?: () => void) => {
     const [hovered, setHovered] = useState(false);
     const [focused, setFocused] = useState(false);
 
@@ -409,8 +412,23 @@ export const useRowReveal = (keep: boolean) => {
                 }
             },
             onFocus: () => setFocused(true),
+            onKeyDown:
+                onActivate === undefined
+                    ? undefined
+                    : (event: KeyboardEvent<HTMLElement>) => {
+                          // Only the row's own key press: a key pressed on the control inside it is that control's.
+                          const own = event.target === event.currentTarget;
+
+                          if (!own || (event.key !== "Enter" && event.key !== " ")) {
+                              return;
+                          }
+
+                          event.preventDefault();
+                          onActivate();
+                      },
             onMouseEnter: () => setHovered(true),
             onMouseLeave: () => setHovered(false),
+            tabIndex: onActivate === undefined ? undefined : 0,
         },
         revealed: keep || hovered || focused,
     };

@@ -5,11 +5,13 @@ import type { ReactNode } from "react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { mutationFn } = vi.hoisted(() => {
+const { mutationFn, saveOptions } = vi.hoisted(() => {
     return {
         mutationFn: vi.fn(async () => {
             return { commentId: "c1", revision: 1, status: "ok" };
         }),
+        // Records the options the line-comment save asks Lunora for.
+        saveOptions: vi.fn(),
     };
 });
 
@@ -27,7 +29,13 @@ vi.mock("@/lib/lunora/crpc", () => {
                         deleteDraftComment: { mutationOptions: options },
                         discardReviewDraft: { mutationOptions: options },
                         getReviewDraft: { queryOptions: vi.fn() },
-                        saveDraftComment: { mutationOptions: options },
+                        saveDraftComment: {
+                            mutationOptions: (...args: unknown[]) => {
+                                saveOptions(...args);
+
+                                return options();
+                            },
+                        },
                         setDraftReview: { mutationOptions: options },
                     },
                 },
@@ -74,5 +82,14 @@ describe("a line comment save while the browser is offline", () => {
         } as never);
 
         expect(mutationFn).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks Lunora not to queue the write, so an offline save fails at once and the composer is editable again", () => {
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+        renderHook(() => useDraftMutations(), { wrapper });
+
+        expect(saveOptions).toHaveBeenCalledWith(undefined, { onlineOnly: true });
     });
 });

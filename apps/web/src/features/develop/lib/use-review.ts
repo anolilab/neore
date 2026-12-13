@@ -28,8 +28,12 @@ export const useDraftMutations = () => {
         deleteComment: useMutation(crpc.source_control.review_drafts.deleteDraftComment.mutationOptions()),
         discard: useMutation(crpc.source_control.review_drafts.discardReviewDraft.mutationOptions()),
         // Not paused while offline: a queued save would replay on reconnect against a comparison the reviewer never confirmed (the base can move
-        // with the head unchanged), and the save carries no base to check. Offline it fails at once, and the typed text stays.
-        saveComment: useMutation({ ...crpc.source_control.review_drafts.saveDraftComment.mutationOptions(), networkMode: "always" }),
+        // with the head unchanged), and the save carries no base to check. Offline it fails at once, and the typed text stays: `onlineOnly`
+        // keeps Lunora from queueing the write, `networkMode` keeps the query client from pausing it.
+        saveComment: useMutation({
+            ...crpc.source_control.review_drafts.saveDraftComment.mutationOptions(undefined, { onlineOnly: true }),
+            networkMode: "always",
+        }),
         setReview: useMutation(crpc.source_control.review_drafts.setDraftReview.mutationOptions()),
     };
 };

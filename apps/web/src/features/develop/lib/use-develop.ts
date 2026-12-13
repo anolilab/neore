@@ -214,6 +214,8 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
             // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
             const startedUnder = readGrantOf(userId);
             // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
+            const headerAtStart = responseOf(queryClient, [DEVELOP_QUERY_ROOT, userId, "pull", address]);
+            // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
             const grantEnded = () => readGrantOf(userId) !== startedUnder;
             const startedAs = sessionAccount.current;
             // The header on screen was read before the access went: a denial, thrown or returned, reads it again (whether or not this tab
@@ -230,7 +232,7 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
 
                     if (thrown !== undefined && !grantEnded() && refusalIsFor(startedAs, userId)) {
                         // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
-                        evictDeniedReads(queryClient, userId, address, keyText, thrown);
+                        evictDeniedReads(queryClient, userId, address, keyText, thrown, headerAtStart);
                     }
 
                     throw error;
@@ -246,7 +248,7 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
             // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module constant, read when the function runs
             if (ACCESS_REFUSALS.has(page.status) && !grantEnded() && refusalIsFor(startedAs, userId, page.readAs)) {
                 // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
-                evictDeniedReads(queryClient, userId, address, keyText, page.status as FilesFailure);
+                evictDeniedReads(queryClient, userId, address, keyText, page.status as FilesFailure, headerAtStart);
             }
 
             // A page read under another account than the session's is nothing to cache under this account.
@@ -447,6 +449,9 @@ const responseOf = (queryClient: QueryClient, queryKey: ReadonlyArray<unknown>):
  * A denied read leaves nothing of the pull request's files or commits behind, whichever comparison they were read at: the eviction
  * runs in the query function, so it does not wait for a view that may be gone by the time the denial arrives. Only the read that was
  * just denied stays (`keepKeyText`), to carry the notice.
+ *
+ * A denial that answers after a newer header read succeeded (`headerAtStart` is what the header held when the denied read began) is
+ * an old one: access came back since, and replacing the header would unmount the tab and drop the text typed in it.
  */
 const evictDeniedReads = (
     queryClient: QueryClient,
@@ -454,7 +459,16 @@ const evictDeniedReads = (
     address: PullRequestAddress | undefined,
     keepKeyText: string,
     failure: FilesFailure,
+    headerAtStart: HeldResponse,
 ): void => {
+    const currentKey = [DEVELOP_QUERY_ROOT, userId, "pull", address];
+    const now = responseOf(queryClient, currentKey);
+    const header = queryClient.getQueryData<{ status?: string }>(currentKey);
+
+    if (header?.status === "ok" && (now.query !== headerAtStart.query || now.count > headerAtStart.count)) {
+        return;
+    }
+
     for (const kind of ["files", "commits"]) {
         queryClient.removeQueries({
             predicate: (cached) => JSON.stringify(cached.queryKey) !== keepKeyText,
@@ -782,6 +796,7 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
             const first = pageParam > 1 ? baselineOf() : undefined;
             // The grant this read starts under: a denial that arrives after it ended says nothing about the reads made since.
             const startedUnder = readGrantOf(userId);
+            const headerAtStart = responseOf(queryClient, [DEVELOP_QUERY_ROOT, userId, "pull", address]);
             const grantEnded = () => readGrantOf(userId) !== startedUnder;
             const startedAs = sessionAccount.current;
             // The header on screen was read before the access went: a denial, thrown or returned, reads it again (whether or not this tab
@@ -799,7 +814,7 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
                 }
 
                 if (thrown !== undefined && !grantEnded() && refusalIsFor(startedAs, userId)) {
-                    evictDeniedReads(queryClient, userId, address, keyText, thrown);
+                    evictDeniedReads(queryClient, userId, address, keyText, thrown, headerAtStart);
                 }
 
                 throw error;
@@ -811,7 +826,7 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
             }
 
             if (ACCESS_REFUSALS.has(page.status) && !grantEnded() && refusalIsFor(startedAs, userId, page.readAs)) {
-                evictDeniedReads(queryClient, userId, address, keyText, page.status as FilesFailure);
+                evictDeniedReads(queryClient, userId, address, keyText, page.status as FilesFailure, headerAtStart);
             }
 
             // Patches read under another account than the session's are nothing to cache under this account: the session the page holds

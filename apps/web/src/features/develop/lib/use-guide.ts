@@ -83,14 +83,12 @@ export const useRefreshPullForOtherGuideHead = (
         }
 
         // The base branch is part of what was refreshed: a retarget with the same head is another comparison to read.
-        const seen = `${String(userId)}|${address.repository}#${String(address.number)}|${guideHeadSha}|${pageBaseBranch}`;
+        const seenFor = (base: string) => `${String(userId)}|${address.repository}#${String(address.number)}|${guideHeadSha}|${base}`;
+        const seen = seenFor(pageBaseBranch);
 
-        let refreshed = refreshedGuideHeads.get(queryClient);
+        const refreshed = refreshedGuideHeads.get(queryClient) ?? new Map<string, RefreshRecord>();
 
-        if (!refreshed) {
-            refreshed = new Map<string, RefreshRecord>();
-            refreshedGuideHeads.set(queryClient, refreshed);
-        }
+        refreshedGuideHeads.set(queryClient, refreshed);
 
         let record = refreshed.get(seen);
 
@@ -131,6 +129,11 @@ export const useRefreshPullForOtherGuideHead = (
                 });
 
                 current.done = !failed && isPullHeadKnown(queryClient.getQueryData(pullKey));
+
+                // A retarget this read found: the page moves to the base the read confirms, and that comparison was just read, so it is not read again.
+                if (current.done && base !== pageBaseBranch && !refreshed.has(seenFor(base))) {
+                    refreshed.set(seenFor(base), { attempts: current.attempts, done: true, running: false });
+                }
 
                 return undefined;
             })

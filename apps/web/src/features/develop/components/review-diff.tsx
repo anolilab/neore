@@ -227,7 +227,11 @@ const DiffLineRow = memo(
         const commentButton = useRef<HTMLButtonElement>(null);
         const target = diffLineTarget(line);
         const key = target === null ? null : lineKey(target.side, target.line);
-        const { handlers, revealed } = useRowReveal(alwaysRevealed || copiedUrl !== undefined);
+        // Without a comment button the row has no tab stop of its own: it becomes the stop, so Tab reaches the line's copy.
+        const { handlers, revealed } = useRowReveal(
+            alwaysRevealed || copiedUrl !== undefined,
+            !canComment && fileLink !== undefined && target !== null ? () => onCopy(diffLineUrl(fileLink, target.side, target.line)) : undefined,
+        );
 
         return (
             <>

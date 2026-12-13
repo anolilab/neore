@@ -44,7 +44,11 @@ const DiffRow = memo(
         onFocusLost: (() => void) | undefined;
         row: Row;
     }) => {
-        const { handlers, revealed } = useRowReveal(alwaysRevealed || copiedUrl !== undefined);
+        const { target } = row;
+        const { handlers, revealed } = useRowReveal(
+            alwaysRevealed || copiedUrl !== undefined,
+            fileLink !== undefined && target !== null ? () => onCopy(diffLineUrl(fileLink, target.side, target.line)) : undefined,
+        );
 
         return (
             <span className={cn("group flex min-w-full px-3", LINE_STYLE[row.kind])} {...handlers}>

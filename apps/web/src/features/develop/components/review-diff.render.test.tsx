@@ -188,6 +188,74 @@ describe("ReviewDiff: line controls", () => {
     });
 });
 
+describe("ReviewDiff: a line without a comment button", () => {
+    it("is a tab stop that shows its copy control on focus and copies the line's link with Enter", async () => {
+        const writeText = vi.fn(async () => {});
+
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+        Object.defineProperty(globalThis, "matchMedia", {
+            configurable: true,
+            value: (query: string) => {
+                return { addEventListener: () => {}, matches: false, media: query, removeEventListener: () => {} };
+            },
+            writable: true,
+        });
+        vi.stubGlobal("requestAnimationFrame", (callback: () => void) => {
+            callback();
+
+            return 0;
+        });
+
+        try {
+            render(
+                <ReviewDiff
+                    address={{ number: 7, repository: "octo/hello" }}
+                    baseBranch="main"
+                    baseSha="s"
+                    capabilities={{ groups: { review: { lineComments: { degradation: "none", supported: true } } } } as never}
+                    draftComments={[]}
+                    draftCommitId={"a".repeat(40)}
+                    headSha={"a".repeat(40)}
+                    hostLabel="GitHub"
+                    locked
+                    patch={"@@ -0,0 +1,3 @@\n+one\n+two\n+three\n"}
+                    patchBase="main"
+                    patchBaseSha="s"
+                    patchSha={"a".repeat(40)}
+                    path="src/a.ts"
+                    pullUrl="https://github.com/octo/hello/pull/7"
+                    threads={[]}
+                />,
+            );
+
+            expect(screen.queryByRole("button", { name: "Comment on line 2" })).toBeNull();
+
+            // eslint-disable-next-line testing-library/no-node-access -- the row is the tab stop
+            const row = screen.getByText("+two").closest(".group") as HTMLElement;
+
+            await waitFor(() => {
+                expect(row.tabIndex).toBe(0);
+            });
+            act(() => {
+                row.focus();
+            });
+
+            expect(await screen.findByRole("button", { name: "Copy link to the new file, line 2" })).toBeTruthy();
+            expect(screen.getAllByRole("button", { name: COPY_LINK })).toHaveLength(1);
+
+            fireEvent.keyDown(row, { key: "Enter" });
+            await act(async () => {
+                await Promise.resolve();
+            });
+
+            expect(writeText).toHaveBeenCalledTimes(1);
+            expect(String((writeText.mock.calls as unknown[][])[0]?.[0])).toMatch(NEW_SIDE_LINE_2_LINK);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+});
+
 describe("ReviewDiff: copying a line link", () => {
     afterEach(() => {
         vi.unstubAllGlobals();
