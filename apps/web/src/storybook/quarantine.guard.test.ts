@@ -46,13 +46,54 @@ const droppedStories = (file: string, source: string): string[] => {
         return "meta";
     };
 
-    const visit = (node: ts.Node): void => {
-        if (ts.isPropertyAssignment(node) && node.name.getText(tree).replaceAll(/["']/g, "") === "tags" && ts.isArrayLiteralExpression(node.initializer)) {
-            const dropped = node.initializer.elements.some(
-                (element) => ts.isStringLiteralLike(element) && element.text.startsWith("!") && !HARMLESS.has(element.text),
-            );
+    // A `const` declared anywhere in the file, by name, so a tag list or tag can be written as a constant.
+    const declarations = new Map<string, ts.Expression>();
 
-            if (dropped) {
+    const collect = (node: ts.Node): void => {
+        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+            declarations.set(node.name.text, node.initializer);
+        }
+
+        ts.forEachChild(node, collect);
+    };
+
+    collect(tree);
+
+    /** The tag strings an expression holds, looking through `as`, `satisfies`, `!`, parentheses, spreads and same-file constants. */
+    const tagsOf = (expression: ts.Expression, seen: ReadonlySet<string> = new Set()): string[] => {
+        if (
+            ts.isAsExpression(expression) ||
+            ts.isSatisfiesExpression(expression) ||
+            ts.isParenthesizedExpression(expression) ||
+            ts.isNonNullExpression(expression)
+        ) {
+            return tagsOf(expression.expression, seen);
+        }
+
+        if (ts.isStringLiteralLike(expression)) {
+            return [expression.text];
+        }
+
+        if (ts.isIdentifier(expression)) {
+            const target = declarations.get(expression.text);
+
+            return target && !seen.has(expression.text) ? tagsOf(target, new Set([...seen, expression.text])) : [];
+        }
+
+        if (ts.isArrayLiteralExpression(expression)) {
+            return expression.elements.flatMap((element) => tagsOf(ts.isSpreadElement(element) ? element.expression : element, seen));
+        }
+
+        return [];
+    };
+
+    const visit = (node: ts.Node): void => {
+        const isTags = (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && node.name.getText(tree).replaceAll(/["']/g, "") === "tags";
+
+        if (isTags) {
+            const value = ts.isPropertyAssignment(node) ? node.initializer : node.name;
+
+            if (tagsOf(value).some((tag) => tag.startsWith("!") && !HARMLESS.has(tag))) {
                 found.push(`${basename(file)}#${owner(node)}`);
             }
         }
@@ -76,5 +117,24 @@ describe("Storybook quarantine", () => {
         const source = 'export const Other = { tags: ["!test"] };\nexport const Fine = { tags: ["!dev"] };';
 
         expect(droppedStories("x.stories.tsx", source)).toEqual(["x.stories.tsx#Other"]);
+    });
+
+    it("finds a tag list written as a constant", () => {
+        const source = 'const QUARANTINE = ["!test"];\nconst ALL = [...QUARANTINE];\nexport const A = { tags: QUARANTINE };\nexport const B = { tags: ALL };';
+
+        expect(droppedStories("x.stories.tsx", source)).toEqual(["x.stories.tsx#A", "x.stories.tsx#B"]);
+    });
+
+    it("finds a tag written through a cast or a constant tag", () => {
+        const source = [
+            'const OFF = "!test";',
+            'export const A = { tags: ["!test"] as const };',
+            'export const B = { tags: ["!test"] satisfies string[] };',
+            "export const C = { tags: [OFF] };",
+            'const tags = ["!test"] as string[];',
+            "export const D = { tags };",
+        ].join("\n");
+
+        expect(droppedStories("x.stories.tsx", source)).toEqual(["x.stories.tsx#A", "x.stories.tsx#B", "x.stories.tsx#C", "x.stories.tsx#D"]);
     });
 });
