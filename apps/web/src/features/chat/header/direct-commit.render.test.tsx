@@ -402,6 +402,30 @@ describe("the direct commit dialog", () => {
         expect(hook.reset).toHaveBeenCalledOnce();
     });
 
+    it("starts the next commit with an empty commit message, and keeps the pull request's text", () => {
+        setState({
+            commit: { branch: "feature", canOpenPullRequest: true, repository: "https://github.com/a/b.git", sha: "0123456789abcdef0123456789abcdef01234567" },
+            kind: "done",
+        });
+        messages.current = [...CHANGED, DRAFT_REPLY];
+        openDialog();
+        fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "fix: a thing" } });
+        fireEvent.click(screen.getByRole("button", { name: "Use the agent's text" }));
+        fireEvent.click(screen.getByRole("button", { name: "Commit more changes" }));
+
+        expect((screen.getByLabelText("Commit message") as HTMLTextAreaElement).value).toBe("");
+        expect((screen.getByLabelText("Pull request title") as HTMLInputElement).value).toBe("Fix a thing");
+    });
+
+    it("moves focus to Close when Commit and push is pressed, so it is not lost when the button is disabled", () => {
+        openDialog();
+        fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "fix: a thing" } });
+        fireEvent.click(screen.getByRole("button", { name: "Commit and push" }));
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus is a document property, not a node of the dialog
+        expect(screen.getAllByRole("button", { name: "Close" })).toContain(document.activeElement);
+    });
+
     it("says a host other than GitHub cannot open a pull request from here, and the branch is pushed", () => {
         setState({
             commit: { branch: "feature", canOpenPullRequest: false, repository: "https://gitlab.com/g/a.git", sha: "0123456789abcdef0123456789abcdef01234567" },

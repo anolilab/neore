@@ -288,7 +288,15 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                     <Trans>Close</Trans>
                 </Button>
                 {made && (
-                    <Button disabled={pullRequest.kind === "opening"} onClick={startAgain} variant="outline">
+                    <Button
+                        disabled={pullRequest.kind === "opening"}
+                        onClick={() => {
+                            // The next commit is a new one: the message of the last is not carried into it. The pull request's text stays.
+                            onDraft({ ...draft, commit: "" });
+                            startAgain();
+                        }}
+                        variant="outline"
+                    >
                         <Trans>Commit more changes</Trans>
                     </Button>
                 )}
@@ -297,6 +305,8 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                         disabled={!canOpenPullRequest}
                         onClick={() => {
                             open({ body: draft.body, title: draft.title });
+                            // This button is disabled while the request runs: focus moves to a button that stays.
+                            closeButton.current?.focus();
                         }}
                     >
                         {pullRequest.kind === "opening" ? (
@@ -307,7 +317,14 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                         <Trans>Open the pull request</Trans>
                     </Button>
                 ) : (
-                    <Button disabled={!canStart} onClick={() => start({ message: draft.commit, paths })}>
+                    <Button
+                        disabled={!canStart}
+                        onClick={() => {
+                            start({ message: draft.commit, paths });
+                            // This button is disabled while the request runs: focus moves to a button that stays.
+                            closeButton.current?.focus();
+                        }}
+                    >
                         <Trans>Commit and push</Trans>
                     </Button>
                 )}
