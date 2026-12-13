@@ -28,7 +28,7 @@ import { guestHoldsGrantRows } from "../agent/grant-revision";
 import { schedulePrune } from "../agent/org-share-jobs";
 import { guestHasFollowRows } from "../chat/follows/follow-writes";
 import { guestHasPinRoutes } from "../chat/pins/pin-route-writes";
-import { endAccountMove, reclaimPinWriteLeases } from "../lib/account-moves";
+import { reclaimPinWriteLeases } from "../lib/account-moves";
 import { ADMIN } from "../env";
 import { dropMergeGeneration, dropPinsLeft, firstTableWithGuestRows, mergeGenerationCurrent, onGuestShard } from "../lib/account-merge";
 import { patchBetterAuthRow } from "../lib/better-auth-dates";
@@ -312,15 +312,14 @@ export const deleteMergedGuest = internalMutation
  * inactive anonymous user (`admin_cleanup.executeCleanup`), after
  * {@link cascadeDeleteUser}. Here because this module owns `user`.
  *
- * The cleanup's erasing marker goes in the same transaction: a record that is gone never leaves a marker that nothing selects again
- * (the marker never expires, and the cleanup picks its users from the records).
+ * Only the record: `user` and `accountMoves` are global tables, whose statements do not share a transaction, so the cleanup releases its
+ * erasing marker in a call of its own after this one (`admin/cleanup.ts`).
  */
 export const deleteUserRecord = internalMutation
     .input({ userDocId: v.id("user") })
     .output(v.null())
     .mutation(async ({ args: { userDocId }, ctx }) => {
         await ctx.db.delete("user", userDocId);
-        await endAccountMove(ctx, userDocId, "erasing");
 
         return null;
     });

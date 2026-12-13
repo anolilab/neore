@@ -247,6 +247,23 @@ export const beginCleanupLease = async (context: Pick<MutationCtx, "db">, userId
 };
 
 /**
+ * Whether this cleanup run still holds the account's erasing marker: the marker names its run id. A later run that took over a lapsed
+ * lease has put its own id there, so the earlier run holds nothing. The hold is renewed, so a run that keeps checking keeps its lease.
+ */
+export const holdsCleanupLease = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<boolean> => {
+    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+    const marker = page.find((row) => row.kind === "erasing" && row.leaseId === runId);
+
+    if (marker === undefined) {
+        return false;
+    }
+
+    await context.db.patch("accountMoves", marker._id, { leaseUntil: now + CLEANUP_LEASE_MS });
+
+    return true;
+};
+
+/**
  * Removes the operation's marker once its move is finished. The leases go with the last marker: while another move is still running
  * its fence holds. Both name the account, so they must not outlive the moves.
  */

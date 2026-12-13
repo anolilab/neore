@@ -25,7 +25,7 @@ import { onUserShard } from "../../lib/workflow-shard";
 import { stepDedupId } from "./dedup-id";
 import type { BrowserExportCursor } from "../../browser/gdpr";
 import { browserExportPageKey, browserExportPrefix, storeAllBrowserPages } from "../../browser/export-pages";
-import { RevocationsExportError, revocationsExportPageKey, storeAllRevocationPages } from "../../public-api/export-pages";
+import { revocationsExportPageKey, storeAllRevocationPages } from "../../public-api/export-pages";
 import { GrantRevisionsExportError, grantRevisionsExportPageKey, storeAllGrantRevisionPages } from "../../agent/export-pages";
 import { learnedSkillsExportKey } from "../../skills/gdpr";
 import { collectAllGuides, collectAllPullRequestThreads, collectAllReviewDrafts } from "../../source-control/export-pages";
@@ -46,10 +46,6 @@ export const exportFailureMessage = (error: unknown): string => {
 
     if (error instanceof UsageExportError && error.reason === "too-large") {
         return "Your usage history is too large to export in one file; contact support";
-    }
-
-    if (error instanceof RevocationsExportError) {
-        return "Your removed callback hosts are too many to export in one file; contact support";
     }
 
     if (error instanceof GrantRevisionsExportError) {

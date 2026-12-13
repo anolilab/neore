@@ -14,7 +14,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { adminAction, adminMutation, adminQuery, rateLimit } from "../lib/crpc";
 import { withoutUndefined } from "../lib/patch";
-import { beginCleanupLease } from "../lib/account-moves";
+import { beginCleanupLease, holdsCleanupLease } from "../lib/account-moves";
 import { callOnShard } from "../lib/cross-shard";
 import { decryptKey, encryptKey } from "../lib/encryption";
 import { ROOT_SHARD_KEY } from "../lib/shard-context";
@@ -192,7 +192,19 @@ export const executeCleanup = adminAction
                         throw new LunoraError("CONFLICT", "This account is being merged or erased by another run, so it is kept");
                     }
 
+                    // Before every destructive step: a run whose lease lapsed and was taken over stops here, and leaves the marker to the new owner
+                    // (its release names this run's id, so it removes nothing of theirs).
+                    const assertLease = async (): Promise<void> => {
+                        const { held } = await callOnShard(internal.admin.cleanup.checkCleanupLease, { runId, userId }, onUserShard);
+
+                        if (!held) {
+                            throw new LunoraError("CONFLICT", "This cleanup run lost its hold on the account, so the account is kept");
+                        }
+                    };
+
                     try {
+                        await assertLease();
+
                         const threads = await callOnShard(internal.admin.cleanup.getUserThreads, { userId }, onUserShard);
 
                         const threadResults = await Promise.allSettled(
@@ -214,22 +226,38 @@ export const executeCleanup = adminAction
 
                         // The account's approved callback hosts and revocations go a batch per call, as the deletion workflow does, so
                         // the user-record delete never shares one write budget with them. Rows a failed pass leaves are erased by the next.
-                        await eraseWebhookHosts(userId, onUserShard);
+                        await eraseWebhookHosts(userId, onUserShard, assertLease);
+
+                        await assertLease();
 
                         // `auth_hooks.cascadeDeleteUser` already deletes the session and
                         // account rows, by index, along with the other four user-owned tables — so
                         // this is the same work through the one function that owns it.
                         await callOnShard(internal.auth.hooks.cascadeDeleteUser, { userId: userId as Id<"user"> }, onUserShard);
 
-                        // The record and the erasing marker go in one transaction, so a failure after it cannot leave a marker that no later
-                        // pass selects (the cleanup picks its users from the records).
+                        await assertLease();
                         await ctx.runMutation(internal.auth.hooks.deleteUserRecord, { userDocId: user._id });
                     } catch (error) {
-                        // The account stays: it must not be left locked as being deleted. Only this erasure's marker goes; a guest merge
-                        // of the account that is still running keeps its own.
+                        // The account stays: it must not be left locked as being deleted. Only this run's marker goes; a guest merge of the
+                        // account that is still running keeps its own, and so does the run that took this one's lease over.
                         await callOnShard(internal.lib.account_moves.endAccountMoveFor, { kind: "erasing", ownOnly: true, runId, userId }, onUserShard);
 
                         throw error;
+                    }
+
+                    // The record is gone, so the guest counts as deleted whatever follows. The marker is released in a call of its own (the
+                    // `user` and `accountMoves` tables share no transaction), retried a few times; a release that still fails is reported, and
+                    // does not change the count.
+                    for (let attempt = 1; attempt <= MARKER_RELEASE_ATTEMPTS; attempt += 1) {
+                        try {
+                            await callOnShard(internal.lib.account_moves.endAccountMoveFor, { kind: "erasing", ownOnly: true, runId, userId }, onUserShard);
+
+                            return;
+                        } catch (error) {
+                            if (attempt === MARKER_RELEASE_ATTEMPTS) {
+                                console.error(`Cleanup: user ${userId} is deleted but its erasing marker could not be released:`, error);
+                            }
+                        }
                     }
                 }),
             );
@@ -363,12 +391,25 @@ export const beginCleanupErasure = internalMutation
         return { started: await beginCleanupLease(ctx, args.userId, args.runId, ctx.now) };
     });
 
+/** Whether this cleanup run still holds the account's erasing marker, and renews its lease if so. Run on the account's shard. */
+export const checkCleanupLease = internalMutation
+    .input({ runId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ held: v.boolean() }))
+    .mutation(async ({ args, ctx }) => {
+        return { held: await holdsCleanupLease(ctx, args.userId, args.runId, ctx.now) };
+    });
+
 /** Host-erasure calls one account's cleanup makes at most (a batch is 100 hosts and 100 revocations): 100,000 rows of each. */
 const MAX_HOST_ERASURE_CALLS = 1000;
 
+/** Tries to release the erasing marker of a guest whose record is already deleted. */
+const MARKER_RELEASE_ATTEMPTS = 3;
+
 /** Erases the account's approved callback hosts and revocations one batch per call, each its own transaction on the account's shard. */
-const eraseWebhookHosts = async (userId: string, onUserShard: { shardKey: string }): Promise<void> => {
+const eraseWebhookHosts = async (userId: string, onUserShard: { shardKey: string }, assertLease: () => Promise<void>): Promise<void> => {
     for (let call = 0; call < MAX_HOST_ERASURE_CALLS; call += 1) {
+        await assertLease();
+
         const { hasMore } = await callOnShard(internal.gdpr.steps.deletion_steps.deleteUserEventWebhookHosts, { userId }, onUserShard);
 
         if (!hasMore) {

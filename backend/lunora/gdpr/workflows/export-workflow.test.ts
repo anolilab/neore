@@ -154,16 +154,22 @@ describe("data export workflow: removed callback hosts", () => {
         expect(generated?.["eventWebhooks"]).not.toHaveProperty("revocationsTruncated");
     });
 
-    it("fails the export past the page ceiling instead of leaving removed hosts out", async () => {
+    it("stores more pages than any fixed count, one step each, and the export still completes", async () => {
+        const pages = 130;
+        let page = 0;
+
         stubs[ref] = () => {
-            return { next: "more" };
+            page += 1;
+
+            return page < pages ? { next: `c${String(page)}` } : {};
         };
 
         await execute();
 
-        expect(ran(ref)).toHaveLength(128);
-        expect(progressWith("failed")).toHaveLength(1);
-        expect(ran("gdpr_steps:generateExportFile")).toHaveLength(0);
+        expect(ran(ref)).toHaveLength(pages);
+        expect(new Set(ran(ref).map((call) => call.dedupId)).size).toBe(pages);
+        expect(progressWith("failed")).toHaveLength(0);
+        expect(ran("gdpr_steps:generateExportFile")[0]?.args).toMatchObject({ eventWebhookRevocationPages: pages });
     });
 });
 

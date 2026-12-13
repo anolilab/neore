@@ -6,8 +6,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { describe, expect, it } from "vitest";
 
-import { beginCleanupErasure } from "../admin/cleanup";
-import { deleteUserRecord } from "../auth/hooks";
+import { beginCleanupErasure, checkCleanupLease } from "../admin/cleanup";
 import schema from "../schema";
 import {
     ADMISSION_RECLAIM_BATCH,
@@ -541,22 +540,37 @@ describe("the admin cleanup's erasing marker", () => {
         }
     });
 
-    it("takes the erasing marker with the user record, in one call, so no marker outlives the record", async () => {
+    it("stops a run whose lease was taken over, and leaves the new owner's marker untouched", async () => {
         const harness = lunoraTest(schema as never);
 
         try {
-            const id = await harness.run(async (context: any) => {
-                const user = await context.db.insert("user", { createdAt: 0, email: "guest@example.com", emailVerified: false, name: "Guest", updatedAt: 0 });
+            const check = async (runId: string) =>
+                await harness.run(async (context: any) => await context.runMutation(checkCleanupLease, { runId, userId: "user-fence" }));
 
-                await beginAccountMove(context, user, "erasing", Date.now());
+            expect(await begin(harness, "user-fence", "run-a")).toStrictEqual({ started: true });
+            expect(await check("run-a")).toStrictEqual({ held: true });
 
-                return user;
+            // Run A outlives its lease, and run B takes the account over.
+            await harness.run(async (context: any) => {
+                const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId: "user-fence" } });
+
+                await context.db.patch("accountMoves", page[0]._id, { leaseUntil: Date.now() - CLEANUP_LEASE_MS });
             });
+            expect(await begin(harness, "user-fence", "run-b")).toStrictEqual({ started: true });
 
-            await harness.run(async (context: any) => await context.runMutation(deleteUserRecord, { userDocId: id }));
+            // A's next step is refused, and A's release removes nothing of B's.
+            expect(await check("run-a")).toStrictEqual({ held: false });
+            await harness.run(
+                async (context: any) => await context.runMutation(endAccountMoveFor, { kind: "erasing", ownOnly: true, runId: "run-a", userId: "user-fence" }),
+            );
 
-            expect(await markers(harness, id)).toStrictEqual([]);
-            expect(await harness.run(async (context: any) => await context.db.user.findFirst({ where: { _id: id } }))).toBeNull();
+            const rows = await harness.run(
+                async (context: any) => await context.db.accountMoves.findMany({ consistency: "primary", where: { userId: "user-fence" } }),
+            );
+
+            expect(rows.page).toHaveLength(1);
+            expect(rows.page[0].leaseId).toBe("run-b");
+            expect(await check("run-b")).toStrictEqual({ held: true });
         } finally {
             harness.close();
         }
