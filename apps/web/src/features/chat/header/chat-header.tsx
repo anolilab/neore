@@ -21,6 +21,7 @@ import ThreadPullRequests from "@/features/develop/components/thread-pull-reques
 import SiteHeader from "@/features/layout/components/site-header";
 
 import CommitButton from "./commit-button";
+import DirectCommit from "./direct-commit";
 import KBAttachmentButton from "./kb-attachment-button";
 import TemporaryChatDropdown from "./temporary-chat-dropdown";
 import ThemeRow from "./theme-row";
@@ -186,6 +187,7 @@ const ChatSiteHeader: FC<{ threadId?: string }> = ({ threadId }) => {
                     runs code on a computer (`runner: "host"`) can link a pull request here; any other chat only shows the ones linked. */}
                 {!isContextShown && <ThreadPullRequests compact key={validThreadId} showLinkButton={threadData?.runner === "host"} threadId={validThreadId} />}
                 {threadData?.runner === "host" && validThreadId && <CommitButton threadId={validThreadId} />}
+                {threadData?.runner === "host" && validThreadId && <DirectCommit key={validThreadId} threadId={validThreadId} />}
             </div>
         </SiteHeader>
     );

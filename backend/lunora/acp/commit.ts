@@ -1,0 +1,398 @@
+/**
+ * Commit the files a host chat changed, push the branch from the person's computer, and open the pull request.
+ *
+ * Three steps, each its own procedure so the person confirms between them: `commitAndPush` asks the computer (a signed `acp_commit`
+ * call, `devices/lib/acp-call.ts`) to commit the named files of the chat and push that branch; `getHostCommit` reads how it stands and,
+ * once it is made, the branch, the commit id and the address the computer pushed to; `openCommitPullRequest` opens the pull request
+ * from the backend through the host driver with the person's own GitHub sign-in. The token never goes to the computer or the page, and
+ * the pull request's title and text never go to the computer at all.
+ *
+ * What the computer does is fixed on its side (`apps/desktop/src/acp/commit.ts`): which branch, which files and where it is pushed are
+ * judged from the repository there, never from this call. This side judges what it can first (the message and the paths, the same rules
+ * as the computer's), and reads the computer's signed answer as untrusted text.
+ */
+import { LunoraError, v } from "lunorash/server";
+import { z } from "zod";
+
+import { internal } from "../_generated/internal";
+import { internalQuery } from "../_generated/server";
+import { pullRequestApiFromDriver } from "../coding-agents/runner";
+import { resolveGithubToken } from "../connectors/lib/github-token";
+import { createAcpCall, createAcpCancelCall } from "../devices/lib/acp-call";
+import { patchDeviceCall } from "../devices/lib/call-writes";
+import { ACP_CLAIM_WINDOW_MS } from "../devices/lib/constants";
+import { isDeviceInScope, resolveThreadProject } from "../devices/lib/scope";
+import { countOpenCalls } from "../devices/lib/state";
+import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { isThreadLocked } from "../lib/thread-lock";
+import { MAX_LENGTH } from "../lib/validators";
+import { DEVELOP_DRIVER } from "../source-control/develop-driver";
+import { createBoundRequester } from "../source-control/origin-fetch";
+import { recordOpenedPullRequestWithRetry } from "../source-control/pr-link-retry";
+import { readJson } from "../source-control/response";
+import { openPullRequestForCommit } from "./lib/commit-pr";
+import { ACP_CLEARED } from "./lib/constants";
+import { onAcpCallEnded } from "./lib/calls";
+import { commitReasonOf, checkCommitInput, COMMIT_CANCELLED_REASON, COMMIT_PATHS_MAX, COMMIT_PATH_MAX_BYTES, parseCommitDetail } from "./lib/commit-input";
+import { hasOpenCommit } from "./lib/open-commit";
+import { sessionOfThread } from "./lib/sessions";
+import { HOST_START_OUT_OF_SCOPE } from "./lib/start";
+import { liveHostStream, ownHostThread } from "./remote";
+
+/** Characters, not bytes: the bytes are judged by `checkCommitInput`. A message of 4096 bytes is at most 4096 characters. */
+const COMMIT_MESSAGE_CHARS = 4096;
+
+/** What the web may be told when a commit is not started. */
+const vCommitStartReason = v.union(
+    v.literal("busy"),
+    v.literal("ended"),
+    v.literal("invalid"),
+    v.literal("offline"),
+    v.literal("outdated"),
+    v.literal("running"),
+    v.literal("unpaired"),
+);
+
+/**
+ * Asks the paired computer a thread's coding agent runs on to commit the named files and push the branch. The owner's own host thread
+ * only, with its newest session open on this computer (a server reached over SSH is refused) and no turn running (the agent may be
+ * writing the files). The message and the paths are judged here, as the computer will judge them again; the call carries the session's
+ * folder id, the message and the paths, nothing else. One at a time per thread (and per computer).
+ */
+export const commitAndPush = authMutation
+    .use(rateLimit("hosts/answer"))
+    .input({
+        // Sensitive: the text and the file names are the person's repository's, and stay out of request logs.
+        message: v.sensitive(v.string().max(COMMIT_MESSAGE_CHARS)),
+        paths: v.sensitive(
+            v
+                .array(v.string().max(COMMIT_PATH_MAX_BYTES))
+                .check((list) => list.length > 0 && list.length <= COMMIT_PATHS_MAX, { message: "Name 1 to 200 files" }),
+        ),
+        threadId: v.id("threads"),
+    })
+    .output(v.object({ callId: v.optional(v.string()), reason: v.optional(vCommitStartReason), sent: v.boolean() }))
+    .mutation(async ({ args, ctx }) => {
+        const { impersonatedBy, userId } = ctx.user;
+
+        // A commit and push on the account holder's computer is theirs to ask for, not support's.
+        if (impersonatedBy) {
+            throw new LunoraError("FORBIDDEN", "A commit cannot be made while impersonating");
+        }
+
+        const thread = await ownHostThread(ctx, args.threadId, userId);
+
+        if (!thread) {
+            throw new LunoraError("NOT_FOUND", "Thread not found");
+        }
+
+        // A locked chat takes no turn without its unlock proof, and a commit writes to the owner's repository from it just the same.
+        if (isThreadLocked(thread)) {
+            throw new LunoraError("FORBIDDEN", "Unlock this chat to commit from it.");
+        }
+
+        const session = await sessionOfThread(ctx, args.threadId);
+
+        if (!session || session.status === "ended") {
+            return { reason: "ended" as const, sent: false };
+        }
+
+        // Its agent has not opened yet (a switch or a restart): the folder it will run in is not settled, and it may never open.
+        if (session.status === "starting") {
+            return { reason: "busy" as const, sent: false };
+        }
+
+        const input = checkCommitInput({ message: args.message, paths: args.paths });
+
+        if (!input) {
+            return { reason: "invalid" as const, sent: false };
+        }
+
+        // The agent may be writing the files this commit is about: it waits for the turn to end.
+        if (await liveHostStream(ctx, args.threadId)) {
+            return { reason: "running" as const, sent: false };
+        }
+
+        // From the primary: the pairing decides whether the computer is still the caller's and not a server.
+        const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: session.deviceId, userId } });
+
+        if (!device || device.viaDeviceId !== undefined || device.transport === "ssh") {
+            return { reason: "unpaired" as const, sent: false };
+        }
+
+        // A computer limited to some projects is not asked to write in a chat outside them, the rule a send and a switch follow.
+        if (!isDeviceInScope(device, await resolveThreadProject(ctx, thread, userId, [device], { primary: true }))) {
+            throw new LunoraError("BAD_REQUEST", "That computer is not allowed in this project. Change which projects it may be used in, in its settings.", {
+                data: { code: HOST_START_OUT_OF_SCOPE },
+            });
+        }
+
+        // One commit at a time in this thread. A pending call past its claim window can no longer be claimed, so it does not count.
+        if (await hasOpenCommit(ctx, session.deviceId, args.threadId, ctx.now)) {
+            return { reason: "busy" as const, sent: false };
+        }
+
+        const call = await createAcpCall(
+            ctx,
+            {
+                deviceId: session.deviceId,
+                input: { folderId: session.folderId, message: input.message, paths: input.paths },
+                kind: "acp_commit",
+                threadId: args.threadId,
+                userId,
+            },
+            ctx.now,
+        );
+
+        if ("error" in call) {
+            const { error } = call;
+
+            if (error === "offline" || error === "outdated") {
+                return { reason: error, sent: false };
+            }
+
+            if (error === "input_too_large") {
+                return { reason: "invalid" as const, sent: false };
+            }
+
+            return { reason: error === "ineligible" ? ("unpaired" as const) : ("busy" as const), sent: false };
+        }
+
+        ctx.log.event("acp.commit_and_push", { files: input.paths.length, sent: true });
+
+        return { callId: call.callId, sent: true };
+    });
+
+/**
+ * How a commit the caller asked for stands. Reads only the caller's own `acp_commit` call of this thread: any other id, thread or kind,
+ * and a call already pruned, reads as `unknown`. A made commit carries what the computer signed (branch, commit id, address), read as
+ * untrusted text and dropped when it is not in the form expected; a failed or unanswered one carries a short phrase from the fixed
+ * list the computer signs, never the call's input or git's own output.
+ */
+export const getHostCommit = authQuery
+    .input({ callId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
+    .output(
+        v.object({
+            branch: v.optional(v.string()),
+            canOpenPullRequest: v.optional(v.boolean()),
+            reason: v.optional(v.string()),
+            repository: v.optional(v.string()),
+            sha: v.optional(v.string()),
+            state: v.union(v.literal("done"), v.literal("failed"), v.literal("running"), v.literal("unknown")),
+        }),
+    )
+    .query(async ({ args, ctx }) => {
+        const callId = ctx.db.normalizeId("deviceCalls", args.callId);
+        const call = callId
+            ? await ctx.db.deviceCalls.findFirst({ where: { _id: callId, threadId: args.threadId, toolName: "acp_commit", userId: ctx.user.userId } })
+            : null;
+
+        if (!call) {
+            return { state: "unknown" as const };
+        }
+
+        if (call.status === "completed") {
+            const detail = parseCommitDetail(call.output);
+            // The branch and the repository are the chat's own: a chat locked since the commit shows nothing of them.
+            const thread = detail ? await ctx.db.threads.findFirst({ where: { _id: args.threadId, userId: ctx.user.userId } }) : null;
+
+            if (detail && (!thread || thread.deleted === true || thread.deletingAt !== undefined || isThreadLocked(thread))) {
+                return { state: "unknown" as const };
+            }
+
+            return detail
+                ? {
+                      branch: detail.branch,
+                      canOpenPullRequest: detail.canOpenPullRequest,
+                      repository: detail.repository,
+                      sha: detail.sha,
+                      state: "done" as const,
+                  }
+                : { reason: "The computer's answer was not one this app can read.", state: "failed" as const };
+        }
+
+        if (call.status === "pending" || call.status === "claimed") {
+            return { state: "running" as const };
+        }
+
+        return { reason: commitReasonOf(call), state: "failed" as const };
+    });
+
+/** Whether this cancel call, still open, already names this commit: a second press does not queue a second one. */
+const cancelsCommit = (call: { input: string; toolName: string }, commitCallId: string): boolean => {
+    try {
+        return call.toolName === "acp_cancel" && (JSON.parse(call.input) as { turnId?: unknown }).turnId === commitCallId;
+    } catch {
+        return false;
+    }
+};
+
+/**
+ * Asks the computer to stop a commit this caller started and that is still open, as `cancelHostClone` does for a clone: the stop command
+ * names the commit by its call id. This never says the commit stopped: its own answer, read through `getHostCommit`, does. A commit already
+ * made, or a push already sent, is not undone. The owner's own host thread and own call only; one already ended, another's or unknown
+ * reads as `done`.
+ */
+export const cancelHostCommit = authMutation
+    .use(rateLimit("hosts/answer"))
+    .input({ callId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
+    .output(v.object({ reason: v.optional(v.union(v.literal("busy"), v.literal("done"), v.literal("unpaired"))), sent: v.boolean() }))
+    .mutation(async ({ args, ctx }) => {
+        const { impersonatedBy, userId } = ctx.user;
+
+        if (impersonatedBy) {
+            throw new LunoraError("FORBIDDEN", "A commit cannot be stopped while impersonating");
+        }
+
+        const thread = await ownHostThread(ctx, args.threadId, userId);
+
+        if (!thread) {
+            throw new LunoraError("NOT_FOUND", "Thread not found");
+        }
+
+        const callId = ctx.db.normalizeId("deviceCalls", args.callId);
+        const call = callId ? await ctx.db.deviceCalls.findFirst({ where: { _id: callId, threadId: args.threadId, toolName: "acp_commit", userId } }) : null;
+        const lapsed = call?.status === "pending" && call.claimedAt === undefined && ctx.now - call.createdAt > ACP_CLAIM_WINDOW_MS;
+
+        if (!call || (call.status !== "claimed" && call.status !== "pending") || ctx.now >= call.deadline || lapsed) {
+            return { reason: "done" as const, sent: false };
+        }
+
+        // Not taken by the computer yet: it is ended here, so a computer that restarts before it learns of a stop cannot take it afterwards.
+        if (call.status === "pending" && call.claimedAt === undefined) {
+            await patchDeviceCall(ctx, call._id, { completedAt: ctx.now, error: COMMIT_CANCELLED_REASON, status: "failed", ...ACP_CLEARED });
+            await onAcpCallEnded(ctx, call, { error: COMMIT_CANCELLED_REASON, status: "failed" }, ctx.now);
+            ctx.log.event("acp.cancel_commit", { sent: true, unclaimed: true });
+
+            return { sent: true };
+        }
+
+        const session = await ctx.db.acpSessions.findFirst({ where: { deviceId: call.deviceId, threadId: args.threadId } });
+
+        if (!session) {
+            return { reason: "unpaired" as const, sent: false };
+        }
+
+        const queued = await countOpenCalls(
+            ctx,
+            call.deviceId,
+            (open) =>
+                !(open.status === "pending" && open.claimedAt === undefined && ctx.now - open.createdAt > ACP_CLAIM_WINDOW_MS) &&
+                cancelsCommit(open, args.callId),
+            1,
+        );
+
+        if (queued > 0) {
+            return { sent: true };
+        }
+
+        const result = await createAcpCancelCall(
+            ctx,
+            { deviceId: call.deviceId, hostSessionId: session.hostSessionId, threadId: args.threadId, turnId: args.callId, userId, withoutTitle: true },
+            ctx.now,
+        );
+
+        if ("error" in result) {
+            return { reason: result.error === "busy" ? ("busy" as const) : ("unpaired" as const), sent: false };
+        }
+
+        ctx.log.event("acp.cancel_commit", { sent: true });
+
+        return { sent: true };
+    });
+
+/** What the action below needs from the commit's call row, read in a query because an action has no database. */
+export const readCommitForPullRequest = internalQuery
+    .input({ callId: v.string(), threadId: v.id("threads"), userId: v.string() })
+    .output(v.union(v.null(), v.object({ branch: v.string(), repository: v.string() })))
+    .query(async ({ args, ctx }) => {
+        const callId = ctx.db.normalizeId("deviceCalls", args.callId);
+        const call = callId
+            ? await ctx.db.deviceCalls.findFirst({
+                  where: { _id: callId, status: "completed", threadId: args.threadId, toolName: "acp_commit", userId: args.userId },
+              })
+            : null;
+        const detail = call ? parseCommitDetail(call.output) : undefined;
+        // The chat can have been locked or deleted since the commit: its text is then not sent to GitHub, nor is it linked.
+        const thread = detail ? await ctx.db.threads.findFirst({ where: { _id: args.threadId, userId: args.userId } }) : null;
+
+        if (!thread || thread.deleted === true || thread.deletingAt !== undefined || isThreadLocked(thread)) {
+            return null;
+        }
+
+        return detail?.canOpenPullRequest ? { branch: detail.branch, repository: detail.repository } : null;
+    });
+
+const repoInfoSchema = z.object({ default_branch: z.string().min(1).max(250) });
+
+/** The repository's default branch: the base a pull request is opened against. */
+const defaultBranchOf = async (token: string, owner: string, name: string): Promise<string> => {
+    const request = createBoundRequester({ headers: DEVELOP_DRIVER.headers, origin: DEVELOP_DRIVER.apiOrigin, token });
+    const body = repoInfoSchema.parse(await readJson(await request(`/repos/${owner}/${name}`)));
+
+    return body.default_branch;
+};
+
+const PULL_REQUEST_REFUSALS = {
+    expired: "GitHub needs to be connected again to open the pull request. The branch is pushed.",
+    not_connected: "Connect GitHub in Settings to open the pull request. The branch is pushed.",
+    unavailable: "GitHub could not be reached to open the pull request. The branch is pushed.",
+} as const;
+
+/**
+ * Opens the pull request for a branch the computer pushed, from the backend, with the caller's own GitHub sign-in. The commit is read
+ * from the caller's own completed `acp_commit` call (never from the request), so the address and branch are the ones the computer signed
+ * and this side re-checked; the title and text are the person's, confirmed in the web. A pull request from that branch that is already
+ * open is returned, not opened again. A host with no pull-request adapter is not worked around: the branch stays pushed and this says so.
+ */
+export const openCommitPullRequest = authAction
+    .use(rateLimit("codingAgent/pr"))
+    .input({
+        body: v.sensitive(v.string().max(20_000)),
+        callId: v.string().max(MAX_LENGTH.id),
+        threadId: v.id("threads"),
+        title: v.sensitive(v.string().min(1).max(256)),
+    })
+    .output(v.union(v.object({ url: v.string() }), v.object({ error: v.string() })))
+    .action(async ({ args, ctx }) => {
+        const { impersonatedBy, userId } = ctx.user;
+
+        if (impersonatedBy) {
+            throw new LunoraError("FORBIDDEN", "A pull request cannot be opened while impersonating");
+        }
+
+        if (args.title.trim() === "") {
+            return { error: "A pull request needs a title." };
+        }
+
+        const commit = await ctx.runQuery(internal.acp.commit.readCommitForPullRequest, { callId: args.callId, threadId: args.threadId, userId });
+
+        if (!commit) {
+            return { error: "That commit is not one a pull request can be opened for from here." };
+        }
+
+        const outcome = await resolveGithubToken(ctx, userId);
+
+        if (!("accessToken" in outcome)) {
+            return { error: PULL_REQUEST_REFUSALS[outcome.problem] };
+        }
+
+        const { accessToken } = outcome;
+        const result = await openPullRequestForCommit(
+            { body: args.body, branch: commit.branch, repository: commit.repository, title: args.title },
+            {
+                api: pullRequestApiFromDriver(DEVELOP_DRIVER, accessToken),
+                defaultBranch: async (owner, name) => await defaultBranchOf(accessToken, owner, name),
+                secrets: [accessToken],
+            },
+        );
+
+        ctx.log.event("acp.open_commit_pull_request", { opened: "url" in result });
+
+        if ("url" in result) {
+            // The pull request exists on the host by now: the link to this chat is retried and never fails the answer.
+            await recordOpenedPullRequestWithRetry(ctx, { prUrl: result.url, threadId: args.threadId, userId });
+        }
+
+        return result;
+    });

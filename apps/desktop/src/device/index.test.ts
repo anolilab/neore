@@ -246,7 +246,7 @@ const makeCore = () => {
         acpSpawnPlanAsync: vi.fn(async (): Promise<string> => {
             throw new Error("that folder is not allowed");
         }),
-        acpUpdate: vi.fn(() => JSON.stringify({ agents: [], envNames: [] })),
+        acpUpdate: vi.fn(() => JSON.stringify({ agents: [], consents: [], envNames: [] })),
         acpView: vi.fn(() =>
             JSON.stringify({ agents: [{ args: [], command: "agent", envNames: [], install: null, key: "alpha", label: "Alpha" }], envNames: [] }),
         ),

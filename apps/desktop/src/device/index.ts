@@ -18,7 +18,8 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSave
 
 import { cloneRepo, CloneRuns } from "../acp/clone";
 import type { AcpCommand, AppliedCall } from "../acp/commands";
-import { CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
+import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
+import { commitAndPush, detailOf, FOLDER_NOT_APPROVED, PAIRING_CHANGED } from "../acp/commit";
 import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED } from "../acp/early-sends";
 import { HookApprovals } from "../acp/hooks/approvals";
 import { AcpImporter } from "../acp/import";
@@ -509,6 +510,22 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** The clones running now, so a cancel can reach the one it names. */
     const cloneRuns = new CloneRuns();
 
+    // A clone or a commit that reaches here while an unpair is under way began after its sweep of the running ones: it is stopped at once.
+    const beginRun = (callId: string, folderPath?: string): AbortSignal => {
+        const signal = cloneRuns.begin(callId, folderPath);
+
+        if (unpairing) {
+            cloneRuns.cancel(callId);
+        }
+
+        return signal;
+    };
+
+    /** A commit under way for a folder this view no longer approves: its later git steps do not start. */
+    const stopUnapprovedCommits = (view: AcpView): void => {
+        cloneRuns.abortOutside(view.consents.map((consent) => consent.folderPath));
+    };
+
     /** Gives the posts the local poster has queued (the ends of withdrawn turns) a bounded time to reach the backend, before the pairing that signs them goes. */
     const flushHost = async (): Promise<void> => {
         const deadline = Date.now() + HOST_FLUSH_MS;
@@ -558,7 +575,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         contextAllowed(call.deviceId) && (call.guidanceEpoch === undefined || requireCore().guidanceEpoch(call.deviceId) === call.guidanceEpoch);
 
     /** Carries out one command the backend sent, after its receipt is written (`acp/commands.ts`). */
-    const applyCommand = (command: AcpCommand, call: AppliedCall): "accepted" | Promise<"accepted"> | typeof HELD => {
+    const applyCommand = (command: AcpCommand, call: AppliedCall): string | Promise<string> | typeof HELD => {
         // The core judged the switch when it prepared the call, and the receipt was written since: a switch turned off in between, or an
         // unpair that began, must stop guidance that no sweep of the held sends has seen yet. Before anything is acquired for the send:
         // a server's runtime is not made for a message that is refused.
@@ -579,6 +596,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
                 // A running clone has no turn: the backend names it by its call id, in the turn's place. Clones run on this computer only.
                 if (server === undefined) {
+                    // One registry for both: a commit, like a clone, has no turn and is named by its call id, and a stop that comes first is kept.
                     cloneRuns.cancel(command.turnId);
                 }
 
@@ -587,7 +605,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             case "clone": {
                 // The call stays open until the clone ends (the receipt says it was cut off until then): the folder it made is the answer.
                 return (async () => {
-                    const signal = cloneRuns.begin(call.callId);
+                    const signal = beginRun(call.callId);
 
                     try {
                         await cloneRepo({
@@ -604,6 +622,36 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     }
 
                     return "accepted" as const;
+                })();
+            }
+            case "commit": {
+                // The pairing it was prepared under has changed since its receipt was written (an unpair, or a new pairing): it is not made.
+                if (call.guidanceEpoch !== undefined && requireCore().guidanceEpoch(call.deviceId) !== call.guidanceEpoch) {
+                    throw new Error(PAIRING_CHANGED);
+                }
+
+                // The folder was approved when the call was prepared; its approval may have been withdrawn since, and the withdrawal ends the agent's session, not this.
+                if ((JSON.parse(core.acpView()) as AcpView).consents.every((consent) => consent.folderPath !== command.folderPath)) {
+                    throw new Error(FOLDER_NOT_APPROVED);
+                }
+
+                // Like a clone, the call stays open until git ends (the receipt says it was cut off until then): the signed detail is the answer.
+                return (async () => {
+                    const signal = beginRun(call.callId, command.folderPath);
+
+                    try {
+                        const result = await commitAndPush({
+                            expiresAt: call.expiresAt,
+                            folderPath: command.folderPath,
+                            message: command.message,
+                            paths: command.paths,
+                            signal,
+                        });
+
+                        return acceptedWith(detailOf(result));
+                    } finally {
+                        cloneRuns.end(call.callId);
+                    }
                 })();
             }
             case "permissionAnswer": {
@@ -706,6 +754,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // Synchronous: `will-quit` cannot await, and an agent left behind would outlive the app.
         state.acp?.killAll();
         state.servers?.killAll();
+        cloneRuns.abortAll();
         sleepLock.release();
         state.host?.stop();
         state.servers?.stop();
@@ -920,6 +969,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             // Before the first wait of the sweep below: from here no guided message is accepted or released until the unpair has ended.
             if (unpair === true) {
                 unpairing = true;
+                // A clone or a commit asked under the pairing that is going away is stopped: it must not reach its push once the pairing is gone.
+                cloneRuns.abortAll();
             }
 
             try {
@@ -1029,6 +1080,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         const view = JSON.parse(requireCore().acpUpdate(update)) as AcpView;
 
+        stopUnapprovedCommits(view);
+
         // A plan in flight holds the variables as they were.
         if (op === "setEnv" || op === "removeEnv") {
             state.acp?.environmentChanged(agentKey);
@@ -1084,6 +1137,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         if (view !== null) {
             state.acp?.forgetReport(key);
             // A reinstall drops the folder approvals of the old version; a running session was started under them.
+            stopUnapprovedCommits(view);
             await state.acp?.closeUnapproved(view);
             // Only now, with nothing running from it, does the old version's folder go.
             requireCore().acpInstallPrune(key);

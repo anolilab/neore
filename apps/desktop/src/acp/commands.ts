@@ -46,6 +46,7 @@ const UNREADABLE_LOG_WAIT_MS = 5 * 60_000 + KEEP_AFTER_EXPIRY_MS;
 export type AcpCommand =
     | { keepQueue?: boolean; kind: "cancel"; sessionId: string; turnId: string }
     | { directory: string; folderId: string; folderLabel: string; folderPath: string; kind: "clone"; url: string }
+    | { folderId: string; folderLabel: string; folderPath: string; kind: "commit"; message: string; paths: string[] }
     | { kind: "permissionAnswer"; optionId: string; requestId: string; sessionId: string }
     | { kind: "permissionDecline"; requestId: string; sessionId: string }
     | { context?: string; kind: "send"; sessionId: string; text: string; turnId: string }
@@ -80,6 +81,8 @@ interface Prepared {
 export interface CommandCore {
     acpPrepare: (envelope: string, signature: string) => string;
     acpSign: (envelope: string, signature: string, outcome: string) => string;
+    /** The signed result of a carried-out commit, with the one line it made (`acpSignDetail` in the core). */
+    acpSignDetail: (envelope: string, signature: string, detail: string) => string;
 }
 
 /** What a command's `apply` is told about its call. */
@@ -133,6 +136,17 @@ export const CONTEXT_OFF = "context_off";
 const INTERRUPTED = "the app restarted before the agent answered, so the change may or may not have been made";
 /** What a redelivered clone is refused with when the app went down before the clone ended: the new folder may be there, whole or not. */
 const CLONE_INTERRUPTED = "the app restarted before the clone finished, so the folder may or may not be there";
+
+/** What a redelivered commit is refused with when the app went down before it ended: the commit or the push may or may not have been made. */
+export const COMMIT_INTERRUPTED = "the app restarted before the commit finished, so the commit or the push may or may not have been made";
+
+/**
+ * A carried-out commit's outcome: `accepted`, a tab, and the one line it made (branch, commit id, address). The receipt keeps this
+ * string where a refusal goes, so a redelivery after a lost answer signs the same detail again instead of a bare `accepted`.
+ */
+export const acceptedWith = (detail: string): string => `${ACCEPTED}\t${detail}`;
+
+const detailOf = (outcome: string): string | undefined => (outcome.startsWith(`${ACCEPTED}\t`) ? outcome.slice(ACCEPTED.length + 1) : undefined);
 
 export const HELD: Held = { held: true };
 
@@ -281,8 +295,9 @@ export class HostCommands {
         const { core } = this.options;
         const prepared = JSON.parse(core.acpPrepare(envelope, signature)) as Prepared;
         const outcome = await this.outcomeOf(prepared, envelope, signature);
+        const detail = detailOf(outcome);
 
-        return JSON.parse(core.acpSign(envelope, signature, outcome)) as Signed;
+        return JSON.parse(detail === undefined ? core.acpSign(envelope, signature, outcome) : core.acpSignDetail(envelope, signature, detail)) as Signed;
     }
 
     /**
@@ -420,6 +435,7 @@ export class HostCommands {
             ...(isReplayable(command) && { held: signed }),
             ...(command.kind === "setConfig" && { refusal: INTERRUPTED }),
             ...(command.kind === "clone" && { refusal: CLONE_INTERRUPTED }),
+            ...(command.kind === "commit" && { refusal: COMMIT_INTERRUPTED }),
         };
 
         this.receipts.set(callId, receipt);

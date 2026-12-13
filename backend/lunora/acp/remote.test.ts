@@ -5604,6 +5604,46 @@ describe("sendToHost", () => {
         expect(again).toMatchObject({ messageId: first.messageId, outcome: "duplicate", streamId: first.streamId });
     });
 
+    const insertCommitCall = async (device: { deviceId: string }, threadId: string, fields: Record<string, unknown>) =>
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("deviceCalls", {
+                    createdAt: Date.now(),
+                    deadline: Date.now() + 60_000,
+                    deviceId: device.deviceId as never,
+                    deviceName: "Desk",
+                    envelope: "{}",
+                    input: "{}",
+                    signature: "s",
+                    status: "pending",
+                    taintedBy: [],
+                    threadId: threadId as never,
+                    toolName: "acp_commit",
+                    userId: ownerId,
+                    ...fields,
+                } as never),
+        );
+
+    it("sends nothing while a commit of the chat's files is on its way on the computer, and again once it has ended", async () => {
+        const { device, threadId } = await readyThread();
+        const callId = await insertCommitCall(device, threadId, {});
+
+        expect(await outcomeOfSend(threadId, "hi", "r1")).toBe("busy");
+        expect(await rows("messages", { threadId })).toHaveLength(0);
+
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", callId as never, { status: "completed" }));
+
+        expect(await outcomeOfSend(threadId, "hi", "r2")).toBe("sent");
+    });
+
+    it("does not count a claimed commit past its deadline, whether or not the lease job has run yet", async () => {
+        const { device, threadId } = await readyThread();
+
+        await insertCommitCall(device, threadId, { claimedAt: Date.now() - 120_000, deadline: Date.now() - 1, status: "claimed" });
+
+        expect(await outcomeOfSend(threadId, "hi", "r1")).toBe("sent");
+    });
+
     it("sends only into the owner's own host thread, and one turn at a time", async () => {
         const { threadId } = await readyThread();
         const stranger = await insertUser();

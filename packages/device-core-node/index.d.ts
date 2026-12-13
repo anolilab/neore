@@ -189,7 +189,7 @@ export declare class DeviceCore {
   /** Answers every waiting request of one session cancelled. Call when the session is cancelled or ends. */
   acpPermissionCancelSession(sessionId: string): void
   /**
-   * Checks one relayed coding-agent command (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`, `acp_clone`)
+   * Checks one relayed coding-agent command (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`, `acp_clone`, `acp_commit`)
    * without acting on it or spending its nonce (JSON `{ callId, expiresAt, command, refusal }`). The main process
    * writes its receipt, acts on `command`, then asks for the result with `acp_sign`.
    */
@@ -199,6 +199,11 @@ export declare class DeviceCore {
    * (`{ payload, signature }`, JSON).
    */
   acpSign(envelope: string, signature: string, outcome: string): string
+  /**
+   * The signed result of an `acp_commit` that was carried out, with the one line of detail it made (branch, commit id,
+   * repository address, tab separated). Throws for any other call and for a detail that is not one short line.
+   */
+  acpSignDetail(envelope: string, signature: string, detail: string): string
   /**
    * Answers the coding-agent request the backend named, under the device window's rules. Throws
    * `already_answered` when it is no longer waiting.
