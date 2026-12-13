@@ -517,7 +517,15 @@ const requireRemote = async (run: Run): Promise<{ remote: string; tracked: boole
 
 /** Nothing but this commit goes with the push: no commit that is on no remote, and nothing else staged. */
 const requireOnlyThisChat = async (run: Run, paths: ReadonlyArray<string>): Promise<string> => {
-    const unpushed = await run(["rev-list", "--count", "HEAD", "--not", "--remotes"]);
+    // The tip this check judges, read first and named in the check: the commit is made on it, or not made.
+    const head = await run(["rev-parse", "--verify", "HEAD"]);
+    const tip = head.stdout.trim();
+
+    if (tip === "" || head.code !== 0) {
+        throw new Error(NO_HISTORY);
+    }
+
+    const unpushed = await run(["rev-list", "--count", tip, "--not", "--remotes"]);
 
     if (unpushed.code !== 0) {
         throw new Error(NO_HISTORY);
@@ -527,9 +535,6 @@ const requireOnlyThisChat = async (run: Run, paths: ReadonlyArray<string>): Prom
         throw new Error(LOCAL_COMMITS);
     }
 
-    // The tip this check judged: the commit is made on it, or not made.
-    const head = await run(["rev-parse", "--verify", "HEAD"]);
-
     const chosen = new Set(paths);
     // `--no-renames`: a rename's source is listed too, so a staged removal of a file that is not the chat's cannot hide behind its new name.
     const staged = await run(["diff", "--cached", "--name-only", "--no-renames", "-z"]);
@@ -538,7 +543,7 @@ const requireOnlyThisChat = async (run: Run, paths: ReadonlyArray<string>): Prom
         throw new Error(OTHER_STAGED);
     }
 
-    return head.stdout.trim();
+    return tip;
 };
 
 interface Changes {
