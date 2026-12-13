@@ -153,6 +153,21 @@ const fieldsWake = (fields: Pick<ThreadPatch, "awaitingInput" | "status">, faile
     fields.awaitingInput !== undefined || fields.status === "error" || failed;
 
 /**
+ * Moves the thread's run counter up by one and returns it: each run and each edit that starts generating takes the next. A stop by
+ * run id compares the run's own number with the thread's, so a newer run or edit, even one purged since, marks it replaced.
+ */
+export const takeThreadRunSeq = async (db: Database, threadId: Id<"threads">): Promise<number> => {
+    const row = await db.get("threads", threadId);
+    const runSeq = (row?.runSeq ?? 0) + 1;
+
+    if (row) {
+        await patchRow(db, "threads", row, { runSeq });
+    }
+
+    return runSeq;
+};
+
+/**
  * The one writer of a thread's run state; `agent/threads.ts#updateThread` delegates here. A write that ends a pause or records a
  * reply removes `awaitingInput` (`patchesWithoutAwaitingInput`); a write that pauses for the owner or fails (`failed`: the run
  * failed in place, whatever status the thread goes back to) removes `snoozedUntil`. Each removal is in the same write as its cause.
@@ -369,6 +384,16 @@ export const deleteVectorRow = async (db: Database, vectorId: Id<VectorTableName
  */
 export const setMemoryVectorScope = async (db: Database, vectorId: Id<"embeddings_1024">, memoryScope: string): Promise<void> => {
     await db.patch("embeddings_1024", vectorId, { memory_scope: memoryScope });
+};
+
+/**
+ * Marks a project changed BEFORE a save writes its rule files (`projects.functions.setProjectRuleFiles`). The rule row and the project are
+ * two `.global()` writes, which do not roll back together, so the save marks the project first and again after ({@link markRuleFilesSaved}):
+ * a write that fails between the two leaves new rules under a project that already reads as changed, never under the old mark, and what a
+ * coding agent was last told is stamped with that mark (`acp/lib/context-stamp.ts`). A failed rule write only costs a recompose.
+ */
+export const markRuleFilesSaving = async (db: Database, projectId: Id<"projects">, now: number): Promise<void> => {
+    await db.patch("projects", projectId, { updatedAt: now });
 };
 
 /**

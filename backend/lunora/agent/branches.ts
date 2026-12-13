@@ -30,7 +30,7 @@ import type { MessageBranch } from "./branch-tree";
 import { BRANCH_ROOT, forkEnd, messageRowsOf } from "./branch-tree";
 import { endActiveGoals } from "../chat/goals/rows";
 import { addMessagesHandler, getMaxMessage } from "./messages";
-import { deleteVectorRow } from "./table-writes";
+import { deleteVectorRow, takeThreadRunSeq } from "./table-writes";
 import { requireOwnedThread } from "./thread-read-access";
 import type { VectorTableName } from "./vector/tables";
 import { isLockedWithoutProof } from "./thread-passcode";
@@ -764,6 +764,8 @@ export const saveEditedSiblingHandler = async (
 
     await ctx.db.patch("threads", threadId, { activeLeafMessageId: savedId });
     await syncActiveAgent(ctx, threadId, savedId);
+    // The edit's reply is generated with no stream row of its own: the counter still moves, so a stop by id of a run before it reads replaced.
+    await takeThreadRunSeq(ctx.db, threadId);
 
     return savedId;
 };

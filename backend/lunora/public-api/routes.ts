@@ -39,7 +39,6 @@ import {
     zMessageSchema,
     zModelSchema,
     zPage,
-    zRunStopSchema,
     zSearchQuerySchema,
     zSkillSchema,
     zSkillRunRequestSchema,
@@ -92,7 +91,7 @@ export interface RouteDefinition {
     handler: (input: RouteInput) => Promise<RouteResult>;
     /** The route can answer 409 `conflict` (documented in the OpenAPI output). */
     mayConflict?: boolean;
-    /** The route starts a turn, so a host-run thread answers 409 `host_thread_read_only` (documented in the OpenAPI output). */
+    /** A host-run thread answers 409 `host_thread_read_only` (documented in the OpenAPI output). */
     mayRefuseHostThread?: boolean;
     /**
      * Tools this route serves to MCP clients (`mcp.ts`). They share the route's handler, scopes and limits;
@@ -114,6 +113,8 @@ export interface RouteDefinition {
     response: z.ZodType | "ndjson";
     /** Every listed scope is required. Empty = any valid key. */
     scopes: ReadonlyArray<readonly [ApiResource, ApiAction]>;
+    /** A run named by id that a newer run of the thread replaced answers 409 `run_superseded` (documented in the OpenAPI output). */
+    stopsRun?: boolean;
     successStatus?: number;
     summary: string;
     tag: string;
@@ -295,6 +296,7 @@ const startChat = async (
                 ...(collected.pendingRequest && { pendingRequest: collected.pendingRequest }),
                 reasoning: collected.reasoning,
                 status: collected.status,
+                streamId: body.streamId,
                 text: collected.text,
                 threadId: body.threadId,
             },
@@ -342,6 +344,22 @@ const getUnlockedThread = async (ctx: HttpActionCtx, threadId: Id<"threads">) =>
     }
 
     return thread;
+};
+
+/**
+ * A thread on a shard the key may no longer reach (a grant revoked after its shard route was cached) is NOT FOUND, as a
+ * thread it cannot read is: Lunora refuses the dispatch with `FORBIDDEN_SHARD`, which would otherwise answer 500.
+ */
+const notFoundIfShardRefused = async <T>(run: () => Promise<T>): Promise<T> => {
+    try {
+        return await run();
+    } catch (error) {
+        if ((error as { code?: string } | null)?.code === "FORBIDDEN_SHARD") {
+            throw new PublicApiError("not_found", "Thread not found.");
+        }
+
+        throw error;
+    }
 };
 
 /** The sentence every tool that returns stored text carries: the text is data for the agent to read, not commands for it. */
@@ -570,13 +588,13 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         mayRefuseHostThread: true,
         mcp: [
             {
-                description: `Start a new Neore thread with a first message and wait for the reply (up to 5 minutes; if it takes longer, read it later with read_messages, which needs a key that can also read threads). Returns the reply text with its threadId and messageId. Counts against the account's daily message limit like a message sent in the app. The agent's tools run in ask mode: a run that needs a person's answer returns status "waiting_on_person" with the pending request, which only a person can answer in the app. Send an idempotencyKey to make a retry safe. ${USER_DATA_NOTE}`,
+                description: `Start a new Neore thread with a first message and wait for the reply (up to 5 minutes; if it takes longer, read it later with read_messages, which needs a key that can also read threads). Returns the reply text with its threadId, messageId and streamId (the run's id: stop_run stops a run that is still going after the wait). Counts against the account's daily message limit like a message sent in the app. The agent's tools run in ask mode: a run that needs a person's answer returns status "waiting_on_person" with the pending request, which only a person can answer in the app. Send an idempotencyKey to make a retry safe. ${USER_DATA_NOTE}`,
                 fixed: { stream: false },
                 tool: "create_thread",
                 when: "no-threadId",
             },
             {
-                description: `Send a message into an existing thread and wait for the reply (up to 5 minutes; if it takes longer, read it later with read_messages, which needs a key that can also read threads). Returns the reply text with its threadId and messageId. Counts against the account's daily message limit like a message sent in the app. A thread that runs on a paired computer is read-only here and answers host_thread_read_only. A run that needs a person's answer returns status "waiting_on_person" with the pending request, which only a person can answer in the app. If the reply is cut short (status interrupted) or the run paused and was answered meanwhile, read the full reply with read_messages. Send an idempotencyKey to make a retry safe. ${USER_DATA_NOTE}`,
+                description: `Send a message into an existing thread and wait for the reply (up to 5 minutes; if it takes longer, read it later with read_messages, which needs a key that can also read threads). Returns the reply text with its threadId, messageId and streamId (the run's id: stop_run stops a run that is still going after the wait). Counts against the account's daily message limit like a message sent in the app. A thread that runs on a paired computer is read-only here and answers host_thread_read_only. A run that needs a person's answer returns status "waiting_on_person" with the pending request, which only a person can answer in the app. If the reply is cut short (status interrupted) or the run paused and was answered meanwhile, read the full reply with read_messages. Send an idempotencyKey to make a retry safe. ${USER_DATA_NOTE}`,
                 fixed: { stream: false },
                 tool: "send_message",
                 when: "threadId",
@@ -724,48 +742,62 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
     },
     {
         description:
-            "Ends the run `runId` (the `streamId` that POST /chat answered) and no other: a run that has ended and was replaced by a newer run answers 409 `conflict`, so a late retry cannot stop the newer run. The latest run that already ended answers 200 with its final status, so a retry is safe. A run still live is stopped, whether or not it is the latest.",
+            "Stops the run that `streamId` names (the `streamId` that `POST /chat` returns) and answers `stopped: true, status: \"stopped\"`. Every step it has saved stays as the reply; the step it is still writing is saved by the run when it notices the stop, so a run whose worker has died loses that last step. One step is not saved even then: the closing summary a run writes after spending its step cap on tool calls ends without its text when the stop lands during it, unless it finishes in the second or two before the run notices the stop. A stop never reaches a run other than the one named. A run that has already ended stops nothing: as the thread's latest run it answers 200 `stopped: false` with its final `status` (`done`, `error` or `timeout`), so a retry reads the same answer; when a newer chat run (from the app or this API, not a tool-approval continuation of the same run; a reply from a model running in the browser counts once it is saved) or an app edit of the thread has started since (even one purged after its retention), `409 run_superseded`; an id that is no run of this thread (or a run purged after its retention), `404 not_found`; a `streamId` the path does not accept, `400 invalid_request`. The answer covers the stream `streamId` names and nothing after it: a run that paused for a person's approval ends that stream at the pause, so its id then reads `done` even if the part that runs after the answer fails (stop that part from the app). Only while the named run is still live: if another reply is live in the same thread the stop answers `409 conflict` and stops neither (retry once that reply has ended), and a group chat answers `409 conflict` too (stop its turn from the app). `run_superseded` carries the named run's own final status (`done`, `error` or `timeout`) in `error.details.status`. These answers read the run's state now: a retry with the same `Idempotency-Key` replays a successful answer for 24 hours, while an error (`conflict`, `run_superseded`, `not_found`) is not kept, so a retry with the key checks the run again.",
         handler: async (input) => {
             const threadId = idParameter(input, "threadId") as Id<"threads">;
-            const runId = idParameter(input, "runId");
-            const thread = await getUnlockedThread(input.ctx, threadId);
+            const streamId = idParameter(input, "streamId");
+            // The run lives on the thread owner's shard, as `/chat` put it there: a shared thread's is not the caller's.
+            const ctx = shardContext(input.ctx, await threadShardFor(input.ctx, input.identity.userId, threadId));
+            const thread = await notFoundIfShardRefused(() => getUnlockedThread(ctx, threadId));
 
-            // A coding-agent thread's turn runs on the user's computer, and the API never hands out its run id: that is the desktop's to end.
-            if (isHostRunThread(thread)) {
-                throw new PublicApiError("conflict", "This thread runs on a paired computer. Stop it from the app.");
+            // A redacted (public, someone else's) thread carries no `userId`.
+            if (!thread?.userId) {
+                throw new PublicApiError("not_found", "Thread not found.");
             }
 
-            // The run lives on the thread's shard, which is the owner's for a thread shared with the key's user.
-            const shardKey = await threadShardFor(input.ctx, input.identity.userId, threadId);
-            const result = await notFoundIfLocked(() =>
-                shardContext(input.ctx, shardKey).runMutation(api.chat.functions.abortThreadStream, { streamId: runId, threadId }),
-            );
+            // A coding agent's turn belongs to the paired computer, as everything else on such a thread does here.
+            if (isHostRunThread(thread)) {
+                throw new PublicApiError("host_thread_read_only", "This thread runs on a paired computer. Stop it from the app.");
+            }
 
-            if (result.outcome === "not_found" || result.outcome === undefined) {
-                throw new PublicApiError("not_found", "Run not found.");
+            // A lock that lands after the read above is refused by the procedure: not found too, as a locked thread is.
+            const result = await notFoundIfShardRefused(() => notFoundIfLocked(() => ctx.runMutation(api.chat.functions.stopRun, { streamId, threadId })));
+
+            if (result.outcome === "not_found") {
+                throw new PublicApiError("not_found", "No run with this id in this thread.");
             }
 
             if (result.outcome === "superseded") {
-                throw new PublicApiError("conflict", "A newer run has started in this thread. This run id is no longer the current run.");
+                throw new PublicApiError("run_superseded", "This run has ended and a newer run or edit of the thread replaced it; nothing was stopped.", {
+                    status: result.status,
+                });
             }
 
-            return {
-                data: {
-                    runId,
-                    status: result.outcome === "stopped" ? "stopped" : (result.status ?? "done"),
-                    stopped: result.outcome === "stopped",
-                    threadId,
-                },
-            };
+            return { data: { status: result.status ?? "stopped", stopped: result.stopped, streamId } };
         },
         mayConflict: true,
+        mayRefuseHostThread: true,
+        mcp: [
+            {
+                description: `Stop a run that is stuck or no longer wanted. Pass the thread's id and the run's streamId. Only that run stops. If it already ended as the thread's latest run, nothing is stopped and the answer is stopped: false with its final status, so a retry is safe; if a newer run or edit replaced it the answer is run_superseded, and an unknown id is not_found. A thread that runs on a paired computer answers host_thread_read_only. A run that is still live answers conflict while another reply is running in the thread, or in a group chat. ${USER_DATA_NOTE}`,
+                tool: "stop_run",
+            },
+        ],
         method: "post",
         operationId: "stopRun",
-        path: "/threads/{threadId}/runs/{runId}/stop",
-        response: zRunStopSchema,
+        path: "/threads/{threadId}/runs/{streamId}/stop",
+        response: z.object({
+            status: z.string().meta({
+                description:
+                    "`stopped` when this call ended the run; otherwise the final status of the thread's latest run, which had already ended (`done`, `error` or `timeout`).",
+            }),
+            stopped: z.boolean().meta({ description: "`true` only for the call that ended a live run." }),
+            streamId: z.string(),
+        }),
         scopes: [["chat", "write"]],
+        stopsRun: true,
         summary: "Stop a run",
-        tag: "Threads",
+        tag: "Chat",
     },
     {
         description: "Newest first. A branched thread lists only its active path, as in the app.",

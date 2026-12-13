@@ -230,16 +230,6 @@ export const zChatStartedSchema = z.object({
     threadId: z.string(),
 });
 
-export const zRunStopSchema = z.object({
-    runId: z.string(),
-    status: z.string().meta({
-        description:
-            "`stopped` when this call ended the run; otherwise the final status of a run that had already ended (`done`, `error` or `timeout`), so a retry reads the same answer.",
-    }),
-    stopped: z.boolean().meta({ description: "`true` only for the call that ended a live run." }),
-    threadId: z.string(),
-});
-
 export const zPendingRequestSchema = z.object({
     question: z.string().optional().meta({ description: "An `askUser` call's question." }),
     toolCallId: z.string(),
@@ -258,6 +248,7 @@ export const zChatCompletedSchema = z.object({
         description:
             "`done` on success; `waiting_on_person` when the run paused for an approval or a question (see `pendingRequest`); `interrupted` when the reply could not be followed to its end; otherwise why the generation stopped. For `interrupted`, and for a run that paused and was answered before this read ended, read the full reply from the thread's messages.",
     }),
+    streamId: z.string().meta({ description: "The run's id: pass it to POST /threads/{threadId}/runs/{streamId}/stop to stop a run that is still going." }),
     text: z.string(),
     threadId: z.string(),
 });

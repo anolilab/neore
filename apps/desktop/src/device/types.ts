@@ -128,6 +128,8 @@ export interface HostView {
     /** The coding agents registered for this server (their commands are paths on it) and the folders each is approved for. */
     acpAgents: { args: string[]; command: string; envNames: string[]; install: null; key: string; label: string }[];
     acpConsents: { agentKey: string; folderId: string; folderLabel: string; folderPath: string }[];
+    /** Whether the backend may hand this server's coding agents a block of account guidance (skills, project rules) with a prompt. */
+    acpContext: boolean;
     address: string;
     /** Whether the host software on the server runs coding agents; null while not connected. */
     agentsSupported: boolean | null;
@@ -135,6 +137,8 @@ export interface HostView {
     connected: boolean;
     deviceId: string;
     forwardAgent: boolean;
+    /** Moves when this server's guidance switch changes or the server is paired again: what a confirmation for it is given under. */
+    guidanceEpoch: number;
     identityFile: string | null;
     /** False where Neore does not share one connection between sessions (Windows): the server has an ssh process of its own. */
     multiplexed: boolean;
@@ -157,18 +161,18 @@ export interface Prompt {
         | { host: string; kind: "hostKeyChanged"; pinned: string[]; port: number; presented: string[] }
         | { host: string; kind: "passphrase"; prompt: string }
         | {
-            allowAlways: boolean;
-            detail: string;
-            /** The server the call runs on; absent for this computer. */
-            host?: string;
-            input: string;
-            kind: "call";
-            sandbox: { confined: boolean; note: string } | null;
-            taintedBy: string[];
-            threadTitle: string;
-            tool: string;
-            toolKind: string;
-        };
+              allowAlways: boolean;
+              detail: string;
+              /** The server the call runs on; absent for this computer. */
+              host?: string;
+              input: string;
+              kind: "call";
+              sandbox: { confined: boolean; note: string } | null;
+              taintedBy: string[];
+              threadTitle: string;
+              tool: string;
+              toolKind: string;
+          };
     expiresAt: number;
     id: number;
 }
@@ -199,6 +203,8 @@ export interface McpServerStatus {
 
 export interface SettingsView {
     accountLabel: string | null;
+    /** Whether the backend may hand this computer's coding agents a block of account guidance (skills, project rules) with a prompt. Off until the person turns it on here. */
+    acpContext: boolean;
     allowRules: string[];
     /** `shellNetwork === "on"`; kept for the Rust view's older readers. */
     allowShellNetwork: boolean;
@@ -210,6 +216,8 @@ export interface SettingsView {
     /** One per entry of `mcpServers`, in order. */
     mcpStatus: McpServerStatus[];
     paired: boolean;
+    /** Moves with every pairing and unpair: what a confirmation is given under, so it is not applied under another pairing. */
+    pairingEpoch: number;
     requireShellSandbox: boolean;
     roots: string[];
     sandboxUnavailable: string | null;
@@ -217,17 +225,19 @@ export interface SettingsView {
 }
 
 /** What the engine emits, parsed from the addon's JSON event strings. */
-export type CoreEvent
-    = | { agent: string; tool: string; type: "acpPermission" }
-        | { callId: string; deviceId: string; payload: string; signature: string; type: "progress" }
-        | { prompt: Prompt; type: "prompt" }
-        | { type: "acpPermissionsChanged" }
-        | { code: number | null; error: string | null; handle: number; signal: number | null; type: "hostAgentEnded" }
-        | { data: string; handle: number; stream: "stderr" | "stdout"; type: "hostAgent" }
-        | { type: "changed" };
+export type CoreEvent =
+    | { agent: string; tool: string; type: "acpPermission" }
+    | { callId: string; deviceId: string; payload: string; signature: string; type: "progress" }
+    | { prompt: Prompt; type: "prompt" }
+    | { type: "acpPermissionsChanged" }
+    | { code: number | null; error: string | null; handle: number; signal: number | null; type: "hostAgentEnded" }
+    | { data: string; handle: number; stream: "stderr" | "stdout"; type: "hostAgent" }
+    | { type: "changed" };
 
 /** The surface of the native `DeviceCore` class. */
 export interface DeviceCore {
+    /** Whether account guidance is switched on for this computer (no id) or the named server, from the saved settings; no folder is touched. */
+    acpContextAllowed: (deviceId?: string) => boolean;
     /** What to start for an approved agent on a server (JSON): only the user's variables, the server builds the rest. */
     acpHostSpawnPlan: (deviceId: string, agentKey: string, folder: string) => string;
     acpInstall: (request: string) => string;
@@ -241,12 +251,14 @@ export interface DeviceCore {
     acpPermissionAsk: (request: string) => Promise<string>;
     acpPermissionCancelSession: (sessionId: string) => void;
     acpPermissionDecline: (id: number) => void;
+    acpPermissionDeclineRemote: (sessionId: string, requestId: string) => void;
     acpPermissions: () => string;
     /** A relayed coding-agent command, checked but not acted on (`acp/commands.ts`). */
     acpPrepare: (envelope: string, signature: string) => string;
     /** Reads a file an agent's reply refers to, in Rust: only inside the folder the agent was approved for, only an allowed type. */
     acpReadMedia: (agentKey: string, folder: string, reference: string) => Promise<MediaRead>;
     acpSign: (envelope: string, signature: string, outcome: string) => string;
+    acpSignDetail: (envelope: string, signature: string, detail: string) => string;
     acpSpawnPlanAsync: (agentKey: string, folder: string | null) => Promise<string>;
     /** A coding agent's terminals (`acp/terminals.ts`), run by Rust in the shell sandbox; JSON strings. */
     acpTerminalAvailable: (folder: string) => boolean;
@@ -260,6 +272,8 @@ export interface DeviceCore {
     auditTail: () => string[];
     denyPrompts: () => void;
     execute: (envelope: string, signature: string) => Promise<string>;
+    /** The epoch of the guidance consent for this computer (no id) or the named server, as saved now; a prepared call carries the one it was judged under (`acpPrepare`). */
+    guidanceEpoch: (deviceId?: string) => number;
     hostAcpUpdate: (deviceId: string, update: string) => string;
     hostAgentStart: (deviceId: string, handle: number, agentKey: string, folder: string) => string;
     hostAgentStop: (handle: number) => void;

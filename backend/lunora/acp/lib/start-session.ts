@@ -46,6 +46,9 @@ export const openHostSession = async (
         // Kept on the row so the agent's `session_open` can be checked against it: a session that opens under another id did
         // not load this one.
         ...(nativeSessionId !== undefined && { nativeSessionId }),
+        // The computer marks a session it restores or forks as one whose requests only its own window may allow (`device-core`
+        // `acp_prepare`): the row says so too, so the web and the phone are not offered an allow it would refuse.
+        ...((forkSessionId !== undefined || nativeSessionId !== undefined) && { restored: true }),
         status: "starting",
         ...(taintedBy.length > 0 && { taintedBy }),
         threadId,
@@ -67,6 +70,8 @@ export const openHostSession = async (
                 threadId: threadId as string,
             },
             kind: "acp_start",
+            // The computer marks the session at its start, so a prompt typed there before the first send is judged as the session is.
+            taintedBy,
             threadId,
             userId,
         },

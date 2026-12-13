@@ -8,6 +8,8 @@
  * the user asked to hide (`scrub`), and bounded in memory: a session cannot grow it past the caps.
  */
 
+import { FrameFilter } from "./context-frame";
+
 /** One prompt and the reply to it. Either side may be empty (a transcript can open with the agent), never both. */
 export interface ReplayedTurn {
     reasoning: string;
@@ -49,7 +51,13 @@ type Field = keyof ReplayedTurn;
 const LIMITS: Record<Field, number> = { reasoning: MAX_IMPORT_REASONING_CHARS, text: MAX_IMPORT_TEXT_CHARS, user: MAX_IMPORT_USER_CHARS };
 
 interface Open extends ReplayedTurn {
+    /** A discarded turn that has been counted. */
+    counted?: boolean;
     cut: Set<Field>;
+    /** Past the turn limit (or the text limit): collected into nothing, and counted in `droppedTurns` once it has content. */
+    discarded: boolean;
+    /** Takes the guidance frames the desktop sent out of the person's words, however an agent cut and ordered them. */
+    frames: FrameFilter;
     /** The agent has answered: the next user message is a new turn. */
     spoke: boolean;
     /** The agent's id of the user message being collected; a different one starts the next turn. */
@@ -103,12 +111,14 @@ export class ReplayCollector {
 
         switch (update.sessionUpdate) {
             case "agent_message_chunk": {
+                this.settleHeld();
                 this.current ??= this.begin(undefined);
                 this.current.spoke = true;
                 this.append("text", text);
                 break;
             }
             case "agent_thought_chunk": {
+                this.settleHeld();
                 this.current ??= this.begin(undefined);
                 this.current.spoke = true;
                 this.append("reasoning", text);
@@ -119,10 +129,11 @@ export class ReplayCollector {
 
                 // The same message carries on; a new one, or the first after the agent spoke, is a new turn.
                 if (this.current === undefined || this.current.spoke || (messageId !== undefined && messageId !== this.current.userMessageId)) {
+                    this.settleHeld();
                     this.begin(messageId);
                 }
 
-                this.append("user", text);
+                this.appendUser(text);
                 break;
             }
             default: {
@@ -132,6 +143,8 @@ export class ReplayCollector {
     }
 
     public result(): Replay {
+        this.settleHeld();
+
         const turns: ReplayedTurn[] = [];
         let shortenedTurns = 0;
 
@@ -154,11 +167,14 @@ export class ReplayCollector {
     }
 
     private begin(userMessageId: string | undefined): Open {
-        const turn: Open = { cut: new Set(), reasoning: "", spoke: false, text: "", user: "", userMessageId };
+        // A turn that came to nothing (the guidance frame alone, under a message id of its own) gives its slot back to this one.
+        this.reclaimEmpty();
+
+        const turn: Open = { cut: new Set(), discarded: false, frames: new FrameFilter(), reasoning: "", spoke: false, text: "", user: "", userMessageId };
 
         if (this.open.length >= MAX_IMPORTED_TURNS || this.full) {
-            // Counted, and collected into nothing: the turn after it still ends this one.
-            this.droppedTurns += 1;
+            // Collected into nothing, and counted once it has content: the turn after it still ends this one.
+            turn.discarded = true;
             this.current = turn;
 
             return turn;
@@ -170,10 +186,48 @@ export class ReplayCollector {
         return turn;
     }
 
+    /** The turn being collected holds nothing (every field empty, nothing cut) and is the newest kept one: it is taken back out. */
+    private reclaimEmpty(): void {
+        const turn = this.current;
+
+        if (turn !== undefined && this.open.at(-1) === turn && turn.user === "" && turn.text === "" && turn.reasoning === "" && turn.cut.size === 0) {
+            this.open.pop();
+        }
+    }
+
+    /**
+     * The person's words, with the guidance frames the desktop sent beside the prompt taken out (an agent that kept them replays
+     * them as the person's own message: in one piece or several, first or later in the turn, one or more). A turn can hold
+     * several prompts when the agent gives no message ids, so the filter looks for a frame all through it.
+     */
+    private appendUser(chunk: string): void {
+        const kept = this.current?.frames.feed(chunk);
+
+        this.append("user", kept ?? "");
+    }
+
+    /** The user message ended (the agent spoke, another began, or the history is over): what the filter kept back is not a frame, and is kept as it came. */
+    private settleHeld(): void {
+        this.append("user", this.current?.frames.end() ?? "");
+    }
+
     private append(field: Field, chunk: string): void {
         const turn = this.current;
 
-        if (turn === undefined || chunk === "" || this.open.at(-1) !== turn) {
+        if (turn === undefined || chunk === "") {
+            return;
+        }
+
+        if (turn.discarded) {
+            if (turn.counted !== true) {
+                turn.counted = true;
+                this.droppedTurns += 1;
+            }
+
+            return;
+        }
+
+        if (this.open.at(-1) !== turn) {
             return;
         }
 

@@ -841,8 +841,6 @@ export const clearHostSessionHandler = async (
         throw new LunoraError("BAD_REQUEST", "This chat does not run on a coding agent");
     }
 
-    const taintedBy = await takeoverTaint(ctx, { current, fromHost: true, leaf, thread });
-
     // The reset row goes in BEFORE the new session: a session created after it is the clear's own, which a later switch
     // back may reload (`nativePlanFor` reloads only sessions newer than the newest reset).
     const last = await getMaxMessage(ctx, thread._id);
@@ -866,7 +864,9 @@ export const clearHostSessionHandler = async (
         now,
         offer: target.offer,
         sourceThreadId: thread._id,
-        taintedBy,
+        // A fresh agent that is handed nothing of the conversation before the reset (`pendingHandoffOf` stops at it): it holds no content
+        // from outside the person's own words, so the start is signed with none, and the old session's taint ends with it.
+        taintedBy: [],
         threadId: thread._id,
         userId: args.userId,
     });

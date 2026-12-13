@@ -34,10 +34,12 @@ const internals = await import("./internal");
 const { signDevicePayload, verifyDevicePayload } = await import("./lib/signing");
 const gdpr = await import("./gdpr");
 const { PAIRING_REVOCATION_RETENTION_MS, PAIRING_REVOKED_CODE } = await import("./lib/constants");
-const { MAX_DEVICES_PER_USER, MAX_OPEN_CALLS_PER_DEVICE, MIN_DEVICE_PROTOCOL } = await import("./lib/constants");
+const { MAX_DEVICES_PER_USER, MAX_OPEN_CALLS_PER_DEVICE, MIN_CONTEXT_PROTOCOL, MIN_DEVICE_PROTOCOL } = await import("./lib/constants");
 const { createAcpCall } = await import("./lib/acp-call");
+const { createHostStream } = await import("../chat/streaming/persistent/host");
+const { contextStampOf } = await import("../acp/lib/context-stamp");
 const { ACP_CLAIM_WINDOW_MS, DEVICE_CLAIM_WINDOW_MS } = await import("./lib/constants");
-const { claimWindowMs, isAcpTool, OPEN_CALL_PAGE } = await import("./lib/state");
+const { claimWindowMs, isAcpTool, isContextCapable, OPEN_CALL_PAGE } = await import("./lib/state");
 const { isDeviceInScope } = await import("./lib/scope");
 const { MACHINE_CLEAR_BATCH } = await import("../projects/machine-location");
 
@@ -449,6 +451,157 @@ describe("a computer too old for the backend", () => {
     });
 });
 
+describe("a computer's switch for sharing guidance with its agents", () => {
+    const report = async (deviceId: string, secret: string, issuedAt: number, extra: Record<string, unknown>) =>
+        await as(ownerId).mutation(functions.updateDeviceManifest as never, (await signManifest(deviceId, secret, issuedAt, extra)) as never);
+    const stored = async (deviceId: string) =>
+        (await harness.run(async (ctx: any) => await ctx.db.devices.findFirst({ where: { _id: deviceId } }))) as {
+            contextPush?: boolean;
+            hostProtocol?: number;
+        };
+    const listedPush = async (deviceId: string) =>
+        ((await as(ownerId).query(functions.listDevices as never, {} as never)) as { _id: string; contextPush?: boolean }[]).find(
+            (device) => device._id === deviceId,
+        )?.contextPush;
+
+    it("stores the signed switch, on or off, and shows it in the device list", async () => {
+        const { deviceId, secret } = await register(ownerId);
+
+        await report(deviceId, secret, Date.now() - 2000, { acpContext: true, protocol: MIN_CONTEXT_PROTOCOL });
+        const on = await stored(deviceId);
+
+        expect(on.contextPush).toBe(true);
+        expect(await listedPush(deviceId)).toBe(true);
+        expect(isContextCapable(on)).toBe(true);
+
+        await report(deviceId, secret, Date.now(), { acpContext: false, protocol: MIN_CONTEXT_PROTOCOL });
+
+        const off = await stored(deviceId);
+
+        expect(off.contextPush).toBe(false);
+        expect(await listedPush(deviceId)).toBe(false);
+        expect(isContextCapable(off)).toBe(false);
+    });
+
+    it("drops a value that is not a boolean, and a later manifest that stops reporting it clears the old one", async () => {
+        const { deviceId, secret } = await register(ownerId);
+
+        await report(deviceId, secret, Date.now() - 3000, { acpContext: true, protocol: MIN_CONTEXT_PROTOCOL });
+
+        for (const [index, value] of ["true", 1, null, {}, []].entries()) {
+            await report(deviceId, secret, Date.now() - 2000 + index, { acpContext: value, protocol: MIN_CONTEXT_PROTOCOL });
+
+            const row = await stored(deviceId);
+
+            expect(row.contextPush, JSON.stringify(value)).toBeUndefined();
+            expect(isContextCapable(row), JSON.stringify(value)).toBe(false);
+        }
+
+        await report(deviceId, secret, Date.now() - 1000, { acpContext: true, protocol: MIN_CONTEXT_PROTOCOL });
+        await report(deviceId, secret, Date.now(), { protocol: MIN_CONTEXT_PROTOCOL });
+
+        const cleared = await stored(deviceId);
+
+        expect(cleared.contextPush).toBeUndefined();
+        expect(await listedPush(deviceId)).toBeUndefined();
+    });
+});
+
+describe("a send queued with guidance when the computer opts out before it is claimed", () => {
+    const report = async (deviceId: string, secret: string, issuedAt: number, extra: Record<string, unknown>) =>
+        await as(ownerId).mutation(functions.updateDeviceManifest as never, (await signManifest(deviceId, secret, issuedAt, extra)) as never);
+    // As a real send queues it: the turn's stream carries the stamp of the guidance (the project it was read from, none here), which the claim reads.
+    const queue = async (deviceId: string, threadId: string, turnId: string, withContext: boolean) =>
+        (await harness.run(async (ctx: any) => {
+            if (withContext) {
+                await createHostStream(
+                    ctx,
+                    {
+                        context: { digest: "d", stamp: contextStampOf({ generation: "0", owns: false, projectId: "", projectUpdatedAt: 0 }) },
+                        hostState: "accepted",
+                        messageId: "m",
+                        threadId: threadId as never,
+                        turnId,
+                        userId: ownerId,
+                    },
+                    Date.now(),
+                );
+            }
+
+            return await createAcpCall(
+                ctx,
+                {
+                    deviceId: deviceId as never,
+                    input: { sessionId: "s", text: "hi", turnId, ...(withContext && { context: "the account's guidance" }) },
+                    kind: "acp_send",
+                    threadId: threadId as never,
+                    userId: ownerId,
+                },
+                Date.now(),
+            );
+        })) as { callId: string };
+    // The owner's own relay: guidance goes only to a sign-in with a live session of theirs and no impersonation mark.
+    const claim = async (deviceId: string, callId: string, claimId?: string) => {
+        const sessionId = (await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("session", {
+                    createdAt: 0,
+                    expiresAt: Date.now() + 86_400_000,
+                    token: `s-${String(Math.random())}`,
+                    updatedAt: 0,
+                    userId: ownerId,
+                }),
+        )) as string;
+
+        return await harness
+            .withIdentity({ sessionId, userId: ownerId } as never)
+            .mutation(functions.claimDeviceCall as never, { callId, claimId, deviceId } as never);
+    };
+    const optedIn = { acpContext: true, protocol: MIN_CONTEXT_PROTOCOL };
+
+    it("is refused at its first claim, failed with its payload cleared, while an ordinary send queued beside it is still claimed", async () => {
+        const { deviceId, secret } = await register(ownerId);
+        const threadId = await insertThread(ownerId);
+
+        await report(deviceId, secret, Date.now() - 2000, optedIn);
+
+        const guided = await queue(deviceId, threadId, "t1", true);
+        const plain = await queue(deviceId, threadId, "t2", false);
+
+        await report(deviceId, secret, Date.now(), { acpContext: false, protocol: MIN_CONTEXT_PROTOCOL });
+
+        await expect(claim(deviceId, guided.callId)).resolves.toEqual({ claimed: false });
+        expect(await readCall(guided.callId)).toMatchObject({ envelope: "", error: expect.stringContaining("no longer shares"), input: "", status: "failed" });
+        await expect(claim(deviceId, plain.callId)).resolves.toEqual({ claimed: true });
+    });
+
+    it("is refused when a window that already claimed it asks again after the opt-out", async () => {
+        const { deviceId, secret } = await register(ownerId);
+        const threadId = await insertThread(ownerId);
+
+        await report(deviceId, secret, Date.now() - 2000, optedIn);
+
+        const guided = await queue(deviceId, threadId, "t1", true);
+
+        await expect(claim(deviceId, guided.callId, "window-1")).resolves.toMatchObject({ claimed: true });
+        await report(deviceId, secret, Date.now(), {});
+        await expect(claim(deviceId, guided.callId, "window-1")).resolves.toEqual({ claimed: false });
+        expect(await readCall(guided.callId)).toMatchObject({ envelope: "", input: "", status: "failed" });
+    });
+
+    it("is still claimed while the computer stays opted in", async () => {
+        const { deviceId, secret } = await register(ownerId);
+        const threadId = await insertThread(ownerId);
+
+        await report(deviceId, secret, Date.now(), optedIn);
+
+        const guided = await queue(deviceId, threadId, "t1", true);
+
+        await expect(claim(deviceId, guided.callId)).resolves.toEqual({ claimed: true });
+        await expect(claim(deviceId, guided.callId, "again")).resolves.toEqual({ claimed: false });
+    });
+});
+
 describe("getDeviceToolContext", () => {
     const contextFor = async (threadId: string, userId = ownerId, now = Date.now()) =>
         (await harness.run(async (ctx: any) => await ctx.runQuery(internals.getDeviceToolContext, { now, threadId, userId }))) as {
@@ -605,6 +758,64 @@ describe("a device's project scope in the GDPR export", () => {
         };
 
         expect(exported.devices.map((device) => device.acpOffers)).toEqual([[offer]]);
+    });
+
+    it("carries the computer's sharing switch, off included, and leaves it out when never reported", async () => {
+        const first = await register(ownerId);
+        const second = await register(ownerId);
+
+        await register(ownerId);
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("devices", first.deviceId, { contextPush: true });
+            await ctx.db.patch("devices", second.deviceId, { contextPush: false });
+        });
+
+        const exported = (await harness.run(async (ctx: any) => await ctx.runQuery(gdpr.collectDevicesForExport, { userId: ownerId }))) as {
+            devices: { contextPush?: boolean }[];
+        };
+        const switches = exported.devices.map((device) => device.contextPush);
+
+        expect(switches.filter((value) => value === true)).toHaveLength(1);
+        expect(switches.filter((value) => value === false)).toHaveLength(1);
+        expect(switches.filter((value) => value === undefined)).toHaveLength(1);
+    });
+});
+
+describe("a queued guidance send in the GDPR export", () => {
+    it("keeps the prompt and ids and leaves the guidance out, so a few queued sends cannot outgrow the export step", async () => {
+        const { deviceId } = await register(ownerId);
+        const threadId = await insertThread(ownerId);
+        const insert = async (input: Record<string, string>, toolName: string) =>
+            await harness.run(async (ctx: any) => {
+                await ctx.db.insert("deviceCalls", {
+                    createdAt: Date.now(),
+                    deadline: Date.now() + 60_000,
+                    deviceId,
+                    deviceName: "Laptop",
+                    envelope: "",
+                    input: JSON.stringify(input),
+                    signature: "",
+                    status: "pending",
+                    taintedBy: [],
+                    threadId,
+                    toolName,
+                    userId: ownerId,
+                });
+            });
+
+        await insert({ context: "g".repeat(90_000), sessionId: "s", text: "hi", turnId: "t1" }, "acp_send");
+        await insert({ sessionId: "s", text: "plain", turnId: "t2" }, "acp_send");
+
+        const exported = (await harness.run(async (ctx: any) => await ctx.runQuery(gdpr.collectDevicesForExport, { userId: ownerId }))) as {
+            calls: { input: string }[];
+        };
+        const inputs = exported.calls.map((call) => JSON.parse(call.input) as Record<string, string>);
+
+        expect(inputs).toHaveLength(2);
+        expect(JSON.stringify(exported.calls).length).toBeLessThan(1000);
+        expect(inputs.map((input) => String(input.text)).toSorted((a, b) => a.localeCompare(b))).toEqual(["hi", "plain"]);
+        expect(inputs.some((input) => "context" in input)).toBe(false);
     });
 });
 

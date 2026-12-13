@@ -100,7 +100,7 @@ export const rememberResultOf = (outcome: ExtractionOutcome): { keepClaim: boole
     return { keepClaim: true, result: { facts: [], status: "nothing_asked" } };
 };
 
-type SourceArgs = { now: number; promptMessageId: string; replyKey?: string; threadId: Id<"threads">; userId: string };
+type SourceArgs = { now: number; organizationId?: string; promptMessageId: string; replyKey?: string; threadId: Id<"threads">; userId: string };
 
 type Source = { botId: string | undefined; promptAt: number; raw: string; typed: string };
 
@@ -130,6 +130,7 @@ const readSource = async (ctx: Pick<QueryCtx, "db">, { now, ...source }: SourceA
 const vSourceArgs = {
     // From the action: a query reads no clock of its own.
     now: v.number(),
+    organizationId: v.optional(v.string()),
     promptMessageId: v.string(),
     replyKey: v.optional(v.string()),
     threadId: v.id("threads"),
@@ -214,6 +215,7 @@ export const rememberFactFor = async (ctx: ActionCtx, args: Omit<SourceArgs, "no
                 assistantResponse: "",
                 botId,
                 messageAt: promptAt,
+                ...(args.organizationId && { organizationId: args.organizationId }),
                 promptAt,
                 promptMessageId: args.promptMessageId,
                 quotablePrompt: typed,
@@ -244,7 +246,13 @@ export const rememberFactFor = async (ctx: ActionCtx, args: Omit<SourceArgs, "no
 
 /** The `remember` tool's save, run on the user's own shard. */
 export const rememberFact = internalAction
-    .input({ promptMessageId: v.string(), replyKey: v.optional(v.string()), threadId: v.id("threads"), userId: v.string() })
+    .input({
+        organizationId: v.optional(v.string()),
+        promptMessageId: v.string(),
+        replyKey: v.optional(v.string()),
+        threadId: v.id("threads"),
+        userId: v.string(),
+    })
     .output(
         v.object({ facts: v.array(vRunFact), refused: v.optional(v.array(vAskedRefusal)), status: vRememberStatus, stopped: v.optional(vRequestedRefusal) }),
     )

@@ -57,7 +57,9 @@ export const saveName = (filename: string | undefined, type: string | undefined,
         return name;
     }
 
-    const extension = type ? EXTENSION_BY_TYPE[type.split(";", 1)[0]?.trim().toLowerCase() ?? ""] : undefined;
+    // Own keys only: a type such as "constructor" must not find an inherited property of the lookup object.
+    const key = type?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+    const extension = key !== "" && Object.hasOwn(EXTENSION_BY_TYPE, key) ? EXTENSION_BY_TYPE[key] : undefined;
 
     return extension ? `${name}.${extension}` : name;
 };
@@ -126,27 +128,120 @@ export const safeImageDownloadUrl = (url: string): string | undefined => {
  */
 export const HEADERS_DEADLINE_MS = 1000;
 
+/**
+ * How long a body may go without delivering bytes before the save is aborted. The timer restarts only on a chunk that
+ * carries bytes, so a slow but steady download is never cut off; an empty chunk does not postpone the deadline.
+ */
+export const STALL_MS = 30_000;
+
+/** Whether a chunk's bytes sit in a plain ArrayBuffer, which a Blob accepts; a shared buffer is not. The tag is read so the check holds across realms. */
+const ownsPlainBuffer = (chunk: Uint8Array): chunk is Uint8Array<ArrayBuffer> => Object.prototype.toString.call(chunk.buffer) === "[object ArrayBuffer]";
+
 /** URLs being saved right now: a second click on one does not start a second transfer. */
-const savesInFlight = new Set<string>();
+/** One save of a URL: its failure callbacks, its new-tab choice, and the time its header deadline falls at (`null` waits). */
+interface InFlightSave {
+    deadlineAt: number | null;
+    failures: (() => void)[];
+    fallback: boolean;
+    /** Re-arms the header timer while the fetch awaits headers, after a joiner moves the deadline later. */
+    rearm?: () => void;
+}
+
+const savesInFlight = new Map<string, InFlightSave>();
 
 /** How `saveFromUrl` waits for the file. */
 export interface SaveOptions {
+    /**
+     * Whether a failed save opens the URL in a new tab. `false` leaves the failure to `onFailure`: a caller that tells the user
+     * the save did not happen does not want the browser's error page as well. Default `true`.
+     */
+    fallback?: boolean;
+
     /**
      * How long the response headers may take before the save gives way to the new tab; `null` waits for them. Default
      * {@link HEADERS_DEADLINE_MS}, for a save started by the click itself. A caller that awaits something first (the
      * vault asks for the link) has spent the click's activation already, so it waits instead.
      */
     headersDeadlineMs?: number | null;
+
+    /**
+     * Called when the fetch or the body read fails or stalls (see {@link STALL_MS}). The URL then opens in a new tab,
+     * unless the callback synchronously starts a replacement save for the same URL. A returned promise is not awaited,
+     * and a rejection from it is discarded. A caller can tell the user the in-page save did not happen.
+     */
+    onFailure?: () => void;
 }
 
-const fetchBlob = async (url: string, headersDeadlineMs: number | null): Promise<Blob | undefined> => {
+/** Where the media type of a `Content-Type` value ends: its parameters (`;`) or a second, combined type (`,`). */
+const MEDIA_TYPE_END = /[,;]/u;
+
+/**
+ * Reads the body chunk by chunk and aborts `controller` when no chunk arrives within {@link STALL_MS}; aborting
+ * releases the connection and rejects the read.
+ */
+const readBody = async (response: Response, controller: AbortController): Promise<Blob> => {
+    if (!response.body) {
+        return await response.blob();
+    }
+
+    const reader = response.body.getReader();
+    const chunks: Uint8Array<ArrayBuffer>[] = [];
+    // Aborting the fetch errors its body stream, which rejects the pending `read()`. Re-armed only by a chunk that carries
+    // bytes: an empty chunk does not postpone the deadline.
+    const arm = (): ReturnType<typeof setTimeout> => setTimeout(() => controller.abort(), STALL_MS);
+    let stall = arm();
+
+    try {
+        for (;;) {
+            const { done, value } = await reader.read();
+
+            if (done) {
+                break;
+            }
+
+            // A chunk must own a plain buffer, the only kind a Blob accepts: anything else is refused, not cast.
+            if (!ownsPlainBuffer(value)) {
+                throw new TypeError("The response body is not a plain byte buffer");
+            }
+
+            if (value.byteLength > 0) {
+                chunks.push(value);
+                clearTimeout(stall);
+                stall = arm();
+            }
+        }
+    } catch (error) {
+        reader.cancel().catch(() => undefined);
+
+        throw error;
+    } finally {
+        clearTimeout(stall);
+    }
+
+    // Only the media type: a combined value such as "text/plain, image/png" would map to no extension.
+    const type = response.headers.get("content-type")?.split(MEDIA_TYPE_END, 1)[0]?.trim().toLowerCase() ?? "";
+
+    return new Blob(chunks, { type });
+};
+
+const fetchBlob = async (url: string, save: InFlightSave): Promise<Blob | undefined> => {
     const controller = new AbortController();
-    const deadline = headersDeadlineMs === null ? undefined : setTimeout(() => controller.abort(), headersDeadlineMs);
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+
+    // The header timer runs to the save's deadline, which a joining caller may move later while the headers are still awaited.
+    const arm = (): void => {
+        clearTimeout(deadline);
+        deadline = save.deadlineAt === null ? undefined : setTimeout(() => controller.abort(), Math.max(0, save.deadlineAt - Date.now()));
+    };
+
+    arm();
+    save.rearm = arm;
 
     try {
         const response = await fetch(url, { referrerPolicy: "no-referrer", signal: controller.signal });
 
         clearTimeout(deadline);
+        save.rearm = undefined;
 
         if (!response.ok) {
             await response.body?.cancel();
@@ -154,7 +249,7 @@ const fetchBlob = async (url: string, headersDeadlineMs: number | null): Promise
             return undefined;
         }
 
-        return await response.blob();
+        return await readBody(response, controller);
     } catch {
         return undefined;
     } finally {
@@ -167,16 +262,81 @@ const fetchBlob = async (url: string, headersDeadlineMs: number | null): Promise
  * than http(s), blob or data is left alone, and so is a second save of a URL still being fetched.
  */
 export const saveFromUrl = async (url: string, filename?: string, fallbackName?: string, options: SaveOptions = {}): Promise<void> => {
-    if (!isFetchable(url) || savesInFlight.has(url)) {
+    if (!isFetchable(url)) {
         return;
     }
 
-    savesInFlight.add(url);
+    // A second save of a URL still being fetched joins the first: its failure callback and its new-tab choice are kept for that
+    // one save, so neither caller is dropped silently.
+    const headersDeadlineMs = options.headersDeadlineMs === undefined ? HEADERS_DEADLINE_MS : options.headersDeadlineMs;
+    const headersDeadlineAt = headersDeadlineMs === null ? null : Date.now() + headersDeadlineMs;
+    const joined = savesInFlight.get(url);
+
+    if (joined) {
+        if (options.onFailure) {
+            joined.failures.push(options.onFailure);
+        }
+
+        // A caller that wants a new tab on failure needs it while the click's activation holds, so the shared wait is brought to its
+        // own. Only a caller that wants no tab may lengthen the shared wait, and only while no caller wants one.
+        if (options.fallback !== false) {
+            if (headersDeadlineAt !== null && (joined.deadlineAt === null || headersDeadlineAt < joined.deadlineAt)) {
+                joined.deadlineAt = headersDeadlineAt;
+                joined.rearm?.();
+            }
+        } else if (!joined.fallback && joined.deadlineAt !== null && (headersDeadlineAt === null || headersDeadlineAt > joined.deadlineAt)) {
+            joined.deadlineAt = headersDeadlineAt;
+            joined.rearm?.();
+        }
+
+        joined.fallback ||= options.fallback !== false;
+
+        return;
+    }
+
+    const entry: InFlightSave = {
+        deadlineAt: headersDeadlineAt,
+        failures: options.onFailure ? [options.onFailure] : [],
+        fallback: options.fallback !== false,
+    };
+
+    savesInFlight.set(url, entry);
+
+    // Released exactly once: a retry started from `onFailure` registers the same URL again, and the `finally` below must
+    // not drop that entry.
+    let released = false;
+    const release = (): void => {
+        if (released) {
+            return;
+        }
+
+        released = true;
+        savesInFlight.delete(url);
+    };
 
     try {
-        const blob = await fetchBlob(url, options.headersDeadlineMs === undefined ? HEADERS_DEADLINE_MS : options.headersDeadlineMs);
+        const blob = await fetchBlob(url, entry);
 
         if (!blob) {
+            // Released first, so a callback that retries this URL starts a new save instead of being ignored.
+            release();
+
+            // Every caller that joined this save hears of the failure. A throwing callback must not cost the others theirs, and a
+            // thenable (from any realm) that rejects is handled here, so the rejection cannot reach the app's global error handler.
+            for (const failure of entry.failures) {
+                try {
+                    Promise.resolve(failure()).catch(() => undefined);
+                } catch {
+                    // Reporting is best-effort; the new tab below is the recovery for the others.
+                }
+            }
+
+            // A retry started by a callback is registered again: it takes over, and a second download from the new tab would
+            // save the file twice. A caller that does not want a new tab (`fallback: false`) gets none.
+            if (savesInFlight.has(url) || !entry.fallback) {
+                return;
+            }
+
             clickAnchor(url, saveName(filename, undefined, fallbackName), true);
 
             return;
@@ -188,7 +348,7 @@ export const saveFromUrl = async (url: string, filename?: string, fallbackName?:
         // Revoked on the next task: the click has already handed the blob to the download.
         setTimeout(() => URL.revokeObjectURL(blobUrl), 0);
     } finally {
-        savesInFlight.delete(url);
+        release();
     }
 };
 
@@ -198,7 +358,7 @@ export const saveFromUrl = async (url: string, filename?: string, fallbackName?:
  * behaviour, and so does a link with no URL.
  */
 export const saveOnClick =
-    (url: string | undefined, filename?: string, fallbackName?: string) =>
+    (url: string | undefined, filename?: string, fallbackName?: string, options?: SaveOptions) =>
     (event: MouseEvent<HTMLAnchorElement>): void => {
         if (!url || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
             return;
@@ -206,5 +366,5 @@ export const saveOnClick =
 
         event.preventDefault();
         // It does not reject: a failed fetch falls back to opening the URL.
-        saveFromUrl(url, filename, fallbackName).catch(() => undefined);
+        saveFromUrl(url, filename, fallbackName, options).catch(() => undefined);
     };

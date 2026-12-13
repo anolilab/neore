@@ -1,70 +1,95 @@
-/** POST /threads/{threadId}/runs/{runId}/stop answers each outcome of `abortThreadStream` and refuses what it cannot stop. */
+/** The force-stop route stops the run its id names through `stopRun`, on the thread owner's shard, and leaves a host-run thread to the app. */
 import { describe, expect, it, vi } from "vitest";
 
+import { THREAD_LOCKED_CODE } from "../lib/thread-lock";
 import { ROUTES } from "./routes";
 
-vi.mock("../lib/thread-shard", async (importOriginal) => {
-    return { ...(await importOriginal<typeof import("../lib/thread-shard")>()), threadShardFor: async (_ctx: unknown, userId: string) => userId };
-});
-vi.mock("../lib/http-shard", async (importOriginal) => {
-    return { ...(await importOriginal<typeof import("../lib/http-shard")>()), shardContext: (ctx: unknown) => ctx };
-});
+const stopRoute = ROUTES.find((candidate) => candidate.operationId === "stopRun");
 
-const route = ROUTES.find((candidate) => candidate.operationId === "stopRun");
+/** A fake ctx: the grant lookup (it carries a `userId`) answers `grantOwner`, the thread read answers `thread`. */
+const input = (
+    thread: Record<string, unknown> | null,
+    {
+        answer = { status: "stopped", stopped: true },
+        grantOwner = null,
+        threadId = "t1",
+    }: { answer?: Record<string, unknown>; grantOwner?: string | null; threadId?: string } = {},
+) => {
+    const runMutation = vi.fn(async () => answer);
+    const runQuery = vi.fn(async (_reference: unknown, args: { userId?: string }) => (args.userId === undefined ? thread : grantOwner));
+    const forShard = vi.fn(() => {
+        return { runMutation, runQuery };
+    });
+    const ctx = { forShard, runMutation, runQuery };
 
-const request = (thread: Record<string, unknown>, stop: Record<string, unknown>) => {
-    const runMutation = vi.fn(async () => stop);
-    const ctx = { runMutation, runQuery: vi.fn(async () => thread) };
-
-    return { input: { ctx, identity: { userId: "owner" }, params: { runId: "s1", threadId: "t1" }, query: {} }, runMutation };
+    return { forShard, input: { ctx, identity: { userId: "owner" }, params: { streamId: "s1", threadId }, query: {} }, runMutation };
 };
 
-const cloudThread = { _id: "t1", status: "running", userId: "owner" };
-
-describe("POST /threads/{threadId}/runs/{runId}/stop", () => {
-    it("is a chat-write route that can conflict", () => {
-        expect(route?.method).toBe("post");
-        expect(route?.path).toBe("/threads/{threadId}/runs/{runId}/stop");
-        expect(route?.scopes).toStrictEqual([["chat", "write"]]);
-        expect(route?.mayConflict).toBe(true);
+describe("POST /threads/{threadId}/runs/{streamId}/stop", () => {
+    it("is a chat write, listed as the stop_run tool", () => {
+        expect(stopRoute?.scopes).toEqual([["chat", "write"]]);
+        expect(stopRoute?.mcp?.map((entry) => entry.tool)).toEqual(["stop_run"]);
     });
 
-    it("stops the current run, naming it", async () => {
-        const { input, runMutation } = request(cloudThread, { aborted: true, outcome: "stopped" });
+    it("stops the named run and says whether it did", async () => {
+        const { input: request, runMutation } = input({ _id: "t1", status: "running", userId: "owner" });
 
-        await expect(route?.handler(input as never)).resolves.toEqual({ data: { runId: "s1", status: "stopped", stopped: true, threadId: "t1" } });
+        await expect(stopRoute?.handler(request as never)).resolves.toEqual({ data: { status: "stopped", stopped: true, streamId: "s1" } });
         expect(runMutation).toHaveBeenCalledWith(expect.anything(), { streamId: "s1", threadId: "t1" });
     });
 
-    it("answers a conflict for a run that a newer run replaced", async () => {
-        const { input } = request(cloudThread, { aborted: false, outcome: "superseded", status: "done" });
+    it("answers 200 stopped: false with the final status for the thread's latest run that already ended", async () => {
+        const { input: request } = input({ _id: "t1", status: "active", userId: "owner" }, { answer: { outcome: "finished", status: "done", stopped: false } });
 
-        await expect(route?.handler(input as never)).rejects.toMatchObject({ code: "conflict" });
+        await expect(stopRoute?.handler(request as never)).resolves.toEqual({ data: { status: "done", stopped: false, streamId: "s1" } });
     });
 
-    it("answers success with the final status for a run that already ended", async () => {
-        const { input } = request(cloudThread, { aborted: false, outcome: "finished", status: "error" });
+    it("stops a run in a thread shared with the caller on its owner's shard", async () => {
+        const {
+            forShard,
+            input: request,
+            runMutation,
+        } = input({ _id: "t-shared", status: "running", userId: "someone-else" }, { grantOwner: "someone-else", threadId: "t-shared" });
 
-        await expect(route?.handler(input as never)).resolves.toEqual({ data: { runId: "s1", status: "error", stopped: false, threadId: "t1" } });
+        await expect(stopRoute?.handler(request as never)).resolves.toEqual({ data: { status: "stopped", stopped: true, streamId: "s1" } });
+        expect(forShard).toHaveBeenLastCalledWith("someone-else");
+        expect(runMutation).toHaveBeenCalledOnce();
     });
 
-    it("does not find a run of another thread", async () => {
-        const { input } = request(cloudThread, { aborted: false, outcome: "not_found" });
+    it("answers a missing thread as not found and stops nothing", async () => {
+        const { input: request, runMutation } = input(null, { threadId: "t-missing" });
 
-        await expect(route?.handler(input as never)).rejects.toMatchObject({ code: "not_found" });
-    });
-
-    it("refuses a host-run thread and stops nothing", async () => {
-        const { input, runMutation } = request({ ...cloudThread, runner: "host" }, { aborted: true, outcome: "stopped" });
-
-        await expect(route?.handler(input as never)).rejects.toMatchObject({ code: "conflict" });
+        await expect(stopRoute?.handler(request as never)).rejects.toMatchObject({ code: "not_found" });
         expect(runMutation).not.toHaveBeenCalled();
     });
 
-    it("rejects a malformed run id before any read", async () => {
-        const { input, runMutation } = request(cloudThread, {});
+    it("answers a shard the key can no longer reach as not found", async () => {
+        const { input: request } = input({ _id: "t1", status: "running", userId: "owner" });
 
-        await expect(route?.handler({ ...input, params: { runId: "a/b", threadId: "t1" } } as never)).rejects.toMatchObject({ code: "invalid_request" });
+        request.ctx.runMutation.mockRejectedValueOnce(Object.assign(new Error("Shard access forbidden"), { code: "FORBIDDEN_SHARD" }));
+
+        await expect(stopRoute?.handler(request as never)).rejects.toMatchObject({ code: "not_found" });
+    });
+
+    it("answers a lock that lands after the read as not found", async () => {
+        const { input: request } = input({ _id: "t1", status: "running", userId: "owner" });
+
+        request.ctx.runMutation.mockRejectedValueOnce(Object.assign(new Error("This chat is locked."), { data: { code: THREAD_LOCKED_CODE } }));
+
+        await expect(stopRoute?.handler(request as never)).rejects.toMatchObject({ code: "not_found" });
+    });
+
+    it("refuses a host-run thread and stops nothing", async () => {
+        const { input: request, runMutation } = input({ _id: "t1", runner: "host", status: "running", userId: "owner" });
+
+        await expect(stopRoute?.handler(request as never)).rejects.toMatchObject({ code: "host_thread_read_only" });
+        expect(runMutation).not.toHaveBeenCalled();
+    });
+
+    it("answers a locked thread as not found", async () => {
+        const { input: request, runMutation } = input({ _id: "t1", lockedAt: 1, status: "running", userId: "owner" });
+
+        await expect(stopRoute?.handler(request as never)).rejects.toMatchObject({ code: "not_found" });
         expect(runMutation).not.toHaveBeenCalled();
     });
 });

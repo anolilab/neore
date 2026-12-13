@@ -7,7 +7,7 @@
 import { HOST_STREAM_IDLE_MS, HOST_TURN_MAX_MS } from "../../../acp/lib/constants";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
-import { patchThread } from "../../../agent/table-writes";
+import { patchThread, takeThreadRunSeq } from "../../../agent/table-writes";
 import { patchRow, withoutUndefined } from "../../../lib/patch";
 import { noteShardDue } from "../../../lib/shard-housekeeping";
 import { recordRunEnd } from "../../../public-api/events-log";
@@ -32,6 +32,8 @@ export const createHostStream = async (
     ctx: Pick<MutationCtx, "db">,
     stream: {
         carriesHandoff?: boolean;
+        /** The guidance the turn's prompt carried and the stamp it was read under: the session records them at the turn's first agent event. */
+        context?: { digest: string; stamp: string };
         hostState: HostState;
         messageId: string;
         regenerate?: boolean;
@@ -41,20 +43,23 @@ export const createHostStream = async (
     },
     now: number,
 ): Promise<Id<"persistentStreams">> => {
-    const { carriesHandoff, hostState, messageId, regenerate, threadId, turnId, userId } = stream;
+    const { carriesHandoff, context, hostState, messageId, regenerate, threadId, turnId, userId } = stream;
     const expiresAt = now + HOST_STREAM_IDLE_MS;
+    const runSeq = await takeThreadRunSeq(ctx.db, threadId as Id<"threads">);
     const streamId = await ctx.db.insert("persistentStreams", {
         expiresAt,
         hostState,
         hostTurnId: turnId,
         messageId,
         producer: "host",
+        runSeq,
         status: "pending",
         streamingConfig: { contentType: "text", model: "host" },
         threadId,
         userId,
         ...(regenerate && { hostRegenerate: true }),
         ...(carriesHandoff && { carriesHandoff: true }),
+        ...(context && { contextDigest: context.digest, contextStamp: context.stamp }),
     });
 
     await noteShardDue(ctx, expiresAt);

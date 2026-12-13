@@ -1353,6 +1353,8 @@ describe("a result for a parent that waits on its own request", () => {
 
 describe("deleting a thread", () => {
     const deleteThread = async (threadId: string): Promise<unknown> => await internalCall(_deletePageForThreadId, { threadId });
+    /** The delete also marks the thread as deleting, in a job of its own (`agent/threads.ts#markThreadDeleting`): not sub-agent work. */
+    const isMarkDeleting = (job: { functionPath?: string }): boolean => job.functionPath === "agent_threads:markThreadDeleting";
     const ran = new Set<string>();
     /** The next marking continuation not yet run, by its args (the harness names no function path). */
     const continuation = (): Record<string, unknown> | undefined => {
@@ -1496,7 +1498,7 @@ describe("deleting a thread", () => {
             harness.scheduler
                 .list()
                 .slice(before)
-                .filter((job) => JSON.stringify(job.args).includes(lone)),
+                .filter((job) => !isMarkDeleting(job) && JSON.stringify(job.args).includes(lone)),
         ).toStrictEqual([]);
     });
 
@@ -1767,7 +1769,7 @@ describe("deleting a thread", () => {
         await deleteThread(worker);
         expect(await queuedLeft()).toBe(5);
 
-        const jobs = harness.scheduler.list().filter((job) => JSON.stringify(job.args) === JSON.stringify({ threadId: worker }));
+        const jobs = harness.scheduler.list().filter((job) => !isMarkDeleting(job) && JSON.stringify(job.args) === JSON.stringify({ threadId: worker }));
 
         expect(jobs).toHaveLength(1);
         await internalCall(cancelDeletedThreadQueue, { threadId: worker });

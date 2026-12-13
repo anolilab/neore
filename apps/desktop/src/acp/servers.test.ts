@@ -6,11 +6,12 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CONTEXT_CHANGED } from "./early-sends";
 import { declineGate } from "./permission";
 import type { AgentProcess } from "./process";
 import { spawnAgent } from "./process";
 import { RemoteAgents } from "./remote-process";
-import type { ServerRecord } from "./servers";
+import type { ServerAgentsOptions, ServerRecord } from "./servers";
 import { ServerAgents } from "./servers";
 import { Scratch } from "./testing/harness";
 
@@ -60,7 +61,7 @@ const backend = async (url: URL | string, init?: RequestInit): Promise<Response>
     return Response.json({ ended: false, next: (post.firstSeq ?? 0) + post.events.length });
 };
 
-const setup = (): { remote: RemoteAgents; servers: ServerAgents } => {
+const setup = (extra: Partial<ServerAgentsOptions> = {}): { remote: RemoteAgents; servers: ServerAgents } => {
     let remote!: RemoteAgents;
     const core = {
         hostAgentStart: (deviceId: string, handle: number, agentKey: string, folder: string): string => {
@@ -101,6 +102,7 @@ const setup = (): { remote: RemoteAgents; servers: ServerAgents } => {
     const servers = new ServerAgents({
         appVersion: "9.9.9",
         backendOrigin: () => new URL("https://backend.example/"),
+        contextAllowed: () => true,
         core: {
             acpHostSpawnPlan: (deviceId, agentKey, folder) => {
                 if (deviceId !== SERVER || agentKey !== "fake" || folder !== scratch.work) {
@@ -126,6 +128,7 @@ const setup = (): { remote: RemoteAgents; servers: ServerAgents } => {
         remote,
         servers: () => records ?? [record()],
         userData: scratch.dir,
+        ...extra,
     });
 
     created.push(servers);
@@ -194,6 +197,52 @@ describe("coding agents on a server", () => {
 
         // The folder is on the server: nothing of this computer's disk is read for what the turn changed.
         expect(turnEnd?.summary).toBeUndefined();
+    });
+
+    /** The `params` of each `session/prompt` the agent on the server received, whole. */
+    const promptsReceived = (): { prompt: { text: string; type: string }[] }[] =>
+        scratch.log().flatMap(({ received }) => (received?.method === "session/prompt" ? [received.params as { prompt: { text: string; type: string }[] }] : []));
+
+    it("hands a server's agent the guidance as a block of its own in front of the typed text, and posts the typed text alone", async () => {
+        const { servers } = setup();
+        const runtime = servers.get(SERVER);
+        const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+
+        // The send command's path: the server's own early sends, not the manager.
+        expect(runtime.early.submit({ context: "GUIDANCE-TEXT", sessionId, text: "hello", turnId: "turn-1" }, { callId: "c1", expiresAt: Date.now() + 60_000, threadId: "thread-1" })).toBe(
+            "accepted",
+        );
+        await expect.poll(() => posts.some(({ post }) => post.events.some((event) => event.kind === "turn_end")), { timeout: 8000 }).toBe(true);
+
+        const [request] = promptsReceived();
+
+        expect(request?.prompt).toHaveLength(2);
+        expect(request?.prompt[0]?.text).toContain("GUIDANCE-TEXT");
+        expect(request?.prompt[1]).toEqual({ text: "hello", type: "text" });
+        // What the backend is told about the turn holds the typed text and nothing of the guidance.
+        expect(JSON.stringify(posts)).toContain("hello");
+        expect(JSON.stringify(posts)).not.toContain("GUIDANCE-TEXT");
+        expect(scratch.violations()).toEqual([]);
+    });
+
+    it("takes a guidance block of the largest size down the connection whole, and a send without one stays a single block", async () => {
+        const { servers } = setup();
+        const runtime = servers.get(SERVER);
+        const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+        const largest = `${"rule line\n".repeat(6553)}${"x".repeat(64 * 1024 - 65_530)}`;
+
+        expect(Buffer.byteLength(largest)).toBe(64 * 1024);
+        runtime.early.submit({ context: largest, sessionId, text: "hello", turnId: "turn-1" }, { callId: "c1", expiresAt: Date.now() + 60_000, threadId: "thread-1" });
+        await expect.poll(() => posts.filter(({ post }) => post.events.some((event) => event.kind === "turn_end")).length, { timeout: 8000 }).toBe(1);
+        runtime.early.submit({ sessionId, text: "hello", turnId: "turn-2" }, { callId: "c2", expiresAt: Date.now() + 60_000, threadId: "thread-1" });
+        await expect.poll(() => posts.filter(({ post }) => post.events.some((event) => event.kind === "turn_end")).length, { timeout: 8000 }).toBe(2);
+
+        const [guided, plain] = promptsReceived();
+
+        expect(guided?.prompt[0]?.text).toContain(largest);
+        expect(guided?.prompt[1]?.text).toBe("hello");
+        expect(plain?.prompt).toEqual([{ text: "hello", type: "text" }]);
+        expect(scratch.violations()).toEqual([]);
     });
 
     it("builds a runtime only for a server this computer speaks for, and spawns nothing for any other", async () => {
@@ -291,6 +340,81 @@ describe("coding agents on a server", () => {
         expect(ended).toHaveLength(1);
         expect(runtime.acp.summaries()[0]?.status).toBe("ended");
         // The runtime is gone with the server: a later command cannot conjure it again.
+        expect(() => servers.get("someone-else")).toThrow("not paired");
+    });
+
+    it("takes a removed server's held guided message out of the command log, and fails its turn once, before the runtime is dropped", async () => {
+        const finished = vi.fn<(callId: string, strict?: boolean) => void>();
+        const settleRevocations = vi.fn(async () => {});
+        const { servers } = setup({ finished, settleRevocations });
+        const runtime = servers.get(SERVER);
+
+        // A session nobody has heard of yet: the message waits for it, with its signed envelope as the only copy of the guidance.
+        expect(runtime.early.submit({ context: "GUIDANCE-TEXT", sessionId: "not-open", text: "hello", turnId: "turn-held" }, { callId: "held-1", expiresAt: Date.now() + 60_000, threadId: "thread-1" })).toEqual({ held: true });
+        expect(finished).not.toHaveBeenCalled();
+
+        await servers.remove(SERVER);
+        secretGone = true;
+
+        expect(finished).toHaveBeenCalledExactlyOnceWith("held-1", true);
+        expect(settleRevocations).toHaveBeenCalledOnce();
+
+        const ended = posts.filter(({ post }) => post.turnId === "turn-held").flatMap(({ post }) => post.events).filter((event) => event.kind === "turn_end");
+
+        expect(ended).toHaveLength(1);
+        expect(JSON.stringify(posts)).not.toContain("GUIDANCE-TEXT");
+    });
+
+    it("fails a held guided message, once, when the server's consent changed while it waited, though guidance is on again", async () => {
+        const finished = vi.fn<(callId: string, strict?: boolean) => void>();
+        let epoch = 3;
+        const guidanceEpoch = vi.fn((deviceId: string) => (deviceId === SERVER ? epoch : -1));
+        const { servers } = setup({ finished, guidanceEpoch });
+        const runtime = servers.get(SERVER);
+
+        runtime.early.submit({ context: "GUIDANCE-TEXT", sessionId: "not-open", text: "hello", turnId: "turn-held" }, { callId: "held-3", expiresAt: Date.now() + 60_000, guidanceEpoch: 3, threadId: "thread-1" });
+
+        // The server was paired again (its epoch moved) before the session opened.
+        epoch = 5;
+        runtime.early.opened("not-open");
+
+        const ended = (): { error?: string }[] =>
+            posts.filter(({ post }) => post.turnId === "turn-held").flatMap(({ post }) => post.events as { error?: string; kind: string }[]).filter((event) => event.kind === "turn_end");
+
+        await expect.poll(() => ended().length, { timeout: 8000 }).toBe(1);
+        // Releasing the message asked for this server's own epoch, and no other's.
+        expect(guidanceEpoch).toHaveBeenCalledWith(SERVER);
+        expect(guidanceEpoch.mock.calls.every(([deviceId]) => deviceId === SERVER)).toBe(true);
+        expect(ended()[0]?.error).toBe(CONTEXT_CHANGED);
+        expect(finished).toHaveBeenCalledExactlyOnceWith("held-3", false);
+        expect(JSON.stringify(posts)).not.toContain("GUIDANCE-TEXT");
+    });
+
+    it("keeps a server whose held guided message cannot be taken out of the command log, so a later removal can finish the job", async () => {
+        let writable = false;
+        const finished = vi.fn(async (_callId: string, _strict?: boolean) => {
+            if (!writable) {
+                throw new Error("the command log could not be written");
+            }
+        });
+        const settleRevocations = vi.fn(async () => {
+            if (!writable) {
+                throw new Error("the command log could not be written");
+            }
+        });
+        const { servers } = setup({ finished, settleRevocations });
+        const runtime = servers.get(SERVER);
+
+        runtime.early.submit({ context: "GUIDANCE-TEXT", sessionId: "not-open", text: "hello", turnId: "turn-held" }, { callId: "held-2", expiresAt: Date.now() + 60_000, threadId: "thread-1" });
+
+        await expect(servers.remove(SERVER)).rejects.toThrow("could not be written");
+        // The server is still there, and starts are allowed again.
+        expect(servers.get(SERVER)).toBe(runtime);
+
+        writable = true;
+        await servers.remove(SERVER);
+        secretGone = true;
+
         expect(() => servers.get("someone-else")).toThrow("not paired");
     });
 

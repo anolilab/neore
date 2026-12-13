@@ -799,6 +799,12 @@ describe("what a takeover carries into a command on the computer", () => {
         const { forkedThreadId } = await switchTo(source, hostTarget(device));
         const forked = forkedThreadId as string;
 
+        // The start is signed with it too, so the computer marks the session before any prompt (one typed there included).
+        const [start] = await rows("deviceCalls", { toolName: "acp_start" });
+
+        expect(start?.taintedBy).toEqual(["web"]);
+        expect((JSON.parse(start?.envelope as string) as { taintedBy: string[] }).taintedBy).toEqual(["web"]);
+
         await openStartedSession(device, forked);
         expect((await sendText(forked, "now fix the failing test")).outcome).toBe("sent");
         await finishSentTurn(device, forked);
@@ -2015,6 +2021,27 @@ describe("/clear on a coding agent's thread", () => {
 
         expect(reset).toMatchObject({ message: { content: "", role: "system" } });
         expect(await run(async (ctx) => await pendingHandoffOf(ctx, await ctx.db.get("threads", threadId as never)))).toBeUndefined();
+
+        // It holds nothing from outside the person's own words, so neither the row nor the signed start carries a taint.
+        const start = (await rows("deviceCalls", { toolName: "acp_start" })).find((call) => call.input.includes(after.hostSessionId));
+
+        expect(after.taintedBy).toBeUndefined();
+        expect(start?.taintedBy).toEqual([]);
+        expect((JSON.parse(start?.envelope as string) as { taintedBy: string[] }).taintedBy).toEqual([]);
+    });
+
+    it("does not carry the cleared session's taint into the new one, which holds none of what it was given", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 2);
+        const [before] = await sessionsOf(threadId);
+
+        await run(async (ctx) => await ctx.db.patch("acpSessions", before!._id, { taintedBy: ["web", "files"] }));
+        await run(async (ctx) => await switchModule.clearHostSessionHandler(ctx, { clientId: "clear-tainted", threadId: threadId as never, userId: ownerId }));
+
+        const [after] = await sessionsOf(threadId);
+
+        expect(after!._id).not.toBe(before!._id);
+        expect(after?.taintedBy).toBeUndefined();
     });
 
     it("refuses a chat that may not run on a computer, and starts no session", async () => {
