@@ -416,4 +416,9 @@ describe("getModelContextWindow on Workers AI models", () => {
         expect(getModelContextWindow("cf-kimi-k2.5")).toBe(262_144);
         expect(getModelContextWindow("cf-gemma-3-12b")).toBe(256_000);
     });
+
+    it("does not give a custom endpoint the Workers AI window because its own model id carries the same words", () => {
+        expect(getModelContextWindow("custom:endpoint-1:qwen3.8-27b")).toBe(128_000);
+        expect(getModelContextWindow("custom:endpoint-1:gemma-4-26b")).toBe(128_000);
+    });
 });
