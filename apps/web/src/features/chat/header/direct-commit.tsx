@@ -213,7 +213,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                     id={ids.title}
                     maxLength={PULL_REQUEST_TITLE_MAX}
                     onChange={(event) => onDraft({ ...draft, title: event.target.value })}
-                    required={!made || state.commit.canOpenPullRequest}
+                    required={made && state.commit.canOpenPullRequest}
                     value={draft.title}
                 />
                 {titleBlocks && (

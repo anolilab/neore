@@ -21,6 +21,7 @@ import { resolveGithubToken } from "../connectors/lib/github-token";
 import { createAcpCall, createAcpCancelCall } from "../devices/lib/acp-call";
 import { patchDeviceCall } from "../devices/lib/call-writes";
 import { ACP_CLAIM_WINDOW_MS } from "../devices/lib/constants";
+import { isDeviceInScope, resolveThreadProject } from "../devices/lib/scope";
 import { countOpenCalls } from "../devices/lib/state";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { isThreadLocked } from "../lib/thread-lock";
@@ -35,6 +36,7 @@ import { onAcpCallEnded } from "./lib/calls";
 import { commitReasonOf, checkCommitInput, COMMIT_CANCELLED_REASON, COMMIT_PATHS_MAX, COMMIT_PATH_MAX_BYTES, parseCommitDetail } from "./lib/commit-input";
 import { hasOpenCommit } from "./lib/open-commit";
 import { sessionOfThread } from "./lib/sessions";
+import { HOST_START_OUT_OF_SCOPE } from "./lib/start";
 import { liveHostStream, ownHostThread } from "./remote";
 
 /** Characters, not bytes: the bytes are judged by `checkCommitInput`. A message of 4096 bytes is at most 4096 characters. */
@@ -116,6 +118,13 @@ export const commitAndPush = authMutation
 
         if (!device || device.viaDeviceId !== undefined || device.transport === "ssh") {
             return { reason: "unpaired" as const, sent: false };
+        }
+
+        // A computer limited to some projects is not asked to write in a chat outside them, the rule a send and a switch follow.
+        if (!isDeviceInScope(device, await resolveThreadProject(ctx, thread, userId, [device], { primary: true }))) {
+            throw new LunoraError("BAD_REQUEST", "That computer is not allowed in this project. Change which projects it may be used in, in its settings.", {
+                data: { code: HOST_START_OUT_OF_SCOPE },
+            });
         }
 
         // One commit at a time in this thread. A pending call past its claim window can no longer be claimed, so it does not count.

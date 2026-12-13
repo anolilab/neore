@@ -321,6 +321,18 @@ describe("commitAndPush", () => {
         expect(await commitCalls()).toHaveLength(0);
     });
 
+    it("refuses a chat outside the projects its computer is limited to, and sends no call", async () => {
+        const { device, threadId } = await readySession();
+
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId, { projectIds: ["other-project"] as never }));
+        await expect(start(threadId)).rejects.toThrow("not allowed in this project");
+        expect(await commitCalls()).toHaveLength(0);
+
+        const open = await readySession();
+
+        await expect(start(open.threadId)).resolves.toMatchObject({ sent: true });
+    });
+
     it("refuses a second commit while the first is on its way, and takes one again once it ended", async () => {
         const { device, threadId } = await readySession();
         const first = (await start(threadId)) as { callId: string };
