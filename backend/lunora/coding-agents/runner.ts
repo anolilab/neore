@@ -255,13 +255,24 @@ const formatClaudeChunk = (chunk: string): { summary?: string; text: string } =>
  */
 export interface KeyHandover {
     claim: (setupApprovalSha: string | undefined) => Promise<boolean>;
+    /** Recorded just before the publish runs: from then on the key may have been delivered. */
+    sending: () => Promise<void>;
     settle: (delivered: boolean) => Promise<void>;
+}
+
+/** The publish of the provider key threw, so whether the agent got it is unknown; the key is not offered again. */
+export class KeyHandoverUnconfirmed extends Error {
+    constructor(cause: unknown) {
+        super("The key hand-over could not be confirmed", { cause });
+        this.name = "KeyHandoverUnconfirmed";
+    }
 }
 
 /**
  * Stages the key and publishes it, and tells `handover` how it ended. A staged key outlives its request only if both steps
- * fail, so a failure of either removes it again, best effort, before the error goes on. Whatever fails, the offer is
- * settled as not delivered and can be made again; one that answered success is delivered for good. Returns what the person should see for a hand-over that did not complete.
+ * fail, so a failure of either removes it again, best effort, before the error goes on. A failure before the publish ran
+ * settles the offer as not delivered, so it can be made again; a publish that threw may have delivered, and ends in
+ * {@link KeyHandoverUnconfirmed}; one that answered settles by its exit code. Returns what the person should see for a hand-over that did not complete.
  */
 const deliverKey = async (sandbox: Pick<SandboxHandle, "run" | "writeFile">, key: string, handover: KeyHandover | undefined): Promise<string> => {
     const removeStaged = async (): Promise<void> => {
@@ -278,16 +289,25 @@ const deliverKey = async (sandbox: Pick<SandboxHandle, "run" | "writeFile">, key
     }
 
     let published: CommandOutcome;
+    let sent = false;
 
     try {
+        await handover?.sending();
+        sent = true;
         published = await sandbox.run(buildKeyPublishCommand(), { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS });
     } catch (error) {
-        // A publish that threw follows the path of one that answered "not delivered": nothing stays staged and the offer is
-        // not left open, so the next poll may offer the key again while the script still asks for it.
         await removeStaged();
-        await handover?.settle(false).catch(() => {});
 
-        throw error;
+        if (!sent || handover === undefined) {
+            // Nothing was sent: the offer is settled as not delivered, and the next poll may make it again.
+            await handover?.settle(false).catch(() => {});
+
+            throw error;
+        }
+
+        // The publish may have run and delivered the key before its answer was lost: it is never offered again, and the run
+        // says so instead of waiting on a hand-over that cannot be confirmed.
+        throw new KeyHandoverUnconfirmed(error);
     }
 
     await handover?.settle(published.exitCode === 0);

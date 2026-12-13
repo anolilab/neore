@@ -15,6 +15,7 @@ import {
     expirePullRequest,
     isPullRequestStale,
     claimKeyHandover,
+    markKeySending,
     recordPoll,
     settleKeyHandover,
     setCodingAgentCommitIdentity,
@@ -494,6 +495,54 @@ describe("setup approval", () => {
         // The offer ended without delivery and may be repeated, but the prompt stays answered and closed.
         expect(await claim(runId, sha)).toEqual({ granted: true });
         expect(await approvalOf(runId)).toBeUndefined();
+    });
+
+    it("makes no first offer of the key to a run with no handover record whose agent has already started", async () => {
+        // No keyHandover field: a run from before the record existed, or one whose record was cleared.
+        const started = await startedRun("$ git clone x\n$ OpenAI Codex\nworking\n");
+
+        expect(await claim(started, sha)).toEqual({ granted: false });
+        expect(await handoverOf(started)).toBeUndefined();
+        // The record the sandbox offered is the agent's, not the script's: nothing is stored from it, and intake is closed.
+        expect(await approvalOf(started)).toBeUndefined();
+        const record = await stored(started);
+
+        expect(record.setupApprovalClosed).toBe(true);
+
+        // A log that lost its beginning may have lost the start line too.
+        expect(await claim(await startedRun("… (earlier output truncated)\nworking\n"))).toEqual({ granted: false });
+        // A run still waiting for its first key (the script has not started the agent) is offered it.
+        expect(await claim(await startedRun("$ git clone x\nrepository setup finished\n"))).toEqual({ granted: true });
+    });
+
+    it("never reopens an offer whose publish may have delivered, however long ago, and reopens one that never got that far", async () => {
+        const sent = await startedRun();
+
+        await claim(sent);
+        await harness.run(async (ctx: any) => await ctx.runMutation(markKeySending, { runId: sent }));
+        // The publish succeeded; the action died before it could settle. A minute and more later, still no second key.
+        await harness.run(async (ctx: any) => await ctx.db.patch("codingAgentRuns", sent, { keyOfferedAt: 1 }));
+
+        expect(await claim(sent)).toEqual({ granted: false });
+        expect(await handoverOf(sent)).toBe("sending");
+
+        // An offer that never reached the sending step is known not delivered: it lapses and may be made again.
+        const unsent = await startedRun();
+
+        await claim(unsent);
+        await harness.run(async (ctx: any) => await ctx.db.patch("codingAgentRuns", unsent, { keyOfferedAt: 1 }));
+
+        expect(await claim(unsent)).toEqual({ granted: true });
+
+        // A settled "not delivered" opens it again even from "sending"; "delivered" closes it for good.
+        await settle(sent, false);
+
+        expect(await claim(sent)).toEqual({ granted: true });
+
+        await settle(sent, true);
+        await harness.run(async (ctx: any) => await ctx.db.patch("codingAgentRuns", sent, { keyOfferedAt: 1 }));
+
+        expect(await claim(sent)).toEqual({ granted: false });
     });
 
     it("does not offer the key again while an offer is open, and after one that was settled as not delivered it does", async () => {

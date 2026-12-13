@@ -741,6 +741,10 @@ export const getRunForPoll = internalQuery
         };
     });
 
+/** Whether the run's own log shows its agent started: its start line is there, or the log lost its beginning. */
+const agentStartedIn = (log: string, agent: RunDoc["agent"]): boolean =>
+    log.startsWith(LOG_TRUNCATED_MARKER) || log.split("\n").includes(`$ ${CODING_AGENTS[agent].label}`);
+
 /** How long an offer of the key may stay open without being settled before another may be made. */
 export const KEY_OFFER_LEASE_MS = 60_000;
 
@@ -761,10 +765,14 @@ export const claimKeyHandover = internalMutation
             return { granted: false };
         }
 
-        // An offer is open until it is settled; one whose settling never came (the action died, an answer was lost) lapses
-        // after a while, so the run is never left waiting on an offer nobody is making.
+        // An offer is open until it is settled. One that never got as far as sending (the action died after the claim) lapses
+        // after a while, so the run is not left waiting on an offer nobody is making. One that reached "sending" may have
+        // delivered the key and never lapses: a second key must not reach an agent that is already running.
         const lapsed = run.keyHandover === "offering" && ctx.now - (run.keyOfferedAt ?? 0) > KEY_OFFER_LEASE_MS;
-        const granted = run.keyHandover === undefined || lapsed;
+        // No record is not eligibility by itself: a run from before the record existed, or one whose record was cleared, may
+        // already have started its agent, and a key request in its sandbox is then the agent's. Only a log that shows the
+        // agent has not started (its own start line is absent, and nothing was cut from the log) allows a first offer.
+        const granted = (run.keyHandover === undefined && !agentStartedIn(run.log, run.agent)) || lapsed;
         const open = run.setupApprovalClosed !== true;
 
         if (granted || open) {
@@ -772,12 +780,26 @@ export const claimKeyHandover = internalMutation
                 ...(granted && { keyHandover: "offering" as const, keyOfferedAt: ctx.now }),
                 ...(open && {
                     setupApprovalClosed: true,
-                    ...(args.setupApprovalSha !== undefined && isSetupSha(args.setupApprovalSha) && { setupApprovalSha: args.setupApprovalSha }),
+                    ...(granted && args.setupApprovalSha !== undefined && isSetupSha(args.setupApprovalSha) && { setupApprovalSha: args.setupApprovalSha }),
                 }),
             });
         }
 
         return { granted };
+    });
+
+/** The publish is about to run: from here on the key may be delivered, whatever happens to the rest of the offer. */
+export const markKeySending = internalMutation
+    .input({ runId: v.id("codingAgentRuns") })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const run = await ctx.db.get("codingAgentRuns", args.runId);
+
+        if (run?.keyHandover === "offering") {
+            await patchById(ctx.db, "codingAgentRuns", run._id, { keyHandover: "sending" as const });
+        }
+
+        return null;
     });
 
 /** How an offer of the key ended: delivered for good, or not delivered, which allows another offer. */
@@ -787,7 +809,7 @@ export const settleKeyHandover = internalMutation
     .mutation(async ({ args, ctx }) => {
         const run = await ctx.db.get("codingAgentRuns", args.runId);
 
-        if (run?.keyHandover === "offering") {
+        if (run?.keyHandover === "offering" || run?.keyHandover === "sending") {
             await patchById(ctx.db, "codingAgentRuns", run._id, { keyHandover: args.delivered ? ("delivered" as const) : undefined });
         }
 

@@ -29,6 +29,7 @@ import {
     describePullRequestFailure,
     finalizeRun,
     openPullRequestForBranch,
+    KeyHandoverUnconfirmed,
     pollRun,
     pullRequestApiFromDriver,
     pullRequestProblem,
@@ -320,6 +321,7 @@ describe("pollRun", () => {
 
                     return true;
                 },
+                sending: async () => {},
                 settle: async () => {},
             },
             offset: 0,
@@ -370,7 +372,13 @@ describe("pollRun", () => {
         const sandbox = fakeSandbox(() => runPollOutput("", "", true, COMMIT));
         const settle = vi.fn(async () => {});
 
-        await pollRun(sandbox, { agent: "codex", handover: { claim: async () => false, settle }, offset: 0, providerKey: PROVIDER_KEY, secrets });
+        await pollRun(sandbox, {
+            agent: "codex",
+            handover: { claim: async () => false, sending: async () => {}, settle },
+            offset: 0,
+            providerKey: PROVIDER_KEY,
+            secrets,
+        });
 
         expect(sandbox.files.has(AGENT_KEY_STAGE_PATH)).toBe(false);
         expect(sandbox.calls.some((call) => call.command === buildKeyPublishCommand())).toBe(false);
@@ -379,7 +387,7 @@ describe("pollRun", () => {
 
     it("settles a hand-over by what happened: delivered, refused, or failed to run", async () => {
         const settle = vi.fn(async (_delivered: boolean) => {});
-        const handover = { claim: async () => true, settle };
+        const handover = { claim: async () => true, sending: async () => {}, settle };
         const poll = async (publish: () => CommandOutcome): Promise<void> => {
             await pollRun(
                 fakeSandbox((command) => (command === buildKeyPublishCommand() ? publish() : runPollOutput("", "", true, COMMIT))),
@@ -395,17 +403,18 @@ describe("pollRun", () => {
             poll(() => {
                 throw new Error("response lost");
             }),
-        ).rejects.toThrow("response lost");
+        ).rejects.toBeInstanceOf(KeyHandoverUnconfirmed);
 
-        // Delivered; refused (offer again later); and a publish that threw is settled like a refusal, not left open.
-        expect(settle.mock.calls).toEqual([[true], [false], [false]]);
+        // Delivered; refused (offer again later); and no settlement for a publish that threw: it may have delivered, so the
+        // run is told the hand-over cannot be confirmed and the key is not offered again.
+        expect(settle.mock.calls).toEqual([[true], [false]]);
     });
 
-    it("settles a failed offer as not delivered whichever step threw, and keeps the original error if settling fails too", async () => {
+    it("settles an offer that never reached the sandbox as not delivered, keeps the original error if settling fails too, and does not settle a publish that may have run", async () => {
         const settle = vi.fn(async (_delivered: boolean) => {
             throw new Error("backend unreachable");
         });
-        const handover = { claim: async () => true, settle };
+        const handover = { claim: async () => true, sending: async () => {}, settle };
         const stagingFails = fakeSandbox(() => runPollOutput("", "", true, COMMIT));
 
         stagingFails.writeFile = async () => {
@@ -423,8 +432,11 @@ describe("pollRun", () => {
             return runPollOutput("", "", true, COMMIT);
         });
 
-        await expect(pollRun(publishFails, { agent: "codex", handover, offset: 0, providerKey: PROVIDER_KEY, secrets })).rejects.toThrow("response lost");
-        expect(settle.mock.calls).toEqual([[false], [false]]);
+        await expect(pollRun(publishFails, { agent: "codex", handover, offset: 0, providerKey: PROVIDER_KEY, secrets })).rejects.toBeInstanceOf(
+            KeyHandoverUnconfirmed,
+        );
+        // Only the staging failure, which happened before anything was sent, settled the offer.
+        expect(settle.mock.calls).toEqual([[false]]);
     });
 
     it("removes the staged key when the hand-over cannot run, so a late write does not outlive its request", async () => {

@@ -836,8 +836,8 @@ export const schema = defineSchema({
         // A "Fix setup" run: the setup step it repairs, which it skips so its agent can run (`setup-fix.ts`).
         fixesSetupStep: v.optional(v.string()),
         // The backend's record of the key hand-over, kept outside the sandbox: "offering" while an offer is in flight or lost,
-        // "delivered" once the script took the key. Neither lets a later key request in the sandbox trigger another offer.
-        keyHandover: v.optional(v.union(v.literal("offering"), v.literal("delivered"))),
+        // "sending" once the publish is about to run (it may have delivered), "delivered" once the script took the key. Neither lets a later key request in the sandbox trigger another offer.
+        keyHandover: v.optional(v.union(v.literal("offering"), v.literal("sending"), v.literal("delivered"))),
         // When the open offer was made: an offer never settled lapses after `KEY_OFFER_LEASE_MS`.
         keyOfferedAt: v.optional(v.number()),
         log: v.string(),

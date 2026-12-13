@@ -29,6 +29,7 @@ import type { SandboxHandle } from "./runner";
 import {
     checkPullRequest,
     finalizeRun,
+    KeyHandoverUnconfirmed,
     openPullRequestForBranch,
     pollRun,
     PR_BUDGET_MS,
@@ -224,6 +225,9 @@ export const pollCodingAgentRun = internalAction
 
                         return claimed.granted;
                     },
+                    sending: async () => {
+                        await ctx.runMutation(internal.coding_agents.functions.markKeySending, { runId });
+                    },
                     settle: async (delivered) => {
                         await ctx.runMutation(internal.coding_agents.functions.settleKeyHandover, { delivered, runId });
                     },
@@ -232,7 +236,15 @@ export const pollCodingAgentRun = internalAction
                 ...(providerKey !== undefined && { providerKey }),
                 secrets,
             });
-        } catch {
+        } catch (error) {
+            // A hand-over that may have delivered the key is never made twice: the run ends rather than wait on it.
+            if (error instanceof KeyHandoverUnconfirmed) {
+                await sandbox.kill().catch(() => {});
+                await failRun(ctx, runId, "Your API key could not be confirmed as handed to the agent; start the run again.");
+
+                return null;
+            }
+
             // A transient read failure: try again next time; the deadline bounds it.
             await next();
 

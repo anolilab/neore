@@ -6113,6 +6113,13 @@
               "optional": false,
               "unique": false,
               "literal": "\"offering\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"sending\""
             }
           ]
         },
