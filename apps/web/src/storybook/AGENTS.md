@@ -57,6 +57,11 @@ ThreadRoute }`, `{ id: "(chat)", route: ChatLayoutRoute }` for a pathless group.
   RTL (four Vitest projects, `vitest.storybook.config.ts`). Fix small ones (a missing `aria-label`); otherwise mark
   the story `a11y: { test: "todo" }` with a comment naming the rule and an issue (#546 `text-primary`, #547 sidebar,
   #548 chat) — never relax the global setting.
+- `tags: ["!test"]` drops a story from every Vitest project (it stays in Storybook) and the runner has no per-id
+  list, so any story can carry it: it is a temporary quarantine, not a way to settle a flaky `play`. Only these two
+  carry it, both for #1189: `chat-sidebar` › Search and `documents` › PhoneTreePickClosesAndRestoresFocus. Another one
+  needs the owner's say-so, a comment naming its open issue, and a row in this list; remove it with the fix. A flaky axe
+  check alone gets `a11y: { test: "todo" }`.
 
 ## GOTCHAS
 

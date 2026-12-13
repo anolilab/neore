@@ -19,6 +19,7 @@ import type { ToolCtx as ToolContext } from "../agent/client";
 import { createTool } from "../agent/client";
 import toonEncodeOutput from "../chat/tools/toon-encode";
 import { toolsLogger } from "../lib/logger";
+import { invalidateSkillsCache } from "./cache";
 import { validateSlug } from "./validators";
 
 export const createSkillFromAgent = internalMutation
@@ -91,6 +92,9 @@ export const createSkillFromAgent = internalMutation
             userId,
             version: 1,
         });
+
+        // The list the user sees, and the account guidance a coding agent is sent (`acp/lib/host-context-send.ts`), are keyed on this token.
+        await invalidateSkillsCache(ctx, userId);
 
         return { skillId: skillId as string };
     });

@@ -18,6 +18,7 @@ import { purgeExpiredClaims } from "../lib/claim-once";
 import { FORK_RESERVATION_TTL_MS } from "./lib/constants";
 import { HOST_NOT_UNDER_AUTO } from "./lib/organization-cap";
 import { FORK_FALLBACK_MAX_PAGES } from "./lib/fork-fallback";
+import { queueHostTurn } from "./lib/send-turn";
 import { endHostSessionsOfDevice } from "./lib/revoke";
 import { releaseForkHoldReservation, reserveForkHold } from "./lib/fork-reservation";
 
@@ -179,6 +180,7 @@ let ownerId: string;
 const NOT_APPROVED = /not approved/u;
 const NOT_ONLINE = /not online/u;
 const NOT_OFFERED = /did not offer/u;
+const ONLY_ON_THE_COMPUTER = /only be allowed on your computer/u;
 const NOT_FOUND = /not found/u;
 const ANOTHER_PROJECT = /another project/u;
 const NOT_IN_PROJECT = /not allowed in this project/u;
@@ -2125,6 +2127,60 @@ describe("forkHostThread", () => {
             expect(after?.taintedBy).toEqual(["web", "device"]);
         });
 
+        it("lets only the computer's window allow a clean fork's requests: an allow is neither offered nor queued, a decline still goes", async () => {
+            const { device, threadId } = await started();
+
+            await say(threadId, [["asked", "success", 0]]);
+
+            const forked = (await fork(threadId, "clean")) as { threadId: string };
+
+            await open(device, forked.threadId, { forked: true });
+
+            const [session] = await rows("acpSessions", { threadId: forked.threadId });
+            const [source] = await rows("acpSessions", { threadId });
+
+            // The fork made a clean copy: no taint. The computer still treats a forked or restored start as one it cannot vouch for.
+            expect(session?.taintedBy).toBeUndefined();
+            expect(session).toMatchObject({ restored: true });
+            expect(source?.restored).toBeUndefined();
+
+            expect(await outcomeOfSend(forked.threadId)).toBe("sent");
+
+            // The two starts have been carried out: they no longer count against the computer's three open commands.
+            const starts = await rows("deviceCalls", { toolName: "acp_start" });
+
+            for (const start of starts) {
+                await run(async (ctx) => await ctx.db.patch("deviceCalls", start._id, { status: "completed" }));
+            }
+
+            const stream = await streamOf(forked.threadId);
+
+            await addRequests(stream._id, ["r1", "r2"]);
+
+            const pending = (await as(ownerId).query(remote.getHostPendingPermissions as never, { threadId: forked.threadId } as never)) as Row[];
+
+            expect(pending).toHaveLength(2);
+
+            for (const request of pending) {
+                // Said as a restored session, not as one that received outside content.
+                expect(request).toMatchObject({ restored: true });
+                expect(request.tainted).toBeUndefined();
+                expect(request.options.map((option: Row) => option.kind)).toEqual(["reject_once"]);
+            }
+
+            await expect(
+                as(ownerId).mutation(remote.answerHostPermission as never, { optionId: "r1-allow_once", requestId: "r1", threadId: forked.threadId } as never),
+            ).rejects.toThrow(ONLY_ON_THE_COMPUTER);
+            expect(await rows("deviceCalls", { toolName: "acp_permission_answer" })).toHaveLength(0);
+
+            await expect(
+                as(ownerId).mutation(remote.answerHostPermission as never, { optionId: "r1-reject_once", requestId: "r1", threadId: forked.threadId } as never),
+            ).resolves.toEqual({ sent: true });
+            await expect(
+                as(ownerId).mutation(remote.answerHostPermission as never, { decline: true, requestId: "r2", threadId: forked.threadId } as never),
+            ).resolves.toEqual({ sent: true });
+        });
+
         it("leaves a fork the agent made unmarked", async () => {
             const { device, threadId } = await started();
 
@@ -3238,6 +3294,12 @@ describe("forkHostThread", () => {
                     expect(starts).toHaveLength(2);
                     expect(input).toMatchObject({ agentKey: "claude", folderId: "f1", sessionId: fresh?.hostSessionId, threadId: forkThreadId });
                     expect(input).not.toHaveProperty("forkSessionId");
+
+                    // The start itself is signed with the copied history's taint, so the computer marks the session before any prompt is typed there.
+                    const signedStart = JSON.parse(starts.at(-1)?.envelope as string) as { taintedBy: string[] };
+
+                    expect(starts.at(-1)?.taintedBy).toEqual(["web", "device"]);
+                    expect(signedStart.taintedBy).toEqual(["web", "device"]);
 
                     // The divider marks where the agent started fresh, and the first turn carries what it was handed in front of the prompt.
                     expect(await rowsWithDividers(forkThreadId)).toHaveLength(1);
@@ -7269,15 +7331,133 @@ describe("answerHostPermission", () => {
         await expect(answer(threadId, "r2", "r2-reject_once")).resolves.toEqual({ sent: true });
     });
 
-    it("queues a signed acp_permission_answer for an option the agent offered", async () => {
+    describe("a decline that names no option", () => {
+        it("is queued as its own signed action, which names no option, when the agent offered no way to say no", async () => {
+            const { stream, threadId } = await waiting();
+
+            // The agent offered an allow and nothing else: there is no reject option to send, and the request must still be declinable.
+            await run(async (ctx) => {
+                await ctx.db.persistentChunks.insert({
+                    event: {
+                        kind: "permission_request",
+                        options: [{ kind: "allow_once", name: "Yes", optionId: "only-allow" }],
+                        requestId: "r5",
+                        tool: "Run tests",
+                    },
+                    seq: 5,
+                    streamId: stream._id,
+                    text: "",
+                });
+                await ctx.db.patch("persistentStreams", stream._id, { hostPendingPermissions: ["r5"] });
+            });
+
+            await expect(as(ownerId).mutation(remote.answerHostPermission as never, { decline: true, requestId: "r5", threadId } as never)).resolves.toEqual({
+                sent: true,
+            });
+
+            const [call] = await rows("deviceCalls", { toolName: "acp_permission_answer" });
+            const input = (JSON.parse(call?.envelope as string) as Row).input as Row;
+
+            expect(input).toEqual({ decline: true, requestId: "r5", sessionId: "host-s1" });
+            expect(input).not.toHaveProperty("optionId");
+            // Nor a chat title: the computer audits the envelope, and the chat may be locked by the time it is delivered.
+            expect((JSON.parse(call?.envelope as string) as Row).threadTitle).toBe("");
+        });
+
+        it("is refused beside an option, or with neither, and for a request that is not waiting", async () => {
+            const { threadId } = await waiting();
+            const mutate = async (args: Row) =>
+                await as(ownerId).mutation(remote.answerHostPermission as never, { requestId: "r1", threadId, ...args } as never);
+
+            await expect(mutate({ decline: true, optionId: "r1-allow_once" })).rejects.toThrow("Name an option, or decline.");
+            await expect(mutate({})).rejects.toThrow("Name an option, or decline.");
+            await expect(mutate({ decline: false })).rejects.toThrow("Name an option, or decline.");
+            await expect(mutate({ decline: true, requestId: "nope" })).resolves.toEqual({ reason: "not_waiting", sent: false });
+            expect(await rows("deviceCalls", { toolName: "acp_permission_answer" })).toHaveLength(0);
+        });
+
+        it("goes through for a tainted session too", async () => {
+            const { threadId } = await waiting();
+            const [session] = await rows("acpSessions", { threadId });
+
+            await run(async (ctx) => await ctx.db.patch("acpSessions", session!._id, { taintedBy: ["files"] }));
+            await expect(as(ownerId).mutation(remote.answerHostPermission as never, { decline: true, requestId: "r1", threadId } as never)).resolves.toEqual({
+                sent: true,
+            });
+        });
+    });
+
+    describe("a session that was handed untrusted content", () => {
+        it("keeps the taint a send carried on the session, signs it on later sends, and starts offering a decline alone", async () => {
+            const device = await pairedDevice(ownerId);
+            const threadId = await openSession(device);
+
+            // The turn carries a taint of its own; the session keeps it for the turns after, which carry none.
+            const [opened] = await rows("acpSessions", { threadId });
+
+            expect(opened?.taintedBy).toBeUndefined();
+            await run(
+                async (ctx) =>
+                    await queueHostTurn(
+                        ctx,
+                        { session: opened as never, taintedBy: ["files"], text: "use my skill", threadId: threadId as never, userId: ownerId },
+                        Date.now(),
+                    ),
+            );
+
+            const [session] = await rows("acpSessions", { threadId });
+
+            expect(session?.taintedBy).toEqual(["files"]);
+
+            const [stream] = await rows("persistentStreams", { threadId });
+
+            await run(async (ctx) => await ctx.db.patch("persistentStreams", stream!._id, { status: "completed" }));
+            await sendText(threadId, "and another one");
+
+            const sentCalls = await rows("deviceCalls", { toolName: "acp_send" });
+
+            expect(sentCalls.map((call) => call.taintedBy)).toEqual([["files"], ["files"]]);
+
+            const streams = await rows("persistentStreams", { threadId });
+            const live = streams.find((candidate) => candidate._id !== stream!._id) as Row;
+
+            await addRequest(live._id, 0, "r1");
+
+            const pending = (await as(ownerId).query(remote.getHostPendingPermissions as never, { threadId } as never)) as Row[];
+
+            expect(pending).toHaveLength(1);
+            expect(pending[0]).toMatchObject({ requestId: "r1", tainted: true });
+            expect(pending[0]?.options.map((option: Row) => option.kind)).toEqual(["reject_once"]);
+        });
+
+        it("refuses an allow, queues nothing for it, and still sends a decline", async () => {
+            const { threadId } = await waiting();
+            const [session] = await rows("acpSessions", { threadId });
+
+            await run(async (ctx) => await ctx.db.patch("acpSessions", session!._id, { taintedBy: ["web", "device"] }));
+
+            await expect(answer(threadId, "r1", "r1-allow_once")).rejects.toThrow(ONLY_ON_THE_COMPUTER);
+            expect(await rows("deviceCalls", { toolName: "acp_permission_answer" })).toHaveLength(0);
+
+            await expect(answer(threadId, "r1", "r1-reject_once")).resolves.toEqual({ sent: true });
+
+            const [call] = await rows("deviceCalls", { toolName: "acp_permission_answer" });
+
+            expect(JSON.parse(call?.input as string)).toMatchObject({ optionId: "r1-reject_once", requestId: "r1" });
+        });
+    });
+
+    it("queues a signed acp_permission_answer for an option the agent offered, with no chat title in it", async () => {
         const { device, threadId } = await waiting();
 
+        await run(async (ctx) => await ctx.db.patch("threads", threadId as never, { title: "A private plan" }));
         await expect(answer(threadId, "r1", "r1-allow_once")).resolves.toEqual({ sent: true });
 
         const [call] = await rows("deviceCalls", { toolName: "acp_permission_answer" });
         const envelope = JSON.parse(call?.envelope as string) as Row;
 
-        expect(envelope).toMatchObject({ deviceId: device.deviceId, tool: "acp_permission_answer" });
+        expect(envelope).toMatchObject({ deviceId: device.deviceId, threadTitle: "", tool: "acp_permission_answer" });
+        expect(call?.envelope).not.toContain("A private plan");
         expect(envelope.input).toEqual({ optionId: "r1-allow_once", requestId: "r1", sessionId: "host-s1" });
     });
 

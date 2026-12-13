@@ -9,7 +9,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { requireOwnedThread } from "../agent/thread-read-access";
 import { MAX_ATTACHED_FILES } from "../agent/file-attach-claim";
-import { markRuleFilesSaved } from "../agent/table-writes";
+import { markRuleFilesSaved, markRuleFilesSaving } from "../agent/table-writes";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
 import { authMutation, authQuery, internalMutation, internalQuery, rateLimit } from "../lib/crpc";
 import { isUniqueViolation, throwForbidden } from "../lib/error-helpers";
@@ -503,6 +503,8 @@ export const setProjectRuleFiles = authMutation
         // fails to remove is not read a second time.
         const carried = kept ? undefined : project.context;
 
+        // The project reads as changed before the rules are written, and again (one millisecond on, so the mark differs) after: see `markRuleFilesSaving`.
+        await markRuleFilesSaving(context.db, projectId, context.now);
         await writeProjectRuleFiles(context, project, row, { carriedContext: carried ? contextFingerprint(carried) : "", files: normalized });
 
         // Deleted since the check above: its delete may have erased the rule files before this write, so this one goes.
@@ -513,7 +515,7 @@ export const setProjectRuleFiles = authMutation
         }
 
         // The list carries the context from now on.
-        await markRuleFilesSaved(context.db, projectId, context.now, { clearContext: carried });
+        await markRuleFilesSaved(context.db, projectId, context.now + 1, { clearContext: carried });
 
         context.log.event("projects.set_rule_files", {
             autoFiles: normalized.filter((file) => file.mode === "auto").length,

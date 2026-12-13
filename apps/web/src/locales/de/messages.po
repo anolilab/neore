@@ -37136,6 +37136,14 @@ msgstr "Diese Sitzung ist beendet. Starte in der Desktop-App eine neue."
 msgid "this session is not open"
 msgstr "diese Sitzung ist nicht geöffnet"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "This session was given content from outside your own words. You can decline this request here; to allow it, answer on your computer."
+msgstr "Dieser Sitzung wurden Inhalte von außerhalb deiner eigenen Worte übergeben. Du kannst diese Anfrage hier ablehnen; um sie zu erlauben, antworte auf deinem Computer."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
+msgstr "Diese Sitzung wurde aus einer früheren fortgesetzt, daher ist hier nicht bekannt, was sie schon weiß. Du kannst diese Anfrage hier ablehnen; um sie zu erlauben, antworte auf deinem Computer."
+
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This sheet appears to be empty."
 msgstr "Dieses Blatt scheint leer zu sein."

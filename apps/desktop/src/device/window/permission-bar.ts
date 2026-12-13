@@ -44,5 +44,9 @@ export const approveAllIds = (group: BarGroup): number[] | undefined => {
     return group.requests.map((request) => request.id);
 };
 
-/** Changes whenever the set of waiting requests does; the window holds its buttons still while it settles. */
-export const barSignature = (requests: PermissionView[]): string => requests.map((request) => request.id).join(",");
+/**
+ * Changes whenever the set of waiting requests does, or whether one of them may be approved with others (the core marks a
+ * session while its requests wait): the window redraws, so "Approve all" never stays for ids the core now refuses, and
+ * holds its buttons still while it settles.
+ */
+export const barSignature = (requests: PermissionView[]): string => requests.map((request) => `${String(request.id)}${request.batchable ? "b" : ""}`).join(",");

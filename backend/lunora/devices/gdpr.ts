@@ -11,7 +11,7 @@ import type { Doc } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { deleteShardRoute } from "../lib/shard-routes";
 import { MAX_DEVICES_PER_USER } from "./lib/constants";
-import { carriesContext } from "./lib/state";
+import { inputWithoutContext } from "./lib/state";
 
 const BATCH = 200;
 
@@ -23,13 +23,7 @@ const EXPORT_CALLS_MAX = 5000;
  * cleared when the call ends. Those are exported where they live, so the call keeps its prompt and ids and leaves the copy out:
  * a few queued sends must not push the one step that carries the export past its size limit.
  */
-const exportedInput = (call: Pick<Doc<"deviceCalls">, "input" | "toolName">): string => {
-    if (!carriesContext(call)) {
-        return call.input;
-    }
-
-    return JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(call.input) as Record<string, unknown>).filter(([key]) => key !== "context")));
-};
+const exportedInput = (call: Pick<Doc<"deviceCalls">, "input" | "toolName">): string => inputWithoutContext(call) ?? "";
 
 export const collectDevicesForExport = internalQuery
     .input({ userId: v.string() })
