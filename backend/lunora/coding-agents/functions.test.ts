@@ -713,6 +713,21 @@ describe("setup approval", () => {
         await expect(as(USER).mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: "b".repeat(40) } as never)).resolves.toBeNull();
     });
 
+    it("bounds a commit id to 40 characters at the schema, for approving and revoking, before anything reads the account", async () => {
+        for (const long of ["a".repeat(41), "a".repeat(500)]) {
+            await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: long } as never)).rejects.toThrow();
+            await expect(as(USER).mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: long } as never)).rejects.toThrow();
+        }
+
+        // And the startup lookup takes only a canonical-size repository and an id-size user.
+        await expect(
+            harness.run(async (ctx: any) => await ctx.runQuery(getSetupApprovals, { repoUrl: `https://git.example.com/${"a".repeat(2100)}`, userId: USER })),
+        ).rejects.toThrow();
+        await expect(
+            harness.run(async (ctx: any) => await ctx.runQuery(getSetupApprovals, { repoUrl: "Acme/App", userId: "u".repeat(200) })),
+        ).rejects.toThrow();
+    });
+
     it("refuses what is not a git object id or a repository", async () => {
         await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: "HEAD" } as never)).rejects.toThrow();
         await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "not a repo", setupSha: sha } as never)).rejects.toThrow();

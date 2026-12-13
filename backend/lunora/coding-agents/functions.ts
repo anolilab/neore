@@ -22,6 +22,7 @@ import { callerSignInStanding } from "../auth/lib/caller-session";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { enqueueJob } from "../lib/job-queue";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { MAX_LENGTH } from "../lib/validators";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
 import { patchById, patchRow } from "../lib/patch";
 import { createRatelimit } from "../lib/rate-limiter";
@@ -1024,6 +1025,9 @@ const withAuditEntry = (
     return next;
 };
 
+/** A commit id is 40 hexadecimal characters; the schemas bound the input to that before it is checked. */
+const SETUP_SHA_LENGTH = 40;
+
 const vSetupApproval = v.object({ approvedAt: v.number(), repoUrl: v.string(), setupSha: v.string() });
 
 /** The repository's approval identity, or a refusal for a URL that is not one or is too long to store. */
@@ -1072,7 +1076,7 @@ const loadApprovalPrefs = async (ctx: Pick<MutationCtx, "db">, userId: string) =
  * approved build downloads (package registries, remote scripts); that stays part of the decision to approve.
  */
 export const approveRepoSetup = authMutation
-    .input({ repoUrl: v.string().max(MAX_APPROVAL_REPO_URL), runId: v.optional(v.id("codingAgentRuns")), setupSha: v.string() })
+    .input({ repoUrl: v.string().max(MAX_APPROVAL_REPO_URL), runId: v.optional(v.id("codingAgentRuns")), setupSha: v.string().max(SETUP_SHA_LENGTH) })
     .use(rateLimit("chat/update"))
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
@@ -1107,6 +1111,8 @@ export const approveRepoSetup = authMutation
         }
 
         if (approvals.some((entry) => approvalRepoKey(entry.repoUrl) === repoUrl && entry.setupSha === args.setupSha)) {
+            ctx.log.event("coding_agents.approve_setup_repeated", { answeredRun: run !== null, approvals: approvals.length });
+
             return null;
         }
 
@@ -1193,7 +1199,11 @@ export const listSetupApprovals = authQuery
             .withIndex("by_userId", (q) => q.eq("userId", ctx.user.userId))
             .unique();
 
-        return prefs?.codingAgentSetupApprovals ?? [];
+        const approvals = prefs?.codingAgentSetupApprovals ?? [];
+
+        ctx.log.event("coding_agents.list_setup_approvals", { approvals: approvals.length });
+
+        return approvals;
     });
 
 /**
@@ -1201,7 +1211,7 @@ export const listSetupApprovals = authQuery
  * checked the list once, when it began.
  */
 export const revokeRepoSetup = authMutation
-    .input({ repoUrl: v.string().max(MAX_APPROVAL_REPO_URL), setupSha: v.string().max(64) })
+    .input({ repoUrl: v.string().max(MAX_APPROVAL_REPO_URL), setupSha: v.string().max(SETUP_SHA_LENGTH) })
     .use(rateLimit("chat/update"))
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
@@ -1218,6 +1228,8 @@ export const revokeRepoSetup = authMutation
         const next = approvals.filter((entry) => !(approvalRepoKey(entry.repoUrl) === repoUrl && entry.setupSha === args.setupSha));
 
         if (next.length === approvals.length) {
+            ctx.log.event("coding_agents.revoke_setup_missing", { approvals: approvals.length });
+
             return null;
         }
 
@@ -1245,7 +1257,7 @@ export const revokeRepoSetup = authMutation
 
 /** The commit ids `userId` approved to run setup for `repoUrl`, oldest first. */
 export const getSetupApprovals = internalQuery
-    .input({ repoUrl: v.string(), userId: v.string() })
+    .input({ repoUrl: v.string().max(MAX_APPROVAL_REPO_URL), userId: v.string().max(MAX_LENGTH.id) })
     .output(v.array(v.string()))
     .query(async ({ args, ctx }) => {
         const prefs = await ctx.db
