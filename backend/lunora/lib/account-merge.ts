@@ -1542,11 +1542,15 @@ const olderVersionOfDeleted = async (ctx: Pick<MutationCtx, "db">, from: string,
     return (await storedClaim(ctx.db, IMPORT_MARKER_SCOPE, markerKey(from, "memories", newer))) !== null;
 };
 
-/** Whether the account has removed this host and not approved it again: an incoming merge skips the host rather than copy it back. */
-const hostRevokedOn = async (ctx: Pick<MutationCtx, "db">, userId: string, host: string): Promise<boolean> => {
-    const revoked = await ctx.db.eventWebhookRevocations.findFirst({ consistency: "primary", where: { host, userId } });
+/**
+ * Whether the account removed this host after the guest approved it: an incoming merge skips that approval rather than copy it back.
+ * An approval made after the removal is the owner's later choice, so it is copied.
+ */
+const hostRevokedOn = async (ctx: Pick<MutationCtx, "db">, userId: string, host: string, approvedAt: unknown): Promise<boolean> => {
+    const { page } = await ctx.db.eventWebhookRevocations.findMany({ consistency: "primary", where: { host, userId } });
 
-    return revoked !== null && revoked !== undefined;
+    // An approval with no readable time cannot be shown newer than the removal, so the removal wins.
+    return page.some((revoked) => typeof approvedAt !== "number" || approvedAt <= revoked.createdAt);
 };
 
 /**
@@ -1770,7 +1774,7 @@ export const importShardRows = internalMutation
                     write &&
                     (filteredDigest === null ||
                         (args.table === "memories" && (await olderVersionOfDeleted(ctx, args.from, row))) ||
-                        (args.table === "eventWebhookHosts" && (await hostRevokedOn(ctx, args.to, String(row["host"])))));
+                        (args.table === "eventWebhookHosts" && (await hostRevokedOn(ctx, args.to, String(row["host"]), row["createdAt"]))));
 
                 if (skipped) {
                     // An older version of a memory the account deleted after the merge copied it (the delete's walk ran before this

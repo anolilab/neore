@@ -147,8 +147,8 @@ export const deleteUserRecord = async (ctx: MutationCtx, userId: Id<"user">): Pr
 };
 
 /**
- * Erases one batch of the account's approved hosts and revocations: account deletion (`gdpr/steps/deletion-steps.ts`) drains it, and
- * the admin cleanup (`auth/hooks.ts`) repeats it. Each round reads from the start, since the rows read are the rows deleted.
+ * Erases one batch of the account's approved hosts and revocations: account deletion (`gdpr/workflows/deletion-workflow.ts`) and the
+ * admin cleanup (`admin/cleanup.ts`) each repeat it, one call per round. Each round reads from the start, since the rows read are the rows deleted.
  */
 export const deleteEventWebhookHostsOf = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<BatchResult> => {
     // From the primary: a replica that has not seen an approval would leave it behind the erasure.

@@ -73,6 +73,8 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
     const contentRef = useRef<HTMLDivElement>(null);
     const listRef = useRef<HTMLUListElement>(null);
     const loadMoreRef = useRef<HTMLButtonElement>(null);
+    // Whether keyboard focus sits on Load more, which a failed background read removes without any press.
+    const loadMoreFocused = useRef(false);
     const tryAgainRef = useRef<HTMLButtonElement>(null);
     // Set when a removal succeeds: focus moves to the host field once the removed row has left the page, if focus was lost with it.
     const focusInputAfterRemoval = useRef(false);
@@ -106,7 +108,9 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
     const lastPage = lastQuery?.data;
     // The next page is named by the last page that loaded. While a page is loading the button stays, disabled, so focus is not lost;
     // a page that failed is read again with Try again, not by appending its cursor a second time.
-    const loadingMore = cursors.length > 0 && lastQuery?.isPending === true;
+    const loadingMore = cursors.length > 0 && lastQuery?.isPending === true && lastQuery.fetchStatus !== "paused";
+    // Offline, the continuation read waits for the network and resumes by itself when it returns: say so, instead of a load that never ends.
+    const waitingForNetwork = cursors.length > 0 && lastQuery?.isPending === true && lastQuery.fetchStatus === "paused";
     // Load more waits while any page is read again: a continuation read before a write may name a boundary the write has moved.
     const refreshing = pages.some((page) => page.isFetching);
     // A page that failed leaves its cached continuation stale: Load more waits for Try again, which reads that page again.
@@ -139,6 +143,19 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
             (tryAgainRef.current ?? contentRef.current)?.focus();
         } else {
             (listRef.current ?? inputRef.current)?.focus();
+        }
+    });
+
+    // Load more leaves the page when a read of a loaded page fails: focus that sat on it moves to Try again, or to the card when that is not shown.
+    useEffect(() => {
+        if (loadMoreRef.current !== null || !loadMoreFocused.current) {
+            return;
+        }
+
+        loadMoreFocused.current = false;
+
+        if (chainFailed && (document.activeElement === null || document.activeElement === document.body)) {
+            (tryAgainRef.current ?? contentRef.current)?.focus();
         }
     });
 
@@ -192,6 +209,8 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
     const [removeError, setRemoveError] = useState<string | null>(null);
     // A refusal of an approval the owner has since edited past: announced for the list, not attached to the field.
     const [approvalNotice, setApprovalNotice] = useState<string | null>(null);
+    // Said after an approval is saved, with the host: the list may not show it when it sorts past the pages already loaded.
+    const [approvalSaved, setApprovalSaved] = useState<string | null>(null);
     // The host the owner is asked to confirm removing, and the approval date the owner saw: the server refuses if the host was approved again since.
     const [pendingRemoval, setPendingRemoval] = useState<{ approvedAt: number; host: string } | null>(null);
 
@@ -269,9 +288,11 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
         setHostError(null);
         setHostInvalid(false);
         setApprovalNotice(null);
+        setApprovalSaved(null);
 
         try {
-            await addHost.mutateAsync({ host: submitted.trim(), userId: requestUserId });
+            const saved = (await addHost.mutateAsync({ host: submitted.trim(), userId: requestUserId })) as { host?: string } | undefined;
+            const savedHost = saved?.host ?? submitted.trim().toLowerCase();
 
             // Clears the field only if the owner has not edited it since submitting: the field stays editable while the request runs.
             if (draftEdits.current === editsAtSubmit) {
@@ -279,6 +300,13 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
             }
 
             await refresh();
+
+            const listed = queryClient
+                .getQueryCache()
+                .findAll({ queryKey: accountKey })
+                .some((query) => (query.state.data as ApprovalPage | undefined)?.hosts.some((row) => row.host === savedHost));
+
+            setApprovalSaved(listed ? t`Approved ${savedHost}.` : t`Approved ${savedHost}. Load more hosts to see it in the list.`);
         } catch (error_) {
             const reason = rejectionText(error_, t`Could not approve the host. Try again.`);
 
@@ -390,7 +418,7 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
                             <div className="flex flex-wrap items-center gap-2 text-sm">
                                 <span
                                     id={`remove-warning-${row.host}`}
-                                >{t`Events to this host will stop. Its subscriptions are deleted, and approving the host again does not restore them.`}</span>
+                                >{t`Events to ${row.host} will stop. Its subscriptions are deleted, and approving the host again does not restore them.`}</span>
                                 <Button
                                     aria-describedby={`remove-warning-${row.host}`}
                                     className="any-pointer-coarse:min-h-11"
@@ -403,7 +431,7 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
                                     size="sm"
                                     variant="destructive"
                                 >
-                                    {t`Confirm removal`}
+                                    {t`Confirm removal of ${row.host}`}
                                 </Button>
                                 <Button
                                     className="any-pointer-coarse:min-h-11"
@@ -473,12 +501,23 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
                     <p className="text-muted-foreground text-sm">{t`Callback hosts can't be changed while impersonating.`}</p>
                 ) : null}
                 {listBody}
-                {nextCursor || loadingMore ? (
+                {waitingForNetwork ? (
+                    <p className="text-muted-foreground text-sm" role="status">
+                        {t`You are offline. More hosts load when the connection returns.`}
+                    </p>
+                ) : null}
+                {nextCursor || loadingMore || waitingForNetwork ? (
                     <Button
                         aria-busy={loadingMore}
                         className="any-pointer-coarse:min-h-11"
-                        disabled={loadingMore || refreshing}
+                        disabled={loadingMore || waitingForNetwork || refreshing}
                         focusableWhenDisabled
+                        onBlur={(event) => {
+                            // A button that unmounts while focused gives no next target: that stays marked, so the effect above can hand focus on.
+                            if (event.relatedTarget !== null) {
+                                loadMoreFocused.current = false;
+                            }
+                        }}
                         onClick={() => {
                             if (nextCursor === null) {
                                 return;
@@ -486,6 +525,9 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
 
                             focusListWhenLoaded.current = true;
                             setCursors((previous) => [...previous, nextCursor]);
+                        }}
+                        onFocus={() => {
+                            loadMoreFocused.current = true;
                         }}
                         ref={loadMoreRef}
                         size="sm"
@@ -528,6 +570,11 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
                 {removeHost.isPending ? (
                     <p className="text-muted-foreground text-sm" role="status">
                         {t`Removing the host…`}
+                    </p>
+                ) : null}
+                {approvalSaved ? (
+                    <p className="text-sm" role="status">
+                        {approvalSaved}
                     </p>
                 ) : null}
                 {approvalNotice ? (

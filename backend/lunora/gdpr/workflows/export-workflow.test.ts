@@ -118,6 +118,44 @@ describe("data export workflow: coding-agent history", () => {
     });
 });
 
+describe("data export workflow: removed callback hosts", () => {
+    it("reads every page of the removed hosts, a step each, and hands them all to the export file", async () => {
+        stubs["public_api_gdpr:collectEventWebhookRevocationsForExport"] = (() => {
+            let page = 0;
+
+            return () => {
+                page += 1;
+
+                return { cursor: page < 3 ? `c${String(page)}` : null, revocations: [{ host: `gone-${String(page)}.example.com`, revokedAt: page }] };
+            };
+        })();
+
+        await execute();
+
+        expect(stepNames.filter((name) => name.startsWith("collect-event-webhook-revocations-"))).toHaveLength(3);
+        expect(ran("public_api_gdpr:collectEventWebhookRevocationsForExport").map((call) => call.args["cursor"])).toEqual([undefined, "c1", "c2"]);
+        expect(ran("gdpr_steps:generateExportFile")[0]?.args["eventWebhooks"]).toMatchObject({
+            revocations: [
+                { host: "gone-1.example.com", revokedAt: 1 },
+                { host: "gone-2.example.com", revokedAt: 2 },
+                { host: "gone-3.example.com", revokedAt: 3 },
+            ],
+            revocationsTruncated: false,
+        });
+    });
+
+    it("stops at the byte budget and says the removed hosts were cut", async () => {
+        stubs["public_api_gdpr:collectEventWebhookRevocationsForExport"] = () => {
+            return { cursor: "more", revocations: [{ host: "x".repeat(300 * 1024), revokedAt: 1 }] };
+        };
+
+        await execute();
+
+        expect(ran("public_api_gdpr:collectEventWebhookRevocationsForExport")).toHaveLength(1);
+        expect(ran("gdpr_steps:generateExportFile")[0]?.args["eventWebhooks"]).toMatchObject({ revocationsTruncated: true });
+    });
+});
+
 describe("data export workflow: failure", () => {
     it("marks the request failed with a generic message and notifies the user when generation throws", async () => {
         generate = () => {

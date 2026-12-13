@@ -28,7 +28,7 @@ import { guestHoldsGrantRows } from "../agent/grant-revision";
 import { schedulePrune } from "../agent/org-share-jobs";
 import { guestHasFollowRows } from "../chat/follows/follow-writes";
 import { guestHasPinRoutes } from "../chat/pins/pin-route-writes";
-import { reclaimPinWriteLeases } from "../lib/account-moves";
+import { endAccountMove, reclaimPinWriteLeases } from "../lib/account-moves";
 import { ADMIN } from "../env";
 import { dropMergeGeneration, dropPinsLeft, firstTableWithGuestRows, mergeGenerationCurrent, onGuestShard } from "../lib/account-merge";
 import { patchBetterAuthRow } from "../lib/better-auth-dates";
@@ -37,7 +37,6 @@ import { noteShardActivity } from "../lib/shard-housekeeping";
 import { deleteShardRoute, deleteShardRoutesOf } from "../lib/shard-routes";
 import { dropPushDevicesOf } from "../notifications/push-device-writes";
 import { deleteEventSubscriptionsOf } from "../public-api/gdpr";
-import { deleteEventWebhookHostsOf } from "./gdpr";
 
 /** Emails in the `ADMIN` allowlist, trimmed and lowercased. */
 export const adminEmails = (): string[] =>
@@ -97,28 +96,12 @@ export const promoteVerifiedAdmin = internalMutation.input({ userId: v.id("user"
 });
 
 /**
- * Batches of approved hosts one cleanup mutation erases at most. A batch deletes up to 100 host rows and 100 revocation
- * rows, so 100 rounds keep one transaction near 20,000 writes, under the per-transaction write budget. An account past
- * 10,000 rows throws instead of leaving rows behind; the erasure workflow's drain step is the primary path.
+ * Cascade-delete everything keyed to a user that better-auth does not own. The approved callback hosts and their revocations are not
+ * in it: they go a batch per call (`gdpr/steps/deletion-steps.ts#deleteUserEventWebhookHosts`), so one transaction never carries
+ * them all, and the caller runs those batches first (the deletion workflow, the admin cleanup).
  */
-const MAX_HOST_ERASURE_ROUNDS = 100;
-
-/** Cascade-delete everything keyed to a user that better-auth does not own. */
 export const cascadeDeleteUser = internalMutation.input({ userId: v.id("user") }).mutation(async ({ args, ctx }) => {
     await cascadeDelete(ctx, args.userId);
-
-    // One batch per call, so repeat until none is left; the cap stops a loop that never empties.
-    for (let round = 0; ; round += 1) {
-        if (round >= MAX_HOST_ERASURE_ROUNDS) {
-            throw new Error(`cascadeDeleteUser: approved hosts still left after ${String(MAX_HOST_ERASURE_ROUNDS)} batches`);
-        }
-
-        const { hasMore } = await deleteEventWebhookHostsOf(ctx, args.userId);
-
-        if (!hasMore) {
-            break;
-        }
-    }
 
     await deleteEventSubscriptionsOf(ctx, args.userId, ctx.now);
 });
@@ -328,12 +311,16 @@ export const deleteMergedGuest = internalMutation
  * Delete the `user` row itself — the last step of the admin cleanup of an
  * inactive anonymous user (`admin_cleanup.executeCleanup`), after
  * {@link cascadeDeleteUser}. Here because this module owns `user`.
+ *
+ * The cleanup's erasing marker goes in the same transaction: a record that is gone never leaves a marker that nothing selects again
+ * (the marker never expires, and the cleanup picks its users from the records).
  */
 export const deleteUserRecord = internalMutation
     .input({ userDocId: v.id("user") })
     .output(v.null())
     .mutation(async ({ args: { userDocId }, ctx }) => {
         await ctx.db.delete("user", userDocId);
+        await endAccountMove(ctx, userDocId, "erasing");
 
         return null;
     });

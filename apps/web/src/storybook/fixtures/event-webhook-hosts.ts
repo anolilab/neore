@@ -2,7 +2,7 @@ import { api } from "@neore/backend/api";
 
 import { DAY, STORY_NOW as NOW } from "../clock";
 import type { LunoraFixture } from "../lunora";
-import { lunora } from "../lunora";
+import { lunora, onStoryReset } from "../lunora";
 
 /**
  * The owner's approved callback hosts (the Events webhook settings card). Keeps its own copy of the list, so an add or a remove
@@ -12,6 +12,10 @@ export const eventWebhookHostsFixtures = (
     hosts: { createdAt: number; host: string }[] = [{ createdAt: NOW - 20 * DAY, host: "hooks.example.com" }],
 ): LunoraFixture[] => {
     let current = [...hosts];
+
+    onStoryReset(() => {
+        current = [...hosts];
+    });
 
     return [
         lunora(api.auth.event_webhook_hosts.listEventWebhookHosts, () => ({ continueCursor: null, hosts: current, isDone: true })),

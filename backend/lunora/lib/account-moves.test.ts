@@ -6,6 +6,8 @@
 import { lunoraTest } from "@lunora/testing";
 import { describe, expect, it } from "vitest";
 
+import { beginCleanupErasure } from "../admin/cleanup";
+import { deleteUserRecord } from "../auth/hooks";
 import schema from "../schema";
 import {
     ADMISSION_RECLAIM_BATCH,
@@ -416,6 +418,63 @@ describe("ending an importing marker", () => {
             await harness.run(async (context: any) => await endAccountMove(context, "user-dest", "importing"));
 
             expect(await harness.run(async (context: any) => await pinWritesInFlightUntil(context, "user-dest", 1000))).toBe(1000 + PIN_WRITE_LEASE_MS);
+        } finally {
+            harness.close();
+        }
+    });
+});
+
+describe("the admin cleanup's erasing marker", () => {
+    const markers = async (harness: ReturnType<typeof lunoraTest>, userId: string): Promise<string[]> => {
+        const { page } = await harness.run(async (context: any) => await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } }));
+
+        return page.map((row: { kind: string }) => row.kind);
+    };
+
+    it("marks an account that no merge is moving", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            expect(await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { userId: "user-idle" }))).toStrictEqual({
+                started: true,
+            });
+            expect(await markers(harness, "user-idle")).toStrictEqual(["erasing"]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("leaves a guest alone while a live merge is moving it, and sets no marker", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await harness.run(async (context: any) => await beginAccountMove(context, "user-merging", "merging", Date.now()));
+
+            expect(await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { userId: "user-merging" }))).toStrictEqual({
+                started: false,
+            });
+            expect(await markers(harness, "user-merging")).toStrictEqual(["merging"]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("takes the erasing marker with the user record, in one call, so no marker outlives the record", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const id = await harness.run(async (context: any) => {
+                const user = await context.db.insert("user", { createdAt: 0, email: "guest@example.com", emailVerified: false, name: "Guest", updatedAt: 0 });
+
+                await beginAccountMove(context, user, "erasing", Date.now());
+
+                return user;
+            });
+
+            await harness.run(async (context: any) => await context.runMutation(deleteUserRecord, { userDocId: id }));
+
+            expect(await markers(harness, id)).toStrictEqual([]);
+            expect(await harness.run(async (context: any) => await context.db.user.findFirst({ where: { _id: id } }))).toBeNull();
         } finally {
             harness.close();
         }

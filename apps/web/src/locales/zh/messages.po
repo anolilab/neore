@@ -4439,6 +4439,14 @@ msgstr "请在 {name} 上的桌面应用中批准此请求。"
 msgid "Approved"
 msgstr "已批准"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Approved {savedHost}."
+msgstr "已批准 {savedHost}。"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Approved {savedHost}. Load more hosts to see it in the list."
+msgstr "已批准 {savedHost}。加载更多主机即可在列表中看到它。"
+
 #: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Approved — running tool"
@@ -8328,8 +8336,8 @@ msgid "Confirm password is required"
 msgstr "请确认密码"
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-msgid "Confirm removal"
-msgstr "确认移除"
+msgid "Confirm removal of {0}"
+msgstr "确认移除 {0}"
 
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 msgid "Confirm your password"
@@ -13618,8 +13626,8 @@ msgstr "事件"
 #~ msgstr "发往此主机的事件将停止。"
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-msgid "Events to this host will stop. Its subscriptions are deleted, and approving the host again does not restore them."
-msgstr "发往此主机的事件将停止。其订阅会被删除，重新批准该主机也不会恢复它们。"
+msgid "Events to {0} will stop. Its subscriptions are deleted, and approving the host again does not restore them."
+msgstr "发往 {0} 的事件将停止。其订阅会被删除，重新批准该主机也不会恢复它们。"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Every {weekday} at {time} UTC"
@@ -41191,6 +41199,10 @@ msgstr "你不是此聊天所属组织的成员。"
 #: src/features/develop/components/watched-repositories.tsx
 msgid "You are not watching any repository."
 msgstr "你没有监视任何仓库。"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "You are offline. More hosts load when the connection returns."
+msgstr "你已离线。网络恢复后将加载更多主机。"
 
 #: src/features/connection/components/offline-screen.tsx
 msgid "You are offline. Neore will reconnect when the network is back."

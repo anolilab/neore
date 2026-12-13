@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import { BATCH } from "../gdpr/batch";
 import { beginAccountMove, MERGE_MARKER_MAX_AGE_MS } from "../lib/account-moves";
+import { deleteUserEventWebhookHosts } from "../gdpr/steps/deletion-steps";
 import { cascadeDeleteUser } from "./hooks";
 import schema from "../schema";
 import { MAX_APPROVED_HOSTS, MAX_LISTED_APPROVED_HOSTS } from "../public-api/events-webhook";
@@ -35,25 +36,7 @@ const signedIn = async (harness: ReturnType<typeof lunoraTest>) =>
     })) as { sessionId: string; userId: string };
 
 describe("the owner's approved callback hosts", () => {
-    it("erases the owner's approved hosts with the account's cascade delete, as the admin cleanup runs it", async () => {
-        const harness = lunoraTest(schema as never);
-
-        try {
-            const identity = await signedIn(harness);
-            const as = harness.withIdentity(identity as never);
-
-            await as.mutation(addEventWebhookHost as never, { host: "hooks.example.com", userId: identity.userId } as never);
-            await harness.run(async (context: any) => await context.runMutation(cascadeDeleteUser, { userId: identity.userId }));
-
-            const left = await harness.run(async (context: any) => await context.db.eventWebhookHosts.findMany({ where: { userId: identity.userId } }));
-
-            expect(left.page).toStrictEqual([]);
-        } finally {
-            harness.close();
-        }
-    });
-
-    it("erases more host and revocation rows than one batch holds, so none is left behind", async () => {
+    it("erases more host and revocation rows than one batch holds, a batch a call, so none is left behind", async () => {
         const harness = lunoraTest(schema as never);
 
         try {
@@ -65,7 +48,19 @@ describe("the owner's approved callback hosts", () => {
                     await context.db.insert("eventWebhookRevocations", { createdAt: 0, host: `r${String(index)}.example.com`, userId: identity.userId });
                 }
             });
-            await harness.run(async (context: any) => await context.runMutation(cascadeDeleteUser, { userId: identity.userId }));
+
+            const first = await harness.run(async (context: any) => await context.runMutation(deleteUserEventWebhookHosts, { userId: identity.userId }));
+
+            // One batch does not erase them all, and says so; the second call erases the rest and says it is done.
+            expect(first).toStrictEqual({ hasMore: true });
+
+            const afterFirst = await harness.run(async (context: any) => await context.db.eventWebhookHosts.findMany({ where: { userId: identity.userId } }));
+
+            expect(afterFirst.page).toHaveLength(20);
+
+            const second = await harness.run(async (context: any) => await context.runMutation(deleteUserEventWebhookHosts, { userId: identity.userId }));
+
+            expect(second).toStrictEqual({ hasMore: false });
 
             const rows = await harness.run(async (context: any) => {
                 return {
@@ -158,27 +153,6 @@ describe("the owner's approved callback hosts", () => {
             const census = await harness.run(async (context: any) => await context.db.shardActivity.findFirst({ where: { shardKey: identity.userId } }));
 
             expect(census?.nextDueAt).toBeDefined();
-        } finally {
-            harness.close();
-        }
-    });
-
-    it("erases every host of the owner, past one page of rows, in the account's cascade delete", async () => {
-        const harness = lunoraTest(schema as never);
-
-        try {
-            const identity = await signedIn(harness);
-
-            await harness.run(async (context: any) => {
-                for (let index = 0; index < 60; index += 1) {
-                    await context.db.insert("eventWebhookHosts", { createdAt: 0, host: `host-${index}.example.com`, userId: identity.userId });
-                }
-            });
-            await harness.run(async (context: any) => await context.runMutation(cascadeDeleteUser, { userId: identity.userId }));
-
-            const left = await harness.run(async (context: any) => await context.db.eventWebhookHosts.findMany({ where: { userId: identity.userId } }));
-
-            expect(left.page).toStrictEqual([]);
         } finally {
             harness.close();
         }
@@ -367,7 +341,7 @@ describe("the owner's approved callback hosts", () => {
         }
     });
 
-    it("removes every row of a host held in more rows than the add cap and one page reads, so none is left approved and the removal is recorded", async () => {
+    it("renews an earlier revocation of the host when it is removed again, so an approval made between the two removals is skipped by a merge", async () => {
         const harness = lunoraTest(schema as never);
 
         try {
@@ -375,27 +349,17 @@ describe("the owner's approved callback hosts", () => {
             const as = harness.withIdentity(identity as never);
 
             await harness.run(async (context: any) => {
-                for (let index = 0; index <= MAX_LISTED_APPROVED_HOSTS; index += 1) {
-                    await context.db.insert("eventWebhookHosts", { createdAt: 0, host: "hooks.example.com", userId: identity.userId });
-                }
+                await context.db.insert("eventWebhookRevocations", { createdAt: 5, host: "hooks.example.com", userId: identity.userId });
+                await context.db.insert("eventWebhookHosts", { createdAt: 10, host: "hooks.example.com", userId: identity.userId });
             });
+            await as.mutation(removeEventWebhookHost as never, { host: "hooks.example.com", userId: identity.userId } as never);
 
-            expect(await as.mutation(removeEventWebhookHost as never, { host: "hooks.example.com", userId: identity.userId } as never)).toStrictEqual({
-                removed: true,
-            });
+            const revoked = await harness.run(
+                async (context: any) => await context.db.eventWebhookRevocations.findMany({ where: { userId: identity.userId } }),
+            );
 
-            const { left, revoked } = await harness.run(async (context: any) => {
-                const hosts = await context.db.eventWebhookHosts.findMany({
-                    consistency: "primary",
-                    where: { host: "hooks.example.com", userId: identity.userId },
-                });
-                const revocations = await context.db.eventWebhookRevocations.findMany({ where: { userId: identity.userId } });
-
-                return { left: hosts.page.length, revoked: revocations.page.map((row: { host: string }) => row.host) };
-            });
-
-            expect(left).toBe(0);
-            expect(revoked).toStrictEqual(["hooks.example.com"]);
+            expect(revoked.page).toHaveLength(1);
+            expect(revoked.page[0].createdAt).toBeGreaterThan(10);
         } finally {
             harness.close();
         }
@@ -437,7 +401,7 @@ describe("the owner's approved callback hosts", () => {
         }
     });
 
-    it("reports the newest approval of a host held on a page the owner has not loaded, so confirming with it removes the host", async () => {
+    it("reports the newest approval of a host held on a page the owner has not loaded, so confirming with it removes every row of the host", async () => {
         const harness = lunoraTest(schema as never);
 
         try {
@@ -466,6 +430,20 @@ describe("the owner's approved callback hosts", () => {
                     { approvedAt: refused.approvedAt, host: "hooks.example.com", userId: identity.userId } as never,
                 ),
             ).toStrictEqual({ removed: true });
+
+            // Every row of the host, past the add cap and one page, is gone, and the removal is recorded.
+            const { left, revoked } = await harness.run(async (context: any) => {
+                const hosts = await context.db.eventWebhookHosts.findMany({
+                    consistency: "primary",
+                    where: { host: "hooks.example.com", userId: identity.userId },
+                });
+                const revocations = await context.db.eventWebhookRevocations.findMany({ where: { userId: identity.userId } });
+
+                return { left: hosts.page.length, revoked: revocations.page.map((row: { host: string }) => row.host) };
+            });
+
+            expect(left).toBe(0);
+            expect(revoked).toStrictEqual(["hooks.example.com"]);
         } finally {
             harness.close();
         }

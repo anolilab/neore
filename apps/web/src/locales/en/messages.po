@@ -4438,6 +4438,14 @@ msgstr "Approve the request in the desktop app on {name}."
 msgid "Approved"
 msgstr "Approved"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Approved {savedHost}."
+msgstr "Approved {savedHost}."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Approved {savedHost}. Load more hosts to see it in the list."
+msgstr "Approved {savedHost}. Load more hosts to see it in the list."
+
 #: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Approved — running tool"
@@ -8331,8 +8339,8 @@ msgid "Confirm password is required"
 msgstr "Confirm password is required"
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-msgid "Confirm removal"
-msgstr "Confirm removal"
+msgid "Confirm removal of {0}"
+msgstr "Confirm removal of {0}"
 
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 msgid "Confirm your password"
@@ -13621,8 +13629,8 @@ msgstr "events"
 #~ msgstr "Events to this host will stop."
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-msgid "Events to this host will stop. Its subscriptions are deleted, and approving the host again does not restore them."
-msgstr "Events to this host will stop. Its subscriptions are deleted, and approving the host again does not restore them."
+msgid "Events to {0} will stop. Its subscriptions are deleted, and approving the host again does not restore them."
+msgstr "Events to {0} will stop. Its subscriptions are deleted, and approving the host again does not restore them."
 
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Every {weekday} at {time} UTC"
@@ -41194,6 +41202,10 @@ msgstr "You are not a member of this chat's organization."
 #: src/features/develop/components/watched-repositories.tsx
 msgid "You are not watching any repository."
 msgstr "You are not watching any repository."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "You are offline. More hosts load when the connection returns."
+msgstr "You are offline. More hosts load when the connection returns."
 
 #: src/features/connection/components/offline-screen.tsx
 msgid "You are offline. Neore will reconnect when the network is back."

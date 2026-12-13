@@ -146,7 +146,13 @@ const EventWebhookHostsSection: FC = () => {
 
     return (
         <ErrorBoundary fallback={(error) => <SettingsTabError error={error} onRetry={() => setRetryKey((k) => k + 1)} />} key={retryKey} showToast={false}>
-            <Suspense fallback={<SettingsLoadingFallback />}>
+            <Suspense
+                fallback={
+                    <div role="status">
+                        <SettingsLoadingFallback />
+                    </div>
+                }
+            >
                 <EventWebhookHostsCard />
             </Suspense>
         </ErrorBoundary>

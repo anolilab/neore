@@ -3239,6 +3239,48 @@ describe("deleteMergedGuest", () => {
     });
 });
 
+describe("importShardRows for eventWebhookHosts and removals", () => {
+    const run = async (approvedAt: number, revokedAt: number | undefined) => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            return await harness.run(async (context: any) => {
+                if (revokedAt !== undefined) {
+                    await context.db.insert("eventWebhookRevocations", { createdAt: revokedAt, host: "hooks.example.com", userId: "user" });
+                }
+
+                const { generation } = await context.runMutation(acquireMergeLease, { from: "guest", to: "user" });
+
+                await context.runMutation(importShardRows, {
+                    from: "guest",
+                    generation,
+                    rows: [{ _id: "g1", createdAt: approvedAt, host: "hooks.example.com", userId: "guest" }],
+                    table: "eventWebhookHosts",
+                    to: "user",
+                });
+
+                const stored = await context.db.eventWebhookHosts.findMany({ consistency: "primary", where: { userId: "user" } });
+
+                return stored.page.length;
+            });
+        } finally {
+            harness.close();
+        }
+    };
+
+    it("skips a guest approval older than the account's removal of the host", async () => {
+        expect(await run(10, 20)).toBe(0);
+    });
+
+    it("copies a guest approval made after the account's removal of the host", async () => {
+        expect(await run(30, 20)).toBe(1);
+    });
+
+    it("copies a guest approval when the account never removed the host", async () => {
+        expect(await run(10, undefined)).toBe(1);
+    });
+});
+
 describe("importShardRows for runWebhooks", () => {
     const webhook = (fields: Record<string, unknown>) => {
         return { createdAt: 1, enabled: true, secretCiphertext: "v1:cipher", updatedAt: 1, url: "https://example.com/hook", ...fields };

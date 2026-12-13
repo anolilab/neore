@@ -72,12 +72,23 @@ export const listEventWebhookHosts = authQuery
         };
     });
 
-/** Records that the owner removed this host: a merge that resumes after the removal skips it instead of copying the approval back. */
+/**
+ * Records that the owner removed this host: a merge that resumes after the removal skips an approval older than it instead of copying it
+ * back. A later removal renews the time, so an approval made between two removals is skipped as well.
+ */
 const recordRevocation = async (context: Pick<MutationCtx, "db">, userId: string, host: string, now: number): Promise<void> => {
     const { page } = await context.db.eventWebhookRevocations.findMany({ consistency: "primary", where: { host, userId } });
 
     if (page.length === 0) {
         await context.db.insert("eventWebhookRevocations", { createdAt: now, host, userId });
+
+        return;
+    }
+
+    for (const row of page) {
+        if (row.createdAt < now) {
+            await context.db.patch("eventWebhookRevocations", row._id, { createdAt: now });
+        }
     }
 };
 
@@ -200,53 +211,30 @@ export const removeEventWebhookHost = authMutation
             return { removed: false };
         }
 
-        // The owner saw the approval made at `approvedAt`: one added after it (the host was removed and approved again elsewhere) is
-        // not theirs to confirm, so nothing is removed. A merge can leave more rows than one page holds, so every page is read.
-        const { approvedAt } = args;
+        // Every row of the host: a merge can leave one host in two rows, and removing only one would leave it approved.
+        // From the primary: a duplicate row a replica has not seen would stay, and the host would still be approved. A merge can leave
+        // more rows than one page holds, so read again from the start until none is left: deleted rows drop out of the next read.
+        // Newest first, so the first row read is the newest approval, and every row is read once: the page that answers the stale check
+        // is the first page that is deleted.
+        let removed = false;
 
-        if (approvedAt !== undefined) {
-            let cursor: string | null = null;
-            let newest = -Infinity;
+        for (let first = true; ; first = false) {
+            const { isDone, page } = await context.db.eventWebhookHosts.findMany({
+                consistency: "primary",
+                limit: MAX_LISTED_APPROVED_HOSTS,
+                orderBy: [{ createdAt: "desc" }],
+                where: { host, userId: context.user.userId },
+            });
 
-            for (;;) {
-                const { continueCursor, isDone, page }: { continueCursor: string | null; isDone: boolean; page: { createdAt: number }[] } =
-                    await context.db.eventWebhookHosts.findMany({
-                        consistency: "primary",
-                        cursor,
-                        limit: MAX_LISTED_APPROVED_HOSTS,
-                        where: { host, userId: context.user.userId },
-                    });
+            // The owner saw the approval made at `approvedAt`: one added after it (the host was removed and approved again elsewhere) is
+            // not theirs to confirm, so nothing is removed. The newest time is reported so the owner can confirm once more with it.
+            const newest = page[0]?.createdAt;
 
-                for (const row of page) {
-                    newest = Math.max(newest, row.createdAt);
-                }
-
-                if (isDone || page.length === 0 || continueCursor === null) {
-                    break;
-                }
-
-                cursor = continueCursor;
-            }
-
-            // The newest time is reported so the owner can confirm once more with what they now know.
-            if (newest > approvedAt) {
+            if (first && args.approvedAt !== undefined && newest !== undefined && newest > args.approvedAt) {
                 context.log.event("eventWebhookHosts.remove", { removed: false });
 
                 return { approvedAt: newest, removed: false };
             }
-        }
-
-        // Every row of the host: a merge can leave one host in two rows, and removing only one would leave it approved.
-        // From the primary: a duplicate row a replica has not seen would stay, and the host would still be approved. A merge can leave
-        // more rows than one page holds, so read again from the start until none is left: deleted rows drop out of the next read.
-        let removed = false;
-
-        for (;;) {
-            const { isDone, page } = await context.db.eventWebhookHosts.findMany({
-                consistency: "primary",
-                limit: MAX_LISTED_APPROVED_HOSTS,
-                where: { host, userId: context.user.userId },
-            });
 
             for (const row of page) {
                 await context.db.delete("eventWebhookHosts", row._id);

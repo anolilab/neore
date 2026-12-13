@@ -243,6 +243,37 @@ describe("account deletion workflow: order", () => {
         before("delete-user-plugins-final", "end-account-erasure");
     });
 
+    it("erases the callback hosts a batch per workflow step, before the auth records, each batch with its own dispatch id", async () => {
+        const ref = "gdpr_steps_deletion_steps:deleteUserEventWebhookHosts";
+
+        answer = (reference, round) => {
+            return { cursor: null, hasMore: reference === ref && round < 3 };
+        };
+        await execute();
+
+        const batches = runs().filter((entry) => entry.ref === ref);
+        const names = stepNames().filter((name) => name.startsWith("delete-user-event-webhook-hosts-"));
+
+        expect(batches).toHaveLength(3);
+        expect(names).toStrictEqual(["delete-user-event-webhook-hosts-0", "delete-user-event-webhook-hosts-1", "delete-user-event-webhook-hosts-2"]);
+        expect(new Set(batches.map((entry) => entry.dedupId)).size).toBe(3);
+        expect(indexOfStep("delete-user-event-webhook-hosts-2")).toBeLessThan(indexOfStep("delete-auth-records"));
+        expect(indexOfStep("delete-user-event-webhook-hosts-0")).toBeGreaterThan(indexOfStep("delete-user-settings"));
+    });
+
+    it("fails the erasure past the host step ceiling, before the auth records are deleted", async () => {
+        const ref = "gdpr_steps_deletion_steps:deleteUserEventWebhookHosts";
+
+        answer = (reference) => {
+            return { cursor: null, hasMore: reference === ref };
+        };
+
+        await expect(execute()).rejects.toThrow("delete-user-event-webhook-hosts");
+
+        expect(stepNames()).not.toContain("delete-auth-records");
+        expect(runs().filter((entry) => entry.ref === ref).length).toBeLessThanOrEqual(100);
+    });
+
     it("sweeps skills and plugins a second time, with the same bounded batches", async () => {
         answer = (ref, round) => {
             return { cursor: null, hasMore: ref === "gdpr_steps_deletion_steps:deleteUserPlugins" && round !== 2 && round < 5 };

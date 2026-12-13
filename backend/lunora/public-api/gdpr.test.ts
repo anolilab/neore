@@ -2,7 +2,15 @@ import { lunoraTest } from "@lunora/testing";
 import { describe, expect, it } from "vitest";
 
 import { schemaWithShardedTables } from "../lib/test-schema";
-import { collectEventWebhooksForExport, collectMcpEventsForExport, deleteUserMcpEvents, EXPORT_EVENT_BYTES, MAX_EXPORT_EVENTS } from "./gdpr";
+import {
+    collectEventWebhookRevocationsForExport,
+    collectEventWebhooksForExport,
+    collectMcpEventsForExport,
+    deleteUserMcpEvents,
+    EXPORT_EVENT_BYTES,
+    EXPORT_REVOCATION_PAGE,
+    MAX_EXPORT_EVENTS,
+} from "./gdpr";
 
 const BATCH = 200;
 
@@ -77,8 +85,6 @@ describe("collectEventWebhooksForExport", () => {
                 deliveriesTruncated: false,
                 hosts: [{ createdAt: 1, host: "hooks.example.com" }],
                 hostsTruncated: false,
-                revocations: [],
-                revocationsTruncated: false,
                 subscriptions: [{ argumentsKey: "{}", createdAt: 2, expiresAt: 3, name: "run.completed", url: "https://hooks.example.com/neore" }],
                 verifications: [{ createdAt: 6, principal: "key-1", url: "https://hooks.example.com/neore", verifiedUntil: 9 }],
                 verificationsTruncated: false,
@@ -89,7 +95,7 @@ describe("collectEventWebhooksForExport", () => {
     });
 });
 
-describe("collectEventWebhooksForExport revocations", () => {
+describe("collectEventWebhookRevocationsForExport", () => {
     it("exports a removed host's name and removal time, and only the owner's", async () => {
         const harness = lunoraTest(schemaWithShardedTables([]) as never);
 
@@ -99,13 +105,39 @@ describe("collectEventWebhooksForExport revocations", () => {
                 await context.db.insert("eventWebhookRevocations", { createdAt: 43, host: "other.example.com", userId: "someone-else" });
             });
 
-            const exported = (await harness.run(async (context: any) => await context.runQuery(collectEventWebhooksForExport, { userId: "user" }))) as {
-                revocations: unknown[];
-                revocationsTruncated: boolean;
+            const exported = await harness.run(async (context: any) => await context.runQuery(collectEventWebhookRevocationsForExport, { userId: "user" }));
+
+            expect(exported).toStrictEqual({ cursor: null, revocations: [{ host: "gone.example.com", revokedAt: 42 }] });
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("hands back a cursor past one page, and the second page holds the rest, so none is dropped", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < EXPORT_REVOCATION_PAGE + 5; index += 1) {
+                    await context.db.insert("eventWebhookRevocations", { createdAt: index, host: `gone-${String(index)}.example.com`, userId: "user" });
+                }
+            });
+
+            const first = (await harness.run(async (context: any) => await context.runQuery(collectEventWebhookRevocationsForExport, { userId: "user" }))) as {
+                cursor: string | null;
+                revocations: { host: string }[];
             };
 
-            expect(exported.revocations).toStrictEqual([{ host: "gone.example.com", revokedAt: 42 }]);
-            expect(exported.revocationsTruncated).toBe(false);
+            expect(first.revocations).toHaveLength(EXPORT_REVOCATION_PAGE);
+            expect(first.cursor).not.toBeNull();
+
+            const second = (await harness.run(
+                async (context: any) => await context.runQuery(collectEventWebhookRevocationsForExport, { cursor: first.cursor, userId: "user" }),
+            )) as { cursor: string | null; revocations: { host: string }[] };
+
+            expect(second.revocations).toHaveLength(5);
+            expect(second.cursor).toBeNull();
+            expect(new Set([...first.revocations, ...second.revocations].map((row) => row.host)).size).toBe(EXPORT_REVOCATION_PAGE + 5);
         } finally {
             harness.close();
         }

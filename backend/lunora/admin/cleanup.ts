@@ -14,6 +14,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { adminAction, adminMutation, adminQuery, rateLimit } from "../lib/crpc";
 import { withoutUndefined } from "../lib/patch";
+import { beginAccountMove, isAccountImporting, isAccountMerging } from "../lib/account-moves";
 import { callOnShard } from "../lib/cross-shard";
 import { decryptKey, encryptKey } from "../lib/encryption";
 import { ROOT_SHARD_KEY } from "../lib/shard-context";
@@ -178,34 +179,49 @@ export const executeCleanup = adminAction
                     // The user's threads and settings live on THEIR shard, not the
                     // admin's this action runs on.
                     const onUserShard = { shardKey: userId };
-                    const threads = await callOnShard(internal.admin.cleanup.getUserThreads, { userId }, onUserShard);
 
-                    const threadResults = await Promise.allSettled(
-                        threads.map(
-                            async (thread: { _id: string }) =>
-                                await callOnShard(internal.agent.threads.deleteAllForThreadIdAsync, { threadId: thread._id as Id<"threads"> }, onUserShard),
-                        ),
-                    );
+                    // A guest that a merge is moving keeps its rows: the erasing marker would stop the merge and discard what it has not
+                    // copied. The guest is counted as failed and a later pass deletes it once the merge is over (or its marker has lapsed).
+                    // The check and the marker are one transaction, before anything of the guest is touched. The marker stays until the
+                    // record is gone: a bearer still valid meanwhile is refused when it adds or removes a callback host, so no row or
+                    // revocation is written after the erasure drained them.
+                    const { started } = await callOnShard(internal.admin.cleanup.beginCleanupErasure, { userId }, onUserShard);
 
-                    // A thread refused (a suggestion is being sent to a model) keeps the account: deleting the user record now would leave
-                    // that thread and its messages with no owner. The account is counted as failed and a later pass deletes it.
-                    const refused = threadResults.find((result) => result.status === "rejected");
-
-                    if (refused?.status === "rejected") {
-                        throw new LunoraError("CONFLICT", "A thread of this account could not be deleted, so the account is kept", { cause: refused.reason });
+                    if (!started) {
+                        throw new LunoraError("CONFLICT", "This account is being merged, so it is kept");
                     }
 
-                    // The account is marked as erasing from the cascade until its record is gone: a bearer still valid meanwhile is refused
-                    // when it adds or removes a callback host, so no row or revocation is written after the cascade drained them.
-                    await callOnShard(internal.lib.account_moves.beginAccountMoveFor, { kind: "erasing", userId }, onUserShard);
-
                     try {
+                        const threads = await callOnShard(internal.admin.cleanup.getUserThreads, { userId }, onUserShard);
+
+                        const threadResults = await Promise.allSettled(
+                            threads.map(
+                                async (thread: { _id: string }) =>
+                                    await callOnShard(internal.agent.threads.deleteAllForThreadIdAsync, { threadId: thread._id as Id<"threads"> }, onUserShard),
+                            ),
+                        );
+
+                        // A thread refused (a suggestion is being sent to a model) keeps the account: deleting the user record now would leave
+                        // that thread and its messages with no owner. The account is counted as failed and a later pass deletes it.
+                        const refused = threadResults.find((result) => result.status === "rejected");
+
+                        if (refused?.status === "rejected") {
+                            throw new LunoraError("CONFLICT", "A thread of this account could not be deleted, so the account is kept", {
+                                cause: refused.reason,
+                            });
+                        }
+
+                        // The account's approved callback hosts and revocations go a batch per call, as the deletion workflow does, so
+                        // the user-record delete never shares one write budget with them. Rows a failed pass leaves are erased by the next.
+                        await eraseWebhookHosts(userId, onUserShard);
+
                         // `auth_hooks.cascadeDeleteUser` already deletes the session and
                         // account rows, by index, along with the other four user-owned tables — so
                         // this is the same work through the one function that owns it.
                         await callOnShard(internal.auth.hooks.cascadeDeleteUser, { userId: userId as Id<"user"> }, onUserShard);
 
-                        // Delete the user record itself
+                        // The record and the erasing marker go in one transaction, so a failure after it cannot leave a marker that no later
+                        // pass selects (the cleanup picks its users from the records).
                         await ctx.runMutation(internal.auth.hooks.deleteUserRecord, { userDocId: user._id });
                     } catch (error) {
                         // The account stays: it must not be left locked as being deleted. Only this erasure's marker goes; a guest merge
@@ -214,9 +230,6 @@ export const executeCleanup = adminAction
 
                         throw error;
                     }
-
-                    // The record is gone, and an erasing marker never expires: it goes with the account.
-                    await callOnShard(internal.lib.account_moves.endAccountMoveFor, { kind: "erasing", userId }, onUserShard);
                 }),
             );
 
@@ -337,6 +350,40 @@ export const getEligibleUsers = internalQuery
 
         return await ctx.db.user.findMany({ limit, where: { isAnonymous: true, updatedAt: { lt: cutoff } } }).then((result) => result.page);
     });
+
+/**
+ * Marks the account as erasing, unless a live guest merge is moving it. Check and marker are one transaction, so a merge that starts
+ * meanwhile finds the marker and stops, and a merge that is running is never stopped by it. Run on the account's shard.
+ */
+export const beginCleanupErasure = internalMutation
+    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ started: v.boolean() }))
+    .mutation(async ({ args, ctx }) => {
+        if ((await isAccountMerging(ctx, args.userId, ctx.now)) || (await isAccountImporting(ctx, args.userId, ctx.now))) {
+            return { started: false };
+        }
+
+        await beginAccountMove(ctx, args.userId, "erasing", ctx.now);
+
+        return { started: true };
+    });
+
+/** Host-erasure calls one account's cleanup makes at most (a batch is 100 hosts and 100 revocations): 100,000 rows of each. */
+const MAX_HOST_ERASURE_CALLS = 1000;
+
+/** Erases the account's approved callback hosts and revocations one batch per call, each its own transaction on the account's shard. */
+const eraseWebhookHosts = async (userId: string, onUserShard: { shardKey: string }): Promise<void> => {
+    for (let call = 0; call < MAX_HOST_ERASURE_CALLS; call += 1) {
+        const { hasMore } = await callOnShard(internal.gdpr.steps.deletion_steps.deleteUserEventWebhookHosts, { userId }, onUserShard);
+
+        if (!hasMore) {
+            return;
+        }
+    }
+
+    // What this pass erased stays erased: the next pass starts where it stopped, and the account is kept until then.
+    throw new LunoraError("CONFLICT", "The account's callback hosts are not all erased yet, so it is kept");
+};
 
 export const getUserThreads = internalQuery.input({ userId: v.string() }).query(async ({ args: { userId }, ctx }) =>
     ctx.db

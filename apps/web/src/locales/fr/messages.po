@@ -4439,6 +4439,14 @@ msgstr "Approuvez la demande dans l’application de bureau sur {name}."
 msgid "Approved"
 msgstr "Approuvé"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Approved {savedHost}."
+msgstr "{savedHost} approuvé."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Approved {savedHost}. Load more hosts to see it in the list."
+msgstr "{savedHost} approuvé. Chargez d'autres hôtes pour le voir dans la liste."
+
 #: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Approved — running tool"
@@ -8328,8 +8336,8 @@ msgid "Confirm password is required"
 msgstr "La confirmation du mot de passe est obligatoire"
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-msgid "Confirm removal"
-msgstr "Confirmer la suppression"
+msgid "Confirm removal of {0}"
+msgstr "Confirmer la suppression de {0}"
 
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 msgid "Confirm your password"
@@ -13618,8 +13626,8 @@ msgstr "événements"
 #~ msgstr "Les événements vers cet hôte vont s'arrêter."
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-msgid "Events to this host will stop. Its subscriptions are deleted, and approving the host again does not restore them."
-msgstr "Les événements vers cet hôte seront arrêtés. Ses abonnements sont supprimés, et réapprouver l'hôte ne les rétablit pas."
+msgid "Events to {0} will stop. Its subscriptions are deleted, and approving the host again does not restore them."
+msgstr "Les événements vers {0} seront arrêtés. Ses abonnements sont supprimés, et réapprouver l'hôte ne les rétablit pas."
 
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Every {weekday} at {time} UTC"
@@ -41191,6 +41199,10 @@ msgstr "Vous n'êtes pas membre de l'organisation de cette discussion."
 #: src/features/develop/components/watched-repositories.tsx
 msgid "You are not watching any repository."
 msgstr "Vous ne surveillez aucun dépôt."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "You are offline. More hosts load when the connection returns."
+msgstr "Vous êtes hors ligne. D'autres hôtes se chargeront au retour de la connexion."
 
 #: src/features/connection/components/offline-screen.tsx
 msgid "You are offline. Neore will reconnect when the network is back."
