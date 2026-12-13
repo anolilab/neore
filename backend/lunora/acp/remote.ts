@@ -71,6 +71,19 @@ const inputSessionOf = (input: string): string | undefined => {
     }
 };
 
+/**
+ * Why the computer lets only its own window allow a session's requests, if it does: the session was handed untrusted content
+ * (`tainted`), or was restored or forked from an agent session whose context the computer cannot know (`restored`). Both are
+ * marked there (`device-core` `acp_prepare`); a decline is accepted from anywhere.
+ */
+const localOnlyReason = (session: Pick<Doc<"acpSessions">, "restored" | "taintedBy"> | null): "restored" | "tainted" | undefined => {
+    if ((session?.taintedBy?.length ?? 0) > 0) {
+        return "tainted";
+    }
+
+    return session?.restored === true ? "restored" : undefined;
+};
+
 /** The owner's host thread, or null: a stranger's thread, a cloud thread and a missing one read the same. */
 const ownHostThread = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, userId: string): Promise<Doc<"threads"> | null> => {
     const thread = await ctx.db.threads.findFirst({ where: { _id: threadId, userId } });
@@ -90,8 +103,14 @@ const REQUEST_SCAN_CHUNKS = 400;
 /**
  * The permission requests a live host stream is waiting on, as the agent offered them. Only allow-once and
  * reject-once options are listed, in the agent's own order: an "always" option can neither be shown nor sent.
+ * `localOnly`: the computer allows this session's requests only in its own window and refuses a remote allow itself
+ * (`device-core/src/acp_permission.rs`), so none is listed; a decline stays.
  */
-const waitingRequests = async (ctx: Pick<QueryCtx, "db">, stream: Doc<"persistentStreams">): Promise<Pending[]> => {
+const waitingRequests = async (
+    ctx: Pick<QueryCtx, "db">,
+    stream: Doc<"persistentStreams">,
+    localOnly: "restored" | "tainted" | undefined,
+): Promise<Pending[]> => {
     const waiting = new Set(stream.hostPendingPermissions);
 
     if (waiting.size === 0) {
@@ -112,10 +131,14 @@ const waitingRequests = async (ctx: Pick<QueryCtx, "db">, stream: Doc<"persisten
 
         found.set(event.requestId, {
             // A request that was cut is declined or answered on the computer, never allowed from here.
-            options: event.options.filter((option) => option.kind === "reject_once" || (option.kind === "allow_once" && !incomplete)),
+            options: event.options.filter(
+                (option) => option.kind === "reject_once" || (option.kind === "allow_once" && !incomplete && localOnly === undefined),
+            ),
             requestId: event.requestId,
             tool: event.tool,
             ...(incomplete && { incomplete: true }),
+            ...(localOnly === "tainted" && { tainted: true }),
+            ...(localOnly === "restored" && { restored: true }),
             ...(event.command !== undefined && { command: event.command }),
             ...(event.folder !== undefined && { folder: event.folder }),
             ...(event.target !== undefined && { target: event.target }),
@@ -1349,7 +1372,7 @@ export const getHostPendingPermissions = authQuery
 
         const stream = await liveHostStream(ctx, args.threadId);
 
-        return stream ? await waitingRequests(ctx, stream) : [];
+        return stream ? await waitingRequests(ctx, stream, localOnlyReason(await sessionOfThread(ctx, args.threadId))) : [];
     });
 
 /**
@@ -1376,13 +1399,14 @@ const requestOf = (input: string): string | undefined => {
 };
 
 /**
- * Answers a permission request from the web or the phone: allow once or decline, with an option the agent offered.
- * Queues `acp_permission_answer`; the computer's first answer, here or in its own window, wins, and the later one
- * is `already_answered` there.
+ * Answers a permission request from the web or the phone: allow once or decline, with an option the agent offered, or
+ * `decline: true`, a decline that names no option (the computer gives the agent its reject-once option, or cancels the request
+ * when it offered none, as its own window's "no" does) and so can never select an allow. Exactly one of the two. Queues
+ * `acp_permission_answer`; the computer's first answer, here or in its own window, wins, and the later one is `already_answered` there.
  */
 export const answerHostPermission = authMutation
     .use(rateLimit("hosts/answer"))
-    .input({ optionId: v.string().max(128), requestId: v.string().max(128), threadId: v.id("threads") })
+    .input({ decline: v.optional(v.boolean()), optionId: v.optional(v.string().max(128)), requestId: v.string().max(128), threadId: v.id("threads") })
     .output(
         v.object({ reason: v.optional(v.union(v.literal("busy"), v.literal("not_waiting"), v.literal("offline"), v.literal("outdated"))), sent: v.boolean() }),
     )
@@ -1393,18 +1417,31 @@ export const answerHostPermission = authMutation
             throw new LunoraError("NOT_FOUND", "Thread not found");
         }
 
+        const declining = args.decline === true;
+
+        // A decline names no option, and an answer names exactly one.
+        if (declining === (args.optionId !== undefined)) {
+            throw new LunoraError("BAD_REQUEST", "Name an option, or decline.");
+        }
+
         const stream = await liveHostStream(ctx, args.threadId);
-        const requests = stream ? await waitingRequests(ctx, stream) : [];
-        const request = requests.find((candidate) => candidate.requestId === args.requestId);
         const session = await sessionOfThread(ctx, args.threadId);
+        // A request the computer allows only in its own window lists no allow, so an allow is refused below as an option the agent did not offer.
+        const requests = stream ? await waitingRequests(ctx, stream, localOnlyReason(session)) : [];
+        const request = requests.find((candidate) => candidate.requestId === args.requestId);
 
         if (!request || !session || session.status === "ended") {
             return { reason: "not_waiting" as const, sent: false };
         }
 
         // Only an option the agent offered, and only allow-once or reject-once: `waitingRequests` lists no other.
-        if (request.options.every((option) => option.optionId !== args.optionId)) {
-            throw new LunoraError("BAD_REQUEST", "The agent did not offer that option.");
+        if (!declining && request.options.every((option) => option.optionId !== args.optionId)) {
+            throw new LunoraError(
+                "BAD_REQUEST",
+                request.tainted === true || request.restored === true
+                    ? "This request can only be allowed on your computer."
+                    : "The agent did not offer that option.",
+            );
         }
 
         // One answer per request: a second tap, or the phone and the web at once, finds the first still on its way.
@@ -1442,10 +1479,15 @@ export const answerHostPermission = authMutation
             ctx,
             {
                 deviceId: session.deviceId,
-                input: { optionId: args.optionId, requestId: args.requestId, sessionId: session.hostSessionId },
+                input:
+                    args.optionId === undefined
+                        ? { decline: true, requestId: args.requestId, sessionId: session.hostSessionId }
+                        : { optionId: args.optionId, requestId: args.requestId, sessionId: session.hostSessionId },
                 kind: "acp_permission_answer",
                 threadId: args.threadId,
                 userId,
+                // The computer writes the envelope to its audit log, and a chat can be locked before the answer is delivered: no title travels.
+                withoutTitle: true,
             },
             ctx.now,
         );

@@ -353,6 +353,10 @@ export const vPendingPermission = v.object({
     incomplete: v.optional(v.boolean()),
     options: v.array(v.object({ kind: v.string().max(64), name: v.string().max(200), optionId: v.string().max(128) })),
     requestId: v.string().max(128),
+    /** True when the session was restored or forked from an agent session the computer knows nothing about: no "allow" is offered here, the computer allows it in its own window. */
+    restored: v.optional(v.boolean()),
+    /** True when the session was handed untrusted content: no "allow" is offered here, the computer allows it in its own window. */
+    tainted: v.optional(v.boolean()),
     target: v.optional(v.string().max(2000)),
     tool: v.string().max(500),
 });

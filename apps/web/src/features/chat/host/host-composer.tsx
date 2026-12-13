@@ -145,11 +145,18 @@ interface PendingRequest {
     incomplete?: boolean;
     options: { kind: string; name: string; optionId: string }[];
     requestId: string;
+    /** The session was restored or forked from an earlier agent session, which the computer cannot vouch for: no allow is offered here, only on the computer. */
+    restored?: boolean;
+    /** The session was given content from outside the person's own words: no allow is offered here, only on the computer. */
+    tainted?: boolean;
     target?: string;
     tool: string;
 }
 
-const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (optionId: string) => void; request: PendingRequest }> = ({ busy, onAnswer, request }) => {
+/** What a card sends: one of the agent's own options, or a decline that names none (the computer says no for the agent as its own window does). */
+type PermissionAnswer = { decline: true } | { optionId: string };
+
+const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAnswer) => void; request: PendingRequest }> = ({ busy, onAnswer, request }) => {
     const { t } = useLingui();
     const allow = request.options.find((option) => option.kind === "allow_once");
     const reject = request.options.find((option) => option.kind === "reject_once");
@@ -170,17 +177,31 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (optionId: string) =>
                     {t`This request was too long to show whole. You can decline it here; to allow it, answer on your computer.`}
                 </p>
             )}
+            {request.tainted === true && (
+                <p className="mt-1 text-xs text-amber-700 dark:text-amber-300" role="note">
+                    {t`This session was given content from outside your own words. You can decline this request here; to allow it, answer on your computer.`}
+                </p>
+            )}
+            {request.tainted !== true && request.restored === true && (
+                <p className="mt-1 text-xs text-amber-700 dark:text-amber-300" role="note">
+                    {t`This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer.`}
+                </p>
+            )}
             <div className="mt-2 flex gap-2">
                 {allow !== undefined && (
-                    <Button disabled={busy} onClick={() => onAnswer(allow.optionId)} size="sm" type="button">
+                    <Button disabled={busy} onClick={() => onAnswer({ optionId: allow.optionId })} size="sm" type="button">
                         {t`Allow once`}
                     </Button>
                 )}
-                {reject !== undefined && (
-                    <Button disabled={busy} onClick={() => onAnswer(reject.optionId)} size="sm" type="button" variant="outline">
-                        {t`Decline`}
-                    </Button>
-                )}
+                <Button
+                    disabled={busy}
+                    onClick={() => onAnswer(reject === undefined ? { decline: true } : { optionId: reject.optionId })}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                >
+                    {t`Decline`}
+                </Button>
             </div>
         </li>
     );
@@ -954,9 +975,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // An edit that looks filled but is only hidden characters cleans to nothing: Save is off, and the note says why.
     const onlyHidden = editing !== undefined && editing.text.trim() !== "" && cleanPromptText(editing.text) === "";
 
-    const answerRequest = (request: PendingRequest, optionId: string) => {
+    const answerRequest = (request: PendingRequest, choice: PermissionAnswer) => {
         answer.mutate(
-            { optionId, requestId: request.requestId, threadId: id },
+            { ...choice, requestId: request.requestId, threadId: id },
             {
                 onError: () => toast.error(t`Could not send your answer.`),
                 onSuccess: (result) => {
@@ -976,7 +997,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                         <PermissionRequestCard
                             busy={answer.isPending}
                             key={request.requestId}
-                            onAnswer={(optionId) => answerRequest(request, optionId)}
+                            onAnswer={(choice) => answerRequest(request, choice)}
                             request={request}
                         />
                     ))}

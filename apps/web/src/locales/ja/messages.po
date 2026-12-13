@@ -37116,6 +37116,14 @@ msgstr "このセッションは終了しました。デスクトップアプリ
 msgid "this session is not open"
 msgstr "このセッションは開いていません"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "This session was given content from outside your own words. You can decline this request here; to allow it, answer on your computer."
+msgstr "このセッションには、あなた自身の言葉以外の内容が渡されています。このリクエストはここで拒否できます。許可するには、お使いのコンピュータで回答してください。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
+msgstr "このセッションは以前のセッションから再開されたため、すでに何を知っているかここでは分かりません。このリクエストはここで拒否できます。許可するには、お使いのコンピュータで回答してください。"
+
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This sheet appears to be empty."
 msgstr "このシートは空のようです。"

@@ -37116,6 +37116,14 @@ msgstr "此会话已结束。请从桌面应用开始新的会话。"
 msgid "this session is not open"
 msgstr "此会话未打开"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "This session was given content from outside your own words. You can decline this request here; to allow it, answer on your computer."
+msgstr "此会话收到了你自己的话之外的内容。你可以在这里拒绝此请求；若要允许，请在你的电脑上回答。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
+msgstr "此会话是从之前的会话恢复的，因此这里无法得知它已经掌握了什么。你可以在这里拒绝此请求；若要允许，请在你的电脑上回答。"
+
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This sheet appears to be empty."
 msgstr "此工作表似乎为空。"

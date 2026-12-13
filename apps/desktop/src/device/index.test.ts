@@ -134,9 +134,7 @@ vi.mock("./addon", () => {
 
 vi.mock("./ssh-config", () => {
     return {
-        readSshConfig: () => [
-            { alias: "build", disabledReason: null, hostName: "build.example.com", identityFile: null, port: null, user: "deploy" },
-        ],
+        readSshConfig: () => [{ alias: "build", disabledReason: null, hostName: "build.example.com", identityFile: null, port: null, user: "deploy" }],
     };
 });
 
@@ -231,9 +229,10 @@ const makeCore = () => {
         acpPermissionAnswer: vi.fn(),
         acpPermissionAnswerBatch: vi.fn(() => 2),
         acpPermissionAnswerRemote: vi.fn(),
-        acpPermissionAsk: vi.fn(async () => "{\"outcome\":\"cancelled\"}"),
+        acpPermissionAsk: vi.fn(async () => '{"outcome":"cancelled"}'),
         acpPermissionCancelSession: vi.fn(),
         acpPermissionDecline: vi.fn(),
+        acpPermissionDeclineRemote: vi.fn(),
         acpPermissions: vi.fn(() => "[]"),
         acpPrepare: vi.fn((): string =>
             JSON.stringify({ callId: "c1", command: null, expiresAt: Date.now() + 60_000, refusal: "not approved on this computer" }),
@@ -381,6 +380,25 @@ describe("relay channels (the site window)", () => {
         expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "already_answered");
     });
 
+    it("decline a coding-agent request from the web through the core, naming no option, and report a request that is gone", async () => {
+        const command = { kind: "permissionDecline", requestId: "r1", sessionId: "s1" };
+
+        core.acpPrepare.mockReturnValue(JSON.stringify({ callId: "c4", command, expiresAt: Date.now() + 60_000, refusal: null }));
+
+        await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+
+        expect(core.acpPermissionDeclineRemote).toHaveBeenCalledWith("s1", "r1");
+        expect(core.acpPermissionAnswerRemote).not.toHaveBeenCalled();
+        expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "accepted");
+
+        core.acpPrepare.mockReturnValue(JSON.stringify({ callId: "c5", command, expiresAt: Date.now() + 60_000, refusal: null }));
+        core.acpPermissionDeclineRemote.mockImplementation(() => {
+            throw new Error("already_answered");
+        });
+        await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+        expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "already_answered");
+    });
+
     it("change an option of a coding agent's session and sign the agent's answer, or the reason it could not be changed", async () => {
         const { AcpManager } = await import("../acp/manager");
         const command = { kind: "setConfig", optionId: "model", sessionId: "s1", valueId: "deep" };
@@ -406,7 +424,12 @@ describe("relay channels (the site window)", () => {
 
     it("refuse an option change for a session that is no longer open, without touching an agent", async () => {
         core.acpPrepare.mockReturnValue(
-            JSON.stringify({ callId: "c12", command: { kind: "setConfig", sessionId: "gone", valueId: "code" }, expiresAt: Date.now() + 60_000, refusal: null }),
+            JSON.stringify({
+                callId: "c12",
+                command: { kind: "setConfig", sessionId: "gone", valueId: "code" },
+                expiresAt: Date.now() + 60_000,
+                refusal: null,
+            }),
         );
         await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
 
@@ -630,7 +653,7 @@ describe("servers over SSH", () => {
 
         await invoke(DEVICE_CHANNEL.hostPair, siteEvent(), { deviceId: "host-1", secret: "c".repeat(64), spec: { ...spec, identityFile: "/home/me/.ssh/id" } });
 
-        expect(core.hostPair).toHaveBeenCalledWith(expect.stringContaining("\"identityFile\":\"/home/me/.ssh/id\""), "host-1", "c".repeat(64));
+        expect(core.hostPair).toHaveBeenCalledWith(expect.stringContaining('"identityFile":"/home/me/.ssh/id"'), "host-1", "c".repeat(64));
     });
 
     it("reject a malformed server before the core", async () => {
@@ -759,7 +782,14 @@ describe("coding agents on a server", () => {
     const prepared = (extra: Record<string, unknown>): string =>
         JSON.stringify({ callId: "c9", command: START, expiresAt: Date.now() + 60_000, refusal: null, ...extra });
     const SERVER_VIEW = {
-        hosts: [{ acpAgents: [{ args: [], command: "/opt/agent", envNames: [], install: null, key: "claude", label: "Claude" }], acpConsents: [{ agentKey: "claude", folderId: "f1", folderLabel: "app", folderPath: "/srv/app" }], deviceId: "srv-1", name: "build-box" }],
+        hosts: [
+            {
+                acpAgents: [{ args: [], command: "/opt/agent", envNames: [], install: null, key: "claude", label: "Claude" }],
+                acpConsents: [{ agentKey: "claude", folderId: "f1", folderLabel: "app", folderPath: "/srv/app" }],
+                deviceId: "srv-1",
+                name: "build-box",
+            },
+        ],
         paired: true,
         roots: [],
     };
@@ -827,7 +857,8 @@ describe("coding agents on a server", () => {
             invoke(DEVICE_CHANNEL.openSettings, siteEvent());
         });
 
-        const turnEnds = (): { error?: string; kind: string; reason?: string }[] => posts.filter((post) => post.turnId === "u9").flatMap((post) => post.events.filter((event) => event.kind === "turn_end"));
+        const turnEnds = (): { error?: string; kind: string; reason?: string }[] =>
+            posts.filter((post) => post.turnId === "u9").flatMap((post) => post.events.filter((event) => event.kind === "turn_end"));
 
         it("is removed, and its turn fails, when the switch for a server goes off, and not when it goes on", async () => {
             setSwitches(false, true);
@@ -1045,9 +1076,17 @@ describe("coding agents on a server", () => {
             fake.userData = mkdtempSync(path.join(tmpdir(), "neore-device-index-"));
             rmSync(firstFolder, { force: true, recursive: true });
 
-            const envelope = JSON.stringify({ callId: "c2", input: { context: "GUIDANCE", sessionId: "s2", text: "go", turnId: "t2" }, threadId: "thread-2", tool: "acp_send" });
+            const envelope = JSON.stringify({
+                callId: "c2",
+                input: { context: "GUIDANCE", sessionId: "s2", text: "go", turnId: "t2" },
+                threadId: "thread-2",
+                tool: "acp_send",
+            });
 
-            writeFileSync(path.join(fake.userData, "acp-host-receipts.json"), JSON.stringify({ receipts: [["c2", Date.now() + 60_000, null, envelope, "sig"]] }));
+            writeFileSync(
+                path.join(fake.userData, "acp-host-receipts.json"),
+                JSON.stringify({ receipts: [["c2", Date.now() + 60_000, null, envelope, "sig"]] }),
+            );
             core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "dev1", platform: "macos" }));
             core.acpPrepare.mockReturnValue(
                 JSON.stringify({
@@ -1098,7 +1137,12 @@ describe("coding agents on a server", () => {
             fake.userData = mkdtempSync(path.join(tmpdir(), "neore-device-index-"));
             rmSync(firstFolder, { force: true, recursive: true });
 
-            const envelope = JSON.stringify({ callId: "c3", input: { context: "GUIDANCE", sessionId: "s3", text: "go", turnId: "t3" }, threadId: "thread-3", tool: "acp_send" });
+            const envelope = JSON.stringify({
+                callId: "c3",
+                input: { context: "GUIDANCE", sessionId: "s3", text: "go", turnId: "t3" },
+                threadId: "thread-3",
+                tool: "acp_send",
+            });
             const receipts = path.join(fake.userData, "acp-host-receipts.json");
 
             // The log is there but cannot be read at the start (a folder in its place), so the recovery has checked nothing.
@@ -1232,7 +1276,11 @@ describe("coding agents on a server", () => {
 
                 await isDraining;
 
-                const pairing = invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "me", deviceId: "desk-2", secret: "a".repeat(64) }) as Promise<unknown>;
+                const pairing = invoke(DEVICE_CHANNEL.pair, siteEvent(), {
+                    accountLabel: "me",
+                    deviceId: "desk-2",
+                    secret: "a".repeat(64),
+                }) as Promise<unknown>;
 
                 // Given the chance to run, it has not: the pairing is not made while the unpair drains.
                 await new Promise((resolve) => {
@@ -1579,7 +1627,7 @@ describe("coding-agent channels", () => {
 
     it("let the core's refusal of an always option reach the window", () => {
         core.acpPermissionAnswer.mockImplementationOnce(() => {
-            throw new Error("\"Always allow\" is not available for coding agents");
+            throw new Error('"Always allow" is not available for coding agents');
         });
 
         expect(() => invoke(LOCAL_CHANNEL.acpPermissionAnswer, localEvent(), 7, "always")).toThrow("Always allow");
@@ -1932,7 +1980,7 @@ describe("registry channels (the device window)", () => {
         registryFetch.mockReset();
         vi.mocked(dialog.showMessageBox).mockClear();
         invoke(DEVICE_CHANNEL.openSettings, siteEvent());
-        registryFetch.mockImplementation(async (url: string) => url === REGISTRY_URL ? registryBody() : new Response("archive bytes"));
+        registryFetch.mockImplementation(async (url: string) => (url === REGISTRY_URL ? registryBody() : new Response("archive bytes")));
     });
 
     it("read the registry only when the window searches: loading the view or waiting changes nothing", async () => {
