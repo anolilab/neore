@@ -231,14 +231,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     const handoff = pendingHandoff === undefined ? undefined : stripHiddenText(pendingHandoff).text;
     // After every check above, and only now: the read is skipped for any computer that does not take guidance. A turn the guard refuses
     // below wrote nothing, so the session's stamp is not moved by it.
-    const context =
-        args.hostContext === true
-            ? await hostContextForTurn(
-                  ctx,
-                  { device: await ctx.db.devices.findFirst({ where: { _id: session.deviceId, userId } }), session, thread, userId },
-                  now,
-              )
-            : undefined;
+    const context = args.hostContext === true ? await hostContextForTurn(ctx, { session, thread, userId }, now) : undefined;
     const queued = await queueHostTurn(ctx, { appWritten: args.appWritten, context, handoff, session, taintedBy: args.taintedBy, text, threadId, userId }, now);
 
     if ("error" in queued) {

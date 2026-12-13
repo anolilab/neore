@@ -69,22 +69,26 @@ const skillsToTell = async (ctx: MutationCtx, userId: string): Promise<HostConte
  */
 export const hostContextForTurn = async (
     ctx: MutationCtx,
-    args: { device: Doc<"devices"> | null; session: Doc<"acpSessions">; thread: Doc<"threads">; userId: string },
+    args: { session: Doc<"acpSessions">; thread: Doc<"threads">; userId: string },
     now: number,
 ): Promise<HostContextForTurn | undefined> => {
-    const { device, session, thread, userId } = args;
+    const { session, thread, userId } = args;
 
-    if (!device || !isContextCapable(device) || !(await hostContextAllowed(ctx, thread.organizationId))) {
-        return undefined;
-    }
-
-    // The computer may have been limited to other projects: a project's rule files and the account's skills go only where the computer may work on
-    // that project (the claim checks it again, so a change after this send was queued cannot authorize delivery).
-    if (!isDeviceInScope(device, await resolveThreadProject(ctx, thread, userId, [device], { primary: true }))) {
-        return undefined;
-    }
-
+    // Guidance is an addition to the person's message, not a condition of it: whatever fails while deciding or composing it, including every
+    // read below, sends the typed prompt without it and records nothing.
     try {
+        const device = await ctx.db.devices.findFirst({ where: { _id: session.deviceId, userId } });
+
+        if (!device || !isContextCapable(device) || !(await hostContextAllowed(ctx, thread.organizationId))) {
+            return undefined;
+        }
+
+        // The computer may have been limited to other projects: a project's rule files and the account's skills go only where the computer may work
+        // on that project (the claim checks it again, so a change after this send was queued cannot authorize delivery).
+        if (!isDeviceInScope(device, await resolveThreadProject(ctx, thread, userId, [device], { primary: true }))) {
+            return undefined;
+        }
+
         // An organization-filed thread gets no personal skills, so the skills token is not part of what it is told.
         const filed = Boolean(thread.organizationId);
         // Every read the decision rests on comes from the primary: a replica that has not seen an edit would make the stamp look unchanged, and
@@ -135,7 +139,6 @@ export const hostContextForTurn = async (
 
         return { digest: composed.digest, stamp, tainted: composed.tainted, text: composed.text };
     } catch (error) {
-        // Guidance is an addition to the person's message, not a condition of it.
         logger.warn("host context: could not compose the guidance, sending the prompt without it", error);
 
         return undefined;

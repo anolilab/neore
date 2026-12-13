@@ -651,15 +651,16 @@ export const claimDeviceCall = authMutation
         const { userId } = ctx.user;
         const call = await ctx.db.deviceCalls.findFirst({ where: { _id: args.callId, deviceId: args.deviceId, userId } });
         const { now } = ctx;
-        // Only the owner's own verified sign-in is handed what such a call carries (as the list): any other is told it is not claimed, and the
-        // call stays as it was for the relay that may take it.
-        const approved = async (taken: Doc<"deviceCalls">) => {
-            if (!carriesContext(taken)) {
-                return { claimed: true };
-            }
 
-            return (await callerSignInStanding(ctx)) === "own" ? { claimed: true, envelope: taken.envelope, signature: taken.signature } : { claimed: false };
-        };
+        // A call that carries the account's guidance is acted on, whether taken or failed, only by the owner's own verified sign-in (as the list):
+        // any other, an admin acting as the person included, is told it is not claimed before anything else is decided, and the call stays as it
+        // was for the relay that may take it, its turn untouched.
+        if (call !== null && carriesContext(call) && (await callerSignInStanding(ctx)) !== "own") {
+            return { claimed: false };
+        }
+
+        const approved = (taken: Doc<"deviceCalls">) =>
+            carriesContext(taken) ? { claimed: true, envelope: taken.envelope, signature: taken.signature } : { claimed: true };
 
         // The same window asking again: its claim was saved and the answer was lost, so it is told so. No other
         // window, and no claim without an id, is ever handed a call that is already taken.
@@ -683,7 +684,7 @@ export const claimDeviceCall = authMutation
                 return { claimed: false };
             }
 
-            return await approved(call);
+            return approved(call);
         }
 
         if (call?.status !== "pending" || now >= call.deadline) {
@@ -716,13 +717,6 @@ export const claimDeviceCall = authMutation
             return { claimed: false };
         }
 
-        // Before the call is taken: a sign-in that may not be handed its guidance must not leave it claimed with no one to run it.
-        const handed = await approved(call);
-
-        if (!handed.claimed) {
-            return handed;
-        }
-
         await ctx.db.patch("deviceCalls", call._id, { claimedAt: now, status: "claimed", ...(args.claimId !== undefined && { claimId: args.claimId }) });
 
         if (isAcpTool(call.toolName)) {
@@ -731,7 +725,7 @@ export const claimDeviceCall = authMutation
 
         ctx.log.event("devices.claim_device_call", { claimed: true });
 
-        return handed;
+        return approved(call);
     });
 
 /**

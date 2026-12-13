@@ -16,6 +16,13 @@ vi.mock("../_generated/internal", async (importOriginal) => {
     return registeredApi(await importOriginal(), registry);
 });
 
+// The scope lookup the guidance check makes, wrapped so a test can make it fail.
+vi.mock("../devices/lib/scope", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../devices/lib/scope")>();
+
+    return { ...original, resolveThreadProject: vi.fn(original.resolveThreadProject) };
+});
+
 const keyBytes = new Uint8Array(32);
 
 crypto.getRandomValues(keyBytes);
@@ -41,6 +48,7 @@ const actionCache = await import("../lib/action-cache");
 const { readGeneration } = actionCache;
 const { SKILLS_CACHE_NAME } = await import("../skills/cache");
 const { ruleFilesRevision } = await import("../projects/rule-files");
+const scope = await import("../devices/lib/scope");
 const calls = await import("./calls");
 const send = await import("./send");
 const switchModule = await import("./switch");
@@ -1018,7 +1026,7 @@ describe("a computer limited to some projects", () => {
         await limitTo(device, [other]);
 
         const call = await lastCall();
-        const claimed = await as(ownerId).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never);
+        const claimed = await (await signedIn(ownerId)).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never);
 
         expect(claimed).toEqual({ claimed: false });
 
@@ -1186,6 +1194,33 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
         });
     });
 
+    it("lets an admin acting as the person neither take nor fail a call the relay's claim would refuse, and leaves its turn open", async () => {
+        const { call, device, moved } = await queued();
+
+        await limitTo(device, [moved]);
+
+        for (const identity of [await impersonating(ownerId), as(ownerId)]) {
+            expect(await identity.mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never)).toEqual({
+                claimed: false,
+            });
+        }
+
+        const [waiting] = await rows("deviceCalls", { _id: call._id });
+        const [stream] = await rows("persistentStreams", { hostTurnId: inputOf(call).turnId });
+
+        expect(waiting?.status).toBe("pending");
+        expect(waiting?.error).toBeUndefined();
+        expect(waiting?.envelope).not.toBe("");
+        expect(stream?.status).not.toBe("error");
+        expect(stream?.hostState).toBe("accepted");
+
+        // The owner's own relay still refuses it, and the turn ends with the notice.
+        expect(await (await signedIn(ownerId)).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never)).toEqual({
+            claimed: false,
+        });
+        expect(((await rows("deviceCalls", { _id: call._id }))[0] as Row).error).toBe(CONTEXT_SCOPE_NOTICE);
+    });
+
     it("keeps sending, and claims, when the project the person lost sight of left only skills in the guidance", async () => {
         const device = await pairedDevice(ownerId);
         const threadId = await hostThread(device);
@@ -1207,6 +1242,30 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
         const claimed = await (await signedIn(ownerId)).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never);
 
         expect(claimed).toMatchObject({ claimed: true });
+    });
+});
+
+describe("a lookup that fails while the guidance is decided", () => {
+    it("sends the typed prompt without it, records nothing, and carries the guidance on the next send", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill();
+        vi.mocked(scope.resolveThreadProject).mockRejectedValueOnce(new Error("D1 unavailable"));
+
+        expect((await sendText(threadId, "fix the failing test")).outcome).toBe("sent");
+        expect(inputOf(await lastCall()).text).toBe("fix the failing test");
+        expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
+
+        const session = await sessionOf(threadId);
+
+        expect(session.contextStamp).toBeUndefined();
+        expect(session.contextDigest).toBeUndefined();
+
+        await deliverTurn(device, threadId);
+        await sendText(threadId, "again");
+
+        expect(await lastContext()).toContain("## Skill: /review");
     });
 });
 
