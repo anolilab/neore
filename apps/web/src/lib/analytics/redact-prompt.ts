@@ -16,19 +16,22 @@ const REDACTED = "redacted";
 const REDACTED_PARAMETERS = ["prompt", "invite"] as const;
 
 /**
- * Any of `REDACTED_PARAMETERS`, any of whose letters may be percent-encoded (the router decodes a key before it reads it), as
- * `%70` in an address or `%2570` inside an encoded one. `escapes` are the prefixes an encoded letter may carry.
+ * Any of `names`, any of whose letters may be percent-encoded (the router decodes a key before it reads it), as `%70` in an
+ * address or `%2570` inside an encoded one, in either case of the letter (`%54` and `%74` are both a `t`). `escapes` are the
+ * prefixes an encoded letter may carry.
  */
-const keyPattern = (escapes: ReadonlyArray<string>): string =>
-    `(?:${REDACTED_PARAMETERS.map((name) =>
-        [...name]
-            .map((letter) => {
-                const hex = letter.codePointAt(0)!.toString(16);
+const keyPattern = (escapes: ReadonlyArray<string>, names: ReadonlyArray<string> = REDACTED_PARAMETERS): string =>
+    `(?:${names
+        .map((name) =>
+            [...name]
+                .map((letter) => {
+                    const hexes = new Set([letter.toLowerCase(), letter.toUpperCase()].map((cased) => cased.codePointAt(0)!.toString(16)));
 
-                return `(?:${letter}|${escapes.map((escape) => `${escape}${hex}`).join("|")})`;
-            })
-            .join(""),
-    ).join("|")})`;
+                    return `(?:${letter}|${[...hexes].flatMap((hex) => escapes.map((escape) => `${escape}${hex}`)).join("|")})`;
+                })
+                .join(""),
+        )
+        .join("|")})`;
 
 /**
  * A `prompt` parameter in an address: its value runs to the next `&` or `#` (an `&` inside the text is encoded as `%26`), or to
@@ -61,11 +64,22 @@ const GUEST_FRAGMENT = /(\/guest(?:\?[^\s"#\\]*)?)#[^\s"\\]*/giu;
 const ENCODED_GUEST_FRAGMENT = /((?:\/|%(?:25)*2F)guest(?:%(?:25)*3F[^&\s"\\]*?)?)%(?:25)*23[^&\s"\\]*/giu;
 
 /**
- * The fragment of the address a sign-in page returns to: `redirectTo` holds it encoded (a chat's message anchor,
- * `/chat/<thread>#message-<id>`), so the `%23` and what follows it, up to the next `&`, go, at any encoding depth. Only inside a
- * `redirectTo` value: an encoded `#` elsewhere is text.
+ * The fragment of the address a sign-in page returns to. `redirectTo` holds that address encoded (a chat's message anchor,
+ * `/chat/<thread>#message-<id>`), so in the page's own query its fragment is a `%23` and runs to the next `&`: the next
+ * parameter is kept, and so is a deeper `%2523`, which is a `#` inside the destination's own query. The key may be written
+ * with percent-encoded letters, as the router reads it.
  */
-const REDIRECT_FRAGMENT = /(redirectTo(?:=|%(?:25)*3D)(?:[^&#"\\\s%]|%(?!(?:25)*23))*)%(?:25)*23[^&\s"\\]*/giu;
+const PLAIN_REDIRECT_FRAGMENT = new RegExp(String.raw`([?&]${keyPattern(["%"], ["redirectTo"])}=(?:[^&#"\\\s%]|%(?!23))*)%23[^&\s"\\]*`, "giu");
+
+/**
+ * The same parameter in an address encoded as another parameter's value, at any depth: the destination is one layer deeper than
+ * that query, so its fragment is `%25` and the layer's own prefix before `23`, and its value ends at the next `&` of that layer
+ * (`%26`, `%2526`, …), which is a sibling parameter that stays.
+ */
+const ENCODED_REDIRECT_FRAGMENT = new RegExp(
+    String.raw`(%(?<layer>(?:25)*)(?:3F|26)${keyPattern(["%(?:25)*"], ["redirectTo"])}(?:=|%(?:25)*3D)(?:[^%&#"\\\s]|%(?!\k<layer>26|25\k<layer>23))*)%25\k<layer>23(?:[^%&#"\\\s]|%(?!\k<layer>26))*`,
+    "giu",
+);
 
 /** Each prompt parameter keeps its name; its value is replaced. Every address loses its fragment. */
 const redactString = (value: string): string =>
@@ -75,7 +89,8 @@ const redactString = (value: string): string =>
         .replaceAll(URL_FRAGMENT, (_match: string, address: string) => address)
         .replaceAll(GUEST_FRAGMENT, (_match: string, path: string) => path)
         .replaceAll(ENCODED_GUEST_FRAGMENT, (_match: string, path: string) => path)
-        .replaceAll(REDIRECT_FRAGMENT, (_match: string, address: string) => address);
+        .replaceAll(PLAIN_REDIRECT_FRAGMENT, (_match: string, address: string) => address)
+        .replaceAll(ENCODED_REDIRECT_FRAGMENT, (_match: string, address: string) => address);
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
     if (value === null || typeof value !== "object") {
