@@ -27,6 +27,7 @@ import type { BrowserExportCursor } from "../../browser/gdpr";
 import { browserExportPageKey, browserExportPrefix, storeAllBrowserPages } from "../../browser/export-pages";
 import { GrantRevisionsExportError, grantRevisionsExportPageKey, storeAllGrantRevisionPages } from "../../agent/export-pages";
 import { learnedSkillsExportKey } from "../../skills/gdpr";
+import { collectAllCodingAgentRuns } from "../../coding-agents/export-pages";
 import { collectAllGuides, collectAllPullRequestThreads, collectAllReviewDrafts } from "../../source-control/export-pages";
 import { storeAllTaskSuggestionPages, taskSuggestionsExportPageKey } from "../../tasks/export-pages";
 import { clearUsagePieces, collectUsageExport, UsageExportError, type UsageExportIo, type UsagePageSummary, usageObjectKey } from "../usage-export-steps";
@@ -326,15 +327,21 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                 "collect-bots",
                 async () => await context.run(internal.bots.gdpr.collectBotsForExport, { userId }, { dedupId: stepDedupId(scope, "collect-bots") }),
             );
-            const codingAgentRuns = await context.step.do(
-                "collect-coding-agent-runs",
-                async () =>
-                    await context.run(
-                        internal.coding_agents.gdpr.collectCodingAgentRunsForExport,
-                        { userId },
-                        { dedupId: stepDedupId(scope, "collect-coding-agent-runs") },
-                    ),
-            );
+            // A page per step, so no run (and no unanswered setup approval on one) is left out and no checkpoint outgrows the log's
+            // size limit. The first step keeps its old name: a run recorded before paging replays as the only page.
+            const codingAgentRuns = await collectAllCodingAgentRuns(async (cursor, page) => {
+                const name = page === 0 ? "collect-coding-agent-runs" : `collect-coding-agent-runs-${String(page)}`;
+
+                return await context.step.do(
+                    name,
+                    async () =>
+                        await context.run(
+                            internal.coding_agents.gdpr.collectCodingAgentRunsForExport,
+                            { cursor, userId },
+                            { dedupId: stepDedupId(scope, name) },
+                        ),
+                );
+            });
 
             const notifications = await context.step.do(
                 "collect-notifications",

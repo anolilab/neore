@@ -228,15 +228,15 @@ export const pollCodingAgentRun = internalAction
                             ...(setupApprovalSha !== undefined && { setupApprovalSha }),
                         });
 
-                        return claimed.granted;
+                        return claimed.granted ? claimed.offer : undefined;
                     },
-                    sending: async () => {
-                        const sending = await ctx.runMutation(internal.coding_agents.functions.markKeySending, { runId });
+                    sending: async (offer) => {
+                        const sending = await ctx.runMutation(internal.coding_agents.functions.markKeySending, { offer, runId });
 
                         return sending.proceed;
                     },
-                    settle: async (delivered) => {
-                        await ctx.runMutation(internal.coding_agents.functions.settleKeyHandover, { delivered, runId });
+                    settle: async (offer, delivered) => {
+                        await ctx.runMutation(internal.coding_agents.functions.settleKeyHandover, { delivered, offer, runId });
                     },
                 },
                 offset: run.logOffset,

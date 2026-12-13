@@ -4417,6 +4417,10 @@ msgstr "承認"
 msgid "Approval"
 msgstr "承認"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Approval revoked"
+msgstr "承認を取り消しました"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Approvals"
 msgstr "承認"
@@ -4475,6 +4479,10 @@ msgstr "承認済みで、ドラフトではありません。ブランチ保護
 #: src/features/chat/thread/tool-auto-approval.tsx
 msgid "Approved automatically — low risk"
 msgstr "自動承認済み — 低リスク"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Approved repository setups"
+msgstr "承認済みのリポジトリセットアップ"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "Approving…"
@@ -14750,6 +14758,10 @@ msgstr "セッションを取り消せませんでした"
 msgid "Failed to revoke the allow"
 msgstr "許可の取り消しに失敗しました"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Failed to revoke the approval"
+msgstr "承認を取り消せませんでした"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Failed to rotate the secret"
 msgstr "シークレットのローテーションに失敗しました"
@@ -23980,6 +23992,10 @@ msgstr "検索に一致するリモート MCP サーバーはありません。"
 msgid "No replies recorded for this period."
 msgstr "この期間に記録された返信はありません。"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "No repository setups are approved."
+msgstr "承認されたリポジトリのセットアップはありません。"
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No resolved comments."
 msgstr "解決済みのコメントはありません。"
@@ -29502,6 +29518,10 @@ msgstr "リポジトリ"
 msgid "Repository address"
 msgstr "リポジトリのアドレス"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Repository setups you approved a coding agent to run. Revoking applies to runs that start later, not to one already running."
+msgstr "コーディングエージェントによる実行を承認したリポジトリのセットアップです。取り消しは後から開始する実行に適用され、実行中のものには適用されません。"
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Repository to watch"
 msgstr "監視するリポジトリ"
@@ -30022,6 +30042,7 @@ msgstr "レビュアーのメモ"
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
 #: src/features/pages/components/page-share-dialog.tsx
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Revoke"
 msgstr "取り消す"
@@ -30029,6 +30050,10 @@ msgstr "取り消す"
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "Revoke All Sessions"
 msgstr "すべてのセッションを取り消す"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Revoke approval for {label} at {shortId}"
+msgstr "{label} の {shortId} の承認を取り消す"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Revoke link"

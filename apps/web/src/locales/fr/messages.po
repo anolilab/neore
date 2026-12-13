@@ -4417,6 +4417,10 @@ msgstr "approbation"
 msgid "Approval"
 msgstr "Approbation"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Approval revoked"
+msgstr "Approbation révoquée"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Approvals"
 msgstr "Approbations"
@@ -4475,6 +4479,10 @@ msgstr "Approuvé et pas un brouillon. La protection de branche n’est pas vér
 #: src/features/chat/thread/tool-auto-approval.tsx
 msgid "Approved automatically — low risk"
 msgstr "Approuvé automatiquement — risque faible"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Approved repository setups"
+msgstr "Configurations de dépôt approuvées"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "Approving…"
@@ -14750,6 +14758,10 @@ msgstr "Impossible de révoquer les sessions"
 msgid "Failed to revoke the allow"
 msgstr "Échec de la révocation de l’autorisation"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Failed to revoke the approval"
+msgstr "Impossible de révoquer l'approbation"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Failed to rotate the secret"
 msgstr "Échec du renouvellement du secret"
@@ -23980,6 +23992,10 @@ msgstr "Aucun serveur MCP distant ne correspond à votre recherche."
 msgid "No replies recorded for this period."
 msgstr "Aucune réponse enregistrée pour cette période."
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "No repository setups are approved."
+msgstr "Aucune configuration de dépôt n'est approuvée."
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No resolved comments."
 msgstr "Aucun commentaire résolu."
@@ -29502,6 +29518,10 @@ msgstr "Dépôt"
 msgid "Repository address"
 msgstr "Adresse du dépôt"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Repository setups you approved a coding agent to run. Revoking applies to runs that start later, not to one already running."
+msgstr "Configurations de dépôt que vous avez approuvées pour un agent de code. La révocation s'applique aux exécutions qui démarrent plus tard, pas à une exécution en cours."
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Repository to watch"
 msgstr "Dépôt à surveiller"
@@ -30022,6 +30042,7 @@ msgstr "Note du vérificateur"
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
 #: src/features/pages/components/page-share-dialog.tsx
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Revoke"
 msgstr "Révoquer"
@@ -30029,6 +30050,10 @@ msgstr "Révoquer"
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "Revoke All Sessions"
 msgstr "Révoquer toutes les sessions"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Revoke approval for {label} at {shortId}"
+msgstr "Révoquer l'approbation de {label} à {shortId}"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Revoke link"

@@ -4417,6 +4417,10 @@ msgstr "aprobación"
 msgid "Approval"
 msgstr "Aprobación"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Approval revoked"
+msgstr "Aprobación revocada"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Approvals"
 msgstr "Aprobaciones"
@@ -4475,6 +4479,10 @@ msgstr "Aprobada y no es un borrador. No se comprueba la protección de ramas."
 #: src/features/chat/thread/tool-auto-approval.tsx
 msgid "Approved automatically — low risk"
 msgstr "Aprobado automáticamente: riesgo bajo"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Approved repository setups"
+msgstr "Configuraciones de repositorio aprobadas"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "Approving…"
@@ -14750,6 +14758,10 @@ msgstr "No se pudieron revocar las sesiones"
 msgid "Failed to revoke the allow"
 msgstr "No se pudo revocar el permiso"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Failed to revoke the approval"
+msgstr "No se pudo revocar la aprobación"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Failed to rotate the secret"
 msgstr "No se pudo rotar el secreto"
@@ -23980,6 +23992,10 @@ msgstr "Ningún servidor MCP remoto coincide con tu búsqueda."
 msgid "No replies recorded for this period."
 msgstr "No se registraron respuestas en este período."
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "No repository setups are approved."
+msgstr "Ninguna configuración de repositorio está aprobada."
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No resolved comments."
 msgstr "No hay comentarios resueltos."
@@ -29502,6 +29518,10 @@ msgstr "Repositorio"
 msgid "Repository address"
 msgstr "Dirección del repositorio"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Repository setups you approved a coding agent to run. Revoking applies to runs that start later, not to one already running."
+msgstr "Configuraciones de repositorio que aprobaste para que un agente de código las ejecute. Revocar afecta a las ejecuciones que empiecen después, no a una ya en curso."
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Repository to watch"
 msgstr "Repositorio a vigilar"
@@ -30022,6 +30042,7 @@ msgstr "Nota del revisor"
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
 #: src/features/pages/components/page-share-dialog.tsx
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Revoke"
 msgstr "Revocar"
@@ -30029,6 +30050,10 @@ msgstr "Revocar"
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "Revoke All Sessions"
 msgstr "Revocar todas las sesiones"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Revoke approval for {label} at {shortId}"
+msgstr "Revocar la aprobación de {label} en {shortId}"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Revoke link"

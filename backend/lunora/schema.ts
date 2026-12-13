@@ -286,6 +286,20 @@ export const schema = defineSchema({
         // Who a coding-agent pull request's commits are made as: the agent (absent, the default) or the person who
         // started the run, with the agent as co-author. Server-written only (`coding_agents.functions.setCodingAgentCommitIdentity`).
         codingAgentCommitIdentity: v.optional(v.union(v.literal("agent"), v.literal("user"))),
+        // The audit outbox of those grants and withdrawals, written in the same patch as the change itself (so a rolled-back
+        // change leaves no entry) and published to `documentHistory` afterwards, once per entry (`publishSetupApprovalAudit`).
+        codingAgentSetupApprovalAudit: v.optional(
+            v.array(
+                v.object({
+                    action: v.union(v.literal("grant"), v.literal("withdraw")),
+                    at: v.number(),
+                    id: v.string(),
+                    published: v.optional(v.boolean()),
+                    repoUrl: v.string(),
+                    setupSha: v.string(),
+                }),
+            ),
+        ),
         // The `.neore/setup` runs the user approved in a coding-agent sandbox: the repository (clone form) and the checkout's
         // commit id (`git rev-parse HEAD`, named `setupSha`), oldest first, capped (`coding_agents.functions.approveRepoSetup`). Server-written only.
         codingAgentSetupApprovals: v.optional(v.array(v.object({ approvedAt: v.number(), repoUrl: v.string(), setupSha: v.string() }))),
@@ -840,6 +854,8 @@ export const schema = defineSchema({
         keyHandover: v.optional(v.union(v.literal("offering"), v.literal("sending"), v.literal("delivered"))),
         // When the open offer was made: an offer never settled lapses after `KEY_OFFER_LEASE_MS`.
         keyOfferedAt: v.optional(v.number()),
+        // Counts the offers made: a poll that holds an older offer than the current one is stale and changes nothing.
+        keyOfferGeneration: v.optional(v.number()),
         // Set when the run is claimed, before its script exists: this run uses the delayed key hand-over. A run without it
         // (started by the earlier script, which got the key in its environment) never takes part in a hand-over.
         keyProtocol: v.optional(v.boolean()),

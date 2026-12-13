@@ -42,3 +42,13 @@ The agent runs as the runner's user, so every file in the run directory and ever
 - The take-back only chowns what the setup user owns and stops the run on any other owner or a failed check; every
   command of the hand-back has a timeout and the sum is inside `SETUP_RESERVE_S` (`commands.test.ts` runs the section
   with stubs and checks the exact sequence).
+
+## Audit and export
+
+- A grant or withdrawal is written to `aiUserPreferences.codingAgentSetupApprovalAudit` in the same patch as the approvals
+  themselves (a transactional outbox: no change, no entry). Both fields are left out of the generic preference snapshot,
+  and a write that changes only them adds no generic history row. `publishSetupApprovalAudit` (scheduled by the mutation,
+  idempotent per entry id) publishes each entry to `documentHistory` as table `codingAgentSetupApprovals`, then marks it.
+- The data export walks the account's runs page by page (`collectCodingAgentRunsForExport`, `collectAllCodingAgentRuns`), one
+  workflow step per page, so every run and every unanswered `setupApprovalSha` is included.
+- Settings → Agent → "Approved repository setups" (`setup-approvals-settings.tsx`) lists and revokes approvals.

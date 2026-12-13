@@ -255,10 +255,10 @@ const formatClaudeChunk = (chunk: string): { summary?: string; text: string } =>
  * decision (and the approval request, first time only) before anything is sent. `settle` says how the offer ended.
  */
 export interface KeyHandover {
-    claim: (setupApprovalSha: string | undefined) => Promise<boolean>;
+    claim: (setupApprovalSha: string | undefined) => Promise<number | undefined>;
     /** Recorded just before the publish runs: from then on the key may have been delivered. False: the run ended meanwhile. */
-    sending: () => Promise<boolean>;
-    settle: (delivered: boolean) => Promise<void>;
+    sending: (offer: number) => Promise<boolean>;
+    settle: (offer: number, delivered: boolean) => Promise<void>;
 }
 
 /** The publish of the provider key threw, so whether the agent got it is unknown; the key is not offered again. */
@@ -275,7 +275,12 @@ export class KeyHandoverUnconfirmed extends Error {
  * settles the offer as not delivered, so it can be made again; a publish that threw may have delivered, and ends in
  * {@link KeyHandoverUnconfirmed}; one that answered settles by its exit code. Returns what the person should see for a hand-over that did not complete.
  */
-const deliverKey = async (sandbox: Pick<SandboxHandle, "run" | "writeFile">, key: string, handover: KeyHandover | undefined): Promise<string> => {
+const deliverKey = async (
+    sandbox: Pick<SandboxHandle, "run" | "writeFile">,
+    key: string,
+    handover: KeyHandover | undefined,
+    offer: number,
+): Promise<string> => {
     const removeStaged = async (): Promise<void> => {
         await sandbox.run(`rm -f ${AGENT_KEY_STAGE_PATH}`, { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS }).catch(() => {});
     };
@@ -284,7 +289,7 @@ const deliverKey = async (sandbox: Pick<SandboxHandle, "run" | "writeFile">, key
         await sandbox.writeFile(AGENT_KEY_STAGE_PATH, key);
     } catch (error) {
         await removeStaged();
-        await handover?.settle(false).catch(() => {});
+        await handover?.settle(offer, false).catch(() => {});
 
         throw error;
     }
@@ -293,7 +298,7 @@ const deliverKey = async (sandbox: Pick<SandboxHandle, "run" | "writeFile">, key
     let sent = false;
 
     try {
-        if (handover && !(await handover.sending())) {
+        if (handover && !(await handover.sending(offer))) {
             // The run was cancelled or ended while the key waited: nothing is sent, nothing stays staged.
             await removeStaged();
 
@@ -307,7 +312,7 @@ const deliverKey = async (sandbox: Pick<SandboxHandle, "run" | "writeFile">, key
 
         if (!sent || handover === undefined) {
             // Nothing was sent: the offer is settled as not delivered, and the next poll may make it again.
-            await handover?.settle(false).catch(() => {});
+            await handover?.settle(offer, false).catch(() => {});
 
             throw error;
         }
@@ -317,7 +322,7 @@ const deliverKey = async (sandbox: Pick<SandboxHandle, "run" | "writeFile">, key
         throw new KeyHandoverUnconfirmed(error);
     }
 
-    await handover?.settle(published.exitCode === 0);
+    await handover?.settle(offer, published.exitCode === 0);
 
     return published.exitCode === 0 ? "" : `agent key hand-over failed (exit ${String(published.exitCode)}); trying again\n`;
 };
@@ -356,8 +361,14 @@ export const pollRun = async (
 
     // The request is the sandbox's word, which the agent can repeat once it runs: the backend's own record decides whether
     // the key may go, and the first answer closes both that and the approval prompt for good.
-    if (keyRequested && input.providerKey && (input.handover === undefined || (await input.handover.claim(setupApprovalSha)))) {
-        keyFailure = await deliverKey(sandbox, input.providerKey, input.handover);
+    let offer: number | undefined;
+
+    if (keyRequested && input.providerKey) {
+        offer = input.handover ? await input.handover.claim(setupApprovalSha) : 0;
+    }
+
+    if (input.providerKey && offer !== undefined) {
+        keyFailure = await deliverKey(sandbox, input.providerKey, input.handover, offer);
     }
 
     const lastNewline = chunk.lastIndexOf("\n");

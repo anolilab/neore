@@ -35,7 +35,7 @@ npm run build
   so any later commit needs a new approval. It does not cover what the approved build downloads: packages and remote
   scripts stay part of your decision. Until you approve, the run log says
   `repository commit <id> is not approved to run its setup script`, the agent starts without setup, and the run shows an
-  **Approve setup** button. Approving applies to the next run; start a new one to use it. Saved approvals can be listed and withdrawn (`listSetupApprovals`, `revokeRepoSetup`); a withdrawal affects runs that start afterwards, not one already running.
+  **Approve setup** button. Approving applies to the next run; start a new one to use it. Your saved approvals are listed under Settings → Agent → Approved repository setups, where each can be revoked; a revocation affects runs that start afterwards, not one already running.
 - **How it runs.** The file is always run with `bash`, whatever its mode or first line says. Its working directory is the
   repository root.
 - **Time limit.** Setup gets 5 minutes, which count toward the run's 20. Output goes to `/tmp/neore-setup.log`, and

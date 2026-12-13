@@ -756,12 +756,12 @@ export const claimKeyHandover = internalMutation
         runId: v.id("codingAgentRuns"),
         setupApprovalSha: v.optional(v.string()),
     })
-    .output(v.object({ granted: v.boolean() }))
+    .output(v.object({ granted: v.boolean(), offer: v.number() }))
     .mutation(async ({ args, ctx }) => {
         const run = await ctx.db.get("codingAgentRuns", args.runId);
 
         if (!run || run.status !== "running") {
-            return { granted: false };
+            return { granted: false, offer: 0 };
         }
 
         // An offer is open until it is settled. One that never got as far as sending (the action died after the claim) lapses
@@ -772,12 +772,13 @@ export const claimKeyHandover = internalMutation
         // hand-over (`keyProtocol`, set when it was claimed, before its script existed): a run of the earlier script already
         // has its key and may be running its agent, so what its sandbox asks for is the agent's, whatever its log shows.
         const registered = run.keyProtocol === true;
+        const offer = (run.keyOfferGeneration ?? 0) + 1;
         const granted = (registered && run.keyHandover === undefined) || lapsed;
         const open = registered && run.setupApprovalClosed !== true;
 
         if (granted || open) {
             await patchById(ctx.db, "codingAgentRuns", run._id, {
-                ...(granted && { keyHandover: "offering" as const, keyOfferedAt: ctx.now }),
+                ...(granted && { keyHandover: "offering" as const, keyOfferedAt: ctx.now, keyOfferGeneration: offer }),
                 ...(open && {
                     setupApprovalClosed: true,
                     ...(granted && args.setupApprovalSha !== undefined && isSetupSha(args.setupApprovalSha) && { setupApprovalSha: args.setupApprovalSha }),
@@ -785,19 +786,20 @@ export const claimKeyHandover = internalMutation
             });
         }
 
-        return { granted };
+        return { granted, offer: granted ? offer : 0 };
     });
 
 /** The publish is about to run: from here on the key may be delivered, whatever happens to the rest of the offer. */
 export const markKeySending = internalMutation
-    .input({ runId: v.id("codingAgentRuns") })
+    .input({ offer: v.number(), runId: v.id("codingAgentRuns") })
     .output(v.object({ proceed: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
         const run = await ctx.db.get("codingAgentRuns", args.runId);
 
         // Cancelling and releasing the key compete here, and this is where one of them wins: a run that is no longer running
         // gets no key, whether or not its sandbox has been killed yet.
-        if (run?.status !== "running" || run.keyHandover !== "offering") {
+        // A stale poll (its offer replaced by a newer one) is refused whatever the state.
+        if (run?.status !== "running" || run.keyHandover !== "offering" || run.keyOfferGeneration !== args.offer) {
             return { proceed: false };
         }
 
@@ -808,12 +810,13 @@ export const markKeySending = internalMutation
 
 /** How an offer of the key ended: delivered for good, or not delivered, which allows another offer. */
 export const settleKeyHandover = internalMutation
-    .input({ delivered: v.boolean(), runId: v.id("codingAgentRuns") })
+    .input({ delivered: v.boolean(), offer: v.number(), runId: v.id("codingAgentRuns") })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const run = await ctx.db.get("codingAgentRuns", args.runId);
 
-        if (run?.keyHandover === "offering" || run?.keyHandover === "sending") {
+        // Only the current offer is settled: an older poll's late answer cannot close or open a newer one.
+        if (run?.keyOfferGeneration === args.offer && (run.keyHandover === "offering" || run.keyHandover === "sending")) {
             await patchById(ctx.db, "codingAgentRuns", run._id, { keyHandover: args.delivered ? ("delivered" as const) : undefined });
         }
 
@@ -994,6 +997,32 @@ export const setCodingAgentCommitIdentity = authMutation
 /** Approvals kept per account; the oldest go first. */
 export const MAX_SETUP_APPROVALS = 200;
 
+/** Audit entries kept in the row while they wait to be published; published ones go first when it is full. */
+const MAX_APPROVAL_AUDIT = 100;
+
+type ApprovalAuditEntry = NonNullable<Doc<"aiUserPreferences">["codingAgentSetupApprovalAudit"]>[number];
+
+/**
+ * The audit outbox after one grant or withdrawal, to be written in the same patch as the change: the entry exists exactly
+ * when the change does. Published entries are dropped first when the row is full.
+ */
+const withAuditEntry = (
+    audit: ReadonlyArray<ApprovalAuditEntry> | undefined,
+    entry: { action: "grant" | "withdraw"; at: number; repoUrl: string; setupSha: string },
+): ApprovalAuditEntry[] => {
+    const kept = [...(audit ?? [])];
+    const id = `${entry.at.toString(36)}-${kept.length.toString(36)}-${entry.action}-${entry.setupSha.slice(0, 8)}`;
+    const next = [...kept, { ...entry, id }];
+
+    while (next.length > MAX_APPROVAL_AUDIT) {
+        const published = next.findIndex((candidate) => candidate.published === true);
+
+        next.splice(published === -1 ? 0 : published, 1);
+    }
+
+    return next;
+};
+
 const vSetupApproval = v.object({ approvedAt: v.number(), repoUrl: v.string(), setupSha: v.string() });
 
 /** The repository's approval identity, or a refusal for a URL that is not one or is too long to store. */
@@ -1071,12 +1100,76 @@ export const approveRepoSetup = authMutation
 
         const next = [...approvals, { approvedAt: ctx.now, repoUrl, setupSha: args.setupSha }].slice(-MAX_SETUP_APPROVALS);
 
-        await saveAiUserPreferences(ctx.db, prefs, ctx.user.userId, { codingAgentSetupApprovals: next }, ctx.user.activeOrganization?.id ?? null);
+        await saveAiUserPreferences(
+            ctx.db,
+            prefs,
+            ctx.user.userId,
+            {
+                codingAgentSetupApprovalAudit: withAuditEntry(prefs?.codingAgentSetupApprovalAudit, {
+                    action: "grant",
+                    at: ctx.now,
+                    repoUrl,
+                    setupSha: args.setupSha,
+                }),
+                codingAgentSetupApprovals: next,
+            },
+            ctx.user.activeOrganization?.id ?? null,
+        );
+        await ctx.scheduler.runAfter(0, internal.coding_agents.functions.publishSetupApprovalAudit, { userId: ctx.user.userId });
 
         ctx.log.event("coding_agents.approve_setup", { approvals: next.length });
 
         return null;
     });
+
+/**
+ * The outbox consumer: publishes the grants and withdrawals the approval mutations wrote into the account's row to the
+ * global history (`documentHistory`, which `listUserActivity` and the data export read). The entries were committed with
+ * their change, so a rolled-back change has none. Each entry becomes one history row, found again by its id before it is
+ * inserted, so a repeated delivery, or a retry after a lost answer, adds nothing; the entry is marked published after.
+ */
+export const publishSetupApprovalAudit = internalMutation
+    .input({ userId: v.string() })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const prefs = await ctx.db
+            .query("aiUserPreferences")
+            .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+            .unique();
+        const audit = prefs?.codingAgentSetupApprovalAudit ?? [];
+        const pending = audit.filter((entry) => entry.published !== true);
+
+        if (!prefs || pending.length === 0) {
+            return null;
+        }
+
+        for (const entry of pending) {
+            const existing = await ctx.db.documentHistory.findFirst({ where: { documentId: entry.id, tableName: APPROVAL_HISTORY_TABLE } });
+
+            if (!existing) {
+                await ctx.db.insert("documentHistory", {
+                    attribution: { action: entry.action, source: "outbox" },
+                    doc: { repoUrl: entry.repoUrl, setupSha: entry.setupSha },
+                    documentId: entry.id,
+                    isDeleted: entry.action === "withdraw",
+                    tableName: APPROVAL_HISTORY_TABLE,
+                    ts: entry.at,
+                    userId: args.userId,
+                });
+            }
+        }
+
+        const done = new Set(pending.map((entry) => entry.id));
+
+        await patchById(ctx.db, "aiUserPreferences", prefs._id, {
+            codingAgentSetupApprovalAudit: audit.map((entry) => (done.has(entry.id) ? { ...entry, published: true } : entry)),
+        });
+
+        return null;
+    });
+
+/** The history table name a setup approval's grants and withdrawals are published under. */
+const APPROVAL_HISTORY_TABLE = "codingAgentSetupApprovals";
 
 /** The caller's saved setup approvals, oldest first: what their runs may still execute. */
 export const listSetupApprovals = authQuery
@@ -1116,7 +1209,22 @@ export const revokeRepoSetup = authMutation
             return null;
         }
 
-        await saveAiUserPreferences(ctx.db, prefs, ctx.user.userId, { codingAgentSetupApprovals: next }, ctx.user.activeOrganization?.id ?? null);
+        await saveAiUserPreferences(
+            ctx.db,
+            prefs,
+            ctx.user.userId,
+            {
+                codingAgentSetupApprovalAudit: withAuditEntry(prefs?.codingAgentSetupApprovalAudit, {
+                    action: "withdraw",
+                    at: ctx.now,
+                    repoUrl,
+                    setupSha: args.setupSha,
+                }),
+                codingAgentSetupApprovals: next,
+            },
+            ctx.user.activeOrganization?.id ?? null,
+        );
+        await ctx.scheduler.runAfter(0, internal.coding_agents.functions.publishSetupApprovalAudit, { userId: ctx.user.userId });
 
         ctx.log.event("coding_agents.revoke_setup", { approvals: next.length });
 

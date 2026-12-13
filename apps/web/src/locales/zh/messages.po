@@ -4417,6 +4417,10 @@ msgstr "审批"
 msgid "Approval"
 msgstr "审批"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Approval revoked"
+msgstr "已撤销批准"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Approvals"
 msgstr "批准"
@@ -4475,6 +4479,10 @@ msgstr "已批准且不是草稿。不检查分支保护。"
 #: src/features/chat/thread/tool-auto-approval.tsx
 msgid "Approved automatically — low risk"
 msgstr "已自动批准——低风险"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Approved repository setups"
+msgstr "已批准的仓库设置"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "Approving…"
@@ -14750,6 +14758,10 @@ msgstr "撤销会话失败"
 msgid "Failed to revoke the allow"
 msgstr "撤销允许失败"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Failed to revoke the approval"
+msgstr "无法撤销批准"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Failed to rotate the secret"
 msgstr "轮换密钥失败"
@@ -23980,6 +23992,10 @@ msgstr "没有与搜索匹配的远程 MCP 服务器。"
 msgid "No replies recorded for this period."
 msgstr "此期间没有记录到回复。"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "No repository setups are approved."
+msgstr "没有已批准的仓库设置。"
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No resolved comments."
 msgstr "没有已解决的评论。"
@@ -29502,6 +29518,10 @@ msgstr "代码仓库"
 msgid "Repository address"
 msgstr "代码仓库地址"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Repository setups you approved a coding agent to run. Revoking applies to runs that start later, not to one already running."
+msgstr "你批准编码代理运行的仓库设置。撤销适用于之后开始的运行，不影响正在运行的运行。"
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Repository to watch"
 msgstr "要监视的仓库"
@@ -30022,6 +30042,7 @@ msgstr "审核备注"
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
 #: src/features/pages/components/page-share-dialog.tsx
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Revoke"
 msgstr "撤销"
@@ -30029,6 +30050,10 @@ msgstr "撤销"
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "Revoke All Sessions"
 msgstr "撤销所有会话"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Revoke approval for {label} at {shortId}"
+msgstr "撤销对 {label} 在 {shortId} 的批准"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Revoke link"
