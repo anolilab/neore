@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 import type { CommitRequest, Git, GitResult } from "./commit";
 import {
+    absolutePathOnly,
     BRANCH_UNREPORTABLE,
     CANCELLED,
     COMMIT_FAILED,
@@ -135,6 +136,19 @@ const withPush = (pushes: Pushes, code = 0): Git => async (args, options): Promi
 const request = (folderPath: string, overrides: Partial<CommitRequest> = {}): CommitRequest => {
     return { expiresAt: Date.now() + 120_000, folderPath, message: "fix: change a", paths: ["a.txt"], ...overrides };
 };
+
+describe(absolutePathOnly, () => {
+    it("keeps the absolute entries of a POSIX PATH in order and drops an empty or relative one", () => {
+        expect(absolutePathOnly("/usr/bin::.:bin:/opt/tools", "linux")).toBe("/usr/bin:/opt/tools");
+        expect(absolutePathOnly(undefined, "linux")).toBe("");
+    });
+
+    it("keeps a drive or a share on a Windows PATH, and drops the rest", () => {
+        expect(absolutePathOnly(String.raw`C:\Git\cmd;;relative;\Repo;"D:\Tools";\\server\share\bin`, "win32")).toBe(
+            String.raw`C:\Git\cmd;"D:\Tools";\\server\share\bin`,
+        );
+    });
+});
 
 describe(findPosixGit, () => {
     const present = new Set(["./git", "/home/a/repo/git", "/usr/bin/git", "git"]);

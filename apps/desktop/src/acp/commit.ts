@@ -180,6 +180,18 @@ const isExecutableFile = (candidate: string): boolean => {
 };
 
 /**
+ * A PATH with only its absolute entries, in order. Git hands its own PATH on to the programs it runs (a filter, a helper), and an empty or
+ * relative entry means the folder they start in, which is the shared repository.
+ */
+export const absolutePathOnly = (pathValue: string | undefined, platform: NodeJS.Platform): string => {
+    const separator = platform === "win32" ? ";" : ":";
+    const entries = (pathValue ?? "").split(separator);
+    const kept = platform === "win32" ? entries.filter((entry) => WINDOWS_FULL_PATH.test(entry.trim().replace(WINDOWS_PATH_ENTRY_QUOTES, "$1"))) : entries.filter((entry) => path.posix.isAbsolute(entry));
+
+    return kept.join(separator);
+};
+
+/**
  * The certificate and redirect settings again for the owner's address and for the repository's own: git prefers the most specific
  * setting that matches, so one of the person's for this repository would otherwise outrank the generic ones.
  */
@@ -749,7 +761,8 @@ const recordPushed = async (git: Git, record: { branch: string; cwd: string; env
 export const commitAndPush = async (request: CommitRequest, git: Git = runGitCommand, now: () => number = Date.now): Promise<CommitResult> => {
     const deadline = Math.min(request.expiresAt - SIGN_MARGIN_MS, now() + COMMIT_TIMEOUT_MS);
     // A partial clone would fetch a missing object from its remote while the checks run, before the push address was judged: none is fetched.
-    const env = { ...gitEnvironment(process.env), GIT_NO_LAZY_FETCH: "1" };
+    const inherited = gitEnvironment(process.env);
+    const env = { ...inherited, GIT_NO_LAZY_FETCH: "1", ...(inherited.PATH !== undefined && { PATH: absolutePathOnly(inherited.PATH, process.platform) }) };
     const folder = await realpathOrEmpty(request.folderPath);
 
     // The approval holds the folder's canonical path: one that now resolves elsewhere (swapped for a link) is not the folder that was approved.
