@@ -1486,6 +1486,8 @@ export const answerHostPermission = authMutation
                 kind: "acp_permission_answer",
                 threadId: args.threadId,
                 userId,
+                // The computer writes the envelope to its audit log, and a chat can be locked before the answer is delivered: no title travels.
+                withoutTitle: true,
             },
             ctx.now,
         );

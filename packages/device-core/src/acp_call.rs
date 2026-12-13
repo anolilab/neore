@@ -1522,29 +1522,6 @@ mod tests {
     }
 
     #[test]
-    fn a_session_is_marked_again_by_every_delivery_of_its_call() {
-        let (state, _dir, _) = state("taint-redelivery");
-        let signed = tainted_call("acp_send", send_to("s1"), "c1", json!(["files"]));
-
-        // A redelivery of the same signed call (a lapsed lease, a held send replayed after a restart) prepares it
-        // again, and prepares it the same way.
-        let first = state.acp_prepare(&signed).unwrap();
-        let again = state.acp_prepare(&signed).unwrap();
-
-        assert_eq!(first.tainted_by, again.tainted_by);
-        assert_eq!(first.command, again.command);
-
-        let state = Arc::new(state);
-        let waiting = ask_as(&state, "s1", "r1");
-
-        assert!(!state.acp_permissions()[0].batchable);
-        state
-            .acp_permission_decline(state.acp_permissions()[0].id)
-            .unwrap();
-        waiting.join().unwrap();
-    }
-
-    #[test]
     fn a_tainted_start_marks_its_session_before_any_send() {
         let (state, _dir, _) = state("taint-start");
         let state = Arc::new(state);
@@ -1677,7 +1654,8 @@ mod tests {
         let (state, dir, _) = state("taint-replay");
         let signed = tainted_call("acp_send", send_to("s1"), "c1", json!(["files"]));
 
-        state.acp_prepare(&signed).unwrap();
+        let first = state.acp_prepare(&signed).unwrap();
+
         drop(state);
 
         // A restart: a new core over the same pairing. Marks are in memory, so it knows none until the envelope the
@@ -1687,9 +1665,12 @@ mod tests {
 
         assert!(fresh.acp_permissions()[0].batchable);
 
+        // Prepared again, it comes back the same way, and the session is marked.
         let again = fresh.acp_prepare(&signed).unwrap();
 
         assert!(again.command.is_some());
+        assert_eq!(first.command, again.command);
+        assert_eq!(first.tainted_by, again.tainted_by);
         assert!(!fresh.acp_permissions()[0].batchable);
 
         let later = ask_as(&fresh, "s1", "r2");

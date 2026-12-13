@@ -3295,6 +3295,12 @@ describe("forkHostThread", () => {
                     expect(input).toMatchObject({ agentKey: "claude", folderId: "f1", sessionId: fresh?.hostSessionId, threadId: forkThreadId });
                     expect(input).not.toHaveProperty("forkSessionId");
 
+                    // The start itself is signed with the copied history's taint, so the computer marks the session before any prompt is typed there.
+                    const signedStart = JSON.parse(starts.at(-1)?.envelope as string) as { taintedBy: string[] };
+
+                    expect(starts.at(-1)?.taintedBy).toEqual(["web", "device"]);
+                    expect(signedStart.taintedBy).toEqual(["web", "device"]);
+
                     // The divider marks where the agent started fresh, and the first turn carries what it was handed in front of the prompt.
                     expect(await rowsWithDividers(forkThreadId)).toHaveLength(1);
                     expect(await fieldOf(forkThreadId, "hasHandoff")).toBe(true);
@@ -7354,6 +7360,8 @@ describe("answerHostPermission", () => {
 
             expect(input).toEqual({ decline: true, requestId: "r5", sessionId: "host-s1" });
             expect(input).not.toHaveProperty("optionId");
+            // Nor a chat title: the computer audits the envelope, and the chat may be locked by the time it is delivered.
+            expect((JSON.parse(call?.envelope as string) as Row).threadTitle).toBe("");
         });
 
         it("is refused beside an option, or with neither, and for a request that is not waiting", async () => {
@@ -7439,15 +7447,17 @@ describe("answerHostPermission", () => {
         });
     });
 
-    it("queues a signed acp_permission_answer for an option the agent offered", async () => {
+    it("queues a signed acp_permission_answer for an option the agent offered, with no chat title in it", async () => {
         const { device, threadId } = await waiting();
 
+        await run(async (ctx) => await ctx.db.patch("threads", threadId as never, { title: "A private plan" }));
         await expect(answer(threadId, "r1", "r1-allow_once")).resolves.toEqual({ sent: true });
 
         const [call] = await rows("deviceCalls", { toolName: "acp_permission_answer" });
         const envelope = JSON.parse(call?.envelope as string) as Row;
 
-        expect(envelope).toMatchObject({ deviceId: device.deviceId, tool: "acp_permission_answer" });
+        expect(envelope).toMatchObject({ deviceId: device.deviceId, threadTitle: "", tool: "acp_permission_answer" });
+        expect(call?.envelope).not.toContain("A private plan");
         expect(envelope.input).toEqual({ optionId: "r1-allow_once", requestId: "r1", sessionId: "host-s1" });
     });
 

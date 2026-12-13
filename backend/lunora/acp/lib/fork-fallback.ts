@@ -24,9 +24,17 @@ export const FORK_FALLBACK_MAX_PAGES = 5;
  */
 export const FORK_FALLBACK_READ_BYTES = 8 * 1024 * 1024;
 
+/** What a fork that fell back is handed: the row its divider follows, and the summary of the copied history. */
+export interface ForkFallbackPlan {
+    handoff: string;
+    leaf: NonNullable<Awaited<ReturnType<typeof leafRowOf>>>;
+    thread: Doc<"threads">;
+}
+
 /**
  * A fork whose agent could not fork its session (`fork_unsupported`, `fork_failed`) opened a FRESH session: it holds none of the copied
- * history. This marks that in the new chat, and carries what came before into the session:
+ * history. This decides whether the fallback has history to hand over, and what the summary is, writing nothing; {@link writeForkFallback}
+ * marks that in the new chat, and carries what came before into the session:
  *
  * - a `portable` divider after the copied history, the marker a person sees where the agent started fresh and was handed the conversation;
  * - the summary as its handoff, which the session's first turn carries in front of the prompt (`pending-handoff.ts`). It is built from the
@@ -34,24 +42,24 @@ export const FORK_FALLBACK_READ_BYTES = 8 * 1024 * 1024;
  *   {@link FORK_HANDOFF_MAX_BYTES}, with a line saying how many earlier ones are left out.
  *
  * The chat is marked as handed over (`hasHandoff`), as any chat that takes over from another agent is. A chat in the trash is marked too: a restore brings back a session that is as fresh as the report said, and without the
- * divider and summary it would run with none of the history while the report is recorded as handled. Does nothing for a chat that no
+ * divider and summary it would run with none of the history while the report is recorded as handled. Plans nothing for a chat that no
  * longer exists or is being deleted for good, or one with no copied history (no message at all, or only what a context reset cleared). A
  * copied history with messages but no text (images and files) still gets the divider and a note that earlier content is not included.
  *
- * Answers whether the divider and handoff were written.
+ * Answers the plan, or `null` when there is nothing to hand over.
  */
-const markForkFellBack = async (ctx: MutationCtx, session: Doc<"acpSessions">): Promise<boolean> => {
+export const planForkFallback = async (ctx: MutationCtx, session: Doc<"acpSessions">): Promise<ForkFallbackPlan | null> => {
     const thread = await ctx.db.threads.findFirst({ where: { _id: session.threadId } });
 
     if (!thread || thread.deletingAt !== undefined) {
-        return false;
+        return null;
     }
 
     const leaf = await leafRowOf(ctx, thread);
 
     // A divider as the leaf (a native switch copied in) does not end the fallback: the fresh session still needs the handoff after it.
     if (!leaf) {
-        return false;
+        return null;
     }
 
     // Bounded by pages AND stored bytes: this runs inside the open report's mutation, and a path of images, files or very large messages has
@@ -65,7 +73,7 @@ const markForkFellBack = async (ctx: MutationCtx, session: Doc<"acpSessions">): 
     // No text to summarise is no history only when there is no message either: a copied history of images and files alone still left the
     // agent without it, and the chat still says so with a note that earlier content is not included. Rows left unread are history too.
     if (source.turns.length === 0 && !source.omittedEarlier && !source.sawMessage) {
-        return false;
+        return null;
     }
 
     let handoff: string;
@@ -90,6 +98,11 @@ const markForkFellBack = async (ctx: MutationCtx, session: Doc<"acpSessions">): 
         handoff = composeHandoff({ kind: "portable", omittedTurns: 0, tail: [] });
     }
 
+    return { handoff, leaf, thread };
+};
+
+/** Writes the divider and marks the chat as handed over, for a plan made by {@link planForkFallback}. */
+const writeForkFallback = async (ctx: MutationCtx, session: Doc<"acpSessions">, { handoff, leaf, thread }: ForkFallbackPlan): Promise<void> => {
     const agent = {
         agentKey: session.agentKey,
         agentLabel: session.agentLabel,
@@ -109,9 +122,14 @@ const markForkFellBack = async (ctx: MutationCtx, session: Doc<"acpSessions">): 
 
     await patchAgentSwitchRow(ctx.db, dividerId, { ...part, startMessageId: dividerId });
     await patchThread(ctx.db, thread._id, { hasHandoff: true });
-
-    return true;
 };
+
+/**
+ * What a session that takes the fallback's handoff is warned about: what it carried, and the copied history's own taint
+ * (`HOST_HANDOFF_TAINT`) when there is a handoff. A session that is opened for the fallback signs its start with this.
+ */
+export const forkFallbackTaint = (session: Pick<Doc<"acpSessions">, "taintedBy">, plan: ForkFallbackPlan | null): Doc<"acpSessions">["taintedBy"] =>
+    plan === null ? session.taintedBy : mergeTaint(session.taintedBy, HOST_HANDOFF_TAINT);
 
 /** Takes back the branch link made when a fork was queued: the chat is not a branch of a source whose conversation its agent does not hold. */
 export const dropBranchLinks = async (ctx: MutationCtx, threadId: Doc<"acpSessions">["threadId"]): Promise<void> => {
@@ -127,19 +145,26 @@ export const dropBranchLinks = async (ctx: MutationCtx, threadId: Doc<"acpSessio
 /**
  * Settles a fork whose agent did not fork its session, or never opened it (a restored fork whose start lapsed): the link made when the fork was
  * queued is taken back ({@link dropBranchLinks}); the agent starts fresh, so the copied history is handed over
- * ({@link markForkFellBack}) and the session is warned about as one that took over from another agent is (`switch.ts#takeoverTaint`), with
+ * ({@link writeForkFallback}) and the session is warned about as one that took over from another agent is (`switch.ts#takeoverTaint`), with
  * what the source session carried kept. The wait ends in this same write, so the first turn is never signed without the taint, and the
  * mark (`forkFallbackAt`) makes a report sent again a no-op. A chat with no history to hand over is left unmarked.
+ *
+ * `plan` is what {@link planForkFallback} found when the caller already needed it (a reopened fork signs its new start with its taint first);
+ * left out, it is made here.
  */
-export const settleForkFallback = async (ctx: MutationCtx, session: Doc<"acpSessions">, now: number): Promise<void> => {
+export const settleForkFallback = async (ctx: MutationCtx, session: Doc<"acpSessions">, now: number, plan?: ForkFallbackPlan | null): Promise<void> => {
     await dropBranchLinks(ctx, session.threadId);
 
-    const handedOver = await markForkFellBack(ctx, session);
+    const fallback = plan === undefined ? await planForkFallback(ctx, session) : plan;
+
+    if (fallback !== null) {
+        await writeForkFallback(ctx, session, fallback);
+    }
 
     await patchRow(ctx.db, "acpSessions", session, {
         awaitingForkResult: undefined,
         forkFallbackAt: now,
         forkSourceThreadId: undefined,
-        ...(handedOver && { taintedBy: mergeTaint(session.taintedBy, HOST_HANDOFF_TAINT) }),
+        ...(fallback !== null && { taintedBy: forkFallbackTaint(session, fallback) }),
     });
 };
