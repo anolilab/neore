@@ -999,8 +999,8 @@ const loadApprovalPrefs = async (ctx: Pick<MutationCtx, "db">, userId: string) =
  * approved build downloads (package registries, remote scripts); that stays part of the decision to approve.
  */
 export const approveRepoSetup = authMutation
-    .use(rateLimit("chat/update"))
     .input({ repoUrl: v.string().max(MAX_APPROVAL_REPO_URL), runId: v.optional(v.id("codingAgentRuns")), setupSha: v.string() })
+    .use(rateLimit("chat/update"))
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         refuseImpersonatedApproval(ctx.user.impersonatedBy);
@@ -1064,8 +1064,8 @@ export const listSetupApprovals = authQuery
  * checked the list once, when it began.
  */
 export const revokeRepoSetup = authMutation
-    .use(rateLimit("chat/update"))
     .input({ repoUrl: v.string().max(MAX_APPROVAL_REPO_URL), setupSha: v.string() })
+    .use(rateLimit("chat/update"))
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         refuseImpersonatedApproval(ctx.user.impersonatedBy);
