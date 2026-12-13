@@ -683,8 +683,7 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
 
     const sha = await stageAndCommit(run, folder, request, async (paths) => await unstagePaths(git, { cwd: folder, env }, paths));
 
-    const trackingRef = `refs/remotes/origin/${branch}`;
-    const tracking = tracked ? await run(["rev-parse", "--verify", "-q", trackingRef]) : undefined;
+    const tracking = tracked ? await run(["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`]) : undefined;
 
     // To the address that was checked, as a literal, and not to the name `origin`: a plain push of this branch, no force, no tags.
     const pushed = await run(["push", "--no-follow-tags", "--recurse-submodules=no", "--", remote, `${sha}:refs/heads/${branch}`], { untilDeadline: true });
