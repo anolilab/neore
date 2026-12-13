@@ -22,6 +22,8 @@ interface ExportStatus {
     errorMessage?: string | null;
     expiresAt?: number | null;
     hasFile?: boolean;
+    /** Whether the export has its second file, the removed callback hosts. Absent for an export made before that file existed. */
+    hasRevocationsFile?: boolean;
     progress?: number | null;
     status: string;
 }
@@ -37,8 +39,10 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
     const requestExportMutation = useMutation(crpc.gdpr.functions.requestDataExport.mutationOptions());
     const cancelExportMutation = useMutation(crpc.gdpr.functions.cancelStuckExport.mutationOptions());
     const { mutateAsync: getDownloadUrl } = useMutation(useLunoraActionOptions(api.gdpr.functions.getExportDownloadUrl));
+    const { mutateAsync: getRevocationsDownloadUrl } = useMutation(useLunoraActionOptions(api.gdpr.functions.getExportRevocationsDownloadUrl));
     const [isRequesting, setIsRequesting] = useState(false);
     const [isDownloading, setIsDownloading] = useState(false);
+    const [isDownloadingRevocations, setIsDownloadingRevocations] = useState(false);
     const [isCancelling, setIsCancelling] = useState(false);
     // The server refuses to start or download an export for an admin acting as the owner.
     const impersonation = useImpersonationState();
@@ -72,6 +76,22 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
         }
     };
 
+    const handleDownloadRevocations = async () => {
+        try {
+            setIsDownloadingRevocations(true);
+            const result = await getRevocationsDownloadUrl({});
+
+            if (result?.url) {
+                window.open(result.url, "_blank", "noopener,noreferrer");
+                toast.success(t`Download started`);
+            }
+        } catch (error: any) {
+            toast.error(error?.message || t`Failed to download removed hosts`);
+        } finally {
+            setIsDownloadingRevocations(false);
+        }
+    };
+
     const handleCancel = async () => {
         try {
             setIsCancelling(true);
@@ -90,6 +110,7 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
     const isCancelled = exportStatus?.status === "cancelled";
     const hasFile = exportStatus?.hasFile ?? false;
     const canDownload = canExport && isCompleted && hasFile;
+    const canDownloadRevocations = canDownload && (exportStatus?.hasRevocationsFile ?? false);
     const canRequestExport = canExport && !isLoading && !isProcessing && !isCompleted;
     const progress = exportStatus?.progress ?? 0;
 
@@ -156,6 +177,12 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
                     {canDownload && (
                         <Button disabled={isDownloading} onClick={handleDownload} variant="default">
                             {isDownloading ? t`Preparing...` : t`Download Export`}
+                        </Button>
+                    )}
+
+                    {canDownloadRevocations && (
+                        <Button disabled={isDownloadingRevocations} onClick={handleDownloadRevocations} variant="outline">
+                            {isDownloadingRevocations ? t`Preparing...` : t`Download Removed Hosts`}
                         </Button>
                     )}
 

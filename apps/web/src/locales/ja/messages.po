@@ -4443,6 +4443,14 @@ msgstr "承認済み"
 msgid "Approved {0}."
 msgstr "{0} を承認しました。"
 
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Download Removed Hosts"
+msgstr "削除したホストをダウンロード"
+
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Failed to download removed hosts"
+msgstr "削除したホストのダウンロードに失敗しました"
+
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Load more hosts to see it in the list."
 msgstr "一覧に表示するには、さらにホストを読み込んでください。"

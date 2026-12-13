@@ -4443,6 +4443,14 @@ msgstr "已批准"
 msgid "Approved {0}."
 msgstr "已批准 {0}。"
 
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Download Removed Hosts"
+msgstr "下载已移除的主机"
+
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Failed to download removed hosts"
+msgstr "下载已移除的主机失败"
+
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Load more hosts to see it in the list."
 msgstr "加载更多主机即可在列表中看到它。"

@@ -4443,6 +4443,14 @@ msgstr "Aprobado"
 msgid "Approved {0}."
 msgstr "{0} aprobado."
 
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Download Removed Hosts"
+msgstr "Descargar hosts eliminados"
+
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Failed to download removed hosts"
+msgstr "No se pudieron descargar los hosts eliminados"
+
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Load more hosts to see it in the list."
 msgstr "Carga más hosts para verlo en la lista."
