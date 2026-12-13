@@ -85,7 +85,7 @@ const localOnlyReason = (session: Pick<Doc<"acpSessions">, "restored" | "tainted
 };
 
 /** The owner's host thread, or null: a stranger's thread, a cloud thread and a missing one read the same. */
-const ownHostThread = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, userId: string): Promise<Doc<"threads"> | null> => {
+export const ownHostThread = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, userId: string): Promise<Doc<"threads"> | null> => {
     const thread = await ctx.db.threads.findFirst({ where: { _id: threadId, userId } });
 
     return thread && thread.deleted !== true && isHostRunThread(thread) ? thread : null;

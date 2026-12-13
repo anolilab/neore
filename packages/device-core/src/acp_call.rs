@@ -38,9 +38,10 @@ pub const CONTEXT_OFF: &str = "context_off";
 /// `acp_start` offers at most this many pairs in the manifest.
 pub const MAX_OFFERS: usize = 50;
 
-const TOOLS: [&str; 6] = [
+const TOOLS: [&str; 7] = [
     "acp_cancel",
     "acp_clone",
+    "acp_commit",
     "acp_permission_answer",
     "acp_send",
     "acp_set_config",
@@ -76,6 +77,17 @@ pub enum AcpCommand {
         folder_label: String,
         folder_path: String,
         url: String,
+    },
+    /// Commits the changes of one chat in a repository inside a folder the person shared, and pushes the branch. `folder_path`
+    /// comes from that approval; `message` was checked by [`crate::acp_commit::message`]. Which branch, which files and where
+    /// it is pushed are judged by the desktop from the repository, never from the call.
+    Commit {
+        folder_id: String,
+        folder_label: String,
+        folder_path: String,
+        message: String,
+        /// The files the chat changed, as relative paths ([`crate::acp_commit::paths`]); the desktop stages these and nothing else.
+        paths: Vec<String>,
     },
     PermissionAnswer {
         option_id: String,
@@ -279,11 +291,34 @@ impl DeviceState {
     /// Step 3: the signed result of a call. `outcome` is `accepted` or the reason the command was not carried out.
     /// The call is verified again, so this signs a result only for a command the backend really sent.
     pub fn acp_sign(&self, signed: &Signed, outcome: &str) -> Result<Signed, String> {
+        self.acp_sign_result(signed, outcome, None)
+    }
+
+    /// Like [`Self::acp_sign`] for an accepted `acp_commit`, with the one line of detail the commit made (branch, commit id,
+    /// repository address). Only that call carries detail, and the line is checked by [`crate::acp_commit::detail`].
+    pub fn acp_sign_detail(&self, signed: &Signed, detail: &str) -> Result<Signed, String> {
+        let (call, _) = self.verified_acp_call(signed)?;
+
+        if call.tool != "acp_commit" {
+            return Err("only a commit carries detail".to_owned());
+        }
+
+        let detail = crate::acp_commit::detail(detail)?;
+
+        self.acp_sign_result(signed, "accepted", Some(&detail))
+    }
+
+    fn acp_sign_result(
+        &self,
+        signed: &Signed,
+        outcome: &str,
+        detail: Option<&str>,
+    ) -> Result<Signed, String> {
         let (call, signer) = self.verified_acp_call(signed)?;
         let accepted = outcome == "accepted";
         let reason: String = outcome.chars().take(200).collect();
         let result = if accepted {
-            Outcome::done("accepted")
+            Outcome::done(detail.unwrap_or("accepted"))
         } else {
             Outcome::failed("denied", format!("refused: {reason}"))
         };
@@ -333,6 +368,7 @@ impl DeviceState {
                 _ => refusal("a cancel names a session and a turn"),
             },
             "acp_clone" => self.acp_clone_command(input, host),
+            "acp_commit" => self.acp_commit_command(input, host),
             "acp_permission_answer" => {
                 let decline = input.get("decline").and_then(Value::as_bool) == Some(true);
 
@@ -849,6 +885,105 @@ mod tests {
             assert!(prepared.command.is_none());
             assert_eq!(prepared.refusal.as_deref(), Some(reason));
         }
+    }
+
+    fn commit_input(folder: &str, message: &str) -> Value {
+        json!({ "folderId": folder, "message": message, "paths": ["src/a.ts", "README.md"] })
+    }
+
+    #[test]
+    fn a_commit_in_an_approved_folder_gets_its_path_from_the_approval_and_nothing_else_from_the_call(
+    ) {
+        let (state, _dir, _) = state("commit");
+        let mut input = commit_input("f1", "fix: one thing\n\nWhy.\n");
+
+        input["folderPath"] = json!("/etc");
+        input["branch"] = json!("main");
+        input["remote"] = json!("https://example.com/x/y");
+        input["force"] = json!(true);
+
+        let prepared = state.acp_prepare(&call("acp_commit", input)).unwrap();
+
+        assert_eq!(
+            prepared.command,
+            Some(AcpCommand::Commit {
+                folder_id: "f1".into(),
+                folder_label: "neore".into(),
+                folder_path: "/home/me/neore".into(),
+                message: "fix: one thing\n\nWhy.".into(),
+                paths: vec!["src/a.ts".into(), "README.md".into()],
+            })
+        );
+    }
+
+    #[test]
+    fn a_commit_is_refused_for_an_unshared_folder_a_bad_message_or_a_missing_field() {
+        let (state, _dir, _) = state("commit-refused");
+
+        for (input, reason) in [
+            (
+                commit_input("someone-elses-folder", "fix: x"),
+                "not approved on this computer",
+            ),
+            (commit_input("f1", "  \n"), "a commit has a message"),
+            (
+                commit_input("f1", "a\u{7}b"),
+                "a commit message is plain text",
+            ),
+            (
+                commit_input("f1", &"a".repeat(crate::acp_commit::MESSAGE_MAX + 1)),
+                "that commit message is too long",
+            ),
+            (
+                json!({ "message": "fix: x", "paths": ["a"] }),
+                "a commit names a folder",
+            ),
+            (
+                json!({ "folderId": "f1", "paths": ["a"] }),
+                "a commit has a message",
+            ),
+            (
+                json!({ "folderId": "f1", "message": "fix: x" }),
+                "a commit names the files it stages",
+            ),
+            (
+                json!({ "folderId": "f1", "message": "fix: x", "paths": ["../x"] }),
+                "a commit stages plain paths inside the repository",
+            ),
+            (
+                json!({ "folderId": "f1", "message": "fix: x", "paths": ["a", 7] }),
+                "a commit stages plain paths inside the repository",
+            ),
+        ] {
+            let prepared = state.acp_prepare(&call("acp_commit", input)).unwrap();
+
+            assert!(prepared.command.is_none());
+            assert_eq!(prepared.refusal.as_deref(), Some(reason));
+        }
+    }
+
+    #[test]
+    fn only_a_commit_signs_a_detail_and_the_detail_must_be_one_short_line() {
+        let (state, _dir, _) = state("commit-detail");
+        let commit = call("acp_commit", commit_input("f1", "fix: x"));
+        let signed = result_of(
+            &state
+                .acp_sign_detail(&commit, "feature\tabc123\thttps://github.com/a/b.git")
+                .unwrap(),
+        );
+
+        assert_eq!(signed["status"], "completed");
+        assert_eq!(
+            signed["output"],
+            "feature\tabc123\thttps://github.com/a/b.git"
+        );
+        assert!(state.acp_sign_detail(&commit, "two\nlines").is_err());
+        assert!(state
+            .acp_sign_detail(
+                &call("acp_clone", clone_input("f1", "https://github.com/a/b")),
+                "x"
+            )
+            .is_err());
     }
 
     #[test]

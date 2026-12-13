@@ -15,9 +15,11 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { ACP_CLEARED } from "../acp/lib/constants";
 import { onAcpCallEnded, recordRemovedDeviceOptions } from "../acp/lib/calls";
+import { COMMIT_LOCKED_REASON, COMMIT_OUTDATED_REASON } from "../acp/lib/commit-input";
 import { projectOfContextStamp } from "../acp/lib/context-stamp";
 import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE, OUTDATED_NOTICE } from "../acp/lib/start";
 import { callerSignInStanding } from "../auth/lib/caller-session";
+import { isThreadLocked } from "../lib/thread-lock";
 import { endHostSessionsOfDevice } from "../acp/lib/revoke";
 import { internal } from "../_generated/internal";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
@@ -48,6 +50,7 @@ import {
     expireOpenCalls,
     inputWithoutContext,
     isAcpTool,
+    isCommitCapable,
     isContextCapable,
     isDeviceOutdated,
     isForwardPhase,
@@ -626,6 +629,24 @@ export const listPendingDeviceCalls = authQuery
         return calls;
     });
 
+/**
+ * Why a queued commit is not handed out as it stands now, or `undefined`: the computer fell below the commit protocol after it was queued,
+ * or the chat was locked or removed since. The commit writes to the person's repository and pushes, so it is judged again at the claim.
+ */
+const commitRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<string | undefined> => {
+    if (call.toolName !== "acp_commit") {
+        return undefined;
+    }
+
+    if (!isCommitCapable(device)) {
+        return COMMIT_OUTDATED_REASON;
+    }
+
+    const thread = call.threadId === undefined ? null : await ctx.db.threads.findFirst({ where: { _id: call.threadId, userId: call.userId } });
+
+    return !thread || thread.deleted === true || thread.deletingAt !== undefined || isThreadLocked(thread) ? COMMIT_LOCKED_REASON : undefined;
+};
+
 /** Ends a call the computer is not given: failed with `notice`, its payload cleared, its turn told (`onAcpCallEnded`). */
 const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: string, now: number): Promise<void> => {
     await ctx.db.patch("deviceCalls", call._id, {
@@ -685,6 +706,7 @@ export const claimDeviceCall = authMutation
                 return { claimed: false };
             }
 
+            // A commit is judged at its first hand-out only: this window may already be running it, and its result is still wanted.
             return { claimed: true };
         }
 
@@ -714,6 +736,15 @@ export const claimDeviceCall = authMutation
 
         if (refusal !== undefined) {
             await refuseClaim(ctx, call, refusal, now);
+
+            return { claimed: false };
+        }
+
+        // Only a first hand-out is judged again: a commit whose lease lapsed while git ran is claimed again and its result is still wanted.
+        const commitRefusal = call.claimedAt === undefined ? await commitRefusalNow(ctx, call, device) : undefined;
+
+        if (commitRefusal !== undefined) {
+            await refuseClaim(ctx, call, commitRefusal, now);
 
             return { claimed: false };
         }
@@ -792,9 +823,13 @@ export const completeDeviceCall = authMutation
 
         // A clone answers when git ends, long after the 30 s lease: the window that claimed it may still give its result while the call
         // waits in the queue, until another window claims it (which names a new `claimId`).
-        const lapsedClone = call?.toolName === "acp_clone" && call.status === "pending" && call.claimedAt !== undefined && ctx.now < call.deadline;
+        const lapsedLongCall =
+            (call?.toolName === "acp_clone" || call?.toolName === "acp_commit") &&
+            call.status === "pending" &&
+            call.claimedAt !== undefined &&
+            ctx.now < call.deadline;
 
-        if (!call || (call.status !== "claimed" && !lapsedClone) || (call.claimId !== undefined && args.claimId !== call.claimId)) {
+        if (!call || (call.status !== "claimed" && !lapsedLongCall) || (call.claimId !== undefined && args.claimId !== call.claimId)) {
             return { accepted: false };
         }
 

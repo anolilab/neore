@@ -32,6 +32,7 @@ import { readCappedBody } from "./http";
 import { liveHostStream } from "./remote";
 import { isHostRunThread } from "./lib/host-thread";
 import { hostContextForTurn } from "./lib/host-context-send";
+import { hasOpenCommit } from "./lib/open-commit";
 import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { awaitingReattach, pendingHandoffOf } from "./lib/pending-handoff";
 import { queueHostTurn } from "./lib/send-turn";
@@ -198,6 +199,11 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     // One turn at a time from here: a second prompt would queue on the computer behind a turn nobody can stop from the thread.
     if (await liveHostStream(ctx, threadId)) {
         return { outcome: "turn_running" as const };
+    }
+
+    // A commit of this chat's files is on its way on this computer: a turn that edits them meanwhile would be committed and pushed with it.
+    if (await hasOpenCommit(ctx, session.deviceId, threadId, now)) {
+        return { outcome: "busy" as const };
     }
 
     const limited = await checkRateLimit(ctx, `hosts/send:${args.plan}`, { key: userId });
