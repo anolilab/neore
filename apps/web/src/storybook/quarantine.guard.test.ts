@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -12,7 +12,15 @@ import storybookConfig from "../../.storybook/main";
  * This reads the story files Storybook indexes (`.storybook/main.ts#stories`) and allows it on two named stories only,
  * both tracked in #1189. Remove an entry here with the fix; a new one needs the owner's say-so (see `AGENTS.md`).
  */
-const ALLOWED = new Set(["chat-sidebar.stories.tsx#Search", "documents.stories.tsx#PhoneTreePickClosesAndRestoresFocus"]);
+const ALLOWED = new Set([
+    "apps/web/src/storybook/pages/chat-sidebar.stories.tsx#Search",
+    "apps/web/src/storybook/pages/documents.stories.tsx#PhoneTreePickClosesAndRestoresFocus",
+]);
+
+const REPO_ROOT = resolve(import.meta.dirname, "../../../..");
+
+/** A story's key is its repo-relative path and export name, so a same-named story in another folder is a different key. */
+const keyOf = (file: string, name: string): string => `${relative(REPO_ROOT, resolve(REPO_ROOT, file)).split(sep).join("/")}#${name}`;
 
 // A negated tag takes that tag off the story; these two do not change what the test run covers.
 const HARMLESS = new Set(["!autodocs", "!dev"]);
@@ -108,7 +116,7 @@ const droppedStories = (file: string, source: string): string[] => {
             const value = ts.isPropertyAssignment(node) ? node.initializer : node.name;
 
             if (tagsOf(value).some((tag) => tag.startsWith("!") && !HARMLESS.has(tag))) {
-                found.push(`${basename(file)}#${owner(node)}`);
+                found.push(keyOf(file, owner(node)));
             }
         }
 
@@ -154,6 +162,17 @@ describe("Storybook quarantine", () => {
         expect(droppedStories("x.stories.tsx", source)).toEqual(["x.stories.tsx#A", "x.stories.tsx#B", "x.stories.tsx#C", "x.stories.tsx#D"]);
     });
 
+    it("does not let a same-named story in another folder inherit the exemption", () => {
+        const source = 'export const Search = { tags: ["!test"] };';
+        const elsewhere = droppedStories("apps/web/src/features/chat-sidebar.stories.tsx", source);
+        const allowed = droppedStories("apps/web/src/storybook/pages/chat-sidebar.stories.tsx", source);
+
+        expect(allowed).toEqual(["apps/web/src/storybook/pages/chat-sidebar.stories.tsx#Search"]);
+        expect(allowed.every((key) => ALLOWED.has(key))).toBe(true);
+        expect(elsewhere).toEqual(["apps/web/src/features/chat-sidebar.stories.tsx#Search"]);
+        expect(elsewhere.some((key) => ALLOWED.has(key))).toBe(false);
+    });
+
     it("scans a stories folder added to the config", () => {
         const base = mkdtempSync(join(tmpdir(), "stories-guard-"));
 
@@ -164,7 +183,8 @@ describe("Storybook quarantine", () => {
             const roots = rootsOf(["../new-area/src/**/*.stories.@(ts|tsx)"], join(base, ".storybook"));
             const dropped = roots.flatMap((root) => storyFiles(root)).flatMap((file) => droppedStories(file, readFileSync(file, "utf8")));
 
-            expect(dropped).toEqual(["x.stories.tsx#Hidden"]);
+            expect(dropped).toHaveLength(1);
+            expect(dropped[0]).toMatch(/new-area\/src\/deep\/x\.stories\.tsx#Hidden$/);
         } finally {
             rmSync(base, { force: true, recursive: true });
         }
