@@ -210,11 +210,12 @@ export const runGitCommand: Git = async (args, { cwd, env, signal, timeoutMs }) 
             return;
         }
 
+        // A stop or a deadline ends git with SIGTERM, not SIGKILL: git removes its own lock files on it, and a killed one leaves `index.lock` behind.
         execFile(
 
             program,
             [...args],
-            { cwd, env, killSignal: "SIGKILL", maxBuffer: MAX_OUTPUT_BYTES, signal, timeout: timeoutMs, windowsHide: true },
+            { cwd, env, killSignal: "SIGTERM", maxBuffer: MAX_OUTPUT_BYTES, signal, timeout: timeoutMs, windowsHide: true },
             (error, stdout) => {
                 if (error === null) {
                     resolve({ code: 0, stdout });
