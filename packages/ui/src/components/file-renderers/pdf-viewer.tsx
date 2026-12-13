@@ -217,11 +217,6 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
                     </button>
                 </div>
 
-                {saveFailed && (
-                    <p className="text-destructive px-1 text-xs" role="alert">
-                        {t`The PDF could not be downloaded.`}
-                    </p>
-                )}
                 {(filename || saveTarget !== undefined) && (
                     <div className="flex min-w-0 items-center gap-2">
                         {filename && <span className="text-muted-foreground max-w-[120px] truncate text-xs">{filename}</span>}
@@ -254,6 +249,11 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
                     </div>
                 )}
             </div>
+            {saveFailed && (
+                <p className="text-destructive px-1 text-xs" role="alert">
+                    {t`The PDF could not be downloaded.`}
+                </p>
+            )}
 
             {/* PDF Content */}
             <div
