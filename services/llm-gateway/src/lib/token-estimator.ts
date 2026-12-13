@@ -33,6 +33,9 @@ export interface CompressionResult {
     originalTokens: number;
 }
 
+// An image costs a model roughly a thousand tokens whatever its size, not the length of the base64 that carries it.
+const IMAGE_CHARS = 4000;
+
 /**
  * Count characters in any message content — handles string content, arrays of parts,
  * or unknown objects (JSON-serialised as a fallback).
@@ -45,7 +48,13 @@ const countContentChars = (content: unknown): number => {
 
         for (const part of content) {
             if (typeof part === "object" && part !== null) {
-                const { text } = part as { text?: unknown };
+                const { text, type } = part as { text?: unknown; type?: unknown };
+
+                if (type === "image" || type === "image_url") {
+                    total += IMAGE_CHARS;
+
+                    continue;
+                }
 
                 total += text && typeof text === "string" ? text.length : JSON.stringify(part).length;
             } else {

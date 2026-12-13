@@ -242,6 +242,36 @@ describe("BackupModelsSetting", () => {
         await waitFor(() => expect(state.settings?.backupModels).toEqual(["openai/first"]));
     });
 
+    it("does not offer the model a saved retired backup already stands for", async () => {
+        const live = model("cf-qwen3.8-27b", "Qwen3.8 27B");
+
+        state.catalog = [...MODELS, live];
+        state.settings = { backupModels: ["cf-kimi-k2.5"] };
+        show([...MODELS, live]);
+
+        await userEvent.click(screen.getByRole("combobox", { name: "Add another backup model" }));
+
+        expect(await screen.findByRole("option", { name: "First" })).toBeTruthy();
+        expect(screen.queryByRole("option", { name: "Qwen3.8 27B" })).toBeNull();
+    });
+
+    it("tells two saved ids of one model apart by the saved id, and acts on the one pressed", async () => {
+        const live = model("cf-qwen3.8-27b", "Qwen3.8 27B");
+
+        state.catalog = [...MODELS, live];
+        state.settings = { backupModels: ["cf-kimi-k2.5", "cf-qwen3.8-27b"] };
+        show([...MODELS, live]);
+
+        const [retired, current] = screen.getAllByRole("listitem");
+
+        expect(retired?.textContent).toContain("Qwen3.8 27B (cf-kimi-k2.5)");
+        expect(current?.textContent).not.toContain("(");
+
+        await userEvent.click(screen.getByRole("button", { name: "Remove Qwen3.8 27B (cf-kimi-k2.5)" }));
+
+        await waitFor(() => expect(state.settings?.backupModels).toEqual(["cf-qwen3.8-27b"]));
+    });
+
     it("cannot be edited until the settings load, so an early add cannot replace the saved list", () => {
         state.settings = undefined;
         show();

@@ -156,20 +156,14 @@ describe("convertMessages — images", () => {
         ]);
     });
 
-    it("keeps an https address as a URL for the provider, and takes the bare-string form some clients send", () => {
-        const [message] = convertMessages([
-            {
-                content: [
-                    { image_url: "https://cdn.example.com/a.png", type: "image_url" },
-                    { image_url: { url: PNG }, type: "image_url" },
-                ],
-                role: "user",
-            },
-        ]);
-        const parts = message?.content as { image: unknown; type: string }[];
+    it("takes the bare-string form some clients send, and never hands on an address", () => {
+        const [message] = convertMessages([{ content: [{ image_url: PNG, type: "image_url" }], role: "user" }]);
 
-        expect(parts[0]).toEqual({ image: new URL("https://cdn.example.com/a.png"), type: "image" });
-        expect(parts[1]).toEqual({ image: PNG, type: "image" });
+        expect(message?.content).toEqual([{ image: PNG, type: "image" }]);
+        // A remote address was fetched into an inline image before this; one that was not is never passed on.
+        expect(() => convertMessages([{ content: [{ image_url: "https://cdn.example.com/a.png", type: "image_url" }], role: "user" }])).toThrow(
+            "must be an inline image",
+        );
     });
 
     it("leaves a message with only text, and text parts, as they were", () => {
@@ -181,36 +175,52 @@ describe("convertMessages — images", () => {
 });
 
 describe("image_url validation", () => {
-    it.each([PNG, "data:image/jpeg;base64,/9j/4AAQ", "data:image/webp;base64,UklGRg==", "https://cdn.example.com/a.png?x=1"])("accepts %s", (url) => {
-        expect(imageUrlError(url)).toBeUndefined();
-    });
+    it.each([PNG, "data:image/jpeg;base64,/9j/4AAQ", "data:image/webp;base64,UklGRg==", "data:image/gif;base64,R0lGODlh", "https://cdn.example.com/a.png?x=1"])(
+        "accepts %s",
+        (url) => {
+            expect(imageUrlError(url)).toBeUndefined();
+        },
+    );
+
+    const NEEDS_URL = "An image_url part needs a url";
+    const NOT_INLINE_IMAGE = "An inline image must be a base64 data: URL of a gif, jpeg, png or webp";
 
     it.each([
-        undefined,
-        "",
+        [undefined, NEEDS_URL],
+        ["", NEEDS_URL],
+        ["data:text/html;base64,PGgxPg==", NOT_INLINE_IMAGE],
+        ["data:image/svg+xml;base64,PHN2Zz4=", NOT_INLINE_IMAGE],
+        ["data:image/png,not-base64", NOT_INLINE_IMAGE],
+        ["data:image/png;base64,iVBOR w0KGgo=", NOT_INLINE_IMAGE],
+        ["data:image/png;base64,A", "An inline image is not valid base64"],
+        ["data:image/png;base64,iVBORw0KGgoAA", "An inline image is not valid base64"],
+        ["data:image/png;base64,iVBORw0KGg=", "An inline image is not valid base64"],
         // eslint-disable-next-line unicorn/prefer-https -- the case under test: a plain http address
-        "http://cdn.example.com/a.png",
-        "https://localhost/a.png",
-        "https://127.0.0.1/a.png",
-        "https://10.0.0.5/a.png",
-        "https://169.254.169.254/latest/meta-data",
-        "https://[::1]/a.png",
-        "https://metadata.google.internal/x",
-        "file:///etc/passwd",
-        "ftp://example.com/a.png",
-        "data:text/html;base64,PGgxPg==",
-        "data:image/svg+xml;base64,PHN2Zz4=",
-        "data:image/png,not-base64",
-        "not a url",
-    ])("refuses %j", (url) => {
-        expect(imageUrlError(url)).toEqual(expect.any(String));
+        ["http://cdn.example.com/a.png", "image_url rejected: Webhook URLs must use https"],
+        ["https://localhost/a.png", "image_url rejected: localhost URLs are not allowed"],
+        ["https://127.0.0.1/a.png", "image_url rejected: Private/reserved IP 127.0.0.1 is not allowed"],
+        ["https://10.0.0.5/a.png", "image_url rejected: Private/reserved IP 10.0.0.5 is not allowed"],
+        ["https://169.254.169.254/latest/meta-data", "image_url rejected: Private/reserved IP 169.254.169.254 is not allowed"],
+        ["https://[::1]/a.png", "image_url rejected: IPv6 loopback is not allowed"],
+        ["https://metadata.google.internal/x", "image_url rejected: Cloud metadata hosts are not allowed"],
+        ["file:///etc/passwd", "image_url rejected: Webhook URLs must use https"],
+        ["ftp://example.com/a.png", "image_url rejected: Webhook URLs must use https"],
+        ["not a url", "image_url rejected: Invalid URL"],
+    ])("refuses %j, saying why", (url, reason) => {
+        expect(imageUrlError(url)).toBe(reason);
+    });
+
+    it("accepts an unpadded base64 payload of a decodable length", () => {
+        expect(imageUrlError("data:image/png;base64,iVBORw0KGgo")).toBeUndefined();
+        expect(imageUrlError("data:image/png;base64,iVBORw0KGg")).toBeUndefined();
+        expect(imageUrlError("data:image/png;base64,iVBORw0KGgoAA")).toBe("An inline image is not valid base64");
     });
 
     it("refuses an inline image over the size limit", () => {
         expect(imageUrlError(`data:image/png;base64,${"A".repeat(20_000_000)}`)).toBe("An inline image is too large");
     });
 
-    it("finds the first bad image in a request, and none in one without images", () => {
+    it("finds the first bad image in a user message, and ignores the arrays of other roles", () => {
         expect(findImageError([{ content: "hi", role: "user" }])).toBeUndefined();
         expect(findImageError([{ content: [{ image_url: { url: PNG }, type: "image_url" }], role: "user" }])).toBeUndefined();
         expect(
@@ -218,6 +228,10 @@ describe("image_url validation", () => {
                 { content: [{ image_url: { url: PNG }, type: "image_url" }], role: "user" },
                 { content: [{ image_url: { url: "https://10.0.0.5/a.png" }, type: "image_url" }], role: "user" },
             ]),
-        ).toContain("Private/reserved IP");
+        ).toBe("image_url rejected: Private/reserved IP 10.0.0.5 is not allowed");
+        // A tool result is replayed as text, so what it holds is never fetched and never refused.
+        expect(
+            findImageError([{ content: [{ image_url: { url: "https://10.0.0.5/a.png" }, type: "image_url" }], role: "tool", tool_call_id: "c" }]),
+        ).toBeUndefined();
     });
 });

@@ -13,6 +13,7 @@ import type { HonoEnv } from "../../env.js";
 import { contextPreflight } from "../../lib/context-preflight.js";
 import { GatewayError, toSafeErrorPayload, toSafeValidationPayload } from "../../lib/errors.js";
 import { DEFAULT_GUARDRAIL_CONFIG, scanInput, scanOutput } from "../../lib/guardrails.js";
+import { inlineRemoteImages } from "../../lib/remote-image.js";
 import type { JSONSchema } from "../../lib/structured-output.js";
 import { healJsonResponse, repairWithModel, validateJsonResponse } from "../../lib/structured-output.js";
 import { extractTokenCounts } from "../../lib/token-counter.js";
@@ -28,7 +29,7 @@ import { createProviderModelForEnv, resolveApiKey } from "../../providers/factor
 import { ProviderHealthService } from "../../providers/health.js";
 import { isMockLlmEnabled, MOCK_PROVIDER } from "../../providers/mock-model.js";
 import { calculateCost, PricingService } from "../../providers/pricing.js";
-import { classifyFailure, extractProviderErrorInfo, selectFallback } from "../../routing/fallback.js";
+import { candidatesForRequest, classifyFailure, extractProviderErrorInfo, selectFallback } from "../../routing/fallback.js";
 import { scoreQuery } from "../../routing/scorer.js";
 import { selectModel } from "../../routing/selector.js";
 import { UsageReporter } from "../../usage/reporter.js";
@@ -161,6 +162,9 @@ const parseArguments = (raw: string): unknown => {
 const MAX_INLINE_IMAGE_LENGTH = 20_000_000;
 const INLINE_IMAGE_RE = /^data:image\/(?:gif|jpe?g|png|webp);base64,[\d+/A-Za-z]+={0,2}$/u;
 
+/** Whether `payload` (already in the base64 alphabet) is whole groups of four, the last padded, or unpadded with a decodable length. */
+const isValidBase64 = (payload: string): boolean => (payload.endsWith("=") ? payload.length % 4 === 0 : payload.length % 4 !== 1);
+
 /** The address of an OpenAI `image_url` part: `{ image_url: { url } }`, or the bare string some clients send. */
 const imageUrlOf = (part: Record<string, unknown>): string | undefined => {
     const value = part.image_url;
@@ -176,9 +180,8 @@ const imageUrlOf = (part: Record<string, unknown>): string | undefined => {
 
 /**
  * Why an `image_url` part cannot be sent, or `undefined` when it can. Only a base64 `data:` image of a common type, or an
- * `https:` address the webhook guard accepts (no private, loopback, link-local or metadata host): the model's provider, or the
- * AI SDK for one that takes no addresses, downloads it, so the gateway never hands on an address of the caller's choosing
- * that it would refuse for an outbound webhook.
+ * `https:` address the webhook guard accepts (no private, loopback, link-local or metadata host). The gateway downloads an
+ * address itself, under its own limits (`inlineRemoteImages`); neither the AI SDK nor a provider ever receives one.
  */
 export const imageUrlError = (url: string | undefined): string | undefined => {
     if (url === undefined || url === "") {
@@ -190,7 +193,11 @@ export const imageUrlError = (url: string | undefined): string | undefined => {
             return "An inline image is too large";
         }
 
-        return INLINE_IMAGE_RE.test(url) ? undefined : "An inline image must be a base64 data: URL of a gif, jpeg, png or webp";
+        if (!INLINE_IMAGE_RE.test(url)) {
+            return "An inline image must be a base64 data: URL of a gif, jpeg, png or webp";
+        }
+
+        return isValidBase64(url.slice(url.indexOf(",") + 1)) ? undefined : "An inline image is not valid base64";
     }
 
     const reason = validateWebhookUrl(url);
@@ -201,7 +208,8 @@ export const imageUrlError = (url: string | undefined): string | undefined => {
 /** The first image in `messages` that cannot be sent, as a message for the caller, or `undefined`. */
 export const findImageError = (messages: RequestMessage[]): string | undefined => {
     for (const message of messages) {
-        if (!Array.isArray(message.content)) {
+        // Only a user message's images are handed on; a tool result's array is replayed as text, whatever it holds.
+        if (message.role !== "user" || !Array.isArray(message.content)) {
             continue;
         }
 
@@ -233,7 +241,12 @@ const userContent = (parts: Record<string, unknown>[]): UserContent =>
                 throw new Error(error ?? "An image_url part needs a url");
             }
 
-            return { image: url.startsWith("data:") ? url : new URL(url), type: "image" as const };
+            // A remote address was fetched into a data: URL before this (`inlineRemoteImages`); nothing else is handed on.
+            if (!url.startsWith("data:")) {
+                throw new Error("An image_url part must be an inline image here");
+            }
+
+            return { image: url, type: "image" as const };
         }
 
         return part;
@@ -367,6 +380,23 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
         return c.json({ error: { message: imageError, param: "messages", type: "invalid_request_error" } }, 400);
     }
 
+    const hasImages = body.messages.some(
+        (message) => message.role === "user" && Array.isArray(message.content) && message.content.some((part) => part.type === "image_url"),
+    );
+
+    if (hasImages) {
+        const inlined = await inlineRemoteImages(body.messages);
+
+        if ("error" in inlined) {
+            return c.json({ error: { message: inlined.error, param: "messages", type: "invalid_request_error" } }, 400);
+        }
+
+        body.messages = inlined.messages;
+    }
+
+    // A request that carries an image is only retried on a model that accepts one.
+    const fallbackPool = candidatesForRequest(GATEWAY_MODELS, hasImages);
+
     const userId = c.get("userId");
     const orgId = c.get("orgId");
     const apiKeyId = c.get("apiKeyId");
@@ -441,7 +471,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
     if (preflight.status === "overflow") {
         // Pre-flight context overflow: try to route to a larger-context model before returning error
-        const preflightFallback = await selectFallback("context_overflow", modelId, candidateContextWindow, GATEWAY_MODELS, healthService);
+        const preflightFallback = await selectFallback("context_overflow", modelId, candidateContextWindow, fallbackPool, healthService);
 
         if (preflightFallback) {
             // Silently upgrade to the larger-context model
@@ -935,7 +965,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
         // ── Typed fallback: classify failure and attempt retry with appropriate model ──
         const { body: errorBody, statusCode: errorStatus } = extractProviderErrorInfo(error);
         const fallbackReason = classifyFailure(errorStatus, errorBody, estimatedPromptTokens, candidateContextWindow);
-        const fallbackCandidate = await selectFallback(fallbackReason, modelId, candidateContextWindow, GATEWAY_MODELS, healthService);
+        const fallbackCandidate = await selectFallback(fallbackReason, modelId, candidateContextWindow, fallbackPool, healthService);
 
         if (fallbackCandidate) {
             try {

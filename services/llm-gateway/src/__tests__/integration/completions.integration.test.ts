@@ -111,7 +111,7 @@ describe("POST /v1/chat/completions (non-streaming)", () => {
         expect(body.error.type).toBe("invalid_request_error");
     });
 
-    it("returns 400, before any model call, for an image the gateway will not hand on, and sends a good one as an image", async () => {
+    describe("an image the gateway will not send", () => {
         const post = (url: string) =>
             fetchApp(
                 new Request("http://localhost/v1/chat/completions", {
@@ -132,23 +132,36 @@ describe("POST /v1/chat/completions (non-streaming)", () => {
                 }),
                 env,
             );
-        const calls = vi.mocked(generateText).mock.calls.length;
-        const refused = await post("https://169.254.169.254/latest/meta-data");
 
-        expect(refused.status).toBe(400);
-        expect(await refused.json()).toMatchObject({ error: { param: "messages", type: "invalid_request_error" } });
-        expect(vi.mocked(generateText).mock.calls).toHaveLength(calls);
+        it.each([
+            ["https://169.254.169.254/latest/meta-data", "image_url rejected: Private/reserved IP 169.254.169.254 is not allowed"],
+            ["data:image/png;base64,A", "An inline image is not valid base64"],
+        ])("answers 400 for %s, before any model call", async (url, message) => {
+            const calls = vi.mocked(generateText).mock.calls.length;
+            const res = await post(url);
 
-        const accepted = await post("data:image/png;base64,iVBORw0KGgo=");
+            expect(res.status).toBe(400);
+            expect(await res.json()).toEqual({ error: { message, param: "messages", type: "invalid_request_error" } });
+            expect(vi.mocked(generateText).mock.calls).toHaveLength(calls);
+        });
 
-        expect(accepted.status).toBe(200);
+        it("answers 400 when the address redirects, without following it or calling the model", async () => {
+            const calls = vi.mocked(generateText).mock.calls.length;
+            const fetchMock = vi.fn().mockResolvedValue(new Response(null, { headers: { location: "https://10.0.0.5/a.png" }, status: 302 }));
 
-        const { messages } = vi.mocked(generateText).mock.calls.at(-1)![0] as { messages: { content: unknown; role: string }[] };
+            vi.stubGlobal("fetch", fetchMock);
 
-        expect(messages.at(-1)?.content).toEqual([
-            { text: "What is this?", type: "text" },
-            { image: "data:image/png;base64,iVBORw0KGgo=", type: "image" },
-        ]);
+            try {
+                const res = await post("https://cdn.example.com/a.png");
+
+                expect(res.status).toBe(400);
+                expect(await res.json()).toEqual({ error: { message: "image_url must not redirect", param: "messages", type: "invalid_request_error" } });
+                expect(fetchMock).toHaveBeenCalledOnce();
+                expect(vi.mocked(generateText).mock.calls).toHaveLength(calls);
+            } finally {
+                vi.unstubAllGlobals();
+            }
+        });
     });
 
     it("returns 400 for unknown model", async () => {
