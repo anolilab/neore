@@ -138,7 +138,16 @@ export const STALL_MS = 30_000;
 const ownsPlainBuffer = (chunk: Uint8Array): chunk is Uint8Array<ArrayBuffer> => Object.prototype.toString.call(chunk.buffer) === "[object ArrayBuffer]";
 
 /** URLs being saved right now: a second click on one does not start a second transfer. */
-const savesInFlight = new Map<string, { failures: (() => void)[]; fallback: boolean }>();
+/** One save of a URL: its failure callbacks, its new-tab choice, and the time its header deadline falls at (`null` waits). */
+interface InFlightSave {
+    deadlineAt: number | null;
+    failures: (() => void)[];
+    fallback: boolean;
+    /** Re-arms the header timer while the fetch awaits headers, after a joiner moves the deadline later. */
+    rearm?: () => void;
+}
+
+const savesInFlight = new Map<string, InFlightSave>();
 
 /** How `saveFromUrl` waits for the file. */
 export interface SaveOptions {
@@ -215,14 +224,24 @@ const readBody = async (response: Response, controller: AbortController): Promis
     return new Blob(chunks, { type });
 };
 
-const fetchBlob = async (url: string, headersDeadlineMs: number | null): Promise<Blob | undefined> => {
+const fetchBlob = async (url: string, save: InFlightSave): Promise<Blob | undefined> => {
     const controller = new AbortController();
-    const deadline = headersDeadlineMs === null ? undefined : setTimeout(() => controller.abort(), headersDeadlineMs);
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+
+    // The header timer runs to the save's deadline, which a joining caller may move later while the headers are still awaited.
+    const arm = (): void => {
+        clearTimeout(deadline);
+        deadline = save.deadlineAt === null ? undefined : setTimeout(() => controller.abort(), Math.max(0, save.deadlineAt - Date.now()));
+    };
+
+    arm();
+    save.rearm = arm;
 
     try {
         const response = await fetch(url, { referrerPolicy: "no-referrer", signal: controller.signal });
 
         clearTimeout(deadline);
+        save.rearm = undefined;
 
         if (!response.ok) {
             await response.body?.cancel();
@@ -249,6 +268,8 @@ export const saveFromUrl = async (url: string, filename?: string, fallbackName?:
 
     // A second save of a URL still being fetched joins the first: its failure callback and its new-tab choice are kept for that
     // one save, so neither caller is dropped silently.
+    const headersDeadlineMs = options.headersDeadlineMs === undefined ? HEADERS_DEADLINE_MS : options.headersDeadlineMs;
+    const headersDeadlineAt = headersDeadlineMs === null ? null : Date.now() + headersDeadlineMs;
     const joined = savesInFlight.get(url);
 
     if (joined) {
@@ -258,10 +279,20 @@ export const saveFromUrl = async (url: string, filename?: string, fallbackName?:
 
         joined.fallback ||= options.fallback !== false;
 
+        // The shared fetch keeps the most generous wait of its callers: a joiner that waits longer moves the deadline later.
+        if (joined.deadlineAt !== null && (headersDeadlineAt === null || headersDeadlineAt > joined.deadlineAt)) {
+            joined.deadlineAt = headersDeadlineAt;
+            joined.rearm?.();
+        }
+
         return;
     }
 
-    const entry = { failures: options.onFailure ? [options.onFailure] : [], fallback: options.fallback !== false };
+    const entry: InFlightSave = {
+        deadlineAt: headersDeadlineAt,
+        failures: options.onFailure ? [options.onFailure] : [],
+        fallback: options.fallback !== false,
+    };
 
     savesInFlight.set(url, entry);
 
@@ -278,7 +309,7 @@ export const saveFromUrl = async (url: string, filename?: string, fallbackName?:
     };
 
     try {
-        const blob = await fetchBlob(url, options.headersDeadlineMs === undefined ? HEADERS_DEADLINE_MS : options.headersDeadlineMs);
+        const blob = await fetchBlob(url, entry);
 
         if (!blob) {
             // Released first, so a callback that retries this URL starts a new save instead of being ignored.

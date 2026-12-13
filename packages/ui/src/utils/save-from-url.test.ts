@@ -180,6 +180,36 @@ describe(saveFromUrl, () => {
         expect(clickedLinks()).toEqual([{ download: "shared.pdf", href: "https://api.test/shared.pdf", target: "_blank" }]);
     });
 
+    it("does not abort a shared save at the first caller's one second when a joining caller waits longer for the headers", async () => {
+        vi.useFakeTimers();
+        // The headers arrive after two seconds: the first caller's default one-second wait would give up, a joiner's waits on.
+        let respond: ((response: Response) => void) | undefined;
+        const onFailure = vi.fn();
+
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(
+                (_url: string, init?: RequestInit) =>
+                    new Promise<Response>((resolve, reject) => {
+                        init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+                        respond = resolve;
+                    }),
+            ),
+        );
+
+        const first = saveFromUrl("https://api.test/slow.pdf", "slow.pdf", undefined, { onFailure });
+        const second = saveFromUrl("https://api.test/slow.pdf", "slow.pdf", undefined, { headersDeadlineMs: null });
+
+        vi.advanceTimersByTime(2000);
+        respond?.(new Response("%PDF", { headers: { "content-type": "application/pdf" } }));
+        await first;
+        await second;
+        vi.useRealTimers();
+
+        expect(onFailure).not.toHaveBeenCalled();
+        expect(clickedLinks()).toEqual([expect.objectContaining({ download: "slow.pdf", href: "blob:https://app.test/1" })]);
+    });
+
     // eslint-disable-next-line no-script-url -- the scheme under test
     it.each(["javascript:alert(1)", "file:///etc/passwd", "ftp://files.test/a.txt"])("neither fetches nor opens %s", async (url) => {
         const fetchMock = vi.fn();
