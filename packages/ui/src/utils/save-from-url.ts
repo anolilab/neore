@@ -138,7 +138,7 @@ export const STALL_MS = 30_000;
 const ownsPlainBuffer = (chunk: Uint8Array): chunk is Uint8Array<ArrayBuffer> => Object.prototype.toString.call(chunk.buffer) === "[object ArrayBuffer]";
 
 /** URLs being saved right now: a second click on one does not start a second transfer. */
-const savesInFlight = new Set<string>();
+const savesInFlight = new Map<string, { failures: (() => void)[]; fallback: boolean }>();
 
 /** How `saveFromUrl` waits for the file. */
 export interface SaveOptions {
@@ -243,11 +243,27 @@ const fetchBlob = async (url: string, headersDeadlineMs: number | null): Promise
  * than http(s), blob or data is left alone, and so is a second save of a URL still being fetched.
  */
 export const saveFromUrl = async (url: string, filename?: string, fallbackName?: string, options: SaveOptions = {}): Promise<void> => {
-    if (!isFetchable(url) || savesInFlight.has(url)) {
+    if (!isFetchable(url)) {
         return;
     }
 
-    savesInFlight.add(url);
+    // A second save of a URL still being fetched joins the first: its failure callback and its new-tab choice are kept for that
+    // one save, so neither caller is dropped silently.
+    const joined = savesInFlight.get(url);
+
+    if (joined) {
+        if (options.onFailure) {
+            joined.failures.push(options.onFailure);
+        }
+
+        joined.fallback ||= options.fallback !== false;
+
+        return;
+    }
+
+    const entry = { failures: options.onFailure ? [options.onFailure] : [], fallback: options.fallback !== false };
+
+    savesInFlight.set(url, entry);
 
     // Released exactly once: a retry started from `onFailure` registers the same URL again, and the `finally` below must
     // not drop that entry.
@@ -268,21 +284,19 @@ export const saveFromUrl = async (url: string, filename?: string, fallbackName?:
             // Released first, so a callback that retries this URL starts a new save instead of being ignored.
             release();
 
-            // A callback that throws must not cost the reader the fallback.
-            try {
-                // Any thenable counts, from any realm: a notice that rejects is handled here, so the rejection cannot reach the app's global error handler.
-                Promise.resolve(options.onFailure?.()).catch(() => undefined);
-            } catch {
-                // Reporting is best-effort; the new tab below is the recovery.
+            // Every caller that joined this save hears of the failure. A throwing callback must not cost the others theirs, and a
+            // thenable (from any realm) that rejects is handled here, so the rejection cannot reach the app's global error handler.
+            for (const failure of entry.failures) {
+                try {
+                    Promise.resolve(failure()).catch(() => undefined);
+                } catch {
+                    // Reporting is best-effort; the new tab below is the recovery for the others.
+                }
             }
 
-            // A retry started by the callback is registered again: it takes over, and a second download from the new
-            // tab would save the file twice.
-            if (savesInFlight.has(url)) {
-                return;
-            }
-
-            if (options.fallback === false) {
+            // A retry started by a callback is registered again: it takes over, and a second download from the new tab would
+            // save the file twice. A caller that does not want a new tab (`fallback: false`) gets none.
+            if (savesInFlight.has(url) || !entry.fallback) {
                 return;
             }
 

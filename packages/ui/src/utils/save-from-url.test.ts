@@ -159,6 +159,27 @@ describe(saveFromUrl, () => {
         expect(clickedLinks()).toEqual([{ download: "x.csv", href: "https://api.test/x", target: "_blank" }]);
     });
 
+    it("tells every caller that shared a failing save, and opens the new tab once if any of them wants one", async () => {
+        // The viewer asks for no new tab; the chip asks for one. Both joined the same request, which fails once.
+        const viewer = vi.fn();
+        const chip = vi.fn();
+
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => {
+                throw new TypeError("Failed to fetch");
+            }),
+        );
+        const first = saveFromUrl("https://api.test/shared.pdf", "shared.pdf", undefined, { fallback: false, onFailure: viewer });
+        const second = saveFromUrl("https://api.test/shared.pdf", "shared.pdf", undefined, { onFailure: chip });
+
+        await Promise.all([first, second]);
+
+        expect(viewer).toHaveBeenCalledTimes(1);
+        expect(chip).toHaveBeenCalledTimes(1);
+        expect(clickedLinks()).toEqual([{ download: "shared.pdf", href: "https://api.test/shared.pdf", target: "_blank" }]);
+    });
+
     // eslint-disable-next-line no-script-url -- the scheme under test
     it.each(["javascript:alert(1)", "file:///etc/passwd", "ftp://files.test/a.txt"])("neither fetches nor opens %s", async (url) => {
         const fetchMock = vi.fn();
