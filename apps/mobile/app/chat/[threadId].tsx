@@ -278,6 +278,23 @@ const Chat = () => {
 
     useEffect(() => () => sendAbort.current?.abort(), []);
 
+    // A refusal another screen (or the thread list, or a saved-send lookup) records for this chat stops every read of it that began
+    // before: the same invalidation as a refusal this screen reads itself, so such a read cannot paint or save the chat back.
+    useEffect(() => {
+        if (threadId === undefined) {
+            return undefined;
+        }
+
+        return returnedPrompts.subscribe(() => {
+            if (!returnedPrompts.isRefused(threadId) || isRefused.current) {
+                return;
+            }
+
+            readGate.current.invalidate();
+            fillEpoch.current += 1;
+        });
+    }, [threadId]);
+
     // Every refusal path (a newest-page read, a fill's older page, a reply check) stops what could still write into the
     // chat: the send streaming into it, any read in flight and the fill. A read calls it as soon as the server refuses,
     // before the saved copy is dropped, so a fill page landing meanwhile neither shows nor saves its rows.

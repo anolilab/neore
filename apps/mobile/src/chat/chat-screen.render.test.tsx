@@ -719,6 +719,53 @@ describe("the chat screen's composer", () => {
         expect(mounted.container?.textContent).toContain("no longer available");
     });
 
+    it("does not write a chat's history back when a read that began before another screen's refusal lands after it", async () => {
+        const saved: string[] = [];
+        let release: (() => void) | undefined;
+
+        stable.offline.cache = {
+            forgetThreads: async () => {},
+            loadMessages: async () => [],
+            saveMessages: async (id: string) => {
+                saved.push(id);
+            },
+        } as never;
+        harness.newestPageGate = async () => {
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` needs Node 22.11; the package allows 22.0
+            await new Promise<void>((resolve) => {
+                release = resolve;
+            });
+        };
+
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await vi.waitFor(() => {
+            expect(release).toBeDefined();
+        });
+
+        // Another screen refuses the chat while this read is out; the read then lands.
+        act(() => {
+            returnedPrompts.forget("t1");
+        });
+        await act(async () => {
+            release?.();
+        });
+        // The read has landed once the screen has asked for the chat's messages again or settled: nothing of it is written or painted.
+        await act(async () => {
+            await Promise.resolve();
+            await Promise.resolve();
+            await new Promise((resolve) => {
+                setTimeout(resolve, 0);
+            });
+        });
+
+        expect(saved).toStrictEqual([]);
+        expect(mounted.container?.textContent).not.toContain("An earlier answer");
+        harness.newestPageGate = undefined;
+        stable.offline.cache = undefined;
+    });
+
     it("treats a start the server refuses for the chat like a refused read: no item is kept or given back", async () => {
         const { ChatError } = await import("@/chat/chat-api");
         const forgotten: string[][] = [];
