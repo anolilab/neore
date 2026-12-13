@@ -4,14 +4,14 @@
  * and one killed after the receipt acknowledges it without running it again. "Killed" is a fresh `HostCommands` over the same
  * file, which is all a restart leaves behind.
  */
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AcpCommand, AppliedCall, Held } from "./commands";
-import { HELD, HostCommands, isAcpEnvelope } from "./commands";
+import { acceptedWith, COMMIT_INTERRUPTED, HELD, HostCommands, isAcpEnvelope } from "./commands";
 
 const SEND: AcpCommand = { kind: "send", sessionId: "s1", text: "fix it", turnId: "u1" };
 
@@ -25,6 +25,12 @@ const fakeCore = (prepared: Record<string, unknown>) => {
             JSON.stringify({ expiresAt: Date.now() + 60_000, refusal: null, ...(JSON.parse(envelope) as object), ...prepared }),
         acpSign: (envelope: string, _signature: string, outcome: string): string =>
             JSON.stringify({ payload: JSON.stringify({ callId: (JSON.parse(envelope) as { callId: string }).callId, outcome }), signature: "signed" }),
+        // A carried-out commit is signed with its detail, recorded as `detail` beside an `accepted` outcome.
+        acpSignDetail: (envelope: string, _signature: string, detail: string): string =>
+            JSON.stringify({
+                payload: JSON.stringify({ callId: (JSON.parse(envelope) as { callId: string }).callId, detail, outcome: "accepted" }),
+                signature: "signed",
+            }),
     };
 };
 
@@ -238,7 +244,10 @@ const heldEnvelope = (callId: string, command: AcpCommand, expiresAt?: number): 
         callId,
         command,
         expiresAt,
-        input: command.kind === "send" ? { sessionId: command.sessionId, text: command.text, turnId: command.turnId } : { sessionId: "sessionId" in command ? command.sessionId : "" },
+        input:
+            command.kind === "send"
+                ? { ...command.context !== undefined && { context: command.context }, sessionId: command.sessionId, text: command.text, turnId: command.turnId }
+                : { sessionId: "sessionId" in command ? command.sessionId : "" },
         refusal: null,
         threadId: "t1",
         tool: command.kind === "start" ? "acp_start" : "acp_send",
@@ -428,6 +437,7 @@ describe("a command held until its session opens", () => {
                     return fakeCore({}).acpPrepare(envelope);
                 },
                 acpSign: fakeCore({}).acpSign,
+                acpSignDetail: fakeCore({}).acpSignDetail,
             },
             log: (message) => {
                 logs.push(message);
@@ -507,6 +517,7 @@ describe("a command held until its session opens", () => {
                     return refusal === undefined ? fakeCore({}).acpPrepare(envelope) : fakeCore({ command: null, refusal }).acpPrepare(envelope);
                 },
                 acpSign: fakeCore({}).acpSign,
+                acpSignDetail: fakeCore({}).acpSignDetail,
             },
             log: () => undefined,
             receiptFile,
@@ -639,6 +650,280 @@ describe("a command held until its session opens", () => {
     });
 });
 
+describe("a send with account guidance", () => {
+    const GUIDED: AcpCommand = { ...SEND, context: "GUIDANCE-TEXT" };
+
+    /** The same signed call delivered again after the switch went off: the core now answers `context_off` for it. */
+    const redelivered = async (target: HostCommands, callId: string): Promise<string> =>
+        outcomeOf(await target.execute(envelopeFor(callId, null, "context_off"), "sig"));
+
+    it("keeps the guidance in the log only while the send is held, and the typed text with it, never after it was acted on", async () => {
+        const held = make([], { apply: () => HELD });
+
+        await deliverHeld(held, "c1", GUIDED);
+        // The signed envelope is the only copy, and a replay after a restart needs it whole.
+        expect(open()).toContain("GUIDANCE-TEXT");
+        expect(open()).toContain("fix it");
+
+        await held.finished("c1");
+
+        expect(open()).not.toContain("GUIDANCE-TEXT");
+        expect(open()).not.toContain("fix it");
+
+        // A send for an open session is acted on at once: its log entry loses the envelope in the same step.
+        const applied: AcpCommand[] = [];
+
+        await deliverHeld(make(applied), "c2", GUIDED);
+        expect(applied).toEqual([GUIDED]);
+        expect(open()).not.toContain("GUIDANCE-TEXT");
+        expect(open()).toContain("c2");
+    });
+
+    it("throws a failed write when a held send is revoked, and not when it is finished in the usual way", async () => {
+        const commands = make([], { apply: () => HELD });
+
+        await deliverHeld(commands, "c1", GUIDED);
+        await deliverHeld(commands, "c2", GUIDED);
+        // The log cannot be written any more: the temporary file's place is taken by a folder.
+        mkdirSync(`${receiptFile}.tmp`);
+
+        await expect(commands.finished("c1", true)).rejects.toThrow();
+        await expect(commands.finished("c2")).resolves.toBeUndefined();
+
+        // The envelope is out of memory either way, so the next write that works takes it out of the log for good.
+        rmSync(`${receiptFile}.tmp`, { recursive: true });
+        await deliverHeld(commands, "c3", { ...SEND, turnId: "u3" });
+        expect(open()).not.toContain("GUIDANCE-TEXT");
+    });
+
+    it("keeps a revocation whose write failed as pending until a write succeeds, and says so while it is", async () => {
+        const commands = make([], { apply: () => HELD });
+
+        await deliverHeld(commands, "c1", GUIDED);
+        expect(commands.revocationsPending).toBe(false);
+
+        mkdirSync(`${receiptFile}.tmp`);
+        await expect(commands.finished("c1", true)).rejects.toThrow();
+        expect(commands.revocationsPending).toBe(true);
+        // Another try while the log still cannot be written says so again, and the revocation stays pending.
+        await expect(commands.settleRevocations()).rejects.toThrow();
+        expect(commands.revocationsPending).toBe(true);
+        expect(open()).toContain("GUIDANCE-TEXT");
+
+        rmSync(`${receiptFile}.tmp`, { recursive: true });
+        await commands.settleRevocations();
+        expect(commands.revocationsPending).toBe(false);
+        expect(open()).not.toContain("GUIDANCE-TEXT");
+        // Nothing is left to settle: the call is a no-op, and the send is still acknowledged, not run, when it is delivered again.
+        await commands.settleRevocations();
+        expect(await deliverHeld(commands, "c1", GUIDED)).toBe("accepted");
+    });
+
+    it("marks a revocation pending before its write starts, and not pending once it is written", async () => {
+        const commands = make([], { apply: () => HELD });
+
+        await deliverHeld(commands, "c1", GUIDED);
+
+        const writing = commands.finished("c1", true);
+
+        // Not awaited yet: a check made while the write is under way must see it.
+        expect(commands.revocationsPending).toBe(true);
+        await writing;
+        expect(commands.revocationsPending).toBe(false);
+    });
+
+    it("tells the applier the guidance epoch the core prepared the call under", async () => {
+        const seen: (number | undefined)[] = [];
+        const commands = new HostCommands({
+            apply: (_command, call) => {
+                seen.push(call.guidanceEpoch);
+
+                return "accepted";
+            },
+            core: fakeCore({ guidanceEpoch: 7 }),
+            log: () => undefined,
+            receiptFile,
+        });
+
+        await deliverHeld(commands, "c1", GUIDED);
+        // A core that says nothing leaves it out.
+        await make([], { file: path.join(directory, "other.json") }).execute(envelopeFor("c2"), "sig");
+        expect(seen).toEqual([7]);
+    });
+
+    it("answers a send that was accepted and is held from its receipt when it is delivered again after the switch went off", async () => {
+        const applied: AcpCommand[] = [];
+        const commands = make(applied, { apply: () => HELD });
+
+        expect(await deliverHeld(commands, "c1", GUIDED)).toBe("accepted");
+
+        // The core now answers a fresh `context_off` for the same signed call.
+        expect(await redelivered(commands, "c1")).toBe("accepted");
+        expect(open()).toContain("GUIDANCE-TEXT");
+    });
+
+    it("answers a send that is still being acted on with that outcome, not with the fresh refusal", async () => {
+        const release: { go?: () => void } = {};
+        let applying!: () => void;
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this app's TypeScript library does not have it yet
+        const isApplying = new Promise<void>((resolve) => {
+            applying = resolve;
+        });
+        const commands = make([], {
+            apply: async () => {
+                applying();
+                await new Promise<void>((resolve) => {
+                    release.go = resolve;
+                });
+
+                return "accepted";
+            },
+        });
+        const first = deliverHeld(commands, "c1", GUIDED);
+
+        // The stub says when it is running: no polling for it.
+        await isApplying;
+
+        const second = redelivered(commands, "c1");
+
+        release.go?.();
+        expect(await Promise.all([first, second])).toEqual(["accepted", "accepted"]);
+    });
+
+    it("answers a send that was carried out, and one that was refused, as it did the first time", async () => {
+        const commands = make([]);
+
+        expect(await deliverHeld(commands, "done", GUIDED)).toBe("accepted");
+        expect(await redelivered(commands, "done")).toBe("accepted");
+
+        const refusing = make([], {
+            apply: () => {
+                throw new Error("this session has ended");
+            },
+        });
+
+        expect(await deliverHeld(refusing, "no", GUIDED)).toBe("this session has ended");
+        expect(await redelivered(refusing, "no")).toBe("this session has ended");
+    });
+
+    it("refuses a new send with the core's reason, and leaves no receipt, while the switch is off", async () => {
+        const applied: AcpCommand[] = [];
+        const signed = await make(applied).execute(envelopeFor("fresh", null, "context_off"), "sig");
+
+        expect(outcomeOf(signed)).toBe("context_off");
+        expect(applied).toEqual([]);
+        expect(() => readFileSync(receiptFile, "utf8")).toThrow();
+    });
+
+    it("fails a held send after a restart with the core's reason when the switch went off meanwhile, and drops its envelope", async () => {
+        await make([], { apply: () => HELD }).execute(heldEnvelope("start", START), "sig");
+        await make([], { apply: () => HELD }).execute(heldEnvelope("send", GUIDED), "sig");
+
+        const applied: AcpCommand[] = [];
+        const refused: { reason: string; send: unknown }[] = [];
+        const restarted = new HostCommands({
+            apply: (command) => {
+                applied.push(command);
+
+                return "accepted";
+            },
+            core: {
+                acpPrepare: (envelope: string): string => {
+                    const { callId } = JSON.parse(envelope) as { callId: string };
+
+                    return callId === "send" ? fakeCore({ command: null, refusal: "context_off" }).acpPrepare(envelope) : fakeCore({}).acpPrepare(envelope);
+                },
+                acpSign: fakeCore({}).acpSign,
+                acpSignDetail: fakeCore({}).acpSignDetail,
+            },
+            log: () => undefined,
+            receiptFile,
+            refused: (send, reason) => {
+                refused.push({ reason, send });
+            },
+        });
+
+        await restarted.recover();
+        expect(applied.map((command) => command.kind)).toEqual(["start"]);
+        expect(refused).toEqual([{ reason: "context_off", send: { sessionId: "s1", threadId: "t1", turnId: "u1" } }]);
+        expect(open()).not.toContain("GUIDANCE-TEXT");
+    });
+
+    it("does not take a log that could not be read at the start for a checked one, and checks it again before guidance can be switched on", async () => {
+        await make([], { apply: () => HELD }).execute(heldEnvelope("start", START), "sig");
+        await make([], { apply: () => HELD }).execute(heldEnvelope("send", GUIDED), "sig");
+
+        const refused: unknown[] = [];
+        const restarted = new HostCommands({
+            apply: () => "accepted",
+            core: {
+                acpPrepare: (envelope: string): string => {
+                    const { callId } = JSON.parse(envelope) as { callId: string };
+
+                    return callId === "send" ? fakeCore({ command: null, refusal: "context_off" }).acpPrepare(envelope) : fakeCore({}).acpPrepare(envelope);
+                },
+                acpSign: fakeCore({}).acpSign,
+                acpSignDetail: fakeCore({}).acpSignDetail,
+            },
+            log: () => undefined,
+            receiptFile,
+            refused: (send) => {
+                refused.push(send);
+            },
+        });
+
+        // The log is there but cannot be read at the start (a folder in its place): the recovery settles, having checked nothing.
+        renameSync(receiptFile, `${receiptFile}.kept`);
+        mkdirSync(receiptFile);
+        await restarted.recover();
+        await expect(restarted.verifyLog()).rejects.toThrow("could not be checked");
+        expect(refused).toEqual([]);
+
+        // A later read works: what it held is dealt with, and the guided envelope is out of the file, before this resolves.
+        rmSync(receiptFile, { recursive: true });
+        renameSync(`${receiptFile}.kept`, receiptFile);
+        await restarted.verifyLog();
+        expect(refused).toHaveLength(1);
+        expect(open()).not.toContain("GUIDANCE-TEXT");
+        // Checked once, not again on every call.
+        await restarted.verifyLog();
+        expect(refused).toHaveLength(1);
+    });
+
+    it("keeps the refusal of a held send after a restart pending when the log cannot be written, so switching guidance on waits for it", async () => {
+        await make([], { apply: () => HELD }).execute(heldEnvelope("start", START), "sig");
+        await make([], { apply: () => HELD }).execute(heldEnvelope("send", GUIDED), "sig");
+
+        const restarted = new HostCommands({
+            apply: () => "accepted",
+            core: {
+                acpPrepare: (envelope: string): string => {
+                    const { callId } = JSON.parse(envelope) as { callId: string };
+
+                    return callId === "send" ? fakeCore({ command: null, refusal: "context_off" }).acpPrepare(envelope) : fakeCore({}).acpPrepare(envelope);
+                },
+                acpSign: fakeCore({}).acpSign,
+                acpSignDetail: fakeCore({}).acpSignDetail,
+            },
+            log: () => undefined,
+            receiptFile,
+            refused: () => undefined,
+        });
+
+        // The log cannot be written while the restart refuses the send: the replay goes on, and the envelope is still on disk.
+        mkdirSync(`${receiptFile}.tmp`);
+        await restarted.recover();
+        expect(open()).toContain("GUIDANCE-TEXT");
+        expect(restarted.revocationsPending).toBe(true);
+        await expect(restarted.settleRevocations()).rejects.toThrow();
+
+        rmSync(`${receiptFile}.tmp`, { recursive: true });
+        await restarted.settleRevocations();
+        expect(restarted.revocationsPending).toBe(false);
+        expect(open()).not.toContain("GUIDANCE-TEXT");
+    });
+});
+
 describe("an option change", () => {
     const CHANGE: AcpCommand = { kind: "setConfig", optionId: "model", sessionId: "s1", valueId: "deep" };
     const change = (callId: string): string => JSON.stringify({ callId, command: CHANGE, refusal: null, tool: "acp_set_config" });
@@ -752,6 +1037,82 @@ describe("a clone", () => {
         const again = await restarted.execute(clone("k2"), "sig");
 
         expect(outcomeOf(again)).toBe("the app restarted before the clone finished, so the folder may or may not be there");
+        expect(applied).toEqual([]);
+    });
+});
+
+describe("a commit", () => {
+    const COMMIT: AcpCommand = { folderId: "f1", folderLabel: "neore", folderPath: "/home/me/work", kind: "commit", message: "fix: a", paths: ["a.txt"] };
+    const commit = (callId: string): string => JSON.stringify({ callId, command: COMMIT, refusal: null, tool: "acp_commit" });
+    const detailOf = (signed: { payload: string }): string | undefined => (JSON.parse(signed.payload) as { detail?: string }).detail;
+    const LINE = "feature\tabc123\thttps://github.com/acme/app.git";
+
+    it("is signed with the detail it made, and a redelivery after a lost answer signs the same detail without acting again", async () => {
+        let attempts = 0;
+        const commands = make([], {
+            apply: () => {
+                attempts += 1;
+
+                return acceptedWith(LINE);
+            },
+        });
+
+        const first = await commands.execute(commit("m1"), "sig");
+        const again = await commands.execute(commit("m1"), "sig");
+
+        expect(outcomeOf(first)).toBe("accepted");
+        expect(detailOf(first)).toBe(LINE);
+        expect(detailOf(again)).toBe(LINE);
+        expect(attempts).toBe(1);
+    });
+
+    it("keeps the detail across a restart, so a late redelivery still carries it", async () => {
+        const first = make([], { apply: () => acceptedWith(LINE) });
+
+        await first.execute(commit("m2"), "sig");
+
+        const restarted = make([]);
+
+        await restarted.recover();
+
+        const late = await restarted.execute(commit("m2"), "sig");
+
+        expect(detailOf(late)).toBe(LINE);
+    });
+
+    it("is signed with the phrase when it was refused, and refused the same way on a redelivery", async () => {
+        let attempts = 0;
+        const commands = make([], {
+            apply: () => {
+                attempts += 1;
+
+                throw new Error("this is the default branch; start a branch for this work first");
+            },
+        });
+
+        const first = await commands.execute(commit("m3"), "sig");
+        const again = await commands.execute(commit("m3"), "sig");
+
+        expect(outcomeOf(first)).toBe("this is the default branch; start a branch for this work first");
+        expect(detailOf(first)).toBeUndefined();
+        expect(outcomeOf(again)).toBe(outcomeOf(first));
+        expect(attempts).toBe(1);
+    });
+
+    it("is refused, not acknowledged, when it comes back after the app went down mid-commit, and is not replayed", async () => {
+        const first = make([], { apply: killedInside });
+
+        first.execute(commit("m4"), "sig");
+        await vi.waitFor(() => expect(open()).toContain("m4"), { timeout: 20_000 });
+
+        const applied: AcpCommand[] = [];
+        const restarted = make(applied);
+
+        await restarted.recover();
+
+        const again = await restarted.execute(commit("m4"), "sig");
+
+        expect(outcomeOf(again)).toBe(COMMIT_INTERRUPTED);
         expect(applied).toEqual([]);
     });
 });

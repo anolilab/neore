@@ -30,6 +30,7 @@ import { getCurrentUserInternal } from "./lib/helper";
 import { resolveActiveMembership } from "./lib/organization-helpers";
 import { readUserRunPlan, resolveUserPlan } from "./lib/plan";
 import roleGuard from "./lib/role-guard";
+import { readThreadPolicy, type RunPolicy, runSetting } from "./lib/run-settings";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
@@ -1255,8 +1256,40 @@ export const initializeUserSettings = authMutation
         return null;
     });
 
+/** What a managed setting reads as when the person's settings could not be read: off, so nothing is taken on a guess. */
+const UNREAD_MANAGED_SETTINGS = { memoryEnabled: false, resumeInterruptedRuns: false, threadSummariesEnabled: false } as const;
+
+/**
+ * The three settings an organization's policy manages (memory, resuming an interrupted run, idle-chat notes) as a run reads them:
+ * the person's stored value (`userSettings`, none stored: `undefined`) under the policy of the run's space (`policy`, from
+ * `readThreadPolicy`), before the defaults collapse it. One rule for the full preferences read and the narrow one.
+ */
+const managedSettingsOf = (userSettings: Doc<"userSettings"> | null, policy: RunPolicy) => {
+    return {
+        memoryEnabled: runSetting("memoryEnabled", userSettings?.memoryEnabled, policy) ?? false, // Opt-in; see memory/functions.ts#isMemoryEnabled
+        resumeInterruptedRuns: runSetting("resumeInterruptedRuns", userSettings?.resumeInterruptedRuns, policy) ?? undefined,
+        threadSummariesEnabled: runSetting("threadSummariesEnabled", userSettings?.threadSummariesEnabled, policy) === true, // Opt-in; see agent/thread-summaries.ts
+    };
+};
+
+/**
+ * The person's settings for a run. `organizationId` is the space the run is in (`policyOrganizationOf`): the organization's
+ * policy then lands on `memoryEnabled`, `resumeInterruptedRuns` and `threadSummariesEnabled` (`readRunPolicy`), merged on the
+ * stored value BEFORE the defaults below collapse it. Omit it for a personal run, which reads no policy.
+ */
 export const getUserPreferencesQuery = internalQuery
-    .input({ userId: v.string() })
+    .input({
+        /** The organization the run started in. */
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        /**
+         * Whose membership decides whether the policy applies, when the read runs on the sender's shard and cannot read the thread: the
+         * thread's owner, which a collaborator outside the organization is not. Omitted: the thread's owner when `threadId` names one, else `userId`.
+         */
+        policyUserId: v.optional(v.string().max(MAX_LENGTH.id)),
+        /** A continuation's thread: its own organization is the space, as for every other read of the run (`policyOrganizationOf`). */
+        threadId: v.optional(v.id("threads")),
+        userId: v.string(),
+    })
     .output(
         v.object({
             aboutMe: v.optional(v.string()),
@@ -1279,12 +1312,18 @@ export const getUserPreferencesQuery = internalQuery
             timezone: v.optional(v.string()),
         }),
     )
-    .query(async ({ args: { userId }, ctx: context }) => {
+    .query(async ({ args: { organizationId, policyUserId, threadId, userId }, ctx: context }) => {
+        // Started beside the settings read, so it adds no wait; it never rejects, so a failed settings read below cannot hide it.
+        // Without `policyUserId` the read runs on the thread's shard: a collaborator's own row is not here, so a default must not fill it.
+        const policyRead = readThreadPolicy(context, policyUserId ?? userId, threadId, organizationId, policyUserId === undefined ? userId : undefined);
+
         try {
             const userSettings = await context.db
                 .query("userSettings")
                 .withIndex("by_userId", (q) => q.eq("userId", userId))
                 .unique();
+            const policy = await policyRead;
+            const managed = managedSettingsOf(userSettings, policy);
 
             return {
                 aboutMe: userSettings?.aboutMe ?? undefined,
@@ -1295,14 +1334,14 @@ export const getUserPreferencesQuery = internalQuery
                 language: userSettings?.language ?? undefined,
                 learnedSkillsEnabled: userSettings?.learnedSkillsEnabled === true, // Opt-in; see skills/learned.ts
                 location: userSettings?.location ?? undefined,
-                memoryEnabled: userSettings?.memoryEnabled ?? false, // Opt-in; see memory/functions.ts#isMemoryEnabled
+                memoryEnabled: managed.memoryEnabled,
                 nickname: userSettings?.nickname ?? undefined,
                 personalizationByImpersonator: userSettings?.personalizationByImpersonator === true,
                 profession: userSettings?.profession ?? undefined,
                 resumeAfterUsageLimit: userSettings?.resumeAfterUsageLimit ?? undefined,
-                resumeInterruptedRuns: userSettings?.resumeInterruptedRuns ?? undefined,
+                resumeInterruptedRuns: managed.resumeInterruptedRuns,
                 snoozeUntilUsageLimitReset: userSettings?.snoozeUntilUsageLimitReset ?? undefined,
-                threadSummariesEnabled: userSettings?.threadSummariesEnabled === true, // Opt-in; see agent/thread-summaries.ts
+                threadSummariesEnabled: managed.threadSummariesEnabled,
                 threadTitleInstructions: userSettings?.threadTitleInstructions ?? undefined,
                 timezone: userSettings?.timezone ?? undefined,
             };
@@ -1328,6 +1367,40 @@ export const getUserPreferencesQuery = internalQuery
                 threadTitleInstructions: undefined,
                 timezone: undefined,
             };
+        }
+    });
+
+/**
+ * The three settings an organization's policy manages, and nothing else of the person's, for a read on THEIR shard by a run on
+ * someone else's thread (`readRunPreferences`): their personalization has no business leaving it. The same arguments and the same
+ * rule as {@link getUserPreferencesQuery}; a read that fails answers every setting as off, as that one does.
+ */
+export const getManagedPreferencesQuery = internalQuery
+    .input({
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        policyUserId: v.optional(v.string().max(MAX_LENGTH.id)),
+        threadId: v.optional(v.id("threads")),
+        userId: v.string(),
+    })
+    .output(
+        v.object({
+            memoryEnabled: v.boolean(),
+            resumeInterruptedRuns: v.optional(v.boolean()),
+            threadSummariesEnabled: v.boolean(),
+        }),
+    )
+    .query(async ({ args: { organizationId, policyUserId, threadId, userId }, ctx: context }) => {
+        const policyRead = readThreadPolicy(context, policyUserId ?? userId, threadId, organizationId, policyUserId === undefined ? userId : undefined);
+
+        try {
+            const userSettings = await context.db
+                .query("userSettings")
+                .withIndex("by_userId", (q) => q.eq("userId", userId))
+                .unique();
+
+            return managedSettingsOf(userSettings, await policyRead);
+        } catch {
+            return UNREAD_MANAGED_SETTINGS;
         }
     });
 

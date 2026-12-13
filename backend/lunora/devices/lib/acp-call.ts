@@ -8,27 +8,30 @@
  * Unlike the others, a cancel is not held back for an offline device: it waits for the claim window and then
  * expires like any unclaimed call, and a host that comes back within it stops the turn.
  */
-import type { Id } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
+import { HOST_CONTEXT_MAX_BYTES } from "../../acp/lib/constants";
 import { decryptKey } from "../../lib/encryption";
 import {
     ACP_CLAIM_WINDOW_MS,
     DEVICE_CALL_DEADLINE_MS,
+    MAX_ACP_SEND_INPUT_BYTES,
     MAX_DEVICE_INPUT_BYTES,
     MAX_OPEN_ACP_CALLS_PER_DEVICE,
     MAX_OPEN_ACP_CANCELS_PER_DEVICE,
     MAX_OPEN_ACP_CLONES_PER_DEVICE,
+    MAX_OPEN_ACP_COMMITS_PER_DEVICE,
     MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE,
 } from "./constants";
 import { signDevicePayload, utf8Length } from "./signing";
-import { countOpenCalls, isAcpTool, isDeviceOnline, isDeviceOutdated } from "./state";
+import { countOpenCalls, isAcpTool, isCommitCapable, isContextCapable, isDeviceOnline, isDeviceOutdated } from "./state";
 import type { DeviceTaintSource } from "./taint";
 import { mergeTaint } from "./taint";
 
-export type AcpCallKind = "acp_cancel" | "acp_clone" | "acp_permission_answer" | "acp_send" | "acp_set_config" | "acp_start";
+export type AcpCallKind = "acp_cancel" | "acp_clone" | "acp_commit" | "acp_permission_answer" | "acp_send" | "acp_set_config" | "acp_start";
 
-export type AcpCallResult = { callId: string } | { error: "busy" | "ineligible" | "input_too_large" | "offline" | "outdated" };
+export type AcpCallResult = { callId: string } | { error: "busy" | "context_unsupported" | "ineligible" | "input_too_large" | "offline" | "outdated" };
 
 /** Slack past a window, so the check that enforces it runs after the window rather than a tick before. */
 const CHECK_SLACK_MS = 1000;
@@ -42,6 +45,9 @@ const openBudgetOf = (kind: AcpCallKind): number => {
         case "acp_clone": {
             return MAX_OPEN_ACP_CLONES_PER_DEVICE;
         }
+        case "acp_commit": {
+            return MAX_OPEN_ACP_COMMITS_PER_DEVICE;
+        }
         case "acp_set_config": {
             return MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE;
         }
@@ -51,16 +57,66 @@ const openBudgetOf = (kind: AcpCallKind): number => {
     }
 };
 
+/**
+ * A character the computer refuses in guidance: a control character other than tab, line feed and carriage return
+ * (`send_context` in `acp_call.rs`), or an unpaired surrogate, which the JSON the computer reads cannot carry. With the `u` flag a
+ * valid pair is one code point, so `\p{Cs}` matches only an unpaired half.
+ */
+const REFUSED_CHARACTER = /(?![\t\n\r])[\p{Cc}\p{Cs}]/u;
+
+/** Whether the computer would refuse `text` as guidance for its content: the composer checks its own output with the call's own rule before it signs. */
+export const hasRefusedCharacter = (text: string): boolean => REFUSED_CHARACTER.test(text);
+
+/**
+ * Why a call's input is refused before anything is written, if it is. A send that names a `context` goes only to a computer
+ * that takes one ({@link isContextCapable}): an older build would accept it and drop the key silently, and a computer whose
+ * owner switched sharing off must never be handed the text, whatever its size. The context is held to its own cap and the rest of
+ * the input to the base cap, so the host never gets a part it refuses; the whole stays under {@link MAX_ACP_SEND_INPUT_BYTES}
+ * (escaping and the keys count). A context the computer would refuse for its content (a control character other than tab, line feed
+ * and carriage return, an unpaired surrogate) is `context_unsupported` too.
+ * Every other call keeps {@link MAX_DEVICE_INPUT_BYTES}.
+ */
+const inputRefusal = (
+    kind: AcpCallKind,
+    input: Record<string, ReadonlyArray<string> | boolean | string>,
+    json: string,
+    device: Doc<"devices">,
+): "context_unsupported" | "input_too_large" | undefined => {
+    if (kind !== "acp_send" || !Object.hasOwn(input, "context")) {
+        return utf8Length(json) > MAX_DEVICE_INPUT_BYTES ? "input_too_large" : undefined;
+    }
+
+    if (!isContextCapable(device)) {
+        return "context_unsupported";
+    }
+
+    const { context, ...rest } = input;
+
+    if (
+        typeof context !== "string" ||
+        utf8Length(context) > HOST_CONTEXT_MAX_BYTES ||
+        utf8Length(JSON.stringify(rest)) > MAX_DEVICE_INPUT_BYTES ||
+        utf8Length(json) > MAX_ACP_SEND_INPUT_BYTES
+    ) {
+        return "input_too_large";
+    }
+
+    // A context the computer would refuse for its content fails the whole turn there, the person's prompt with it: never signed.
+    return hasRefusedCharacter(context) ? "context_unsupported" : undefined;
+};
+
 export const createAcpCall = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,
     args: {
         deviceId: Id<"devices">;
-        input: Record<string, boolean | string>;
+        input: Record<string, ReadonlyArray<string> | boolean | string>;
         kind: AcpCallKind;
         /** Untrusted content the call's text carries (`lib/taint.ts`); signed into the envelope. Absent = the user's own words. */
         taintedBy?: ReadonlyArray<DeviceTaintSource>;
         threadId: Id<"threads">;
         userId: string;
+        /** Signs no chat title: the computer writes the envelope to its audit log, and a call that needs no title never lets a locked chat's out. */
+        withoutTitle?: boolean;
     },
     now: number,
 ): Promise<AcpCallResult> => {
@@ -77,6 +133,11 @@ export const createAcpCall = async (
         return { error: "outdated" };
     }
 
+    // An older build never signs a result for a call it does not know: a commit goes only to one that does (a manifest with no protocol does not): it is told as an update notice, like a computer too old for any call.
+    if (kind === "acp_commit" && !isCommitCapable(device)) {
+        return { error: "outdated" };
+    }
+
     // A cancel is the one command that may wait for a host that is not answering right now.
     if (kind !== "acp_cancel" && !isDeviceOnline(device, now)) {
         return { error: "offline" };
@@ -84,23 +145,27 @@ export const createAcpCall = async (
 
     const input = JSON.stringify(args.input);
 
-    if (utf8Length(input) > MAX_DEVICE_INPUT_BYTES) {
-        return { error: "input_too_large" };
+    const refusal = inputRefusal(kind, args.input, input, device);
+
+    if (refusal) {
+        return { error: refusal };
     }
 
     // A pending call past its claim window can no longer be claimed (it expires on its own): it must not block a cancel. A clone whose lease
     // lapsed is the exception: it is claimed again, and its first window may still answer, so it keeps the computer's one clone.
     // Stop, an option change and a clone have budgets of their own, so three answers waiting to be delivered cannot swallow any of them.
     const limit = openBudgetOf(kind);
-    const budgetOf = (name: string): string => (["acp_cancel", "acp_clone", "acp_set_config"].includes(name) ? name : "other");
+    const budgetOf = (name: string): string => (["acp_cancel", "acp_clone", "acp_commit", "acp_set_config"].includes(name) ? name : "other");
+    // A clone and a commit answer when git ends, long after the claim window: claimed once, they keep their slot until their deadline.
+    const isLongRunning = (name: string): boolean => name === "acp_clone" || name === "acp_commit";
     const open = await countOpenCalls(
         ctx,
         deviceId,
         (call) =>
             isAcpTool(call.toolName) &&
-            !(call.status === "pending" && (call.toolName !== "acp_clone" || call.claimedAt === undefined) && now - call.createdAt > ACP_CLAIM_WINDOW_MS) &&
+            !(call.status === "pending" && (!isLongRunning(call.toolName) || call.claimedAt === undefined) && now - call.createdAt > ACP_CLAIM_WINDOW_MS) &&
             // A clone back in the queue past its deadline can no longer be claimed or answered: only the expiry check is left to run.
-            !(call.toolName === "acp_clone" && call.status === "pending" && now >= call.deadline) &&
+            !(isLongRunning(call.toolName) && call.status === "pending" && now >= call.deadline) &&
             budgetOf(call.toolName) === budgetOf(kind),
         limit,
     );
@@ -119,6 +184,10 @@ export const createAcpCall = async (
         deviceName: device.name,
         envelope: "",
         input,
+        // Which manifest the consent was read from, by the computer's own value: compared with the same field later, never with our clock.
+        ...(kind === "acp_send" &&
+            Object.hasOwn(args.input, "context") &&
+            device.manifestIssuedAt !== undefined && { manifestIssuedAt: device.manifestIssuedAt }),
         signature: "",
         status: "pending",
         taintedBy,
@@ -136,7 +205,7 @@ export const createAcpCall = async (
         nonce: crypto.randomUUID(),
         taintedBy,
         threadId,
-        threadTitle: (thread?.title ?? "").slice(0, 200),
+        threadTitle: args.withoutTitle === true ? "" : (thread?.title ?? "").slice(0, 200),
         tool: kind,
         v: 1,
     });
@@ -153,7 +222,15 @@ export type AcpCancelResult = { callId: string } | { error: "busy" | "ineligible
 
 export const createAcpCancelCall = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,
-    args: { deviceId: Id<"devices">; hostSessionId: string; keepQueue?: boolean; threadId: Id<"threads">; turnId: string; userId: string },
+    args: {
+        deviceId: Id<"devices">;
+        hostSessionId: string;
+        keepQueue?: boolean;
+        threadId: Id<"threads">;
+        turnId: string;
+        userId: string;
+        withoutTitle?: boolean;
+    },
     now: number,
 ): Promise<AcpCancelResult> => {
     const result = await createAcpCall(
@@ -166,6 +243,7 @@ export const createAcpCancelCall = async (
             kind: "acp_cancel",
             threadId: args.threadId,
             userId: args.userId,
+            ...(args.withoutTitle === true && { withoutTitle: true }),
         },
         now,
     );

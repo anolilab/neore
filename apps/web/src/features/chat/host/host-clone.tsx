@@ -35,7 +35,7 @@ interface HostCloneProps {
 const HostClone: FC<HostCloneProps> = ({ ended, folderLabel, sessionId, threadId }) => {
     const { t } = useLingui();
     const messages = useHostSendErrorMessages();
-    const { reset, start, state } = useHostClone(threadId, sessionId);
+    const { cancel, cancelFailed, cancelling, reset, start, state } = useHostClone(threadId, sessionId);
     const [open, setOpen] = useState(false);
     const [address, setAddress] = useState("");
     const ids = useId();
@@ -82,7 +82,14 @@ const HostClone: FC<HostCloneProps> = ({ ended, folderLabel, sessionId, threadId
         }
         case "running":
         case "sending": {
-            status = { text: t`Cloning on your computer. This can take a minute.`, tone: "running" };
+            if (cancelFailed) {
+                status = { text: t`The cancel could not be sent. The clone is still running.`, tone: "failed" };
+            } else if (cancelling) {
+                status = { text: t`Asking your computer to stop the clone…`, tone: "running" };
+            } else {
+                status = { text: t`Cloning on your computer. This can take a minute.`, tone: "running" };
+            }
+
             break;
         }
         case "unknown": {
@@ -179,6 +186,19 @@ const HostClone: FC<HostCloneProps> = ({ ended, folderLabel, sessionId, threadId
                             </>
                         )}
                     </p>
+                    {/* Only once the backend has the call: before that there is nothing to name. */}
+                    {state.kind === "running" && (
+                        // `aria-disabled`, not `disabled`: pressing it must not drop a keyboard user's focus, which a disabled button loses.
+                        <Button
+                            aria-disabled={cancelling || undefined}
+                            className="aria-disabled:pointer-events-none aria-disabled:opacity-50 any-pointer-coarse:min-h-11"
+                            onClick={cancel}
+                            type="button"
+                            variant="outline"
+                        >
+                            {t`Cancel the clone`}
+                        </Button>
+                    )}
                     {/* The agent works in the shared folder; the new one is named for it, in the box for the person to read and send. */}
                     {state.kind === "done" && state.directory !== undefined && (
                         <Button

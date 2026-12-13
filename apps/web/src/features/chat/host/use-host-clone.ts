@@ -13,6 +13,9 @@ import { cloneMemoryGeneration, forgetClone, recallClone, rememberClone } from "
 /** Why the backend refused to send the clone (`acp.remote.cloneRepository`). */
 export type CloneRefusal = "busy" | "ended" | "invalid" | "locked" | "offline" | "outdated" | "rate_limited" | "unpaired";
 
+/** How long a cancel counts as on its way: a little over the backend's claim window for a command (`ACP_CLAIM_WINDOW_MS`, 60 s), after which it can be asked again. */
+export const CANCEL_RETRY_MS = 65_000;
+
 /** How often a running clone is asked about. */
 export const CLONE_POLL_MS = 2000;
 
@@ -65,7 +68,10 @@ const refusalOf = (error: unknown): { reason?: CloneRefusal } | undefined => {
  * One clone request from a host thread and the answer to it: the mutation that queues it, then the status read, which is asked again
  * only while the clone is running. One clone at a time per computer, so this keeps just the latest request.
  */
-const useHostClone = (threadId: string, sessionId: string): { reset: () => void; start: (repo: string) => void; state: HostCloneState } => {
+const useHostClone = (
+    threadId: string,
+    sessionId: string,
+): { cancel: () => void; cancelFailed: boolean; cancelling: boolean; reset: () => void; start: (repo: string) => void; state: HostCloneState } => {
     const crpc = useCRPC();
     const { t } = useLingui();
     // Offline, the default network mode would pause the call before the Lunora client sees it, and the client is what queues a write.
@@ -84,6 +90,13 @@ const useHostClone = (threadId: string, sessionId: string): { reset: () => void;
             }
         },
     });
+    const stop = useMutation({ ...crpc.acp.remote.cancelHostClone.mutationOptions(), networkMode: "always" });
+    // The clone a cancel was asked for (from the press until the computer has had time to take it), and the one whose cancel could not be
+    // sent: both are about that call alone, so a late answer for an earlier clone says nothing about the next.
+    const [cancelAsked, setCancelAsked] = useState<string | undefined>(undefined);
+    // The clone whose cancel the backend has queued: the computer's claim window runs from then, not from the press.
+    const [cancelQueued, setCancelQueued] = useState<string | undefined>(undefined);
+    const [cancelFailedFor, setCancelFailedFor] = useState<string | undefined>(undefined);
     // A clone asked for a moment ago in this session, before the person left this chat, is read again: its answer is still on the backend.
     const [started, setStarted] = useState<Started | undefined>(() => recallClone(threadId, sessionId));
     const [refused, setRefused] = useState<{ reason?: CloneRefusal } | undefined>(undefined);
@@ -169,6 +182,55 @@ const useHostClone = (threadId: string, sessionId: string): { reset: () => void;
         send.reset();
     };
 
+    // Asks the computer to stop the clone. Nothing here says the clone stopped: the computer's own answer, read above, does. A computer
+    // that cannot stop it finishes it, and that is what is shown.
+    const cancel = () => {
+        if (started === undefined || cancelAsked === started.callId) {
+            return;
+        }
+
+        const { callId: cancelled } = started;
+        const settle = (failed: boolean) => {
+            // Asked about this clone no more, and only if it is still the one asked about: a later press for another clone is not undone.
+            setCancelAsked((asked) => (asked === cancelled ? undefined : asked));
+
+            if (failed) {
+                setCancelFailedFor(cancelled);
+            }
+        };
+
+        setCancelFailedFor(undefined);
+        setCancelAsked(cancelled);
+        stop.mutate(
+            { callId: cancelled, threadId: threadId as Id<"threads"> },
+            {
+                onError: () => settle(true),
+                // `done`: the clone ended meanwhile, and the next read of its status shows how. A cancel that was queued stays asked.
+                onSuccess: (result) => {
+                    if (result.sent) {
+                        setCancelQueued(cancelled);
+                    } else {
+                        settle(result.reason !== "done");
+                    }
+                },
+            },
+        );
+    };
+
+    // A cancel the computer has not taken within its claim window (it was away) is asked about no more, so the person can press again.
+    useEffect(() => {
+        if (cancelAsked === undefined || cancelQueued !== cancelAsked) {
+            return undefined;
+        }
+
+        const timer = setTimeout(() => {
+            setCancelAsked(undefined);
+            setCancelQueued(undefined);
+        }, CANCEL_RETRY_MS);
+
+        return () => clearTimeout(timer);
+    }, [cancelAsked, cancelQueued]);
+
     let state: HostCloneState = { kind: "idle" };
 
     if (send.isPending) {
@@ -214,7 +276,14 @@ const useHostClone = (threadId: string, sessionId: string): { reset: () => void;
         }
     }, [callId, kind, t]);
 
-    return { reset, start, state };
+    return {
+        cancel,
+        cancelFailed: started !== undefined && cancelFailedFor === started.callId,
+        cancelling: started !== undefined && cancelAsked === started.callId,
+        reset,
+        start,
+        state,
+    };
 };
 
 export default useHostClone;

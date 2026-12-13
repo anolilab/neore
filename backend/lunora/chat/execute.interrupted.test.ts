@@ -23,7 +23,7 @@ const { enqueued, modelState, registry } = vi.hoisted(() => {
             model: undefined as unknown,
             optOut: false,
             prefsFail: false,
-            prefsReads: [] as { shardKey: string; userId: string }[],
+            prefsReads: [] as { organizationId?: string; shardKey: string; userId: string }[],
             /** The tools the run may call again after a death inside one. */
             repeatable: [] as string[],
             /** Calls of the tools that never return (`look`, `act`): a death inside them. */
@@ -59,8 +59,12 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 // The person's own shard answers their preferences: the harness is one database, so the read is faked, and its target is recorded.
 vi.mock("../lib/cross-shard", () => {
     return {
-        callOnShard: vi.fn(async (_reference: unknown, args: { userId: string }, options: { shardKey: string }) => {
-            modelState.prefsReads.push({ shardKey: options.shardKey, userId: args.userId });
+        callOnShard: vi.fn(async (_reference: unknown, args: { organizationId?: string; userId: string }, options: { shardKey: string }) => {
+            modelState.prefsReads.push({
+                ...(args.organizationId && { organizationId: args.organizationId }),
+                shardKey: options.shardKey,
+                userId: args.userId,
+            });
 
             if (modelState.prefsFail) {
                 throw new Error("shard unreachable");
@@ -820,6 +824,14 @@ describe("a run the watchdog reads wrongly", () => {
         expect(await inspect()).toStrictEqual({ kind: "gone" });
         expect(enqueued).toHaveLength(0);
         expect(stream.replyContext).toMatchObject({ timeZone: "Europe/Berlin" });
+    });
+
+    it("reads the person's opt-out under the organization the thread is filed under", async () => {
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", ids.threadId, { organizationId: "org-1" }));
+        // The preference is read before the first model call, so a run that completes shows it.
+        await run();
+
+        expect(modelState.prefsReads).toStrictEqual([{ organizationId: "org-1", shardKey: OWNER, userId: OWNER }]);
     });
 
     it("moves the stream's expiry with the beat, but never past the invocation's ceiling", async () => {

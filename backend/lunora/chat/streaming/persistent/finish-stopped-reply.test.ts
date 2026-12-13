@@ -177,6 +177,24 @@ describe("finishStoppedReply", () => {
         ).resolves.toBeNull();
     });
 
+    it("leaves the thread running while another reply is still live", async () => {
+        const { promptId, streamId, threadId } = await seed("done", { pendingRow: false });
+
+        await run(async (context) => {
+            await context.db.insert("persistentStreams", {
+                expiresAt: Date.now() + 60_000,
+                messageId: "another-prompt",
+                status: "streaming",
+                streamingConfig: { contentType: "text", model: "m" },
+                threadId,
+                userId: OWNER,
+            });
+        });
+
+        expect(await stop(streamId, { pendingText: "", promptMessageId: promptId })).toBe(true);
+        expect(await statusOf(threadId)).toBe("running");
+    });
+
     it("saves nothing for a stream that was not ended by a stop", async () => {
         const { pendingId, promptId, streamId, threadId } = await seed("timeout", { pendingRow: true });
 

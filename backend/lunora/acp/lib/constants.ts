@@ -119,3 +119,30 @@ export const FORK_CHILD_RECORD_EXPIRES_AT = Number.MAX_SAFE_INTEGER;
  * live hand-off (the question's own deadline is a few seconds), short enough that a dead computer holds up a fork for no more than half a minute.
  */
 export const FORK_RESERVATION_TTL_MS = 30_000;
+
+/**
+ * The longest block of account guidance an `acp_send` carries beside the person's prompt, in UTF-8 bytes. The computer refuses one over this
+ * (`HOST_CONTEXT_MAX_BYTES` in `packages/device-core/src/acp_call.rs`), so the two must stay equal.
+ */
+export const HOST_CONTEXT_MAX_BYTES = 64 * 1024;
+
+/**
+ * What the composer may fill of {@link HOST_CONTEXT_MAX_BYTES}, counted in JSON-escaped UTF-8 bytes (a newline or a quote costs two). The
+ * block rides inside the call's JSON input, which is capped as a whole (`MAX_ACP_SEND_INPUT_BYTES`), so it is the escaped size that has to
+ * fit beside a prompt at the base cap. The budget does not depend on the prompt: the prompt and handoff keep their own base cap, and the
+ * margin covers the `context` key, its quotes and the other keys.
+ */
+export const HOST_CONTEXT_BUDGET_BYTES = HOST_CONTEXT_MAX_BYTES - 1024;
+
+/**
+ * What the send may read of the caller's skill rows before it goes without guidance: 8 MiB, a quarter of the 32 MiB a transaction may read.
+ * Each row is charged whole and holds up to 2 MB, so 50 enabled skills could not all be read; the rest of the transaction (the thread, the
+ * session, the project and its rule row, the writes that queue the turn) needs the remainder.
+ */
+export const HOST_CONTEXT_SKILL_READ_BYTES = 8 * 1024 * 1024;
+
+/**
+ * After this long the composer reads the account's guidance again even when its stamp is unchanged: an agent that compacted its own history
+ * has lost the block, and a skills-cache bump that failed (logged, not thrown) never changed the stamp. A digest that did not change sends nothing.
+ */
+export const HOST_CONTEXT_RECHECK_MS = 6 * 60 * 60 * 1000;

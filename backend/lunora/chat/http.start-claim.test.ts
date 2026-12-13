@@ -50,6 +50,7 @@ const state = vi.hoisted(() => {
         scheduledArgs: [] as Record<string, unknown>[],
         /** The next submission of this reference to the HTTP scheduler fails, once. */
         scheduleFails: undefined as string | undefined,
+        sessionOrganizationId: null as string | null,
         /** How long the stream creation takes: the clock moves on by this before it runs. */
         streamDelayMs: 0,
         /** The next stream creation fails, once. */
@@ -203,7 +204,7 @@ const HANDLERS: Record<string, (args: any) => Promise<unknown>> = {
     "agent_threads:getThreadInternal": async (args) => await run(async (ctx) => await ctx.db.get("threads", args.threadId)),
     // The caller's sign-in is a valid session in the personal space.
     "auth_session_organization:getSessionOrganizationForCap": async () => {
-        return { organizationId: null };
+        return { organizationId: state.sessionOrganizationId };
     },
     "chat_daily_charge:chargeDailyLimitOnce": async (args) => await run(async (ctx) => await ctx.runMutation(chargeDailyLimitOnce, args)),
     "chat_functions:createThreadWithInitialMessage": async (args) => {
@@ -289,6 +290,7 @@ beforeEach(async () => {
     state.scheduled.length = 0;
     state.scheduledArgs.length = 0;
     state.scheduleFails = undefined;
+    state.sessionOrganizationId = null;
     state.saveFails = false;
     state.streamDelayMs = 0;
     state.streamFails = false;
@@ -708,6 +710,21 @@ describe("/chat/start with clientMessageId", () => {
         expect(resends.map((resent) => resent.json.duplicate)).toStrictEqual([true, true]);
         expect(categoryJobs.length).toBeGreaterThan(0);
         expect(new Set(categoryJobs.map((job) => job.promptId))).toStrictEqual(new Set([resends[0].json.messageId]));
+    });
+
+    it("hands the title and category jobs the organization the send came from, and none from a personal one", async () => {
+        const jobArgs = (name: string) => state.scheduledArgs.find((_args, index) => state.scheduled[index] === name);
+
+        await send({ clientMessageId: "personal-send" });
+        expect(jobArgs("chat_functions:createTitleChat")).not.toHaveProperty("organizationId");
+
+        state.scheduled.length = 0;
+        state.scheduledArgs.length = 0;
+        state.sessionOrganizationId = "org-1";
+        await send({ clientMessageId: "org-send" });
+
+        expect(jobArgs("chat_functions:createTitleChat")).toMatchObject({ organizationId: "org-1" });
+        expect(jobArgs("chat_functions:createCategoryChat")).toMatchObject({ organizationId: "org-1" });
     });
 
     it("schedules no title jobs on a resend of a send whose first try scheduled them, though its run still waits", async () => {

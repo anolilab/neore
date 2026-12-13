@@ -267,7 +267,8 @@ const CanvasContent: FC<{
     onImageSave?: (pngDataUrl: string) => Promise<void> | void;
     onSheetSave?: (csv: string) => void;
     onTextSave?: (content: string, contentJson: JSONContent, commit?: ChangeCommit) => void;
-}> = memo(({ codePreview, document, editMode, isStreaming, onCodeSave, onDesignSave, onImageSave, onSheetSave, onTextSave }) => {
+    threadId?: string;
+}> = memo(({ codePreview, document, editMode, isStreaming, onCodeSave, onDesignSave, onImageSave, onSheetSave, onTextSave, threadId }) => {
     const { t } = useLingui();
     const { resolvedTheme } = useTheme();
     const isDark = resolvedTheme === "dark";
@@ -278,7 +279,15 @@ const CanvasContent: FC<{
             const previewLanguage = getPreviewLanguage(document.language);
 
             if (codePreview && previewLanguage) {
-                return <CanvasCodePreview content={document.content ?? ""} isStreaming={isStreaming} language={previewLanguage} title={document.title ?? ""} />;
+                return (
+                    <CanvasCodePreview
+                        content={document.content ?? ""}
+                        isStreaming={isStreaming}
+                        language={previewLanguage}
+                        threadId={threadId}
+                        title={document.title ?? ""}
+                    />
+                );
             }
 
             if (isStreaming || editMode === "preview") {
@@ -880,6 +889,7 @@ const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
                         onImageSave={handleImageSave}
                         onSheetSave={handleSheetSave}
                         onTextSave={handleTextSave}
+                        threadId={canvasThreadId || undefined}
                     />
                 )}
             </div>

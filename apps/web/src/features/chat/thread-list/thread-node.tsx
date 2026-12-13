@@ -296,6 +296,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const isUnlocked = isLocked && unlockProof !== undefined;
     // A locked chat shows no title: the list never has one for it.
     const displayTitle = isLocked ? t`Locked chat` : node.title;
+    const pullRequestNumber = node.linkedPullRequest?.number;
     // The row actions repeat for every thread, so each name carries the thread it acts on.
     const named = (action: string) => t`${action}: ${displayTitle}`;
     // Read after mount: the shell exists only in the browser, and the server render must match the first client render.
@@ -350,7 +351,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const hasChildren = node?.children?.length > 0;
     const isComparisonParent = hasChildren && node.children?.some((child: any) => child.branchType === "comparison");
     const isExpanded = expandedThreads.has(node.threadId);
-    const isRootThread = node?.depth === 0;
+    const isRootThread = node?.depth === 0 && node.linkedChild !== true;
 
     const isPinning = loadingStates.pinning.has(node.threadId);
     const isDeleting = loadingStates.deleting.has(node.threadId);
@@ -765,6 +766,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         );
     const sharedWith = useSharedWithLabel(node.participants);
     const sharedWithId = useId();
+    const pullRequestBadgeId = useId();
     const timeLabel = formatElapsed(describeElapsed(lastActiveAt, clock));
     const isArchived = node.status === "archived";
     const hasTags = node.tags !== undefined && node.tags.length > 0;
@@ -863,7 +865,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
             // A pointer shortcut: keyboard users reach the title link (and the row's buttons), so the row takes no role.
             role="presentation"
         >
-            {!isDeleting && !loadingStates.reordering && !isSelectionMode && (
+            {!isDeleting && !loadingStates.reordering && !isSelectionMode && node.linkedPullRequest === undefined && (
                 <div
                     aria-label={named(t`Reorder`)}
                     // A 24 px tall target at the card's left edge; its icon sits in the card's padding, so the text does not move.
@@ -912,7 +914,12 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                 ) : (
                                     // The title is the row's keyboard target: the row itself holds no role, so the link is what Tab reaches.
                                     <Link
-                                        aria-describedby={sharedWith === undefined ? undefined : sharedWithId}
+                                        // The pull request a search named tells apart chats linked to the same number in different repositories.
+                                        aria-describedby={
+                                            [node.linkedPullRequest && pullRequestBadgeId, sharedWith !== undefined && sharedWithId]
+                                                .filter(Boolean)
+                                                .join(" ") || undefined
+                                        }
                                         className={cn(
                                             "focus-visible:ring-ring truncate rounded-sm focus-visible:ring-2 focus-visible:outline-none",
                                             isUnread && "font-medium",
@@ -923,6 +930,12 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                     >
                                         {displayTitle}
                                     </Link>
+                                )}
+                                {node.linkedPullRequest && (
+                                    <span className="text-muted-foreground shrink-0 text-xs" id={pullRequestBadgeId} title={node.linkedPullRequest.repository}>
+                                        {t`PR #${pullRequestNumber}`}
+                                        <span className="sr-only">{` ${node.linkedPullRequest.repository}`}</span>
+                                    </span>
                                 )}
                                 {isOpenInSplit && (
                                     <span

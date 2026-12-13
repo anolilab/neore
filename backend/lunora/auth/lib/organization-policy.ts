@@ -289,8 +289,8 @@ export const serializeOrganizationPolicy = (policy: OrganizationPolicy): string 
 /**
  * What the organization policy says for one caller: no policy row, a parsed
  * policy, or a stored document that no longer parses. The three are decided
- * apart because they fail in different directions: a write fails closed and a
- * read falls back to the user's own value (plans/org-policy.md, decision 2).
+ * apart because they fail in different directions: a write fails closed, and a
+ * run's read (`auth/lib/run-settings.ts`) fails closed only for the locks it can still read (plans/org-policy.md, decision 2).
  */
 export type PolicyState = { kind: "none" } | { kind: "policy"; policy: OrganizationPolicy } | { kind: "unreadable" };
 
@@ -328,8 +328,8 @@ export const lockedKeysInPatch = (fields: Readonly<Record<string, unknown>>, sta
 /**
  * The value a read should see: the locked value when the policy locks the key;
  * otherwise the user's own value, falling back to the policy's default when the
- * user never chose one. A policy that cannot be read keeps the user's value.
- * Callers keep their own meaning for `undefined` (`?? false`, `!== false`).
+ * user never chose one. A policy that cannot be read keeps the user's value here: a run's read goes through `runSetting`,
+ * which fails a lock it can still read closed. Callers keep their own meaning for `undefined` (`?? false`, `!== false`).
  */
 export const effectiveSetting = (key: ManagedSettingKey, userValue: boolean | undefined, state: PolicyState): boolean | undefined => {
     if (state.kind !== "policy") {

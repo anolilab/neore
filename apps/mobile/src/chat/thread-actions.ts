@@ -1,0 +1,251 @@
+import type { LunoraClient } from "@lunora/client";
+import { api } from "@neore/backend/api";
+import type { Id } from "@neore/backend/dataModel";
+
+import { isRateLimited } from "@/browser/browser-view-state";
+
+/** The slice of the client this uses, so tests can fake it. */
+export type ThreadActionClient = Pick<LunoraClient, "action" | "mutation">;
+
+export type SnoozeChoice = "hour" | "nextWeek" | "tomorrow";
+
+export type ThreadAction
+    = | { kind: "archive" }
+        | { kind: "delete" }
+        | { kind: "pin" }
+        | { kind: "snooze"; until: number }
+        | { kind: "unpin" }
+        | { kind: "unsnooze" };
+
+/**
+ * The threads an action finished with, and the ones it did not. `skipped` are snooze or wake choices the server dropped because a
+ * newer one (made on another device) was already stored. `isLimited` says the server's request limit stopped the batch: the chat
+ * that hit it is in `failed`, and the chats after it, never sent, are in `unsent`. `deletedCount` is set when a delete answered with fewer chats than were asked for: which ones
+ * remain is not known, so none is in `done` and the list should be read again.
+ */
+export interface ActionResult {
+    deletedCount?: number;
+    done: string[];
+    failed: string[];
+    isLimited?: boolean;
+    skipped: string[];
+    unsent: string[];
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+const MORNING_HOUR = 9;
+const MONDAY = 1;
+
+const morningAfter = (now: Date, daysAhead: number): number => {
+    const target = new Date(now);
+
+    target.setDate(target.getDate() + daysAhead);
+    target.setHours(MORNING_HOUR, 0, 0, 0);
+
+    return target.getTime();
+};
+
+/** When a snooze choice ends, in the phone's local time: an hour on, tomorrow 09:00, or the next Monday 09:00. Same as the web list. */
+export const snoozeUntil = (choice: SnoozeChoice, now: Date): number => {
+    if (choice === "hour") {
+        return now.getTime() + HOUR_MS;
+    }
+
+    if (choice === "tomorrow") {
+        return morningAfter(now, 1);
+    }
+
+    return morningAfter(now, (MONDAY + 7 - now.getDay()) % 7 || 7);
+};
+
+const thread = (threadId: string): Id<"threads"> => threadId as Id<"threads">;
+
+/**
+ * One thread's write; false when the server dropped a snooze or wake because a newer choice was stored. A mutation is told
+ * `onlineOnly`, so offline it fails at once and is never replayed on reconnect. `chosenAt` is when the person chose, the same
+ * for every thread of one action, so the server orders the choice by it and not by when the loop got to the thread.
+ */
+const applyToOne = async (
+    client: ThreadActionClient,
+    action: Exclude<ThreadAction, { kind: "delete" }>,
+    threadId: string,
+    chosenAt: number,
+): Promise<boolean> => {
+    if (action.kind === "archive") {
+        await client.action(api.chat.functions.updateThread, { status: "archived", threadId: thread(threadId) });
+
+        return true;
+    }
+
+    if (action.kind === "pin") {
+        await client.mutation(api.chat.functions.pinThread, { threadId: thread(threadId) }, { onlineOnly: true });
+
+        return true;
+    }
+
+    if (action.kind === "unpin") {
+        await client.mutation(api.chat.functions.unpinThread, { threadId: thread(threadId) }, { onlineOnly: true });
+
+        return true;
+    }
+
+    if (action.kind === "snooze") {
+        const answer = await client.mutation(
+            api.chat.thread_state.snoozeThread,
+            { chosenAt, threadId: thread(threadId), until: action.until },
+            { onlineOnly: true },
+        );
+
+        return answer.applied;
+    }
+
+    const answer = await client.mutation(api.chat.thread_state.unsnoozeThread, { chosenAt, threadId: thread(threadId) }, { onlineOnly: true });
+
+    return answer.applied;
+};
+
+/** Chats per delete request: the server looks each one up at once, and a request of more than 32 is refused whole. */
+const DELETE_CHUNK = 25;
+
+/**
+ * Deletes in requests of at most `DELETE_CHUNK` chats, one after another. A request answers how many it deleted, not which: one
+ * that deleted all of its chats confirms them, any other confirms none (`deletedCount` then says how many went, so the list is
+ * read again). The request limit stops the rest.
+ */
+const deleteInChunks = async (client: ThreadActionClient, threadIds: ReadonlyArray<string>): Promise<ActionResult> => {
+    const result: ActionResult = { done: [], failed: [], skipped: [], unsent: [] };
+    let partlyDeleted = 0;
+    let hasShortAnswer = false;
+
+    for (let start = 0; start < threadIds.length; start += DELETE_CHUNK) {
+        const chunk = threadIds.slice(start, start + DELETE_CHUNK);
+
+        try {
+            // eslint-disable-next-line no-await-in-loop -- one request at a time: the server rate-limits a burst
+            const answer = await client.mutation(api.chat.functions.deleteThreads, { threadIds: chunk }, { onlineOnly: true });
+
+            if (answer.success && answer.deletedCount >= chunk.length) {
+                result.done.push(...chunk);
+            } else {
+                result.failed.push(...chunk);
+
+                if (answer.success) {
+                    hasShortAnswer = true;
+                    partlyDeleted += answer.deletedCount;
+                }
+            }
+        } catch (error) {
+            result.failed.push(...chunk);
+
+            if (isRateLimited(error)) {
+                result.isLimited = true;
+                result.unsent.push(...threadIds.slice(start + DELETE_CHUNK));
+
+                break;
+            }
+        }
+    }
+
+    if (hasShortAnswer) {
+        result.deletedCount = result.done.length + partlyDeleted;
+    }
+
+    return result;
+};
+
+/**
+ * Applies one action to the picked threads, one at a time, so one refusal (a locked chat, a chat gone since the list was read)
+ * leaves the others done. The server's request limit stops the batch instead: the rest would be refused the same way, so they are
+ * left unsent. Delete goes in requests of several chats each (`deleteInChunks`).
+ */
+export const applyThreadAction = async (
+    client: ThreadActionClient,
+    action: ThreadAction,
+    threadIds: ReadonlyArray<string>,
+    chosenAt: number = Date.now(),
+): Promise<ActionResult> => {
+    if (action.kind === "delete") {
+        return deleteInChunks(client, threadIds);
+    }
+
+    const result: ActionResult = { done: [], failed: [], skipped: [], unsent: [] };
+
+    for (const [index, threadId] of threadIds.entries()) {
+        try {
+            // eslint-disable-next-line no-await-in-loop -- one thread at a time: a failure on one must not stop the rest, and the server rate-limits a burst
+            const isApplied = await applyToOne(client, action, threadId, chosenAt);
+
+            (isApplied ? result.done : result.skipped).push(threadId);
+        } catch (error) {
+            if (isRateLimited(error)) {
+                result.isLimited = true;
+                result.failed.push(threadId);
+                result.unsent.push(...threadIds.slice(index + 1));
+
+                break;
+            }
+
+            result.failed.push(threadId);
+        }
+    }
+
+    return result;
+};
+
+const PAST: Record<ThreadAction["kind"], string> = {
+    archive: "Archived",
+    delete: "Deleted",
+    pin: "Pinned",
+    snooze: "Snoozed",
+    unpin: "Unpinned",
+    unsnooze: "Woke",
+};
+
+const chats = (count: number): string => `${String(count)} ${count === 1 ? "chat" : "chats"}`;
+
+/** The note for a batch the server's request limit stopped, with how many chats it never sent. */
+const limitNote = (unsent: number): string => `Too many changes at once${unsent > 0 ? `: ${String(unsent)} not sent` : ""}. Try again in a minute.`;
+
+/** What to tell the person once an action ran, such as that 2 of 3 chats were pinned and 1 was not. */
+export const describeResult = (action: ThreadAction, result: ActionResult): string => {
+    const total = result.done.length + result.failed.length + result.skipped.length + result.unsent.length;
+
+    if (result.deletedCount !== undefined) {
+        const parts = [`Deleted ${String(result.deletedCount)} of ${chats(total)}.`];
+
+        if (result.isLimited) {
+            parts.push(limitNote(result.unsent.length));
+        }
+
+        parts.push("The list is being read again to show which remain.");
+
+        return parts.join(" ");
+    }
+
+    if (result.done.length === 0 && result.skipped.length === 0 && !result.isLimited) {
+        return `Could not change ${chats(total)}.`;
+    }
+
+    const parts: string[] = [];
+
+    if (result.done.length > 0) {
+        parts.push(result.done.length === total ? `${PAST[action.kind]} ${chats(total)}.` : `${PAST[action.kind]} ${String(result.done.length)} of ${chats(total)}.`);
+    }
+
+    if (result.skipped.length > 0) {
+        parts.push(`${String(result.skipped.length)} already changed on another device.`);
+    }
+
+    if (result.failed.length > 0) {
+        parts.push(`${String(result.failed.length)} could not be changed.`);
+    }
+
+    if (result.isLimited) {
+        parts.push(limitNote(result.unsent.length));
+    }
+
+    return parts.join(" ");
+};
+
+/** Whether the action takes the thread out of the list, so the screen and the saved copy drop it. */
+export const shouldDropFromList = (action: ThreadAction): boolean => action.kind === "delete" || action.kind === "archive";

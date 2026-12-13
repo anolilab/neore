@@ -894,14 +894,26 @@ msgstr "Mais de {0} modelos de texto, {1} de imagem e {2} de vídeo — do Claud
 msgid "{action}: {displayTitle}"
 msgstr "{action}: {displayTitle}"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "{activeCount, plural, one {# active} other {# active}}"
+msgstr "{activeCount, plural, one {# ativo} other {# ativos}}"
+
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "{activeCount, plural, one {You have # messenger connected} other {You have # messengers connected}}"
 msgstr "{activeCount, plural, one {Você tem # mensageiro conectado} other {Você tem # mensageiros conectados}}"
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+#~ msgid "{activeCount} active"
+#~ msgstr "{activeCount} ativos"
 
 #. placeholder {0}: enabledServers.length
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "{activeCount} of {0} MCP servers active"
 msgstr "{activeCount} de {0} servidores MCP ativos"
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+#~ msgid "{activeCount} running"
+#~ msgstr "{activeCount} em execução"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{address}: {reason}"
@@ -1130,6 +1142,10 @@ msgstr "{fps} fps"
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 msgid "{full} credits"
 msgstr "{full} créditos"
+
+#: src/features/chat/thread/thread-minimap.tsx
+msgid "{gap} after the previous prompt"
+msgstr "{gap} depois do prompt anterior"
 
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 msgid "{handoff} credits"
@@ -2067,6 +2083,34 @@ msgstr "Um agente de código precisa de um repositório para trabalhar"
 msgid "A coding-agent chat runs on your computer and cannot be shared."
 msgstr "Um chat de agente de programação é executado no seu computador e não pode ser compartilhado."
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit has a message."
+msgstr "Um commit precisa de uma mensagem."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit message is plain text."
+msgstr "A mensagem de um commit é texto simples."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit names a folder."
+msgstr "Um commit indica uma pasta."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit names the files it stages."
+msgstr "Um commit indica os arquivos que prepara."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit names too many files."
+msgstr "Um commit indica arquivos demais."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit runs on this computer, not on a server."
+msgstr "Um commit é feito neste computador, não em um servidor."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit stages plain paths inside the repository."
+msgstr "Um commit prepara caminhos simples dentro do repositório."
+
 #: src/routes/(public)/thread/$token.tsx
 msgid "A conversation shared from Neore Chat."
 msgstr "Uma conversa compartilhada do Neore Chat."
@@ -2103,6 +2147,10 @@ msgstr "Algumas perguntas primeiro"
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A file applied when files match needs at least one pattern."
 msgstr "Um arquivo aplicado quando os arquivos correspondem precisa de pelo menos um padrão."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A file of this chat is staged in part, and staging it again would replace what was staged."
+msgstr "Um arquivo deste chat está preparado em parte, e prepará-lo de novo substituiria o que foi preparado."
 
 #: src/features/auth/components/device-code-parts.tsx
 msgid "A file only its owner can read (no keychain available)"
@@ -2143,6 +2191,10 @@ msgstr "A mensagem de um convidado só é enviada por um modelo hospedado. Escol
 #: src/features/develop/components/guide-tab.tsx
 msgid "A guide for this {requestNoun} is already being written."
 msgstr "Um guia para este {requestNoun} já está sendo escrito."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer."
+msgstr "Um hook alterou o que o commit contém, então ele não foi enviado; o commit fica neste computador."
 
 #: src/features/evals/components/case-fields.tsx
 msgid "A JSON Schema the answer must satisfy"
@@ -2271,6 +2323,10 @@ msgstr "Um projeto que você não pode ver"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A public http or https address. The first check only records how the page looks. Only the first 1 MiB of a page is read."
 msgstr "Um endereço http ou https público. A primeira verificação apenas registra a aparência da página. Somente o primeiro 1 MiB de uma página é lido."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A pull request needs a title."
+msgstr "Um pull request precisa de um título."
 
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A question is waiting for you"
@@ -2502,6 +2558,11 @@ msgstr "Aceitar convite"
 #: src/features/auth/components/organization/user-invitations-card.tsx
 msgid "Accept or reject invitations to join organizations"
 msgstr "Aceite ou recuse convites para participar de organizações"
+
+#: src/features/settings/components/account/tab-accept-suggestion-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Accept the suggested next prompt with Tab"
+msgstr "Aceitar com Tab o próximo prompt sugerido"
 
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
@@ -3286,6 +3347,10 @@ msgstr "Depois de uma conversa longa ou corrigida, o assistente guarda os passos
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "After a reply, a fast check decides whether the exchange could hold a fact about you. Most turns, like a thank you, are skipped."
 msgstr "Após uma resposta, uma verificação rápida decide se a troca pode conter um fato sobre você. A maioria das trocas, como um obrigado, é ignorada."
+
+#: src/features/settings/components/account/tab-accept-suggestion-setting.tsx
+msgid "After a reply, an empty composer can show a suggested next prompt. Turn this off to keep Tab for moving focus; the suggestion is then not shown."
+msgstr "Depois de uma resposta, uma caixa de mensagem vazia pode mostrar um próximo prompt sugerido. Desative para que o Tab apenas mova o foco; a sugestão deixa então de ser exibida."
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "After activating the connection here, paste the webhook URL as the bot's Messaging endpoint, then add the Microsoft Teams channel to the bot."
@@ -4709,9 +4774,17 @@ msgstr "Pergunte algo sem interromper a resposta. A pergunta e a resposta ficam 
 msgid "Ask the agent to work in it"
 msgstr "Pedir ao agente que trabalhe nela"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Ask the agent to write the text"
+msgstr "Pedir ao agente para escrever o texto"
+
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Ask your other assistant to list what it remembers, paste its answer, and choose which facts to keep. The pasted text is only read as a list of facts."
 msgstr "Peça ao seu outro assistente para listar o que ele lembra, cole a resposta e escolha quais fatos manter. O texto colado é lido apenas como uma lista de fatos."
+
+#: src/features/chat/host/host-clone.tsx
+msgid "Asking your computer to stop the clone…"
+msgstr "Pedindo ao seu computador que pare a clonagem…"
 
 #: src/features/settings/components/chat/chat-action-confirm-settings.tsx
 msgid "Asks before a chat is archived. Off: archiving happens on the first click."
@@ -6285,6 +6358,10 @@ msgstr "Cancelar execução"
 msgid "Cancel Selection"
 msgstr "Cancelar seleção"
 
+#: src/features/chat/host/host-clone.tsx
+msgid "Cancel the clone"
+msgstr "Cancelar a clonagem"
+
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/chat/thread/widgets/flight-widget.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
@@ -7346,6 +7423,7 @@ msgstr "Seu computador está clonando. Isso pode levar um minuto."
 #: src/features/admin/components/user-sessions-dialog.tsx
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/canvas/pdf-preview-panel.tsx
+#: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-clone.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
@@ -7824,9 +7902,66 @@ msgstr "design comercial"
 msgid "Commercial projects demanding the absolute best image quality from Black Forest Labs"
 msgstr "Projetos comerciais que exigem a melhor qualidade de imagem possível da Black Forest Labs"
 
+#: src/features/chat/header/commit-button.tsx
+msgid "Commit"
+msgstr "Fazer commit"
+
+#: src/features/chat/header/commit-button.tsx
+#: src/features/chat/header/direct-commit.tsx
+msgid "Commit and open a pull request"
+msgstr "Fazer commit e abrir um pull request"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Commit and open a pull request directly"
+msgstr "Fazer commit e abrir um pull request diretamente"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Commit and push"
+msgstr "Fazer commit e push"
+
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Commit as me"
 msgstr "Fazer commit como eu"
+
+#: src/features/chat/header/use-host-commit.ts
+msgid "Commit did not finish"
+msgstr "O commit não foi concluído"
+
+#: src/features/chat/header/use-host-commit.ts
+msgid "Commit finished"
+msgstr "Commit concluído"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Commit message"
+msgstr "Mensagem do commit"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Commit more changes"
+msgstr "Fazer commit de mais alterações"
+
+#: src/features/chat/header/use-host-commit.ts
+msgid "Commit outcome not known"
+msgstr "Resultado do commit desconhecido"
+
+#: src/features/chat/header/commit-prompt.ts
+msgid "Commit the changes you made in this chat and push them. Work through these steps and stop at the first one that fails or that you cannot do with certainty.\n"
+"1. Find the repository your changes are in: this chat's folder, or the folder you cloned in this chat. Run git status there, and list any commits not yet pushed. If nothing has changed and no commit of this chat is waiting to be pushed, go to step 7, but only on a branch this chat created or whose pull request it opened; if you cannot tell, stop and ask me. In that case only, if the branch already has an open pull request, give its link and stop.\n"
+"2. Include only the changes this chat made. Leave out other edits and name the files you left out. If a file also holds changes you did not make and you cannot separate them, stop and ask me before you commit it.\n"
+"3. If the repository is on its default branch, create a new branch from it, named for the change, and switch to it. If it is on any other branch, stay on it only when this chat created that branch, or when its open pull request is one this chat opened. If you cannot tell whose branch it is, stop and ask me which branch to use. Do not commit on the default branch.\n"
+"4. Run the project's tests or checks locally and show that they pass before you commit. They run on the folder as it is, so if a file you left out could change the result, say so instead of reporting a pass.\n"
+"5. Commit with a message you write: a short subject in the imperative, then a body that says why the change was made. If this chat's changes are already committed, skip this step.\n"
+"6. Before you push, check where the push goes and what it carries. Find the repository this chat is meant to publish to, and confirm that the branch's effective push destination is exactly that one, without printing a URL that may hold credentials. Check that no push mapping sends a branch of the same name to another branch. List the commits the push would publish and the commits a pull request would add to its base branch (the default branch unless the branch's open pull request has another). If a destination is unexpected or there is more than one, or a commit is not this chat's or you cannot tell, stop and ask me. Do not rewrite shared history to remove one. Then push the branch, under its own name, to the destination you checked, without following tags. Do not force-push, and do not skip git hooks or commit signing.\n"
+"7. If the branch has no open pull request, open one against the default branch, with a title and a description you write. The description says what changed, why, and how it was tested. If the branch already has an open pull request, do not open another one; the push updates it.\n"
+"8. Reply with the pull request link, the commit SHA, and the checks you ran."
+msgstr "Faça o commit das alterações que você fez neste chat e envie-as. Siga estes passos e pare no primeiro que falhar ou que você não consiga executar com certeza.\n"
+"1. Encontre o repositório onde estão suas alterações: a pasta deste chat ou a pasta que você clonou neste chat. Execute git status lá e liste os commits que ainda não foram enviados. Se nada mudou e nenhum commit deste chat está esperando para ser enviado, vá para o passo 7, mas só em uma branch que este chat criou ou cujo pull request ele abriu; se você não conseguir saber, pare e me pergunte. Só nesse caso: se a branch já tem um pull request aberto, informe o link dele e pare.\n"
+"2. Inclua apenas as alterações que este chat fez. Deixe de fora outras edições e diga quais arquivos você deixou de fora. Se um arquivo também tiver alterações que você não fez e você não conseguir separá-las, pare e me pergunte antes de fazer o commit dele.\n"
+"3. Se o repositório está na branch padrão, crie a partir dela uma nova branch, com um nome que descreva a alteração, e mude para ela. Se está em outra branch, continue nela somente se este chat criou essa branch, ou se o pull request aberto dela foi aberto por este chat. Se você não conseguir saber de quem é a branch, pare e me pergunte qual branch usar. Não faça commit na branch padrão.\n"
+"4. Execute os testes ou verificações do projeto localmente e mostre que passam antes de fazer o commit. Eles rodam na pasta como ela está; se um arquivo que você deixou de fora puder mudar o resultado, diga isso em vez de relatar que passaram.\n"
+"5. Faça o commit com uma mensagem que você escreva: um assunto curto no imperativo e depois um corpo que explique por que a alteração foi feita. Se as alterações deste chat já estiverem em um commit, pule este passo.\n"
+"6. Antes de enviar, verifique para onde o envio vai e o que ele leva. Encontre o repositório em que este chat deve publicar e confirme que o destino de envio efetivo da branch é exatamente esse, sem exibir uma URL que possa conter credenciais. Verifique que nenhum mapeamento de envio leva uma branch de mesmo nome para outra branch. Liste os commits que o envio publicaria e os commits que um pull request adicionaria à sua branch base (a padrão, a menos que o pull request aberto da branch tenha outra). Se um destino for inesperado ou houver mais de um, ou se um commit não for deste chat ou você não souber dizer, pare e me pergunte. Não reescreva histórico compartilhado para removê-lo. Depois envie a branch, com o próprio nome, para o destino verificado, sem seguir tags. Não faça force-push e não pule os hooks do git nem a assinatura dos commits.\n"
+"7. Se a branch não tem um pull request aberto, abra um para a branch padrão, com um título e uma descrição que você escreva. A descrição diz o que mudou, por que e como foi testado. Se a branch já tem um pull request aberto, não abra outro; o push o atualiza.\n"
+"8. Responda com o link do pull request, o SHA do commit e as verificações que você executou."
 
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Commits"
@@ -7835,6 +7970,10 @@ msgstr "Commits"
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Commits are made under your name and email, with Neore Agent listed as co-author. Off keeps the agent as the author, and so does an account without a name or a verified email."
 msgstr "Os commits são feitos com o seu nome e e-mail, e o Neore Agent aparece como coautor. Desativado, o agente continua como autor, o mesmo acontece com uma conta sem nome ou sem e-mail verificado."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Committing and pushing…"
+msgstr "Fazendo commit e push…"
 
 #: src/features/settings/connectors/connector-category.ts
 #: src/features/skills/components/skill-form-dialog.tsx
@@ -8314,6 +8453,10 @@ msgstr "Conectar Feishu / Lark"
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Connect GitHub in Settings → Connectors to import from a repository."
 msgstr "Conecte o GitHub em Configurações → Conectores para importar de um repositório."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Connect GitHub in Settings to open the pull request. The branch is pushed."
+msgstr "Conecte o GitHub nas configurações para abrir o pull request. A branch foi enviada."
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Connect Gmail in Connectors first"
@@ -9462,6 +9605,7 @@ msgstr "Não foi possível baixar {0}: {1}"
 msgid "Could not reach the server to start generating. Check your connection and try again."
 msgstr "Não foi possível acessar o servidor para iniciar a geração. Verifique sua conexão e tente novamente."
 
+#: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-send-errors.ts
 msgid "Could not reach the server. Try again."
 msgstr "Não foi possível acessar o servidor. Tente novamente."
@@ -9657,6 +9801,7 @@ msgid "Could not stop the reply. Your message is queued; send it next when you a
 msgstr "Não foi possível parar a resposta. Sua mensagem está na fila; envie-a em seguida, quando estiver pronto."
 
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Could not stop the sub-agent."
 msgstr "Não foi possível interromper o subagente."
 
@@ -11085,6 +11230,10 @@ msgstr "Excluir com os arquivos"
 msgid "Deleted {0, plural, one {# prompt} other {# prompts}}"
 msgstr "{0, plural, one {# prompt excluído} other {# prompts excluídos}}"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "Deleted chat"
+msgstr "Chat excluído"
+
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Deleted user"
 msgstr "Usuário excluído"
@@ -11608,6 +11757,10 @@ msgstr "Desconectar {0}?"
 msgid "Disconnect {name}"
 msgstr "Desconectar {name}"
 
+#: src/features/settings/components/chat/event-trigger-fields.tsx
+msgid "Disconnected account"
+msgstr ""
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "discord"
 msgstr "discord"
@@ -11798,6 +11951,7 @@ msgstr "Não usar suas instruções padrão neste projeto"
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
 msgid "Done"
@@ -13023,6 +13177,10 @@ msgstr "Digite um nome para sua chave de API"
 msgid "Enter a reason for the ban..."
 msgstr "Informe o motivo do banimento..."
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Enter a title for the pull request."
+msgstr "Digite um título para o pull request."
+
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "Enter a title to save."
 msgstr "Digite um título para salvar."
@@ -14086,6 +14244,7 @@ msgstr "falhou"
 #: src/features/evals/components/run-status.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
 #: src/features/workflow/components/canvas/execution-history-panel.tsx
@@ -15359,6 +15518,11 @@ msgstr "Não é possível anexar arquivos em um chat bloqueado."
 msgid "Files changed by this turn"
 msgstr "Arquivos alterados neste turno"
 
+#. placeholder {0}: paths.length
+#: src/features/chat/header/direct-commit.tsx
+msgid "Files changed in this chat: {0}"
+msgstr "Arquivos alterados neste chat: {0}"
+
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "Files dropped before the account changed were not attached. Drop them again."
 msgstr "Os arquivos soltos antes da troca de conta não foram anexados. Solte-os novamente."
@@ -16526,9 +16690,29 @@ msgstr "Obtenha sua chave de API"
 msgid "Getting Started"
 msgstr "Primeiros passos"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "ghost text"
+msgstr "texto fantasma"
+
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx
 msgid "GIF image"
 msgstr "Imagem GIF"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Git could not make the commit (a hook or signing may have refused it)."
+msgstr "O Git não conseguiu fazer o commit (um hook ou a assinatura pode tê-lo recusado)."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Git could not stage this chat's files."
+msgstr "O Git não conseguiu preparar os arquivos deste chat."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Git did not finish in time."
+msgstr "O Git não terminou a tempo."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Git is not installed on this computer."
+msgstr "O Git não está instalado neste computador."
 
 #: src/features/appearance/components/appearance-controls.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
@@ -16537,6 +16721,10 @@ msgstr "Imagem GIF"
 msgid "GitHub"
 msgstr "GitHub"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "GitHub could not be reached to open the pull request. The branch is pushed."
+msgstr "Não foi possível acessar o GitHub para abrir o pull request. A branch foi enviada."
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "GitHub did not answer. Try again in a moment."
 msgstr "O GitHub não respondeu. Tente novamente em instantes."
@@ -16544,6 +16732,10 @@ msgstr "O GitHub não respondeu. Tente novamente em instantes."
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "GitHub is limiting requests. Try again in a few minutes."
 msgstr "O GitHub está limitando as solicitações. Tente novamente em alguns minutos."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "GitHub needs to be connected again to open the pull request. The branch is pushed."
+msgstr "É preciso reconectar o GitHub para abrir o pull request. A branch foi enviada."
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "GitHub-style (X-Hub-Signature-256)"
@@ -19054,10 +19246,6 @@ msgid "Jump to my last message"
 msgstr "Ir para a minha última mensagem"
 
 #: src/features/chat/thread/thread-minimap.tsx
-msgid "Jump to prompt {promptNumber}, {gap} after the previous prompt: {preview}"
-msgstr "Ir para o prompt {promptNumber}, {gap} depois do anterior: {preview}"
-
-#: src/features/chat/thread/thread-minimap.tsx
 msgid "Jump to prompt {promptNumber}: {preview}"
 msgstr "Ir para o prompt {promptNumber}: {preview}"
 
@@ -20007,6 +20195,10 @@ msgstr "Vinculado manualmente"
 msgid "Linked pull requests: {linkedPullRequests}"
 msgstr "Pull requests vinculados: {linkedPullRequests}"
 
+#: src/components/command-palette.tsx
+msgid "Linked to the pull request"
+msgstr "Vinculados ao pull request"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Linked to this thread."
 msgstr "Vinculado a esta conversa."
@@ -20262,6 +20454,10 @@ msgstr "Carregando imagens"
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Loading learned procedures…"
 msgstr "Carregando procedimentos aprendidos…"
+
+#: src/features/settings/components/personalization/memory-settings.tsx
+msgid "Loading memories…"
+msgstr "Carregando memórias…"
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "Loading messenger connections..."
@@ -21010,6 +21206,10 @@ msgstr "Gerencie suas organizações e participações"
 #: src/features/prompts/components/prompt-header.tsx
 msgid "Manage your system prompts for threads. Use them via slash commands or set as default for new threads."
 msgstr "Gerencie seus prompts de sistema para conversas. Use-os com comandos de barra ou defina como padrão para novas conversas."
+
+#: src/features/auth/hooks/use-effective-setting.ts
+msgid "Managed by your organization."
+msgstr "Gerido pela sua organização."
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Managed Postgres with schema migrations and backups"
@@ -23140,6 +23340,10 @@ msgid "Next page"
 msgstr "Próxima página"
 
 #: src/features/settings/lib/settings-keywords.ts
+msgid "next prompt"
+msgstr "próximo prompt"
+
+#: src/features/settings/lib/settings-keywords.ts
 msgid "next question"
 msgstr "próxima pergunta"
 
@@ -23447,6 +23651,10 @@ msgstr "Nenhum feedback ainda"
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
 msgid "No fields found."
 msgstr "Nenhum campo encontrado."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "No file was changed in this chat."
+msgstr "Nenhum arquivo foi alterado neste chat."
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "No files here yet."
@@ -24039,6 +24247,18 @@ msgstr "Nenhum — mostrar só as respostas"
 msgid "None (top-level task)"
 msgstr "Nenhuma (tarefa de nível superior)"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "None active"
+msgstr "Nenhum ativo"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "None of this chat's files has a change to commit."
+msgstr "Nenhum arquivo deste chat tem alterações para commitar."
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+#~ msgid "None running"
+#~ msgstr "Nenhum em execução"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Normal"
 msgstr "Normal"
@@ -24070,6 +24290,10 @@ msgstr "Norueguês (Noruega)"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Not approved"
 msgstr "Não aprovado"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Not approved on this computer."
+msgstr "Não aprovado neste computador."
 
 #: src/features/chat/thread/sandbox-files.tsx
 msgid "Not attached:"
@@ -24450,6 +24674,10 @@ msgstr "Mais antigas"
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "Older messages are condensed for the model. Your chat is unchanged."
 msgstr "As mensagens mais antigas são condensadas para o modelo. Seu chat não foi alterado."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Older messages are not loaded, so the files their turns changed are not listed."
+msgstr "As mensagens mais antigas não estão carregadas, então os arquivos que seus turnos alteraram não estão listados."
 
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "Older messages were summarised"
@@ -25079,6 +25307,10 @@ msgstr "Abra a aba Developer e inicie o servidor."
 msgid "Open the model picker in the composer ({0})"
 msgstr "Abre o seletor de modelos no compositor ({0})"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Open the pull request"
+msgstr "Abrir o pull request"
+
 #. placeholder {0}: link.repository
 #. placeholder {1}: link.number
 #: src/features/develop/components/thread-pull-requests.tsx
@@ -25403,6 +25635,7 @@ msgstr "Abrindo um pull request — o progresso está no log"
 msgid "Opening a thread…"
 msgstr "Abrindo uma conversa…"
 
+#: src/features/chat/header/direct-commit.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "Opening pull request…"
 msgstr "Abrindo pull request…"
@@ -25702,6 +25935,10 @@ msgstr "Outras conversas"
 #: src/features/evals/components/case-fields.tsx
 msgid "Other file names"
 msgstr "Outros nomes de arquivo"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Other files are already staged in this repository."
+msgstr "Já há outros arquivos preparados neste repositório."
 
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Other image models"
@@ -26724,6 +26961,10 @@ msgstr "Verifique seu novo endereço de e-mail"
 msgid "Plug in your own tools"
 msgstr "Conecte suas próprias ferramentas"
 
+#: src/features/skills/components/skill-item.tsx
+msgid "Plugin"
+msgstr "Plugin"
+
 #: src/features/workflow/components/nodes/background-removal-node.tsx
 msgid "PNG (Transparent)"
 msgstr "PNG (transparente)"
@@ -26855,6 +27096,14 @@ msgstr "Modelo de uso geral poderoso da Z.AI"
 #: src/lib/model-descriptions.ts
 msgid "Powerful multimodal model from MiniMax"
 msgstr "Modelo multimodal poderoso da MiniMax"
+
+#: src/components/command-palette.tsx
+msgid "PR {repository}#{number}"
+msgstr "PR {repository}#{number}"
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "PR #{pullRequestNumber}"
+msgstr "PR #{pullRequestNumber}"
 
 #: src/features/marketing/data/models-data.ts
 msgid "precise control"
@@ -27823,6 +28072,10 @@ msgstr "Baixar"
 msgid "pull request"
 msgstr "pull request"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Pull request description"
+msgstr "Descrição do pull request"
+
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Pull request merged"
 msgstr "Pull request mesclado"
@@ -27834,6 +28087,10 @@ msgstr "Pull request aberto"
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Pull request settings updated"
 msgstr "Configurações de pull requests atualizadas"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Pull request title"
+msgstr "Título do pull request"
 
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/code/components/code-shell.tsx
@@ -27889,6 +28146,12 @@ msgstr "As notificações push estão ativadas neste navegador"
 msgid "Push notifications on this browser"
 msgstr "Notificações push neste navegador"
 
+#. placeholder {0}: state.commit.branch
+#. placeholder {1}: state.commit.sha.slice(0, 8)
+#: src/features/chat/header/direct-commit.tsx
+msgid "Pushed {0} as {1}."
+msgstr "Push de {0} feito como {1}."
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Put several agents with their own roles in one thread. A review panel can check a change from security and performance angles, and a debate can argue both sides before a synthesis."
 msgstr "Coloque vários agentes com papéis próprios em uma mesma conversa. Um painel de revisão pode verificar uma alteração pelos ângulos de segurança e desempenho, e um debate pode argumentar os dois lados antes de uma síntese."
@@ -27932,6 +28195,7 @@ msgstr "Colocar mensagem na fila — será enviada quando a resposta atual termi
 
 #: src/features/home/components/home-page.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
@@ -29605,6 +29869,7 @@ msgstr "tentar novamente"
 #: src/features/settings/components/chat/deliver-to-select.tsx
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
+#: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
 #: src/features/workflow/components/nodes/file-node.tsx
@@ -33407,6 +33672,7 @@ msgstr "Ações"
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/group/group-participant-bar.tsx
+#: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
@@ -33417,6 +33683,7 @@ msgstr "Ações"
 msgid "Stop"
 msgstr "Parar"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Stop {name}"
 msgstr "Parar {name}"
@@ -33473,6 +33740,7 @@ msgstr "Parar de monitorar {0}"
 
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 msgid "Stopped"
 msgstr "Interrompido"
@@ -33917,6 +34185,10 @@ msgstr "Funções de subagentes"
 msgid "Sub-agent was not approved."
 msgstr "O subagente não foi aprovado."
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "Sub-agents"
+msgstr "Subagentes"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Subheading"
 msgstr "Subtítulo"
@@ -33989,9 +34261,17 @@ msgstr "Respostas sugeridas"
 msgid "Suggested next prompt: {nextPromptSuggestion}. Press Tab to insert."
 msgstr "Próximo prompt sugerido: {nextPromptSuggestion}. Pressione Tab para inserir."
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "suggested prompt"
+msgstr "prompt sugerido"
+
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Suggested tasks"
 msgstr "Tarefas sugeridas"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "suggestion"
+msgstr "sugestão"
 
 #: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 msgid "Suggestion available, press Right Arrow to accept"
@@ -34291,6 +34571,10 @@ msgstr "Interface do sistema"
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "System UI (default)"
 msgstr "Interface do sistema (padrão)"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "tab"
+msgstr "tab"
 
 #: ../../packages/ui/src/components/zoomable-image.tsx
 msgid "Tab to the zoom buttons, then plus and minus zoom, zero resets, and arrow keys pan when zoomed. Double-click or scroll to zoom, drag to pan."
@@ -34930,9 +35214,21 @@ msgstr "Esse comando deixaria a mensagem longa demais para enviar."
 msgid "That comment is already gone."
 msgstr "Esse comentário já não existe."
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "That commit is not one a pull request can be opened for from here."
+msgstr "Para esse commit não é possível abrir um pull request daqui."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "That commit message is too long."
+msgstr "Essa mensagem de commit é longa demais."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "That computer is busy. Try again in a moment."
 msgstr "Esse computador está ocupado. Tente novamente em instantes."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "That computer is no longer paired."
+msgstr "Esse computador não está mais pareado."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "That computer is not online."
@@ -34941,6 +35237,10 @@ msgstr "Esse computador não está online."
 #: src/features/develop/components/guide-tab.tsx
 msgid "That computer may only be used in some projects, and none of them lists this repository. Add the repository to one of them, or change where the computer is offered in its settings."
 msgstr "Esse computador só pode ser usado em alguns projetos, e nenhum deles inclui este repositório. Adicione o repositório a um deles ou altere nas configurações do computador onde ele é oferecido."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "That computer may only be used in some projects, and this chat is not in one of them. Change this in the computer's settings."
+msgstr "Esse computador só pode ser usado em alguns projetos, e este chat não está em nenhum deles. Altere isso nas configurações do computador."
 
 #: src/features/auth/components/device-approval.tsx
 msgid "That did not go through. Try again."
@@ -34962,6 +35262,10 @@ msgstr "Essa pasta já está compartilhada com este servidor."
 msgid "That folder is not offered for this repository on that computer."
 msgstr "Essa pasta não é oferecida para este repositório nesse computador."
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "That folder is not the top of a git repository."
+msgstr "Essa pasta não é a raiz de um repositório git."
+
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "That folder is the server's home folder or a folder above it. Choose a folder inside it."
 msgstr "Essa pasta é a pasta inicial do servidor ou uma pasta acima dela. Escolha uma pasta dentro dela."
@@ -34973,6 +35277,10 @@ msgstr "Essa pasta não foi encontrada."
 #: src/features/chat/core/context/chat-context.tsx
 msgid "That guest link has ended."
 msgstr "Esse link de convidado expirou."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "That host's pull requests cannot be opened from here. The branch is pushed."
+msgstr "Os pull requests desse host não podem ser abertos daqui. A branch foi enviada."
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "That is not a repository address."
@@ -35040,6 +35348,10 @@ msgstr "Não foi possível ler os repositórios desse projeto, então a tarefa a
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "That prompt is no longer available. Pick another."
 msgstr "Esse prompt não está mais disponível. Escolha outro."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "That repository's address could not be read here. The branch is pushed."
+msgstr "O endereço desse repositório não pôde ser lido aqui. A branch foi enviada."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "That request is no longer waiting."
@@ -35220,9 +35532,17 @@ msgstr "A IA vai perder o acesso a {0}, e o token de acesso será revogado no pr
 msgid "The AI will start learning fresh from your next conversation."
 msgstr "A IA vai recomeçar a aprender a partir da sua próxima conversa."
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "The app on that computer is out of date; update it, then try again."
+msgstr "O app desse computador está desatualizado; atualize-o e tente novamente."
+
 #: src/features/chat/host/host-options.tsx
 msgid "the app restarted before the agent answered, so the change may or may not have been made"
 msgstr "o aplicativo reiniciou antes de o agente responder, por isso não se sabe se a alteração foi feita"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The app restarted before the commit finished, so the commit or the push may or may not have been made."
+msgstr "O app reiniciou antes de o commit terminar, então o commit ou o push podem ou não ter sido feitos."
 
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "The archive contains an unsafe file path."
@@ -35272,6 +35592,10 @@ msgstr "As habilidades e o projeto principal do bot foram salvos"
 msgid "The bot's tools were saved"
 msgstr "As ferramentas do bot foram salvas"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "The branch name is not one this app can report."
+msgstr "O nome da branch não é um que este app consiga informar."
+
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "The browser cannot be taken over right now. Ask the agent to look at the page again if it is still needed."
 msgstr "Não é possível assumir o controle do navegador agora. Peça ao agente para olhar a página de novo se ela ainda for necessária."
@@ -35315,6 +35639,10 @@ msgstr "Não foi possível exportar o pacote."
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "The bundle could not be imported."
 msgstr "Não foi possível importar o pacote."
+
+#: src/features/chat/host/host-clone.tsx
+msgid "The cancel could not be sent. The clone is still running."
+msgstr "Não foi possível enviar o cancelamento. A clonagem ainda está em andamento."
 
 #: src/features/develop/lib/use-review-messages.ts
 msgid "The change has new commits since you started this review. Submit or discard the review first, then comment on the new version."
@@ -35385,6 +35713,26 @@ msgstr "A linha de comando no computador abaixo será conectada como {email}, co
 msgid "The command line was not signed in. You can close this tab."
 msgstr "A linha de comando não foi conectada. Você pode fechar esta aba."
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "The commit could not be made."
+msgstr "Não foi possível fazer o commit."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "The commit could not be started."
+msgstr "Não foi possível iniciar o commit."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "The commit message is over 4096 bytes or holds a character the computer refuses. Shorten it."
+msgstr "A mensagem do commit passa de 4096 bytes ou tem um caractere que o computador recusa. Encurte-a."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The commit was cancelled."
+msgstr "O commit foi cancelado."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The commit was made here, but the push was refused or failed, and nothing was forced."
+msgstr "O commit foi feito aqui, mas o push foi recusado ou falhou, e nada foi forçado."
+
 #: src/features/evals/components/model-comparison.tsx
 msgid "The comparison could not be loaded."
 msgstr "Não foi possível carregar a comparação."
@@ -35392,6 +35740,18 @@ msgstr "Não foi possível carregar a comparação."
 #: src/features/chat/thread/composer-input.tsx
 msgid "The composer was locked before the paste was ready, so it was not inserted."
 msgstr "O editor foi bloqueado antes de a colagem ficar pronta, por isso não foi inserida."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The computer could not commit and push."
+msgstr "O computador não conseguiu fazer commit e push."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The computer did not answer."
+msgstr "O computador não respondeu."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "The computer did not answer. Check the repository there before trying again."
+msgstr "O computador não respondeu. Verifique o repositório lá antes de tentar de novo."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
@@ -35535,6 +35895,10 @@ msgstr "O arquivo não foi importado:"
 #: src/lib/native/native-bridge.tsx
 msgid "The files arrived while the account changed, so they were not attached. Drop them again."
 msgstr "Os arquivos chegaram durante a troca de conta, então não foram anexados. Solte-os novamente."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "The files below are committed on the computer this chat runs on and the branch is pushed. Nothing else is staged. Read the text first."
+msgstr "Os arquivos abaixo são commitados no computador em que este chat roda e a branch é enviada com push. Nada mais é preparado. Leia o texto primeiro."
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "The files could not be read."
@@ -35792,6 +36156,10 @@ msgstr "O MCP Registry está indisponível no momento. Mostrando servidores popu
 msgid "The message could not be sent. Check your connection and try again."
 msgstr "Não foi possível enviar a mensagem. Verifique sua conexão e tente novamente."
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "The message or the file names are not ones the computer will take."
+msgstr "A mensagem ou os nomes dos arquivos não são do tipo que o computador aceita."
+
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "The mode each new chat with this bot starts in. You can still change it per chat. Scheduled runs use it only when it asks more."
 msgstr "O modo em que cada novo chat com este bot começa. Você ainda pode alterá-lo em cada chat. As execuções agendadas o usam apenas quando ele pede mais confirmações."
@@ -35891,6 +36259,10 @@ msgstr "A página que você abriu ainda está carregando."
 msgid "The page, every sub-page, its comments and its version history are deleted. This cannot be undone."
 msgstr "A página, todas as subpáginas, os comentários e o histórico de versões serão excluídos. Isso não pode ser desfeito."
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "The pairing changed before the commit started, so it was not made."
+msgstr "O pareamento mudou antes de o commit começar, então ele não foi feito."
+
 #: src/features/chat/thread/composer-input.tsx
 msgid "The pasted text could not be attached and was not inserted."
 msgstr "Não foi possível anexar o texto colado e ele não foi inserido."
@@ -35936,6 +36308,10 @@ msgstr "Não foi possível carregar as leituras do cache dos provedores."
 msgid "The provider cache readings could not be refreshed. The figures below are from {0}."
 msgstr "Não foi possível atualizar as leituras do cache dos provedores. Os números abaixo são de {0}."
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "The pull request could not be opened."
+msgstr "Não foi possível abrir o pull request."
+
 #: src/features/chat/host/host-composer.tsx
 msgid "The queue is paused. Send next to go on with the queued messages."
 msgstr "A fila está pausada. Use « Enviar a seguir » para continuar com as mensagens na fila."
@@ -35976,6 +36352,22 @@ msgstr "A resposta parou, mas a parada não chegou ao computador, então o agent
 msgid "The repository could not be read."
 msgstr "Não foi possível ler o repositório."
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository does not say which branch is its default, so this app cannot tell."
+msgstr "O repositório não informa qual é a branch padrão, então este app não consegue saber."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository has no commits yet."
+msgstr "O repositório ainda não tem commits."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository has no origin to push to."
+msgstr "O repositório não tem um origin para o qual fazer push."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository is on no branch; check out a branch first."
+msgstr "O repositório não está em nenhuma branch; faça checkout de uma branch primeiro."
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The repository or its branch was not found."
 msgstr "O repositório ou a branch dele não foi encontrado."
@@ -35983,6 +36375,10 @@ msgstr "O repositório ou a branch dele não foi encontrado."
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The repository's listing took too long to read. Try again; if it keeps happening, give the project the repository's current address, or add the file directly with Import files."
 msgstr "A listagem do repositório demorou demais para ser lida. Tente novamente; se continuar acontecendo, informe no projeto o endereço atual do repositório ou adicione o arquivo diretamente com Importar arquivos."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository's origin is not an https address this app will push to."
+msgstr "O origin do repositório não é um endereço https para o qual este app faça push."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "The request could not be sent."
@@ -36313,6 +36709,10 @@ msgstr "Este {requestNoun} não será mais mesclado automaticamente."
 msgid "This account already has the maximum number of paired devices. Remove one in Settings, then run `neore-host pair` again."
 msgstr "Esta conta já tem o número máximo de dispositivos pareados. Remova um nas Configurações e execute `neore-host pair` novamente."
 
+#: src/features/settings/components/chat/event-trigger-fields.tsx
+msgid "This account is not connected any more. Reconnect it in Connectors, or pick another account, before changing what this trigger watches."
+msgstr ""
+
 #: src/features/auth/components/team/delete-team-dialog.tsx
 msgid "This action cannot be undone. All team members will be removed."
 msgstr "Essa ação não pode ser desfeita. Todos os membros da equipe serão removidos."
@@ -36336,6 +36736,10 @@ msgstr "As ferramentas deste bot foram alteradas em outro lugar. Feche esta caix
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "This bot's tools were changed elsewhere. They are shown as saved now; make your change again."
 msgstr "As ferramentas deste bot foram alteradas em outro lugar. Agora são mostradas como estão salvas; faça sua alteração novamente."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "This branch has commits that are not on a remote yet, and only a commit from this chat is pushed here."
+msgstr "Esta branch tem commits que ainda não estão em um remoto, e aqui só é enviado um commit deste chat."
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "This branch has conflicts with its base branch."
@@ -36368,6 +36772,10 @@ msgstr "Isto não pode ser adicionado a este chat."
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change is too large to write a guide for."
 msgstr "Esta alteração é grande demais para escrever um guia."
+
+#: src/features/settings/components/account/tab-accept-suggestion-setting.tsx
+msgid "This change took effect in this tab, but this browser did not save it. It will be lost when you reload."
+msgstr "A alteração foi aplicada neste separador, mas o navegador não a guardou. Será perdida ao recarregar a página."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change, or your instructions, are too large for that computer to take in one message."
@@ -36432,6 +36840,10 @@ msgstr "Este chat não pertence a nenhuma organização."
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat is too long to compact."
 msgstr "Este chat é longo demais para ser compactado."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "This chat was locked or removed before the computer took the commit."
+msgstr "Este chat foi bloqueado ou removido antes de o computador receber o commit."
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat was not found."
@@ -36680,6 +37092,10 @@ msgstr "Este host é usado por uma regra Match em ~/.ssh/config, que o Neore nã
 msgid "This host uses {key} in ~/.ssh/config, which Neore does not support."
 msgstr "Este host usa {key} em ~/.ssh/config, o que o Neore não suporta."
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "This host's pull requests cannot be opened from here. The branch is pushed."
+msgstr "Os pull requests deste host não podem ser abertos daqui. A branch já foi enviada."
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "This image has been flagged for review"
 msgstr "Esta imagem foi sinalizada para revisão"
@@ -36711,6 +37127,10 @@ msgstr "Isto tem mais de {maxPasteChars} caracteres. Cole em partes e traga cada
 #: src/features/projects/components/project-repositories.tsx
 msgid "This is not a valid branch name."
 msgstr "Este não é um nome de branch válido."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "This is the default branch; start a branch for this work first."
+msgstr "Esta é a branch padrão; crie primeiro uma branch para este trabalho."
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "This is too long: up to {valueMax} characters."
@@ -36925,6 +37345,10 @@ msgstr "Esta URL de repositório é longa demais."
 msgid "This repository was not found."
 msgstr "Este repositório não foi encontrado."
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "This repository's own git settings are not ones this app will run git under."
+msgstr "As configurações próprias do git deste repositório não são as que este app usa para executar o git."
+
 #: src/features/chat/host/host-composer.tsx
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
 msgstr "Esta solicitação era longa demais para ser exibida por inteiro. Você pode recusá-la aqui; para permitir, responda no seu computador."
@@ -36977,6 +37401,14 @@ msgstr "Esta sessão terminou. Inicie uma nova no app para desktop."
 #: src/features/chat/host/host-options.tsx
 msgid "this session is not open"
 msgstr "esta sessão não está aberta"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "This session was given content from outside your own words. You can decline this request here; to allow it, answer on your computer."
+msgstr "Esta sessão recebeu conteúdo de fora das suas próprias palavras. Você pode recusar esta solicitação aqui; para permitir, responda no seu computador."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
+msgstr "Esta sessão foi retomada de uma anterior, então não se sabe aqui o que ela já conhece. Você pode recusar esta solicitação aqui; para permitir, responda no seu computador."
 
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This sheet appears to be empty."
@@ -37544,6 +37976,10 @@ msgstr "Mensagens demais. Tente novamente mais tarde."
 msgid "Too many new contexts in a short while. Try again in a minute."
 msgstr "Muitos contextos novos em pouco tempo. Tente novamente daqui a um minuto."
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Too many pull requests were opened lately. The branch is pushed; try again in a while."
+msgstr "Muitos pull requests foram abertos recentemente. A branch foi enviada; tente novamente daqui a pouco."
+
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Too many requests right now. Try again in a moment."
 msgstr "Muitas solicitações no momento. Tente novamente em instantes."
@@ -37950,6 +38386,7 @@ msgstr "Tente ajustar os termos da pesquisa."
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 #: src/features/chat/guest-links/guest-page.tsx
+#: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/connection/components/offline-screen.tsx
@@ -39041,6 +39478,10 @@ msgstr "Usar prompt"
 msgid "Use selected"
 msgstr "Usar selecionadas"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Use the agent's text"
+msgstr "Usar o texto do agente"
+
 #: src/features/marketing/components/tutorials-page.tsx
 msgid "Use the AI memory system to remember preferences, facts, and context across conversations."
 msgstr "Use o sistema de memória da IA para lembrar preferências, fatos e contexto entre conversas."
@@ -39698,6 +40139,10 @@ msgstr "Ver sessões"
 msgid "View steps"
 msgstr "Ver passos"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "View the pull request"
+msgstr "Ver o pull request"
+
 #: src/features/develop/components/files-tab.tsx
 msgid "Viewed"
 msgstr "Visto"
@@ -39968,6 +40413,7 @@ msgstr "Aguardando sua resposta em {0}"
 #: src/features/home/components/home-page.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Waiting for your approval"
 msgstr "Aguardando sua aprovação"
 
@@ -40616,6 +41062,7 @@ msgstr "Fluxos de trabalho"
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/chat/thread-list/section-bar.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 msgid "Working"
@@ -40697,6 +41144,20 @@ msgstr "Escrever o guia"
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 msgid "Write the task for the agent before you start the fix."
 msgstr "Escreva a tarefa para o agente antes de iniciar a correção."
+
+#: src/features/chat/header/commit-draft.ts
+msgid "Write the text for a commit and a pull request for the changes you made in this chat. Do not run git, do not commit and do not push: I will do that after I have read your text.\n"
+"Reply with ONE fenced json block and nothing after it, in exactly this shape:\n"
+"```json\n"
+"{ \"commit\": \"...\", \"title\": \"...\", \"body\": \"...\" }\n"
+"```\n"
+"\"commit\" is the commit message: a short subject in the imperative, a blank line, then why the change was made. \"title\" is a short pull request title. \"body\" is the pull request description in Markdown: what changed, why, and how it was tested. Describe only the changes this chat made."
+msgstr "Escreva o texto de um commit e de um pull request para as mudanças que você fez neste chat. Não execute git, não faça commit e não faça push: eu faço isso depois de ler o seu texto.\n"
+"Responda com UM único bloco json e nada depois, exatamente neste formato:\n"
+"```json\n"
+"{ \"commit\": \"...\", \"title\": \"...\", \"body\": \"...\" }\n"
+"```\n"
+"\"commit\" é a mensagem do commit: um assunto curto no imperativo, uma linha em branco e depois por que a mudança foi feita. \"title\" é um título curto para o pull request. \"body\" é a descrição do pull request em Markdown: o que mudou, por quê e como foi testado. Descreva apenas as mudanças feitas neste chat."
 
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 msgid "Write, or type '/' for commands…"
@@ -41234,6 +41695,10 @@ msgstr "seu computador"
 msgid "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
 msgstr "Seu computador o clona como uma pasta nova dentro de {folderLabel}, onde o agente pode trabalhar. Um repositório privado exige que o git nesse computador já esteja autenticado."
 
+#: src/features/chat/host/host-send-errors.ts
+msgid "Your computer did not accept the account guidance for this message. Check that sharing is on in the Neore app there, then send again."
+msgstr "O seu computador não aceitou as orientações da conta para esta mensagem. Verifique se a partilha está ativada na app Neore nele e envie novamente."
+
 #: src/features/chat/host/host-clone.tsx
 msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."
 msgstr "Seu computador já está clonando um repositório. Só é possível clonar um por vez: tente novamente quando terminar."
@@ -41353,6 +41818,10 @@ msgstr "Seu servidor local respondeu, mas recusou este site (CORS). Permita a or
 msgid "Your location (e.g., \"New York, USA\", \"Berlin, Germany\")."
 msgstr "Sua localização (ex.: \"São Paulo, Brasil\", \"Berlim, Alemanha\")."
 
+#: src/features/settings/components/personalization/memory-settings.tsx
+msgid "Your memories could not be loaded."
+msgstr "Não foi possível carregar suas memórias."
+
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your message"
 msgstr "Sua mensagem"
@@ -41402,6 +41871,10 @@ msgstr "Sua organização não permite agentes no seu computador."
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Your organization manages the Daily Brief."
 msgstr "Sua organização gerencia o Daily Brief."
+
+#: src/features/auth/hooks/use-effective-setting.ts
+msgid "Your organization's policy could not be read, so this setting may not apply."
+msgstr "Não foi possível ler a política da sua organização, por isso esta configuração pode não ser aplicada."
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Your organization's projects, summed over every member, for the selected period"

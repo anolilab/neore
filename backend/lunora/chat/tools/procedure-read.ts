@@ -105,6 +105,7 @@ export const procedureReadTool = (ctx: ToolContext, run: ProcedureReadRun) =>
 
             try {
                 result = await context.runQuery(internal.skills.learned_run.readRunProcedure, {
+                    ...(context.organizationId && { organizationId: context.organizationId }),
                     procedureId,
                     scopes: [...run.scopes],
                     threadId: run.threadId as Id<"threads">,
