@@ -318,6 +318,11 @@ export const discardPausedThreadSecrets = async (
 
         for (const stream of page.page) {
             keys.delete(await keyOfStream(stream._id));
+
+            // Every candidate reply has a live run: nothing is left to discard, so no further stream needs its key looked up.
+            if (keys.size === 0) {
+                return 0;
+            }
         }
 
         cursor = page.isDone ? undefined : (page.continueCursor ?? undefined);
