@@ -344,6 +344,37 @@ describe("a late walk whose index upsert failed", () => {
         expect(index.deletes).toEqual([]);
     });
 
+    it("a run stops at its call budget and the next run continues: more than one page and more than one budget of lost vectors", async () => {
+        const total = VERIFY_PAGE * 4;
+        const { claimedAt, ids } = await run(async (ctx) => {
+            const seeded: string[] = [];
+
+            for (let n = 0; n < total; n += 1) {
+                seeded.push(await seedMemory(ctx));
+            }
+
+            return { claimedAt: await claimWalkDone(ctx), ids: seeded };
+        });
+        const index = fakeIndex({});
+        const first = await verify(index, claimedAt);
+
+        // The first run queued at most what the budget allows (two to start, then a read, a `getByIds` and a mutation per page,
+        // and one call per queued write), and did not reach every vector.
+        expect(index.upserts.length + 2 + 3).toBeLessThanOrEqual(RUN_CALL_BUDGET);
+        expect(index.upserts.length).toBeLessThan(total);
+        expect(first.verified).toBe(false);
+
+        const saved = JSON.parse(String(await claimResult(VERIFIED_CLAIM))) as { cursor?: string };
+
+        // It saved a place to go on from, and a later run goes on and repairs the rest.
+        expect(saved.cursor).toBeDefined();
+        await verify(index, claimedAt, { cursor: saved.cursor, dirty: true });
+        await verify(index, claimedAt, JSON.parse(String(await claimResult(VERIFIED_CLAIM))));
+        expect(index.upserts.length).toBeGreaterThan(first.repaired);
+        expect(new Set(index.upserts.map((upsert) => upsert.id)).size).toBeGreaterThan(first.repaired);
+        expect(ids).toHaveLength(total);
+    });
+
     it("a page that spends the run's budget partway is read again by the next run: no vector after the stopping point is skipped", async () => {
         const total = VERIFY_PAGE * 4;
         const { claimedAt, ids } = await run(async (ctx) => {
@@ -413,22 +444,6 @@ describe("a late walk whose index upsert failed", () => {
         expect(await verify(working, claimedAt)).toMatchObject({ repaired: 1, verified: false });
         expect(await verify(working, claimedAt)).toMatchObject({ repaired: 0, verified: true });
         expect(await filterOn()).toBe(true);
-    });
-
-    it("sends the mutation no more ids than the run's call budget has room for", async () => {
-        const { claimedAt } = await run(async (ctx) => {
-            for (let n = 0; n < VERIFY_PAGE; n += 1) {
-                await seedMemory(ctx);
-            }
-
-            return { claimedAt: await claimWalkDone(ctx) };
-        });
-        const index = fakeIndex({});
-
-        await verify(index, claimedAt);
-
-        // Budget 40: two calls to start, the page read, the `getByIds`, the mutation itself and one call per queued write.
-        expect(index.upserts.length + 5).toBeLessThanOrEqual(RUN_CALL_BUDGET);
     });
 
     it("repairs a vector the index holds with another key", async () => {

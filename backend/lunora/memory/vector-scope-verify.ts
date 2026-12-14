@@ -144,12 +144,13 @@ export const memoryVectorEntriesPage = internalQuery
     });
 
 /** The columns the schema's `.vectorize(...)` on `embeddings_1024` lists, as its sync writes them. */
-const indexMetadata = (row: Doc<"embeddings_1024">, key: string): Record<string, unknown> => {
+const indexMetadata = (row: Doc<"embeddings_1024">, key: string, userId: string): Record<string, unknown> => {
     return {
         ...(row.archived !== undefined && { archived: row.archived }),
         memory_scope: key,
         ...(row.model_table_threadId !== undefined && { model_table_threadId: row.model_table_threadId }),
-        ...(row.model_table_userId !== undefined && { model_table_userId: row.model_table_userId }),
+        // From the memory's current owner, not the stored column: a merged guest's vector can still name the guest there.
+        model_table_userId: vectorFilterKey(row.model, "memories", userId),
     };
 };
 
@@ -189,7 +190,7 @@ export const requeueMemoryVectors = async (ctx: MutationCtx, userId: string, ids
             embed: () => row.vector,
             id,
             input: encodeVector(row.vector),
-            metadata: indexMetadata(row, key),
+            metadata: indexMetadata(row, key, userId),
         });
         written.push(id);
     }

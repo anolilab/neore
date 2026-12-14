@@ -16,6 +16,9 @@ How (`backend/lunora/memory/vector-scope-verify.ts`, state in `vector-scope.ts`)
   record the shard verified until the vector is in the index. What is assumed, not proven: that queued writes of one shard reach
   the index in commit order. A memory deleted after the repair read its live row, but before its queued write is applied, depends
   on that order; if a leftover vector shows up, do not rule the repair path out. A queued write that fails is not reported.
+- Deleting a memory's vector goes through `deleteVectorRow` (`ctx.db.delete` on `embeddings_1024`), a vectorized table, whose row
+  delete Lunora's sync queues as an index delete after that commit; the repair adds no delete of its own. That hook is not
+  exercised by the test harness (its `ctx.vectors` is a stub), so it is relied on, not tested here.
 - The scan pages the user's vector rows (`embeddings_1024.by_userId`, ordered by the row's creation), not the memories: an edit
   of a memory's type, bot or project moves it in every memory index, and would move it behind the cursor.
 - Each scheduled run carries a token stored in the claim; only the run holding the current token advances the pass or records the
