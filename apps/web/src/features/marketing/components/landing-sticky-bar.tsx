@@ -36,7 +36,15 @@ const LandingStickyBar: FC<LandingStickyBarProps> = ({ className, visible }) => 
     // would re-render the whole composer below on every keystroke.
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
-            if (containerRef.current && !containerRef.current.contains(event.target as Node) && !useChatUIStore.getState().composerText.trim()) {
+            const target = event.target as Element;
+
+            // A popup the composer opened (the phone's options) renders outside this box: pressing inside it is not an outside click.
+            if (
+                containerRef.current &&
+                !containerRef.current.contains(target) &&
+                !target.closest?.('[role="dialog"]') &&
+                !useChatUIStore.getState().composerText.trim()
+            ) {
                 setIsExpanded(false);
             }
         };

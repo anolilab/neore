@@ -110,7 +110,7 @@ const ComposerModelSelector: FC<ComposerModelSelectorProps> = ({ className }) =>
 
     const baseClassName =
         className ||
-        "bg-transparent hover:bg-surface-row-hover dark:hover:bg-surface-row-hover rounded-lg text-foreground h-7 max-w-[200px] @max-[26rem]/strip:max-w-[160px] max-sm:@max-[26rem]/strip:max-w-[120px]";
+        "bg-transparent hover:bg-surface-row-hover dark:hover:bg-surface-row-hover rounded-lg text-foreground h-7 max-w-[200px] @max-[26rem]/strip:max-w-[160px] max-sm:@max-[26rem]/strip:max-w-[100px]";
 
     return (
         <>
@@ -129,13 +129,13 @@ const ComposerModelSelector: FC<ComposerModelSelectorProps> = ({ className }) =>
                 variant="ghost"
             />
             {canRouteAuto && (
-                <div aria-labelledby={autoLabelId} className="flex items-center gap-1.5" role="group">
+                <div aria-labelledby={autoLabelId} className="flex items-center gap-1.5 max-sm:min-h-11 max-sm:min-w-11 max-sm:justify-center" role="group">
                     <span className="text-muted-foreground text-xs @max-[26rem]/strip:sr-only" id={autoLabelId}>{t`Auto`}</span>
                     <Switch
                         aria-labelledby={autoLabelId}
-                        // The switch is 14px tall; its hit area (an `after:` box) grows to 44px high on a phone.
+                        // The switch is 14px tall; its hit area (an `after:` box) grows to 44px high on a phone, inside the 44px box the group reserves.
                         checked={autoModel}
-                        className="max-sm:after:-inset-y-[15px]"
+                        className="max-sm:after:-inset-x-2.5 max-sm:after:-inset-y-[15px]"
                         disabled={(Boolean(threadId) && isRunning) || autoModelPending}
                         onCheckedChange={(checked) => {
                             setAutoModel(checked).catch((error: unknown) => {

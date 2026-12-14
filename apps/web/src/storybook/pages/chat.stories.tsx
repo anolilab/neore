@@ -84,7 +84,14 @@ export const Thread: Story = {
         await expect(await canvas.findByRole("textbox", { name: "Message" }, PAGE_WAIT)).toBeInTheDocument();
         // The composer's controls had no accessible name before these stories (#548).
         await expect(await canvas.findAllByRole("button", { name: "Model: Claude Sonnet 4.5" }, PAGE_WAIT)).not.toHaveLength(0);
-        await expect(await canvas.findAllByRole("combobox", { name: "Response language: English (US)" }, PAGE_WAIT)).not.toHaveLength(0);
+        // On a phone the language selector sits in the "Composer options" popup, which renders outside the canvas.
+        const options = canvas.queryByRole("button", { name: "Composer options" });
+
+        if (options) {
+            await userEvent.click(options);
+        }
+
+        await expect(await within(document.body).findAllByRole("combobox", { name: "Response language: English (US)" }, PAGE_WAIT)).not.toHaveLength(0);
     },
 };
 
