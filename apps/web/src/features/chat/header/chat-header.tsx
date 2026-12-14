@@ -170,7 +170,7 @@ const ChatSiteHeader: FC<{ threadId?: string }> = ({ threadId }) => {
                     renderInput={(props) => (
                         <input
                             {...props}
-                            className="focus-visible:ring-ring/50 h-7 min-w-[200px] border-none bg-transparent py-0 text-sm leading-tight font-medium shadow-none focus:outline-none focus-visible:ring-1"
+                            className="focus-visible:ring-ring/50 h-7 w-[200px] min-w-0 shrink border-none bg-transparent py-0 text-sm leading-tight font-medium shadow-none focus:outline-none focus-visible:ring-1"
                         />
                     )}
                     // The title is prose: the desktop shell turns spellcheck off page-wide.

@@ -95,7 +95,8 @@ const Textarea = ({
                         "field-sizing-content min-h-17.5 w-full rounded-[inherit] px-[calc(--spacing(3)-1px)] py-[calc(--spacing(1.5)-1px)] outline-none max-sm:min-h-20.5",
                         size === "sm" && "min-h-16.5 px-[calc(--spacing(2.5)-1px)] py-[calc(--spacing(1)-1px)] max-sm:min-h-19.5",
                         size === "lg" && "min-h-18.5 py-[calc(--spacing(2)-1px)] max-sm:min-h-21.5",
-                        // A `resize-*` class passed to the component lands on the wrapper below; the textarea follows it.
+                        // A `resize-none` or `resize-y` passed to the component lands on the wrapper below; the textarea follows it. Horizontal
+                        // resizing is not supported: the border is the wrapper's, which the handle does not resize.
                         expandable ? "max-h-96 cursor-pointer resize-none overflow-y-auto" : "[resize:inherit]",
                     )}
                     data-slot="textarea"
