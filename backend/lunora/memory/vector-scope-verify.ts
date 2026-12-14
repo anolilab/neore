@@ -252,9 +252,18 @@ const repairPage = async (ctx: ActionCtx, userId: string, entries: Entry[], budg
             INDEX_NAME as Parameters<typeof ctx.vectors.getByIds>[0],
             chunk.map((entry) => entry.vectorId),
         );
-        const keyOf = new Map(records.map((record) => [record.id, record.metadata?.memory_scope]));
+        const held = new Map(records.map((record) => [record.id, record.metadata]));
 
-        missing.push(...chunk.filter((entry) => keyOf.get(entry.vectorId) !== entry.key));
+        // Both keys the filtered query matches on: the scope and the owning user (a merged guest's vector can still name the guest).
+        missing.push(
+            ...chunk.filter((entry) => {
+                const metadata = held.get(entry.vectorId);
+
+                return (
+                    metadata?.memory_scope !== entry.key || (entry.model_table_userId !== undefined && metadata.model_table_userId !== entry.model_table_userId)
+                );
+            }),
+        );
     }
 
     if (missing.length === 0) {
