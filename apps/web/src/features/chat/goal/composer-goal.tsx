@@ -25,13 +25,17 @@ interface ComposerGoalProps {
     threadId?: string;
 }
 
-/** A local model runs in the browser and never reaches the goal loop, so neither the goal control nor the pin is offered there. */
-export const useIsLocalGoalModel = (): boolean => {
+/**
+ * Whether the model runs in the browser (a local model never reaches the goal loop, so neither the goal control nor the pin is offered
+ * there), and whether that is known yet: a custom model's provider list has to load first. A built-in model is known at once.
+ */
+export const useGoalModelTarget = (): { isLocal: boolean; isResolved: boolean } => {
     const crpc = useCRPC();
     const currentModel: string = useCurrentModel();
-    const { data: providers } = useQuery(crpc.chat.custom_providers.listCustomProviders.queryOptions(isCustomModelId(currentModel) ? {} : skipToken));
+    const isCustom = isCustomModelId(currentModel);
+    const { data: providers } = useQuery(crpc.chat.custom_providers.listCustomProviders.queryOptions(isCustom ? {} : skipToken));
 
-    return findLocalModelTarget(providers, currentModel) !== undefined;
+    return { isLocal: findLocalModelTarget(providers, currentModel) !== undefined, isResolved: !isCustom || providers !== undefined };
 };
 
 /**
@@ -40,7 +44,7 @@ export const useIsLocalGoalModel = (): boolean => {
  */
 const ComposerGoal: FC<ComposerGoalProps> = ({ disabled, hidePin = false, threadId }) => {
     const { t } = useLingui();
-    const isLocalModel = useIsLocalGoalModel();
+    const { isLocal: isLocalModel } = useGoalModelTarget();
     const enabled = useGoalComposer((state) => state.enabled);
     const maxRounds = useGoalComposer((state) => state.maxRounds);
     const setEnabled = useGoalComposer((state) => state.setEnabled);

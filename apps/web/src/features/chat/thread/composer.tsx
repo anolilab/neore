@@ -53,7 +53,7 @@ import { useModelStore } from "@/features/chat/core/stores/model-store";
 import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { markPrefilledDraft } from "@/features/chat/core/utils/draft-origin";
 import { getValidThreadId } from "@/features/chat/core/utils/thread-id";
-import ComposerGoal, { useIsLocalGoalModel } from "@/features/chat/goal/composer-goal";
+import ComposerGoal, { useGoalModelTarget } from "@/features/chat/goal/composer-goal";
 import PinnedGoal from "@/features/chat/goal/pinned-goal";
 import HostComposer from "@/features/chat/host/host-composer";
 import PromptImprovementPanel from "@/features/chat/prompt-improvement/components/prompt-improvement-panel";
@@ -270,7 +270,8 @@ const ComposerInputWrapper: FC<{
     );
 };
 
-const PHONE_QUERY = "(max-width: 639px)";
+// Tailwind's `max-sm:` (below 40rem), which the toolbar's touch sizing uses: the two switch together at any browser font size.
+const PHONE_QUERY = "(width < 40rem)";
 
 const Composer: FC<ComposerProps> = ({
     animateEntrance = true,
@@ -287,7 +288,7 @@ const Composer: FC<ComposerProps> = ({
     const queryClient = useQueryClient();
     // Phones fold the toolbar's rarely used controls into one button (the same query the header's overflow uses).
     const isPhone = useMediaMatch(PHONE_QUERY);
-    const isLocalGoalModel = useIsLocalGoalModel();
+    const goalModel = useGoalModelTarget();
     const [isDrawOpen, setIsDrawOpen] = useState(false);
     const composerInputRef = useRef<ComposerInputRef>(null);
 
@@ -787,7 +788,7 @@ const Composer: FC<ComposerProps> = ({
                             {composerMode === "text" && validThreadId && !minimal && !compact && <CompactionChip key={validThreadId} />}
                             {isPhone ? (
                                 <ComposerPhoneOverflow>
-                                    {composerMode === "text" && !isAnonymous && !isLocalGoalModel && validThreadId && (
+                                    {composerMode === "text" && !isAnonymous && goalModel.isResolved && !goalModel.isLocal && validThreadId && (
                                         <PinnedGoal disabled={isSSEStreaming} threadId={validThreadId} />
                                     )}
                                     {composerMode === "text" && validThreadId && !minimal && <ComposerAskAside />}
