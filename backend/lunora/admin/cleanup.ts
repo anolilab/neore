@@ -452,6 +452,9 @@ const GUEST_TAIL_CALLS = 10;
 /** Rows of each table one host batch erases (`gdpr/batch.ts#BATCH`). */
 const HOST_BATCH_ROWS = 100;
 
+/** Threads one pass reads at most, whatever the budget: a read page. */
+const MAX_THREADS_READ = 300;
+
 /** Host batches (each a call, 100 hosts and 100 revocations) one account takes at most. */
 const MAX_HOST_CALLS_PER_ACCOUNT = 200;
 
@@ -523,7 +526,12 @@ export const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise
             return "kept";
         }
 
-        const threads = await callOnShard(internal.admin.cleanup.getUserThreads, { userId }, onUserShard);
+        // Read no more than this pass can take, and one more: that one says there are threads left, and keeps the guest for the next pass.
+        const threads = await callOnShard(
+            internal.admin.cleanup.getUserThreads,
+            { limit: Math.min(MAX_THREADS_READ, Math.floor(budget.calls / 2) + 1), userId },
+            onUserShard,
+        );
 
         // How many host batches the approvals and revocations take, and how many threads this pass can take with the budget that is left. The approvals and the revocation history go only at
         // the point of no return, after the threads and before the cascade, so a guest that is kept keeps them.
@@ -640,12 +648,15 @@ export const countWebhookRows = internalQuery
         };
     });
 
-export const getUserThreads = internalQuery.input({ userId: v.string() }).query(async ({ args: { userId }, ctx }) =>
-    ctx.db
-        .query("threads")
-        .withIndex("by_user_and_status", (q) => q.eq("userId", userId))
-        .collect(),
-);
+/**
+ * The first `limit` of the account's threads (all of them without one): a pass reads no more than it can take, so a guest with a very
+ * large history costs one bounded read, not all of it. Threads a pass deletes are gone from the next pass's read, which is its continuation.
+ */
+export const getUserThreads = internalQuery.input({ limit: v.optional(v.number()), userId: v.string() }).query(async ({ args: { limit, userId }, ctx }) => {
+    const query = ctx.db.query("threads").withIndex("by_user_and_status", (q) => q.eq("userId", userId));
+
+    return limit === undefined ? await query.collect() : await query.take(limit);
+});
 
 export const writeCleanupLog = internalMutation
     .input({

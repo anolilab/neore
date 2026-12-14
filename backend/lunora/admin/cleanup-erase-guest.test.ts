@@ -102,7 +102,18 @@ describe("eraseGuest", () => {
         let threads = threadsOf(1500);
         let deleted = false;
 
-        responses.set(THREADS, () => threads);
+        const limits: number[] = [];
+        const lengths: number[] = [];
+
+        // The read honours its limit, as the query does: no pass reads the guest's whole history.
+        responses.set(THREADS, (args) => {
+            const page = threads.slice(0, Number(args["limit"]));
+
+            limits.push(Number(args["limit"]));
+            lengths.push(page.length);
+
+            return page;
+        });
         responses.set(DELETE_THREAD, (args) => {
             threads = threads.filter((thread) => thread._id !== args["threadId"]);
 
@@ -136,6 +147,9 @@ describe("eraseGuest", () => {
 
         expect(deleted).toBe(true);
         expect(passes).toBeGreaterThan(1);
+        // More threads than one read page, and every read was a bounded page.
+        expect(limits.every((limit) => limit <= 300)).toBe(true);
+        expect(Math.max(...lengths)).toBeLessThanOrEqual(300);
         expect(threads).toHaveLength(0);
         // No pass that left threads behind touched the approvals.
         expect(hostsCalledWhileThreadsLeft.every((called) => !called)).toBe(true);
