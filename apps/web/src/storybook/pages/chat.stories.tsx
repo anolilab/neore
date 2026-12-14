@@ -90,11 +90,11 @@ export const Thread: Story = {
 
         if (isPhone) {
             await userEvent.click(await canvas.findByRole("button", { name: "Composer options" }, PAGE_WAIT));
-            await expect(
-                await within(await within(document.body).findByRole("dialog", { name: "Composer options" })).findByRole("combobox", {
-                    name: "Response language: English (US)",
-                }),
-            ).toBeVisible();
+            const dialog = await within(document.body).findByRole("dialog", { name: "Composer options" });
+
+            // The popup fades in: wait for it, so the visibility check does not race its zero-opacity first frame.
+            await animationsEnded(dialog);
+            await expect(await within(dialog).findByRole("combobox", { name: "Response language: English (US)" })).toBeVisible();
         } else {
             await expect(canvas.queryByRole("button", { name: "Composer options" })).not.toBeInTheDocument();
             await expect(await canvas.findAllByRole("combobox", { name: "Response language: English (US)" }, PAGE_WAIT)).not.toHaveLength(0);
