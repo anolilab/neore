@@ -113,7 +113,7 @@ const InlineEdit = ({
                     />
                 )}
                 {showControls && (
-                    <div className="flex items-center gap-1">
+                    <div className="flex shrink-0 items-center gap-1">
                         <Button className="h-8 w-8" onClick={handleSave} size="icon" variant="ghost">
                             <Check aria-hidden="true" className="h-4 w-4" />
                             <span className="sr-only">{t`Save`}</span>

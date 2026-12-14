@@ -367,7 +367,12 @@ export const HeaderOverflowOpen: Story = {
     play: async ({ canvas }) => {
         await settle(canvas);
         await expect(canvas.queryByRole("button", { name: "Link pull request" })).not.toBeInTheDocument();
-        await userEvent.click(await canvas.findByRole("button", { name: "More actions" }, PAGE_WAIT));
+
+        const moreActions = await canvas.findByRole("button", { name: "More actions" }, PAGE_WAIT);
+
+        // On a phone a long title shortens (its text truncates); it must not push the trigger past the screen's edge.
+        await expect(moreActions.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth);
+        await userEvent.click(moreActions);
 
         const menu = within(document.body);
 

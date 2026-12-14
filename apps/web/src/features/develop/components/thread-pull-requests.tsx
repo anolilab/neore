@@ -343,8 +343,15 @@ const ThreadPullRequests = ({
         }
     };
 
+    // The compact row keeps the room its link button needs, plus the gap when linked requests share the row; none when the button is absent.
+    let compactMinWidth = "min-w-0";
+
+    if (linkButtonShown || wantsLinkButton) {
+        compactMinWidth = (links.data?.length ?? 0) > 0 ? "min-w-9" : "min-w-7";
+    }
+
     return (
-        <div className={cn("flex items-center gap-2", compact ? "min-w-0 flex-nowrap" : "flex-wrap")}>
+        <div className={cn("flex items-center gap-2", compact ? ["flex-nowrap", compactMinWidth] : "flex-wrap")}>
             {links.isPending && links.fetchStatus === "fetching" && (
                 <span className="sr-only" role="status">
                     {t`Loading the linked pull requests…`}

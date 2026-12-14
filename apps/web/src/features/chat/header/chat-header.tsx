@@ -160,16 +160,17 @@ const ChatSiteHeader: FC<{ threadId?: string }> = ({ threadId }) => {
             trigger={<SidebarTrigger className="ml-2" name="left" />}
             workspaceSwitch
         >
-            <div className="flex items-center gap-2">
+            {/* `min-w-0` down to the title, so a long one shortens (its text already truncates) instead of pushing the header's actions off a phone. */}
+            <div className="flex min-w-0 items-center gap-2">
                 <InlineEdit
-                    className="border-none px-0 py-0 text-sm font-medium hover:bg-transparent"
+                    className="min-w-0 border-none px-0 py-0 text-sm font-medium hover:bg-transparent"
                     defaultValue={isValid ? undefined : title}
                     disabled={isValid ? !model : false}
                     onSave={isValid && model ? handleSave : undefined}
                     renderInput={(props) => (
                         <input
                             {...props}
-                            className="focus-visible:ring-ring/50 h-7 min-w-[200px] border-none bg-transparent py-0 text-sm leading-tight font-medium shadow-none focus:outline-none focus-visible:ring-1"
+                            className="focus-visible:ring-ring/50 h-7 w-[200px] min-w-0 shrink border-none bg-transparent py-0 text-sm leading-tight font-medium shadow-none focus:outline-none focus-visible:ring-1"
                         />
                     )}
                     // The title is prose: the desktop shell turns spellcheck off page-wide.
