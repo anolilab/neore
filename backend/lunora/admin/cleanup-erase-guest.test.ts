@@ -27,6 +27,9 @@ const DELETE_THREAD = "agent_threads:deleteAllForThreadIdAsync";
 const HOSTS = "admin_cleanup:cleanupEraseHosts";
 const CASCADE = "admin_cleanup:cleanupCascadeDelete";
 const RECORD = "admin_cleanup:cleanupDeleteUserRecord";
+const KEEP = "admin_cleanup:cleanupKeepMarker";
+const LEFTOVERS = "admin_cleanup:userChatLeftovers";
+const RELEASE = "lib_account_moves:endAccountMoveFor";
 
 const threadsOf = (count: number) =>
     Array.from({ length: count }, (_value, index) => {
@@ -74,6 +77,9 @@ beforeEach(() => {
     });
     responses.set(RECORD, () => {
         return { held: true };
+    });
+    responses.set(LEFTOVERS, () => {
+        return { pins: false };
     });
 });
 
@@ -209,5 +215,52 @@ describe("eraseGuest", () => {
 
         // Every call was taken from the budget before it was made.
         expect(calls.length).toBeLessThanOrEqual(600 - budget.calls);
+    });
+
+    it("charges the lease request of a guest it refuses, and gives back only the calls it did not make", async () => {
+        responses.set(BEGIN, () => {
+            return { started: false };
+        });
+
+        const budget = { calls: 600 };
+
+        expect(await eraseGuest("user-1" as never, budget)).toBe("kept");
+        expect(budget.calls).toBe(599);
+        expect(calls).toStrictEqual([BEGIN]);
+    });
+
+    it("keeps its erasing marker for the next pass when it defers after a thread deletion has begun", async () => {
+        responses.set(THREADS, () => {
+            return { isDone: false, threads: threadsOf(400) };
+        });
+
+        expect(await eraseGuest("user-1" as never, { calls: 600 })).toBe("kept");
+        expect(calls).toContain(DELETE_THREAD);
+        expect(calls).toContain(KEEP);
+        expect(calls).not.toContain(RELEASE);
+    });
+
+    it("releases its marker when it defers before any deletion has begun", async () => {
+        responses.set(THREADS, () => {
+            return { isDone: true, threads: threadsOf(3) };
+        });
+
+        expect(await eraseGuest("user-1" as never, { calls: 6 })).toBe("kept");
+        expect(calls).not.toContain(DELETE_THREAD);
+        expect(calls).toContain(RELEASE);
+        expect(calls).not.toContain(KEEP);
+    });
+
+    it("keeps the guest, and its marker, when its thread rows are gone but its pins remain", async () => {
+        storeOf(2);
+        responses.set(LEFTOVERS, () => {
+            return { pins: true };
+        });
+
+        expect(await eraseGuest("user-1" as never, { calls: 600 })).toBe("kept");
+        expect(calls).not.toContain(HOSTS);
+        expect(calls).not.toContain(CASCADE);
+        expect(calls).not.toContain(RECORD);
+        expect(calls).toContain(KEEP);
     });
 });

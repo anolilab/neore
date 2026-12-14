@@ -221,11 +221,47 @@ export const pinWritesInFlightUntil = async (context: Pick<QueryCtx, "db">, user
 export const beginCleanupLease = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<boolean> => {
     const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
 
-    if (page.some((row) => row.kind === "erasing" || ((row.kind === "merging" || row.kind === "importing") && isLiveMarker(row, now)))) {
+    if (page.some((row) => (row.kind === "merging" || row.kind === "importing") && isLiveMarker(row, now))) {
+        return false;
+    }
+
+    const erasing = page.filter((row) => row.kind === "erasing");
+
+    if (erasing.length > 0) {
+        // A marker an earlier pass kept because it had begun to delete the guest (`keepCleanupMarker`) is taken on by this pass, in one
+        // conditional write: of two passes only one gets it, and the guest is never open to a merge between them.
+        const kept = erasing.find((row) => row.leaseId === RESUMABLE_RUN && typeof row.cleanupKey === "string");
+
+        if (erasing.length === 1 && kept !== undefined) {
+            const taken = await context.db.patchIf("accountMoves", kept._id, { patch: { createdAt: now, leaseId: runId }, where: { leaseId: RESUMABLE_RUN } });
+
+            return taken.applied;
+        }
+
         return false;
     }
 
     return (await insertCleanupMarker(context, userId, runId, now)) && (await confirmCleanupMarker(context, userId, runId, now));
+};
+
+/** The run id of a cleanup marker an earlier pass kept on purpose, for the next pass to take on. */
+export const RESUMABLE_RUN = "resumable";
+
+/**
+ * Keeps this run's marker when the pass ends with the guest only partly deleted: it stays an erasure (a merge stops for it, so none copies a
+ * partial guest) and the next pass takes it on (`beginCleanupLease`). Only a marker that names this run is changed.
+ */
+export const keepCleanupMarker = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<boolean> => {
+    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+    const own = page.find((row) => row.kind === "erasing" && row.leaseId === runId);
+
+    if (own === undefined) {
+        return false;
+    }
+
+    const kept = await context.db.patchIf("accountMoves", own._id, { patch: { createdAt: now, leaseId: RESUMABLE_RUN }, where: { leaseId: runId } });
+
+    return kept.applied;
 };
 
 /**

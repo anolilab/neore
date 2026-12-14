@@ -27,6 +27,8 @@ export const handOverGuestMerge = async (record: () => Promise<unknown>, queue: 
         }
     }
 
+    // The guest's marker alone, when the record could not be written. If that fails too, the hand-over throws before the job is queued: the
+    // conversion is refused and tried again, so no job runs with the guest unmarked and no cleanup window opens.
     if (failure !== null && markGuest !== undefined) {
         await markGuest();
     }

@@ -17,7 +17,9 @@ import {
     admitPinWriteAs,
     beginAccountMove,
     CLEANUP_ADMISSION_MS,
+    erasureStateOf,
     heartbeatCleanupMarker,
+    keepCleanupMarker,
     reclaimStaleCleanupCandidates,
     confirmCleanupMarker,
     insertCleanupMarker,
@@ -606,6 +608,25 @@ describe("the admin cleanup's erasing marker", () => {
             expect(await markers(harness, "user-live")).toStrictEqual(["erasing"]);
         } finally {
             vi.useRealTimers();
+            harness.close();
+        }
+    });
+
+    it("lets only one next pass take on a marker the last pass kept, and a merge still stops for it meanwhile", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await begin(harness, "user-kept", "run-a");
+
+            expect(await harness.run(async (context: any) => await keepCleanupMarker(context, "user-kept", "run-a", Date.now()))).toBe(true);
+            // Kept for the next pass, it is still an erasure: a merge stops for it, so none copies the partial guest.
+            expect(await harness.run(async (context: any) => await erasureStateOf(context, "user-kept", Date.now()))).toBe("erasing");
+            // A different run cannot keep it, and one new run takes it on; a second finds it taken.
+            expect(await harness.run(async (context: any) => await keepCleanupMarker(context, "user-kept", "run-x", Date.now()))).toBe(false);
+            expect(await begin(harness, "user-kept", "run-b")).toStrictEqual({ started: true });
+            expect(await begin(harness, "user-kept", "run-c")).toStrictEqual({ started: false });
+            expect(await markers(harness, "user-kept")).toStrictEqual(["erasing"]);
+        } finally {
             harness.close();
         }
     });

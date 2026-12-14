@@ -91,7 +91,6 @@ import {
     endAccountMove,
     erasureStateOf,
     hasAccountMove,
-    isErasing,
     MERGE_MARKER_MAX_AGE_MS,
     reclaimStaleCleanupCandidates,
     pinWritesInFlightUntil,
@@ -1474,7 +1473,13 @@ const ERASURE_CHECK_STATEMENTS = 2;
  * wrote before the erasure's marker was visible to it stays the new account's (`docs/agents/guest-merge.md`).
  */
 const stoppedForErasure = async (ctx: Pick<MutationCtx, "db">, from: string, to: string, now: number): Promise<boolean> => {
-    if (!(await isErasing(ctx, from)) && !(await isErasing(ctx, to))) {
+    // A cleanup candidate never confirmed and gone stale is a dead run's: removed, so it is neither an erasure nor a reason to stop.
+    await reclaimStaleCleanupCandidates(ctx, from, now);
+    await reclaimStaleCleanupCandidates(ctx, to, now);
+
+    // Only an erasure stops the merge: an account deletion's marker, or a confirmed cleanup's. An unconfirmed candidate is the merge's own
+    // marker making the cleanup take it back, so the merge goes on and keeps its progress.
+    if ((await erasureStateOf(ctx, from, now)) !== "erasing" && (await erasureStateOf(ctx, to, now)) !== "erasing") {
         return false;
     }
 

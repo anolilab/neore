@@ -14,7 +14,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { adminAction, adminMutation, adminQuery, rateLimit } from "../lib/crpc";
 import { withoutUndefined } from "../lib/patch";
-import { beginCleanupLease, CLEANUP_LIVE_MS, heartbeatCleanupMarker } from "../lib/account-moves";
+import { beginCleanupLease, CLEANUP_LIVE_MS, heartbeatCleanupMarker, keepCleanupMarker } from "../lib/account-moves";
 import { cascadeDeleteUserNow } from "../auth/hooks";
 import { deleteEventWebhookHostsOf } from "../auth/gdpr";
 import { callOnShard } from "../lib/cross-shard";
@@ -340,6 +340,27 @@ export const heartbeatCleanupErasure = internalMutation
         return { held: await heartbeatCleanupMarker(ctx, args.userId, args.runId, ctx.now) };
     });
 
+/** Keeps this run's erasing marker for the next pass (`lib/account-moves.ts#keepCleanupMarker`): the guest is partly deleted. */
+export const cleanupKeepMarker = internalMutation
+    .input({ runId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ kept: v.boolean() }))
+    .mutation(async ({ args, ctx }) => {
+        return { kept: await keepCleanupMarker(ctx, args.userId, args.runId, ctx.now) };
+    });
+
+/**
+ * What of a guest's chat data is left once its thread rows are gone, found by the user alone: its pins. A thread's other leftovers (streams,
+ * summaries, grants) are keyed by a thread the guest no longer has, and the delete's own chain finishes them.
+ */
+export const userChatLeftovers = internalQuery
+    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ pins: v.boolean() }))
+    .query(async ({ args, ctx }) => {
+        const pin = await ctx.db.threadPins.findFirst({ consistency: "primary", where: { userId: args.userId } });
+
+        return { pins: pin !== null && pin !== undefined };
+    });
+
 /**
  * The cleanup's destructive steps on the account's shard. Each is one call that checks the run still holds its erasing marker (and renews
  * it) and then does its work: a run an admin cleared, or whose marker is another run's, finds `held: false` and changes nothing.
@@ -517,6 +538,8 @@ export const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise
     // The user's threads and settings live on THEIR shard, not the admin's this action runs on.
     const onUserShard = { shardKey: userId };
     const runId = crypto.randomUUID();
+    // Set once anything of the guest has been deleted: from then on the pass never releases its marker, so no merge copies a partial guest.
+    let deletionStarted = false;
     const lost = (): LunoraError => new LunoraError("CONFLICT", "This cleanup run's marker is gone, so the account is kept");
 
     try {
@@ -527,8 +550,9 @@ export const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise
         const { started } = await callOnShard(internal.admin.cleanup.beginCleanupErasure, { runId, userId }, onUserShard);
 
         if (!started) {
-            // Skipped: nothing was done, so the calls reserved for it go back.
-            budget.calls += GUEST_BASE_CALLS;
+            // Skipped: nothing of the guest was touched, so the calls reserved for the rest go back; the lease request itself was made, and
+            // stays charged.
+            budget.calls += GUEST_BASE_CALLS - 1;
 
             return "kept";
         }
@@ -553,6 +577,8 @@ export const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise
         if (plan.batch === 0 && !plan.complete) {
             throw new AccountKept("the action's call budget is spent");
         }
+
+        deletionStarted = plan.batch > 0;
 
         const threadResults = await Promise.allSettled(
             threads.slice(0, plan.batch).map(async (thread: { _id: string }) => {
@@ -585,6 +611,16 @@ export const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise
         if (remaining.threads.length > 0) {
             throw new AccountKept("the account's threads are still being deleted");
         }
+
+        // A thread row goes only after its messages, so none are left behind it; its pins are found by the user and checked too.
+        const leftovers = await callOnShard(internal.admin.cleanup.userChatLeftovers, { userId }, onUserShard);
+
+        if (leftovers.pins) {
+            throw new AccountKept("the account's pins are still being deleted");
+        }
+
+        // From here the approvals, the session rows and the record go: the pass is past the point of no return.
+        deletionStarted = true;
 
         // The point of no return for the approvals: a batch a call, as the deletion workflow does, so the user-record delete never shares one
         // write budget with them. The calls were reserved above; rows that appeared since (none can: the marker refuses a new approval) would
@@ -621,9 +657,15 @@ export const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise
         // The account stays: it must not be left locked as being deleted. Only this run's marker goes (it names its run, so another run's or
         // an account deletion's stays); a release that fails is logged, and the error that stopped the run is the one rethrown.
         try {
-            await callOnShard(internal.lib.account_moves.endAccountMoveFor, { kind: "erasing", ownOnly: true, runId, userId }, onUserShard);
+            if (deletionStarted) {
+                // The guest is partly deleted: its marker stays, kept for the next pass, which finishes the deletion. A merge meanwhile stops
+                // for it, so none copies the partial chats.
+                await callOnShard(internal.admin.cleanup.cleanupKeepMarker, { runId, userId }, onUserShard);
+            } else {
+                await callOnShard(internal.lib.account_moves.endAccountMoveFor, { kind: "erasing", ownOnly: true, runId, userId }, onUserShard);
+            }
         } catch (releaseError) {
-            console.error(`Cleanup: user ${userId} was kept but its erasing marker could not be released:`, releaseError);
+            console.error(`Cleanup: user ${userId} was kept but its erasing marker could not be released or kept:`, releaseError);
         }
 
         if (error instanceof AccountKept) {

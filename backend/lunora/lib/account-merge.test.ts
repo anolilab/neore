@@ -3356,6 +3356,51 @@ describe("a guest merge against an admin cleanup of the same guest", () => {
     });
 });
 
+describe("a merge's steps against a cleanup's marker", () => {
+    const importOnce = async (harness: ReturnType<typeof lunoraTest>) =>
+        await harness.run(async (context: any) => {
+            const { generation } = await context.runMutation(acquireMergeLease, { from: "guest", to: "user" });
+
+            await context.runMutation(recordGuestMerge, { from: "guest", to: "user" });
+
+            return await context.runMutation(importShardRows, { from: "guest", generation, rows: [], table: "runWebhooks", to: "user" });
+        });
+
+    it("goes on, keeping its progress, past a young unconfirmed cleanup candidate", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            await harness.run(async (context: any) => await insertCleanupMarker(context, "guest", "run-a", Date.now()));
+
+            expect(await importOnce(harness)).not.toMatchObject({ erasing: true });
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("reclaims an expired unconfirmed candidate instead of stopping for it, and stops for a confirmed cleanup", async () => {
+        const stale = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            await stale.run(async (context: any) => await insertCleanupMarker(context, "guest", "run-dead", Date.now() - 10 * CLEANUP_ADMISSION_MS));
+
+            expect(await importOnce(stale)).not.toMatchObject({ erasing: true });
+        } finally {
+            stale.close();
+        }
+
+        const confirmed = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            await confirmed.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId: "guest" }));
+
+            expect(await importOnce(confirmed)).toMatchObject({ erasing: true });
+        } finally {
+            confirmed.close();
+        }
+    });
+});
+
 describe("importShardRows for eventWebhookHosts and removals", () => {
     const run = async (approvedAt: number, revokedAt: number | undefined) => {
         const harness = lunoraTest(schemaWithShardedTables([]) as never);
@@ -3387,6 +3432,10 @@ describe("importShardRows for eventWebhookHosts and removals", () => {
 
     it("skips a guest approval older than the account's removal of the host", async () => {
         expect(await run(10, 20)).toBe(0);
+    });
+
+    it("skips a guest approval made at the very time of the account's removal, which the removal holds", async () => {
+        expect(await run(20, 20)).toBe(0);
     });
 
     it("copies a guest approval made after the account's removal of the host", async () => {
