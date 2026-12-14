@@ -3279,27 +3279,39 @@ describe("a guest merge against an admin cleanup of the same guest", () => {
 
     it("waits, keeping its progress and markers, when it reads a cleanup marker that is not yet confirmed", async () => {
         const harness = lunoraTest(schemaWithShardedTables([]) as never);
+        // One fixed clock for the whole test: what the merge asks to wait for is then an exact value.
+        const now = 1_800_000_000_000;
+
+        vi.useFakeTimers({ now, toFake: ["Date"] });
+
+        const progressRow = async () =>
+            await harness.run(async (context: any) => {
+                const { page } = await context.db.idempotencyClaims.findMany({ where: { key: "guest", scope: MERGE_PROGRESS_SCOPE } });
+
+                return page.map((row: { result?: string }) => row.result);
+            });
 
         try {
             // The cleanup's candidate marker is there first (inserted, not yet confirmed); the hand-over then marks the guest, as it does
             // between a cleanup's read and its confirmation.
-            await harness.run(async (context: any) => await insertCleanupMarker(context, "guest", "run-a", Date.now()));
+            await harness.run(async (context: any) => await insertCleanupMarker(context, "guest", "run-a", now));
             await harness.run(async (context: any) => await context.runMutation(recordGuestMerge, { from: "guest", to: "user" }));
 
+            const before = await progressRow();
             const begun = (await start(harness)) as { pinWritesUntil: number | null; stopped: boolean };
 
             expect(begun.stopped).toBe(false);
-            expect(begun.pinWritesUntil).not.toBeNull();
+            // Waits exactly the admission window from now.
+            expect(begun.pinWritesUntil).toBe(now + CLEANUP_ADMISSION_MS);
 
-            const progress = await harness.run(async (context: any) => {
-                const { page } = await context.db.idempotencyClaims.findMany({ where: { key: "guest", scope: MERGE_PROGRESS_SCOPE } });
+            // The progress record is unchanged, and the merge's marker stays beside the cleanup's.
+            expect(before).toHaveLength(1);
+            expect(await progressRow()).toStrictEqual(before);
+            const markerKinds = await kinds(harness);
 
-                return page.length;
-            });
-
-            expect(progress).toBe(1);
-            expect(await kinds(harness)).toContain("merging");
+            expect(markerKinds.toSorted((first, second) => first.localeCompare(second))).toStrictEqual(["erasing", "merging"]);
         } finally {
+            vi.useRealTimers();
             harness.close();
         }
     });
