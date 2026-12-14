@@ -56,9 +56,23 @@ export const BATCH_CALLS = 4 + 2 * PROBE_BATCH;
 
 const INDEX_NAME = getVectorIndexName(1024);
 
+/** A resume place within a page: the creation time and id of the last vector handled (`<ms>:<id>`). */
+const afterOf = (entry: Pick<Entry, "at" | "vectorId">): string => `${String(entry.at)}:${entry.vectorId}`;
+
+const parseAfter = (after: string): { at: number; id: string } => {
+    const split = after.indexOf(":");
+
+    return { at: Number(after.slice(0, split)), id: after.slice(split + 1) };
+};
+
+const isAfter = (entry: Pick<Entry, "at" | "vectorId">, place: { at: number; id: string }): boolean =>
+    entry.at > place.at || (entry.at === place.at && entry.vectorId > place.id);
+
 /** One memory vector the index should hold: its id and the metadata its upsert carries. */
 const vEntry = v.object({
     archived: v.optional(v.boolean()),
+    /** The row's creation time: with the id, its place in the page's order. */
+    at: v.number(),
     /** Upserted again whatever the index answers (the one-time backfill of vectors written before the metadata index). */
     force: v.boolean(),
     key: v.string(),
@@ -71,6 +85,7 @@ const vEntry = v.object({
 
 type Entry = {
     archived?: boolean;
+    at: number;
     force: boolean;
     key: string;
     model_table_threadId?: string;
@@ -143,6 +158,7 @@ export const memoryVectorEntriesPage = internalQuery
 
             entries.push({
                 ...(row.archived !== undefined && { archived: row.archived }),
+                at: row._creationTime,
                 // Also a row whose stored owner key is not the owner's (a merged guest's): the repair corrects it with the write.
                 force: (walk !== null && row._creationTime < walk.claimedAt) || row.model_table_userId !== vectorFilterKey(row.model, "memories", args.userId),
                 key,
@@ -232,10 +248,10 @@ export const requeueMemoryVectorsStep = internalMutation
 /** Saves where the run stopped, or that its pass is over (verified, or a new pass), unless the walk was restarted or the account is being erased since it began. */
 export const saveMemoryVectorVerifyProgressStep = internalMutation
     .input({
+        after: v.optional(v.string().max(MAX_LENGTH.id)),
         claimedAt: v.number(),
         cursor: v.optional(v.string().max(MAX_LENGTH.cursor)),
         dirty: v.boolean(),
-        offset: v.optional(v.number()),
         recheck: v.optional(v.boolean()),
         token: v.optional(v.string().max(MAX_LENGTH.id)),
     })
@@ -254,7 +270,7 @@ export const saveMemoryVectorVerifyProgressStep = internalMutation
             {
                 dirty: args.dirty,
                 ...(args.cursor !== undefined && { cursor: args.cursor }),
-                ...(args.offset !== undefined && { offset: args.offset }),
+                ...(args.after !== undefined && { after: args.after }),
                 ...(args.token !== undefined && { token: args.token }),
             },
             ctx.now,
@@ -365,14 +381,14 @@ const PROBE_TOP_K = 20;
 
 /** Where a run starts, and what the pass has found so far. */
 export interface VerifyStart {
+    /** Vectors of the page at `cursor` already handled: the run goes on with the next. */
+    after?: string;
     /** The one-time backfill pass of the first verification (see {@link memoryVectorEntriesPage}). */
     backfill?: boolean;
     /** The run's call budget: {@link RUN_CALL_BUDGET}, unless a test says otherwise. */
     callBudget?: number;
     cursor?: string;
     dirty: boolean;
-    /** Vectors of the page at `cursor` already handled: the run goes on with the next. */
-    offset?: number;
     /** The periodic re-check of a verified shard, not the first verification. */
     recheck?: boolean;
     /** The token of the run the claim names: a job whose token is no longer the claim's exits without writing. */
@@ -383,7 +399,7 @@ export interface VerifyStart {
 export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string, claimedAt: number, start?: VerifyStart): Promise<VerifyScopeResult> => {
     const budget: Budget = { calls: 2, limit: start?.callBudget ?? RUN_CALL_BUDGET };
     let cursor = start?.cursor;
-    let offset = start?.offset ?? 0;
+    let after = start?.after;
     let dirty = start?.dirty ?? false;
     let read = 0;
     let repaired = 0;
@@ -411,7 +427,12 @@ export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string,
 
         let stopped = false;
 
-        const batches = chunks(result.entries.slice(offset), PROBE_BATCH);
+        // Resume after the last vector handled, by its place in the page's order (creation time, then id): a row deleted since the
+        // last run cannot move the place, as a count of rows would.
+        const place = after === undefined ? undefined : parseAfter(after);
+        const remaining = place === undefined ? result.entries : result.entries.filter((entry) => isAfter(entry, place));
+        const batches = chunks(remaining, PROBE_BATCH);
+        let handled: string | undefined;
 
         for (const batch of batches) {
             if (budget.calls + BATCH_CALLS > budget.limit) {
@@ -424,15 +445,17 @@ export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string,
 
             repaired += queued;
             dirty ||= queued > 0;
-            offset += batch.length;
+            handled = afterOf(batch.at(-1) as Entry);
         }
 
         if (stopped) {
             // The place is inside the page: the next run reads it again and goes on after the vectors handled.
+            after = handled ?? after;
+
             break;
         }
 
-        offset = 0;
+        after = undefined;
 
         if (result.next === null) {
             complete = true;
@@ -448,7 +471,7 @@ export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string,
         claimedAt,
         dirty,
         recheck: start?.recheck === true,
-        ...(offset > 0 && { offset }),
+        ...(after !== undefined && { after }),
         ...(start?.token !== undefined && { token: start.token }),
         ...(!complete && cursor !== undefined && { cursor }),
     });
@@ -461,11 +484,11 @@ export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string,
 /** Scheduled by the walk's end, by the sweep and by a run that spent its budget (`armMemoryVectorScopeVerify`), on the user's shard. */
 export const verifyMemoryVectorScope = internalAction
     .input({
+        after: v.optional(v.string().max(MAX_LENGTH.id)),
         backfill: v.optional(v.boolean()),
         claimedAt: v.number(),
         cursor: v.optional(v.string().max(MAX_LENGTH.cursor)),
         dirty: v.optional(v.boolean()),
-        offset: v.optional(v.number()),
         recheck: v.optional(v.boolean()),
         token: v.optional(v.string().max(MAX_LENGTH.id)),
         userId: v.string(),
@@ -475,7 +498,7 @@ export const verifyMemoryVectorScope = internalAction
         await verifyMemoryVectorScopeRun(ctx, args.userId, args.claimedAt, {
             dirty: args.dirty ?? false,
             recheck: args.recheck === true,
-            ...(args.offset !== undefined && { offset: args.offset }),
+            ...(args.after !== undefined && { after: args.after }),
             ...(args.backfill === true && { backfill: true }),
             ...(args.token !== undefined && { token: args.token }),
             ...(args.cursor !== undefined && { cursor: args.cursor }),
