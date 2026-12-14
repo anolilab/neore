@@ -403,6 +403,31 @@ export const hasAccountMove = async (context: Pick<QueryCtx, "db">, userId: stri
     return page.some((row) => row.kind === kind);
 };
 
+/**
+ * How long a cleanup's erasing marker may be a candidate that is not yet admitted: it is inserted before it is confirmed
+ * ({@link confirmCleanupMarker}), and a merge that marks the guest in between makes the cleanup remove it again. Counted from the row's
+ * creation, which no heartbeat moves.
+ */
+export const CLEANUP_ADMISSION_MS = 60 * 1000;
+
+/**
+ * What a merge sees of the account's erasing markers: `none`; `admitting`, when every one is a cleanup's (it carries a `cleanupKey`) and
+ * younger than {@link CLEANUP_ADMISSION_MS}, so it may be taken back at once and the merge should wait, not stop; or `erasing`, which has
+ * priority over the merge: an account deletion's marker, or a cleanup's that has outlived its admission.
+ */
+export const erasureStateOf = async (context: Pick<QueryCtx, "db">, userId: string, now: number): Promise<"admitting" | "erasing" | "none"> => {
+    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+    const erasing = page.filter((row) => row.kind === "erasing");
+
+    if (erasing.length === 0) {
+        return "none";
+    }
+
+    const admitting = erasing.every((row) => typeof row.cleanupKey === "string" && now - row._creationTime < CLEANUP_ADMISSION_MS);
+
+    return admitting ? "admitting" : "erasing";
+};
+
 /** Whether an erasure of the account is active. A guest merge checks it before it moves a pin: an erasure removes those pins. */
 export const isErasing = async (context: Pick<QueryCtx, "db">, userId: string): Promise<boolean> => {
     const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });

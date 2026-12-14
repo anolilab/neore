@@ -85,7 +85,16 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { isMergeDestination, mergeSourceState } from "../auth/lib/merge-destination";
 import { mergeSkippedSteps } from "../auth/lib/setup-step-limits";
-import { beginAccountMove, endAccountMove, hasAccountMove, isErasing, MERGE_MARKER_MAX_AGE_MS, pinWritesInFlightUntil } from "./account-moves";
+import {
+    beginAccountMove,
+    CLEANUP_ADMISSION_MS,
+    endAccountMove,
+    erasureStateOf,
+    hasAccountMove,
+    isErasing,
+    MERGE_MARKER_MAX_AGE_MS,
+    pinWritesInFlightUntil,
+} from "./account-moves";
 import { AUDIT_TABLES } from "./audit-triggers";
 import { hasClaimWithPrefix, prefixEnd, releaseClaimsWithPrefix } from "./claim-once";
 import { authLogger } from "./logger";
@@ -1350,7 +1359,10 @@ export const resumeStalledMerges = async (ctx: MutationCtx): Promise<{ dropped: 
         const finished = to !== undefined && (await mergeFinished(ctx.db, from, now)) && !(await mergeCleanupPending(ctx, from, to));
         const stopped =
             !finished &&
-            (to === undefined || (progress !== null && progress.run >= MAX_MERGE_RUNS) || (await isErasing(ctx, to)) || (await isErasing(ctx, from)));
+            (to === undefined ||
+                (progress !== null && progress.run >= MAX_MERGE_RUNS) ||
+                (await erasureStateOf(ctx, to, now)) === "erasing" ||
+                (await erasureStateOf(ctx, from, now)) === "erasing");
 
         if (stopped) {
             // Its markers end with the record, so a merge that stopped here (the run cap, an erasure) no longer refuses the
@@ -2980,7 +2992,15 @@ export const beginMergeRun = internalMutation
         await markGuestMerging(ctx, args.from, args.to, now);
         await beginImporting(ctx, args.from, args.to, now);
 
-        if ((await isErasing(ctx, args.to)) || (await isErasing(ctx, args.from))) {
+        const states = new Set([await erasureStateOf(ctx, args.from, now), await erasureStateOf(ctx, args.to, now)]);
+
+        // A cleanup's marker still within its admission is only a candidate: the marker this merge has just written makes the cleanup take it
+        // back. The merge waits and tries again, with its progress and its markers, instead of ending for an erasure that is not going to be.
+        if (!states.has("erasing") && states.has("admitting")) {
+            return { cleanup: false, finished: false, pinWritesUntil: now + CLEANUP_ADMISSION_MS, stopped: false, superseded: false };
+        }
+
+        if (states.has("erasing")) {
             await endImporting(ctx, args.from, args.to, now);
             await endGuestMerging(ctx, args.from);
             // The merge ends here: nothing is left for the stalled-merge sweep to restart.
