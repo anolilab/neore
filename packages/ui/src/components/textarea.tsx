@@ -123,8 +123,9 @@ const Textarea = ({
             <span
                 className={
                     cn(
-                        // `resize-y` by default (the stylesheet's textarea default); a caller's `resize-none` or `resize-x` replaces it.
-                        "resize-y",
+                        // `resize-y` by default (the stylesheet's textarea default); a caller's `resize-none` replaces it. An expandable field
+                        // opens a dialog instead and never resizes, whatever the caller passes.
+                        !expandable && "resize-y",
                         {
                             "cursor-pointer pr-8": expandable,
                             "text-foreground border-input bg-background ring-ring/24 has-focus-visible:has-aria-invalid:border-destructive/64 has-focus-visible:has-aria-invalid:ring-destructive/16 has-aria-invalid:border-destructive/36 has-focus-visible:border-ring dark:bg-input/32 dark:has-aria-invalid:ring-destructive/24 relative inline-flex w-full rounded-lg border bg-clip-padding text-base shadow-xs transition-shadow before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] not-has-disabled:has-not-focus-visible:not-has-aria-invalid:before:shadow-[0_1px_--theme(--color-black/4%)] has-focus-visible:ring-[3px] has-disabled:opacity-64 has-[:disabled,:focus-visible,[aria-invalid]]:shadow-none sm:text-sm dark:bg-clip-border dark:not-has-disabled:has-not-focus-visible:not-has-aria-invalid:before:shadow-[0_-1px_--theme(--color-white/8%)]":
