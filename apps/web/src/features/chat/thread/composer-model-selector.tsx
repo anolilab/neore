@@ -137,9 +137,9 @@ const ComposerModelSelector: FC<ComposerModelSelectorProps> = ({ className }) =>
                     <span className="text-muted-foreground text-xs @max-[26rem]/strip:sr-only" id={autoLabelId}>{t`Auto`}</span>
                     <Switch
                         aria-labelledby={autoLabelId}
-                        // The switch is 14px tall; its hit area (an `after:` box) grows to 44px high on a phone, inside the 44px box the group reserves.
+                        // The switch is 14px tall; its hit area (an `after:` box) is a 44px square centred on the track on a phone, filling the 44px box the group reserves.
                         checked={autoModel}
-                        className="max-sm:after:-inset-x-2.5 max-sm:after:-inset-y-[15px]"
+                        className="max-sm:after:inset-auto max-sm:after:top-1/2 max-sm:after:left-1/2 max-sm:after:size-11 max-sm:after:-translate-1/2"
                         disabled={(Boolean(threadId) && isRunning) || autoModelPending}
                         onCheckedChange={(checked) => {
                             setAutoModel(checked).catch((error: unknown) => {

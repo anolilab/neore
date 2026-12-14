@@ -53,8 +53,7 @@ import { useModelStore } from "@/features/chat/core/stores/model-store";
 import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { markPrefilledDraft } from "@/features/chat/core/utils/draft-origin";
 import { getValidThreadId } from "@/features/chat/core/utils/thread-id";
-import ComposerGoal, { useGoalModelTarget } from "@/features/chat/goal/composer-goal";
-import PinnedGoal from "@/features/chat/goal/pinned-goal";
+import ComposerGoal, { PhonePinnedGoal } from "@/features/chat/goal/composer-goal";
 import HostComposer from "@/features/chat/host/host-composer";
 import PromptImprovementPanel from "@/features/chat/prompt-improvement/components/prompt-improvement-panel";
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
@@ -286,9 +285,8 @@ const Composer: FC<ComposerProps> = ({
 }) => {
     const crpc = useCRPC();
     const queryClient = useQueryClient();
-    // Phones fold the toolbar's rarely used controls into one button (the same query the header's overflow uses).
+    // Phones fold the toolbar's rarely used controls into one button (below Tailwind's `sm`, as the toolbar's touch sizing; the header's overflow has its own pixel query).
     const isPhone = useMediaMatch(PHONE_QUERY);
-    const goalModel = useGoalModelTarget();
     const [isDrawOpen, setIsDrawOpen] = useState(false);
     const composerInputRef = useRef<ComposerInputRef>(null);
 
@@ -788,8 +786,8 @@ const Composer: FC<ComposerProps> = ({
                             {composerMode === "text" && validThreadId && !minimal && !compact && <CompactionChip key={validThreadId} />}
                             {isPhone ? (
                                 <ComposerPhoneOverflow>
-                                    {composerMode === "text" && !isAnonymous && !goalModel.isLocal && validThreadId && (
-                                        <PinnedGoal disabled={isSSEStreaming} threadId={validThreadId} />
+                                    {composerMode === "text" && !isAnonymous && validThreadId && (
+                                        <PhonePinnedGoal disabled={isSSEStreaming} threadId={validThreadId} />
                                     )}
                                     {composerMode === "text" && validThreadId && !minimal && <ComposerAskAside />}
                                     <ComposerContextCount className="px-2" />

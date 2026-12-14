@@ -38,6 +38,13 @@ export const useGoalModelTarget = (): { isLocal: boolean } => {
     return { isLocal: findLocalModelTarget(providers, currentModel) !== undefined };
 };
 
+/** The pin control for the phone's options popup: mounted only there, so the provider lookup runs only while the toolbar is rendered. */
+export const PhonePinnedGoal: FC<{ disabled?: boolean; threadId: string }> = ({ disabled, threadId }) => {
+    const { isLocal } = useGoalModelTarget();
+
+    return isLocal ? null : <PinnedGoal disabled={disabled} threadId={threadId} />;
+};
+
 /**
  * Makes the next message a goal. The agent keeps working, and after each turn a short review decides whether the goal is met;
  * if not, the review's reason is the next instruction. It stops when the goal is met or after the chosen number of review rounds.
