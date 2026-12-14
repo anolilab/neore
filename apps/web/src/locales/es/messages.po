@@ -8238,6 +8238,22 @@ msgstr "Razonamiento visual complejo que requiere un pensamiento transparente so
 msgid "Composer"
 msgstr "Compositor"
 
+#: src/features/chat/thread/composer-phone-overflow.tsx
+msgid "Composer options"
+msgstr "Opciones del compositor"
+
+#: src/features/chat/thread/composer-phone-overflow.tsx
+msgid "Composer options, the context is filling up"
+msgstr "Opciones del compositor, el contexto se está llenando"
+
+#: src/features/chat/thread/composer-phone-overflow.tsx
+msgid "Composer options, the context is full"
+msgstr "Opciones del compositor, el contexto está lleno"
+
+#: src/features/chat/thread/composer-phone-overflow.tsx
+msgid "Composer options, the context is nearly full"
+msgstr "Opciones del compositor, el contexto está casi lleno"
+
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Composer status"
 msgstr "Estado del compositor"
@@ -15406,7 +15422,7 @@ msgstr "Imagen destacada"
 msgid "Features"
 msgstr "Funciones"
 
-#. placeholder {0}: enabledFeatures.join(", ")
+#. placeholder {0}: shownFeatures.join(", ")
 #: src/features/prompts/components/prompt-form-dialog.tsx
 msgid "Features: {0}"
 msgstr "Funciones: {0}"

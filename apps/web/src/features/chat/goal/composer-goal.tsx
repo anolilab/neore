@@ -19,21 +19,39 @@ import PinnedGoal from "./pinned-goal";
 
 interface ComposerGoalProps {
     disabled?: boolean;
+    /** Leave the pin control out: the phone composer lists it in its overflow popover instead. */
+    hidePin?: boolean;
     /** The chat the pin belongs to. Unset for a chat not yet created, which cannot be pinned. */
     threadId?: string;
 }
 
 /**
+ * Whether the model runs in the browser: a local model never reaches the goal loop, so neither the goal control nor the pin is offered
+ * there. A custom model counts as hosted until its provider list says otherwise, so the pin's read (which also feeds the goal
+ * indicator) is not held back by that list.
+ */
+export const useGoalModelTarget = (): { isLocal: boolean } => {
+    const crpc = useCRPC();
+    const currentModel: string = useCurrentModel();
+    const { data: providers } = useQuery(crpc.chat.custom_providers.listCustomProviders.queryOptions(isCustomModelId(currentModel) ? {} : skipToken));
+
+    return { isLocal: findLocalModelTarget(providers, currentModel) !== undefined };
+};
+
+/** The pin control for the phone's options popup: mounted only there, so the provider lookup runs only while the toolbar is rendered. */
+export const PhonePinnedGoal: FC<{ disabled?: boolean; threadId: string }> = ({ disabled, threadId }) => {
+    const { isLocal } = useGoalModelTarget();
+
+    return isLocal ? null : <PinnedGoal disabled={disabled} threadId={threadId} />;
+};
+
+/**
  * Makes the next message a goal. The agent keeps working, and after each turn a short review decides whether the goal is met;
  * if not, the review's reason is the next instruction. It stops when the goal is met or after the chosen number of review rounds.
  */
-const ComposerGoal: FC<ComposerGoalProps> = ({ disabled, threadId }) => {
+const ComposerGoal: FC<ComposerGoalProps> = ({ disabled, hidePin = false, threadId }) => {
     const { t } = useLingui();
-    const crpc = useCRPC();
-    const currentModel: string = useCurrentModel();
-    // A local model runs in the browser and never reaches the goal loop, so the control is not offered there.
-    const { data: providers } = useQuery(crpc.chat.custom_providers.listCustomProviders.queryOptions(isCustomModelId(currentModel) ? {} : skipToken));
-    const isLocalModel = findLocalModelTarget(providers, currentModel) !== undefined;
+    const { isLocal: isLocalModel } = useGoalModelTarget();
     const enabled = useGoalComposer((state) => state.enabled);
     const maxRounds = useGoalComposer((state) => state.maxRounds);
     const setEnabled = useGoalComposer((state) => state.setEnabled);
@@ -97,7 +115,7 @@ const ComposerGoal: FC<ComposerGoalProps> = ({ disabled, threadId }) => {
                     </TooltipContent>
                 </Tooltip>
             )}
-            {threadId !== undefined && <PinnedGoal disabled={disabled} threadId={threadId} />}
+            {threadId !== undefined && !hidePin && <PinnedGoal disabled={disabled} threadId={threadId} />}
         </div>
     );
 };
