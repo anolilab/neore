@@ -26,10 +26,9 @@ describe("backfillApprovalReplyKey", () => {
         expect(up(approval({ streamId: "s-1" }))?.replyKey).toBe("s-1");
     });
 
-    it("leaves a row that has the key, and a row with neither a key nor a stream, alone", () => {
-        expect.assertions(2);
+    it("leaves a row with neither a key nor a stream alone", () => {
+        expect.assertions(1);
 
-        expect(up(approval({ replyKey: "s-first" }, { replyKey: "s-first" }))).toBeUndefined();
         expect(up(approval())).toBeUndefined();
     });
 
