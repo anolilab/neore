@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { ReturnedPrompt } from "./returned-prompts";
 
@@ -13,6 +14,15 @@ interface ReturnedPromptListProps {
     resending: ReadonlySet<string>;
 }
 
+/** The start of a prompt, to tell the actions of several items apart by ear. */
+const preview = (prompt: string): string => {
+    if (prompt.length <= 40) {
+        return prompt;
+    }
+
+    return `${prompt.slice(0, 40)}…`;
+};
+
 /** The most the list takes of the screen, so the message box stays in view with the keyboard open; it scrolls past this. */
 const MAX_LIST_HEIGHT = 200;
 
@@ -22,6 +32,7 @@ const MAX_LIST_HEIGHT = 200;
  */
 const PromptText = ({ prompt }: { prompt: string }) => {
     const [isOpen, setIsOpen] = useState(false);
+    const insets = useSafeAreaInsets();
     const close = () => setIsOpen(false);
 
     return (
@@ -38,7 +49,8 @@ const PromptText = ({ prompt }: { prompt: string }) => {
                 <Text style={{ textDecorationLine: "underline" }}>View full message</Text>
             </Pressable>
             <Modal animationType="none" onRequestClose={close} visible={isOpen}>
-                <View style={{ flex: 1, gap: 12, padding: 16, paddingTop: 48 }}>
+                {/* The view is the whole screen: VoiceOver's escape gesture closes it, and the first line clears the status bar or cutout. */}
+                <View accessibilityViewIsModal onAccessibilityEscape={close} style={{ flex: 1, gap: 12, padding: 16, paddingTop: insets.top + 16 }}>
                     <ScrollView accessibilityLabel="Full message" style={{ flex: 1 }}>
                         <Text selectable>{prompt}</Text>
                     </ScrollView>
@@ -78,9 +90,10 @@ export const ReturnedPromptList = ({ isResendBlocked, items, onDiscard, onResend
                 <View key={item.id} style={{ borderColor: "#ccc", borderRadius: 8, borderWidth: 1, gap: 6, padding: 10 }}>
                     <PromptText prompt={item.prompt} />
                     <Text style={{ color: "#555", fontSize: 12 }}>{item.reason}</Text>
-                    <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
                         <Pressable
                             accessibilityHint="Removes this message from the list. It is not sent."
+                            accessibilityLabel={`Discard: ${preview(item.prompt)}`}
                             accessibilityRole="button"
                             accessibilityState={{ disabled: isSettling }}
                             disabled={isSettling}
@@ -91,6 +104,7 @@ export const ReturnedPromptList = ({ isResendBlocked, items, onDiscard, onResend
                         </Pressable>
                         <Pressable
                             accessibilityHint="Sends this message again, unchanged."
+                            accessibilityLabel={`Resend: ${preview(item.prompt)}`}
                             accessibilityRole="button"
                             accessibilityState={{ disabled: isResendBlocked || isSettling }}
                             disabled={isResendBlocked || isSettling}

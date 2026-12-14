@@ -96,6 +96,7 @@ const nextUnsavedChat = ((): () => string => {
 /** A new chat's screen moves to the chat its start opened, unless the send was stopped meanwhile (sign-out, leaving, a refusal). */
 const shouldMoveRoute = (routeThreadId: string, startedThreadId: string, signal: AbortSignal): boolean => routeThreadId !== startedThreadId && !signal.aborted;
 const RESENT_ELSEWHERE_MESSAGE = "The message was sent to the chat it first reached. Open it from your chats to see the reply.";
+const RESENT_AS_NEW_CHAT_MESSAGE = "The message was sent as a new chat. Open it from your chats to see the reply.";
 const ALREADY_RESENDING_MESSAGE = "This message is already being sent from another screen. Wait for it to finish.";
 const REFUSED_MESSAGE = "This chat is locked or no longer available.";
 const SHARE_FAILED_MESSAGE = "The message could not be shared. Try again.";
@@ -300,6 +301,8 @@ const Chat = () => {
     // Nothing of a refused chat stays on screen: writes stop, and its rows, cursor and hole go.
     const clearRefusedScreen = useCallback(() => {
         stopWrites();
+        // The chat opens again from its first page when a read succeeds, filling older history as on a first open.
+        hasOpened.current = false;
         hasLiveRows.current = false;
         historyRef.current = { olderCursor: undefined };
         writeRows([]);
@@ -608,7 +611,10 @@ const Chat = () => {
         setError(withoutAwaitReply);
     }, []);
     const onReplyChecked = useCallback((outcome: "confirmed" | "unconfirmed") => {
-        AccessibilityInfo.announceForAccessibility(replyCheckAnnouncement(outcome));
+        // A chat refused meanwhile can no longer be read: nothing is said of its reply.
+        if (!isRefused.current) {
+            AccessibilityInfo.announceForAccessibility(replyCheckAnnouncement(outcome));
+        }
     }, []);
     const isFocused = useIsFocused();
     const isAppActive = useIsAppActive();
@@ -802,7 +808,9 @@ const Chat = () => {
         // Sending the text of a returned prompt is a resend of it, under its id, so the server saves it once.
         // Typed text is a resend of an item of this very chat (a new chat has its own key) that named the same target: two new chats never share a send.
         const typed = returnedPrompts.withPrompt(chatKey, prompt);
-        const resent = from ?? (typed?.threadId === threadId ? typed : undefined);
+        // A unique match in this chat's own queue is a resend whatever chat the item first named: it keeps that target (below), so the
+        // server binds the id to the request it first saw.
+        const resent = from ?? typed;
 
         // Another screen is already resending this item: its answer settles it, and no second request starts beside it.
         if (resent && returnedPrompts.resending().has(resent.id)) {
@@ -912,8 +920,11 @@ const Chat = () => {
             // screen stay as they were. The reply is not followed here; the person is told where the message went.
             if (resent && threadId !== undefined && started.threadId !== threadId) {
                 writeRows((current) => withoutUnsentRows(current, [userId, assistantId]));
-                setError(RESENT_ELSEWHERE_MESSAGE);
-                AccessibilityInfo.announceForAccessibility(RESENT_ELSEWHERE_MESSAGE);
+                // Only a duplicate went back to a chat the first try reached; any other answer is a chat this send made.
+                const notice = started.duplicate === true ? RESENT_ELSEWHERE_MESSAGE : RESENT_AS_NEW_CHAT_MESSAGE;
+
+                setError(notice);
+                AccessibilityInfo.announceForAccessibility(notice);
 
                 return;
             }
@@ -1027,6 +1038,8 @@ const Chat = () => {
                 }
 
                 setError(REFUSED_MESSAGE);
+                // TalkBack does not read the alert line by itself: the refusal is said, as the failures of a send are.
+                AccessibilityInfo.announceForAccessibility(REFUSED_MESSAGE);
 
                 return;
             }
@@ -1050,6 +1063,8 @@ const Chat = () => {
                 }
 
                 setError(REFUSED_MESSAGE);
+                // TalkBack does not read the alert line by itself: the refusal is said, as the failures of a send are.
+                AccessibilityInfo.announceForAccessibility(REFUSED_MESSAGE);
 
                 return;
             }
@@ -1068,7 +1083,8 @@ const Chat = () => {
             });
 
             // The failure is on the item, which a screen reader does not reach by itself: say where it is.
-            if (!controller.signal.aborted && failedSendOutcome(progress.stage) !== "accepted") {
+            // Only a chat on screen says where its Resend and Discard are: a hidden one has no such controls in view.
+            if (!controller.signal.aborted && isFocusedRef.current && failedSendOutcome(progress.stage) !== "accepted") {
                 AccessibilityInfo.announceForAccessibility(failedSendAnnouncement(error_, progress.stage, resent?.mayHaveBeenSent === true || progress.mayHaveSaved));
             }
 

@@ -49,6 +49,8 @@ const harness = vi.hoisted(() => {
         savedStartFor: undefined as string | undefined,
         /** Settles a held start, as the gateway would. */
         settleStart: undefined as ((outcome: Error) => void) | undefined,
+        /** Whether a start answers as a resend of a saved send (`duplicate: true`). */
+        startedDuplicate: false,
         /** The `clientMessageId` of each start the screen sent, in order. */
         startedIds: [] as string[],
         /** The `threadId` each start named, in order: none for a new chat. */
@@ -228,7 +230,7 @@ vi.mock(import("@/chat/chat-api"), async (importOriginal) => {
             harness.startedTargets.push(body.threadId);
 
             if (!harness.holdStart) {
-                return { ...started, threadId: harness.startedThreadId };
+                return { ...started, ...harness.startedDuplicate && { duplicate: true }, threadId: harness.startedThreadId };
             }
 
             return await new Promise((_resolve, reject) => {
@@ -412,6 +414,7 @@ describe("the chat screen's composer", () => {
         harness.savedStart = { outcome: "none" };
         harness.startedTargets = [];
         harness.startedThreadId = "t1";
+        harness.startedDuplicate = false;
         harness.uuids = 0;
         harness.routeThreadId = "t1";
         harness.routeUnsaved = undefined;
@@ -566,6 +569,7 @@ describe("the chat screen's composer", () => {
             returnedPrompts.add("t1", { clientMessageId: "first-id", prompt: "From elsewhere", reason: "x" });
         });
         harness.startedThreadId = "t9";
+        harness.startedDuplicate = true;
         harness.holdStart = false;
         stable.router.setParams = vi.fn();
 
@@ -586,6 +590,28 @@ describe("the chat screen's composer", () => {
         expect(mounted.container?.textContent).toContain("An earlier answer");
         expect(stable.router.setParams).not.toHaveBeenCalled();
         expect(mounted.container?.textContent).toContain("sent to the chat it first reached");
+    });
+
+    it("says a resend that made a new chat made one, not that it went back to a chat it reached", async () => {
+        await openChat();
+        act(() => {
+            returnedPrompts.add("t1", { clientMessageId: "never-saved", prompt: "Never saved", reason: "x" });
+        });
+        harness.startedThreadId = "t9";
+        harness.holdStart = false;
+
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(1);
+            });
+        });
+        await vi.waitFor(() => {
+            expect(returnedPrompts.list("t1")).toStrictEqual([]);
+        });
+
+        expect(mounted.container?.textContent).toContain("sent as a new chat");
+        expect(mounted.container?.textContent).not.toContain("first reached");
         stable.router.setParams = () => {};
     });
 
@@ -725,6 +751,27 @@ describe("the chat screen's composer", () => {
         expect(harness.startedIds[1]).toBe(harness.startedIds[0]);
         // Still the new chat's own send: it names no thread, as the first try did.
         expect(harness.startedTargets[1]).toBeUndefined();
+    });
+
+    it("sends retyped text of a prompt that moved into this chat under its id and its own target", async () => {
+        await openChat();
+        // A prompt a new chat's failed send left, moved here when that chat's first message opened this thread.
+        act(() => {
+            returnedPrompts.add("t1", { clientMessageId: "moved-id", mayHaveBeenSent: true, prompt: "Moved prompt", reason: "x" });
+        });
+        typeInto("Moved prompt");
+        harness.holdStart = false;
+
+        await act(async () => {
+            buttonNamed("Send")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(1);
+            });
+        });
+
+        expect(harness.startedIds[0]).toBe("moved-id");
+        // Its first request named no thread, and the retry names the same: the server binds the id to that request.
+        expect(harness.startedTargets[0]).toBeUndefined();
     });
 
     it("does not reuse another new chat's id for the same text", async () => {

@@ -155,6 +155,8 @@ const LOCKED_STUB_KEYS = [
     "createdAt",
     "deleted",
     "deletedAt",
+    // Metadata, no content: a list drops a chat whose delete has started, locked or not.
+    "deletingAt",
     "lastReplyAt",
     "lastViewedAt",
     "lockedAt",

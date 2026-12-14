@@ -18,8 +18,8 @@ vi.mock(import("react-native"), () => ({
 
         return <div data-testid="modal">{children}</div>;
     },
-    Pressable: ({ children, disabled, onPress }: { children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
-            <button disabled={disabled} onClick={onPress} type="button">
+    Pressable: ({ accessibilityLabel, children, disabled, onPress }: { accessibilityLabel?: string; children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
+            <button aria-label={accessibilityLabel} disabled={disabled} onClick={onPress} type="button">
                 {children}
             </button>
     ),
@@ -35,6 +35,13 @@ vi.mock(import("react-native"), () => ({
     ),
     View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 } as never));
+
+// eslint-disable-next-line no-restricted-syntax -- native module; the viewer's top inset is read from it
+vi.mock(import("react-native-safe-area-context"), () => {
+    const insets = { bottom: 0, left: 0, right: 0, top: 47 };
+
+    return { useSafeAreaInsets: () => insets } as never;
+});
 
 const LONG = Array.from({ length: 400 }, (_, index) => `Line ${String(index)} of a long message.`).join("\n");
 
@@ -74,6 +81,13 @@ describe(ReturnedPromptList, () => {
         const view = mounted.container?.querySelector("[data-testid='modal']");
 
         expect(view?.querySelector("[aria-label='Full message'][data-scrolls]")?.textContent).toBe(LONG);
+    });
+
+    it("names each action by its message, so several can be told apart by ear", () => {
+        const labels = [...mounted.container?.querySelectorAll("button") ?? []].map((button) => button.getAttribute("aria-label"));
+
+        expect(labels.filter((label) => label?.startsWith("Resend: Line 0"))).toHaveLength(1);
+        expect(labels.filter((label) => label?.startsWith("Discard: Line 0"))).toHaveLength(1);
     });
 
     it("opens and closes without sending, discarding or changing the item", () => {
