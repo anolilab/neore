@@ -131,7 +131,8 @@ export const promptFeaturesToApply = (modelId: string | undefined, features: str
         return features;
     }
 
-    return [...new Set(features)].filter((feature) => NON_SELECTABLE_FEATURES.has(feature) || model.filterCapabilities?.includes(feature) === true);
+    // The capability markers `validatePromptSettings` skips are cut too: the replacement does not advertise them, so they are not its features.
+    return [...new Set(features)].filter((feature) => model.filterCapabilities?.includes(feature) === true);
 };
 
 /**

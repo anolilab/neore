@@ -163,6 +163,10 @@ describe("promptFeaturesToApply", () => {
         expect(promptFeaturesToApply("cf-kimi-k2.5", long, [model])).toEqual([]);
     });
 
+    it("cuts the capability markers a retired model's replacement does not advertise", () => {
+        expect(promptFeaturesToApply("cf-kimi-k2.5", ["reasoning", "fast", "effort_control", "code"], [model])).toEqual(["code"]);
+    });
+
     it("passes the list on as saved for a current model, an unknown one, no model and no list", () => {
         expect(promptFeaturesToApply("cf-qwen3.8-27b", ["search", "search"], [model])).toEqual(["search", "search"]);
         expect(promptFeaturesToApply("gone", ["search"], [model])).toEqual(["search"]);
