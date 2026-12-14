@@ -256,24 +256,6 @@ describe("PromptsSidebarTab variables dialog", () => {
         expect(harness.setComposerText).not.toHaveBeenCalled();
     });
 
-    it("applies the prompt's model and settings once the filled text goes into the composer", async () => {
-        await openFillDialog();
-        fireEvent.click(await screen.findByRole("button", { name: "Use filled" }));
-
-        expect(harness.setSelectedModel).toHaveBeenCalledWith("cf-kimi-k2.5", undefined);
-        expect(harness.setComposerText).toHaveBeenCalledWith("Hello Ada");
-        expect(appliedTo(draft)).toEqual({ autoModel: false, enabledFeatures: ["web_search"], isTempChat: true, reasoningEffort: 2 });
-    });
-
-    it("applies the prompt's model and settings when it is used with its placeholders", async () => {
-        await openFillDialog();
-        fireEvent.click(await screen.findByRole("button", { name: "Use anyway" }));
-
-        expect(harness.setSelectedModel).toHaveBeenCalledWith("cf-kimi-k2.5", undefined);
-        expect(harness.setComposerText).toHaveBeenCalledWith("Hello {{name}}");
-        expect(appliedTo(draft)).toMatchObject({ autoModel: false, reasoningEffort: 2 });
-    });
-
     it("turns Auto off for a prompt that names only a model, and leaves the draft's other settings", async () => {
         await openFillDialog({ ...greeting, enabledFeatures: undefined, reasoningEffort: undefined });
         fireEvent.click(await screen.findByRole("button", { name: "Use filled" }));
@@ -298,22 +280,24 @@ describe("PromptsSidebarTab variables dialog", () => {
     });
 
     it.each([
-        ["Use filled", "Hello Ada"],
-        ["Use anyway", "Hello {{name}}"],
+        ["Use filled", "Hello Ada", { autoModel: false, enabledFeatures: ["web_search"], isTempChat: true, reasoningEffort: 2 }],
+        ["Use anyway", "Hello {{name}}", { autoModel: false, enabledFeatures: ["web_search"], isTempChat: true, reasoningEffort: 2 }],
     ])(
-        "checks the prompt against the models available when %s is pressed, keeps the dialog for a retry, and applies once the model is back",
-        async (button, text) => {
+        "%s checks the prompt against the models available then, keeps the same dialog open for a retry, and applies the model and settings once the model is back",
+        async (button, text, settings) => {
             const view = await openFillDialog();
             const { models } = harness.state;
+            const dialogButton = await screen.findByRole("button", { name: button });
 
             harness.state.models = [];
             view.rerender(<PromptsSidebarTab />);
-            fireEvent.click(await screen.findByRole("button", { name: button }));
+            fireEvent.click(dialogButton);
 
             expect(harness.setSelectedModel).not.toHaveBeenCalled();
             expect(harness.setPendingSettings).not.toHaveBeenCalled();
             expect(harness.setComposerText).not.toHaveBeenCalled();
-            expect(screen.getByRole("button", { name: button })).toBeTruthy();
+            // The very same dialog, not a fresh one: what was typed in it is still there.
+            expect(screen.getByRole("button", { name: button })).toBe(dialogButton);
 
             harness.state.models = models;
             view.rerender(<PromptsSidebarTab />);
@@ -321,6 +305,7 @@ describe("PromptsSidebarTab variables dialog", () => {
 
             expect(harness.setSelectedModel).toHaveBeenCalledWith("cf-kimi-k2.5", undefined);
             expect(harness.setComposerText).toHaveBeenCalledWith(text);
+            expect(appliedTo(draft)).toEqual(settings);
         },
     );
 });
