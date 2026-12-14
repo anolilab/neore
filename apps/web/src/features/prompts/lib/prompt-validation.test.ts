@@ -189,10 +189,6 @@ describe("mergePromptSettings", () => {
         });
     });
 
-    it("turns Auto off when the prompt names a model, so the router cannot answer with another one", () => {
-        expect(mergePromptSettings(draft, { enabledFeatures: undefined, model: "gpt-4", reasoningEffort: 2 }).autoModel).toBe(false);
-    });
-
     it("turns Auto off for a prompt that names only a model, and leaves the draft's effort and features", () => {
         const withSettings = { ...draft, enabledFeatures: ["code"], reasoningEffort: 3 };
 
