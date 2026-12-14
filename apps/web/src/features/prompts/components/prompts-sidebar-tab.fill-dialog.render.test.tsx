@@ -189,10 +189,12 @@ vi.mock("./variable-fill-dialog", () => {
 
 const { default: PromptsSidebarTab } = await import("./prompts-sidebar-tab");
 
-const openFillDialog = async () => {
-    render(<PromptsSidebarTab />);
+const openFillDialog = async (threadId?: string) => {
+    const view = render(<PromptsSidebarTab threadId={threadId} />);
 
     fireEvent.click(await screen.findByText("Greeting"));
+
+    return view;
 };
 
 describe("PromptsSidebarTab variables dialog", () => {
@@ -223,5 +225,25 @@ describe("PromptsSidebarTab variables dialog", () => {
 
         expect(harness.setSelectedModel).toHaveBeenCalledWith("cf-kimi-k2.5", undefined);
         expect(harness.setComposerText).toHaveBeenCalledWith("Hello {{name}}");
+    });
+
+    it("turns Auto off for a prompt that names only a model, and leaves the draft's other settings", async () => {
+        await openFillDialog();
+        fireEvent.click(await screen.findByRole("button", { name: "Use filled" }));
+
+        const update = harness.setPendingSettings.mock.calls[0]?.[0] as (previous: unknown) => unknown;
+
+        expect(update({ autoModel: true, isTempChat: true, reasoningEffort: 50 })).toEqual({ autoModel: false, isTempChat: true, reasoningEffort: 50 });
+    });
+
+    it("drops the dialog when the sidebar moves to another chat, so it cannot apply there", async () => {
+        const view = await openFillDialog("thread-a");
+
+        expect(await screen.findByRole("button", { name: "Use filled" })).toBeTruthy();
+
+        view.rerender(<PromptsSidebarTab threadId="thread-b" />);
+
+        expect(screen.queryByRole("button", { name: "Use filled" })).toBeNull();
+        expect(harness.setSelectedModel).not.toHaveBeenCalled();
     });
 });

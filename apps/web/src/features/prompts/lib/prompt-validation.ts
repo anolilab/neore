@@ -143,9 +143,16 @@ export const mergePromptSettings = (
     previous: PendingSettings | undefined,
     prompt: { enabledFeatures: string[] | undefined; model: string | undefined; reasoningEffort: number | undefined },
 ): PendingSettings => {
+    const autoModel = prompt.model ? false : previous?.autoModel;
+
+    // A prompt with a model and nothing else owns neither effort nor features: the draft's stay.
+    if (prompt.reasoningEffort === undefined && !prompt.enabledFeatures) {
+        return { ...previous, autoModel };
+    }
+
     return {
         ...previous,
-        autoModel: prompt.model ? false : previous?.autoModel,
+        autoModel,
         enabledFeatures: prompt.enabledFeatures,
         reasoningEffort: prompt.reasoningEffort,
     };

@@ -293,9 +293,9 @@ describe("saving a task whose model was retired", () => {
         return (onSubmit.mock.calls[0] as unknown as [{ model?: string; reasoningEffort?: number; title?: string }])[0];
     };
 
-    // The form shows the replacement (the exact-id lookup found nothing, so no controls), while the effort is decided by the entry
-    // under the exact saved id: reading it from the replacement, which advertises no reasoning here, would erase the saved effort.
-    it("shows the replacement's controls and keeps its saved effort and model on an unrelated edit", async () => {
+    // The form hands the replacement to the effort control (the exact-id lookup found nothing to hand over), while the effort is decided
+    // by the entry under the exact saved id: reading it from the replacement, which advertises no reasoning here, would erase the saved effort.
+    it("hands the replacement to the effort control and keeps its saved effort and model on an unrelated edit", async () => {
         const payload = await save([{ filterCapabilities: ["vision"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" }]);
 
         expect(screen.getByTestId("effort-model").textContent).toBe("Qwen3.8 27B");

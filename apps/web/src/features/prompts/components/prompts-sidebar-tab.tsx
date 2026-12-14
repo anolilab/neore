@@ -53,7 +53,10 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
     const [isDialogOpen, setIsDialogOpen] = useState(false);
     const [editingPrompt, setEditingPrompt] = useState<SavedPrompt | null>(null);
     const [copiedId, setCopiedId] = useState<string | null>(null);
-    const [fillDialogPrompt, setFillDialogPrompt] = useState<SavedPrompt | null>(null);
+    // The variables dialog belongs to the chat it opened in: once the sidebar shows another chat, it is gone and cannot apply to it.
+    const [fillDialog, setFillDialog] = useState<{ prompt: SavedPrompt; threadId: string | undefined } | null>(null);
+    const fillDialogPrompt = fillDialog && fillDialog.threadId === threadId ? fillDialog.prompt : null;
+    const setFillDialogPrompt = useCallback((prompt: SavedPrompt | null) => setFillDialog(prompt ? { prompt, threadId } : null), [threadId]);
     const [collapsedGroups, setCollapsedGroups] = useState<Set<"favorites" | "all">>(() => new Set());
     const [searchQuery, setSearchQuery] = useState("");
     const [currentPage, setCurrentPage] = useState(1);
@@ -203,7 +206,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
             // Apply reasoning effort and features via pendingSettings (for new threads) or thread update
             const enabledFeatures = promptFeaturesToApply(prompt.model ?? undefined, prompt.enabledFeatures, models);
 
-            if (prompt.reasoningEffort !== undefined || enabledFeatures) {
+            if (prompt.model || prompt.reasoningEffort !== undefined || enabledFeatures) {
                 setPendingSettings((previous) =>
                     mergePromptSettings(previous, { enabledFeatures, model: prompt.model ?? undefined, reasoningEffort: prompt.reasoningEffort ?? undefined }),
                 );
@@ -261,7 +264,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
             // Record usage
             recordUsage({ promptId: prompt._id });
         },
-        [setComposerText, t, variableValues, getMissingVariables, models, recordUsage, applyPromptSettings, noteFilledPrompt],
+        [setComposerText, t, variableValues, getMissingVariables, models, recordUsage, applyPromptSettings, noteFilledPrompt, setFillDialogPrompt],
     );
 
     const handleFillDialogUse = useCallback(
@@ -285,7 +288,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
 
             setFillDialogPrompt(null);
         },
-        [setComposerText, t, fillDialogPrompt, recordUsage, noteFilledPrompt, variableValues, applyPromptSettings],
+        [setComposerText, t, fillDialogPrompt, recordUsage, noteFilledPrompt, variableValues, applyPromptSettings, setFillDialogPrompt],
     );
 
     const handleFillDialogUseAnyway = useCallback(
@@ -307,12 +310,12 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
 
             setFillDialogPrompt(null);
         },
-        [setComposerText, t, fillDialogPrompt, recordUsage, noteFilledPrompt, variableValues, applyPromptSettings],
+        [setComposerText, t, fillDialogPrompt, recordUsage, noteFilledPrompt, variableValues, applyPromptSettings, setFillDialogPrompt],
     );
 
     const handleFillDialogCancel = useCallback(() => {
         setFillDialogPrompt(null);
-    }, []);
+    }, [setFillDialogPrompt]);
 
     const handleEdit = useCallback((prompt: SavedPrompt) => {
         setEditingPrompt(prompt);

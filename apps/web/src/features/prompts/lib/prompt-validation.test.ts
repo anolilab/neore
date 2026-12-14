@@ -189,6 +189,15 @@ describe("mergePromptSettings", () => {
         expect(mergePromptSettings(draft, { enabledFeatures: undefined, model: "gpt-4", reasoningEffort: 2 }).autoModel).toBe(false);
     });
 
+    it("turns Auto off for a prompt that names only a model, and leaves the draft's effort and features", () => {
+        const withSettings = { ...draft, enabledFeatures: ["code"], reasoningEffort: 3 };
+
+        expect(mergePromptSettings(withSettings, { enabledFeatures: undefined, model: "gpt-4", reasoningEffort: undefined })).toEqual({
+            ...withSettings,
+            autoModel: false,
+        });
+    });
+
     it("works on a draft with no settings yet", () => {
         expect(mergePromptSettings(undefined, { enabledFeatures: undefined, model: undefined, reasoningEffort: 1 })).toEqual({
             autoModel: undefined,

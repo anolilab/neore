@@ -16,6 +16,7 @@ const cached = vi.hoisted(
                 contentBy?: string;
                 contentByImpersonator?: boolean;
                 enabledFeatures?: string[];
+                model?: string;
                 reasoningEffort?: number;
                 userId?: string;
                 variables?: { defaultValue?: string; name: string }[];
@@ -89,14 +90,12 @@ vi.mock("@/features/auth/lib/auth-ui-provider", () => {
 });
 
 const catalog = vi.hoisted(() => {
-    return { settled: true };
+    // One array, as a memoized list is: a new one on each render would re-run the loader by itself.
+    return { models: [] as unknown[], settled: true };
 });
 
 vi.mock("@/hooks/use-feature-flagged-models", () => {
-    const models: unknown[] = [];
-
-    // One array, as a memoized list is: a new one on each render would re-run the loader by itself.
-    return { default: () => models, useFeatureFlaggedModelsSettled: () => catalog.settled };
+    return { default: () => catalog.models, useFeatureFlaggedModelsSettled: () => catalog.settled };
 });
 
 beforeEach(() => {
@@ -105,6 +104,7 @@ beforeEach(() => {
     session.isPending = false;
     organization.data = null;
     catalog.settled = true;
+    catalog.models = [];
     useChatUIStore.getState().clearComposer();
     useModelStore.getState().setPendingSettings(undefined);
 });
@@ -117,6 +117,16 @@ describe(usePromptLoader, () => {
         renderHook(() => usePromptLoader("prompt-a"));
 
         expect(useModelStore.getState().pendingSettings).toMatchObject({ isTempChat: true, reasoningEffort: 50, retentionHours: 24 });
+    });
+
+    it("turns Auto off for a prompt that names only a model, and leaves the draft's effort and features", () => {
+        catalog.models = [{ filterCapabilities: [], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" }];
+        useModelStore.getState().setPendingSettings({ autoModel: true, enabledFeatures: ["web_search"], reasoningEffort: 50 });
+        cached.set("prompt-a", { content: "First prompt", model: "cf-qwen3.8-27b" });
+
+        renderHook(() => usePromptLoader("prompt-a"));
+
+        expect(useModelStore.getState().pendingSettings).toEqual({ autoModel: false, enabledFeatures: ["web_search"], reasoningEffort: 50 });
     });
 
     it("loads a second saved prompt the cache already holds when the address switches to it", () => {

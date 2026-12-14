@@ -76,7 +76,7 @@ const usePromptLoader = (promptId: string | undefined) => {
         // Apply reasoning effort and features via pendingSettings (for new threads)
         const enabledFeatures = promptFeaturesToApply(prompt.model, prompt.enabledFeatures, models);
 
-        if (prompt.reasoningEffort !== undefined || enabledFeatures) {
+        if (prompt.model || prompt.reasoningEffort !== undefined || enabledFeatures) {
             setPendingSettings((previous) => mergePromptSettings(previous, { enabledFeatures, model: prompt.model, reasoningEffort: prompt.reasoningEffort }));
         }
 
