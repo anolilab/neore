@@ -35,7 +35,7 @@ describe(UnsavedChatRow, () => {
 
     it("shows the first message and how many did not go, and links to the chat under its own key", () => {
         act(() => {
-            mounted.root?.render(createElement(UnsavedChatRow, { chat: { count: 2, key: "new:3", preview: "Left behind" } }));
+            mounted.root?.render(createElement(UnsavedChatRow, { chat: { count: 2, key: "new:3", mayHaveBeenSent: false, preview: "Left behind" } }));
         });
 
         expect(mounted.container?.textContent).toContain("Left behind");
@@ -43,9 +43,18 @@ describe(UnsavedChatRow, () => {
         expect(mounted.container?.querySelector("a")?.getAttribute("href")).toBe("/chat/new?unsaved=new%3A3");
     });
 
+    it("does not call a message that may have reached the server not sent", () => {
+        act(() => {
+            mounted.root?.render(createElement(UnsavedChatRow, { chat: { count: 1, key: "new:2", mayHaveBeenSent: true, preview: "Maybe" } }));
+        });
+
+        expect(mounted.container?.textContent).toContain("1 message may have been sent");
+        expect(mounted.container?.textContent).not.toContain("not sent");
+    });
+
     it("says one message in the singular", () => {
         act(() => {
-            mounted.root?.render(createElement(UnsavedChatRow, { chat: { count: 1, key: "new:1", preview: "One" } }));
+            mounted.root?.render(createElement(UnsavedChatRow, { chat: { count: 1, key: "new:1", mayHaveBeenSent: false, preview: "One" } }));
         });
 
         expect(mounted.container?.textContent).toContain("1 message not sent");

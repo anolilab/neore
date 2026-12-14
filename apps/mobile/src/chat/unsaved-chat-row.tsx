@@ -9,7 +9,8 @@ interface UnsavedChatRowProps {
 
 /** The list's row for a new chat that was left with messages that did not go through: it reopens that chat, with them. */
 export const UnsavedChatRow = ({ chat }: UnsavedChatRowProps) => {
-    const status = chat.count === 1 ? "1 message not sent" : `${String(chat.count)} messages not sent`;
+    const messages = chat.count === 1 ? "1 message" : `${String(chat.count)} messages`;
+    const status = chat.mayHaveBeenSent ? `${messages} may have been sent` : `${messages} not sent`;
 
     return (
         <Link asChild href={`/chat/new?unsaved=${encodeURIComponent(chat.key)}`}>

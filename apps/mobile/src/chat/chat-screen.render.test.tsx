@@ -37,6 +37,8 @@ const harness = vi.hoisted(() => {
         olderPage: async (_cursor: string): Promise<unknown> => { throw new Error("This test has no older page."); },
         /** The delta handler the screen gave the stream. */
         onDelta: undefined as ((delta: { reasoning: string; text: string }) => void) | undefined,
+        /** Called when a newest page was handed back: a test awaits it instead of polling for the flag. */
+        onNewestServed: undefined as (() => void) | undefined,
         /** The route's thread id: `new` opens a chat that has none yet. */
         routeThreadId: "t1",
         /** The route's `unsaved` param: the key of the unsaved chat a list entry reopens. */
@@ -77,6 +79,7 @@ const stable = vi.hoisted(() => {
 
                 await harness.newestPageGate?.();
                 harness.newestPageServed = true;
+                harness.onNewestServed?.();
 
                 return {
                     continueCursor: "older",
@@ -426,6 +429,7 @@ describe("the chat screen's composer", () => {
         // Shared fixtures go back whether the test passed or not, so one failure does not leak into the next.
         harness.newestPageGate = undefined;
         harness.newestPageServed = false;
+        harness.onNewestServed = undefined;
         harness.savedStart = { outcome: "none" };
         harness.savedStartFor = undefined;
         stable.offline.cache = undefined;
@@ -596,12 +600,13 @@ describe("the chat screen's composer", () => {
         } as never;
         harness.routeThreadId = "new";
         harness.savedStart = { outcome: "locked", threadId: "t7" };
-        harness.savedStartFor = "client-message-id-1";
         act(() => {
             mounted.root?.render(createElement(ChatScreen));
         });
         await sendAndRefuse("Lost answer");
 
+        // The lookup answers "locked" for the id of the original send, whatever ids the setup allocated.
+        harness.savedStartFor = harness.startedIds.at(0);
         harness.startedIds.length = 0;
         harness.holdStart = false;
 
@@ -637,6 +642,17 @@ describe("the chat screen's composer", () => {
 
         expect(harness.startedIds).toHaveLength(1);
         expect(messageBox().value).toBe("Go on");
+    });
+
+    it("ignores an unsaved param that is not an unsaved chat's key, so a crafted link borrows no chat's prompts", async () => {
+        returnedPrompts.add("t1", { clientMessageId: "a", prompt: "Not for a stranger", reason: "x" });
+        harness.routeThreadId = "new";
+        harness.routeUnsaved = "t1";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+
+        expect(mounted.container?.textContent).not.toContain("Not for a stranger");
     });
 
     it("lists a new chat left with a failed prompt, and reopens it with that prompt", async () => {
@@ -690,12 +706,42 @@ describe("the chat screen's composer", () => {
         expect(mounted.container?.textContent).not.toContain("First chat's prompt");
     });
 
-    it("never sends typed text under an earlier send's id in a new chat: only the item's own Resend does", async () => {
+    it("sends retyped text of a failed new-chat prompt under that prompt's id, so the server makes one chat", async () => {
         harness.routeThreadId = "new";
         act(() => {
             mounted.root?.render(createElement(ChatScreen));
         });
         await sendAndRefuse("Go on");
+        typeInto("Go on");
+
+        await act(async () => {
+            harness.settleStart = undefined;
+            buttonNamed("Send")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(2);
+            });
+        });
+
+        expect(harness.startedIds[1]).toBe(harness.startedIds[0]);
+        // Still the new chat's own send: it names no thread, as the first try did.
+        expect(harness.startedTargets[1]).toBeUndefined();
+    });
+
+    it("does not reuse another new chat's id for the same text", async () => {
+        harness.routeThreadId = "new";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await sendAndRefuse("Go on");
+
+        // A different new chat, opened fresh, types the same words.
+        act(() => {
+            mounted.root?.unmount();
+        });
+        mounted.root = createRoot(mounted.container as HTMLElement);
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
         typeInto("Go on");
 
         await act(async () => {
@@ -785,6 +831,10 @@ describe("the chat screen's composer", () => {
             });
         };
 
+        const served = new Promise<void>((resolve) => {
+            harness.onNewestServed = resolve;
+        });
+
         act(() => {
             mounted.root?.render(createElement(ChatScreen));
         });
@@ -796,19 +846,12 @@ describe("the chat screen's composer", () => {
         act(() => {
             returnedPrompts.forget("t1");
         });
+        // The read lands when its page is handed back; the awaited acts then flush what the screen does with it.
         await act(async () => {
             release?.();
+            await served;
         });
-        // The read has landed when its page was handed back; the screen then settles it within the microtasks the act flushes.
-        await vi.waitFor(() => {
-            expect(harness.newestPageServed).toBe(true);
-        });
-        await act(async () => {
-            for (let turn = 0; turn < 5; turn += 1) {
-                // eslint-disable-next-line no-await-in-loop -- each turn lets the next microtask of the read run
-                await Promise.resolve();
-            }
-        });
+        await act(async () => {});
 
         expect(saved).toStrictEqual([]);
         expect(mounted.container?.textContent).not.toContain("An earlier answer");
@@ -900,18 +943,17 @@ describe("the chat screen's composer", () => {
         returnedPrompts.forget("t1", undefined, { isGone: true });
         harness.newestPageServed = false;
 
+        const served = new Promise<void>((resolve) => {
+            harness.onNewestServed = resolve;
+        });
+
         act(() => {
             mounted.root?.render(createElement(ChatScreen));
         });
-        await vi.waitFor(() => {
-            expect(harness.newestPageServed).toBe(true);
-        });
         await act(async () => {
-            for (let turn = 0; turn < 5; turn += 1) {
-                // eslint-disable-next-line no-await-in-loop -- each turn lets the next microtask of the read run
-                await Promise.resolve();
-            }
+            await served;
         });
+        await act(async () => {});
 
         expect(mounted.container?.textContent).not.toContain("An earlier answer");
         expect(returnedPrompts.isRefused("t1")).toBe(true);

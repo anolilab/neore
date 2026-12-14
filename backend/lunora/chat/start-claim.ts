@@ -28,6 +28,7 @@ import { internal } from "../_generated/internal";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { claimFence, claimRow, recordClaimResult } from "../lib/claim-once";
 import { sha256Hex } from "../lib/crypto";
+import { isErasing } from "../lib/account-moves";
 import { authQuery } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
@@ -505,6 +506,13 @@ export const recordStartSaved = async (
     saved: { messageId: string; model: string; newThread?: boolean; threadId: string },
 ): Promise<void> => {
     const { existing, record } = await heldClaim(ctx, claim);
+
+    // An account being erased saves nothing new: the erasure's sweep of its claims has read their routes already, or is about to, and a
+    // route or claim written after it would outlive the account. The same marker the pin writes check in their own transaction.
+    if (existing.userId !== undefined && (await isErasing(ctx, existing.userId))) {
+        throw new LunoraError("CONFLICT", "This account is being erased, so nothing is saved for it.");
+    }
+
     // A collaborator's claim sits on the owner's shard, out of reach of their own account erasure: the route recorded here is how the
     // erasure finds it (`eraseStartClaimsOfUser`). The owner's own claims are erased with their shard.
     const thread = await ctx.db.get("threads", saved.threadId as Id<"threads">);

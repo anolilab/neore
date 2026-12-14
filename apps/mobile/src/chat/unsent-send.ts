@@ -59,6 +59,12 @@ export const failedSendAnnouncement = (error: unknown, stage: SendStage, hasEarl
 };
 
 /**
+ * Whether a try's failure leaves the prompt possibly saved: a try with no answer, or a 409 that says the first try is still saving it,
+ * which only a saved-or-saving prompt gets. A refusal says it was not taken. A later try's refusal does not erase this.
+ */
+export const hasPromptPossiblySaved = (error: unknown): boolean => !(error instanceof ChatError && error.isRefusal);
+
+/**
  * The reason shown for a failed send. One that may have reached the server says whether resending is safe: it is, since
  * the prompt keeps its `clientMessageId`, unless the request was refused.
  */

@@ -6,6 +6,7 @@ import {
     failedSendAnnouncement,
     failedSendMessage,
     failedSendOutcome,
+    hasPromptPossiblySaved,
     MAY_HAVE_BEEN_SENT_NOTICE,
     replyCheckAnnouncement,
     shouldKeepClientMessageId,
@@ -43,6 +44,17 @@ describe(shouldKeepClientMessageId, () => {
 
     it("drops an id the server says belongs to a different request", () => {
         expect(shouldKeepClientMessageId(new ChatError("Used for another message", { code: "client_message_id_reused", isRefusal: true }))).toBe(false);
+    });
+});
+
+describe(hasPromptPossiblySaved, () => {
+    it("counts a try that got no answer, or was told the first try is still saving, as one that may have saved the prompt", () => {
+        expect(hasPromptPossiblySaved(new ChatError("The gateway did not answer in time."))).toBe(true);
+        expect(hasPromptPossiblySaved(new ChatError("This message is still being sent.", { code: "chat_start_in_progress" }))).toBe(true);
+    });
+
+    it("does not count a refusal, which says the prompt was not taken", () => {
+        expect(hasPromptPossiblySaved(new ChatError("Rate limited", { isRefusal: true }))).toBe(false);
     });
 });
 

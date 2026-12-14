@@ -14,7 +14,7 @@ import { fetchAccessToken } from "@/auth/grant";
 import { secureGrantStore } from "@/auth/secure-store";
 import { BrowserLink } from "@/browser/browser-link";
 import type { StartedChat } from "@/chat/chat-api";
-import { ChatError, isStartInProgress, isThreadRefusal, startChat } from "@/chat/chat-api";
+import { ChatError, isThreadRefusal, startChat } from "@/chat/chat-api";
 import { ChatComposer } from "@/chat/chat-composer";
 import type { ChatHistory, HistoryGap, HistoryPage } from "@/chat/chat-history";
 import {
@@ -53,6 +53,7 @@ import {
     failedSendAnnouncement,
     failedSendMessage,
     failedSendOutcome,
+    hasPromptPossiblySaved,
     MAY_HAVE_BEEN_SENT_NOTICE,
     replyCheckAnnouncement,
     shouldKeepClientMessageId,
@@ -248,8 +249,15 @@ const Chat = () => {
     const [sending, setSending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     // The chat's prompts that did not go through, kept on the device until resent or discarded (`returned-prompts.ts`).
-    // A list entry reopens the unsaved chat it names; any other new chat has a key of its own.
-    const [unsavedChatKey] = useState(() => unsavedParameter ?? nextUnsavedChat());
+    // A list entry reopens the unsaved chat it names; a param that is not an unsaved chat's key (a crafted link) is ignored, and any
+    // other new chat has a key of its own.
+    const [unsavedChatKey] = useState(() => {
+        if (typeof unsavedParameter === "string" && unsavedParameter.startsWith(UNSAVED_CHAT_PREFIX)) {
+            return unsavedParameter;
+        }
+
+        return nextUnsavedChat();
+    });
     const chatKey = threadId ?? unsavedChatKey;
     const returned = useReturnedPrompts(returnedPrompts, chatKey);
     const resending = useResendingPrompts(returnedPrompts);
@@ -792,8 +800,8 @@ const Chat = () => {
         }
 
         // Sending the text of a returned prompt is a resend of it, under its id, so the server saves it once.
-        // Typed text is a resend only in a chat that exists, and of an item that named it: two new chats never share a send.
-        const typed = threadId === undefined ? undefined : returnedPrompts.withPrompt(chatKey, prompt);
+        // Typed text is a resend of an item of this very chat (a new chat has its own key) that named the same target: two new chats never share a send.
+        const typed = returnedPrompts.withPrompt(chatKey, prompt);
         const resent = from ?? (typed?.threadId === threadId ? typed : undefined);
 
         // Another screen is already resending this item: its answer settles it, and no second request starts beside it.
@@ -877,7 +885,7 @@ const Chat = () => {
                         });
                     } catch (attemptError) {
                         // A try with no answer may have been saved; a later try's refusal says nothing of it.
-                        if (!(attemptError instanceof ChatError && attemptError.isRefusal) && !isStartInProgress(attemptError)) {
+                        if (hasPromptPossiblySaved(attemptError)) {
                             progress.mayHaveSaved = true;
                         }
 

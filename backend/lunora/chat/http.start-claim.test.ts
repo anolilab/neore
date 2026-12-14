@@ -278,7 +278,7 @@ const send = async (body: Record<string, unknown>): Promise<{ json: any; status:
     return { json: await response.json(), status: response.status };
 };
 
-const countRows = async (table: "messages" | "persistentStreams" | "threadGoals" | "threads") =>
+const countRows = async (table: "messages" | "persistentStreams" | "startClaimRoutes" | "threadGoals" | "threads") =>
     await run(async (ctx) => (await ctx.db.query(table).collect()).length);
 
 /** What the send's claim recorded. */
@@ -1020,6 +1020,20 @@ describe("/chat/start with clientMessageId", () => {
         const left = await run(async (ctx) => await ctx.db.query("startClaimRoutes").collect());
 
         expect(left.map((route: { userId: string }) => route.userId)).toStrictEqual(["other-collaborator"]);
+    });
+
+    it("refuses to save a send of an account that is being erased, so no claim or route is made after the sweep reads them", async () => {
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId, userId: "collaborator" }),
+        );
+        await run(async (ctx) => await ctx.db.insert("accountMoves", { createdAt: Date.now(), kind: "erasing", userId: "collaborator" }));
+        state.userId = "collaborator";
+
+        await expect(send({ clientMessageId: "racing", threadId })).rejects.toThrow();
+
+        expect(await countRows("messages")).toBe(0);
+        expect(await countRows("startClaimRoutes")).toBe(0);
     });
 
     it("answers a late resend of a saved send with no stream when its stream row is gone, so the client reads the saved reply", async () => {

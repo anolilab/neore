@@ -32,6 +32,8 @@ export interface UnsavedChat {
     count: number;
     /** The chat's key: the route reopens the chat under it. */
     key: string;
+    /** Whether any of its prompts may have reached the server: the list does not call those "not sent". */
+    mayHaveBeenSent: boolean;
     /** The first prompt, for the list's row. */
     preview: string;
 }
@@ -92,7 +94,7 @@ const retargeted = (item: ReturnedPrompt, chat: string): ReturnedPrompt => {
  * The app's returned prompts, per chat key. They live outside any screen, so a prompt whose send failed while its chat was
  * left is still there when the chat is opened again. They do not outlive the app: nothing is written to storage.
  */
-export const createReturnedPrompts = (): ReturnedPrompts => {
+export const createReturnedPrompts = ({ now = Date.now }: { now?: () => number } = {}): ReturnedPrompts => {
     const chats = new Map<string, ReadonlyArray<ReturnedPrompt>>();
     const listeners = new Set<() => void>();
     let counter = 0;
@@ -162,14 +164,14 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
             resendingIds = new Set();
             notify();
         },
-        forget: (chat, observedAt = Date.now(), options = {}) => {
+        forget: (chat, observedAt = now(), options = {}) => {
             if (options.isGone === true) {
                 gone.add(chat);
             } else if ((allowedFrom.get(chat) ?? -Infinity) > observedAt) {
                 return;
             }
 
-            refused.set(chat, Date.now());
+            refused.set(chat, now());
             refusalCounts.set(chat, (refusalCounts.get(chat) ?? 0) + 1);
             replace(chat, []);
 
@@ -238,7 +240,7 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
             unsavedSnapshot ??= [...chats]
                 .filter(([key]) => key.startsWith(UNSAVED_CHAT_PREFIX))
                 .map(([key, items]) => {
-                    return { count: items.length, key, preview: items[0]?.prompt ?? "" };
+                    return { count: items.length, key, mayHaveBeenSent: items.some((item) => item.mayHaveBeenSent === true), preview: items[0]?.prompt ?? "" };
                 });
 
             return unsavedSnapshot;
