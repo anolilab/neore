@@ -8243,6 +8243,10 @@ msgid "Composer options"
 msgstr "Options de la zone de saisie"
 
 #: src/features/chat/thread/composer-phone-overflow.tsx
+msgid "Composer options, the context is full"
+msgstr "Options de la zone de saisie, le contexte est plein"
+
+#: src/features/chat/thread/composer-phone-overflow.tsx
 msgid "Composer options, the context is nearly full"
 msgstr "Options de la zone de saisie, le contexte est presque plein"
 

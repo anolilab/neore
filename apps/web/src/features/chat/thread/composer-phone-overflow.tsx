@@ -22,12 +22,21 @@ const ComposerPhoneOverflow: FC<{ children: ReactNode }> = ({ children }) => {
     const { contextWindow } = useModelInfo(threadId);
     // The context meter's own "critical" threshold (90%), read the same way: the ring sits inside the closed popup on a phone, so the
     // button carries the warning.
-    const isContextCritical = Boolean(contextWindow) && (usage?.totalTokens ?? 0) / (contextWindow ?? 1) >= 0.9;
+    const contextShare = contextWindow ? (usage?.totalTokens ?? 0) / contextWindow : 0;
+    const isContextCritical = contextShare >= 0.9;
+    const isContextFull = contextShare >= 1;
+    let label = t`Composer options`;
+
+    if (isContextFull) {
+        label = t`Composer options, the context is full`;
+    } else if (isContextCritical) {
+        label = t`Composer options, the context is nearly full`;
+    }
 
     return (
         <Popover>
             <PopoverTrigger
-                aria-label={isContextCritical ? t`Composer options, the context is nearly full` : t`Composer options`}
+                aria-label={label}
                 className="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring relative flex size-11 shrink-0 items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:outline-hidden"
                 type="button"
             >
