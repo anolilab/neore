@@ -20,9 +20,10 @@ const ComposerPhoneOverflow: FC<{ children: ReactNode }> = ({ children }) => {
     const { threadId } = useChatThread();
     const usage = useThreadUsage(threadId);
     const { contextWindow } = useModelInfo(threadId);
-    // The context meter's own "critical" threshold (90%), read the same way: the ring sits inside the closed popup on a phone, so the
+    // The context meter's own thresholds (amber from 70%, red from 90%), read the same way: the ring sits inside the closed popup on a phone, so the
     // button carries the warning.
     const contextShare = contextWindow ? (usage?.totalTokens ?? 0) / contextWindow : 0;
+    const isContextHigh = contextShare >= 0.7;
     const isContextCritical = contextShare >= 0.9;
     const isContextFull = contextShare >= 1;
     let label = t`Composer options`;
@@ -31,6 +32,8 @@ const ComposerPhoneOverflow: FC<{ children: ReactNode }> = ({ children }) => {
         label = t`Composer options, the context is full`;
     } else if (isContextCritical) {
         label = t`Composer options, the context is nearly full`;
+    } else if (isContextHigh) {
+        label = t`Composer options, the context is filling up`;
     }
 
     return (
@@ -41,7 +44,12 @@ const ComposerPhoneOverflow: FC<{ children: ReactNode }> = ({ children }) => {
                 type="button"
             >
                 <Ellipsis aria-hidden="true" className={cn("size-5", isContextCritical && "text-destructive")} />
-                {isContextCritical && <span aria-hidden="true" className="bg-destructive absolute top-2 right-2 size-2 rounded-full" />}
+                {isContextHigh && (
+                    <span
+                        aria-hidden="true"
+                        className={cn("absolute top-2 right-2 size-2 rounded-full", isContextCritical ? "bg-destructive" : "bg-warning")}
+                    />
+                )}
             </PopoverTrigger>
             <PopoverContent
                 align="end"

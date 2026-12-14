@@ -8243,6 +8243,10 @@ msgid "Composer options"
 msgstr "Optionen des Eingabefelds"
 
 #: src/features/chat/thread/composer-phone-overflow.tsx
+msgid "Composer options, the context is filling up"
+msgstr "Optionen des Eingabefelds, der Kontext füllt sich"
+
+#: src/features/chat/thread/composer-phone-overflow.tsx
 msgid "Composer options, the context is full"
 msgstr "Optionen des Eingabefelds, der Kontext ist voll"
 

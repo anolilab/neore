@@ -8243,6 +8243,10 @@ msgid "Composer options"
 msgstr "コンポーザーのオプション"
 
 #: src/features/chat/thread/composer-phone-overflow.tsx
+msgid "Composer options, the context is filling up"
+msgstr "コンポーザーのオプション、コンテキストが埋まりつつあります"
+
+#: src/features/chat/thread/composer-phone-overflow.tsx
 msgid "Composer options, the context is full"
 msgstr "コンポーザーのオプション、コンテキストが満杯です"
 
