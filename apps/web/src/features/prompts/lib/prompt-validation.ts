@@ -96,19 +96,39 @@ const validatePromptSettings = (
 export default validatePromptSettings;
 
 /**
- * The reasoning effort to apply with a saved prompt. A retired model's replacement may not take an effort, so it is left out
- * there instead of being sent to a model that cannot use it; anywhere else the saved value stands (it was validated).
+ * Whether a saved reasoning effort is one the prompt's model can take, for showing it. A retired model's replacement may not take an
+ * effort, so the preview leaves it out there; the saved value itself is never changed. When the prompt is sent, the send path
+ * drops an effort the model that answers cannot use (per branch in a comparison), so applying a prompt passes it on as saved.
  */
-export const promptEffortToApply = (modelId: string | undefined, reasoningEffort: number | undefined, availableModels: GatewayModel[]): number | undefined => {
+export const promptEffortApplies = (modelId: string | undefined, reasoningEffort: number | undefined, availableModels: GatewayModel[]): boolean => {
     if (reasoningEffort === undefined || !modelId) {
-        return reasoningEffort;
+        return reasoningEffort !== undefined;
     }
 
     const model = findModelById(availableModels, modelId);
 
     if (model === undefined || model.id === modelId) {
-        return reasoningEffort;
+        return true;
     }
 
-    return model.filterCapabilities?.includes("reasoning") || model.filterCapabilities?.includes("effort_control") ? reasoningEffort : undefined;
+    return model.filterCapabilities?.includes("reasoning") === true || model.filterCapabilities?.includes("effort_control") === true;
+};
+
+/**
+ * The saved features to apply with a prompt. A retired model's saved list was never checked against its replacement, so it is cut to
+ * what the replacement has and de-duplicated (the send contract rejects a longer list); the stored list is untouched. Any other
+ * model's list was validated and is passed on as saved.
+ */
+export const promptFeaturesToApply = (modelId: string | undefined, features: string[] | undefined, availableModels: GatewayModel[]): string[] | undefined => {
+    if (features === undefined || !modelId) {
+        return features;
+    }
+
+    const model = findModelById(availableModels, modelId);
+
+    if (model === undefined || model.id === modelId) {
+        return features;
+    }
+
+    return [...new Set(features)].filter((feature) => NON_SELECTABLE_FEATURES.has(feature) || model.filterCapabilities?.includes(feature) === true);
 };

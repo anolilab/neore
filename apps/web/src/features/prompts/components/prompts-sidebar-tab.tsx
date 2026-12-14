@@ -26,7 +26,7 @@ import { markComposerDraft, noteSavedPrompt } from "@/features/chat/core/utils/d
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 
-import validatePromptSettings, { promptEffortToApply } from "../lib/prompt-validation";
+import validatePromptSettings, { promptFeaturesToApply } from "../lib/prompt-validation";
 import {
     extractVariables,
     fillsAnyOf,
@@ -212,10 +212,12 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
             }
 
             // Apply reasoning effort and features via pendingSettings (for new threads) or thread update
-            if (prompt.reasoningEffort !== undefined || prompt.enabledFeatures) {
+            const enabledFeatures = promptFeaturesToApply(prompt.model ?? undefined, prompt.enabledFeatures, models);
+
+            if (prompt.reasoningEffort !== undefined || enabledFeatures) {
                 setPendingSettings({
-                    enabledFeatures: prompt.enabledFeatures,
-                    reasoningEffort: promptEffortToApply(prompt.model ?? undefined, prompt.reasoningEffort ?? undefined, models),
+                    enabledFeatures,
+                    reasoningEffort: prompt.reasoningEffort ?? undefined,
                 });
             }
 

@@ -18,7 +18,7 @@ import { EFFORT_LABEL_MESSAGES, ReasoningEffortSelector } from "@/features/chat/
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useAction } from "@/lib/lunora/crpc";
 
-import validatePromptSettings from "../lib/prompt-validation";
+import validatePromptSettings, { promptEffortApplies } from "../lib/prompt-validation";
 import type { PromptVariable } from "../lib/prompt-variables";
 import { syncVariablesWithContent } from "../lib/prompt-variables";
 import PromptModelSelector from "./prompt-model-selector";
@@ -405,6 +405,9 @@ const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDi
                                             return null;
                                         }
 
+                                        // A saved effort the replacement of a retired model cannot take is not promised here.
+                                        const effortApplies = promptEffortApplies(model, reasoningEffort, models);
+
                                         const effortMessage = reasoningEffort === undefined ? undefined : EFFORT_LABEL_MESSAGES[reasoningEffort];
                                         const effortLabel = effortMessage ? i18n._(effortMessage) : t`Custom`;
 
@@ -413,7 +416,7 @@ const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDi
                                                 <p className="font-medium">{t`This prompt will configure:`}</p>
                                                 <ul className="mt-1 list-disc space-y-1 pl-5">
                                                     {model && <li>{t`Model: ${selectedModel?.name || model}`}</li>}
-                                                    {reasoningEffort !== undefined && <li>{t`Reasoning: ${effortLabel}`}</li>}
+                                                    {reasoningEffort !== undefined && effortApplies && <li>{t`Reasoning: ${effortLabel}`}</li>}
                                                     {enabledFeatures.length > 0 && <li>{t`Features: ${enabledFeatures.join(", ")}`}</li>}
                                                 </ul>
                                             </div>

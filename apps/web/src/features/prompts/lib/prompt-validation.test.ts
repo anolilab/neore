@@ -1,7 +1,7 @@
 import type { GatewayModel } from "@neore/ai/models";
 import { describe, expect, it } from "vitest";
 
-import validatePromptSettings, { promptEffortToApply } from "./prompt-validation";
+import validatePromptSettings, { promptEffortApplies, promptFeaturesToApply } from "./prompt-validation";
 
 const mockModels: GatewayModel[] = [
     {
@@ -136,19 +136,37 @@ describe("validatePromptSettings", () => {
     });
 });
 
-describe("promptEffortToApply", () => {
+describe("promptEffortApplies", () => {
     const qwen = { filterCapabilities: ["vision"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" } as unknown as GatewayModel;
     const reasoner = { filterCapabilities: ["reasoning"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" } as unknown as GatewayModel;
 
-    it("leaves an effort out for a retired model whose replacement does not take one, and keeps it where it does", () => {
-        expect(promptEffortToApply("cf-kimi-k2.5", 2, [qwen])).toBeUndefined();
-        expect(promptEffortToApply("cf-kimi-k2.5", 2, [reasoner])).toBe(2);
+    it("is false for a retired model whose replacement does not take an effort, and true where it does", () => {
+        expect(promptEffortApplies("cf-kimi-k2.5", 2, [qwen])).toBe(false);
+        expect(promptEffortApplies("cf-kimi-k2.5", 2, [reasoner])).toBe(true);
     });
 
-    it("keeps a saved effort for a current model, an unknown one and no model, and passes undefined through", () => {
-        expect(promptEffortToApply("cf-qwen3.8-27b", 2, [qwen])).toBe(2);
-        expect(promptEffortToApply("gone", 2, [qwen])).toBe(2);
-        expect(promptEffortToApply(undefined, 2, [qwen])).toBe(2);
-        expect(promptEffortToApply("cf-kimi-k2.5", undefined, [qwen])).toBeUndefined();
+    it("is true for a current model, an unknown one and no model, and false for no effort", () => {
+        expect(promptEffortApplies("cf-qwen3.8-27b", 2, [qwen])).toBe(true);
+        expect(promptEffortApplies("gone", 2, [qwen])).toBe(true);
+        expect(promptEffortApplies(undefined, 2, [qwen])).toBe(true);
+        expect(promptEffortApplies("cf-kimi-k2.5", undefined, [qwen])).toBe(false);
+    });
+});
+
+describe("promptFeaturesToApply", () => {
+    const model = { filterCapabilities: ["vision", "code"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" } as unknown as GatewayModel;
+
+    it("cuts a retired model's saved list to what its replacement has, without duplicates", () => {
+        expect(promptFeaturesToApply("cf-kimi-k2.5", ["code", "code", "search", "vision"], [model])).toEqual(["code", "vision"]);
+        const long = Array.from({ length: 150 }, (_, index) => `feature-${index}`);
+
+        expect(promptFeaturesToApply("cf-kimi-k2.5", long, [model])).toEqual([]);
+    });
+
+    it("passes the list on as saved for a current model, an unknown one, no model and no list", () => {
+        expect(promptFeaturesToApply("cf-qwen3.8-27b", ["search", "search"], [model])).toEqual(["search", "search"]);
+        expect(promptFeaturesToApply("gone", ["search"], [model])).toEqual(["search"]);
+        expect(promptFeaturesToApply(undefined, ["search"], [model])).toEqual(["search"]);
+        expect(promptFeaturesToApply("cf-kimi-k2.5", undefined, [model])).toBeUndefined();
     });
 });
