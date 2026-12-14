@@ -37,7 +37,7 @@ const ComposerPhoneOverflow: FC<{ children: ReactNode }> = ({ children }) => {
             <PopoverContent
                 align="end"
                 aria-label={t`Composer options`}
-                className="w-auto max-w-[calc(100vw-1rem)] flex-row flex-wrap items-center gap-1 p-1.5 [&_button]:min-h-11 [&_button]:min-w-11"
+                className="max-h-(--available-height) w-auto max-w-[calc(100vw-1rem)] flex-row flex-wrap items-center gap-1 overflow-y-auto p-1.5 [&_button]:min-h-11 [&_button]:min-w-11"
                 keepMounted
                 side="top"
             >

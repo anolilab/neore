@@ -18,18 +18,20 @@ vi.mock("@/features/chat/thread/composer", () => {
             return (
                 <>
                     <input aria-label="Message" data-compact={String(Boolean(compact))} />
-                    {/* A popup the composer opens renders outside the bar's box, as the language picker and the phone's options do. */}
-                    {createPortal(
-                        <button
-                            onClick={() => {
-                                harness.optionClicks += 1;
-                            }}
-                            type="button"
-                        >
-                            Portaled option
-                        </button>,
-                        document.body,
-                    )}
+                    {/* A popup the composer opens renders outside the bar's box, as the language picker and the phone's options do; it is part of
+                        the toolbar, so it is gone once the bar collapses to its compact form. */}
+                    {!compact &&
+                        createPortal(
+                            <button
+                                onClick={() => {
+                                    harness.optionClicks += 1;
+                                }}
+                                type="button"
+                            >
+                                Portaled option
+                            </button>,
+                            document.body,
+                        )}
                 </>
             );
         },
