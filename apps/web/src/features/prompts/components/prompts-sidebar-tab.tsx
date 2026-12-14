@@ -289,9 +289,8 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
 
     const handleFillDialogUse = useCallback(
         (content: string, newValues: Record<string, string>) => {
+            // Nothing is applied and the dialog stays open, so what was typed in it is there for a retry.
             if (fillDialogPrompt && !canUsePrompt(fillDialogPrompt)) {
-                setFillDialogPrompt(null);
-
                 return;
             }
 
@@ -319,9 +318,8 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
 
     const handleFillDialogUseAnyway = useCallback(
         (content: string) => {
+            // Nothing is applied and the dialog stays open, so what was typed in it is there for a retry.
             if (fillDialogPrompt && !canUsePrompt(fillDialogPrompt)) {
-                setFillDialogPrompt(null);
-
                 return;
             }
 

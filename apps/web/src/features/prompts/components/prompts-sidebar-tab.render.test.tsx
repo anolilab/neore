@@ -281,7 +281,7 @@ describe("PromptsSidebarTab variables dialog", () => {
         expect(appliedTo(draft)).toEqual({ ...draft, autoModel: false });
     });
 
-    it("drops the dialog when the sidebar moves to another chat, so it cannot apply there", async () => {
+    it("drops the dialog when the sidebar moves to another chat, and does not bring it back on returning to the first", async () => {
         const view = await openFillDialog(greeting, "thread-a");
 
         expect(await screen.findByRole("button", { name: "Use filled" })).toBeTruthy();
@@ -289,30 +289,38 @@ describe("PromptsSidebarTab variables dialog", () => {
         view.rerender(<PromptsSidebarTab threadId="thread-b" />);
 
         expect(screen.queryByRole("button", { name: "Use filled" })).toBeNull();
-        expect(harness.setSelectedModel).not.toHaveBeenCalled();
-        expect(harness.setPendingSettings).not.toHaveBeenCalled();
-    });
 
-    it("does not bring a dismissed dialog back when the sidebar returns to the chat it opened in", async () => {
-        const view = await openFillDialog(greeting, "thread-a");
-
-        view.rerender(<PromptsSidebarTab threadId="thread-b" />);
         view.rerender(<PromptsSidebarTab threadId="thread-a" />);
 
         expect(screen.queryByRole("button", { name: "Use filled" })).toBeNull();
         expect(harness.setSelectedModel).not.toHaveBeenCalled();
-    });
-
-    it("checks the prompt against the models available when the dialog is confirmed, not when it opened", async () => {
-        const view = await openFillDialog();
-
-        harness.state.models = [];
-        view.rerender(<PromptsSidebarTab />);
-        fireEvent.click(await screen.findByRole("button", { name: "Use filled" }));
-
-        expect(harness.setSelectedModel).not.toHaveBeenCalled();
         expect(harness.setPendingSettings).not.toHaveBeenCalled();
-        expect(harness.setComposerText).not.toHaveBeenCalled();
-        expect(screen.queryByRole("button", { name: "Use filled" })).toBeNull();
     });
+
+    it.each([
+        ["Use filled", "Hello Ada"],
+        ["Use anyway", "Hello {{name}}"],
+    ])(
+        "checks the prompt against the models available when %s is pressed, keeps the dialog for a retry, and applies once the model is back",
+        async (button, text) => {
+            const view = await openFillDialog();
+            const { models } = harness.state;
+
+            harness.state.models = [];
+            view.rerender(<PromptsSidebarTab />);
+            fireEvent.click(await screen.findByRole("button", { name: button }));
+
+            expect(harness.setSelectedModel).not.toHaveBeenCalled();
+            expect(harness.setPendingSettings).not.toHaveBeenCalled();
+            expect(harness.setComposerText).not.toHaveBeenCalled();
+            expect(screen.getByRole("button", { name: button })).toBeTruthy();
+
+            harness.state.models = models;
+            view.rerender(<PromptsSidebarTab />);
+            fireEvent.click(screen.getByRole("button", { name: button }));
+
+            expect(harness.setSelectedModel).toHaveBeenCalledWith("cf-kimi-k2.5", undefined);
+            expect(harness.setComposerText).toHaveBeenCalledWith(text);
+        },
+    );
 });
