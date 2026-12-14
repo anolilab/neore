@@ -1219,7 +1219,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                 <div className="surface-well flex items-center rounded-lg p-0.5">
                                     <button
                                         className={cn(
-                                            "rounded-[5px] px-2.5 py-1 text-[11.5px] font-medium transition-all duration-150",
+                                            "rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-[color,background-color,box-shadow] duration-150",
                                             selectionMode === "single"
                                                 ? "bg-surface-row-active surface-edge text-foreground"
                                                 : "text-muted-foreground hover:text-muted-foreground",
@@ -1231,7 +1231,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                     </button>
                                     <button
                                         className={cn(
-                                            "rounded-[5px] px-2.5 py-1 text-[11.5px] font-medium transition-all duration-150",
+                                            "rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-[color,background-color,box-shadow] duration-150",
                                             selectionMode === "parallel"
                                                 ? "bg-surface-row-active surface-edge text-foreground"
                                                 : "text-muted-foreground hover:text-muted-foreground",
