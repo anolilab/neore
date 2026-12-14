@@ -9,7 +9,7 @@ import { Textarea } from "@neore/ui/components/textarea";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { Pin, X } from "lucide-react";
 import type { FC, FormEvent } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -40,17 +40,9 @@ const PinnedGoal: FC<PinnedGoalProps> = ({ disabled, threadId }) => {
     const isOwner = access?.isOwner === true;
     const { data: pinned } = useQuery(crpc.chat.goals.functions.getPinnedGoal.queryOptions(isOwner ? { threadId: threadId as never, unlockProof } : skipToken));
 
-    // The live query has caught up with the server: its own value supersedes what this tab saved. Not on mount: a control that mounts
-    // (the phone breakpoint moves it) sees the cached value, which a save just made may not have reached yet.
-    const hasMounted = useRef(false);
-
+    // The live query has caught up with the server: its own value supersedes what this tab saved. This runs on mount too, so an override
+    // never outlives the control: one left behind while the control was absent could hide a change another device made since.
     useEffect(() => {
-        if (!hasMounted.current) {
-            hasMounted.current = true;
-
-            return;
-        }
-
         setPinOverride(threadId, undefined);
     }, [pinned, threadId]);
 
