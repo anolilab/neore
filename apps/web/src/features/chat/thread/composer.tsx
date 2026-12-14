@@ -719,7 +719,6 @@ const Composer: FC<ComposerProps> = ({
                 {/* Main composer using ComposerBase */}
                 <ComposerBase
                     animateEntrance={animateEntrance}
-                    touchToolbar
                     bottomToolbar={
                         <>
                             <ComposerModelSelector />
@@ -822,6 +821,7 @@ const Composer: FC<ComposerProps> = ({
                         ) : undefined
                     }
                     status={<ComposerStatusLine researchDepth={researchDepth} searchMode={searchMode} textMode={composerMode === "text"} />}
+                    touchToolbar
                 >
                     <ComposerInputWrapper
                         compact={compact}

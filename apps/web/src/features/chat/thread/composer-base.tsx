@@ -25,8 +25,6 @@ export interface ComposerBaseProps {
     animateEntrance?: boolean;
     /** Content to render in the bottom toolbar */
     bottomToolbar?: ReactNode;
-    /** Phone-sized touch targets (44px) in the toolbar: for a toolbar laid out for them (the thread composer), not one that is not. */
-    touchToolbar?: boolean;
     /** The input area content (textarea, buttons, etc.) */
     children: ReactNode;
     className?: string;
@@ -49,6 +47,8 @@ export interface ComposerBaseProps {
     onDrop?: (e: React.DragEvent) => void;
     /** Chips at the top of the panel for what the composer is doing; it renders nothing when none apply */
     status?: ReactNode;
+    /** Phone-sized touch targets (44px) in the toolbar: for a toolbar laid out for them (the thread composer), not one that is not. */
+    touchToolbar?: boolean;
     /** View transition name for morph animations */
     viewTransitionName?: string;
 }
