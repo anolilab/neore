@@ -31,6 +31,7 @@ import { currentUserShard } from "../lib/shard-context";
 import { sha256Hex } from "../lib/crypto";
 import { getUser } from "../auth/lib/better-auth-queries";
 import { isErasing } from "../lib/account-moves";
+import { mergedGuestTarget } from "../lib/shard-routes";
 import { authQuery } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
@@ -389,12 +390,19 @@ export const tombstoneStartClaimsOfThread = async (ctx: Pick<MutationCtx, "db">,
     return rows.length === TOMBSTONE_BATCH;
 };
 
+/** Whether the sender's account is being erased (its marker is set) or erased (its user row is gone). */
+const isSenderErased = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<boolean> =>
+    (await isErasing(ctx, userId)) || (await getUser(ctx, userId)) === null;
+
 /** Records that `userId` has claims on `ownerId`'s shard, for the account erasure's sweep. Idempotent. */
 const ensureStartClaimRoute = async (ctx: Pick<MutationCtx, "db" | "now">, ownerId: string, userId: string): Promise<void> => {
     const route = await ctx.db.startClaimRoutes.findFirst({ consistency: "primary", where: { ownerId, userId } });
 
     if (route === null) {
-        await ctx.db.insert("startClaimRoutes", { accountId: userId, createdAt: ctx.now, ownerId, userId });
+        // A guest that is merging into an account is that account's sender: its erasure sweeps the claims, whichever id they carry.
+        const accountId = (await mergedGuestTarget(ctx, userId)) ?? userId;
+
+        await ctx.db.insert("startClaimRoutes", { accountId, createdAt: ctx.now, ownerId, userId });
     }
 };
 
@@ -485,6 +493,14 @@ export const backfillStartClaimRoutesPage = async (ctx: Pick<MutationCtx, "db" |
         const record = recordOf(row.result);
 
         if (row.threadId !== undefined || !isSaved(record)) {
+            continue;
+        }
+
+        // An account erased (or being erased) before the walk reached its claim must not get a route again: the claim goes with it.
+
+        if (row.userId !== undefined && (await isSenderErased(ctx, row.userId))) {
+            await ctx.db.delete("idempotencyClaims", row._id);
+
             continue;
         }
 
@@ -597,7 +613,7 @@ export const recordStartSaved = async (
     // An account being erased saves nothing new: the erasure's sweep of its claims has read their routes already, or is about to, and a
     // route or claim written after it would outlive the account. The same marker the pin writes check in their own transaction.
     // A finished erasure has no marker left, so the account's absence says it: its user row is gone.
-    if (existing.userId !== undefined && ((await isErasing(ctx, existing.userId)) || (await getUser(ctx, existing.userId)) === null)) {
+    if (existing.userId !== undefined && (await isSenderErased(ctx, existing.userId))) {
         throw new LunoraError("CONFLICT", "This account is erased or being erased, so nothing is saved for it.");
     }
 

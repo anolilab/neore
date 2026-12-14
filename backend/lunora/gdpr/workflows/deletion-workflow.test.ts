@@ -605,9 +605,9 @@ describe("account deletion workflow: usage exports", () => {
         const purges = runs().filter((entry) => isPurge(entry.ref));
 
         expect(purges.map((entry) => entry.args["force"])).toStrictEqual([false, false, false]);
-        // The usage-export waits, plus the grace wait every deletion takes before its routes are drained.
+        // The usage-export waits, plus the grace waits every deletion takes before its routes are drained (pins, and saved send claims).
         expect(sleeps.filter((duration) => duration === "1 minute")).toHaveLength(2);
-        expect(sleeps.filter((duration) => duration === "2 minutes")).toHaveLength(1);
+        expect(sleeps.filter((duration) => duration === "2 minutes")).toHaveLength(2);
         expect(completionIndex()).toBeGreaterThan(-1);
         // Completion is recorded only after the final purge, so the request is never complete while a purge is still pending.
         const lastPurgeAt = trace.findLastIndex((entry) => entry.kind === "run" && isPurge(entry.ref));
@@ -654,7 +654,7 @@ describe("account deletion workflow: usage exports", () => {
         expect(purges).toHaveLength(121);
         expect(purges.at(-1)?.args["force"]).toBe(true);
         expect(sleeps.filter((duration) => duration === "1 minute")).toHaveLength(120);
-        expect(sleeps.filter((duration) => duration === "2 minutes")).toHaveLength(1);
+        expect(sleeps.filter((duration) => duration === "2 minutes")).toHaveLength(2);
         expect(completionIndex()).toBeGreaterThan(-1);
     });
 });
@@ -668,6 +668,8 @@ describe("account deletion workflow: the owner-shard sweep", () => {
         expect(stepNames()).toContain("erase-pins-grace");
         expect(stepNames()).toContain("erase-pins-on-owner-shards-again-0");
         expect(sleeps).toContain("2 minutes");
+        // Saved send claims are swept twice, with a grace between, as the pins are.
+        expect(stepNames()).toContain("erase-start-claims-on-owner-shards-again");
     });
 
     it("sweeps the owner shards, waits the grace period, sweeps again, and only then drains the routes", async () => {

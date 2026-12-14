@@ -565,6 +565,18 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                     { dedupId: stepDedupId(scope, "erase-start-claims-on-owner-shards", round) },
                 ),
         );
+        // A send admitted just before the erasure marker can save after the sweep above read the routes: the grace passes, and a second
+        // sweep takes what that send recorded (`chat/start-claim.ts`, the marker is checked when the claim is saved).
+        await context.step.sleep("erase-start-claims-grace", "2 minutes");
+        await drain(
+            "erase-start-claims-on-owner-shards-again",
+            async (round) =>
+                await context.run(
+                    internal.gdpr.steps.eraseStartClaimsOnOwnerShards,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "erase-start-claims-on-owner-shards-again", round) },
+                ),
+        );
         await drain(
             "delete-user-integrations",
             async (round) =>

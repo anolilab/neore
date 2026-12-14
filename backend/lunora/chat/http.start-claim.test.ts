@@ -1132,6 +1132,90 @@ describe("/chat/start with clientMessageId", () => {
         state.erasedUsers.clear();
     });
 
+    it("a second pass of the erasure sweep removes a send that was admitted before the marker and saved after the first pass read the routes", async () => {
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId, userId: "collaborator" }),
+        );
+
+        const pass = async () => {
+            const routes = await run(async (ctx) => await ctx.runQuery(listStartClaimRoutes, { limit: 10, userId: "collaborator" }));
+
+            return await sweepClaimOwners(
+                routes,
+                {
+                    dropRoute: async ({ ownerId, senderId }) =>
+                        await run(async (ctx) => await ctx.runMutation(dropStartClaimRoute, { ownerId, userId: senderId })),
+                    eraseBatch: async ({ senderId }) => await run(async (ctx) => await ctx.runMutation(eraseStartClaimsOfUser, { userId: senderId })),
+                },
+                { budget: 10 },
+            );
+        };
+        const claimsOf = async () =>
+            await run(
+                async (ctx) =>
+                    (await ctx.db.query("idempotencyClaims").collect()).filter(
+                        (claim: { scope: string; userId?: string }) => claim.scope === CHAT_START_SCOPE && claim.userId === "collaborator",
+                    ).length,
+            );
+
+        // The first pass reads no route: the send has not saved yet.
+        await pass();
+
+        // The send passed its marker check before the erasure began, and saves now.
+        state.userId = "collaborator";
+        await send({ clientMessageId: "in-flight", threadId });
+        state.userId = OWNER;
+
+        expect(await claimsOf()).toBe(1);
+
+        // The second pass, after the grace the workflow waits, finds its route and removes it.
+        await pass();
+
+        expect(await claimsOf()).toBe(0);
+        expect(await countRows("startClaimRoutes")).toBe(0);
+    });
+
+    it("tags a guest's route with the account the guest is merging into, so that account's erasure finds the claim", async () => {
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId, userId: "guest-b" }),
+        );
+        // The merge has marked the guest as merging into an account (`merged-guest`), and the guest's send is still admitted.
+        await run(async (ctx) => await ctx.db.insert("shardRoutes", { createdAt: 1, key: "merged-guest:guest-b", ownerId: "account-m" }));
+        state.userId = "guest-b";
+
+        await send({ clientMessageId: "guest-send", threadId });
+
+        const routes = await run(async (ctx) => await ctx.db.query("startClaimRoutes").collect());
+
+        expect(routes.map((route: { accountId: string; userId: string }) => [route.accountId, route.userId])).toStrictEqual([["account-m", "guest-b"]]);
+    });
+
+    it("does not relink a legacy claim of an account that was erased before the backfill reached it, and removes the claim", async () => {
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("idempotencyClaims", {
+                    claimedAt: 1,
+                    expiresAt: Date.now() + CHAT_START_CLAIM_TTL_MS,
+                    key: "erased-one:old",
+                    result: JSON.stringify({ fingerprint: "f", messageId: "m1", threadId }),
+                    scope: CHAT_START_SCOPE,
+                    userId: "erased-one",
+                }),
+        );
+        state.erasedUsers.add("erased-one");
+
+        await run(async (ctx) => await backfillStartClaimRoutesPage(ctx, "shard-erased"));
+
+        expect(await countRows("startClaimRoutes")).toBe(0);
+
+        const left = await run(async (ctx) => await ctx.db.query("idempotencyClaims").collect());
+
+        expect(left.some((claim: { userId?: string }) => claim.userId === "erased-one")).toBe(false);
+        state.erasedUsers.clear();
+    });
+
     it("answers a late resend of a saved send with no stream when its stream row is gone, so the client reads the saved reply", async () => {
         const first = await send({ clientMessageId: "purged", threadId });
 
