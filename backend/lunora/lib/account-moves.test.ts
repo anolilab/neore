@@ -20,6 +20,7 @@ import {
     erasureStateOf,
     heartbeatCleanupMarker,
     keepCleanupMarker,
+    markCleanupDeletionBegun,
     reclaimStaleCleanupCandidates,
     confirmCleanupMarker,
     insertCleanupMarker,
@@ -446,7 +447,7 @@ describe("the admin cleanup's erasing marker", () => {
         try {
             expect(
                 await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId: "user-idle" })),
-            ).toStrictEqual({ resumed: false, started: true });
+            ).toStrictEqual({ deletionBegun: false, started: true });
             expect(await markers(harness, "user-idle")).toStrictEqual(["erasing"]);
         } finally {
             harness.close();
@@ -461,7 +462,7 @@ describe("the admin cleanup's erasing marker", () => {
 
             expect(
                 await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId: "user-merging" })),
-            ).toStrictEqual({ resumed: false, started: false });
+            ).toStrictEqual({ deletionBegun: false, started: false });
             expect(await markers(harness, "user-merging")).toStrictEqual(["merging"]);
         } finally {
             harness.close();
@@ -475,8 +476,8 @@ describe("the admin cleanup's erasing marker", () => {
         const harness = lunoraTest(schema as never);
 
         try {
-            expect(await begin(harness, "user-lease", "run-a")).toStrictEqual({ resumed: false, started: true });
-            expect(await begin(harness, "user-lease", "run-b")).toStrictEqual({ resumed: false, started: false });
+            expect(await begin(harness, "user-lease", "run-a")).toStrictEqual({ deletionBegun: false, started: true });
+            expect(await begin(harness, "user-lease", "run-b")).toStrictEqual({ deletionBegun: false, started: false });
             expect(await markers(harness, "user-lease")).toStrictEqual(["erasing"]);
         } finally {
             harness.close();
@@ -613,17 +614,47 @@ describe("the admin cleanup's erasing marker", () => {
 
         try {
             await begin(harness, "user-kept", "run-a");
-
+            // The pass began to delete the guest: the row says so, and keeps saying so through the keep and the takeover.
+            expect(await harness.run(async (context: any) => await markCleanupDeletionBegun(context, "user-kept", "run-a", Date.now()))).toBe(true);
             expect(await harness.run(async (context: any) => await keepCleanupMarker(context, "user-kept", "run-a", Date.now()))).toBe(true);
             // Kept for the next pass, it is still an erasure: a merge stops for it, so none copies the partial guest.
             expect(await harness.run(async (context: any) => await erasureStateOf(context, "user-kept", Date.now()))).toBe("erasing");
             // A different run cannot keep it, and one new run takes it on; a second finds it taken.
             expect(await harness.run(async (context: any) => await keepCleanupMarker(context, "user-kept", "run-x", Date.now()))).toBe(false);
             // The pass that takes it on is told it is a kept one; a fresh marker is not.
-            expect(await begin(harness, "user-kept", "run-b")).toStrictEqual({ resumed: true, started: true });
-            expect(await begin(harness, "user-kept", "run-c")).toStrictEqual({ resumed: false, started: false });
-            expect(await begin(harness, "user-fresh", "run-d")).toStrictEqual({ resumed: false, started: true });
+            expect(await begin(harness, "user-kept", "run-b")).toStrictEqual({ deletionBegun: true, started: true });
+            expect(await begin(harness, "user-kept", "run-c")).toStrictEqual({ deletionBegun: false, started: false });
+            expect(await begin(harness, "user-fresh", "run-d")).toStrictEqual({ deletionBegun: false, started: true });
             expect(await markers(harness, "user-kept")).toStrictEqual(["erasing"]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("does not release a marker that says deletion has begun when its run did not finish, so a lost reply changes nothing for the next pass", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await begin(harness, "user-lost", "run-a");
+            await harness.run(async (context: any) => await markCleanupDeletionBegun(context, "user-lost", "run-a", Date.now()));
+            await harness.run(async (context: any) => await keepCleanupMarker(context, "user-lost", "run-a", Date.now()));
+
+            // Run b takes the marker over, but its reply is lost: it believes the start failed and releases as a pass that did not finish.
+            expect(await begin(harness, "user-lost", "run-b")).toStrictEqual({ deletionBegun: true, started: true });
+            await harness.run(
+                async (context: any) => await context.runMutation(endAccountMoveFor, { kind: "erasing", ownOnly: true, runId: "run-b", userId: "user-lost" }),
+            );
+
+            // The marker is still there, kept for the next pass, which reads the same field from the row.
+            expect(await markers(harness, "user-lost")).toStrictEqual(["erasing"]);
+            expect(await begin(harness, "user-lost", "run-c")).toStrictEqual({ deletionBegun: true, started: true });
+
+            // A run that finished the guest does release it.
+            await harness.run(
+                async (context: any) =>
+                    await context.runMutation(endAccountMoveFor, { finished: true, kind: "erasing", ownOnly: true, runId: "run-c", userId: "user-lost" }),
+            );
+            expect(await markers(harness, "user-lost")).toStrictEqual([]);
         } finally {
             harness.close();
         }
@@ -638,8 +669,8 @@ describe("the admin cleanup's erasing marker", () => {
                 await context.db.insert("accountMoves", { createdAt: 1, kind: "erasing", userId: "user-deleting" });
             });
 
-            expect(await begin(harness, "user-lapsed", "run-b")).toStrictEqual({ resumed: false, started: false });
-            expect(await begin(harness, "user-deleting", "run-b")).toStrictEqual({ resumed: false, started: false });
+            expect(await begin(harness, "user-lapsed", "run-b")).toStrictEqual({ deletionBegun: false, started: false });
+            expect(await begin(harness, "user-deleting", "run-b")).toStrictEqual({ deletionBegun: false, started: false });
         } finally {
             harness.close();
         }
@@ -656,7 +687,7 @@ describe("a guest whose merge is handed off", () => {
         try {
             await harness.run(async (context: any) => await context.runMutation(recordGuestMerge, { from: "guest-queued", to: "user-new" }));
 
-            expect(await begin(harness, "guest-queued")).toStrictEqual({ resumed: false, started: false });
+            expect(await begin(harness, "guest-queued")).toStrictEqual({ deletionBegun: false, started: false });
         } finally {
             harness.close();
         }
@@ -668,7 +699,7 @@ describe("a guest whose merge is handed off", () => {
         try {
             await harness.run(async (context: any) => await context.runMutation(markGuestHandedOver, { from: "guest-marked" }));
 
-            expect(await begin(harness, "guest-marked")).toStrictEqual({ resumed: false, started: false });
+            expect(await begin(harness, "guest-marked")).toStrictEqual({ deletionBegun: false, started: false });
         } finally {
             harness.close();
         }
@@ -678,7 +709,7 @@ describe("a guest whose merge is handed off", () => {
         const harness = lunoraTest(schema as never);
 
         try {
-            expect(await begin(harness, "guest-idle")).toStrictEqual({ resumed: false, started: true });
+            expect(await begin(harness, "guest-idle")).toStrictEqual({ deletionBegun: false, started: true });
         } finally {
             harness.close();
         }
@@ -695,7 +726,7 @@ describe("a guest whose merge is handed off", () => {
                 await context.db.patch("accountMoves", page[0]._id, { createdAt: Date.now() - MERGE_MARKER_MAX_AGE_MS - 1000 });
             });
 
-            expect(await begin(harness, "guest-stale")).toStrictEqual({ resumed: false, started: true });
+            expect(await begin(harness, "guest-stale")).toStrictEqual({ deletionBegun: false, started: true });
         } finally {
             harness.close();
         }

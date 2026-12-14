@@ -188,6 +188,10 @@ export const schema = defineSchema({
         // refused by the database, which is the one exclusive admission a global table gives (its statements share no transaction).
         cleanupKey: v.optional(v.string()),
         createdAt: v.number(),
+        // When the cleanup pass that holds this erasing marker began to delete the guest (`lib/account-moves.ts#markCleanupDeletionBegun`). Set on
+        // the row, so it outlasts a pass that defers, a lost reply and a takeover: a marker with it set is only ever kept or taken on by the
+        // next pass, never released, so no merge copies a partly erased guest.
+        deletionBegunAt: v.optional(v.number()),
         kind: v.union(v.literal("erasing"), v.literal("importing"), v.literal("merging")),
         // The run that set an erasing marker for the admin cleanup (`admin/cleanup.ts`); absent on the account deletion's marker. A run
         // releases only the marker that names it, and the orphan sweep (`lib/account-moves-sweep.ts`) touches only markers that carry it.

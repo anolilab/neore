@@ -218,34 +218,59 @@ export const pinWritesInFlightUntil = async (context: Pick<QueryCtx, "db">, user
  * account, and while any erasing marker exists, live or left by a crashed run or by the account deletion: no run takes another's over.
  * A crashed run's marker is cleared by an admin (`admin/cleanup.ts#clearCleanupMarker`), or by the sweep once its user is gone.
  */
-export const beginCleanupLease = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<boolean> => {
+export const beginCleanupLease = async (
+    context: Pick<MutationCtx, "db">,
+    userId: string,
+    runId: string,
+    now: number,
+): Promise<{ deletionBegun: boolean; started: boolean }> => {
     const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
 
     if (page.some((row) => (row.kind === "merging" || row.kind === "importing") && isLiveMarker(row, now))) {
-        return false;
+        return { deletionBegun: false, started: false };
     }
 
     const erasing = page.filter((row) => row.kind === "erasing");
 
     if (erasing.length > 0) {
         // A marker an earlier pass kept because it had begun to delete the guest (`keepCleanupMarker`) is taken on by this pass, in one
-        // conditional write: of two passes only one gets it, and the guest is never open to a merge between them.
+        // conditional write that also tells what the row says: whether deletion has begun is read from that same write, not from a read
+        // before it, so a marker that changed in between cannot give a wrong answer. Of two passes only one gets it.
         const kept = erasing.find((row) => row.leaseId === RESUMABLE_RUN && typeof row.cleanupKey === "string");
 
         if (erasing.length === 1 && kept !== undefined) {
             const taken = await context.db.patchIf("accountMoves", kept._id, { patch: { createdAt: now, leaseId: runId }, where: { leaseId: RESUMABLE_RUN } });
 
-            return taken.applied;
+            return { deletionBegun: taken.applied && typeof taken.doc?.["deletionBegunAt"] === "number", started: taken.applied };
         }
 
-        return false;
+        return { deletionBegun: false, started: false };
     }
 
-    return (await insertCleanupMarker(context, userId, runId, now)) && (await confirmCleanupMarker(context, userId, runId, now));
+    const started = (await insertCleanupMarker(context, userId, runId, now)) && (await confirmCleanupMarker(context, userId, runId, now));
+
+    return { deletionBegun: false, started };
 };
 
 /** The run id of a cleanup marker an earlier pass kept on purpose, for the next pass to take on. */
 export const RESUMABLE_RUN = "resumable";
+
+/**
+ * Records on this run's own marker that the pass has begun to delete the guest. From then on the marker is never released, only kept
+ * (`keepCleanupMarker`, and `endAccountMove`'s release of an unfinished run). `false` when the run holds no marker.
+ */
+export const markCleanupDeletionBegun = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<boolean> => {
+    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+    const own = page.find((row) => row.kind === "erasing" && row.leaseId === runId);
+
+    if (own === undefined) {
+        return false;
+    }
+
+    const marked = await context.db.patchIf("accountMoves", own._id, { patch: { createdAt: now, deletionBegunAt: now }, where: { leaseId: runId } });
+
+    return marked.applied;
+};
 
 /**
  * Keeps this run's marker when the pass ends with the guest only partly deleted: it stays an erasure (a merge stops for it, so none copies a
@@ -340,6 +365,7 @@ export const endAccountMove = async (
     kind: AccountMoveKind,
     ownOnly = false,
     leaseId?: string,
+    finished = false,
 ): Promise<void> => {
     const { page: moves } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
     const endsAccount = kind === "erasing" && !ownOnly;
@@ -348,9 +374,19 @@ export const endAccountMove = async (
         // An erasure that finished ends the account, so every marker of it goes, a stale merge's too. A merge, or an erasure that is
         // given up on (`ownOnly`, the account stays), ends only its own. A cleanup's erasing marker is its own only while it holds the
         // lease it took: a run that lost it to a later one releases nothing.
-        if (endsAccount || (row.kind === kind && (leaseId === undefined || row.leaseId === leaseId))) {
-            await context.db.delete("accountMoves", row._id);
+        if (!(endsAccount || (row.kind === kind && (leaseId === undefined || row.leaseId === leaseId)))) {
+            continue;
         }
+
+        // A cleanup run's marker that says deletion has begun is released only by a run that finished the guest: for one that did not
+        // (it deferred, or its reply was lost and it thinks it failed) the marker is kept for the next pass instead.
+        if (!endsAccount && !finished && leaseId !== undefined && row.kind === "erasing" && typeof row.deletionBegunAt === "number") {
+            await context.db.patchIf("accountMoves", row._id, { patch: { leaseId: RESUMABLE_RUN }, where: { leaseId } });
+
+            continue;
+        }
+
+        await context.db.delete("accountMoves", row._id);
     }
 
     // An importing marker is the destination's: its leases are the destination's own pin writes, still in flight, so they stay. A cleanup
@@ -397,6 +433,8 @@ export const reclaimPinWriteLeasesFor = internalMutation
 /** Removes the operation's marker, from a workflow or a job once its pins are moved or erased. Idempotent. */
 export const endAccountMoveFor = internalMutation
     .input({
+        // The run finished the guest (its record is gone): its marker goes even when it says deletion has begun.
+        finished: v.optional(v.boolean()),
         kind: v.union(v.literal("erasing"), v.literal("importing"), v.literal("merging")),
         // An erasure given up on releases only its own marker: the account stays, so another move's marker must too.
         ownOnly: v.optional(v.boolean()),
@@ -406,7 +444,7 @@ export const endAccountMoveFor = internalMutation
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        await endAccountMove(ctx, args.userId, args.kind, args.ownOnly === true, args.runId);
+        await endAccountMove(ctx, args.userId, args.kind, args.ownOnly === true, args.runId, args.finished === true);
 
         // An erasure also lifts the fence on the account's own shard. The owner shards' fences are lifted by the erasure's release step
         // (`gdpr/steps.ts#releasePinFences`), once both owner sweeps have run.

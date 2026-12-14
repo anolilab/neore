@@ -27,6 +27,7 @@ const DELETE_THREAD = "agent_threads:deleteAllForThreadIdAsync";
 const HOSTS = "admin_cleanup:cleanupEraseHosts";
 const CASCADE = "admin_cleanup:cleanupCascadeDelete";
 const RECORD = "admin_cleanup:cleanupDeleteUserRecord";
+const BEGIN_DELETING = "admin_cleanup:cleanupBeginDeleting";
 const KEEP = "admin_cleanup:cleanupKeepMarker";
 const LEFTOVERS = "admin_cleanup:userChatLeftovers";
 const RELEASE = "lib_account_moves:endAccountMoveFor";
@@ -58,7 +59,7 @@ beforeEach(() => {
     calls.length = 0;
     responses.clear();
     responses.set(BEGIN, () => {
-        return { resumed: false, started: true };
+        return { deletionBegun: false, started: true };
     });
     responses.set(COUNT, () => {
         return { hosts: 3, revocations: 2 };
@@ -80,6 +81,9 @@ beforeEach(() => {
     });
     responses.set(LEFTOVERS, () => {
         return { pins: false };
+    });
+    responses.set(BEGIN_DELETING, () => {
+        return { held: true };
     });
 });
 
@@ -177,9 +181,9 @@ describe("eraseGuest", () => {
         expect(deleted).toBe(true);
         expect(passes).toBeGreaterThan(1);
         // Exact reads per pass for 1,500 threads and a budget of 600: five passes read a full page of 297 (the budget after the base, halved)
-        // and delete all of it; the sixth reads the last 15, which the read says are the last, and finishes; the check read finds none.
+        // and delete 296 of it (two calls are kept back: the marker's note that deletion began, and its keep); the sixth reads the last 20, which the read says are the last, and finishes; the check read finds none.
         expect(limits).toStrictEqual([297, 297, 297, 297, 297, 297, 1]);
-        expect(lengths).toStrictEqual([297, 297, 297, 297, 297, 15, 0]);
+        expect(lengths).toStrictEqual([297, 297, 297, 297, 297, 20, 0]);
         expect(passes).toBe(6);
         expect(threads).toHaveLength(0);
         // No pass that left threads behind touched the approvals.
@@ -219,7 +223,7 @@ describe("eraseGuest", () => {
 
     it("charges the lease request of a guest it refuses, and gives back only the calls it did not make", async () => {
         responses.set(BEGIN, () => {
-            return { resumed: false, started: false };
+            return { deletionBegun: false, started: false };
         });
 
         const budget = { calls: 600 };
@@ -266,7 +270,7 @@ describe("eraseGuest", () => {
 
     it("keeps the marker it took over from a pass that had begun deleting, when it defers before deleting anything itself", async () => {
         responses.set(BEGIN, () => {
-            return { resumed: true, started: true };
+            return { deletionBegun: true, started: true };
         });
         responses.set(THREADS, () => {
             return { isDone: true, threads: threadsOf(3) };

@@ -53,6 +53,7 @@ const COLUMNS_ADDED_SINCE: ReadonlyArray<{ column: string; table: string; type: 
     { column: "leaseId", table: "accountMoves", type: "TEXT" },
     { column: "cleanupKey", table: "accountMoves", type: "TEXT" },
     { column: "admittedAt", table: "accountMoves", type: "REAL" },
+    { column: "deletionBegunAt", table: "accountMoves", type: "REAL" },
 ];
 
 const addMissingColumns = async (exec: SqlExec): Promise<void> => {

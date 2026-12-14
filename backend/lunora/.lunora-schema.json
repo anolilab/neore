@@ -161,6 +161,12 @@
           "optional": false,
           "unique": false
         },
+        "deletionBegunAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "kind": {
           "kind": "union",
           "nullable": false,
