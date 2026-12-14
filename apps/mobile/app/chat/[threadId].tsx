@@ -371,7 +371,11 @@ const Chat = () => {
                 },
                 gate: readGate.current,
                 isCurrent,
-                onRefusal: stopWrites,
+                // Public before the saved copy is dropped: a read landing meanwhile sees the refusal and writes nothing back.
+                onRefusal: () => {
+                    stopWrites();
+                    returnedPrompts.forget(id);
+                },
                 threadId: id,
             });
 
@@ -459,7 +463,11 @@ const Chat = () => {
 
                     return returnedPrompts.isRefused(id);
                 },
-                onRefusal: stopWrites,
+                // Public before the saved copy is dropped: a read landing meanwhile sees the refusal and writes nothing back.
+                onRefusal: () => {
+                    stopWrites();
+                    returnedPrompts.forget(id);
+                },
                 threadId: id,
             });
 

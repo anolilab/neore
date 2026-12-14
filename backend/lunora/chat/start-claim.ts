@@ -613,7 +613,13 @@ export const recordStartSaved = async (
     // An account being erased saves nothing new: the erasure's sweep of its claims has read their routes already, or is about to, and a
     // route or claim written after it would outlive the account. The same marker the pin writes check in their own transaction.
     // A finished erasure has no marker left, so the account's absence says it: its user row is gone.
-    if (existing.userId !== undefined && (await isSenderErased(ctx, existing.userId))) {
+    // The account the claim will belong to, when the sender is a guest merging into one, is checked too: its erasure sweeps the route.
+    const owningAccount = existing.userId === undefined ? undefined : ((await mergedGuestTarget(ctx, existing.userId)) ?? existing.userId);
+
+    if (
+        existing.userId !== undefined &&
+        ((await isSenderErased(ctx, existing.userId)) || (owningAccount !== existing.userId && (await isSenderErased(ctx, owningAccount!))))
+    ) {
         throw new LunoraError("CONFLICT", "This account is erased or being erased, so nothing is saved for it.");
     }
 

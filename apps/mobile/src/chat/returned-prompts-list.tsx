@@ -83,8 +83,10 @@ export const ReturnedPromptList = ({ isResendBlocked, items, onDiscard, onResend
             keyboardShouldPersistTaps="handled"
             style={{ borderTopColor: "#ddd", borderTopWidth: 1, flexGrow: 0, maxHeight: MAX_LIST_HEIGHT }}
         >
-            {items.map((item) => {
+            {items.map((item, index) => {
                 const isSettling = resending.has(item.id);
+                // The place in the list tells two prompts that start alike apart.
+                const place = `message ${String(index + 1)} of ${String(items.length)}: ${preview(item.prompt)}`;
 
                 return (
                 <View key={item.id} style={{ borderColor: "#ccc", borderRadius: 8, borderWidth: 1, gap: 6, padding: 10 }}>
@@ -93,7 +95,7 @@ export const ReturnedPromptList = ({ isResendBlocked, items, onDiscard, onResend
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
                         <Pressable
                             accessibilityHint="Removes this message from the list. It is not sent."
-                            accessibilityLabel={`Discard: ${preview(item.prompt)}`}
+                            accessibilityLabel={`Discard, ${place}`}
                             accessibilityRole="button"
                             accessibilityState={{ disabled: isSettling }}
                             disabled={isSettling}
@@ -104,7 +106,7 @@ export const ReturnedPromptList = ({ isResendBlocked, items, onDiscard, onResend
                         </Pressable>
                         <Pressable
                             accessibilityHint="Sends this message again, unchanged."
-                            accessibilityLabel={`Resend: ${preview(item.prompt)}`}
+                            accessibilityLabel={`Resend, ${place}`}
                             accessibilityRole="button"
                             accessibilityState={{ disabled: isResendBlocked || isSettling }}
                             disabled={isResendBlocked || isSettling}

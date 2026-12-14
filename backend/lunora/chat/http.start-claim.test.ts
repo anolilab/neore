@@ -1192,6 +1192,21 @@ describe("/chat/start with clientMessageId", () => {
         expect(routes.map((route: { accountId: string; userId: string }) => [route.accountId, route.userId])).toStrictEqual([["account-m", "guest-b"]]);
     });
 
+    it("saves nothing for a guest merging into an account whose erasure has started, so no claim or route follows it", async () => {
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId, userId: "guest-c" }),
+        );
+        await run(async (ctx) => await ctx.db.insert("shardRoutes", { createdAt: 1, key: "merged-guest:guest-c", ownerId: "account-e" }));
+        await run(async (ctx) => await ctx.db.insert("accountMoves", { createdAt: Date.now(), kind: "erasing", userId: "account-e" }));
+        state.userId = "guest-c";
+
+        await expect(send({ clientMessageId: "late-guest", threadId })).rejects.toThrow();
+
+        expect(await countRows("messages")).toBe(0);
+        expect(await countRows("startClaimRoutes")).toBe(0);
+    });
+
     it("does not relink a legacy claim of an account that was erased before the backfill reached it, and removes the claim", async () => {
         await run(
             async (ctx) =>

@@ -1008,6 +1008,43 @@ describe("the chat screen's composer", () => {
         expect(saved).toStrictEqual([]);
     });
 
+    it("publishes a refusal read from the server before the chat's saved copy is dropped, so a read landing between the two writes nothing", async () => {
+        let releaseForget: (() => void) | undefined;
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` needs Node 22.11; the package allows 22.0
+        const forgetting = new Promise<void>((resolve) => {
+            releaseForget = resolve;
+        });
+        const forgetStarted = new Promise<void>((resolve) => {
+            stable.offline.cache = {
+                forgetThreads: async () => {
+                    resolve();
+                    await forgetting;
+                },
+                loadMessages: async () => [],
+                saveMessages: async () => {},
+            } as never;
+        });
+
+        // The newest page the server refuses.
+        harness.newestPageGate = async () => {
+            throw Object.assign(new Error("Forbidden"), { code: "FORBIDDEN" });
+        };
+
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await act(async () => {
+            await forgetStarted;
+        });
+
+        // The saved copy is still being dropped; the refusal is already public, so a read that lands now is refused.
+        expect(returnedPrompts.isRefused("t1")).toBe(true);
+
+        await act(async () => {
+            releaseForget?.();
+        });
+    });
+
     it("treats a start the server refuses for the chat like a refused read: no item is kept or given back", async () => {
         const { ChatError } = await import("@/chat/chat-api");
         const forgotten: string[][] = [];

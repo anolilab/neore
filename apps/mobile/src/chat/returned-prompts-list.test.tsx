@@ -86,8 +86,25 @@ describe(ReturnedPromptList, () => {
     it("names each action by its message, so several can be told apart by ear", () => {
         const labels = [...mounted.container?.querySelectorAll("button") ?? []].map((button) => button.getAttribute("aria-label"));
 
-        expect(labels.filter((label) => label?.startsWith("Resend: Line 0"))).toHaveLength(1);
-        expect(labels.filter((label) => label?.startsWith("Discard: Line 0"))).toHaveLength(1);
+        expect(labels.filter((label) => label?.startsWith("Resend, message 1 of 1: Line 0"))).toHaveLength(1);
+        expect(labels.filter((label) => label?.startsWith("Discard, message 1 of 1: Line 0"))).toHaveLength(1);
+    });
+
+    it("tells two prompts that start alike apart, by their place in the list", () => {
+        const same = "The same forty characters begin both of these";
+        const items: ReturnedPrompt[] = [
+            { clientMessageId: "a", id: "returned-a", prompt: `${same} first`, reason: "x" },
+            { clientMessageId: "b", id: "returned-b", prompt: `${same} second`, reason: "x" },
+        ];
+
+        act(() => {
+            mounted.root?.render(createElement(ReturnedPromptList, { isResendBlocked: false, items, onDiscard, onResend, resending: new Set<string>() }));
+        });
+
+        const labels = [...mounted.container?.querySelectorAll("button") ?? []].map((button) => button.getAttribute("aria-label")).filter((label) => label !== null);
+
+        expect(new Set(labels).size).toBe(labels.length);
+        expect(labels.some((label) => label.includes("message 2 of 2"))).toBe(true);
     });
 
     it("opens and closes without sending, discarding or changing the item", () => {
