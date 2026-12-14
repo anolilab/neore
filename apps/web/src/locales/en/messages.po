@@ -41267,6 +41267,10 @@ msgstr "You are offline. Neore will reconnect when the network is back."
 msgid "You are offline. Reconnect and try again."
 msgstr "You are offline. Reconnect and try again."
 
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "You are offline. Try again when the connection returns."
+msgstr "You are offline. Try again when the connection returns."
+
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "You are offline. Your message stays here; send it once you are back online."

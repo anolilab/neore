@@ -148,7 +148,8 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
         }
     });
 
-    // Load more leaves the page when a read of a loaded page fails: focus that sat on it moves to Try again, or to the card when that is not shown.
+    // Load more leaves the page without a press when a read of a loaded page fails, or when a refresh shows the list is complete or starts
+    // it over: focus that sat on it moves to Try again (or the card) after a failure, and to the list or the host field otherwise.
     useEffect(() => {
         if (loadMoreRef.current !== null || !loadMoreFocused.current) {
             return;
@@ -156,8 +157,14 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
 
         loadMoreFocused.current = false;
 
-        if (chainFailed && (document.activeElement === null || document.activeElement === document.body)) {
+        if (document.activeElement !== null && document.activeElement !== document.body) {
+            return;
+        }
+
+        if (chainFailed) {
             (tryAgainRef.current ?? contentRef.current)?.focus();
+        } else {
+            (listRef.current ?? inputRef.current)?.focus();
         }
     });
 

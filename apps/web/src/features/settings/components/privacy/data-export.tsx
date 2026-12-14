@@ -6,13 +6,14 @@ import { Button } from "@neore/ui/components/button";
 import { CardContent } from "@neore/ui/components/card";
 import { Progress, ProgressValue } from "@neore/ui/components/progress";
 import { formatDate } from "@neore/ui/utils/locale-format";
-import { useMutation } from "@tanstack/react-query";
+import { onlineManager, useMutation } from "@tanstack/react-query";
 import type { FC } from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import SettingsCard from "@/components/settings/settings-card";
 import { useImpersonationState } from "@/features/admin/hooks/use-is-impersonating";
+import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 
 /** Mirrors the `export` half of `gdpr_functions.getGdprStatus` — those fields are nullable. */
@@ -38,8 +39,24 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
     const crpc = useCRPC();
     const requestExportMutation = useMutation(crpc.gdpr.functions.requestDataExport.mutationOptions());
     const cancelExportMutation = useMutation(crpc.gdpr.functions.cancelStuckExport.mutationOptions());
-    const { mutateAsync: getDownloadUrl } = useMutation(useLunoraActionOptions(api.gdpr.functions.getExportDownloadUrl));
-    const { mutateAsync: getRevocationsDownloadUrl } = useMutation(useLunoraActionOptions(api.gdpr.functions.getExportRevocationsDownloadUrl));
+    // A link is asked for now or not at all: `networkMode: "always"` keeps TanStack from pausing the request while offline, and the handler
+    // refuses before sending it, so a link is never fetched later for a click the owner has forgotten.
+    const { mutateAsync: getDownloadUrl } = useMutation({ ...useLunoraActionOptions(api.gdpr.functions.getExportDownloadUrl), networkMode: "always" });
+    const { mutateAsync: getRevocationsDownloadUrl } = useMutation({
+        ...useLunoraActionOptions(api.gdpr.functions.getExportRevocationsDownloadUrl),
+        networkMode: "always",
+    });
+    const { data: session } = useAuthSession();
+    const userId = session?.user.id;
+    // The account as of the latest render, read when a link arrives: a link asked for by one account is not opened under another.
+    const currentUserId = useRef(userId);
+
+    useEffect(() => {
+        currentUserId.current = userId;
+    }, [userId]);
+
+    const downloadRef = useRef<HTMLButtonElement>(null);
+    const revocationsRef = useRef<HTMLButtonElement>(null);
     const [isRequesting, setIsRequesting] = useState(false);
     const [isDownloading, setIsDownloading] = useState(false);
     const [isDownloadingRevocations, setIsDownloadingRevocations] = useState(false);
@@ -60,36 +77,49 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
         }
     };
 
-    const handleDownload = async () => {
+    /** Asks for a link and opens it, only while online and while the account that asked is still the signed-in one. */
+    const download = async (fetchUrl: () => Promise<{ url?: string | null } | undefined>, failure: string, button: HTMLButtonElement | null) => {
+        if (!onlineManager.isOnline()) {
+            toast.error(t`You are offline. Try again when the connection returns.`);
+
+            return;
+        }
+
+        const askedBy = currentUserId.current;
+
         try {
-            setIsDownloading(true);
-            const result = await getDownloadUrl({});
+            const result = await fetchUrl();
+
+            if (currentUserId.current !== askedBy) {
+                toast.error(failure);
+
+                return;
+            }
 
             if (result?.url) {
                 window.open(result.url, "_blank", "noopener,noreferrer");
                 toast.success(t`Download started`);
             }
         } catch (error: any) {
-            toast.error(error?.message || t`Failed to download export`);
+            toast.error(error?.message || failure);
         } finally {
-            setIsDownloading(false);
+            // The button that was pressed keeps focus through the request; if focus fell to the page anyway, it comes back.
+            if (document.activeElement === null || document.activeElement === document.body) {
+                button?.focus();
+            }
         }
     };
 
-    const handleDownloadRevocations = async () => {
-        try {
-            setIsDownloadingRevocations(true);
-            const result = await getRevocationsDownloadUrl({});
+    const handleDownload = async () => {
+        setIsDownloading(true);
+        await download(() => getDownloadUrl({}), t`Failed to download export`, downloadRef.current);
+        setIsDownloading(false);
+    };
 
-            if (result?.url) {
-                window.open(result.url, "_blank", "noopener,noreferrer");
-                toast.success(t`Download started`);
-            }
-        } catch (error: any) {
-            toast.error(error?.message || t`Failed to download removed hosts`);
-        } finally {
-            setIsDownloadingRevocations(false);
-        }
+    const handleDownloadRevocations = async () => {
+        setIsDownloadingRevocations(true);
+        await download(() => getRevocationsDownloadUrl({}), t`Failed to download removed hosts`, revocationsRef.current);
+        setIsDownloadingRevocations(false);
     };
 
     const handleCancel = async () => {
@@ -175,13 +205,19 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
                     )}
 
                     {canDownload && (
-                        <Button disabled={isDownloading} onClick={handleDownload} variant="default">
+                        <Button disabled={isDownloading} focusableWhenDisabled onClick={handleDownload} ref={downloadRef} variant="default">
                             {isDownloading ? t`Preparing...` : t`Download Export`}
                         </Button>
                     )}
 
                     {canDownloadRevocations && (
-                        <Button disabled={isDownloadingRevocations} onClick={handleDownloadRevocations} variant="outline">
+                        <Button
+                            disabled={isDownloadingRevocations}
+                            focusableWhenDisabled
+                            onClick={handleDownloadRevocations}
+                            ref={revocationsRef}
+                            variant="outline"
+                        >
                             {isDownloadingRevocations ? t`Preparing...` : t`Download Removed Hosts`}
                         </Button>
                     )}

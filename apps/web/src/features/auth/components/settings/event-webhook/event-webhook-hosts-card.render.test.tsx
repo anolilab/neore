@@ -584,6 +584,30 @@ describe("EventWebhookHostsCard", () => {
         }
     });
 
+    it("moves focus to the list when a refresh shows the list is complete and removes the focused Load more", async () => {
+        state.hostsByUser["user-a"] = [
+            { createdAt: 1, host: "a.example.com" },
+            { createdAt: 2, host: "b.example.com" },
+        ];
+        state.paged = true;
+
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+        screen.getByRole("button", { name: "Load more hosts" }).focus();
+
+        // The list is now one page: the read after the refocus has nothing more to offer.
+        state.paged = false;
+        act(() => {
+            returnToWindow();
+        });
+
+        await waitFor(() => {
+            expect(screen.queryByRole("button", { name: "Load more hosts" })).toBeNull();
+        });
+        expect(document.activeElement).toBe(screen.getByRole("list", { name: "Approved hosts" }));
+    });
+
     it("moves focus from Load more to Try again when a background refresh fails and removes the button", async () => {
         state.hostsByUser["user-a"] = [
             { createdAt: 1, host: "a.example.com" },

@@ -72,4 +72,39 @@ describe("retryableLazy", () => {
         expect(await screen.findByText("Loaded card")).toBeTruthy();
         expect(load).toHaveBeenCalledTimes(2);
     });
+
+    it("keeps no component of an earlier attempt, and drops one whose import failed", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+
+        const load = vi
+            .fn<() => Promise<{ default: () => ReactNode }>>()
+            .mockRejectedValueOnce(new Error("chunk failed"))
+            .mockResolvedValue({ default: () => <p>Loaded card</p> });
+        const cardFor = retryableLazy(load);
+
+        const first = cardFor(0);
+
+        expect(cardFor(0)).toBe(first);
+        expect(cardFor(1)).not.toBe(first);
+        // Attempt zero was evicted by attempt one: asking for it again is a new component, not a remembered one.
+        expect(cardFor(0)).not.toBe(first);
+
+        // A modal that is closed and opened again starts at attempt zero: the failed import must not be waiting there.
+        const view = render(
+            <Boundary onRetry={() => {}}>
+                <Suspense fallback={<p>Loading</p>}>{createElement(cardFor(5))}</Suspense>
+            </Boundary>,
+        );
+
+        await screen.findByRole("button", { name: "Retry" });
+        view.unmount();
+
+        render(
+            <Boundary onRetry={() => {}}>
+                <Suspense fallback={<p>Loading</p>}>{createElement(cardFor(5))}</Suspense>
+            </Boundary>,
+        );
+
+        expect(await screen.findByText("Loaded card")).toBeTruthy();
+    });
 });
