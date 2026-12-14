@@ -316,6 +316,44 @@ describe("a late walk whose index upsert failed", () => {
         expect(index.deletes).toEqual([vectorId]);
     });
 
+    it("a page that spends the run's budget partway is read again by the next run: no vector after the stopping point is skipped", async () => {
+        const total = VERIFY_PAGE * 4;
+        const { claimedAt, ids } = await run(async (ctx) => {
+            const seeded: string[] = [];
+
+            for (let n = 0; n < total; n += 1) {
+                seeded.push(await seedMemory(ctx));
+            }
+
+            return { claimedAt: await claimWalkDone(ctx), ids: seeded };
+        });
+        // Every vector is lost: the repairs of a page cost more calls than a run has left after the first pages.
+        const index = fakeIndex({});
+        let start: { cursor?: string; dirty: boolean } | undefined;
+
+        for (let runs = 0; runs < 30; runs += 1) {
+            await verify(index, claimedAt, start);
+
+            const state = await claimResult(VERIFIED_CLAIM);
+
+            if (state?.startsWith("verified:") === true) {
+                break;
+            }
+
+            // The next job, as the scheduler hands it over: at the saved place, or a new pass from the start.
+            const saved = JSON.parse(String(state)) as { cursor?: string; dirty: boolean };
+
+            start = { dirty: false, ...(saved.cursor !== undefined && { cursor: saved.cursor }) };
+
+            if (saved.cursor === undefined) {
+                start = undefined;
+            }
+        }
+
+        expect(new Set(index.upserts.map((upsert) => upsert.id))).toEqual(new Set(ids));
+        expect(await filterOn()).toBe(true);
+    });
+
     it("repairs a vector the index holds with another key", async () => {
         const { claimedAt, vectorId } = await run(async (ctx) => {
             const seeded = await seedMemory(ctx);
