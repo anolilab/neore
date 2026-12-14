@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
@@ -13,7 +14,13 @@ vi.mock("@/features/chat/thread/composer", () => {
         default: ({ compact }: { compact?: boolean }) => {
             harness.composerRenders += 1;
 
-            return <input aria-label="Message" data-compact={String(Boolean(compact))} />;
+            return (
+                <>
+                    <input aria-label="Message" data-compact={String(Boolean(compact))} />
+                    {/* A popup the composer opens renders outside the bar's box, as the language picker and the phone's options do. */}
+                    {createPortal(<button type="button">Portaled option</button>, document.body)}
+                </>
+            );
         },
     };
 });
@@ -50,6 +57,24 @@ describe("the landing page's sticky composer", () => {
         expect(screen.getByRole("textbox", { name: "Message" }).dataset.compact).toBe("false");
 
         act(() => useChatUIStore.getState().clearComposer());
+        fireEvent.mouseDown(document.body);
+
+        expect(screen.getByRole("textbox", { name: "Message" }).dataset.compact).toBe("true");
+    });
+
+    it("does not collapse on a press inside a popup the composer opened outside its box, and still collapses on a real outside press afterwards", async () => {
+        render(<LandingStickyBar visible />);
+        fireEvent.focus(screen.getByRole("textbox", { name: "Message" }));
+
+        fireEvent.mouseDown(screen.getByRole("button", { name: "Portaled option" }));
+
+        expect(screen.getByRole("textbox", { name: "Message" }).dataset.compact).toBe("false");
+
+        await act(async () => {
+            await new Promise((resolve) => {
+                setTimeout(resolve, 0);
+            });
+        });
         fireEvent.mouseDown(document.body);
 
         expect(screen.getByRole("textbox", { name: "Message" }).dataset.compact).toBe("true");

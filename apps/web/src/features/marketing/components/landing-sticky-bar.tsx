@@ -34,17 +34,19 @@ const LandingStickyBar: FC<LandingStickyBarProps> = ({ className, visible }) => 
 
     // Handle click outside to collapse, only while no text is entered. The draft is read at click time: subscribing to it
     // would re-render the whole composer below on every keystroke.
+    // Set by a press anywhere in this composer's React tree, portals included (its popups render outside the box): React runs this before
+    // the document listener below, so a press in the language picker or the phone's options popup is never taken for an outside one.
+    const pressedInsideRef = useRef(false);
+
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
-            const target = event.target as Element;
+            if (pressedInsideRef.current) {
+                pressedInsideRef.current = false;
 
-            // A popup the composer opened (the phone's options) renders outside this box: pressing inside it is not an outside click.
-            if (
-                containerRef.current &&
-                !containerRef.current.contains(target) &&
-                !target.closest?.('[role="dialog"]') &&
-                !useChatUIStore.getState().composerText.trim()
-            ) {
+                return;
+            }
+
+            if (containerRef.current && !containerRef.current.contains(event.target as Node) && !useChatUIStore.getState().composerText.trim()) {
                 setIsExpanded(false);
             }
         };
@@ -73,7 +75,20 @@ const LandingStickyBar: FC<LandingStickyBarProps> = ({ className, visible }) => 
                     transition={{ damping: 35, stiffness: 500, type: "spring" }}
                 >
                     <div className="mx-auto w-full max-w-(--thread-max-width) px-4 pb-4">
-                        <motion.div layout onFocus={handleFocus} ref={containerRef} transition={{ duration: 0.15, ease: "easeOut" }}>
+                        <motion.div
+                            layout
+                            onFocus={handleFocus}
+                            onMouseDown={() => {
+                                pressedInsideRef.current = true;
+                                // Cleared once this press has finished propagating, so a press that never reached the listener (the bar was
+                                // collapsed) cannot swallow a later outside one.
+                                setTimeout(() => {
+                                    pressedInsideRef.current = false;
+                                }, 0);
+                            }}
+                            ref={containerRef}
+                            transition={{ duration: 0.15, ease: "easeOut" }}
+                        >
                             <LandingChatProvider>
                                 <Composer compact={!isExpanded} minimal />
                             </LandingChatProvider>

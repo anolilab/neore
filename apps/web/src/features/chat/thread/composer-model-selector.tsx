@@ -5,6 +5,7 @@ import { ANONYMOUS_FREE_MODEL } from "@neore/ai/constants";
 import { enabledModelOf, resolveRetiredModelId } from "@neore/ai/models";
 import { useUnlockProof } from "@neore/client-runtime";
 import { Switch } from "@neore/ui/components/switch";
+import cn from "@neore/ui/utils/cn";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
 import { useId } from "react";
@@ -108,9 +109,14 @@ const ComposerModelSelector: FC<ComposerModelSelectorProps> = ({ className }) =>
         }
     };
 
+    // The comparison trigger (provider chips and a count) needs the wider narrow-strip cap; only a single model's name is cut to 100px on a phone.
+    const isComparing = !isAnonymous && comparisonMode && selectedModelsForComparison.length >= MIN_COMPARISON_MODELS;
     const baseClassName =
         className ||
-        "bg-transparent hover:bg-surface-row-hover dark:hover:bg-surface-row-hover rounded-lg text-foreground h-7 max-w-[200px] @max-[26rem]/strip:max-w-[160px] max-sm:@max-[26rem]/strip:max-w-[100px]";
+        cn(
+            "bg-transparent hover:bg-surface-row-hover dark:hover:bg-surface-row-hover rounded-lg text-foreground h-7 max-w-[200px] @max-[26rem]/strip:max-w-[160px]",
+            !isComparing && "max-sm:@max-[26rem]/strip:max-w-[100px]",
+        );
 
     return (
         <>
@@ -122,9 +128,7 @@ const ComposerModelSelector: FC<ComposerModelSelectorProps> = ({ className }) =>
                 modelId={effectiveModelId}
                 onSelect={handleSelect}
                 onSelectMultiple={handleSelectMultiple}
-                selectedModelIds={
-                    !isAnonymous && comparisonMode && selectedModelsForComparison.length >= MIN_COMPARISON_MODELS ? selectedModelsForComparison : undefined
-                }
+                selectedModelIds={isComparing ? selectedModelsForComparison : undefined}
                 size="sm"
                 variant="ghost"
             />
