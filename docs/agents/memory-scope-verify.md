@@ -11,10 +11,17 @@ How (`backend/lunora/memory/vector-scope-verify.ts`, state in `vector-scope.ts`)
   rows still exist and removes the others from the index, so a repair does not outlive a memory deleted meanwhile.
 - Probe: `getByIds` also answers for a vector the index's metadata index does not cover (written before that index existed), and
   the filtered query never finds it. So a vector `getByIds` returns is also probed with the filtered query retrieval uses (its
-  scope and its owning user); one the query does not return is upserted again. A full answer (100 hits) that lacks the vector proves nothing, since identical embeddings tie and a rewrite leaves the tie, so only a short answer counts as missing. **Cost: one query per vector** on every pass, a
+  scope and its owning user); one the query does not return is upserted again. A full answer (100 hits) that lacks the vector proves nothing, so only a short answer counts as missing; the bucket keeps it short. **Cost: one query per vector** on every pass, a
   `getByIds` per batch of 5 on top. A run (40 calls) therefore reads back about 25 vectors, so a shard of 1000 vectors takes
   about 40 runs per pass, and a re-check repeats that weekly. A run starts a batch only with 14 calls of its budget left and saves
   its place inside the page (the page's cursor and how many of its vectors are done), so no vector is skipped or probed twice.
+- Probe bucket: every memory vector carries `memory_bucket` (one of 16 values, random at insert, stored on the row and written to
+  the index as metadata, with its own metadata index declared in `alchemy.run.ts`). The probe adds it to its filter, so 120
+  identical embeddings split to about 8 per query and a short answer proves a vector missing. A vector written before the field has
+  none: the first pass gives it one (a patch on the row, which also queues the index write) and writes it again with the field,
+  and that pass is not clean, so the shard is verified only once every vector has the field. Order the deploy relies on: the
+  metadata index is created in the deploy before the backend that writes the field is updated (Vectorize indexes a property only
+  for vectors written after its index exists); no operator step beyond the deploy.
 - The scan pages the user's vector rows (`embeddings_1024.by_userId`, ordered by the row's creation), not the memories: an edit
   of a memory's type, bot or project moves it in every memory index, and would move it behind the cursor.
 - Each scheduled run carries a token stored in the claim; only the run holding the current token advances the pass or records the

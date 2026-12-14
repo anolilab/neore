@@ -32,6 +32,7 @@ const { registry } = vi.hoisted(() => {
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
 const OWNER = "owner-verify";
+const BUCKET = /^(?:\d|1[0-5])$/;
 const VERIFIED_TIME = /^verified:\d+$/;
 const OTHER = "someone-else";
 const VECTOR = Array.from({ length: 1024 }, (_, index) => (index === 1 ? 1 : 0));
@@ -58,14 +59,16 @@ afterEach(() => {
 const run = async <T>(callback: (ctx: any) => Promise<T>): Promise<T> => await runInShard(OWNER, async () => await harness.run(callback));
 
 /** The user's memory with a keyed vector of its own; returns the vector's id. */
-const seedMemory = async (ctx: any, fields: Record<string, unknown> = {}, userId = OWNER): Promise<string> => {
+const seedMemory = async (ctx: any, fields: Record<string, unknown> = {}, userId = OWNER, vectorFields: Record<string, unknown> = {}): Promise<string> => {
     const vectorId = await ctx.db.insert("embeddings_1024", {
+        memory_bucket: "0",
         memory_scope: "u",
         model: "bge-m3",
         model_table_userId: `bge-m3|memories|${userId}`,
         table: "memories",
         userId,
         vector: VECTOR,
+        ...vectorFields,
     });
 
     await ctx.db.insert("memories", { embeddingId: vectorId, memory: "Likes tea", type: "preference", userId, ...fields });
@@ -107,6 +110,7 @@ const fakeIndex = (
     held: Record<string, string | undefined>,
     options: {
         afterUpsert?: (ctx: any) => Promise<void>;
+        buckets?: Record<string, string>;
         dropUpserts?: boolean;
         failGet?: boolean;
         uncovered?: string[];
@@ -114,6 +118,8 @@ const fakeIndex = (
     } = {},
 ) => {
     const userKeys = options.userKeys ?? {};
+    // The probe bucket each vector holds in the index: "0" unless a test says otherwise (the rows are seeded with it).
+    const buckets = options.buckets ?? {};
     // The vectors the index's metadata index covers: only those a filtered query returns, whatever `getByIds` answers.
     const uncovered = new Set(options.uncovered);
     const queries: unknown[] = [];
@@ -149,20 +155,30 @@ const fakeIndex = (
                               {
                                   id,
                                   metadata:
-                                      held[id] === undefined ? {} : { memory_scope: held[id], model_table_userId: userKeys[id] ?? `bge-m3|memories|${OWNER}` },
+                                      held[id] === undefined
+                                          ? {}
+                                          : {
+                                                memory_bucket: buckets[id] ?? "0",
+                                                memory_scope: held[id],
+                                                model_table_userId: userKeys[id] ?? `bge-m3|memories|${OWNER}`,
+                                            },
                                   values: [],
                               },
                           ]
                         : [],
                 );
             },
-            query: async (_index: string, input: { filter: { memory_scope?: { $in: string[] }; model_table_userId?: string }; topK?: number }) => {
+            query: async (
+                _index: string,
+                input: { filter: { memory_bucket?: string; memory_scope?: { $in: string[] }; model_table_userId?: string }; topK?: number },
+            ) => {
                 queries.push(input);
 
                 const matches = Object.keys(held)
                     .filter(
                         (id) =>
                             !uncovered.has(id) &&
+                            (input.filter.memory_bucket === undefined || (buckets[id] ?? "0") === input.filter.memory_bucket) &&
                             (input.filter.memory_scope?.$in ?? []).includes(held[id] as string) &&
                             (input.filter.model_table_userId === undefined || (userKeys[id] ?? `bge-m3|memories|${OWNER}`) === input.filter.model_table_userId),
                     )
@@ -186,6 +202,7 @@ const fakeIndex = (
                 uncovered.delete(input.id);
                 held[input.id] = input.metadata?.memory_scope as string | undefined;
                 userKeys[input.id] = input.metadata?.model_table_userId as string;
+                buckets[input.id] = input.metadata?.memory_bucket as string;
             },
         },
     };
@@ -428,6 +445,52 @@ describe("a late walk whose index upsert failed", () => {
         expect(await verify(index, claimedAt)).toMatchObject({ read: total, repaired: 0, verified: true });
         expect(index.upserts).toEqual([]);
         expect(await filterOn()).toBe(true);
+    });
+
+    it("detects the one of 120 identical vectors the metadata index does not cover and repairs only it", async () => {
+        const total = 120;
+        const { claimedAt, ids } = await run(async (ctx) => {
+            const seeded: string[] = [];
+
+            for (let n = 0; n < total; n += 1) {
+                const id = await seedMemory(ctx);
+
+                // Spread over the buckets as the writers do: about 8 per bucket.
+                await ctx.db.patch("embeddings_1024", id, { memory_bucket: String(n % 16) });
+                seeded.push(id);
+            }
+
+            return { claimedAt: await claimWalkDone(ctx), ids: seeded };
+        });
+        const target = ids[100] as string;
+        const buckets = Object.fromEntries(ids.map((id, n) => [id, String(n % 16)]));
+        // Identical embeddings: without the bucket, the probe's answer (100 of 120) would be full and prove nothing.
+        const index = fakeIndex(Object.fromEntries(ids.map((id) => [id, "u"])), { buckets, uncovered: [target] });
+
+        expect(await verify(index, claimedAt)).toMatchObject({ read: total, repaired: 1, verified: false });
+        expect(index.upserts.map((upsert) => upsert.id)).toEqual([target]);
+        expect(index.upserts[0]?.metadata).toMatchObject({ memory_bucket: String(100 % 16) });
+
+        // Once written the vector is covered: the next pass is clean and the shard verified.
+        expect(await verify(index, claimedAt)).toMatchObject({ repaired: 0, verified: true });
+    });
+
+    it("gives a vector written before the bucket field one, writes it again with it, and verifies the shard only then", async () => {
+        const { claimedAt, vectorId } = await run(async (ctx) => {
+            // No bucket: the row of a vector written before the field existed.
+            const seeded = await seedMemory(ctx, {}, OWNER, { memory_bucket: undefined });
+
+            return { claimedAt: await claimWalkDone(ctx), vectorId: seeded };
+        });
+        const index = fakeIndex({ [vectorId]: "u" });
+
+        expect(await verify(index, claimedAt)).toMatchObject({ repaired: 1, verified: false });
+
+        const row = await run(async (ctx) => await ctx.db.get("embeddings_1024", vectorId));
+
+        expect(row.memory_bucket).toMatch(BUCKET);
+        expect(index.upserts[0]?.metadata).toMatchObject({ memory_bucket: row.memory_bucket });
+        expect(await verify(index, claimedAt)).toMatchObject({ repaired: 0, verified: true });
     });
 
     it("spends no more calls in a run than its budget: every vector is probed once, in batches", async () => {

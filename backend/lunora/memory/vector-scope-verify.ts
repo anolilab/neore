@@ -19,9 +19,11 @@ import { v } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
-import type { ActionCtx } from "../_generated/server";
+import type { ActionCtx, MutationCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
+import { setMemoryVectorBucket } from "../agent/table-writes";
 import { vectorFilterKey } from "../agent/vector/index";
+import { newMemoryBucket } from "../agent/vector/memory-bucket";
 import { getVectorIndexName, vVectorId } from "../agent/vector/tables";
 import { encodeVector } from "../embed";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
@@ -49,7 +51,7 @@ export const RUN_CALL_BUDGET = 40;
  * much of its budget left, so a batch is never cut short, and the position within a page is saved at a batch boundary.
  */
 export const PROBE_BATCH = 5;
-export const BATCH_CALLS = 4 + 2 * PROBE_BATCH;
+export const BATCH_CALLS = 5 + 2 * PROBE_BATCH;
 
 const INDEX_NAME = getVectorIndexName(1024);
 
@@ -70,6 +72,8 @@ const vEntry = v.object({
     archived: v.optional(v.boolean()),
     /** The row's creation time: with the id, its place in the page's order. */
     at: v.number(),
+    /** The probe bucket the row stores (`agent/vector/memory-bucket.ts`); absent on a vector written before it existed. */
+    bucket: v.optional(v.string()),
     /** Upserted again whatever the index answers (the one-time backfill of vectors written before the metadata index). */
     force: v.boolean(),
     key: v.string(),
@@ -83,6 +87,7 @@ const vEntry = v.object({
 type Entry = {
     archived?: boolean;
     at: number;
+    bucket?: string;
     force: boolean;
     key: string;
     model_table_threadId?: string;
@@ -156,6 +161,7 @@ export const memoryVectorEntriesPage = internalQuery
             entries.push({
                 ...(row.archived !== undefined && { archived: row.archived }),
                 at: row._creationTime,
+                ...(row.memory_bucket !== undefined && { bucket: row.memory_bucket }),
                 force: walk !== null && row._creationTime < walk.claimedAt,
                 key,
                 ...(row.model_table_threadId !== undefined && { model_table_threadId: row.model_table_threadId }),
@@ -200,6 +206,56 @@ export const memoryVectorValues = internalQuery
         }
 
         return found;
+    });
+
+/**
+ * Gives each of `ids` a probe bucket when its row has none (a vector written before the field existed): the vector's owner has to
+ * own it, and a memory has to point to it. The row patch also queues the vector's index write after the commit. The bucket of
+ * every id that has a row of the owner's, new or kept.
+ */
+export const ensureMemoryVectorBuckets = async (ctx: MutationCtx, userId: string, ids: ReadonlyArray<string>): Promise<{ bucket: string; id: string }[]> => {
+    if (await isAccountDeletionUnderway(ctx, userId)) {
+        return [];
+    }
+
+    const result: { bucket: string; id: string }[] = [];
+
+    for (const id of ids) {
+        const row = await readMemoryVectorRow(ctx.db, id);
+
+        if (row === null || row.table !== "memories" || row.userId !== userId) {
+            continue;
+        }
+
+        const memory = await ctx.db
+            .query("memories")
+            .withIndex("embeddingId", (q) => q.eq("embeddingId", id))
+            .first();
+
+        if (memory === null || memory.userId !== userId) {
+            continue;
+        }
+
+        let bucket = row.memory_bucket;
+
+        if (bucket === undefined) {
+            bucket = newMemoryBucket();
+            await setMemoryVectorBucket(ctx.db, row._id, bucket);
+        }
+
+        result.push({ bucket, id });
+    }
+
+    return result;
+};
+
+export const ensureMemoryVectorBucketsStep = internalMutation
+    .input({ ids: v.array(vVectorId) })
+    .output(v.array(v.object({ bucket: v.string(), id: v.string() })))
+    .mutation(async ({ args, ctx }) => {
+        const userId = currentUserShard();
+
+        return userId === undefined ? [] : await ensureMemoryVectorBuckets(ctx, userId, args.ids);
     });
 
 /** Saves where the run stopped, or that its pass is over (verified, or a new pass), unless the walk was restarted or the account is being erased since it began. */
@@ -277,6 +333,27 @@ const spend = (budget: Budget, calls = 1): boolean => {
  * upserted. The caller has checked the batch fits the run's budget ({@link BATCH_CALLS}).
  */
 const repairBatch = async (ctx: ActionCtx, userId: string, entries: Entry[], budget: Budget): Promise<number> => {
+    // A vector with no probe bucket (written before the field) is given one and written again with it: its pass is not clean.
+    const unbucketed = entries.filter((entry) => entry.bucket === undefined);
+
+    if (unbucketed.length > 0) {
+        spend(budget);
+
+        const rows = await ctx.runMutation(internal.memory.vector_scope_verify.ensureMemoryVectorBucketsStep, {
+            ids: unbucketed.map((entry) => entry.vectorId as Id<"embeddings_1024">),
+        });
+        const assigned = new Map(rows.map((row) => [row.id, row.bucket]));
+
+        for (const entry of unbucketed) {
+            const bucket = assigned.get(entry.vectorId);
+
+            if (bucket !== undefined) {
+                entry.bucket = bucket;
+                entry.force = true;
+            }
+        }
+    }
+
     const missing: Entry[] = entries.filter((entry) => entry.force);
     const toRead = entries.filter((entry) => !entry.force);
 
@@ -293,7 +370,11 @@ const repairBatch = async (ctx: ActionCtx, userId: string, entries: Entry[], bud
             const metadata = held.get(entry.vectorId);
 
             // Both keys the filtered query matches on: the scope and the owning user (a merged guest's vector can still name the guest).
-            if (metadata?.memory_scope !== entry.key || (entry.model_table_userId !== undefined && metadata.model_table_userId !== entry.model_table_userId)) {
+            if (
+                metadata?.memory_scope !== entry.key ||
+                metadata.memory_bucket !== entry.bucket ||
+                (entry.model_table_userId !== undefined && metadata.model_table_userId !== entry.model_table_userId)
+            ) {
                 missing.push(entry);
 
                 continue;
@@ -305,6 +386,8 @@ const repairBatch = async (ctx: ActionCtx, userId: string, entries: Entry[], bud
             const found = await ctx.vectors.query(INDEX_NAME as Parameters<typeof ctx.vectors.query>[0], {
                 filter: {
                     memory_scope: { $in: [entry.key] },
+                    // The bucket splits identical embeddings into a few per query, so a short answer proves a vector missing.
+                    ...(entry.bucket !== undefined && { memory_bucket: entry.bucket }),
                     ...(entry.model_table_userId !== undefined && { model_table_userId: entry.model_table_userId }),
                 },
                 topK: PROBE_TOP_K,
@@ -348,6 +431,7 @@ const repairBatch = async (ctx: ActionCtx, userId: string, entries: Entry[], bud
             // The columns the schema's `.vectorize(...)` lists, as its sync writes them.
             metadata: {
                 ...(entry.archived !== undefined && { archived: entry.archived }),
+                ...(entry.bucket !== undefined && { memory_bucket: entry.bucket }),
                 memory_scope: entry.key,
                 ...(entry.model_table_threadId !== undefined && { model_table_threadId: entry.model_table_threadId }),
                 ...(entry.model_table_userId !== undefined && { model_table_userId: entry.model_table_userId }),
