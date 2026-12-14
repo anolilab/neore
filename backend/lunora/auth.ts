@@ -33,6 +33,7 @@ import { cliDeviceAuth } from "./auth/cli-device-auth";
 import { guestConversion } from "./auth/guest-conversion";
 import { impersonationCredentialGuard } from "./auth/impersonation-credential-guard";
 import { allowGuestDelete, refuseUserDelete } from "./auth/user-delete-guard";
+import { RETURN_TO_HEADER, withVerificationReturn } from "./auth/verification-return";
 import { deletedOrganizationOf, queueOrganizationBillingCancel } from "./billing/gdpr";
 import { queueOrganizationShareErase, queueOrganizationSharePrune } from "./agent/org-share-jobs";
 import { queueOrganizationPolicyErase } from "./auth/organization-policy-erase";
@@ -342,10 +343,10 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
             // the mail goes out then, so it is not locked out with no way to verify.
             sendOnSignIn: deliversMail(),
             sendOnSignUp: deliversMail(),
-            sendVerificationEmail: async ({ url, user }) => {
+            sendVerificationEmail: async ({ url, user }, request) => {
                 await sendEmailVerification({
                     to: user.email,
-                    url,
+                    url: withVerificationReturn(url, request?.headers.get(RETURN_TO_HEADER)),
                 });
             },
         },

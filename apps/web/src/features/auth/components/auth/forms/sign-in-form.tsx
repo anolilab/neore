@@ -20,6 +20,7 @@ import useLastSignInMethod from "@/features/auth/hooks/use-last-signin-method";
 import useOnSuccessTransition from "@/features/auth/hooks/use-success-transition";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { authViewSearch } from "@/features/auth/lib/auth-view-paths";
+import { returnToHeader } from "@/features/auth/lib/sign-in-redirect";
 import { getLocalizedError, isValidEmail } from "@/features/auth/lib/utilities";
 import type { AuthClientWithUsernamePlugin } from "@/features/auth/types/auth-core-types";
 import type { PasswordValidation } from "@/features/auth/types/form-validation-types";
@@ -102,7 +103,11 @@ const SignInForm = ({ className, classNames, isSubmitting, passwordValidation, r
         return t`Enter your email`;
     };
 
-    const { isPending: transitionPending, onSuccess } = useOnSuccessTransition({
+    const {
+        getRedirectTo,
+        isPending: transitionPending,
+        onSuccess,
+    } = useOnSuccessTransition({
         redirectTo,
     });
 
@@ -197,7 +202,7 @@ const SignInForm = ({ className, classNames, isSubmitting, passwordValidation, r
                     trackEvent("signed_in", { provider: "username" });
                 } else {
                     const fetchOptions: BetterFetchOption = {
-                        headers: await getCaptchaHeaders("/sign-in/email"),
+                        headers: { ...(await getCaptchaHeaders("/sign-in/email")), ...returnToHeader(getRedirectTo()) },
                         throw: true,
                     };
 
@@ -281,7 +286,7 @@ const SignInForm = ({ className, classNames, isSubmitting, passwordValidation, r
         try {
             const response: Record<string, unknown> = await authClient.signIn.email({
                 email,
-                fetchOptions: { headers: await getCaptchaHeaders("/sign-in/email"), throw: true },
+                fetchOptions: { headers: { ...(await getCaptchaHeaders("/sign-in/email")), ...returnToHeader(getRedirectTo()) }, throw: true },
                 password,
                 rememberMe: form.getFieldValue("rememberMe"),
             });

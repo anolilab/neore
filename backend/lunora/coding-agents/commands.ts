@@ -4,9 +4,10 @@
  * Everything here is pure so the escaping can be tested without a sandbox. The
  * rule the whole file follows: **no secret is ever part of a command string.**
  * A command string is logged (our audit log, the sandbox's process table, the
- * provider's own telemetry); an environment variable is not. Secrets therefore
- * travel only through {@link agentEnv} / {@link gitAuthEnv}, and every argument
- * that carries user text goes through {@link shellQuote}.
+ * provider's own telemetry); an environment variable is not. The GitHub credential
+ * therefore travels through {@link gitAuthEnv} and {@link GIT_AUTH_PATH}, and the
+ * provider key only through {@link AGENT_KEY_PATH}, written once repository setup
+ * has ended. Every argument that carries user text goes through {@link shellQuote}.
  */
 
 export type CodingAgentId = "claude_code" | "codex";
@@ -231,13 +232,13 @@ export const gitAuthEnv = (githubToken: string | undefined, origin = GITHUB_CRED
 };
 
 /**
- * The agent CLI's environment: the user's provider key and nothing of ours. Claude Code also names neore as its
+ * The run script's environment: nothing of ours and no secret. The user's provider key reaches the agent CLI alone,
+ * after the repository's setup script has ended ({@link AGENT_KEY_PATH}). Claude Code also names neore as its
  * entrypoint, which it sends in its `User-Agent`.
  */
-export const agentEnv = (agent: CodingAgentId, providerKey: string): Record<string, string> => {
+export const agentEnv = (agent: CodingAgentId): Record<string, string> => {
     return {
         CI: "1",
-        [CODING_AGENTS[agent].envVar]: providerKey,
         ...(agent === "claude_code" && { CLAUDE_CODE_ENTRYPOINT: "neore" }),
         DISABLE_AUTOUPDATER: "1",
         DISABLE_TELEMETRY: "1",
@@ -333,8 +334,53 @@ export const buildAgentCommand = (agent: CodingAgentId): string => {
 /** The run script's combined output, read incrementally by the poller. */
 export const RUN_LOG_PATH = "/tmp/neore-run.log";
 
+/**
+ * Private to the sandbox user (mode 0700): the repository's setup script runs as another user and can neither forge
+ * a status nor reach the key here.
+ */
+export const RUN_DIR = "/home/user/.neore-run";
+
 /** Written once, last: `agent:<exit code>` or `setup-failed:<step>`. Its presence means the script ended. */
-export const RUN_STATUS_PATH = "/tmp/neore-run.status";
+export const RUN_STATUS_PATH = `${RUN_DIR}/status`;
+
+/** Present while the script waits for the provider key; the poller then writes {@link AGENT_KEY_PATH}. */
+export const KEY_WANTED_PATH = `${RUN_DIR}/key-wanted`;
+
+/**
+ * Written by the script alone, and only when it decides to skip setup because the commit it cloned is not approved: the
+ * verified `git rev-parse HEAD`, on one line. The poll hands it over while the script waits for the key, before the agent
+ * exists to write here; nothing printed to the log can set it.
+ */
+export const SETUP_UNAPPROVED_PATH = `${RUN_DIR}/setup-unapproved`;
+
+/** The provider key, written by the poller once setup has ended, read into the agent's environment and deleted. */
+export const AGENT_KEY_PATH = `${RUN_DIR}/agent-key`;
+
+/**
+ * Where a script started before the status moved wrote it. The poller reads it only for a run without
+ * {@link RUN_DIR}, so a run in flight at a deploy is not failed as a timeout; remove once no such run can exist (more
+ * than 21 minutes after that deploy).
+ */
+export const LEGACY_RUN_STATUS_PATH = "/tmp/neore-run.status";
+
+/** Where the poller stages the key; it is published to {@link AGENT_KEY_PATH} only while the key request is live. */
+export const AGENT_KEY_STAGE_PATH = `${RUN_DIR}/agent-key.stage`;
+
+/** Held by the script when it withdraws the key request, and by the poller while it publishes the key. */
+const KEY_LOCK_PATH = `${RUN_DIR}/key.lock`;
+
+/** Neither side waits longer than this for the lock. */
+const LOCK_WAIT_S = 10;
+
+/**
+ * Publishes the staged key atomically, but only while the script still waits for it. The script withdraws its
+ * request under the same lock, so a key can no longer land after the wait has expired.
+ */
+/** The publish command's exit when the script no longer asks for the key: nothing was delivered, and nothing is left staged. */
+export const KEY_REQUEST_GONE_EXIT = 3;
+
+export const buildKeyPublishCommand = (): string =>
+    `( flock -w ${String(LOCK_WAIT_S)} 9 || { rm -f ${AGENT_KEY_STAGE_PATH}; exit 1; }; if [ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ]; then mv -f ${AGENT_KEY_STAGE_PATH} ${AGENT_KEY_PATH}; else rm -f ${AGENT_KEY_STAGE_PATH}; exit ${String(KEY_REQUEST_GONE_EXIT)}; fi ) 9> ${KEY_LOCK_PATH}`;
 
 export const RUN_SCRIPT_PATH = "/tmp/neore-run.sh";
 
@@ -344,41 +390,321 @@ export const GIT_AUTH_PATH = "/tmp/neore-git-auth";
 /** Base commit and branch of the clone, one per line. */
 export const BASE_INFO_PATH = "/tmp/neore-base";
 
+/** The repository's own setup script, relative to its root. Executed directly when executable, else with bash. */
+export const REPO_SETUP_FILE = ".neore/setup";
+
+/**
+ * The commit ids a person approved to run their `.neore/setup` for this repository, one per line, written by the runner
+ * before the script starts. Setup runs only when the clone's commit is listed; a missing or empty file runs none.
+ */
+export const APPROVED_SETUP_PATH = `${RUN_DIR}/approved-setup`;
+
+/** The longest repository URL an approval stores (its normalised form is checked too). */
+export const MAX_APPROVAL_REPO_URL = 2048;
+
+/**
+ * The identity of a repository for approvals, writes and lookups alike. GitHub owner and repository names are not case
+ * sensitive, so they are lower-cased; another host's path can be, so it is kept as written.
+ */
+export const approvalRepoKey = (repoUrl: string): string => {
+    const { cloneUrl, github } = parseRepoUrl(repoUrl);
+
+    return github ? cloneUrl.toLowerCase() : cloneUrl;
+};
+
+/** A git commit id: what an approval names, and what `git rev-parse HEAD` prints in the clone. */
+export const isSetupSha = (value: string): boolean => SETUP_SHA.test(value);
+
+const SETUP_SHA = /^[\da-f]{40}$/u;
+
+/** Its output, kept apart from the run log; the agent is pointed at it when setup did not finish. */
+export const SETUP_LOG_PATH = "/tmp/neore-setup.log";
+
+/**
+ * Disk space held back while repository setup runs and freed when it ends. A build that fills the disk then still
+ * leaves room for the key request, the log and the terminal status.
+ */
+const SPACE_RESERVE_PATH = `${RUN_DIR}/space-reserve`;
+
+/** Setup's output passes through this pipe, into {@link SETUP_LOG_PATH} through a bounded collector. */
+const SETUP_FIFO_PATH = `${RUN_DIR}/setup.fifo`;
+
+/** The collector's rolling segments (`.0`, `.1`, `.cur`); the log is built from them. */
+const SETUP_SEGMENT_PATH = `${RUN_DIR}/setup-out`;
+
+/** The unprivileged user the repository's setup script runs as: no sudo, no access to the sandbox user's files. */
+export const SETUP_USER = "neore-setup";
+
+/** Setup's own budget, inside the run's 20 minutes. */
+export const SETUP_TIMEOUT_S = 300;
+
 const CLONE_TIMEOUT_S = 180;
 const INSTALL_TIMEOUT_S = 300;
 
+/** Exit code of {@link PGREP_NONE_SCRIPT} when pgrep itself reported no process of the setup user. */
+/**
+ * The write probe for the PATH check, run as the setup account. `sudo` itself exits 1 when it refuses, as `test` does for "not
+ * writable", so the probe answers with exit codes of its own: only {@link WRITE_PROBE_NOT_WRITABLE} is "the account cannot
+ * write it"; "writable" and every failure to run the probe (a refusal, a timeout, no `bash` or `test`) are not.
+ */
+const WRITE_PROBE_SCRIPT = `test -w "$1"; r=$?; [ "$r" -eq 0 ] && exit 42; [ "$r" -eq 1 ] && exit 43; exit 1`;
+const WRITE_PROBE_NOT_WRITABLE = 43;
+
+export const PGREP_NONE_EXIT = 42;
+/** The same script's exit code when pgrep found one. Any other code (a denial, a failure, a timeout) is neither answer. */
+export const PGREP_SOME_EXIT = 43;
+const PGREP_NONE_SCRIPT = `pgrep -u "$1" >/dev/null; r=$?; [ "$r" -eq 1 ] && exit ${String(PGREP_NONE_EXIT)}; [ "$r" -eq 0 ] && exit ${String(PGREP_SOME_EXIT)}; exit 1`;
+/** Setup's output is kept to its last bytes here, so a noisy script cannot fill the sandbox disk. */
+const SETUP_LOG_MAX_BYTES = 1_048_576;
+/** The collector's ring: segments of 128 KiB, enough of them to hold the cap and one more segment being evicted. */
+const SETUP_SEGMENT_BYTES = 131_072;
+const SETUP_SEGMENTS = 9;
+const SPACE_RESERVE_MB = 16;
+/** What must be free once setup is over, for the agent to work. */
+const MIN_FREE_KB = 262_144;
+const MIN_FREE_INODES = 2000;
+/** How long the output collector gets to finish once setup's processes are gone. */
+const COLLECTOR_WAIT_S = 10;
+/** Each ownership transfer, and each process kill or scan, is bounded; the loop below tries five times. */
+const CHOWN_TIMEOUT_S = 60;
+const SCAN_TIMEOUT_S = 10;
+/** Reading what the runner got back, as the runner. */
+const ACCESS_TIMEOUT_S = 30;
+/**
+ * Kept free after setup: the -k 10 grace, five rounds of kill + 1 s + scan, one ownership transfer back (about 175 s,
+ * all of it bounded above) plus the key wait and the agent's minimum, with room to spare for the terminal status.
+ */
+const SETUP_RESERVE_S = 380;
+/** Setup is skipped when the budget leaves it less than this. */
+const MIN_SETUP_S = 30;
+/** Most of setup's output copied into the run log: far below {@link READ_CHUNK_BYTES}, so one poll still reaches the agent. */
+const SETUP_TAIL_BYTES = 4096;
+/** Less than this is left for the agent: record a timeout instead of starting it past the sandbox's lifetime. */
+const MIN_AGENT_S = 30;
+
+/** Readable names of the steps a `setup-failed:<step>` status names, for the run's error. */
+export const SETUP_STEP_LABELS: Readonly<Record<string, string>> = {
+    "agent-key": "handing your API key to the agent",
+    clone: "cloning the repository",
+    install: "installing the agent CLI",
+    "repo-setup": "taking the repository back after its setup script (.neore/setup)",
+    "rev-parse": "reading the cloned commit",
+};
+
+/**
+ * Runs {@link REPO_SETUP_FILE}, when the repository has one, as {@link SETUP_USER} with an empty environment apart from
+ * the hints below. At that point no secret exists in the sandbox: the clone has deleted the git credential, and the
+ * provider key has not been delivered yet. The setup user owns the working tree but not `.git`. Before the key is
+ * requested, every process it left is killed, the tree is taken back, and `.git` must still be the inode the clone
+ * made: owning the working tree is enough to swap `.git` for one whose config runs a command in the next `git` call.
+ * A sandbox without passwordless sudo cannot separate the users, so setup is skipped there rather than run as the
+ * agent's user. Files the agent writes later in `/tmp` exist before setup, so setup cannot take them over.
+ *
+ * A failure or timeout does not fail the run: whatever setup did install stays, and the agent is told.
+ */
+const repoSetupLines = (budgetSeconds: number): string[] => {
+    const owner = '"$(id -u):$(id -g)"';
+    // One interpreter for every script: the executable bit and the shebang are not part of what an approval names.
+    const run = `cd ${REPO_DIR} && exec bash ./${REPO_SETUP_FILE}`;
+    const env = [
+        "env -i",
+        `HOME=/home/${SETUP_USER}`,
+        'PATH="$BASE_PATH"',
+        "LANG=C.UTF-8",
+        "TERM=dumb",
+        "CI=1",
+        "NEORE=1",
+        "NEORE_SETUP=fresh",
+        `NEORE_REPO_DIR=${REPO_DIR}`,
+        // `.git` belongs to another user; git refuses such a repository without this (command-line scope).
+        "GIT_CONFIG_COUNT=1",
+        "GIT_CONFIG_KEY_0=safe.directory",
+        `GIT_CONFIG_VALUE_0=${REPO_DIR}`,
+    ].join(" ");
+    // An account that already existed may be root, the runner itself or a sudoer: setup needs a plain, separate identity.
+    // It also needs no groups beyond its own private one, which is neither root's nor the runner's, so it inherits no
+    // access to privileged services or group-protected files.
+    const distinctIdentity = [
+        `[ "$(id -u ${SETUP_USER})" -ne 0 ]`,
+        `[ "$(id -u ${SETUP_USER})" != "$(id -u)" ]`,
+        `[ "$(id -G ${SETUP_USER})" = "$(id -g ${SETUP_USER})" ]`,
+        `[ "$(id -g ${SETUP_USER})" -ne 0 ]`,
+        `[ "$(id -g ${SETUP_USER})" != "$(id -g)" ]`,
+        // Not one sudo rule, of any command: `sudo -l` for the account must say it may run nothing.
+        `{ sudo -n -l -U ${SETUP_USER} 2>/dev/null | grep -q 'is not allowed to run sudo'; }`,
+    ].join(" && ");
+    // Runner-side commands resolve through PATH: an entry that setup could write, or any directory above it (it could rename
+    // the entry), above where a symlink entry lives (it could retarget it) or above where one points, or one that is
+    // relative or inside the checkout, would let it replace them. The typed path and the resolved one are both walked.
+    const pathUnsafe = String.raw`path_unsafe() { local d r p IFS=:; case "$PATH" in ""|:*|*:|*::*|*[\*\?\[]*) return 0;; esac; for d in $PATH; do case "$d" in /*) r=$(realpath -m -- "$d") || return 0; case "$r" in ${REPO_DIR}|${REPO_DIR}/*) return 0;; /*) ;; *) return 0;; esac; for p in "$d" "$r"; do while :; do sudo -n -u ${SETUP_USER} bash -c ${shellQuote(WRITE_PROBE_SCRIPT)} _ "$p"; case "$?" in ${String(WRITE_PROBE_NOT_WRITABLE)}) ;; *) return 0;; esac; [ "$p" = / ] && break; q=$(dirname -- "$p") || return 0; [ -n "$q" ] && [ "$q" != "$p" ] || return 0; p=$q; done; done;; *) return 0;; esac; done; return 1; }`;
+    // The process check must be usable before setup runs, not only after: it answers 42 (none) or 43 (some) for root.
+    const scannerWorks = `{ timeout 10 sudo -n bash -c ${shellQuote(PGREP_NONE_SCRIPT)} _ root; [ "$?" -eq ${String(PGREP_SOME_EXIT)} ]; }`;
+    /** Appends a note to the agent's prompt; each `%s` in `text` takes one of `args` (the exit code by default). */
+    const note = (text: string, args = '"$setup_exit"'): string => `printf ${shellQuote(String.raw`\n\n${text}\n`)} ${args} >> ${PROMPT_PATH}`;
+    /** What `tr` keeps when `iconv` is missing: tab, newline and printable ASCII. */
+    const asciiOnly = String.raw`'\11\12\40-\176'`;
+    const takeBack = (reason: string): string => `setup_stop ${shellQuote(reason)}`;
+
+    return [
+        // Setup's own output is untrusted: each forwarded line carries a plain-text label, so no line of it can be
+        // read as an agent event, and the byte cap keeps it well below one poll read.
+        // The collector appends what it reads to one of two segments and starts over in the older one when the current is
+        // full, so the newest SETUP_LOG_MAX_BYTES are always on disk: a snapshot is readable with the pipe still open (a
+        // surviving writer keeps it from ever ending).
+        `collect_setup_output() { local s=0 n; : > ${SETUP_SEGMENT_PATH}.0; while :; do dd bs=65536 count=1 of=${SETUP_SEGMENT_PATH}.new 2>/dev/null; [ -s ${SETUP_SEGMENT_PATH}.new ] || break; cat ${SETUP_SEGMENT_PATH}.new >> ${SETUP_SEGMENT_PATH}.$((s % ${String(SETUP_SEGMENTS)})); n=$(stat -c %s ${SETUP_SEGMENT_PATH}.$((s % ${String(SETUP_SEGMENTS)}))); if [ "$n" -ge ${String(SETUP_SEGMENT_BYTES)} ]; then s=$((s + 1)); : > ${SETUP_SEGMENT_PATH}.$((s % ${String(SETUP_SEGMENTS)})); fi; echo $s > ${SETUP_SEGMENT_PATH}.cur; done; }`,
+        // Oldest segment first, cut to the newest SETUP_LOG_MAX_BYTES: everything up to the cap is kept, and past it exactly the cap.
+        // The collector may still be rotating: a snapshot is taken again if the segment it started from moved meanwhile.
+        `setup_snapshot() { local c d i t; t=0; while [ "$t" -lt 5 ]; do c=$(cat ${SETUP_SEGMENT_PATH}.cur 2>/dev/null) || return 0; for i in ${Array.from({ length: SETUP_SEGMENTS }, (_, index) => String(index + 1)).join(" ")}; do cat ${SETUP_SEGMENT_PATH}.$(((c + i) % ${String(SETUP_SEGMENTS)})) 2>/dev/null; done | tail -c ${String(SETUP_LOG_MAX_BYTES)} > ${SETUP_LOG_PATH} 2>/dev/null; d=$(cat ${SETUP_SEGMENT_PATH}.cur 2>/dev/null); [ "$c" = "$d" ] && break; t=$((t + 1)); done; return 0; }`,
+        `setup_tail() { setup_snapshot; [ -s ${SETUP_LOG_PATH} ] && { echo 'setup output (last lines; full log: ${SETUP_LOG_PATH})'; tail -n 20 ${SETUP_LOG_PATH} | tail -c ${String(SETUP_TAIL_BYTES)} | { iconv -c -f UTF-8 -t UTF-8 2>/dev/null || tr -cd ${asciiOnly}; } | sed 's/^/setup> /'; echo; }; }`,
+        pathUnsafe,
+        `setup_stop() { rm -f ${SPACE_RESERVE_PATH}*; echo "repository setup stopped: $1"; setup_tail; finish setup-failed:repo-setup; }`,
+        `if [ -f ${REPO_SETUP_FILE} ]; then`,
+        `  echo ${shellQuote(`$ ${REPO_SETUP_FILE} (repository setup as ${SETUP_USER}, without secrets, up to ${String(SETUP_TIMEOUT_S / 60)} min)`)}`,
+        "  git_id=$(stat -c %i:%u .git 2>/dev/null)",
+        // What would run is the whole checkout: the script calls the repository's build tooling, lifecycle scripts and
+        // configuration. An approval therefore names the commit (which fixes every file), not the script alone.
+        // The script and every directory above it must be real files of the clone: a link anywhere on that path, or one in
+        // the tree that leaves it, would run code the commit does not hold.
+        `  setup_link=; [ "$(realpath -e -- ${REPO_SETUP_FILE} 2>/dev/null)" = "$PWD/${REPO_SETUP_FILE}" ] || setup_link=1`,
+        `  [ -z "$setup_link" ] && [ -n "$(find . -path ./.git -prune -o -type l -exec sh -c 'for l; do t=$(realpath -m -- "$l"); case "$t" in "$PWD"/*) ;; *) echo x; break;; esac; done' sh {} + 2>/dev/null)" ] && setup_link=1`,
+        `  setup_sha=$(git rev-parse HEAD 2>/dev/null)`,
+        // What setup may use: the run's budget less what hand-back, the key and the agent still need.
+        `  setup_s=$((${String(budgetSeconds)} - SECONDS - ${String(SETUP_RESERVE_S)}))`,
+        `  [ "$setup_s" -gt ${String(SETUP_TIMEOUT_S)} ] && setup_s=${String(SETUP_TIMEOUT_S)}`,
+        `  : > ${CODEX_LAST_MESSAGE_PATH}`,
+        // Why setup does not run, in the words of the log and of the agent's note.
+        "  skip_reason=; approval_needed=; setup_deadline=0",
+        `  if [ -z "$git_id" ]; then skip_reason='the .git directory could not be read'`,
+        `  elif [ "$setup_s" -lt ${String(MIN_SETUP_S)} ]; then skip_reason='not enough time was left in the run'`,
+        // A link may point outside the commit, so what runs is not what the approval names.
+        `  elif [ -n "$setup_link" ]; then skip_reason='the setup script, or a link in the repository, leads outside the commit'`,
+        `  elif ! { sudo -n true && command -v pkill && command -v pgrep && ${scannerWorks} && { id -u ${SETUP_USER} || sudo -n useradd -m -s /bin/bash ${SETUP_USER}; } && chmod o+x /home/user && ${distinctIdentity}; } >/dev/null 2>&1; then skip_reason='this sandbox cannot run it as a separate user'`,
+        `  elif path_unsafe; then skip_reason='a directory on PATH could not be shown unwritable by the setup account'`,
+        // Blocks for the log and the status, and a few directory entries: a build can run out of inodes as well as space.
+        `  elif ! { { fallocate -l ${String(SPACE_RESERVE_MB)}M ${SPACE_RESERVE_PATH} || head -c ${String(SPACE_RESERVE_MB * 1_048_576)} /dev/zero > ${SPACE_RESERVE_PATH}; } && touch ${SPACE_RESERVE_PATH}.{1..16}; } 2>/dev/null; then skip_reason='the sandbox has too little free disk space'`,
+        // A process the account already has could change the tree while it is handed over.
+        `  elif ! { timeout ${String(SCAN_TIMEOUT_S)} sudo -n bash -c ${shellQuote(PGREP_NONE_SCRIPT)} _ ${SETUP_USER}; [ "$?" -eq ${String(PGREP_NONE_EXIT)} ]; }; then skip_reason='a process of the setup account was already running'`,
+        // Last, so the person is asked only when approving would let setup run: an unapproved commit on a sandbox that cannot
+        // isolate setup is skipped for that reason, with no prompt. Repository code runs only for an approved commit; no list means none.
+        `  elif ! { [ -n "$setup_sha" ] && grep -qx "$setup_sha" ${APPROVED_SETUP_PATH}; } 2>/dev/null; then skip_reason="repository commit $setup_sha is not approved to run its setup script"; approval_needed=$setup_sha`,
+        "  fi",
+        // The control record of that decision (see SETUP_UNAPPROVED_PATH): the commit is the one `git rev-parse HEAD` named above.
+        String.raw`  [ -n "$approval_needed" ] && printf '%s\n' "$approval_needed" > ${SETUP_UNAPPROVED_PATH}`,
+        '  if [ -z "$skip_reason" ]; then',
+        `    sudo -n -u ${SETUP_USER} env HOME=/home/${SETUP_USER} git config --global --add safe.directory ${REPO_DIR} >/dev/null 2>&1`,
+        // Setup's output goes through a collector that keeps its last SETUP_LOG_MAX_BYTES: a noisy script cannot fill the disk.
+        // The log is opened first and the pipe is held open read-write on fd 8 (not by the collector itself, or it never sees EOF), and the reader is opened here too (fd 9), so no write can come before it, so nothing here can block on a missing reader;
+        // setup itself runs under `timeout`, whatever the collector does.
+        `    collector=; collector_ok=0; rm -f ${SETUP_FIFO_PATH} ${SETUP_SEGMENT_PATH}.*; { : > ${SETUP_LOG_PATH}; } 2>/dev/null && mkfifo -m 600 ${SETUP_FIFO_PATH} && exec 8<>${SETUP_FIFO_PATH} 9<${SETUP_FIFO_PATH} && { collect_setup_output <&9 9<&- 8>&- & collector=$!; exec 9<&-; } && collector_ok=1`,
+        '    if [ "$collector_ok" -ne 1 ]; then',
+        "      setup_exit=skipped; skip_reason='its output log could not be set up'",
+        // The tree goes to the setup user without `.git`: setup never owns, or can write, any of the repository's git data.
+        `    elif timeout ${String(CHOWN_TIMEOUT_S)} sudo -n find ${REPO_DIR} -path ${REPO_DIR}/.git -prune -o -exec chown -h ${SETUP_USER}: {} + && chmod -R go-w ${REPO_DIR}/.git && { writable=$(sudo -n -u ${SETUP_USER} find ${REPO_DIR}/.git -writable -print -quit 2>&1) && [ -z "$writable" ]; }; then`,
+        // The hand-over above took time of its own: what setup gets is what is left after it, less the reserve.
+        `      setup_s=$((${String(budgetSeconds)} - SECONDS - ${String(SETUP_RESERVE_S)}))`,
+        `      [ "$setup_s" -gt ${String(SETUP_TIMEOUT_S)} ] && setup_s=${String(SETUP_TIMEOUT_S)}`,
+        `      if [ "$setup_s" -ge ${String(MIN_SETUP_S)} ]; then`,
+        "        setup_t0=$SECONDS",
+        `        timeout -k 10 "$setup_s" sudo -n -u ${SETUP_USER} -- ${env} bash -c ${shellQuote(run)} >&8 2>&1 < /dev/null`,
+        "        setup_exit=$?",
+        // 124 and 137 are also what a script can exit with: the deadline fired only if the time it was given has passed.
+        `        case "$setup_exit" in 124 | 137) [ "$((SECONDS - setup_t0))" -ge "$((setup_s - 1))" ] && setup_deadline=1;; esac`,
+        "      else",
+        "        setup_exit=skipped; skip_reason='not enough time was left in the run'",
+        "      fi",
+        "    else",
+        "      setup_exit=1; echo 'could not hand the working tree to the setup user' >&8",
+        "    fi",
+        // `sudo` itself exits 1 on a denial, as pgrep does for "no match", so the check answers with an exit code of its own:
+        // a failure, a denial, a surviving process or a timeout is never "no processes left".
+        "    setup_gone=0",
+        `    for _ in 1 2 3 4 5; do timeout ${String(SCAN_TIMEOUT_S)} sudo -n pkill -KILL -u ${SETUP_USER}; sleep 1; timeout ${String(SCAN_TIMEOUT_S)} sudo -n bash -c ${shellQuote(PGREP_NONE_SCRIPT)} _ ${SETUP_USER}; [ "$?" -eq ${String(PGREP_NONE_EXIT)} ] && { setup_gone=1; break; }; done`,
+        `    [ "$setup_gone" -eq 1 ] || ${takeBack("could not confirm that its processes ended")}`,
+        // The space is freed before the pipe is closed, so the collector can still write what it holds; a writer that
+        // outlives the check above would keep it from ever ending, so it gets a deadline.
+        `    rm -f ${SPACE_RESERVE_PATH}*; exec 8>&-`,
+        '    if [ -n "$collector" ]; then',
+        `      for _ in $(seq 1 ${String(COLLECTOR_WAIT_S * 2)}); do kill -0 "$collector" 2>/dev/null || break; sleep 0.5; done`,
+        `      if kill -0 "$collector" 2>/dev/null; then kill "$collector"; ${takeBack("could not collect its output")}; fi`,
+        '      wait "$collector" || echo "some of the setup output could not be saved"',
+        "    fi",
+        "    setup_snapshot",
+        // Only what the setup user owns is taken: a hard link it made to a file of someone else keeps its owner, and then
+        // the run stops rather than hand it to the agent.
+        `    timeout ${String(CHOWN_TIMEOUT_S)} sudo -n chown -R -h --from=${SETUP_USER}: ${owner} ${REPO_DIR} || ${takeBack("could not take the working tree back")}`,
+        // `find` must succeed and print nothing: its failure is not an empty tree.
+        `    foreign=$(timeout ${String(CHOWN_TIMEOUT_S)} sudo -n find ${REPO_DIR} -not -uid "$(id -u)" -print -quit 2>&1); [ "$?" -eq 0 ] && [ -z "$foreign" ] || ${takeBack("a file in the working tree belongs to neither user, or could not be checked")}`,
+        // The runner must be able to read and enter what it received (`-readable` and `-executable` ask the kernel as this user):
+        // a directory without owner search permission, or a file without owner read, would fail the agent and the diff.
+        String.raw`    unusable=$(timeout ${String(ACCESS_TIMEOUT_S)} find ${REPO_DIR} \( -type d \( ! -readable -o ! -executable \) -o -type f ! -readable \) -print -quit 2>&1); [ "$?" -eq 0 ] && [ -z "$unusable" ] || ${takeBack("the working tree is not readable by the agent after setup")}`,
+        // What the build left: the agent needs room to edit and build, not only the control files' reserve.
+        `    [ "$(df -Pk /home/user | awk 'NR==2 {print ($4 >= ${String(MIN_FREE_KB)}) ? "ok" : "no"}')" = ok ] && [ "$(df -Pi /home/user | awk 'NR==2 {print ($2 == 0 || $4 >= ${String(MIN_FREE_INODES)}) ? "ok" : "no"}')" = ok ] || ${takeBack("setup left too little disk space for the agent")}`,
+        "    git_after=$(stat -c %i:%u .git 2>/dev/null)",
+        `    [ -n "$git_after" ] && [ "$git_after" = "$git_id" ] || ${takeBack("the .git directory changed or could not be checked")}`,
+        '    case "$setup_exit" in',
+        "      0)",
+        '        echo "repository setup finished after $SECONDS s of the run"',
+        `        ${note(`The repository's setup script (${REPO_SETUP_FILE}) ran before you started (exit code %s); its output is in ${SETUP_LOG_PATH}.`)} ;;`,
+        "      124 | 137)",
+        "        setup_tail",
+        '        if [ "$setup_deadline" -eq 1 ]; then',
+        `          echo "repository setup hit its $setup_s-second limit; the agent starts anyway"`,
+        `          ${note(`Note: the repository's setup script (${REPO_SETUP_FILE}) was stopped at its %s-second limit (exit code %s). Its output is in ${SETUP_LOG_PATH}. Dependencies may be missing or only partly installed.`, '"$setup_s" "$setup_exit"')}`,
+        "        else",
+        '          echo "repository setup exited with $setup_exit; the agent starts anyway"',
+        `          ${note(`Note: the repository's setup script (${REPO_SETUP_FILE}) failed (exit code %s). Its output is in ${SETUP_LOG_PATH}. Dependencies may be missing or only partly installed.`)}`,
+        "        fi ;;",
+        "      skipped)",
+        '        echo "repository setup skipped: $skip_reason"',
+        `        ${note(`Note: the repository's setup script (${REPO_SETUP_FILE}) was not run (%s); dependencies are not installed.`, '"$skip_reason"')} ;;`,
+        "      *)",
+        "        setup_tail",
+        '        echo "repository setup exited with $setup_exit; the agent starts anyway"',
+        `        ${note(`Note: the repository's setup script (${REPO_SETUP_FILE}) failed (exit code %s). Its output is in ${SETUP_LOG_PATH}. Dependencies may be missing or only partly installed.`)} ;;`,
+        "    esac",
+        "  else",
+        '    echo "repository setup skipped: $skip_reason"',
+        `    setup_exit=skipped; ${note(`Note: the repository's setup script (${REPO_SETUP_FILE}) was not run (%s); dependencies are not installed.`, '"$skip_reason"')}`,
+        "  fi",
+        `  rm -f ${SPACE_RESERVE_PATH}*`,
+        "fi",
+    ];
+};
+
 /**
  * The script that performs a whole run inside the sandbox, detached from any
- * backend action: clone, install the pinned CLI, run the agent, record the
- * outcome. The backend only starts it and polls its files.
+ * backend action: clone, install the pinned CLI, run the repository's setup
+ * script, receive the provider key, run the agent, record the outcome. The
+ * backend only starts it, polls its files, and hands over the key when asked.
  *
- * The GitHub token never enters the script's own environment — a process's
- * initial environment stays readable in `/proc/<pid>/environ` for its whole
- * life, and the agent (untrusted code, same user) outlives the clone. The clone
- * runs in a subshell that reads the credential from {@link GIT_AUTH_PATH},
- * deletes it, and exports it only to `git`, which has exited before the agent
- * starts.
+ * No secret is in the script's own environment — a process's initial
+ * environment stays readable in `/proc/<pid>/environ` for its whole life. The
+ * clone runs in a subshell that reads the GitHub credential from
+ * {@link GIT_AUTH_PATH}, deletes it, and exports it only to `git`. The provider
+ * key is requested only after repository setup ended ({@link KEY_WANTED_PATH}),
+ * read from {@link AGENT_KEY_PATH}, deleted, and exported to the agent alone.
+ * The agent's timeout is what is left of `timeoutSeconds` since the script began.
+ * `skipRepoSetup` leaves the repository's setup script out; the key hand-off stays.
  */
 export const buildRunScript = (input: {
     agent: CodingAgentId;
     branch?: string;
     repo: ParsedRepo;
-    /**
-     * Leaves the repository's own setup step out of the run (a fix run for that step).
-     * TODO: nothing reads this yet — the `repo-setup` step arrives in a separate change, which must wrap its script
-     * line in `if (!input.skipRepoSetup)`, or a fix run fails at the same step before its agent starts.
-     */
+    /** Leave out {@link REPO_SETUP_FILE}, e.g. for a run that fixes a failed repository setup. */
     skipRepoSetup?: boolean;
     timeoutSeconds: number;
 }): string => {
-    const { label } = CODING_AGENTS[input.agent];
-    const agentSeconds = Math.max(60, Math.floor(input.timeoutSeconds));
+    const { envVar, label } = CODING_AGENTS[input.agent];
+    const budgetSeconds = Math.max(60, Math.floor(input.timeoutSeconds));
 
     return [
         "#!/bin/bash",
         "set -u",
+        `mkdir -p -m 700 ${RUN_DIR} && chmod 700 ${RUN_DIR} || { echo 'could not create the private run directory'; exit 1; }`,
+        `chmod 600 ${PROMPT_PATH}`,
+        'BASE_PATH="$PATH"',
         `export PATH=${NPM_PREFIX}/bin:$PATH GIT_TERMINAL_PROMPT=0`,
-        `finish() { echo "$1" > ${RUN_STATUS_PATH}; exit 0; }`,
+        `finish() { rm -f ${SPACE_RESERVE_PATH}*; echo "$1" > ${RUN_STATUS_PATH}; exit 0; }`,
         "cd /home/user",
         `echo ${shellQuote(`$ git clone ${input.repo.cloneUrl}${input.branch ? ` (branch ${input.branch})` : ""}`)}`,
         `( if [ -s ${GIT_AUTH_PATH} ]; then export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=${shellQuote(extraheaderKey(input.repo.origin))} GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(cat ${GIT_AUTH_PATH})"; fi; rm -f ${GIT_AUTH_PATH}; timeout ${String(CLONE_TIMEOUT_S)} ${buildCloneCommand(input.repo, input.branch)} ) || { rm -f ${GIT_AUTH_PATH}; finish setup-failed:clone; }`,
@@ -387,8 +713,17 @@ export const buildRunScript = (input: {
         `{ git rev-parse HEAD && git rev-parse --abbrev-ref HEAD; } > ${BASE_INFO_PATH} || finish setup-failed:rev-parse`,
         `echo ${shellQuote(`$ install ${label} ${CODING_AGENTS[input.agent].npmVersion}`)}`,
         `timeout ${String(INSTALL_TIMEOUT_S)} bash -c ${shellQuote(buildInstallCommand(input.agent))} > /tmp/neore-install.log 2>&1 || { tail -n 20 /tmp/neore-install.log; finish setup-failed:install; }`,
+        ...(input.skipRepoSetup ? [`echo ${shellQuote(`repository setup (${REPO_SETUP_FILE}) skipped for this run`)}`] : repoSetupLines(budgetSeconds)),
+        `[ "$((${String(budgetSeconds)} - SECONDS))" -lt ${String(MIN_AGENT_S)} ] && finish agent:${String(TIMEOUT_EXIT_CODE)}`,
+        // A full disk would fail this write: the space reserved for setup is freed by then, but the failure still gets a cause.
+        // The lock must work before a key is asked for: without it, publishing and withdrawing could race.
+        `( flock -w ${String(LOCK_WAIT_S)} 9 ) 9> ${KEY_LOCK_PATH} || { echo 'the key hand-over lock does not work in this sandbox'; finish setup-failed:agent-key; }`,
+        `touch ${KEY_WANTED_PATH} || { echo 'could not write the key request: no space left on the sandbox disk?'; finish setup-failed:agent-key; }`,
+        `while [ ! -s ${AGENT_KEY_PATH} ]; do [ "$((${String(budgetSeconds)} - SECONDS))" -le ${String(MIN_AGENT_S)} ] && { ( flock -w ${String(LOCK_WAIT_S)} 9 || echo 'the key lock could not be taken; withdrawing without it'; if [ -e ${AGENT_KEY_STAGE_PATH} ]; then echo 'the provider key was staged but could not be published'; else echo 'no provider key arrived before the time of the run was nearly used up'; fi; rm -f ${KEY_WANTED_PATH} ${AGENT_KEY_STAGE_PATH} ${AGENT_KEY_PATH} ) 9> ${KEY_LOCK_PATH}; finish setup-failed:agent-key; }; sleep 1; done`,
+        `rm -f ${KEY_WANTED_PATH}; agent_key=$(cat ${AGENT_KEY_PATH}); rm -f ${AGENT_KEY_PATH}`,
+        `agent_s=$((${String(budgetSeconds)} - SECONDS)); [ "$agent_s" -lt ${String(MIN_AGENT_S)} ] && finish agent:${String(TIMEOUT_EXIT_CODE)}`,
         `echo ${shellQuote(`$ ${label}`)}`,
-        `timeout ${String(agentSeconds)} ${buildAgentCommand(input.agent)} 2>&1`,
+        `${envVar}="$agent_key" timeout "$agent_s" ${buildAgentCommand(input.agent)} 2>&1`,
         'finish "agent:$?"',
         "",
     ].join("\n");
@@ -418,13 +753,27 @@ export const TIMEOUT_EXIT_CODE = 124;
 
 export const READ_CHUNK_BYTES = 256 * 1024;
 
-/** Size of the log, the status (possibly empty) and up to {@link READ_CHUNK_BYTES} of log from byte `offset`. */
+/** Header line on a poll while the script waits for the provider key. */
+export const KEY_WANTED_MARK = "key-wanted";
+
+/**
+ * The status (possibly empty), {@link KEY_WANTED_MARK} or an empty line, the approval request ({@link SETUP_UNAPPROVED_PATH},
+ * only beside the mark) or an empty line, and up to {@link READ_CHUNK_BYTES} of log from
+ * byte `offset`.
+ */
+/** `tr`'s argument for a newline, as the shell sees it. */
+const NEWLINE_ARG = String.raw`'\n'`;
+
 export const buildPollCommand = (offset: number): string => {
     if (!Number.isSafeInteger(offset) || offset < 0) {
         throw new Error("Invalid log offset");
     }
 
-    return `cat ${RUN_STATUS_PATH} 2>/dev/null; echo; tail -c +${String(offset + 1)} ${RUN_LOG_PATH} 2>/dev/null | head -c ${String(READ_CHUNK_BYTES)}`;
+    // The private directory marks a run of this protocol (the runner creates it before the script starts); only a run
+    // without it, started by the earlier script, is read from the shared legacy path.
+    // The approval request is read only in the same breath as the key request: the script waits for the key before it starts
+    // the agent, so nothing the agent could write reaches the poll.
+    return `if [ -d ${RUN_DIR} ]; then cat ${RUN_STATUS_PATH} 2>/dev/null; else cat ${LEGACY_RUN_STATUS_PATH} 2>/dev/null; fi; echo; if [ ! -e ${RUN_STATUS_PATH} ] && [ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ]; then printf ${KEY_WANTED_MARK}; echo; head -n 1 ${SETUP_UNAPPROVED_PATH} 2>/dev/null | head -c 41 | tr -d ${NEWLINE_ARG}; echo; else echo; echo; fi; tail -c +${String(offset + 1)} ${RUN_LOG_PATH} 2>/dev/null | head -c ${String(READ_CHUNK_BYTES)}`;
 };
 
 /** Stage everything (the agent may also have committed) and diff against the clone's HEAD. */

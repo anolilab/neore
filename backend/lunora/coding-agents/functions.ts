@@ -18,16 +18,29 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { resolveLeafRow } from "../agent/branch-rows";
 import { addMessagesHandler, getMaxMessage } from "../agent/messages";
+import { callerSignInStanding } from "../auth/lib/caller-session";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { enqueueJob } from "../lib/job-queue";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { MAX_LENGTH } from "../lib/validators";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
 import { patchById, patchRow } from "../lib/patch";
 import { createRatelimit } from "../lib/rate-limiter";
 import { notifyQuietly } from "../notifications/notify";
 import { loadTaskAccount } from "../tasks/account";
 import type { CommitAuthor } from "./commands";
-import { CODING_AGENTS, isValidBranchName, missingKeyMessage, parseRepoUrl, prBranchName, PROMPT_MAX, RUN_TIMEOUT_MS } from "./commands";
+import {
+    approvalRepoKey,
+    CODING_AGENTS,
+    isSetupSha,
+    isValidBranchName,
+    MAX_APPROVAL_REPO_URL,
+    missingKeyMessage,
+    parseRepoUrl,
+    prBranchName,
+    PROMPT_MAX,
+    RUN_TIMEOUT_MS,
+} from "./commands";
 import { repoLabel } from "./repo-label";
 import { PR_BUDGET_MS } from "./runner";
 import { buildSetupFixPrompt, isFixableSetupStep, SETUP_STEP_MAX, setupLogTail } from "./setup-fix";
@@ -68,6 +81,8 @@ const vRunView = v.object({
     prPending: v.boolean(),
     prUrl: v.union(v.string(), v.null()),
     repoUrl: v.string(),
+    // The repository and script id of a setup this run skipped for lack of approval, until it is approved.
+    setupApprovalNeeded: v.union(v.object({ repoUrl: v.string(), setupSha: v.string() }), v.null()),
     // The prepared "Fix setup" task, while one may be started from this run.
     setupFix: v.union(v.object({ prompt: v.string(), step: v.string() }), v.null()),
     // False once the failed run has used its attempts, so the view stops offering a fix (startSetupFix refuses it anyway).
@@ -167,6 +182,7 @@ const toView = (run: RunDoc) => {
         prPending: run.prStatus === "pending",
         prUrl: run.prUrl ?? null,
         repoUrl: run.repoUrl,
+        setupApprovalNeeded: run.setupApprovalSha === undefined ? null : { repoUrl: run.repoUrl, setupSha: run.setupApprovalSha },
         setupFix: setupFixView(run),
         setupFixAllowed: (run.setupFixRunIds?.length ?? 0) < MAX_SETUP_FIX_ATTEMPTS,
         setupFixRunId: run.setupFixRunId ?? null,
@@ -518,7 +534,7 @@ export const claimRun = internalMutation
 
         const { now } = ctx;
 
-        await patchById(ctx.db, "codingAgentRuns", run._id, { startedAt: now, status: "running", updatedAt: now });
+        await patchById(ctx.db, "codingAgentRuns", run._id, { keyProtocol: true, startedAt: now, status: "running", updatedAt: now });
 
         return {
             agent: run.agent,
@@ -727,6 +743,88 @@ export const getRunForPoll = internalQuery
         };
     });
 
+/** How long an offer of the key may stay open without being settled before another may be made. */
+export const KEY_OFFER_LEASE_MS = 60_000;
+
+/**
+ * The first poll that is about to give a run its provider key claims the hand-over here, before the key leaves. What the
+ * sandbox says (the key request, the approval record) can be written by the agent once it runs, so the backend's own record
+ * decides: approval intake closes with the first claim and never reopens (an answered prompt is not restored by a repeat
+ * poll), and the key is granted again only if the previous offer ended without delivery. `setupApprovalSha` is the commit
+ * the script's control record named, accepted only here and only as a commit id.
+ */
+export const claimKeyHandover = internalMutation
+    .input({
+        runId: v.id("codingAgentRuns"),
+        setupApprovalSha: v.optional(v.string()),
+    })
+    .output(v.object({ granted: v.boolean(), offer: v.number() }))
+    .mutation(async ({ args, ctx }) => {
+        const run = await ctx.db.get("codingAgentRuns", args.runId);
+
+        if (!run || run.status !== "running") {
+            return { granted: false, offer: 0 };
+        }
+
+        // An offer is open until it is settled. One that never got as far as sending (the action died after the claim) lapses
+        // after a while, so the run is not left waiting on an offer nobody is making. One that reached "sending" may have
+        // delivered the key and never lapses: a second key must not reach an agent that is already running.
+        const lapsed = run.keyHandover === "offering" && ctx.now - (run.keyOfferedAt ?? 0) > KEY_OFFER_LEASE_MS;
+        // No record is not eligibility by itself. A first offer is for a run the backend itself registered for the delayed
+        // hand-over (`keyProtocol`, set when it was claimed, before its script existed): a run of the earlier script already
+        // has its key and may be running its agent, so what its sandbox asks for is the agent's, whatever its log shows.
+        const registered = run.keyProtocol === true;
+        const offer = (run.keyOfferGeneration ?? 0) + 1;
+        const granted = (registered && run.keyHandover === undefined) || lapsed;
+        const open = registered && run.setupApprovalClosed !== true;
+
+        if (granted || open) {
+            await patchById(ctx.db, "codingAgentRuns", run._id, {
+                ...(granted && { keyHandover: "offering" as const, keyOfferedAt: ctx.now, keyOfferGeneration: offer }),
+                ...(open && {
+                    setupApprovalClosed: true,
+                    ...(granted && args.setupApprovalSha !== undefined && isSetupSha(args.setupApprovalSha) && { setupApprovalSha: args.setupApprovalSha }),
+                }),
+            });
+        }
+
+        return { granted, offer: granted ? offer : 0 };
+    });
+
+/** The publish is about to run: from here on the key may be delivered, whatever happens to the rest of the offer. */
+export const markKeySending = internalMutation
+    .input({ offer: v.number(), runId: v.id("codingAgentRuns") })
+    .output(v.object({ proceed: v.boolean() }))
+    .mutation(async ({ args, ctx }) => {
+        const run = await ctx.db.get("codingAgentRuns", args.runId);
+
+        // Cancelling and releasing the key compete here, and this is where one of them wins: a run that is no longer running
+        // gets no key, whether or not its sandbox has been killed yet.
+        // A stale poll (its offer replaced by a newer one) is refused whatever the state.
+        if (run?.status !== "running" || run.keyHandover !== "offering" || run.keyOfferGeneration !== args.offer) {
+            return { proceed: false };
+        }
+
+        await patchById(ctx.db, "codingAgentRuns", run._id, { keyHandover: "sending" as const });
+
+        return { proceed: true };
+    });
+
+/** How an offer of the key ended: delivered for good, or not delivered, which allows another offer. */
+export const settleKeyHandover = internalMutation
+    .input({ delivered: v.boolean(), offer: v.number(), runId: v.id("codingAgentRuns") })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const run = await ctx.db.get("codingAgentRuns", args.runId);
+
+        // Only the current offer is settled: an older poll's late answer cannot close or open a newer one.
+        if (run?.keyOfferGeneration === args.offer && (run.keyHandover === "offering" || run.keyHandover === "sending")) {
+            await patchById(ctx.db, "codingAgentRuns", run._id, { keyHandover: args.delivered ? ("delivered" as const) : undefined });
+        }
+
+        return null;
+    });
+
 /** One poll's worth of redacted log. Answers whether the run was cancelled meanwhile. */
 export const recordPoll = internalMutation
     .input({
@@ -896,6 +994,279 @@ export const setCodingAgentCommitIdentity = authMutation
         ctx.log.event("coding_agents.set_commit_identity", { identity });
 
         return null;
+    });
+
+/** Approvals kept per account; the oldest go first. */
+export const MAX_SETUP_APPROVALS = 200;
+
+/** Audit entries kept in the row while they wait to be published; published ones go first when it is full. */
+const MAX_APPROVAL_AUDIT = 100;
+
+type ApprovalAuditEntry = NonNullable<Doc<"aiUserPreferences">["codingAgentSetupApprovalAudit"]>[number];
+
+/**
+ * The audit outbox after one grant or withdrawal, to be written in the same patch as the change: the entry exists exactly
+ * when the change does. Published entries are dropped first when the row is full.
+ */
+const withAuditEntry = (
+    audit: ReadonlyArray<ApprovalAuditEntry> | undefined,
+    entry: { action: "grant" | "withdraw"; at: number; repoUrl: string; setupSha: string },
+): ApprovalAuditEntry[] => {
+    const kept = [...(audit ?? [])];
+    const id = `${entry.at.toString(36)}-${kept.length.toString(36)}-${entry.action}-${entry.setupSha.slice(0, 8)}`;
+    const next = [...kept, { ...entry, id }];
+
+    while (next.length > MAX_APPROVAL_AUDIT) {
+        const published = next.findIndex((candidate) => candidate.published === true);
+
+        next.splice(published === -1 ? 0 : published, 1);
+    }
+
+    return next;
+};
+
+/** A commit id is 40 hexadecimal characters; the schemas bound the input to that before it is checked. */
+const SETUP_SHA_LENGTH = 40;
+
+const vSetupApproval = v.object({ approvedAt: v.number(), repoUrl: v.string(), setupSha: v.string() });
+
+/** The repository's approval identity, or a refusal for a URL that is not one or is too long to store. */
+const approvalKeyOf = (raw: string): string => {
+    try {
+        const key = approvalRepoKey(raw);
+
+        if (new TextEncoder().encode(key).length > MAX_APPROVAL_REPO_URL) {
+            throw new Error("The repository URL is too long");
+        }
+
+        return key;
+    } catch (error) {
+        throw new LunoraError("BAD_REQUEST", error instanceof Error ? error.message : "Invalid repository");
+    }
+};
+
+/**
+ * What an approval, or its withdrawal, needs: the caller's own live sign-in on a web or first-party app (`own`,
+ * `auth/lib/caller-session.ts`). An admin acting as the account, a browser extension's grant, a token that names no session and a
+ * session that has ended or is unreadable all fail closed: what code the account's runs execute is the owner's decision, made
+ * from their own sign-in.
+ */
+export const requireOwnSignIn = async (ctx: Parameters<typeof callerSignInStanding>[0]): Promise<void> => {
+    const standing = await callerSignInStanding(ctx);
+
+    if (standing === "impersonated") {
+        throw new LunoraError("FORBIDDEN", "Setup approvals cannot be changed while impersonating");
+    }
+
+    if (standing !== "own") {
+        throw new LunoraError("FORBIDDEN", "Setup approvals can only be changed from your own signed-in session");
+    }
+};
+
+const loadApprovalPrefs = async (ctx: Pick<MutationCtx, "db">, userId: string) =>
+    await ctx.db
+        .query("aiUserPreferences")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .unique();
+
+/**
+ * Approve a repository's `.neore/setup` for one commit (the run log names it when it skips an unapproved commit).
+ * Setup runs the repository's own build tooling, so the approval covers the whole checkout at that commit: any later
+ * commit, including one that changes only the build configuration, needs a new approval. It does not cover what the
+ * approved build downloads (package registries, remote scripts); that stays part of the decision to approve.
+ */
+export const approveRepoSetup = authMutation
+    .input({ repoUrl: v.string().max(MAX_APPROVAL_REPO_URL), runId: v.optional(v.id("codingAgentRuns")), setupSha: v.string().max(SETUP_SHA_LENGTH) })
+    .use(rateLimit("chat/update"))
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        await requireOwnSignIn(ctx);
+
+        if (await isAccountDeletionUnderway(ctx, ctx.user.userId)) {
+            throw new LunoraError("FORBIDDEN", "This account is being deleted.");
+        }
+
+        if (!isSetupSha(args.setupSha)) {
+            throw new LunoraError("BAD_REQUEST", "The commit id must be 40 hexadecimal characters");
+        }
+
+        const repoUrl = approvalKeyOf(args.repoUrl);
+        // The run that asked: it must be the caller's, for this repository and this commit, before anything is written.
+        const run = args.runId === undefined ? null : await ctx.db.get("codingAgentRuns", args.runId);
+
+        if (args.runId !== undefined && (!run || run.userId !== ctx.user.userId)) {
+            throw new LunoraError("NOT_FOUND", "Run not found");
+        }
+
+        if (run && (run.setupApprovalSha !== args.setupSha || approvalRepoKey(run.repoUrl) !== repoUrl)) {
+            throw new LunoraError("BAD_REQUEST", "This run did not ask for that approval");
+        }
+
+        const prefs = await loadApprovalPrefs(ctx, ctx.user.userId);
+        const approvals = prefs?.codingAgentSetupApprovals ?? [];
+
+        // The prompt is answered whether this approval is new or already stored.
+        if (run) {
+            await patchById(ctx.db, "codingAgentRuns", run._id, { setupApprovalSha: undefined });
+        }
+
+        if (approvals.some((entry) => approvalRepoKey(entry.repoUrl) === repoUrl && entry.setupSha === args.setupSha)) {
+            ctx.log.event("coding_agents.approve_setup_repeated", { answeredRun: run !== null, approvals: approvals.length });
+
+            return null;
+        }
+
+        const next = [...approvals, { approvedAt: ctx.now, repoUrl, setupSha: args.setupSha }].slice(-MAX_SETUP_APPROVALS);
+
+        await saveAiUserPreferences(
+            ctx.db,
+            prefs,
+            ctx.user.userId,
+            {
+                codingAgentSetupApprovalAudit: withAuditEntry(prefs?.codingAgentSetupApprovalAudit, {
+                    action: "grant",
+                    at: ctx.now,
+                    repoUrl,
+                    setupSha: args.setupSha,
+                }),
+                codingAgentSetupApprovals: next,
+            },
+            ctx.user.activeOrganization?.id ?? null,
+        );
+        await ctx.scheduler.runAfter(0, internal.coding_agents.functions.publishSetupApprovalAudit, { userId: ctx.user.userId });
+
+        ctx.log.event("coding_agents.approve_setup", { approvals: next.length });
+
+        return null;
+    });
+
+/**
+ * The outbox consumer: publishes the grants and withdrawals the approval mutations wrote into the account's row to the
+ * global history (`documentHistory`, which `listUserActivity` and the data export read). The entries were committed with
+ * their change, so a rolled-back change has none. Each entry becomes one history row, found again by its id before it is
+ * inserted, so a repeated delivery, or a retry after a lost answer, adds nothing; the entry is marked published after.
+ */
+export const publishSetupApprovalAudit = internalMutation
+    .input({ userId: v.string() })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const prefs = await ctx.db
+            .query("aiUserPreferences")
+            .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+            .unique();
+        const audit = prefs?.codingAgentSetupApprovalAudit ?? [];
+        const pending = audit.filter((entry) => entry.published !== true);
+
+        if (!prefs || pending.length === 0) {
+            return null;
+        }
+
+        for (const entry of pending) {
+            const existing = await ctx.db.documentHistory.findFirst({ where: { documentId: entry.id, tableName: APPROVAL_HISTORY_TABLE } });
+
+            if (!existing) {
+                await ctx.db.insert("documentHistory", {
+                    attribution: { action: entry.action, source: "outbox" },
+                    doc: { repoUrl: entry.repoUrl, setupSha: entry.setupSha },
+                    documentId: entry.id,
+                    isDeleted: entry.action === "withdraw",
+                    tableName: APPROVAL_HISTORY_TABLE,
+                    ts: entry.at,
+                    userId: args.userId,
+                });
+            }
+        }
+
+        const done = new Set(pending.map((entry) => entry.id));
+
+        await patchById(ctx.db, "aiUserPreferences", prefs._id, {
+            codingAgentSetupApprovalAudit: audit.map((entry) => (done.has(entry.id) ? { ...entry, published: true } : entry)),
+        });
+
+        return null;
+    });
+
+/** The history table name a setup approval's grants and withdrawals are published under. */
+const APPROVAL_HISTORY_TABLE = "codingAgentSetupApprovals";
+
+/** The caller's saved setup approvals, oldest first: what their runs may still execute. */
+export const listSetupApprovals = authQuery
+    .input({})
+    .output(v.array(vSetupApproval))
+    .query(async ({ ctx }) => {
+        const prefs = await ctx.db
+            .query("aiUserPreferences")
+            .withIndex("by_userId", (q) => q.eq("userId", ctx.user.userId))
+            .unique();
+
+        const approvals = prefs?.codingAgentSetupApprovals ?? [];
+
+        ctx.log.event("coding_agents.list_setup_approvals", { approvals: approvals.length });
+
+        return approvals;
+    });
+
+/**
+ * Withdraw one approval: later runs skip that commit's setup again. A run already started keeps what it has; the script
+ * checked the list once, when it began.
+ */
+export const revokeRepoSetup = authMutation
+    .input({ repoUrl: v.string().max(MAX_APPROVAL_REPO_URL), setupSha: v.string().max(SETUP_SHA_LENGTH) })
+    .use(rateLimit("chat/update"))
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        await requireOwnSignIn(ctx);
+
+        // A malformed id is refused, not answered as a revocation that changed nothing.
+        if (!isSetupSha(args.setupSha)) {
+            throw new LunoraError("BAD_REQUEST", "The commit id must be 40 hexadecimal characters");
+        }
+
+        const repoUrl = approvalKeyOf(args.repoUrl);
+        const prefs = await loadApprovalPrefs(ctx, ctx.user.userId);
+        const approvals = prefs?.codingAgentSetupApprovals ?? [];
+        const next = approvals.filter((entry) => !(approvalRepoKey(entry.repoUrl) === repoUrl && entry.setupSha === args.setupSha));
+
+        if (next.length === approvals.length) {
+            ctx.log.event("coding_agents.revoke_setup_missing", { approvals: approvals.length });
+
+            return null;
+        }
+
+        await saveAiUserPreferences(
+            ctx.db,
+            prefs,
+            ctx.user.userId,
+            {
+                codingAgentSetupApprovalAudit: withAuditEntry(prefs?.codingAgentSetupApprovalAudit, {
+                    action: "withdraw",
+                    at: ctx.now,
+                    repoUrl,
+                    setupSha: args.setupSha,
+                }),
+                codingAgentSetupApprovals: next,
+            },
+            ctx.user.activeOrganization?.id ?? null,
+        );
+        await ctx.scheduler.runAfter(0, internal.coding_agents.functions.publishSetupApprovalAudit, { userId: ctx.user.userId });
+
+        ctx.log.event("coding_agents.revoke_setup", { approvals: next.length });
+
+        return null;
+    });
+
+/** The commit ids `userId` approved to run setup for `repoUrl`, oldest first. */
+export const getSetupApprovals = internalQuery
+    .input({ repoUrl: v.string().max(MAX_APPROVAL_REPO_URL), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.array(v.string()))
+    .query(async ({ args, ctx }) => {
+        const prefs = await ctx.db
+            .query("aiUserPreferences")
+            .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+            .unique();
+        const key = approvalRepoKey(args.repoUrl);
+
+        return (prefs?.codingAgentSetupApprovals ?? []).filter((entry) => approvalRepoKey(entry.repoUrl) === key).map((entry) => entry.setupSha);
     });
 
 /**

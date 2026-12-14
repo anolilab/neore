@@ -18,21 +18,25 @@ import { killE2BSandbox } from "./sandbox-provider";
 
 const BATCH = 100;
 
-/** Runs in the export — the newest. */
-const EXPORT_RUNS = 500;
+/** Runs per export page: each can hold a whole log and diff, and each page is a workflow step of its own. */
+export const EXPORT_RUNS_PAGE = 25;
 
+/** One page of the account's runs, newest first; `cursor` is where the next page starts, `null` after the last. */
 export const collectCodingAgentRunsForExport = internalQuery
-    .input({ userId: v.string() })
-    .output(v.array(v.any()))
-    .query(async ({ args: { userId }, ctx }) => {
-        const runs = await ctx.db
+    .input({ cursor: v.optional(v.union(v.string(), v.null())), userId: v.string() })
+    .output(v.object({ cursor: v.union(v.string(), v.null()), runs: v.array(v.any()) }))
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const page = await ctx.db
             .query("codingAgentRuns")
             .withIndex("by_user_and_createdAt", (q) => q.eq("userId", userId))
             .order("desc")
-            .take(EXPORT_RUNS);
+            .paginate({ cursor: cursor ?? null, numItems: EXPORT_RUNS_PAGE });
 
-        // The sandbox id is an infrastructure handle, not the user's data.
-        return runs.map(({ sandboxId: _sandboxId, ...run }) => run);
+        return {
+            cursor: page.isDone ? null : page.continueCursor,
+            // The sandbox id is an infrastructure handle, not the user's data.
+            runs: page.page.map(({ sandboxId: _sandboxId, ...run }) => run),
+        };
     });
 
 /** Cancel every active run; returns the sandboxes still to kill. */

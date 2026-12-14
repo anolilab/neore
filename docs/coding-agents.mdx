@@ -1,0 +1,66 @@
+---
+title: Coding Agents
+description: Let Claude Code or OpenAI Codex change a repository in a cloud sandbox, and prepare that repository with a setup script
+---
+
+# Coding Agents
+
+The assistant can hand a coding task to **Claude Code** or **OpenAI Codex**. A task can also be assigned to one. The
+agent runs in a fresh cloud sandbox on your own Anthropic or OpenAI API key (Settings → API keys). Each run clones the
+repository, makes the change, and reports back with a summary and the diff. From there you can open a pull request.
+A run can take up to 20 minutes.
+
+## Repository setup: `.neore/setup`
+
+A fresh clone has no dependencies installed. Commit a script at `.neore/setup` and, once you have approved that commit,
+every run executes it after the clone and before the agent starts. The agent then begins with dependencies installed
+and the project built. A commit you have not approved runs without setup (see Approval below).
+
+Setup needs a sandbox that can run it as a separate, unprivileged user, and it runs the repository's own code, which
+can read the checkout and reach the network. Only commit a setup script for a repository you trust. When the sandbox
+cannot isolate setup, or too little time or disk space is left, the run log says why setup was skipped and the agent
+starts without its preparation.
+
+```bash
+#!/usr/bin/env bash
+# .neore/setup — runs from the repository root in a coding-agent sandbox, for a commit you approved
+set -euo pipefail
+
+npm ci
+npm run build
+```
+
+- **Approval.** Setup runs only for a commit you approved. An approval names the repository and one commit, which
+  fixes every file the setup script and its build tools read (`package.json` scripts, lockfiles, build configuration),
+  so any later commit needs a new approval. It does not cover what the approved build downloads: packages and remote
+  scripts stay part of your decision. Until you approve, the run log says
+  `repository commit <id> is not approved to run its setup script`, the agent starts without setup, and the run shows an
+  **Approve setup** button. Approving applies to the next run; start a new one to use it. Your saved approvals are listed under Settings → Agent → Approved repository setups, where each can be revoked; a revocation affects runs that start afterwards, not one already running.
+- **How it runs.** The file is always run with `bash`, whatever its mode or first line says. Its working directory is the
+  repository root.
+- **Time limit.** Setup gets 5 minutes, which count toward the run's 20. Output goes to `/tmp/neore-setup.log`, and
+  the last lines show in the run log when setup fails. Only the last 1 MiB of its output is kept, and setup gets
+  less than 5 minutes when cloning and installing already used much of the run's time.
+- **When it fails.** If setup exits with an error or runs out of time, the run still goes ahead. What it did install
+  stays in place, and the agent is told that setup did not finish and where the log is.
+- **Environment.** Only `PATH`, `HOME`, `LANG`, `TERM`, `CI=1`, `NEORE=1`, `NEORE_SETUP=fresh`,
+  `NEORE_REPO_DIR` and a git `safe.directory` entry for the repository are set. Use `NEORE` to detect the sandbox.
+- **`.git` is read-only.** Setup cannot change the git repository, so `git submodule update --init`, `git lfs pull`
+  and `git config` fail there. Reading history works.
+- **No secrets.** Setup runs as a separate, unprivileged user. Your API key and GitHub credentials are not in the
+  sandbox while it runs, so a script cannot read them. The agent gets the key only after setup has ended. Anything
+  setup leaves running is stopped first. If the script tampers with the repository's `.git` directory, the run stops
+  before the agent starts.
+- **Changes setup makes** to tracked files (a regenerated lockfile, generated code) show up in the agent's diff. Keep
+  build output in ignored paths.
+- **Cloud runs only.** Runs on your own computer or an SSH server use that machine as it is and do not run
+  `.neore/setup`.
+- **Tools installed globally** go to the setup user's home and are not on the agent's `PATH`. Anything setup puts
+  under `$HOME` (browser binaries, managed Python interpreters, toolchains such as rustup or cargo, `pip --user`) is
+  not usable by the agent. Install what the agent needs into the repository instead, for example as `node_modules`.
+  A `.venv` works only when it links to an interpreter outside that home.
+
+## Related Features
+
+- [Projects](/docs/projects) — Group related chats under shared context
+- [Tools](/docs/tools) — The other tools the assistant can use

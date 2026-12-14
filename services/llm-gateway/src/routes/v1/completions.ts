@@ -5,7 +5,7 @@
  * auth (gk_* keys) validated via bearerAuth middleware.
  */
 import { OpenAPIHono } from "@hono/zod-openapi";
-import type { ModelMessage, ToolChoice, ToolSet } from "ai";
+import type { ModelMessage, ToolChoice, ToolSet, UserContent } from "ai";
 import { generateText, streamText } from "ai";
 import { z } from "zod";
 
@@ -13,12 +13,13 @@ import type { HonoEnv } from "../../env.js";
 import { contextPreflight } from "../../lib/context-preflight.js";
 import { GatewayError, toSafeErrorPayload, toSafeValidationPayload } from "../../lib/errors.js";
 import { DEFAULT_GUARDRAIL_CONFIG, scanInput, scanOutput } from "../../lib/guardrails.js";
+import { inlineRemoteImages, MAX_REMOTE_IMAGES, MAX_REMOTE_IMAGES_TOTAL_BYTES } from "../../lib/remote-image.js";
 import type { JSONSchema } from "../../lib/structured-output.js";
 import { healJsonResponse, repairWithModel, validateJsonResponse } from "../../lib/structured-output.js";
 import { extractTokenCounts } from "../../lib/token-counter.js";
 import { estimateMessageTokens } from "../../lib/token-estimator.js";
 import { openAIToolsToToolSet } from "../../lib/tool-set.js";
-import { buildEvent, deliverEvent } from "../../lib/webhook-delivery.js";
+import { buildEvent, deliverEvent, validateWebhookUrl } from "../../lib/webhook-delivery.js";
 import { bearerAuth } from "../../middleware/auth.js";
 import { dailyLimitMiddleware } from "../../middleware/daily-limit.js";
 import { idempotencyMiddleware } from "../../middleware/idempotency.js";
@@ -28,7 +29,7 @@ import { createProviderModelForEnv, resolveApiKey } from "../../providers/factor
 import { ProviderHealthService } from "../../providers/health.js";
 import { isMockLlmEnabled, MOCK_PROVIDER } from "../../providers/mock-model.js";
 import { calculateCost, PricingService } from "../../providers/pricing.js";
-import { classifyFailure, extractProviderErrorInfo, selectFallback } from "../../routing/fallback.js";
+import { candidatesForRequest, classifyFailure, extractProviderErrorInfo, selectFallback } from "../../routing/fallback.js";
 import { scoreQuery } from "../../routing/scorer.js";
 import { selectModel } from "../../routing/selector.js";
 import { UsageReporter } from "../../usage/reporter.js";
@@ -157,6 +158,136 @@ const parseArguments = (raw: string): unknown => {
     }
 };
 
+/** The largest image a request may carry inline, as the characters of its `data:` URL (about 15 MB of picture). */
+const MAX_INLINE_IMAGE_LENGTH = 20_000_000;
+const INLINE_IMAGE_RE = /^data:image\/(?:gif|jpe?g|png|webp);base64,[\d+/A-Za-z]+={0,2}$/u;
+
+/** Whether `payload` (already in the base64 alphabet) is whole groups of four, the last padded, or unpadded with a decodable length. */
+const isValidBase64 = (payload: string): boolean => (payload.endsWith("=") ? payload.length % 4 === 0 : payload.length % 4 !== 1);
+
+/** The address of an OpenAI `image_url` part: `{ image_url: { url } }`, or the bare string some clients send. */
+const imageUrlOf = (part: Record<string, unknown>): string | undefined => {
+    const value = part.image_url;
+
+    if (typeof value === "string") {
+        return value;
+    }
+
+    const url = (value as { url?: unknown } | null | undefined)?.url;
+
+    return typeof url === "string" ? url : undefined;
+};
+
+/**
+ * Why an `image_url` part cannot be sent, or `undefined` when it can. Only a base64 `data:` image of a common type, or an
+ * `https:` address the webhook guard accepts (no private, loopback, link-local or metadata host). The gateway downloads an
+ * address itself, under its own limits (`inlineRemoteImages`); neither the AI SDK nor a provider ever receives one.
+ */
+export const imageUrlError = (url: string | undefined): string | undefined => {
+    if (url === undefined || url === "") {
+        return "An image_url part needs a url";
+    }
+
+    if (url.startsWith("data:")) {
+        if (url.length > MAX_INLINE_IMAGE_LENGTH) {
+            return "An inline image is too large";
+        }
+
+        if (!INLINE_IMAGE_RE.test(url)) {
+            return "An inline image must be a base64 data: URL of a gif, jpeg, png or webp";
+        }
+
+        return isValidBase64(url.slice(url.indexOf(",") + 1)) ? undefined : "An inline image is not valid base64";
+    }
+
+    const reason = validateWebhookUrl(url);
+
+    return reason === null ? undefined : `image_url rejected: ${reason}`;
+};
+
+/** The largest request body the route reads, in bytes (by its `content-length`). */
+const MAX_REQUEST_BYTES = 40_000_000;
+
+/** The bytes a base64 `data:` image decodes to, from its length. */
+const inlineImageBytes = (url: string): number => Math.floor(((url.length - url.indexOf(",") - 1) * 3) / 4);
+
+/**
+ * What `messages` carry as images, or the first reason they cannot be sent: each `image_url` part of a user message is checked
+ * (`imageUrlError`), the request may hold at most `MAX_REMOTE_IMAGES` of them whatever their kind, and the decoded bytes of
+ * its inline images count against the request's image budget, of which `remainingBytes` is what the downloads may still use.
+ * A native AI SDK `image` or `file` part is refused: it would reach the model unchecked.
+ */
+export const inspectImages = (messages: RequestMessage[]): { count: number; error?: string; remainingBytes: number } => {
+    let count = 0;
+    let remainingBytes = MAX_REMOTE_IMAGES_TOTAL_BYTES;
+
+    for (const message of messages) {
+        // Only a user message's images are handed on; a tool result's array is replayed as text, whatever it holds.
+        if (message.role !== "user" || !Array.isArray(message.content)) {
+            continue;
+        }
+
+        for (const part of message.content) {
+            if (part.type === "image" || part.type === "file") {
+                return { count, error: "Send an image as an image_url part", remainingBytes };
+            }
+
+            if (part.type !== "image_url") {
+                continue;
+            }
+
+            const url = imageUrlOf(part);
+            const error = imageUrlError(url);
+
+            count += 1;
+
+            if (error !== undefined) {
+                return { count, error, remainingBytes };
+            }
+
+            if (count > MAX_REMOTE_IMAGES) {
+                return { count, error: `A request may carry at most ${MAX_REMOTE_IMAGES} images`, remainingBytes };
+            }
+
+            if (url?.startsWith("data:")) {
+                remainingBytes -= inlineImageBytes(url);
+
+                if (remainingBytes < 0) {
+                    return { count, error: "The images of a request may total at most 20 MB", remainingBytes: 0 };
+                }
+            }
+        }
+    }
+
+    return { count, remainingBytes };
+};
+
+/** The first image in `messages` that cannot be sent, as a message for the caller, or `undefined`. */
+export const findImageError = (messages: RequestMessage[]): string | undefined => inspectImages(messages).error;
+
+/** A user message's parts in the AI SDK's shape: an `image_url` part becomes an image, a text part its text, anything else is passed as sent. */
+const userContent = (parts: Record<string, unknown>[]): UserContent =>
+    parts.map((part) => {
+        if (part.type === "image_url") {
+            const url = imageUrlOf(part);
+            const error = imageUrlError(url);
+
+            if (error !== undefined || url === undefined) {
+                // The handler refuses such a request first (`findImageError`); this keeps a direct caller from sending one.
+                throw new Error(error ?? "An image_url part needs a url");
+            }
+
+            // A remote address was fetched into a data: URL before this (`inlineRemoteImages`); nothing else is handed on.
+            if (!url.startsWith("data:")) {
+                throw new Error("An image_url part must be an inline image here");
+            }
+
+            return { image: url, type: "image" as const };
+        }
+
+        return part;
+    }) as unknown as UserContent; // parts of another type are passed as sent, as they always were
+
 /**
  * Convert OpenAI-format messages to AI SDK ModelMessage format. An assistant's
  * `tool_calls` become tool-call parts, and each tool result takes its tool's name
@@ -210,6 +341,10 @@ export const convertMessages = (messages: RequestMessage[]): ModelMessage[] => {
             };
         }
 
+        if (message.role === "user" && Array.isArray(message.content)) {
+            return { content: userContent(message.content), role: "user" };
+        }
+
         return {
             content: message.content ?? "",
             role: message.role as "system" | "user" | "assistant",
@@ -261,6 +396,13 @@ completionsRouter.use("/v1/chat/completions", idempotencyMiddleware);
 completionsRouter.use("/v1/chat/completions", dailyLimitMiddleware);
 completionsRouter.post("/v1/chat/completions", async (c) => {
     const requestId = c.get("requestId") ?? crypto.randomUUID();
+    // Refused before the body is read: the images of a request are limited to 20 MB decoded, so anything near twice that is no chat.
+    const declaredLength = Number(c.req.header("content-length"));
+
+    if (declaredLength > MAX_REQUEST_BYTES) {
+        return c.json({ error: { message: "The request body is too large", type: "invalid_request_error" } }, 413);
+    }
+
     const rawBody = await c.req.json();
     const parsed = requestSchema.safeParse(rawBody);
 
@@ -274,6 +416,27 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
     if ((body.tools === undefined || body.tools.length === 0) && body.tool_choice !== undefined && body.tool_choice !== "auto" && body.tool_choice !== "none") {
         return c.json({ error: { message: "tool_choice requires a tools array", param: "tool_choice", type: "invalid_request_error" } }, 400);
     }
+
+    const images = inspectImages(body.messages);
+
+    if (images.error !== undefined) {
+        return c.json({ error: { message: images.error, param: "messages", type: "invalid_request_error" } }, 400);
+    }
+
+    const hasImages = images.count > 0;
+
+    if (hasImages) {
+        const inlined = await inlineRemoteImages(body.messages, images.remainingBytes);
+
+        if ("error" in inlined) {
+            return c.json({ error: { message: inlined.error, param: "messages", type: "invalid_request_error" } }, 400);
+        }
+
+        body.messages = inlined.messages;
+    }
+
+    // A request that carries an image is only retried on a model that accepts one.
+    const fallbackPool = candidatesForRequest(GATEWAY_MODELS, hasImages);
 
     const userId = c.get("userId");
     const orgId = c.get("orgId");
@@ -301,7 +464,14 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
             userTier: c.get("userTier") ?? "free",
         });
 
-        const route = await selectModel(score, GATEWAY_MODELS, healthService, undefined, pricingService);
+        // The scoring window is the last few messages; an image anywhere in the history still needs a model that accepts one.
+        const route = await selectModel(
+            { ...score, multimodal: hasImages ? Math.max(score.multimodal, 1) : score.multimodal },
+            GATEWAY_MODELS,
+            healthService,
+            undefined,
+            pricingService,
+        );
 
         provider = route.provider;
         modelApiId = route.modelApiId;
@@ -317,6 +487,19 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
         if (!candidate) {
             return c.json(
                 { error: { message: `Model '${body.model}' not found. Use GET /v1/models to see available models.`, type: "invalid_request_error" } },
+                400,
+            );
+        }
+
+        if (hasImages && !candidate.supportsMultimodal) {
+            return c.json(
+                {
+                    error: {
+                        message: `Model '${body.model}' does not accept images. Pick a model that does, or use "auto".`,
+                        param: "model",
+                        type: "invalid_request_error",
+                    },
+                },
                 400,
             );
         }
@@ -349,7 +532,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
     if (preflight.status === "overflow") {
         // Pre-flight context overflow: try to route to a larger-context model before returning error
-        const preflightFallback = await selectFallback("context_overflow", modelId, candidateContextWindow, GATEWAY_MODELS, healthService);
+        const preflightFallback = await selectFallback("context_overflow", modelId, candidateContextWindow, fallbackPool, healthService);
 
         if (preflightFallback) {
             // Silently upgrade to the larger-context model
@@ -843,7 +1026,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
         // ── Typed fallback: classify failure and attempt retry with appropriate model ──
         const { body: errorBody, statusCode: errorStatus } = extractProviderErrorInfo(error);
         const fallbackReason = classifyFailure(errorStatus, errorBody, estimatedPromptTokens, candidateContextWindow);
-        const fallbackCandidate = await selectFallback(fallbackReason, modelId, candidateContextWindow, GATEWAY_MODELS, healthService);
+        const fallbackCandidate = await selectFallback(fallbackReason, modelId, candidateContextWindow, fallbackPool, healthService);
 
         if (fallbackCandidate) {
             try {

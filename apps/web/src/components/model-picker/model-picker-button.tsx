@@ -151,6 +151,9 @@ const ModelPickerButton: FC<ModelPickerButtonProps> = ({
         return undefined;
     }, [modelProp, modelId, featureFlaggedModels, allGatewayModels, currentCustomModels]);
 
+    // The picker selects by exact id: a saved retired id opens on the model that now runs it, as the trigger names it.
+    const pickerModelId = isComparisonMode ? undefined : (findModelById(featureFlaggedModels, modelId)?.id ?? modelId);
+
     const handleSelect = useCallback(
         (selectedModelId: string) => {
             onSelect?.(selectedModelId);
@@ -231,7 +234,7 @@ const ModelPickerButton: FC<ModelPickerButtonProps> = ({
                             favorites={favoriteModelIds}
                             footer={null}
                             hideModeFilter={textOnly}
-                            initialModelId={isComparisonMode ? undefined : modelId}
+                            initialModelId={pickerModelId}
                             initialModelIds={isComparisonMode ? selectedModelIds : undefined}
                             isAnonymous={isAnonymous}
                             models={featureFlaggedModels}
@@ -253,7 +256,7 @@ const ModelPickerButton: FC<ModelPickerButtonProps> = ({
             favorites={favoriteModelIds}
             footer={null}
             hideModeFilter={textOnly}
-            initialModelId={isComparisonMode ? undefined : modelId}
+            initialModelId={pickerModelId}
             initialModelIds={isComparisonMode ? selectedModelIds : undefined}
             isAnonymous={isAnonymous}
             models={featureFlaggedModels}

@@ -26,6 +26,8 @@ export type AiUserPreferencesPatch = Partial<
         | "browserClickMode"
         | "browserSettings"
         | "codingAgentCommitIdentity"
+        | "codingAgentSetupApprovalAudit"
+        | "codingAgentSetupApprovals"
         | "customAIProviders"
         | "lowRiskTrustedServers"
         | "mcpSecretHeaders"

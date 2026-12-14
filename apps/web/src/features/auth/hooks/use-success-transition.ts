@@ -61,7 +61,7 @@ const useOnSuccessTransition = ({ redirectTo: redirectToProperty, stayOnPage = f
         }
     }, [refetchSession, onSessionChange, stayOnPage]);
 
-    return { isPending, onSuccess };
+    return { getRedirectTo, isPending, onSuccess };
 };
 
 export default useOnSuccessTransition;

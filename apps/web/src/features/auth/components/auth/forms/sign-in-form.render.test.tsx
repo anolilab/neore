@@ -10,6 +10,7 @@ const harness = vi.hoisted(() => {
     return {
         credentials: { forgotPassword: true, rememberMe: false } as Record<string, unknown>,
         getCaptchaHeaders: vi.fn(),
+        getRedirectTo: vi.fn(),
         navigate: vi.fn(),
         onSuccess: vi.fn(),
         resetCaptcha: vi.fn(),
@@ -67,7 +68,7 @@ vi.mock("@/features/auth/hooks/use-last-signin-method", () => {
 vi.mock("@/features/auth/hooks/use-success-transition", () => {
     return {
         default: () => {
-            return { isPending: false, onSuccess: harness.onSuccess };
+            return { getRedirectTo: harness.getRedirectTo, isPending: false, onSuccess: harness.onSuccess };
         },
     };
 });
@@ -98,7 +99,8 @@ const submit = () => {
 
 beforeEach(() => {
     harness.credentials = { forgotPassword: true, rememberMe: false };
-    harness.getCaptchaHeaders.mockResolvedValue({});
+    harness.getCaptchaHeaders.mockResolvedValue({ "x-captcha-response": "token" });
+    harness.getRedirectTo.mockReturnValue("/chat");
     harness.signInEmail.mockResolvedValue({});
 });
 
@@ -145,7 +147,8 @@ describe("SignInForm", () => {
         expect(harness.saveLastSignIn).not.toHaveBeenCalled();
     });
 
-    it("gets an unverified visitor a new link by signing in again with the kept password", async () => {
+    it("gets an unverified visitor a new link by signing in again with the kept password, sending where they are going each time", async () => {
+        harness.getRedirectTo.mockReturnValue("/chat/thread-7?model=x#message-1");
         harness.signInEmail.mockRejectedValue({ error: { code: "EMAIL_NOT_VERIFIED" }, status: 403 });
         render(<SignInForm />);
         fill("ada@example.com", "correct horse battery");
@@ -162,6 +165,12 @@ describe("SignInForm", () => {
         expect(harness.signInEmail).toHaveBeenCalledTimes(2);
         expect(harness.signInEmail).toHaveBeenLastCalledWith(expect.objectContaining({ email: "ada@example.com", password: "correct horse battery" }));
         expect(passwordInput().value).toBe("correct horse battery");
+
+        // A header, not `callbackURL`: that one makes a verified sign-in a hard page load.
+        for (const [options] of harness.signInEmail.mock.calls) {
+            expect(options.callbackURL).toBeUndefined();
+            expect(options.fetchOptions.headers).toEqual({ "x-captcha-response": "token", "x-return-to": "/chat/thread-7?model=x#message-1" });
+        }
     });
 
     it("withdraws the new-link button once the email is edited", async () => {
