@@ -227,6 +227,19 @@ const parseVerifyState = (result: string | undefined): VerifyState => {
     }
 };
 
+/** Whether the run holding `token` on the claim `claimedAt` is still the claim's current one: a superseded job (late, redelivered, or of a walk since restarted) is not. */
+export const isCurrentVerifyRun = async (
+    ctx: Pick<QueryCtx, "db">,
+    userId: string,
+    claimedAt: number,
+    token: string | undefined,
+    scope: VerifyScope,
+): Promise<boolean> => {
+    const claim = await claimRow(ctx, scope, userId);
+
+    return claim?.claimedAt === claimedAt && parseVerifyState(claim.result).token === token;
+};
+
 /** Saves the pass's place under a fresh lease and schedules the action run that reads from it. */
 const scheduleVerify = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,

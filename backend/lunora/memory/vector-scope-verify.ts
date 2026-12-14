@@ -23,6 +23,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { ActionCtx, MutationCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
+import { vectorFilterKey } from "../agent/vector/index";
 import { getVectorIndexName, vVectorId } from "../agent/vector/tables";
 import { encodeVector } from "../embed";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
@@ -30,7 +31,7 @@ import { currentUserShard } from "../lib/shard-context";
 import { MAX_LENGTH } from "../lib/validators";
 import { claimRow } from "../lib/claim-once";
 import { memoryScopeKey, rowScope } from "./retrieve-ranking";
-import { readMemoryVectorRow, RECHECK_CLAIM, SCOPE_CLAIM, saveMemoryVectorVerifyProgress, VERIFIED_CLAIM } from "./vector-scope";
+import { isCurrentVerifyRun, readMemoryVectorRow, RECHECK_CLAIM, SCOPE_CLAIM, saveMemoryVectorVerifyProgress, VERIFIED_CLAIM } from "./vector-scope";
 
 /** Memories one page reads (a vector row each). */
 export const VERIFY_PAGE = 20;
@@ -76,10 +77,26 @@ type Entry = {
  * account being erased.
  */
 export const memoryVectorEntriesPage = internalQuery
-    .input({ backfill: v.optional(v.boolean()), cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), userId: v.string() })
+    .input({
+        backfill: v.optional(v.boolean()),
+        /** With the run's claim and token: a page is not served to a superseded job. */
+        claimedAt: v.optional(v.number()),
+        cursor: v.optional(v.string().max(MAX_LENGTH.cursor)),
+        recheck: v.optional(v.boolean()),
+        token: v.optional(v.string().max(MAX_LENGTH.id)),
+        userId: v.string(),
+    })
     .output(v.object({ blocked: v.boolean(), entries: v.array(vEntry), next: v.union(v.string(), v.null()), unkeyed: v.number() }))
     .query(async ({ args, ctx }) => {
         if (await isAccountDeletionUnderway(ctx, args.userId)) {
+            return { blocked: true, entries: [], next: null, unkeyed: 0 };
+        }
+
+        // A job that no longer holds the claim reads nothing, so it repairs nothing.
+        if (
+            args.claimedAt !== undefined &&
+            !(await isCurrentVerifyRun(ctx, args.userId, args.claimedAt, args.token, args.recheck === true ? RECHECK_CLAIM : VERIFIED_CLAIM))
+        ) {
             return { blocked: true, entries: [], next: null, unkeyed: 0 };
         }
 
@@ -117,7 +134,8 @@ export const memoryVectorEntriesPage = internalQuery
                 force: walk !== null && row._creationTime < walk.claimedAt,
                 key,
                 ...(row.model_table_threadId !== undefined && { model_table_threadId: row.model_table_threadId }),
-                ...(row.model_table_userId !== undefined && { model_table_userId: row.model_table_userId }),
+                // From the memory's current owner, not the stored column: a merged guest's vector can still name the guest there.
+                model_table_userId: vectorFilterKey(row.model, "memories", args.userId),
                 vectorId: row._id as string,
             });
         }
@@ -321,7 +339,10 @@ export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string,
         spend(budget);
 
         const result = await ctx.runQuery(internal.memory.vector_scope_verify.memoryVectorEntriesPage, {
+            claimedAt,
             userId,
+            ...(start?.recheck === true && { recheck: true }),
+            ...(start?.token !== undefined && { token: start.token }),
             ...(start?.backfill === true && { backfill: true }),
             ...(cursor !== undefined && { cursor }),
         });
