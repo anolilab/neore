@@ -26,9 +26,11 @@ export const MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE = 3;
  * answers nor wait behind them. One at a time per computer.
  */
 export const MAX_OPEN_ACP_CLONES_PER_DEVICE = 1;
+/** `acp_commit` runs hooks and a push, so like a clone it can hold its slot for minutes: its own budget, one at a time per computer. */
+export const MAX_OPEN_ACP_COMMITS_PER_DEVICE = 1;
 
 /** The coding-agent call kinds, and the only names `isAcpTool` takes for one. A device cannot advertise any of them as a tool. */
-export const ACP_TOOLS: ReadonlyArray<string> = ["acp_start", "acp_send", "acp_cancel", "acp_permission_answer", "acp_set_config", "acp_clone"];
+export const ACP_TOOLS: ReadonlyArray<string> = ["acp_start", "acp_send", "acp_cancel", "acp_permission_answer", "acp_set_config", "acp_clone", "acp_commit"];
 
 export const GLOBAL_INSTRUCTIONS_LIST_TOOL = "instructions_list";
 export const GLOBAL_INSTRUCTIONS_READ_TOOL = "instructions_read";
@@ -43,7 +45,7 @@ export const isGlobalInstructionsTool = (toolName: string): boolean => toolName 
  * A claimed `acp_*` call is a lease: not completed within this, it goes back to `pending` and can be claimed
  * again until its deadline (acp-agent-host.md §4.1). The desktop writes its receipt within a second or two
  * of the claim, so this covers a relay or main process that died in between. An `acp_clone` answers when git ends, so its first window's
- * result is still taken after the lease lapsed, until another window claims it (`completeDeviceCall`). A guess, not a measurement: the latency it should be set from is the S4 throttling
+ * result is still taken after the lease lapsed, until another window claims it (`completeDeviceCall`); so is an `acp_commit`'s. A guess, not a measurement: the latency it should be set from is the S4 throttling
  * record (`acp-s4-throttling.md`).
  */
 export const ACP_CLAIM_LEASE_MS = 30_000;
@@ -96,6 +98,13 @@ export const MIN_DEVICE_PROTOCOL = 3;
  * Rust constant.
  */
 export const MIN_CONTEXT_PROTOCOL = 4;
+
+/**
+ * The first protocol that knows `acp_commit`. An older build refuses an unknown `acp_*` name without signing a result, so the call
+ * would run to its deadline: a manifest that reports none is NOT capable (as for {@link MIN_CONTEXT_PROTOCOL}). `constants.test.ts`
+ * pins it at or below the Rust constant.
+ */
+export const MIN_COMMIT_PROTOCOL = 5;
 
 /** A signed manifest or result older (or further ahead) than this is refused. */
 export const DEVICE_SIGNATURE_WINDOW_MS = 10 * 60_000;

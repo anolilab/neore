@@ -38,9 +38,10 @@ pub const CONTEXT_OFF: &str = "context_off";
 /// `acp_start` offers at most this many pairs in the manifest.
 pub const MAX_OFFERS: usize = 50;
 
-const TOOLS: [&str; 6] = [
+const TOOLS: [&str; 7] = [
     "acp_cancel",
     "acp_clone",
+    "acp_commit",
     "acp_permission_answer",
     "acp_send",
     "acp_set_config",
@@ -77,8 +78,25 @@ pub enum AcpCommand {
         folder_path: String,
         url: String,
     },
+    /// Commits the changes of one chat in a repository inside a folder the person shared, and pushes the branch. `folder_path`
+    /// comes from that approval; `message` was checked by [`crate::acp_commit::message`]. Which branch, which files and where
+    /// it is pushed are judged by the desktop from the repository, never from the call.
+    Commit {
+        folder_id: String,
+        folder_label: String,
+        folder_path: String,
+        message: String,
+        /// The files the chat changed, as relative paths ([`crate::acp_commit::paths`]); the desktop stages these and nothing else.
+        paths: Vec<String>,
+    },
     PermissionAnswer {
         option_id: String,
+        request_id: String,
+        session_id: String,
+    },
+    /// Says no to a request with the outcome the window's own "no" gives. It names no option, so it can never select
+    /// an allow (the agent's reject-once option, or a cancel when it offered none).
+    PermissionDecline {
         request_id: String,
         session_id: String,
     },
@@ -138,6 +156,10 @@ pub struct AcpPrepared {
     pub refusal: Option<String>,
     /// The server's name when the command is for a server.
     pub server: Option<String>,
+    /// What the backend signed as untrusted content the call carries (`taintedBy`); left out when there is none, so
+    /// an untainted call prepares exactly as before. The core has already marked the call's session by it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tainted_by: Vec<String>,
 }
 
 /// Whose secret verifies and signs a call: this computer's pairing, or a server's own.
@@ -222,6 +244,38 @@ impl DeviceState {
             Err(reason) => (None, Some(reason)),
         };
 
+        // The session is marked here, from the call the core itself verified, so no later step can lose it: every
+        // delivery of a call is prepared first (a redelivery of an accepted send, a held send replayed after a
+        // restart, a start), and a session that has been marked stays so. Any signed taint counts, as for a device
+        // tool call: the list is the backend's, and an unknown source is no reason to trust the content.
+        //
+        // A start that loads a saved agent session (`native_session_id`) or forks one (`fork_session_id`) brings back
+        // context this process never saw: the marks live in memory only, so after a restart nothing here can say what
+        // that session was given. It is marked whatever the call signs, the fail-safe for a restored session.
+        let marked = match &command {
+            Some(AcpCommand::Send { session_id, .. }) if !call.tainted_by.is_empty() => {
+                self.acp_permissions.mark_tainted(session_id)
+            }
+            Some(AcpCommand::Start {
+                fork_session_id,
+                native_session_id,
+                session_id,
+                ..
+            }) if !call.tainted_by.is_empty()
+                || fork_session_id.is_some()
+                || native_session_id.is_some() =>
+            {
+                self.acp_permissions.mark_tainted(session_id)
+            }
+            _ => false,
+        };
+
+        // A request already waiting that could be approved with others no longer can: the window reads the list again,
+        // or its "Approve all" would stay drawn for ids the core now refuses.
+        if marked {
+            self.emit(crate::engine::Event::AcpPermissionsChanged);
+        }
+
         Ok(AcpPrepared {
             call_id: call.call_id,
             command,
@@ -230,17 +284,41 @@ impl DeviceState {
             guidance_epoch,
             refusal,
             server: signer.host.map(|host| host.name),
+            tainted_by: call.tainted_by,
         })
     }
 
     /// Step 3: the signed result of a call. `outcome` is `accepted` or the reason the command was not carried out.
     /// The call is verified again, so this signs a result only for a command the backend really sent.
     pub fn acp_sign(&self, signed: &Signed, outcome: &str) -> Result<Signed, String> {
+        self.acp_sign_result(signed, outcome, None)
+    }
+
+    /// Like [`Self::acp_sign`] for an accepted `acp_commit`, with the one line of detail the commit made (branch, commit id,
+    /// repository address). Only that call carries detail, and the line is checked by [`crate::acp_commit::detail`].
+    pub fn acp_sign_detail(&self, signed: &Signed, detail: &str) -> Result<Signed, String> {
+        let (call, _) = self.verified_acp_call(signed)?;
+
+        if call.tool != "acp_commit" {
+            return Err("only a commit carries detail".to_owned());
+        }
+
+        let detail = crate::acp_commit::detail(detail)?;
+
+        self.acp_sign_result(signed, "accepted", Some(&detail))
+    }
+
+    fn acp_sign_result(
+        &self,
+        signed: &Signed,
+        outcome: &str,
+        detail: Option<&str>,
+    ) -> Result<Signed, String> {
         let (call, signer) = self.verified_acp_call(signed)?;
         let accepted = outcome == "accepted";
         let reason: String = outcome.chars().take(200).collect();
         let result = if accepted {
-            Outcome::done("accepted")
+            Outcome::done(detail.unwrap_or("accepted"))
         } else {
             Outcome::failed("denied", format!("refused: {reason}"))
         };
@@ -290,12 +368,24 @@ impl DeviceState {
                 _ => refusal("a cancel names a session and a turn"),
             },
             "acp_clone" => self.acp_clone_command(input, host),
+            "acp_commit" => self.acp_commit_command(input, host),
             "acp_permission_answer" => {
+                let decline = input.get("decline").and_then(Value::as_bool) == Some(true);
+
                 match (
                     id_of(input, "sessionId"),
                     id_of(input, "requestId"),
                     id_of(input, "optionId"),
                 ) {
+                    (Some(session_id), Some(request_id), None)
+                        if decline && input.get("optionId").is_none() =>
+                    {
+                        Ok(AcpCommand::PermissionDecline {
+                            request_id,
+                            session_id,
+                        })
+                    }
+                    (Some(_), Some(_), _) if decline => refusal("a decline names no option"),
                     (Some(session_id), Some(request_id), Some(option_id)) => {
                         Ok(AcpCommand::PermissionAnswer {
                             option_id,
@@ -450,6 +540,27 @@ impl DeviceState {
         self.audit(json!({
             "at": now_ms(), "decision": answer.decision, "detail": answer.target.clone().unwrap_or_default(),
             "status": "answered from the web", "thread": answer.agent_label, "tool": format!("acp: {}", answer.tool),
+        }));
+        self.emit(crate::engine::Event::AcpPermissionsChanged);
+
+        Ok(())
+    }
+
+    /// Says no to the coding-agent request the backend names, as the window's "no" does. `already_answered` when the
+    /// request is gone.
+    pub fn acp_permission_decline_remote(
+        &self,
+        session_id: &str,
+        request_id: &str,
+    ) -> Result<(), String> {
+        let answer = self
+            .acp_permissions
+            .decline_remote(session_id, request_id)?;
+
+        // The tool and its target only: the command may carry a secret.
+        self.audit(json!({
+            "at": now_ms(), "decision": answer.decision, "detail": answer.target.clone().unwrap_or_default(),
+            "status": "declined from the web", "thread": answer.agent_label, "tool": format!("acp: {}", answer.tool),
         }));
         self.emit(crate::engine::Event::AcpPermissionsChanged);
 
@@ -774,6 +885,105 @@ mod tests {
             assert!(prepared.command.is_none());
             assert_eq!(prepared.refusal.as_deref(), Some(reason));
         }
+    }
+
+    fn commit_input(folder: &str, message: &str) -> Value {
+        json!({ "folderId": folder, "message": message, "paths": ["src/a.ts", "README.md"] })
+    }
+
+    #[test]
+    fn a_commit_in_an_approved_folder_gets_its_path_from_the_approval_and_nothing_else_from_the_call(
+    ) {
+        let (state, _dir, _) = state("commit");
+        let mut input = commit_input("f1", "fix: one thing\n\nWhy.\n");
+
+        input["folderPath"] = json!("/etc");
+        input["branch"] = json!("main");
+        input["remote"] = json!("https://example.com/x/y");
+        input["force"] = json!(true);
+
+        let prepared = state.acp_prepare(&call("acp_commit", input)).unwrap();
+
+        assert_eq!(
+            prepared.command,
+            Some(AcpCommand::Commit {
+                folder_id: "f1".into(),
+                folder_label: "neore".into(),
+                folder_path: "/home/me/neore".into(),
+                message: "fix: one thing\n\nWhy.".into(),
+                paths: vec!["src/a.ts".into(), "README.md".into()],
+            })
+        );
+    }
+
+    #[test]
+    fn a_commit_is_refused_for_an_unshared_folder_a_bad_message_or_a_missing_field() {
+        let (state, _dir, _) = state("commit-refused");
+
+        for (input, reason) in [
+            (
+                commit_input("someone-elses-folder", "fix: x"),
+                "not approved on this computer",
+            ),
+            (commit_input("f1", "  \n"), "a commit has a message"),
+            (
+                commit_input("f1", "a\u{7}b"),
+                "a commit message is plain text",
+            ),
+            (
+                commit_input("f1", &"a".repeat(crate::acp_commit::MESSAGE_MAX + 1)),
+                "that commit message is too long",
+            ),
+            (
+                json!({ "message": "fix: x", "paths": ["a"] }),
+                "a commit names a folder",
+            ),
+            (
+                json!({ "folderId": "f1", "paths": ["a"] }),
+                "a commit has a message",
+            ),
+            (
+                json!({ "folderId": "f1", "message": "fix: x" }),
+                "a commit names the files it stages",
+            ),
+            (
+                json!({ "folderId": "f1", "message": "fix: x", "paths": ["../x"] }),
+                "a commit stages plain paths inside the repository",
+            ),
+            (
+                json!({ "folderId": "f1", "message": "fix: x", "paths": ["a", 7] }),
+                "a commit stages plain paths inside the repository",
+            ),
+        ] {
+            let prepared = state.acp_prepare(&call("acp_commit", input)).unwrap();
+
+            assert!(prepared.command.is_none());
+            assert_eq!(prepared.refusal.as_deref(), Some(reason));
+        }
+    }
+
+    #[test]
+    fn only_a_commit_signs_a_detail_and_the_detail_must_be_one_short_line() {
+        let (state, _dir, _) = state("commit-detail");
+        let commit = call("acp_commit", commit_input("f1", "fix: x"));
+        let signed = result_of(
+            &state
+                .acp_sign_detail(&commit, "feature\tabc123\thttps://github.com/a/b.git")
+                .unwrap(),
+        );
+
+        assert_eq!(signed["status"], "completed");
+        assert_eq!(
+            signed["output"],
+            "feature\tabc123\thttps://github.com/a/b.git"
+        );
+        assert!(state.acp_sign_detail(&commit, "two\nlines").is_err());
+        assert!(state
+            .acp_sign_detail(
+                &call("acp_clone", clone_input("f1", "https://github.com/a/b")),
+                "x"
+            )
+            .is_err());
     }
 
     #[test]
@@ -1299,5 +1509,503 @@ mod tests {
 
         assert_eq!(result["status"], "completed");
         assert_eq!(result["callId"], json!(first.call_id));
+    }
+
+    /// A call signed with the given `taintedBy` (any JSON, so a malformed shape can be tried) and its own id.
+    fn tainted_call(tool: &str, input: Value, call_id: &str, tainted_by: Value) -> Signed {
+        envelope::sign_value(
+            &secret(),
+            Domain::Call,
+            &json!({
+                "v": 1, "kind": "call", "callId": call_id, "deviceId": "dev1", "tool": tool,
+                "input": input, "threadId": "t1", "threadTitle": "T", "taintedBy": tainted_by,
+                "issuedAt": 1, "expiresAt": now_ms() + 60_000, "nonce": call_id
+            }),
+        )
+    }
+
+    fn send_to(session: &str) -> Value {
+        json!({ "sessionId": session, "turnId": "u1", "text": "hi" })
+    }
+
+    /// Queues a request offering `options` (kind and option id) on its own thread, and returns once it shows: the
+    /// request signals from `on_queued`, which runs when it is visible.
+    fn ask_with(
+        state: &Arc<DeviceState>,
+        session: &str,
+        request_id: &str,
+        options: &[(&str, &str)],
+    ) -> std::thread::JoinHandle<crate::acp_permission::Outcome> {
+        use crate::acp_permission::{OfferedOption, PermissionRequest};
+
+        let (queued, ready) = std::sync::mpsc::channel();
+        let waiting = Arc::clone(state);
+        let request = PermissionRequest {
+            agent_label: "Claude Code".into(),
+            command: None,
+            details: "{}".into(),
+            details_complete: true,
+            folder: "neore".into(),
+            local_only: false,
+            options: options
+                .iter()
+                .map(|(kind, option_id)| OfferedOption {
+                    kind: (*kind).into(),
+                    name: (*kind).into(),
+                    option_id: (*option_id).into(),
+                })
+                .collect(),
+            request_id: request_id.to_owned(),
+            session_id: session.to_owned(),
+            target: None,
+            terminal: false,
+            tool: "Run tests".into(),
+            tool_kind: "execute".into(),
+        };
+        let handle = std::thread::spawn(move || {
+            waiting.acp_permissions.ask(request, move |id| {
+                queued.send(id).unwrap();
+            })
+        });
+
+        ready
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("the request was queued");
+
+        handle
+    }
+
+    /// A request that offers an allow-once ("y") and a reject-once ("n") option.
+    fn ask_as(
+        state: &Arc<DeviceState>,
+        session: &str,
+        request_id: &str,
+    ) -> std::thread::JoinHandle<crate::acp_permission::Outcome> {
+        ask_with(
+            state,
+            session,
+            request_id,
+            &[("allow_once", "y"), ("reject_once", "n")],
+        )
+    }
+
+    fn id_of_session(state: &DeviceState, session: &str) -> u64 {
+        state
+            .acp_permissions()
+            .iter()
+            .find(|view| view.session_id == session)
+            .map(|view| view.id)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_tainted_send_marks_its_session_and_a_later_untainted_send_does_not_clear_it() {
+        let (state, _dir, _) = state("taint-sticky");
+        let state = Arc::new(state);
+        let tainted = tainted_call("acp_send", send_to("s1"), "c1", json!(["files"]));
+        let prepared = state.acp_prepare(&tainted).unwrap();
+
+        assert!(prepared.command.is_some());
+        assert_eq!(prepared.tainted_by, vec!["files".to_owned()]);
+
+        // The next turn of the same session carries no taint of its own.
+        let clean = tainted_call("acp_send", send_to("s1"), "c2", json!([]));
+
+        assert!(state.acp_prepare(&clean).unwrap().command.is_some());
+
+        let first = ask_as(&state, "s1", "r1");
+        let second = ask_as(&state, "s1", "r2");
+        let other = ask_as(&state, "s2", "r3");
+        let view = state.acp_permissions();
+
+        assert!(view
+            .iter()
+            .filter(|pending| pending.session_id == "s1")
+            .all(|pending| !pending.batchable));
+        assert!(view
+            .iter()
+            .filter(|pending| pending.session_id == "s2")
+            .all(|pending| pending.batchable));
+
+        // The two requests of the marked session cannot be approved together, and nothing was answered by trying.
+        let ids: Vec<u64> = view
+            .iter()
+            .filter(|pending| pending.session_id == "s1")
+            .map(|pending| pending.id)
+            .collect();
+
+        assert!(state.acp_permission_answer_batch(&ids).is_err());
+        assert_eq!(state.acp_permissions().len(), 3);
+
+        // The window can still answer each one, one at a time.
+        state
+            .acp_permission_answer(ids[0], "y")
+            .expect("one request, answered in the window");
+        state.acp_permission_decline(ids[1]).unwrap();
+
+        // An untainted session's request still goes through a batch.
+        assert_eq!(
+            state
+                .acp_permission_answer_batch(&[id_of_session(&state, "s2")])
+                .unwrap(),
+            1
+        );
+
+        for waiting in [first, second, other] {
+            waiting.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_tainted_start_marks_its_session_before_any_send() {
+        let (state, _dir, _) = state("taint-start");
+        let state = Arc::new(state);
+        let prepared = state
+            .acp_prepare(&tainted_call(
+                "acp_start",
+                start_input("claude", "f1"),
+                "c1",
+                json!(["web", "device"]),
+            ))
+            .unwrap();
+
+        assert!(prepared.command.is_some());
+
+        let waiting = ask_as(&state, "s1", "r1");
+
+        assert!(!state.acp_permissions()[0].batchable);
+        state.acp_permission_cancel_session("s1");
+        waiting.join().unwrap();
+    }
+
+    #[test]
+    fn a_start_that_restores_a_saved_or_forked_session_is_marked_whatever_it_signs() {
+        let (state, _dir, _) = state("taint-restored");
+        let state = Arc::new(state);
+
+        for (call_id, key, session) in [
+            ("c1", "nativeSessionId", "s1"),
+            ("c2", "forkSessionId", "s2"),
+        ] {
+            let mut input = start_input("claude", "f1");
+
+            input["sessionId"] = json!(session);
+            input[key] = json!("agent-side-id");
+
+            // Signed with no taint at all: the core cannot know what the restored context holds.
+            let prepared = state
+                .acp_prepare(&tainted_call("acp_start", input, call_id, json!([])))
+                .unwrap();
+
+            assert!(prepared.command.is_some(), "{key}");
+            assert!(prepared.tainted_by.is_empty());
+        }
+
+        let restored = ask_as(&state, "s1", "r1");
+        let forked = ask_as(&state, "s2", "r2");
+        // A fresh start of a third session, with nothing restored and nothing signed, is not marked.
+        let mut fresh = start_input("claude", "f1");
+
+        fresh["sessionId"] = json!("s3");
+        state
+            .acp_prepare(&tainted_call("acp_start", fresh, "c3", json!([])))
+            .unwrap();
+
+        let plain = ask_as(&state, "s3", "r3");
+
+        for pending in state.acp_permissions() {
+            assert_eq!(pending.batchable, pending.session_id == "s3");
+        }
+
+        for session in ["s1", "s2", "s3"] {
+            state.acp_permission_cancel_session(session);
+        }
+
+        for waiting in [restored, forked, plain] {
+            waiting.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_call_the_core_refuses_marks_nothing() {
+        let (state, _dir, _) = state("taint-refused");
+        let state = Arc::new(state);
+        // A start for a pair nobody approved is refused: it never reaches an agent.
+        let prepared = state
+            .acp_prepare(&tainted_call(
+                "acp_start",
+                start_input("other-agent", "f1"),
+                "c1",
+                json!(["files"]),
+            ))
+            .unwrap();
+
+        assert!(prepared.command.is_none());
+
+        let waiting = ask_as(&state, "s1", "r1");
+
+        assert!(state.acp_permissions()[0].batchable);
+        state.acp_permission_cancel_session("s1");
+        waiting.join().unwrap();
+    }
+
+    #[test]
+    fn a_new_mark_tells_the_window_to_read_the_list_again_only_when_it_changes_a_waiting_request() {
+        let (state, _dir, events) = state("taint-event");
+        let state = Arc::new(state);
+        let changed = || {
+            events
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|event| matches!(event, Event::AcpPermissionsChanged))
+                .count()
+        };
+        let waiting = ask_as(&state, "s1", "r1");
+        let tainted = tainted_call("acp_send", send_to("s1"), "c1", json!(["files"]));
+
+        // A request that could be approved with others now cannot: the window's "Approve all" must go.
+        state.acp_prepare(&tainted).unwrap();
+        assert_eq!(changed(), 1);
+
+        // Prepared again, or for a session nothing waits on: nothing the window shows has changed.
+        state.acp_prepare(&tainted).unwrap();
+        state
+            .acp_prepare(&tainted_call(
+                "acp_send",
+                send_to("s2"),
+                "c2",
+                json!(["files"]),
+            ))
+            .unwrap();
+        assert_eq!(changed(), 1);
+
+        state.acp_permission_cancel_session("s1");
+        waiting.join().unwrap();
+    }
+
+    #[test]
+    fn a_core_that_restarted_marks_a_session_again_when_it_prepares_the_same_signed_envelope() {
+        let (state, dir, _) = state("taint-replay");
+        let signed = tainted_call("acp_send", send_to("s1"), "c1", json!(["files"]));
+
+        let first = state.acp_prepare(&signed).unwrap();
+
+        drop(state);
+
+        // A restart: a new core over the same pairing. Marks are in memory, so it knows none until the envelope the
+        // desktop kept for the held send is prepared again.
+        let fresh = Arc::new(DeviceState::new(&dir, Box::new(|_| {})));
+        let waiting = ask_as(&fresh, "s1", "r1");
+
+        assert!(fresh.acp_permissions()[0].batchable);
+
+        // Prepared again, it comes back the same way, and the session is marked.
+        let again = fresh.acp_prepare(&signed).unwrap();
+
+        assert!(again.command.is_some());
+        assert_eq!(first.command, again.command);
+        assert_eq!(first.tainted_by, again.tainted_by);
+        assert!(!fresh.acp_permissions()[0].batchable);
+
+        let later = ask_as(&fresh, "s1", "r2");
+
+        assert!(fresh
+            .acp_permissions()
+            .iter()
+            .all(|pending| !pending.batchable));
+
+        fresh.acp_permission_cancel_session("s1");
+        waiting.join().unwrap();
+        later.join().unwrap();
+    }
+
+    #[test]
+    fn a_decline_is_its_own_signed_action_that_names_no_option() {
+        let (state, _dir, _) = state("decline-command");
+        let decline = |input: Value| {
+            state
+                .acp_prepare(&call("acp_permission_answer", input))
+                .unwrap()
+        };
+
+        let prepared = decline(json!({ "sessionId": "s1", "requestId": "r1", "decline": true }));
+
+        assert_eq!(
+            prepared.command,
+            Some(AcpCommand::PermissionDecline {
+                request_id: "r1".into(),
+                session_id: "s1".into(),
+            })
+        );
+
+        // An option beside it is refused, whatever it is: a decline can never be turned into an allow.
+        for option in [json!("y"), json!(""), json!(7)] {
+            let named = decline(json!({
+                "sessionId": "s1", "requestId": "r1", "decline": true, "optionId": option
+            }));
+
+            assert!(named.command.is_none());
+            assert_eq!(named.refusal.as_deref(), Some("a decline names no option"));
+        }
+
+        // `decline` is a boolean `true` and nothing else; without it an answer still names an option.
+        for flag in [json!("true"), json!(1), json!(false)] {
+            let plain = decline(json!({ "sessionId": "s1", "requestId": "r1", "decline": flag }));
+
+            assert_eq!(
+                plain.refusal.as_deref(),
+                Some("an answer names a session, a request and an option")
+            );
+        }
+
+        assert_eq!(
+            decline(json!({ "sessionId": "s1", "requestId": "r1", "optionId": "y" })).command,
+            Some(AcpCommand::PermissionAnswer {
+                option_id: "y".into(),
+                request_id: "r1".into(),
+                session_id: "s1".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn a_remote_decline_gives_the_agent_what_the_windows_no_gives_and_never_an_allow() {
+        use crate::acp_permission::{Outcome, ALREADY_ANSWERED};
+
+        let (state, _dir, events) = state("decline-remote");
+        let state = Arc::new(state);
+
+        state
+            .acp_prepare(&tainted_call(
+                "acp_send",
+                send_to("s1"),
+                "c1",
+                json!(["files"]),
+            ))
+            .unwrap();
+
+        // The agent offered an allow and nothing to say no with: the request is cancelled, never allowed.
+        let only_allow = ask_with(&state, "s1", "r1", &[("allow_once", "y")]);
+        let with_reject = ask_as(&state, "s1", "r2");
+        let other_session = ask_as(&state, "s2", "r3");
+
+        assert_eq!(
+            state.acp_permission_decline_remote("s2", "r1").unwrap_err(),
+            ALREADY_ANSWERED
+        );
+        assert_eq!(
+            state.acp_permission_decline_remote("s1", "").unwrap_err(),
+            ALREADY_ANSWERED
+        );
+        assert_eq!(state.acp_permissions().len(), 3);
+
+        state.acp_permission_decline_remote("s1", "r1").unwrap();
+        assert_eq!(only_allow.join().unwrap(), Outcome::Cancelled);
+
+        state.acp_permission_decline_remote("s1", "r2").unwrap();
+        assert_eq!(
+            with_reject.join().unwrap(),
+            Outcome::Selected {
+                option_id: "n".into()
+            }
+        );
+
+        // Gone now: a second decline finds nothing.
+        assert_eq!(
+            state.acp_permission_decline_remote("s1", "r2").unwrap_err(),
+            ALREADY_ANSWERED
+        );
+        assert!(events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|event| matches!(event, Event::AcpPermissionsChanged)));
+
+        state.acp_permission_cancel_session("s2");
+        assert_eq!(other_session.join().unwrap(), Outcome::Cancelled);
+    }
+
+    #[test]
+    fn a_remote_allow_for_a_tainted_session_is_local_only_and_a_remote_decline_still_works() {
+        use crate::acp_permission::{Outcome, LOCAL_ONLY};
+
+        let (state, _dir, _) = state("taint-remote");
+        let state = Arc::new(state);
+
+        state
+            .acp_prepare(&tainted_call(
+                "acp_send",
+                send_to("s1"),
+                "c1",
+                json!(["files"]),
+            ))
+            .unwrap();
+
+        let first = ask_as(&state, "s1", "r1");
+        let second = ask_as(&state, "s1", "r2");
+        let clean = ask_as(&state, "s2", "r3");
+
+        assert_eq!(
+            state
+                .acp_permission_answer_remote("s1", "r1", "y")
+                .unwrap_err(),
+            LOCAL_ONLY
+        );
+        // Nothing was answered by the refusal, and the window shows the same two requests.
+        assert_eq!(state.acp_permissions().len(), 3);
+
+        state.acp_permission_answer_remote("s1", "r1", "n").unwrap();
+        assert_eq!(
+            first.join().unwrap(),
+            Outcome::Selected {
+                option_id: "n".into()
+            }
+        );
+
+        // The window may still allow what is left of that session, once.
+        state
+            .acp_permission_answer(id_of_session(&state, "s1"), "y")
+            .unwrap();
+        assert_eq!(
+            second.join().unwrap(),
+            Outcome::Selected {
+                option_id: "y".into()
+            }
+        );
+
+        // A session that was never marked is allowed from another device, as before.
+        state.acp_permission_answer_remote("s2", "r3", "y").unwrap();
+        assert_eq!(
+            clean.join().unwrap(),
+            Outcome::Selected {
+                option_id: "y".into()
+            }
+        );
+    }
+
+    #[test]
+    fn an_untainted_call_prepares_without_a_taint_key_and_a_malformed_taint_is_refused() {
+        let (state, _dir, _) = state("taint-shape");
+        let prepared = state.acp_prepare(&call("acp_send", send_to("s1"))).unwrap();
+        let shown = serde_json::to_value(&prepared).unwrap();
+
+        // The old shape, byte for byte: no key appears for a call that carries no taint.
+        assert!(shown.get("taintedBy").is_none());
+        assert_eq!(prepared.tainted_by, Vec::<String>::new());
+
+        for bad in [
+            json!("files"),
+            json!({ "files": true }),
+            json!([1]),
+            json!(7),
+        ] {
+            let error = state
+                .acp_prepare(&tainted_call("acp_send", send_to("s1"), "c9", bad))
+                .unwrap_err();
+
+            // A short phrase that names nothing the call held.
+            assert_eq!(error, "the request is malformed");
+        }
     }
 }

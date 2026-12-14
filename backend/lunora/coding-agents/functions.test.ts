@@ -14,8 +14,18 @@ import {
     createRun,
     expirePullRequest,
     isPullRequestStale,
+    claimKeyHandover,
+    markKeySending,
     recordPoll,
+    settleKeyHandover,
     setCodingAgentCommitIdentity,
+    approveRepoSetup,
+    listSetupApprovals,
+    publishSetupApprovalAudit,
+    revokeRepoSetup,
+    getRun as getRunView,
+    getSetupApprovals,
+    MAX_SETUP_APPROVALS,
     setPullRequestSandbox,
     setupFixStep,
     startSetupFix,
@@ -23,11 +33,19 @@ import {
 import { PR_BUDGET_MS } from "./runner";
 
 // The session comes off the harness identity; the rate limiter is not under test.
-const { sessionFrom } = vi.hoisted(() => {
+const { sessionFrom, signIn } = vi.hoisted(() => {
+    // How the request's own sign-in stands (`auth/lib/caller-session.ts`): a test sets it to act as an admin, an extension, or no session.
+    const standing: { value: "extension" | "impersonated" | "own" | null } = { value: "own" };
+
     return {
         sessionFrom: async (context: { auth: { userId?: string | null } }) =>
             context.auth.userId ? { activeOrganization: null, id: context.auth.userId, isAdmin: false, userId: context.auth.userId } : null,
+        signIn: standing,
     };
+});
+
+vi.mock("../auth/lib/caller-session", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../auth/lib/caller-session")>()), callerSignInStanding: async () => signIn.value };
 });
 
 vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
@@ -36,6 +54,26 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
         getSessionUser: sessionFrom,
         getSessionUserForQuery: sessionFrom,
         getSessionUserForQueryLite: sessionFrom,
+    };
+});
+
+// A test can make the preference write fail after it succeeded, to see what a rolled-back approval leaves behind.
+const { failAfterSave } = vi.hoisted(() => {
+    return { failAfterSave: { on: false } };
+});
+
+vi.mock("../auth/lib/preference-writes", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../auth/lib/preference-writes")>();
+
+    return {
+        ...original,
+        saveAiUserPreferences: async (...args: Parameters<typeof original.saveAiUserPreferences>) => {
+            await original.saveAiUserPreferences(...args);
+
+            if (failAfterSave.on) {
+                throw new Error("the transaction fails after the write");
+            }
+        },
     };
 });
 
@@ -337,6 +375,458 @@ describe("commit identity", () => {
         const prefs = await harness.run(async (ctx: any) => await ctx.db.query("aiUserPreferences").collect());
 
         expect(prefs).toHaveLength(0);
+    });
+});
+
+describe("setup approval", () => {
+    let harness: ReturnType<typeof lunoraTest>;
+
+    beforeEach(() => {
+        harness = lunoraTest(schema as never);
+    });
+
+    afterEach(() => {
+        harness.close();
+    });
+
+    const as = (userId: string) => harness.withIdentity({ userId } as never);
+    const sha = "a".repeat(40);
+    const approvals = async (userId: string, repoUrl: string) =>
+        await harness.run(async (ctx: any) => await ctx.runQuery(getSetupApprovals, { repoUrl, userId }));
+
+    it("approves a setup script for one repository, once, and only for the exact content", async () => {
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never);
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "https://github.com/Acme/App", setupSha: sha } as never);
+
+        expect(await approvals(USER, "https://github.com/Acme/App")).toEqual([sha]);
+        // Another repository, another script of the same repository, and another user all start unapproved.
+        expect(await approvals(USER, "https://github.com/Acme/Other")).toEqual([]);
+
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: "b".repeat(40) } as never);
+
+        expect(await approvals(USER, "https://github.com/Acme/App")).toEqual([sha, "b".repeat(40)]);
+        expect(await approvals("user-b", "https://github.com/Acme/App")).toEqual([]);
+    });
+
+    it("shows an unapproved setup on its run until it is approved, and only the owner's approval clears it", async () => {
+        const runId = await harness.run(async (ctx: any) => {
+            const id = await ctx.db.insert("codingAgentRuns", {
+                agent: "claude_code",
+                createdAt: 1,
+                log: "",
+                openPr: false,
+                prompt: "p",
+                repoUrl: "https://github.com/Acme/App",
+                setupApprovalSha: sha,
+                status: "succeeded",
+                updatedAt: 1,
+                userId: USER,
+            });
+
+            return id;
+        });
+
+        const view = async (userId: string) => await as(userId).query(getRunView as never, { runId } as never);
+
+        expect(await view(USER)).toMatchObject({ setupApprovalNeeded: { repoUrl: "https://github.com/Acme/App", setupSha: sha } });
+
+        // Another commit, another repository or another user is refused, and leaves the prompt as it was.
+        await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", runId, setupSha: "f".repeat(40) } as never)).rejects.toThrow();
+        await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/Other", runId, setupSha: sha } as never)).rejects.toThrow();
+        await expect(as("user-b").mutation(approveRepoSetup as never, { repoUrl: "Acme/App", runId, setupSha: sha } as never)).rejects.toThrow();
+        expect(await approvals(USER, "https://github.com/Acme/Other")).toEqual([]);
+
+        expect(await view(USER)).toMatchObject({ setupApprovalNeeded: { setupSha: sha } });
+
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", runId, setupSha: sha } as never);
+
+        expect(await view(USER)).toMatchObject({ setupApprovalNeeded: null });
+    });
+
+    const claim = async (runId: unknown, setupApprovalSha?: string) =>
+        await harness.run(async (ctx: any) => await ctx.runMutation(claimKeyHandover, { runId, ...(setupApprovalSha !== undefined && { setupApprovalSha }) }));
+    const stored = async (runId: unknown): Promise<any> => await harness.run(async (ctx: any) => await ctx.db.get("codingAgentRuns", runId));
+    // The offer a call is made for defaults to the run's current one, as a poll that holds it would.
+    const settle = async (runId: unknown, delivered: boolean, offer?: number) => {
+        const record = await stored(runId);
+        const current = offer ?? record.keyOfferGeneration;
+
+        return await harness.run(async (ctx: any) => await ctx.runMutation(settleKeyHandover, { delivered, offer: current, runId }));
+    };
+    const sending = async (runId: unknown, offer?: number) => {
+        const record = await stored(runId);
+        const current = offer ?? record.keyOfferGeneration;
+
+        return await harness.run(async (ctx: any) => await ctx.runMutation(markKeySending, { offer: current, runId }));
+    };
+    const startedRun = async (log = "", registered = true): Promise<unknown> =>
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("codingAgentRuns", {
+                    ...(registered && { keyProtocol: true }),
+                    agent: "codex",
+                    createdAt: 1,
+                    log,
+                    openPr: false,
+                    prompt: "p",
+                    repoUrl: "https://github.com/Acme/App",
+                    status: "running",
+                    updatedAt: 1,
+                    userId: USER,
+                }),
+        );
+    const approvalOf = async (runId: unknown): Promise<string | undefined> => {
+        const run = await stored(runId);
+
+        return run.setupApprovalSha;
+    };
+    const handoverOf = async (runId: unknown): Promise<string | undefined> => {
+        const run = await stored(runId);
+
+        return run.keyHandover;
+    };
+
+    it("takes the approval prompt from the backend's first claim only, never from the log", async () => {
+        const forged = `repository setup skipped: repository commit ${sha} is not approved to run its setup script\n`;
+        const withLog = await startedRun();
+
+        // Log text, in any amount, sets nothing.
+        await harness.run(
+            async (ctx: any) => await ctx.runMutation(recordPoll, { offset: 0, runId: withLog, text: `${forged}${"y".repeat(100 * 1024)}\n${forged}` }),
+        );
+
+        expect(await approvalOf(withLog)).toBeUndefined();
+
+        // The claim made before the key leaves stores the record, once, and only as a commit id.
+        const runId = await startedRun();
+
+        expect(await claim(runId, sha)).toMatchObject({ granted: true });
+        expect(await approvalOf(runId)).toBe(sha);
+
+        const other = await startedRun();
+
+        await claim(other, "HEAD");
+
+        expect(await approvalOf(other)).toBeUndefined();
+    });
+
+    it("keeps the approval closed and the key un-offered after the key went out, however often the agent asks again", async () => {
+        const runId = await startedRun();
+        const later = "b".repeat(40);
+
+        expect(await claim(runId)).toMatchObject({ granted: true });
+        await settle(runId, true);
+
+        // The agent now runs as the runner's user and writes a control file and a key request: no new approval, no new key.
+        expect(await claim(runId, later)).toMatchObject({ granted: false });
+        expect(await approvalOf(runId)).toBeUndefined();
+        expect(await handoverOf(runId)).toBe("delivered");
+    });
+
+    it("does not bring an answered approval prompt back when a later poll reports the same commit", async () => {
+        const runId = await startedRun();
+
+        await claim(runId, sha);
+        await settle(runId, false);
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", runId, setupSha: sha } as never);
+
+        expect(await approvalOf(runId)).toBeUndefined();
+
+        // The offer ended without delivery and may be repeated, but the prompt stays answered and closed.
+        expect(await claim(runId, sha)).toMatchObject({ granted: true });
+        expect(await approvalOf(runId)).toBeUndefined();
+    });
+
+    it("makes no offer of the key to a run the backend did not register for the delayed hand-over, whatever its log or sandbox says", async () => {
+        // A run of the earlier script already has its key in its environment and may be running its agent; nothing its
+        // sandbox writes (a key request, an approval record) takes part, whether or not the log shows the agent started.
+        for (const log of ["", "$ git clone x\nrepository setup finished\n", "$ OpenAI Codex\nworking\n", "… (earlier output truncated)\nworking\n"]) {
+            const legacy = await startedRun(log, false);
+
+            expect(await claim(legacy, sha)).toMatchObject({ granted: false });
+            expect(await handoverOf(legacy)).toBeUndefined();
+            expect(await approvalOf(legacy)).toBeUndefined();
+            const record = await stored(legacy);
+
+            expect(record.setupApprovalClosed).toBeUndefined();
+        }
+    });
+
+    it("offers a registered run its first key whatever its display log holds, even one cut short by a verbose clone", async () => {
+        expect(await claim(await startedRun("… (earlier output truncated)\n$ git clone x\n"), sha)).toMatchObject({ granted: true });
+    });
+
+    it("refuses the key to a run that is no longer running when the publish is about to start", async () => {
+        const runId = await startedRun();
+
+        await claim(runId);
+        await harness.run(async (ctx: any) => await ctx.db.patch("codingAgentRuns", runId, { status: "cancelled" }));
+
+        expect(await sending(runId)).toEqual({ proceed: false });
+        expect(await handoverOf(runId)).toBe("offering");
+    });
+
+    it("never reopens an offer whose publish may have delivered, however long ago, and reopens one that never got that far", async () => {
+        const sent = await startedRun();
+
+        await claim(sent);
+        expect(await sending(sent)).toEqual({ proceed: true });
+        // The publish succeeded; the action died before it could settle. A minute and more later, still no second key.
+        await harness.run(async (ctx: any) => await ctx.db.patch("codingAgentRuns", sent, { keyOfferedAt: 1 }));
+
+        expect(await claim(sent)).toMatchObject({ granted: false });
+        expect(await handoverOf(sent)).toBe("sending");
+
+        // An offer that never reached the sending step is known not delivered: it lapses and may be made again.
+        const unsent = await startedRun();
+
+        await claim(unsent);
+        await harness.run(async (ctx: any) => await ctx.db.patch("codingAgentRuns", unsent, { keyOfferedAt: 1 }));
+
+        expect(await claim(unsent)).toMatchObject({ granted: true });
+
+        // A settled "not delivered" opens it again even from "sending"; "delivered" closes it for good.
+        await settle(sent, false);
+
+        expect(await claim(sent)).toMatchObject({ granted: true });
+
+        await settle(sent, true);
+        await harness.run(async (ctx: any) => await ctx.db.patch("codingAgentRuns", sent, { keyOfferedAt: 1 }));
+
+        expect(await claim(sent)).toMatchObject({ granted: false });
+    });
+
+    it("refuses a stale poll: an old offer's sending or settling changes nothing once a newer offer replaced it", async () => {
+        const runId = await startedRun();
+        const firstClaim = await claim(runId);
+        const first = firstClaim.offer;
+
+        // The first offer is never settled and lapses; another poll makes a newer one.
+        await harness.run(async (ctx: any) => await ctx.db.patch("codingAgentRuns", runId, { keyOfferedAt: 1 }));
+
+        const secondClaim = await claim(runId);
+        const second = secondClaim.offer;
+
+        expect(second).toBeGreaterThan(first);
+
+        // The old offer's poll wakes up: it may not mark the newer one as sending, nor settle it either way.
+        expect(await sending(runId, first)).toEqual({ proceed: false });
+        await settle(runId, true, first);
+        await settle(runId, false, first);
+
+        const record = await stored(runId);
+
+        expect(record.keyHandover).toBe("offering");
+        expect(record.keyOfferGeneration).toBe(second);
+
+        // The current offer still can.
+        expect(await sending(runId, second)).toEqual({ proceed: true });
+        await settle(runId, true, second);
+
+        expect(await handoverOf(runId)).toBe("delivered");
+    });
+
+    it("does not offer the key again while an offer is open, and after one that was settled as not delivered it does", async () => {
+        const open = await startedRun();
+
+        await claim(open);
+
+        expect(await claim(open)).toMatchObject({ granted: false });
+
+        // An offer nobody settles (the action died, or an answer was lost) lapses, so the run is not left waiting on it.
+        await harness.run(async (ctx: any) => await ctx.db.patch("codingAgentRuns", open, { keyOfferedAt: 1 }));
+
+        expect(await claim(open)).toMatchObject({ granted: true });
+        // The approval intake stays closed through all of it.
+        expect(await approvalOf(open)).toBeUndefined();
+
+        const refused = await startedRun();
+
+        await claim(refused);
+        await settle(refused, false);
+
+        expect(await claim(refused)).toMatchObject({ granted: true });
+    });
+
+    const history = async (): Promise<any[]> => await harness.run(async (ctx: any) => await ctx.db.query("documentHistory").collect());
+    const publish = async (): Promise<unknown> => await harness.run(async (ctx: any) => await ctx.runMutation(publishSetupApprovalAudit, { userId: USER }));
+
+    it("leaves no audit entry, in the row or in the history, for a grant whose transaction rolls back", async () => {
+        failAfterSave.on = true;
+
+        try {
+            await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never)).rejects.toThrow("after the write");
+        } finally {
+            failAfterSave.on = false;
+        }
+
+        expect(await approvals(USER, "https://github.com/acme/app")).toEqual([]);
+        const written = await history();
+
+        expect(written.filter((entry) => entry.userId === USER)).toEqual([]);
+
+        const prefs = await harness.run(async (ctx: any) => await ctx.db.query("aiUserPreferences").collect());
+
+        expect(prefs.flatMap((row: any) => row.codingAgentSetupApprovalAudit ?? [])).toEqual([]);
+    });
+
+    it("records a grant and a withdrawal in the same write as the approval, and publishes them to the history once", async () => {
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never);
+
+        // The mutation wrote the entry into the user's own row, in its own transaction, whatever the publisher does later.
+        const prefs = await harness.run(async (ctx: any) => await ctx.db.query("aiUserPreferences").collect());
+
+        expect(prefs[0].codingAgentSetupApprovalAudit).toMatchObject([{ action: "grant", repoUrl: "https://github.com/acme/app.git", setupSha: sha }]);
+        // The generic preference history never carries the approvals: the outbox is their record.
+        const generic = await history();
+
+        expect(JSON.stringify(generic.filter((entry) => entry.tableName === "aiUserPreferences"))).not.toContain(sha);
+
+        await as(USER).mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never);
+        await publish();
+        // A second delivery of the consumer, or a retry after a lost answer, adds nothing.
+        await publish();
+
+        const published = await history();
+        const entries = published.filter((entry) => entry.tableName === "codingAgentSetupApprovals");
+
+        expect(
+            entries
+                .map((entry) => [entry.attribution.action, entry.isDeleted, entry.doc.setupSha])
+                .toSorted((left, right) => String(left[0]).localeCompare(String(right[0]))),
+        ).toEqual([
+            ["grant", false, sha],
+            ["withdraw", true, sha],
+        ]);
+        expect(entries.every((entry) => entry.userId === USER && entry.attribution.source === "outbox")).toBe(true);
+    });
+
+    it("refuses a malformed commit id on revocation instead of answering as if it had revoked something", async () => {
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never);
+
+        for (const bad of ["HEAD", "A".repeat(40), `${sha}0`, "x".repeat(100), ""]) {
+            await expect(as(USER).mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: bad } as never)).rejects.toThrow();
+        }
+
+        // Untouched, and a well-formed id with no matching grant is still an idempotent no-op.
+        expect(await approvals(USER, "https://github.com/acme/app")).toEqual([sha]);
+        await expect(as(USER).mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: "b".repeat(40) } as never)).resolves.toBeNull();
+    });
+
+    it("bounds a commit id to 40 characters at the schema, for approving and revoking, before anything reads the account", async () => {
+        for (const long of ["a".repeat(41), "a".repeat(500)]) {
+            await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: long } as never)).rejects.toThrow();
+            await expect(as(USER).mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: long } as never)).rejects.toThrow();
+        }
+
+        // And the startup lookup takes only a canonical-size repository and an id-size user.
+        await expect(
+            harness.run(async (ctx: any) => await ctx.runQuery(getSetupApprovals, { repoUrl: `https://git.example.com/${"a".repeat(2100)}`, userId: USER })),
+        ).rejects.toThrow();
+        await expect(
+            harness.run(async (ctx: any) => await ctx.runQuery(getSetupApprovals, { repoUrl: "Acme/App", userId: "u".repeat(200) })),
+        ).rejects.toThrow();
+    });
+
+    it("refuses what is not a git object id or a repository", async () => {
+        await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: "HEAD" } as never)).rejects.toThrow();
+        await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "not a repo", setupSha: sha } as never)).rejects.toThrow();
+        expect(await approvals(USER, "https://github.com/Acme/App")).toEqual([]);
+    });
+
+    it("keeps the newest approvals when there are too many", async () => {
+        const full = Array.from({ length: MAX_SETUP_APPROVALS }, (_, index) => {
+            return { approvedAt: index, repoUrl: "https://github.com/acme/app", setupSha: index.toString(16).padStart(40, "0") };
+        });
+
+        await harness.run(async (ctx: any) => await ctx.db.insert("aiUserPreferences", { codingAgentSetupApprovals: full, userId: USER }));
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: "f".repeat(40) } as never);
+
+        const kept = await approvals(USER, "https://github.com/Acme/App");
+
+        expect(kept).toHaveLength(MAX_SETUP_APPROVALS);
+        expect(kept).not.toContain("0".repeat(40));
+        expect(kept.at(-1)).toBe("f".repeat(40));
+    });
+
+    it("treats the spelling of a GitHub owner and repository as one repository, and keeps the case of other hosts", async () => {
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "ACME/app", setupSha: sha } as never);
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "https://git.example.com/Team/Repo", setupSha: sha } as never);
+
+        expect(await approvals(USER, "https://github.com/acme/APP")).toEqual([sha]);
+        expect(await approvals(USER, "https://git.example.com/Team/Repo")).toEqual([sha]);
+        expect(await approvals(USER, "https://git.example.com/team/repo")).toEqual([]);
+    });
+
+    it("refuses a repository URL too long to store", async () => {
+        // A URL a project may store (up to 2,048) is one an approval can name.
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: `https://git.example.com/${"a".repeat(400)}`, setupSha: sha } as never);
+        await expect(
+            as(USER).mutation(approveRepoSetup as never, { repoUrl: `https://git.example.com/${"a".repeat(2100)}`, setupSha: sha } as never),
+        ).rejects.toThrow();
+        // Short as typed, long once percent-encoded characters are expanded.
+        await expect(
+            as(USER).mutation(approveRepoSetup as never, { repoUrl: `https://git.example.com/${"é".repeat(1100)}`, setupSha: sha } as never),
+        ).rejects.toThrow();
+    });
+
+    it("changes approvals only from the caller's own sign-in: an admin acting as them, an extension or token, or no live session is refused", async () => {
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never);
+
+        for (const standing of ["impersonated", "extension", null] as const) {
+            signIn.value = standing;
+
+            try {
+                await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: "b".repeat(40) } as never)).rejects.toThrow(
+                    "Setup approvals can",
+                );
+                await expect(as(USER).mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never)).rejects.toThrow(
+                    "Setup approvals can",
+                );
+            } finally {
+                signIn.value = "own";
+            }
+        }
+
+        // Nothing changed meanwhile, and the owner's own sign-in still can.
+        expect(await approvals(USER, "https://github.com/acme/app")).toEqual([sha]);
+        await as(USER).mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never);
+
+        expect(await approvals(USER, "https://github.com/acme/app")).toEqual([]);
+    });
+
+    it("lists and revokes the caller's own approvals", async () => {
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never);
+
+        expect(await as(USER).query(listSetupApprovals as never, {} as never)).toEqual([
+            { approvedAt: expect.any(Number), repoUrl: "https://github.com/acme/app.git", setupSha: sha },
+        ]);
+        expect(await as("user-b").query(listSetupApprovals as never, {} as never)).toEqual([]);
+
+        await as("user-b").mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never);
+
+        expect(await approvals(USER, "https://github.com/acme/app")).toEqual([sha]);
+
+        await as(USER).mutation(revokeRepoSetup as never, { repoUrl: "acme/APP", setupSha: sha } as never);
+
+        expect(await approvals(USER, "https://github.com/acme/app")).toEqual([]);
+    });
+
+    it("refuses an approval while the account is being deleted", async () => {
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("gdprRequests", {
+                    requestedAt: 1,
+                    requestType: "deletion",
+                    status: "pending",
+                    userEmail: "user-a@example.com",
+                    userId: USER,
+                }),
+        );
+
+        await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never)).rejects.toThrow(
+            "This account is being deleted.",
+        );
     });
 });
 

@@ -1,3 +1,5 @@
+import { resolveRetiredModelId } from "./retired";
+
 /**
  * The text models a user without a paid plan may run on the platform's keys.
  * Everything else (Opus, GPT-5, o3, Gemini Pro, …) needs a paid plan, the
@@ -6,17 +8,15 @@
  * Guests are pinned to `ANONYMOUS_FREE_MODEL` before this is consulted.
  */
 export const FREE_TIER_TEXT_MODELS: ReadonlySet<string> = new Set([
-    "cf-gemma-3-12b",
+    "cf-gemma-4-26b",
     "cf-glm-4.7-flash",
     "cf-gpt-oss-20b",
     "cf-gpt-oss-120b",
     "cf-granite-4.0-micro",
-    "cf-kimi-k2.5",
     "cf-llama-3.3-70b",
     "cf-llama-4-scout",
     "cf-mistral-small-3.1",
-    "cf-nemotron-3-120b",
-    "cf-qwen3-30b-a3b",
+    "cf-qwen3.8-27b",
     "deepseek/deepseek-chat-v3.1",
     "gemma3-8b:free",
     "google/gemini-2.0-flash-001",
@@ -38,4 +38,4 @@ export const FREE_TIER_TEXT_MODELS: ReadonlySet<string> = new Set([
 
 /** Whether running `model` on the platform's keys needs a paid plan. */
 export const requiresPaidPlan = (model: { id: string; isPremium?: boolean; mode?: string }): boolean =>
-    model.isPremium === true || ((model.mode === undefined || model.mode === "text") && !FREE_TIER_TEXT_MODELS.has(model.id));
+    model.isPremium === true || ((model.mode === undefined || model.mode === "text") && !FREE_TIER_TEXT_MODELS.has(resolveRetiredModelId(model.id)));

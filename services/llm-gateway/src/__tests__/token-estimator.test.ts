@@ -56,6 +56,35 @@ describe("estimateMessageTokens", () => {
     });
 });
 
+describe("estimateMessageTokens — images", () => {
+    it("counts an image as about a thousand tokens, not the length of the data that carries it", () => {
+        const big = `data:image/png;base64,${"A".repeat(5_000_000)}`;
+        const wire = estimateMessageTokens([
+            {
+                content: [
+                    { text: "look", type: "text" },
+                    { image_url: { url: big }, type: "image_url" },
+                ],
+                role: "user",
+            },
+        ]);
+        const sdk = estimateMessageTokens([
+            {
+                content: [
+                    { text: "look", type: "text" },
+                    { image: big, type: "image" },
+                ],
+                role: "user",
+            },
+        ]);
+
+        for (const tokens of [wire, sdk]) {
+            expect(tokens).toBeGreaterThan(1000);
+            expect(tokens).toBeLessThan(1100);
+        }
+    });
+});
+
 describe("estimateTokens", () => {
     it("returns withinLimit=true when under threshold", () => {
         const messages = [{ content: "Hi", role: "user" }];

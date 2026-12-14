@@ -31,6 +31,10 @@ import type { TriggerBuilder, TriggerCtx, TriggerDefinition } from "lunorash/ser
 const REDACTED_FIELDS = new Set([
     "authHeaders",
     "backupCodes",
+    // Setup approvals and their audit outbox: the outbox publishes its own history entries after the commit
+    // (`coding-agents/functions.ts#publishSetupApprovalAudit`), so a snapshot of the row does not carry them.
+    "codingAgentSetupApprovalAudit",
+    "codingAgentSetupApprovals",
     "encryptedTokens",
     "hashedPassword",
     "inviteToken",
@@ -79,6 +83,20 @@ const redact = (document: Row): Record<string, unknown> | undefined => {
     const kept = Object.fromEntries(Object.entries(document).filter(([key]) => !REDACTED_FIELDS.has(key)));
 
     return "mcpServers" in kept ? { ...kept, mcpServers: withoutHeaderValues(kept.mcpServers) } : kept;
+};
+
+/** Fields whose changes alone are not an "update" of the row: their own writers record them, transactionally. */
+const SILENT_FIELDS = new Set(["codingAgentSetupApprovalAudit", "codingAgentSetupApprovals"]);
+
+/** Whether a write changed nothing but silent fields. */
+const onlySilentChange = (document: Row, previous: Row): boolean => {
+    if (!document || !previous) {
+        return false;
+    }
+
+    const changed = Object.keys({ ...document, ...previous }).filter((key) => JSON.stringify(document[key]) !== JSON.stringify(previous[key]));
+
+    return changed.length > 0 && changed.every((key) => SILENT_FIELDS.has(key));
 };
 
 const asString = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
@@ -135,14 +153,19 @@ export const auditTriggersFor = (t: TriggerBuilder, table: string, attribution: 
         auditInsert: t.afterInsert(async (context, event) =>
             write(context, table, attribution, { document: event.doc as Record<string, unknown>, id: event.id, isDeleted: false }),
         ),
-        auditUpdate: t.afterUpdate(async (context, event) =>
-            write(context, table, attribution, {
+        auditUpdate: t.afterUpdate(async (context, event) => {
+            // The approvals' own outbox is their record; a write that changes only them adds no generic history entry.
+            if (onlySilentChange(event.doc as Row, event.previous as Row)) {
+                return;
+            }
+
+            await write(context, table, attribution, {
                 document: event.doc as Record<string, unknown>,
                 id: event.id,
                 isDeleted: false,
                 previous: event.previous as Record<string, unknown>,
-            }),
-        ),
+            });
+        }),
     };
 };
 

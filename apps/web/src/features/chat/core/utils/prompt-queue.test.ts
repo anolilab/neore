@@ -450,6 +450,121 @@ describe("editing a queued prompt", () => {
         const steered = { ...item("s"), steer: { id: "steer-1", streamId: "stream-1" } };
 
         expect(editQueuedPrompt({ items: [steered], paused: false }, "s", "changed", "fresh").items[0]?.text).toBe("text s");
+        expect(editQueuedPrompt({ items: [steered], paused: false }, "s", "text s", "fresh", { model: "other/model" }).items[0]).toStrictEqual(steered);
+    });
+});
+
+/** An enabled text model of the registry: a stored model that is not one is dropped on a reload. */
+const TEXT_MODEL = "meta-llama/llama-3.1-8b-instruct";
+
+describe("editing a queued prompt's model and search mode", () => {
+    const state = (): PromptQueueState<never> => {
+        return { items: [item("a"), item("b")], paused: false };
+    };
+
+    it("saves a model picked without a text change, as a new message in the same place", () => {
+        const tried: PromptQueueState<never> = { items: [{ ...item("a"), tried: true }], paused: false };
+
+        expect(editQueuedPrompt(tried, "a", "text a", "fresh", { model: "other/model" }).items).toStrictEqual([
+            { attachments: [], id: "fresh", model: "other/model", text: "text a" },
+        ]);
+        expect(editQueuedPrompt(state(), "b", "text b", "fresh", { searchMode: "web" }).items.map((entry) => entry.id)).toStrictEqual(["a", "fresh"]);
+    });
+
+    it("saves a pick on an attachments-only message, keeping its attachments and naming a new message", () => {
+        const attachment = { fileId: "file-1" };
+        const onlyFiles: PromptQueueState<typeof attachment> = { items: [{ attachments: [attachment], id: "a", text: "" }], paused: false };
+
+        const edited = editQueuedPrompt(onlyFiles, "a", "", "fresh", { model: TEXT_MODEL });
+
+        expect(edited.items[0]).toStrictEqual({ attachments: [attachment], id: "fresh", model: TEXT_MODEL, text: "" });
+        // With neither text nor attachments there is still no message to save.
+        expect(editQueuedPrompt(state(), "a", "", "fresh", { model: TEXT_MODEL })).toStrictEqual(state());
+    });
+
+    it("saves the model and search mode together with a changed text", () => {
+        const edited = editQueuedPrompt(state(), "a", "rewritten", "fresh", { model: "other/model", searchMode: "academic" });
+
+        expect(edited.items[0]).toStrictEqual({ attachments: [], id: "fresh", model: "other/model", searchMode: "academic", text: "rewritten" });
+    });
+
+    it("keeps the id when nothing changed, so a retry of the same message stays one message", () => {
+        const picked: PromptQueueState<never> = { items: [{ ...item("a"), model: "other/model", searchMode: "web" }], paused: false };
+
+        expect(editQueuedPrompt(picked, "a", "text a", "fresh", { model: "other/model", searchMode: "web" })).toStrictEqual(picked);
+        expect(editQueuedPrompt(state(), "a", "text a", "fresh", {})).toStrictEqual(state());
+    });
+
+    it("drops a pick the edit no longer names, so the message follows the composer again", () => {
+        const picked: PromptQueueState<never> = { items: [{ ...item("a"), model: "other/model", searchMode: "web" }], paused: false };
+
+        expect(editQueuedPrompt(picked, "a", "text a", "fresh", { searchMode: "web" }).items[0]).toStrictEqual({
+            attachments: [],
+            id: "fresh",
+            searchMode: "web",
+            text: "text a",
+        });
+    });
+
+    it("leaves the picks as they were when an edit names none, as a text-only edit does", () => {
+        const picked: PromptQueueState<never> = { items: [{ ...item("a"), model: "other/model", searchMode: "web" }], paused: false };
+
+        expect(editQueuedPrompt(picked, "a", "rewritten", "fresh").items[0]).toStrictEqual({
+            attachments: [],
+            id: "fresh",
+            model: "other/model",
+            searchMode: "web",
+            text: "rewritten",
+        });
+    });
+
+    it("keeps the picks across a reload", () => {
+        const picked: PromptQueueState<never> = { items: [{ ...item("a"), model: TEXT_MODEL, searchMode: "academic" }, item("b")], paused: false };
+
+        const restored = restorePromptQueue(serializePromptQueue(picked));
+
+        expect(restored?.items[0]).toMatchObject({ model: TEXT_MODEL, searchMode: "academic" });
+        expect(restored?.items[1]).not.toHaveProperty("model");
+        expect(restored?.items[1]).not.toHaveProperty("searchMode");
+    });
+
+    it("reads a queue stored before the picks existed as one without them", () => {
+        const restored = restorePromptQueue(JSON.stringify({ format: 2, items: [{ id: "a", text: "go" }] }));
+
+        expect(restored?.items[0]).toStrictEqual({ attachments: [], id: "a", text: "go" });
+    });
+
+    it("ignores a stored pick that is malformed, rather than sending it", () => {
+        const restored = restorePromptQueue(
+            JSON.stringify({
+                format: 2,
+                items: [
+                    { id: "a", model: 7, searchMode: "everything", text: "go" },
+                    { id: "b", model: "", searchMode: 3, text: "go" },
+                    { id: "c", model: "m".repeat(500), searchMode: "toString", text: "go" },
+                    // Well-formed, but no model of the registry: retired or never one, and not an image model either.
+                    { id: "d", model: "retired/model", searchMode: "web", text: "go" },
+                    { id: "e", model: "with a space", searchMode: "web", text: "go" },
+                    { id: "f", model: "fal-ai/flux-schnell", searchMode: "web", text: "go" },
+                ],
+            }),
+        );
+
+        const entries = restored?.items ?? [];
+
+        expect(entries).toHaveLength(6);
+
+        for (const entry of entries) {
+            expect(entry).not.toHaveProperty("model");
+        }
+
+        // Only the invalid model is dropped: the message and a valid search mode stay.
+        expect(entries.slice(0, 3).every((entry) => !("searchMode" in entry))).toBe(true);
+        expect(entries.slice(3).map((entry) => [entry.text, entry.searchMode])).toStrictEqual([
+            ["go", "web"],
+            ["go", "web"],
+            ["go", "web"],
+        ]);
     });
 });
 

@@ -15,6 +15,7 @@ import {
     DEFAULT_VIDEO_TO_VIDEO_MODEL,
 } from "@neore/ai/constants";
 import type { GatewayModel } from "@neore/ai/models";
+import { resolveRetiredModelId } from "@neore/ai/models";
 import { MAX_BACKUP_MODELS, storedBackupModels } from "@neore/backend/chat/backup-models";
 import { ProviderIcon } from "@neore/ui/components/ai-elements/provider-icon";
 import { Button } from "@neore/ui/components/button";
@@ -26,6 +27,7 @@ import type { FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { findModelById } from "@/components/model-picker/utilities";
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { useUpdateUserSettings, useUserSettings } from "@/features/auth/hooks/use-user-settings";
@@ -85,9 +87,10 @@ export const ModelSelect = <Field extends string>({
 }: ModelSelectProps<Field>) => {
     const { t } = useLingui();
     const labelId = useId();
-    const selectedModel = models.find((m) => m.id === value);
+    // A saved retired id shows the model that now runs it, and is selected as that one.
+    const selectedModel = findModelById(models, value);
     const allModels = useFeatureFlaggedModels();
-    const systemDefaultModel = systemDefaultId ? allModels.find((m) => m.id === systemDefaultId) : undefined;
+    const systemDefaultModel = findModelById(allModels, systemDefaultId);
 
     const systemDefaultLabel = systemDefaultModel ? systemDefaultModel.name : (emptyLabel ?? t`System default`);
     // A list still being read offers nothing yet, whatever it holds so far.
@@ -95,7 +98,7 @@ export const ModelSelect = <Field extends string>({
     const emptyListLabel = loading === true ? t`Loading models…` : t`No models available`;
 
     const picker = (
-        <Select<string> disabled={disabled || empty} onValueChange={(v) => onChange(field, v)} value={value ?? null}>
+        <Select<string> disabled={disabled || empty} onValueChange={(v) => onChange(field, v)} value={selectedModel?.id ?? value ?? null}>
             <SelectTrigger aria-labelledby={labelId} className="w-48 shrink-0">
                 <SelectValue placeholder={empty ? emptyListLabel : systemDefaultLabel}>
                     {selectedModel && (
@@ -212,6 +215,9 @@ export const BackupModelsSetting: FC<{ disabled?: boolean; models: GatewayModel[
     const editable = disabled !== true && userSettings !== undefined;
     const locked = !editable || saving;
     const chosenKey = chosen.join("\n");
+    // A saved retired id and the model that now runs it are one backup: compared by the model that runs them, saved as written.
+    const chosenModels = new Set(chosen.map((id) => resolveRetiredModelId(id)));
+    const isChosen = (modelId: string) => chosenModels.has(resolveRetiredModelId(modelId));
     const limit = MAX_BACKUP_MODELS;
     // Each entry's buttons by `controlKey`, so focus can be put back once the list has changed.
     const controls = useRef(new Map<string, HTMLButtonElement>());
@@ -308,7 +314,12 @@ export const BackupModelsSetting: FC<{ disabled?: boolean; models: GatewayModel[
 
         // The picker stays unless this add fills the list; then the new entry's remove button takes focus. A refused
         // add rolls its entry back and brings the picker back, so focus returns to it.
-        save((list) => (list.includes(modelId) || list.length >= limit ? list : [...list, modelId]), fills ? controlKey(modelId, "remove") : "", "");
+        save(
+            (list) =>
+                list.some((entry) => resolveRetiredModelId(entry) === resolveRetiredModelId(modelId)) || list.length >= limit ? list : [...list, modelId],
+            fills ? controlKey(modelId, "remove") : "",
+            "",
+        );
     };
 
     // No dependency list: it returns at once while nothing is queued, and a pick waiting on the save is looked at after
@@ -322,7 +333,7 @@ export const BackupModelsSetting: FC<{ disabled?: boolean; models: GatewayModel[
 
         queuedPick.current = null;
 
-        if (chosen.length < limit && !chosen.includes(pick)) {
+        if (chosen.length < limit && !isChosen(pick)) {
             addBackup(pick);
         }
     });
@@ -362,8 +373,13 @@ export const BackupModelsSetting: FC<{ disabled?: boolean; models: GatewayModel[
                 {chosen.length > 0 && (
                     <ol aria-labelledby={labelId} className="space-y-1">
                         {chosen.map((id, index) => {
-                            const model = catalog.find((m) => m.id === id);
-                            const name = model?.name ?? id;
+                            // A saved retired id lists the model that now runs it, but stays the entry that is moved and removed.
+                            const model = findModelById(catalog, id);
+                            const modelName = model?.name ?? id;
+                            // Two saved ids of one model (a retired one and its replacement) would read alike: the saved id tells them apart.
+                            const shared =
+                                model !== undefined && id !== model.id && chosen.filter((entry) => resolveRetiredModelId(entry) === model.id).length > 1;
+                            const name = shared ? `${modelName} (${id})` : modelName;
 
                             return (
                                 <li className="flex items-center gap-2" key={id}>
@@ -377,7 +393,7 @@ export const BackupModelsSetting: FC<{ disabled?: boolean; models: GatewayModel[
                                             />
                                         )}
                                         <span className="truncate">{name}</span>
-                                        {availabilityKnown && !usable.has(id) && (
+                                        {availabilityKnown && !usable.has(model?.id ?? id) && (
                                             <span className="text-muted-foreground shrink-0 text-xs">{t`Unavailable`}</span>
                                         )}
                                     </span>
@@ -480,7 +496,7 @@ export const BackupModelsSetting: FC<{ disabled?: boolean; models: GatewayModel[
                             // No failed read here, so an empty list is one still being read until all reads are in.
                             loading={!filtersRead || !accessRead || !catalogLoaded}
                             // Unread filters look like none, and an unread plan answer hides paid models, so nothing is offered until both are read.
-                            models={filtersRead && accessRead ? allModels.filter((m) => usable.has(m.id) && !chosen.includes(m.id)) : []}
+                            models={filtersRead && accessRead ? allModels.filter((m) => usable.has(m.id) && !isChosen(m.id)) : []}
                             onChange={(_field, modelId) => {
                                 if (!modelId || !editable) {
                                     return;

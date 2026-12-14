@@ -5,6 +5,7 @@
  * Handles inheritance: Team settings -> Organization settings -> Defaults
  */
 
+import { resolveRetiredModelId } from "@neore/ai/models";
 import type { Doc, MutationCtx as MutationContext, QueryCtx as QueryContext } from "../../_generated/server";
 import { getOrganization } from "./better-auth-queries";
 
@@ -108,7 +109,8 @@ export const isModelAllowed = async (
         return true;
     }
 
-    return settings.allowedModels.includes(model);
+    // An entry may still name a model Cloudflare removed: it stands for the model that now runs it.
+    return settings.allowedModels.some((id) => resolveRetiredModelId(id) === resolveRetiredModelId(model));
 };
 
 /**

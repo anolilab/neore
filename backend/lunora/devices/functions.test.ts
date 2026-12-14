@@ -36,6 +36,8 @@ const gdpr = await import("./gdpr");
 const { PAIRING_REVOCATION_RETENTION_MS, PAIRING_REVOKED_CODE } = await import("./lib/constants");
 const { MAX_DEVICES_PER_USER, MAX_OPEN_CALLS_PER_DEVICE, MIN_CONTEXT_PROTOCOL, MIN_DEVICE_PROTOCOL } = await import("./lib/constants");
 const { createAcpCall } = await import("./lib/acp-call");
+const { createHostStream } = await import("../chat/streaming/persistent/host");
+const { contextStampOf } = await import("../acp/lib/context-stamp");
 const { ACP_CLAIM_WINDOW_MS, DEVICE_CLAIM_WINDOW_MS } = await import("./lib/constants");
 const { claimWindowMs, isAcpTool, isContextCapable, OPEN_CALL_PAGE } = await import("./lib/state");
 const { isDeviceInScope } = await import("./lib/scope");
@@ -508,23 +510,53 @@ describe("a computer's switch for sharing guidance with its agents", () => {
 describe("a send queued with guidance when the computer opts out before it is claimed", () => {
     const report = async (deviceId: string, secret: string, issuedAt: number, extra: Record<string, unknown>) =>
         await as(ownerId).mutation(functions.updateDeviceManifest as never, (await signManifest(deviceId, secret, issuedAt, extra)) as never);
+    // As a real send queues it: the turn's stream carries the stamp of the guidance (the project it was read from, none here), which the claim reads.
     const queue = async (deviceId: string, threadId: string, turnId: string, withContext: boolean) =>
-        (await harness.run(
-            async (ctx: any) =>
-                await createAcpCall(
+        (await harness.run(async (ctx: any) => {
+            if (withContext) {
+                await createHostStream(
                     ctx,
                     {
-                        deviceId: deviceId as never,
-                        input: { sessionId: "s", text: "hi", turnId, ...(withContext && { context: "the account's guidance" }) },
-                        kind: "acp_send",
+                        context: { digest: "d", stamp: contextStampOf({ generation: "0", owns: false, projectId: "", projectUpdatedAt: 0 }) },
+                        hostState: "accepted",
+                        messageId: "m",
                         threadId: threadId as never,
+                        turnId,
                         userId: ownerId,
                     },
                     Date.now(),
-                ),
-        )) as { callId: string };
-    const claim = async (deviceId: string, callId: string, claimId?: string) =>
-        await as(ownerId).mutation(functions.claimDeviceCall as never, { callId, claimId, deviceId } as never);
+                );
+            }
+
+            return await createAcpCall(
+                ctx,
+                {
+                    deviceId: deviceId as never,
+                    input: { sessionId: "s", text: "hi", turnId, ...(withContext && { context: "the account's guidance" }) },
+                    kind: "acp_send",
+                    threadId: threadId as never,
+                    userId: ownerId,
+                },
+                Date.now(),
+            );
+        })) as { callId: string };
+    // The owner's own relay: guidance goes only to a sign-in with a live session of theirs and no impersonation mark.
+    const claim = async (deviceId: string, callId: string, claimId?: string) => {
+        const sessionId = (await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("session", {
+                    createdAt: 0,
+                    expiresAt: Date.now() + 86_400_000,
+                    token: `s-${String(Math.random())}`,
+                    updatedAt: 0,
+                    userId: ownerId,
+                }),
+        )) as string;
+
+        return await harness
+            .withIdentity({ sessionId, userId: ownerId } as never)
+            .mutation(functions.claimDeviceCall as never, { callId, claimId, deviceId } as never);
+    };
     const optedIn = { acpContext: true, protocol: MIN_CONTEXT_PROTOCOL };
 
     it("is refused at its first claim, failed with its payload cleared, while an ordinary send queued beside it is still claimed", async () => {
@@ -551,7 +583,7 @@ describe("a send queued with guidance when the computer opts out before it is cl
 
         const guided = await queue(deviceId, threadId, "t1", true);
 
-        await expect(claim(deviceId, guided.callId, "window-1")).resolves.toEqual({ claimed: true });
+        await expect(claim(deviceId, guided.callId, "window-1")).resolves.toMatchObject({ claimed: true });
         await report(deviceId, secret, Date.now(), {});
         await expect(claim(deviceId, guided.callId, "window-1")).resolves.toEqual({ claimed: false });
         expect(await readCall(guided.callId)).toMatchObject({ envelope: "", input: "", status: "failed" });

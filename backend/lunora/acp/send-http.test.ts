@@ -92,6 +92,23 @@ describe("POST /hosts/send for a signed-in owner", () => {
         await expect(response.json()).resolves.toEqual({ error: "not_allowed" });
     });
 
+    it("tells the send mutation when the sign-in is an admin acting as the person, so it carries no account guidance, and otherwise says it is not", async () => {
+        const runMutation = vi.fn(async () => {
+            return { outcome: "busy" as const };
+        });
+
+        await hostSendHttpAction(
+            contextOf(runMutation, { impersonating: true, organizationId: null } as never),
+            post({ requestId: "req-1", text: "fix it", threadId: "thread-1" }),
+        );
+        await hostSendHttpAction(contextOf(runMutation), post({ requestId: "req-2", text: "fix it", threadId: "thread-1" }));
+
+        const [first, second] = runMutation.mock.calls.map((call) => (call as unknown as [unknown, Record<string, unknown>])[1]);
+
+        expect(first).toMatchObject({ impersonated: true });
+        expect(second).toMatchObject({ impersonated: false });
+    });
+
     it("sends nothing for a sign-in whose session cannot be validated, or that names none, rather than read it as the personal space", async () => {
         const runMutation = vi.fn();
 

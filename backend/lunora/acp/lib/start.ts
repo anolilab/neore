@@ -39,6 +39,9 @@ export const OUTDATED_NOTICE = "The Neore app on that computer is out of date. U
 /** What a turn says when its computer stopped sharing account guidance after the send was queued: the prompt itself is the saved message, so sending again loses nothing. */
 export const CONTEXT_OFF_NOTICE = "This computer no longer shares account guidance with its agents. Send again.";
 
+/** What a turn says when its computer was limited to other projects after the send was queued: sending again goes out without this project's guidance. */
+export const CONTEXT_SCOPE_NOTICE = "This computer is no longer allowed to receive this project's guidance. Send again.";
+
 /**
  * `error.data.code` of a start refused because the computer is limited to some projects and the start is in none of them
  * (`remote.ts#startHostSessionFor`), so a caller can tell it from a busy or offline computer.

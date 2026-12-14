@@ -21,10 +21,23 @@ export interface PendingDeviceCall {
     signature: string;
 }
 
+/** The call as it is to be run. */
+export interface ClaimedPayload {
+    envelope: string;
+    signature: string;
+}
+
 export interface DeviceRelayPorts {
     claim: (call: PendingDeviceCall) => Promise<boolean>;
     complete: (call: PendingDeviceCall, result: NativeSigned) => Promise<void>;
     execute: (call: PendingDeviceCall) => Promise<NativeSigned>;
+
+    /**
+     * What to run for a call this window claimed whose listed entry was blank (the computer was refused the account's guidance when it was
+     * listed, and the claim approved it since): read by a query, as a claim's result is not the place for the text. `undefined` when it cannot
+     * be run now.
+     */
+    payload: (call: PendingDeviceCall) => Promise<ClaimedPayload | undefined>;
     /** The shell refused the envelope itself: fail the call now rather than at its deadline. */
     release: (call: PendingDeviceCall, reason: string) => Promise<void>;
 }
@@ -118,10 +131,24 @@ export const relayDeviceCall = async (call: PendingDeviceCall, ports: DeviceRela
         return "not-claimed";
     }
 
+    let runnable = call;
+
+    // A call listed without its envelope is run from what its owner's own query now gives, never the blank it was listed with. When none can
+    // be given the call is left claimed: its lease lapses, it is listed again, and the next claim decides it.
+    if (call.envelope === "") {
+        const payload = await untilDeadline(async () => await ports.payload(call), deadline, clock);
+
+        if (payload === undefined) {
+            return "not-claimed";
+        }
+
+        runnable = { ...call, ...payload };
+    }
+
     let result: NativeSigned;
 
     try {
-        result = await ports.execute(call);
+        result = await ports.execute(runnable);
     } catch (error) {
         await untilDeadline(async () => await ports.release(call, reasonOf(error)), deadline, clock);
 

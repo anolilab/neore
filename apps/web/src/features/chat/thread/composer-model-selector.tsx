@@ -2,7 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { ANONYMOUS_FREE_MODEL } from "@neore/ai/constants";
-import { enabledModelOf } from "@neore/ai/models";
+import { enabledModelOf, resolveRetiredModelId } from "@neore/ai/models";
 import { useUnlockProof } from "@neore/client-runtime";
 import { Switch } from "@neore/ui/components/switch";
 import { skipToken, useQuery } from "@tanstack/react-query";
@@ -71,7 +71,7 @@ const ComposerModelSelector: FC<ComposerModelSelectorProps> = ({ className }) =>
     // In image/video/audio modes, show the actual model selected by the mode switch
     // so the picker button reflects the correct mode-appropriate model.
     // A bot chat shows the bot's current model: runs use it, while the thread may still store an older one.
-    const effectiveModelId = liveBot?.model ?? (isAnonymous && currentMode === "text" ? ANONYMOUS_FREE_MODEL : model);
+    const effectiveModelId = resolveRetiredModelId(liveBot?.model ?? (isAnonymous && currentMode === "text" ? ANONYMOUS_FREE_MODEL : model));
     const comparisonMode = useModelStore((state) => state.comparisonMode);
     const selectedModelsForComparison = useModelStore((state) => state.selectedModelsForComparison);
     const setComparisonMode = useModelStore((state) => state.setComparisonMode);

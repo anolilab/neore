@@ -257,8 +257,9 @@ const getAgent = async (model: AgentModel | string, options: GetAgentOptions): P
             userId: options.userId,
         }) as unknown as LanguageModelV3;
     } else {
-        const { MODEL_REGISTRY } = await import("@neore/ai/models");
-        const modelDefinition = MODEL_REGISTRY.find((m) => m.id === effectiveModel);
+        const { MODEL_LOOKUP } = await import("@neore/ai/models");
+        // Through the lookup, so a saved id of a removed model gets the gateway wrapper of the model that now runs it.
+        const modelDefinition = MODEL_LOOKUP.get(effectiveModel);
 
         if (modelDefinition && modelDefinition.provider !== "external") {
             const gatewayModel = (definition: typeof modelDefinition) =>

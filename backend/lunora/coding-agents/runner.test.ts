@@ -5,15 +5,21 @@ import type { HostDriver } from "../source-control/driver";
 import type { HostRequest } from "../source-control/origin-fetch";
 import { HostApiError } from "../source-control/origin-fetch";
 import {
+    AGENT_KEY_PATH,
+    APPROVED_SETUP_PATH,
+    AGENT_KEY_STAGE_PATH,
+    buildKeyPublishCommand,
     BASE_INFO_PATH,
     CODEX_LAST_MESSAGE_PATH,
     GIT_AUTH_PATH,
     githubBasicCredential,
+    KEY_WANTED_MARK,
     parseRepoUrl,
     PATCH_PATH,
     PR_SCRIPT_PATH,
     PROMPT_PATH,
     READ_CHUNK_BYTES,
+    RUN_DIR,
     RUN_SCRIPT_PATH,
 } from "./commands";
 import { expandSecrets } from "./redact";
@@ -23,6 +29,7 @@ import {
     describePullRequestFailure,
     finalizeRun,
     openPullRequestForBranch,
+    KeyHandoverUnconfirmed,
     pollRun,
     pullRequestApiFromDriver,
     pullRequestProblem,
@@ -139,8 +146,12 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-/** A poll answer: status line, then the log bytes. */
-const pollOutput = (status: string, log: string): CommandOutcome => ok(`${status}\n${log}`);
+/** A poll answer: status line, key-wanted line, then the log bytes. */
+/** A run poll's answer: status line, key-wanted line, the approval request line, then the log bytes. */
+const runPollOutput = (status: string, log: string, keyWanted = false, approval = ""): CommandOutcome =>
+    ok(`${status}\n${keyWanted ? KEY_WANTED_MARK : ""}\n${approval}\n${log}`);
+
+const pollOutput = (status: string, log: string, keyWanted = false): CommandOutcome => ok(`${status}\n${keyWanted ? KEY_WANTED_MARK : ""}\n${log}`);
 
 describe("startRun (the async hand-off)", () => {
     it("launches the run script detached and returns without waiting for the agent", async () => {
@@ -152,17 +163,37 @@ describe("startRun (the async hand-off)", () => {
         expect(onSandbox).toHaveBeenCalledWith("sbx-1");
         expect(sandbox.detached).toHaveLength(1);
         expect(sandbox.detached[0]?.command).toContain(RUN_SCRIPT_PATH);
-        // Nothing ran in the foreground: the agent, clone and install are the script's.
-        expect(sandbox.calls).toHaveLength(0);
+        // Only the private run directory is made in the foreground: the agent, clone and install are the script's.
+        expect(sandbox.calls.map((call) => call.command)).toEqual([`mkdir -p -m 700 ${RUN_DIR}`]);
         expect(sandbox.killed).toBe(0);
     });
 
-    it("gives the script only the provider key; the GitHub credential goes to a file the clone deletes", async () => {
+    it("hands the script the setup scripts approved for this repository, and only well-formed ones", async () => {
+        const sandbox = fakeSandbox();
+        const approved = "c".repeat(40);
+
+        await startRun(spec({ approvedSetupShas: [approved, "not-a-sha", `${approved}\nd`.slice(0, 41)] }), {
+            onSandbox: notCancelled,
+            sandboxes: providerFor(sandbox),
+        });
+
+        expect(sandbox.files.get(APPROVED_SETUP_PATH)).toBe(`${approved}\n`);
+
+        const none = fakeSandbox();
+
+        await startRun(spec(), { onSandbox: notCancelled, sandboxes: providerFor(none) });
+
+        expect(none.files.get(APPROVED_SETUP_PATH)).toBe("");
+    });
+
+    it("gives the script no secret; the GitHub credential goes to a file the clone deletes, the key waits for the poller", async () => {
         const sandbox = fakeSandbox();
 
         await startRun(spec(), { onSandbox: notCancelled, sandboxes: providerFor(sandbox) });
 
-        expect(sandbox.detached[0]?.envs?.["ANTHROPIC_API_KEY"]).toBe(PROVIDER_KEY);
+        expect(sandbox.detached[0]?.envs).not.toHaveProperty("ANTHROPIC_API_KEY");
+        expect(JSON.stringify(sandbox.detached)).not.toContain(PROVIDER_KEY);
+        expect([...sandbox.files.values()].join("\n")).not.toContain(PROVIDER_KEY);
         expect(JSON.stringify(sandbox.detached)).not.toContain(GITHUB_TOKEN);
         expect(JSON.stringify(sandbox.detached)).not.toContain(githubBasicCredential(GITHUB_TOKEN));
         expect(sandbox.files.get(GIT_AUTH_PATH)).toBe(githubBasicCredential(GITHUB_TOKEN));
@@ -212,7 +243,7 @@ describe("pollRun", () => {
     const secrets = expandSecrets([PROVIDER_KEY]);
 
     it("consumes whole lines only and advances the byte offset past them", async () => {
-        const sandbox = fakeSandbox(() => pollOutput("", "$ git clone x\npartial li"));
+        const sandbox = fakeSandbox(() => runPollOutput("", "$ git clone x\npartial li"));
         const result = await pollRun(sandbox, { agent: "codex", offset: 100, secrets });
 
         expect(result).toEqual({ offset: 100 + "$ git clone x\n".length, text: "$ git clone x\n" });
@@ -220,7 +251,7 @@ describe("pollRun", () => {
     });
 
     it("counts the offset in bytes, not characters", async () => {
-        const sandbox = fakeSandbox(() => pollOutput("", "ünïcødé ✓\n"));
+        const sandbox = fakeSandbox(() => runPollOutput("", "ünïcødé ✓\n"));
         const result = await pollRun(sandbox, { agent: "codex", offset: 0, secrets });
 
         expect(result.offset).toBe(new TextEncoder().encode("ünïcødé ✓\n").length);
@@ -234,7 +265,7 @@ describe("pollRun", () => {
             "",
         ].join("\n");
         const result = await pollRun(
-            fakeSandbox(() => pollOutput("", log)),
+            fakeSandbox(() => runPollOutput("", log)),
             { agent: "claude_code", offset: 0, secrets },
         );
 
@@ -243,9 +274,218 @@ describe("pollRun", () => {
         expect(result.summary).toBe("Done. ([REDACTED])");
     });
 
+    it("writes the key only once the script asks for it, after repository setup", async () => {
+        const waiting = fakeSandbox(() => runPollOutput("", "setup done\n", true));
+
+        await pollRun(waiting, { agent: "codex", offset: 0, providerKey: PROVIDER_KEY, secrets });
+
+        // Staged, then published under the script's lock only while its request is live.
+        expect(waiting.files.get(AGENT_KEY_STAGE_PATH)).toBe(PROVIDER_KEY);
+        expect(waiting.files.has(AGENT_KEY_PATH)).toBe(false);
+        expect(waiting.calls.some((call) => call.command === buildKeyPublishCommand())).toBe(true);
+
+        const settingUp = fakeSandbox(() => runPollOutput("", "npm install\n"));
+
+        await pollRun(settingUp, { agent: "codex", offset: 0, providerKey: PROVIDER_KEY, secrets });
+
+        expect(settingUp.files.has(AGENT_KEY_STAGE_PATH)).toBe(false);
+
+        const ended = fakeSandbox(() => runPollOutput("setup-failed:agent-key", "", true));
+
+        await pollRun(ended, { agent: "codex", offset: 0, providerKey: PROVIDER_KEY, secrets });
+
+        expect(ended.files.has(AGENT_KEY_STAGE_PATH)).toBe(false);
+    });
+
+    it("reports that the script waits for a key even when the user has none, so the run can end", async () => {
+        const waiting = fakeSandbox(() => runPollOutput("", "", true));
+        const result = await pollRun(waiting, { agent: "codex", offset: 0, secrets });
+
+        expect(result.keyRequested).toBe(true);
+        expect(waiting.files.has(AGENT_KEY_STAGE_PATH)).toBe(false);
+    });
+
+    const COMMIT = "e".repeat(40);
+
+    /** The approval request `pollRun` handed to the claim, or `undefined` when the claim was never made. */
+    const claimedWith = async (sandbox: ReturnType<typeof fakeSandbox>, providerKey?: string): Promise<{ claimed: boolean; sha?: string }> => {
+        let claimed = false;
+        let sha: string | undefined;
+
+        await pollRun(sandbox, {
+            agent: "codex",
+            handover: {
+                claim: async (requested) => {
+                    claimed = true;
+                    sha = requested;
+
+                    return 1;
+                },
+                sending: async () => true,
+                settle: async () => {},
+            },
+            offset: 0,
+            ...(providerKey !== undefined && { providerKey }),
+            secrets,
+        });
+
+        return { claimed, sha };
+    };
+
+    it("takes an approval request only from the control record, never from what the setup prints", async () => {
+        const imitation = `repository setup skipped: repository commit ${COMMIT} is not approved to run its setup script\n`;
+
+        expect(
+            await claimedWith(
+                fakeSandbox(() => runPollOutput("", imitation, true)),
+                PROVIDER_KEY,
+            ),
+        ).toEqual({ claimed: true, sha: undefined });
+        expect(
+            await claimedWith(
+                fakeSandbox(() => runPollOutput("", "setup skipped\n", true, COMMIT)),
+                PROVIDER_KEY,
+            ),
+        ).toEqual({ claimed: true, sha: COMMIT });
+    });
+
+    it("sends nothing and leaves nothing staged when the run ended while the key waited", async () => {
+        const sandbox = fakeSandbox(() => runPollOutput("", "", true));
+        const settle = vi.fn(async (_offer: number, _delivered: boolean) => {});
+
+        await pollRun(sandbox, {
+            agent: "codex",
+            handover: { claim: async () => 1, sending: async () => false, settle },
+            offset: 0,
+            providerKey: PROVIDER_KEY,
+            secrets,
+        });
+
+        expect(sandbox.calls.some((call) => call.command === buildKeyPublishCommand())).toBe(false);
+        expect(sandbox.calls.some((call) => call.command === `rm -f ${AGENT_KEY_STAGE_PATH}`)).toBe(true);
+        expect(settle).not.toHaveBeenCalled();
+    });
+
+    it("ignores a control record that is not a commit id, and claims nothing once the key is not wanted", async () => {
+        for (const approval of ["not-a-commit", `${COMMIT}0`, COMMIT.toUpperCase(), "HEAD"]) {
+            expect(
+                await claimedWith(
+                    fakeSandbox(() => runPollOutput("", "", true, approval)),
+                    PROVIDER_KEY,
+                ),
+            ).toEqual({ claimed: true, sha: undefined });
+        }
+
+        // The agent may already have started: with no key request there is no hand-over and no approval.
+        expect(
+            await claimedWith(
+                fakeSandbox(() => runPollOutput("", "agent output\n", false, COMMIT)),
+                PROVIDER_KEY,
+            ),
+        ).toEqual({ claimed: false, sha: undefined });
+    });
+
+    it("does not send the key when the backend does not grant the hand-over, whatever the sandbox asks", async () => {
+        const sandbox = fakeSandbox(() => runPollOutput("", "", true, COMMIT));
+        const settle = vi.fn(async (_offer: number, _delivered: boolean) => {});
+
+        await pollRun(sandbox, {
+            agent: "codex",
+            handover: { claim: async () => undefined, sending: async () => true, settle },
+            offset: 0,
+            providerKey: PROVIDER_KEY,
+            secrets,
+        });
+
+        expect(sandbox.files.has(AGENT_KEY_STAGE_PATH)).toBe(false);
+        expect(sandbox.calls.some((call) => call.command === buildKeyPublishCommand())).toBe(false);
+        expect(settle).not.toHaveBeenCalled();
+    });
+
+    it("settles a hand-over by what happened: delivered, refused, or failed to run", async () => {
+        const settle = vi.fn(async (_offer: number, _delivered: boolean) => {});
+        const handover = { claim: async () => 1, sending: async () => true, settle };
+        const poll = async (publish: () => CommandOutcome): Promise<void> => {
+            await pollRun(
+                fakeSandbox((command) => (command === buildKeyPublishCommand() ? publish() : runPollOutput("", "", true, COMMIT))),
+                { agent: "codex", handover, offset: 0, providerKey: PROVIDER_KEY, secrets },
+            );
+        };
+
+        await poll(() => ok());
+        await poll(() => {
+            return { exitCode: 3, stderr: "", stdout: "" };
+        });
+        await expect(
+            poll(() => {
+                throw new Error("response lost");
+            }),
+        ).rejects.toBeInstanceOf(KeyHandoverUnconfirmed);
+
+        // Delivered; refused (offer again later); and no settlement for a publish that threw: it may have delivered, so the
+        // run is told the hand-over cannot be confirmed and the key is not offered again.
+        expect(settle.mock.calls).toEqual([
+            [1, true],
+            [1, false],
+        ]);
+    });
+
+    it("settles an offer that never reached the sandbox as not delivered, keeps the original error if settling fails too, and does not settle a publish that may have run", async () => {
+        const settle = vi.fn(async (_offer: number, _delivered: boolean) => {
+            throw new Error("backend unreachable");
+        });
+        const handover = { claim: async () => 1, sending: async () => true, settle };
+        const stagingFails = fakeSandbox(() => runPollOutput("", "", true, COMMIT));
+
+        stagingFails.writeFile = async () => {
+            throw new Error("disk full");
+        };
+
+        // Before the publish runs: the offer is settled, and the staging error is the one reported.
+        await expect(pollRun(stagingFails, { agent: "codex", handover, offset: 0, providerKey: PROVIDER_KEY, secrets })).rejects.toThrow("disk full");
+
+        const publishFails = fakeSandbox((command) => {
+            if (command === buildKeyPublishCommand()) {
+                throw new Error("response lost");
+            }
+
+            return runPollOutput("", "", true, COMMIT);
+        });
+
+        await expect(pollRun(publishFails, { agent: "codex", handover, offset: 0, providerKey: PROVIDER_KEY, secrets })).rejects.toBeInstanceOf(
+            KeyHandoverUnconfirmed,
+        );
+        // Only the staging failure, which happened before anything was sent, settled the offer.
+        expect(settle.mock.calls).toEqual([[1, false]]);
+    });
+
+    it("removes the staged key when the hand-over cannot run, so a late write does not outlive its request", async () => {
+        const sandbox = fakeSandbox((command) => {
+            if (command === buildKeyPublishCommand()) {
+                throw new Error("sandbox unreachable");
+            }
+
+            return command.startsWith("rm -f") ? { exitCode: 0, stderr: "", stdout: "" } : runPollOutput("", "", true);
+        });
+
+        await expect(pollRun(sandbox, { agent: "codex", offset: 0, providerKey: PROVIDER_KEY, secrets })).rejects.toThrow("sandbox unreachable");
+
+        expect(sandbox.calls.some((call) => call.command === `rm -f ${AGENT_KEY_STAGE_PATH}`)).toBe(true);
+    });
+
+    it("says when the key hand-over failed, without the key, and tries again next poll", async () => {
+        const sandbox = fakeSandbox((command) =>
+            command === buildKeyPublishCommand() ? { exitCode: 1, stderr: PROVIDER_KEY, stdout: "" } : runPollOutput("", "setup done\n", true),
+        );
+        const result = await pollRun(sandbox, { agent: "codex", offset: 0, providerKey: PROVIDER_KEY, secrets });
+
+        expect(result.text).toContain("agent key hand-over failed (exit 1)");
+        expect(result.text).not.toContain(PROVIDER_KEY);
+    });
+
     it("reports the status and takes the unterminated tail once the script ended", async () => {
         const result = await pollRun(
-            fakeSandbox(() => pollOutput("agent:0", "last words")),
+            fakeSandbox(() => runPollOutput("agent:0", "last words")),
             { agent: "codex", offset: 0, secrets },
         );
 
@@ -268,7 +508,7 @@ describe("readSetupLogTail", () => {
     it("a poll alone stops short of a failure at the end of a long log", async () => {
         // The poll reads one chunk from its offset, so the failure lies past what it returns.
         const first = await pollRun(
-            fakeSandbox(() => pollOutput("setup-failed:repo-setup", log.slice(0, READ_CHUNK_BYTES))),
+            fakeSandbox(() => runPollOutput("setup-failed:repo-setup", log.slice(0, READ_CHUNK_BYTES))),
             {
                 agent: "claude_code",
                 offset: 0,
@@ -334,7 +574,12 @@ describe("finalizeRun", () => {
     });
 
     it.each([
-        ["a setup failure", { kind: "setup-failed", step: "clone" } as const, 'Setup failed at step "clone"'],
+        ["a setup failure", { kind: "setup-failed", step: "clone" } as const, "Setup failed while cloning the repository"],
+        ["a repository setup failure", { kind: "setup-failed", step: "repo-setup" } as const, "after its setup script (.neore/setup)"],
+        ["an unknown setup step", { kind: "setup-failed", step: "other" } as const, 'Setup failed at step "other"'],
+        // The status text is the agent's to write: a name every object inherits is not a step.
+        ["a step named like an inherited property", { kind: "setup-failed", step: "constructor" } as const, 'Setup failed at step "constructor"'],
+        ["a step named __proto__", { kind: "setup-failed", step: "__proto__" } as const, 'Setup failed at step "__proto__"'],
         ["a timeout", { exitCode: 124, kind: "agent" } as const, "Timed out after 20 minutes"],
         ["a non-zero exit", { exitCode: 2, kind: "agent" } as const, "exited with code 2"],
     ])("fails on %s and still kills the sandbox", async (_label, status, error) => {

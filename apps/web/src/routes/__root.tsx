@@ -45,6 +45,7 @@ import { isSettingsTab } from "@/features/settings/lib/settings-navigation";
 import usePostHogIdentity from "@/hooks/use-posthog-identity";
 import { authClient } from "@/lib/auth/client";
 import getSessionToken, { getSessionAuthState } from "@/lib/auth/server-functions";
+import { toRouteTarget } from "@/lib/auth-route-target";
 import env from "@/lib/env";
 import { DEFAULT_LOCALE } from "@/lib/intl/client";
 import { CRPCProvider, useLunora, useLunoraAuth } from "@/lib/lunora/crpc";
@@ -56,28 +57,9 @@ import rootBeforeLoad from "@/lib/root-before-load";
 import { jsonLd, seo } from "@/lib/seo";
 import { PostHogConsentSync } from "@/providers/analytics-provider";
 import type { AppContext } from "@/router";
-import type { FileRouteTypes } from "@/routeTree.gen";
 import appCss from "@/styles.css?url";
 
 const TRAILING_SLASH_RE = /\/$/;
-
-/**
- * Turns an auth-UI href such as `/auth/sign-in?redirectTo=/x` into a router target. The router
- * reads a string `to` as a bare pathname, so the query must become `search` or it is encoded
- * into the path and lost.
- */
-const toRouteTarget = (href: string) => {
-    const queryStart = href.indexOf("?");
-    const rawPath = queryStart === -1 ? href : href.slice(0, queryStart);
-    const normalizedPath = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
-    const to = normalizedPath.replaceAll(/\/+/g, "/") as FileRouteTypes["to"];
-
-    if (queryStart === -1) {
-        return { to };
-    }
-
-    return { search: Object.fromEntries(new URLSearchParams(href.slice(queryStart + 1))), to };
-};
 
 /** Keeps PostHog identity in sync with the current auth session. */
 const PostHogIdentitySync = () => {
@@ -646,7 +628,7 @@ export const Route = createRootRouteWithContext<AppContext>()({
                 // after the stylesheet has downloaded and parsed.
                 { as: "font", crossOrigin: "anonymous", href: geistLatinFont, rel: "preload", type: "font/woff2" },
                 { href: "/favicon.ico", rel: "icon" },
-                { href: "/manifest.json", rel: "manifest" },
+                { crossOrigin: "use-credentials", href: "/manifest.json", rel: "manifest" },
                 { href: "/pwa-icon-192x192.png", rel: "apple-touch-icon", sizes: "192x192" },
             ],
             meta: [

@@ -170,11 +170,11 @@ const NOT_MOVED = new Set(["cronRuns", "idempotencyClaims", "rateLimits"]);
  * Dropped with the guest's shard, never copied. A scan position into the guest's pull-request links, which the merge re-inserts
  * under new ids, so a carried cursor would point at nothing; the new account's sweep starts from its first link. A subscription is
  * keyed to the API key that made it, which the new account did not make, so a copy would be a live delivery it could not list
- * or cancel with its own key. The guest's subscriptions end with the merge instead. The group-chat skill index is the same as the
+ * or cancel with its own key. The guest's subscriptions end with the merge instead, and the deliveries queued for them are dropped with the guest's shard. The group-chat skill index is the same as the
  * scan position: its rows are made by the `threads` triggers as the guest's threads are imported, and the guest's "complete" mark
  * says nothing about the new account's own threads, so it is never carried over.
  */
-const NOT_COPIED = new Set(["eventWebhookSubscriptions", "groupChatSkillIndex", "groupChatSkills", "pullRequestStateScans"]);
+const NOT_COPIED = new Set(["eventWebhookDeliveries", "eventWebhookSubscriptions", "groupChatSkillIndex", "groupChatSkills", "pullRequestStateScans"]);
 
 /**
  * The tables whose rows live on a user's shard — everything but `.global()` — sorted, but `threads` just before
@@ -1940,6 +1940,11 @@ export const deleteShardRows = internalMutation
             } else {
                 changed.push(id);
             }
+        }
+
+        // A subscription cleared here ends as every other does: the guest's shard is armed so the sweep drains its deliveries.
+        if (deleted && args.table === "eventWebhookSubscriptions") {
+            await noteShardDue(ctx, now, args.from);
         }
 
         // Pins on the guest's threads (other users' among them) now sit on the new account's shard, while their routes still
