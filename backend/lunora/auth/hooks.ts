@@ -100,7 +100,7 @@ export const promoteVerifiedAdmin = internalMutation.input({ userId: v.id("user"
 export const cascadeDeleteUser = internalMutation.input({ userId: v.id("user") }).mutation(async ({ args, ctx }) => {
     await cascadeDelete(ctx, args.userId);
     await deleteEventWebhookHostsOf(ctx, args.userId);
-    await deleteEventSubscriptionsOf(ctx, args.userId);
+    await deleteEventSubscriptionsOf(ctx, args.userId, ctx.now);
 });
 
 const cascadeDelete = async (ctx: MutationCtx, user: Id<"user">): Promise<void> => {

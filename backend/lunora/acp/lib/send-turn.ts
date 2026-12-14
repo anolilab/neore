@@ -6,7 +6,8 @@ import { addMessagesHandler } from "../../agent/messages";
 import { appWrittenTextPart } from "../../chat/lib/attached-text";
 import { createHostStream } from "../../chat/streaming/persistent/host";
 import { createAcpCall, type AcpCallResult } from "../../devices/lib/acp-call";
-import type { DeviceTaintSource } from "../../devices/lib/taint";
+import { type DeviceTaintSource, mergeTaint } from "../../devices/lib/taint";
+import type { HostContextForTurn } from "./host-context-send";
 import { touchSession } from "./sessions";
 
 /**
@@ -16,12 +17,19 @@ import { touchSession } from "./sessions";
  * signed or ingested a second way. The caller has already decided the thread may take a turn now (one at a time).
  *
  * The call is created first: when it is refused (`busy`, `offline`, `ineligible`, `input_too_large`) nothing was written.
+ *
+ * `context` is the account guidance for the agent (`host-context-send.ts`). With text it rides in its own key of the call, never in the
+ * saved message, and its digest and stamp travel on the stream until the agent's first event proves it was handed over (`ingest.ts`). A
+ * computer or size that refuses it gets the same prompt again WITHOUT it: the person's message is not failed for the guidance.
+ * Without text only the stamp is recorded, so later sends do not read the account again.
  */
 export const queueHostTurn = async (
     ctx: MutationCtx,
     args: {
         /** The text is the app's, not typed by the person (a host worker's brief from its lead): saved as `appWrittenTextPart`. */
         appWritten?: boolean;
+        /** The account guidance for the agent, or what to record when there is none to send (`text` is `""`). */
+        context?: HostContextForTurn;
         /** What an agent that took the thread over is told first (`pending-handoff.ts`): sent in the call, never saved as the user's message. */
         handoff?: string;
         session: Doc<"acpSessions">;
@@ -35,22 +43,47 @@ export const queueHostTurn = async (
 ): Promise<{ error: Extract<AcpCallResult, { error: string }>["error"] } | { messageId: string; streamId: Id<"persistentStreams">; turnId: string }> => {
     const { appWritten, handoff, session, taintedBy, text, threadId, userId } = args;
     const turnId = crypto.randomUUID();
-    const call = await createAcpCall(
-        ctx,
-        {
-            deviceId: session.deviceId,
-            input: { sessionId: session.hostSessionId, text: handoff ? `${handoff}\n\n${text}` : text, turnId },
-            kind: "acp_send",
-            // What the agent took over from another thread is in its context for as long as the session lasts.
-            taintedBy: [...(session.taintedBy ?? []), ...(taintedBy ?? [])],
-            threadId,
-            userId,
-        },
-        now,
-    );
+    let carried = args.context !== undefined && args.context.text !== "" ? args.context : undefined;
+    const send = async (guidance: HostContextForTurn | undefined) => {
+        // What the agent took over from another thread, or was sent with an earlier turn, is in its context for as long as the session lasts.
+        // Guidance with an imported skill in it marks the call too, so the computer asks before every action.
+        const sessionTaint = mergeTaint(session.taintedBy, taintedBy, guidance?.tainted === true ? ["files"] : undefined);
+        const result = await createAcpCall(
+            ctx,
+            {
+                deviceId: session.deviceId,
+                input: {
+                    sessionId: session.hostSessionId,
+                    text: handoff ? `${handoff}\n\n${text}` : text,
+                    turnId,
+                    ...(guidance && { context: guidance.text }),
+                },
+                kind: "acp_send",
+                taintedBy: sessionTaint,
+                threadId,
+                userId,
+            },
+            now,
+        );
+
+        return { result, sessionTaint };
+    };
+    let { result: call, sessionTaint } = await send(carried);
+
+    // Refused for the guidance (too large with the prompt, a computer that cannot take it): nothing was written, so the same prompt goes again without it.
+    if ("error" in call && carried && (call.error === "input_too_large" || call.error === "context_unsupported")) {
+        carried = undefined;
+        ({ result: call, sessionTaint } = await send(undefined));
+    }
 
     if ("error" in call) {
         return { error: call.error };
+    }
+
+    // The session keeps it from here on (the computer does too, and refuses to let another device allow its requests): a later turn that
+    // carries no taint of its own is still sent under it, and the web is not offered an allow for it.
+    if (sessionTaint.length > (session.taintedBy?.length ?? 0)) {
+        await ctx.db.patch("acpSessions", session._id, { taintedBy: sessionTaint });
     }
 
     const { messages } = await addMessagesHandler(ctx, {
@@ -67,9 +100,23 @@ export const queueHostTurn = async (
 
     const streamId = await createHostStream(
         ctx,
-        { carriesHandoff: Boolean(handoff), hostState: "accepted", messageId: prompt._id, threadId, turnId, userId },
+        {
+            carriesHandoff: Boolean(handoff),
+            context: carried && { digest: carried.digest, stamp: carried.stamp },
+            hostState: "accepted",
+            messageId: prompt._id,
+            threadId,
+            turnId,
+            userId,
+        },
         now,
     );
+
+    // Nothing new to tell the agent: the stamp is confirmed now, so the next sends read nothing. A turn that does carry the guidance records
+    // its own at the first agent event instead.
+    if (args.context && args.context.text === "") {
+        await ctx.db.patch("acpSessions", session._id, { contextCheckedAt: now, contextStamp: args.context.stamp });
+    }
 
     // A session still `starting` stays so (`touchSession`): the computer holds the message until the agent opens it.
     await touchSession(ctx, session, "busy", now);

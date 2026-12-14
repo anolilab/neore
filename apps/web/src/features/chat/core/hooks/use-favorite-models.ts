@@ -1,3 +1,4 @@
+import { resolveRetiredModelId } from "@neore/ai/models";
 import { useEffect, useMemo, useRef } from "react";
 
 import { moveFavorite, swapFavorites as swapStoredFavorites } from "@/components/model-picker/utilities";
@@ -5,12 +6,15 @@ import { useUpdateUserSettings, useUserSettings } from "@/features/auth/hooks/us
 
 const FAVORITE_MODELS_STORAGE_KEY = "neore-favorite-models";
 
+/** A star saved under the id of a model Cloudflare removed belongs to the model that runs it: same order, each model once. */
+const canonicalFavorites = (ids: ReadonlyArray<string>): string[] => [...new Set(ids.map((id) => resolveRetiredModelId(id)))];
+
 const useFavoriteModels = () => {
     const { data: userSettings } = useUserSettings();
     const { mutate: updateUserSettings, updateLatest } = useUpdateUserSettings();
     const hasMigratedRef = useRef(false);
 
-    const favoriteModelIds = useMemo<string[]>(() => userSettings?.favoriteModels ?? [], [userSettings?.favoriteModels]);
+    const favoriteModelIds = useMemo<string[]>(() => canonicalFavorites(userSettings?.favoriteModels ?? []), [userSettings?.favoriteModels]);
 
     // Migrate localStorage data to user settings on first load
     useEffect(() => {
@@ -42,7 +46,7 @@ const useFavoriteModels = () => {
 
     const toggleFavorite = (modelId: string, isFavorite: boolean) => {
         updateLatest((current) => {
-            const favorites = current?.favoriteModels ?? [];
+            const favorites = canonicalFavorites(current?.favoriteModels ?? []);
 
             if (!isFavorite) {
                 return { favoriteModels: favorites.filter((id: string) => id !== modelId) };
@@ -55,14 +59,14 @@ const useFavoriteModels = () => {
     /** Moves `movedId` onto `targetId`'s place in the stored list, not in a list read when the drag began. */
     const reorderFavorites = (movedId: string, targetId: string) => {
         updateLatest((current) => {
-            return { favoriteModels: moveFavorite(current?.favoriteModels ?? [], movedId, targetId) };
+            return { favoriteModels: moveFavorite(canonicalFavorites(current?.favoriteModels ?? []), movedId, targetId) };
         });
     };
 
     /** Exchanges the stored slots of two favorites, so a favorite hidden on screen keeps its place. The picker arrows use this. */
     const swapFavorites = (firstId: string, secondId: string): Promise<void> =>
         updateLatest((current) => {
-            return { favoriteModels: swapStoredFavorites(current?.favoriteModels ?? [], firstId, secondId) };
+            return { favoriteModels: swapStoredFavorites(canonicalFavorites(current?.favoriteModels ?? []), firstId, secondId) };
         });
 
     const addFavorite = (modelId: string) => {

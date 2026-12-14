@@ -3,6 +3,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState, useTransition
 
 import { useSession } from "@/features/auth/hooks/session-user-management";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { resolveSignInRedirect } from "@/features/auth/lib/sign-in-redirect";
 
 /**
  * `stayOnPage`: refresh the session and notify, but do not navigate. For a
@@ -11,12 +12,12 @@ import { useAuth } from "@/features/auth/lib/auth-ui-provider";
  * which would move them to the landing page.
  */
 const useOnSuccessTransition = ({ redirectTo: redirectToProperty, stayOnPage = false }: { redirectTo?: string; stayOnPage?: boolean }) => {
-    const { redirectTo: contextRedirectTo } = useAuth();
     const search = useSearch({ strict: false });
 
+    const { redirectTo: providerRedirectTo } = useAuth();
     const getRedirectTo = useCallback(
-        () => redirectToProperty || search?.redirectTo || contextRedirectTo,
-        [redirectToProperty, search?.redirectTo, contextRedirectTo],
+        () => resolveSignInRedirect(redirectToProperty, search?.redirectTo, providerRedirectTo),
+        [redirectToProperty, search?.redirectTo, providerRedirectTo],
     );
 
     const [isPending, startTransition] = useTransition();
@@ -60,7 +61,7 @@ const useOnSuccessTransition = ({ redirectTo: redirectToProperty, stayOnPage = f
         }
     }, [refetchSession, onSessionChange, stayOnPage]);
 
-    return { isPending, onSuccess };
+    return { getRedirectTo, isPending, onSuccess };
 };
 
 export default useOnSuccessTransition;

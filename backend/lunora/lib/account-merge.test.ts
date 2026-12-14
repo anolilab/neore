@@ -782,6 +782,18 @@ describe("mergeGuestInto", () => {
         expect(shards.get("guest")?.get("pullRequestStateScans")).toStrictEqual([]);
     });
 
+    it("does not copy a guest's queued webhook deliveries, which belong to subscriptions that end with the merge", async () => {
+        const { call, shards } = fakeShards({
+            guest: { eventWebhookDeliveries: [{ _id: "d1", eventId: "evt-1", status: "pending", userId: "guest" }] },
+            user: {},
+        });
+
+        await mergeToEnd(call, "guest", "user");
+
+        expect(shards.get("user")?.get("eventWebhookDeliveries") ?? []).toStrictEqual([]);
+        expect(shards.get("guest")?.get("eventWebhookDeliveries")).toStrictEqual([]);
+    });
+
     it("leaves the new account's own scan position alone when both accounts have one", async () => {
         const own = { _id: "s-user", cursor: "user-cursor", userId: "user" };
         const { call, shards } = fakeShards({

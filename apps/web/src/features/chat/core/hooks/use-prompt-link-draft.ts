@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { enabledModelOf } from "@neore/ai/models";
+import { enabledModelOf, resolveRetiredModelId } from "@neore/ai/models";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -153,11 +153,14 @@ export const usePromptLinkDraft = ({
             return;
         }
 
-        if (!preferencesFailed && isLinkableModel(pending.model, pickerModelIds)) {
+        // A link may still name a model Cloudflare removed: the picker offers the model that now runs it.
+        const target = resolveRetiredModelId(pending.model);
+
+        if (!preferencesFailed && isLinkableModel(target, pickerModelIds)) {
             // A text draft on a text model: a comparison or another mode would send it elsewhere.
             state.setComparisonMode(false);
             state.setComposerMode("text", undefined, false);
-            state.setSelectedModel(pending.model as ModelId, undefined);
+            state.setSelectedModel(target as ModelId, undefined);
         } else {
             showWarning(t`The model in the link is not available. The chat keeps its model.`);
         }

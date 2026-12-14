@@ -36,6 +36,11 @@ vi.mock("@lingui/core/macro", () => {
     };
 });
 
+// The direct commit dialog reads the backend client and the chat's messages: the header test is about the title and the prompt route.
+vi.mock("./direct-commit", () => {
+    return { default: () => null };
+});
+
 vi.mock("@neore/ui/components/sidebar", () => {
     return { SidebarTrigger: () => null };
 });

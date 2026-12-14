@@ -5,6 +5,8 @@
  * nothing in memory to drop.
  */
 
+import { clearRecoveredPicks } from "../utils/recovered-queue-picks";
+
 export const PROMPT_QUEUE_STORAGE_KEY_PREFIX = "neore:prompt-queue:";
 
 /** Threads already checked against storage this page load, so a drained queue is not resurrected. */
@@ -53,6 +55,8 @@ export const registerPromptQueueReset = (reset: () => void): void => {
 export const clearPromptQueues = (): void => {
     hydratedThreadIds.clear();
     memory.reset?.();
+    // A failed send's picks wait beside the queue for its draft to be sent again: they belong to the session just as it does.
+    clearRecoveredPicks();
 
     try {
         const storage = globalThis.sessionStorage;

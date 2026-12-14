@@ -319,7 +319,10 @@ describe("ComposerInput send during an upload", () => {
             expect(harness.showError).toHaveBeenCalledWith(expect.stringContaining("too large"));
         });
         expect(harness.sendMessage).not.toHaveBeenCalled();
-        expect(sendState()).toBe("ready");
+        // The send state settles after the error is shown, in a later render: read it when it has, not at once.
+        await waitFor(() => {
+            expect(sendState()).toBe("ready");
+        });
     });
 
     it("sends nothing once Stop is pressed while the send waits for the uploads", async () => {

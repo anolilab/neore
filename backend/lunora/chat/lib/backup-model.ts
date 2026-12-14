@@ -1,6 +1,7 @@
 import {
     deriveModelRegions,
     parseCustomModelId,
+    resolveRetiredModelId,
     getModelRejectionReason,
     hasActiveFilters,
     MODEL_LOOKUP,
@@ -30,7 +31,7 @@ export const storedBackupModels = (settings: { backupModel?: string | null; back
  * checked on write and again per run.
  */
 export const eligibleBackupModel = (backupModel: string | undefined, primaryModel: string): ModelDefinition | undefined => {
-    if (!backupModel || backupModel === primaryModel) {
+    if (!backupModel || resolveRetiredModelId(backupModel) === resolveRetiredModelId(primaryModel)) {
         return undefined;
     }
 
@@ -49,16 +50,27 @@ export const eligibleBackupModels = (backupModels: ReadonlyArray<string>, primar
     const eligible: ModelDefinition[] = [];
 
     for (const id of backupModels) {
-        const definition = seen.has(id) ? undefined : eligibleBackupModel(id, primaryModel);
+        const definition = eligibleBackupModel(id, primaryModel);
 
-        seen.add(id);
-
-        if (definition) {
+        // By the row's own id: a retired id and the model that now runs it are one backup.
+        if (definition && !seen.has(definition.id)) {
+            seen.add(definition.id);
             eligible.push(definition);
         }
     }
 
     return eligible.slice(0, MAX_BACKUP_MODELS);
+};
+
+/**
+ * Whether an entry being added to a backup list names a model another entry already stands for: a retired id and the
+ * model that now runs it are one backup. Entries already saved are not compared with each other, so a list that already
+ * holds two names of one model can still be reordered or shortened.
+ */
+export const addsBackupTwice = (backupModels: ReadonlyArray<string>, added: ReadonlyArray<string>): boolean => {
+    const canonical = backupModels.map((id) => resolveRetiredModelId(id));
+
+    return added.some((id) => canonical.filter((entry) => entry === resolveRetiredModelId(id)).length > 1);
 };
 
 /**

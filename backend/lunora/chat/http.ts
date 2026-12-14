@@ -1,5 +1,5 @@
 import { ANONYMOUS_FREE_MODEL } from "@neore/ai/constants";
-import { enabledModelOf, MODEL_LOOKUP } from "@neore/ai/models";
+import { enabledModelOf, MODEL_LOOKUP, resolveRetiredModelId } from "@neore/ai/models";
 import type { CinemaSettings } from "@neore/ai/types/cinema";
 import { stripHiddenText } from "@neore/ai/utils";
 import type { HttpActionCtx } from "lunorash/server";
@@ -922,7 +922,7 @@ const runChatStartOnShard = async (
     // Force anonymous users onto free model
     const isAnonymous = user.isAnonymous === true;
     // Reassigned below for a bot's thread or a switched one, and for a resend, to the model its prompt was saved with.
-    let effectiveModel = isAnonymous ? ANONYMOUS_FREE_MODEL : body.model;
+    let effectiveModel = isAnonymous ? ANONYMOUS_FREE_MODEL : resolveRetiredModelId(body.model);
 
     // Determine content type
     const modelDefinition = MODEL_LOOKUP.get(effectiveModel);

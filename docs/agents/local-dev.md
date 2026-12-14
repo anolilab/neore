@@ -128,6 +128,13 @@ dev:<service>`, spec extraction). The gap at 8788 is deliberate, because
   summary, and read logs from the TUI (`script -qec "pnpm dev:chat"`) or from
   per-project `pnpm --filter <name> dev`. The TUI path resolves the script
   itself, which is why this hides at a terminal.
+- **A `dev` target must not run `pnpm dev` when the package has a `predev` that starts `vis run`.** A nested `vis run`
+  inside the outer `vis run dev` waits forever (both processes idle at 0% CPU, a socket each, no error): the web app
+  never started and `5173` stayed closed, while the same `vis run codegen` alone takes ~1 minute. `apps/web`'s dev target
+  therefore calls `vite dev` directly and lists `"dependsOn": ["^codegen"]`, the backend's codegen as an ordinary,
+  cached task of the same run, as the backend's own dev target does. An interactive vis run starts a persistent target even when a
+  prerequisite failed, so a failing codegen shows in the TUI while vite still starts: read it there. `pnpm --filter @neore/web dev` outside vis
+  still runs `predev`.
 - **Tearing the stack down takes two steps.** The backend is a **managed daemon**
   that is re-parented to init, so killing the `pnpm dev` root does not cover it:
   `cd backend && ./node_modules/.bin/lunora dev stop`, plus `kill` for the rest.

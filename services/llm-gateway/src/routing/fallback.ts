@@ -100,6 +100,10 @@ export const shouldPreflightContextFallback = (promptTokens: number, contextWind
     return promptTokens > contextWindow * 0.95;
 };
 
+/** `candidates` a request can be retried on: when it carries an image, only the models that accept one. */
+export const candidatesForRequest = (candidates: ModelCandidate[], hasImages: boolean): ModelCandidate[] =>
+    hasImages ? candidates.filter((candidate) => candidate.supportsMultimodal) : candidates;
+
 /**
  * Select a fallback model for the given failure reason.
  * @param reason Classified failure reason.

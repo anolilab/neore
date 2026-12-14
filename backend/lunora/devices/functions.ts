@@ -12,10 +12,14 @@
 import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { ACP_CLEARED } from "../acp/lib/constants";
 import { onAcpCallEnded, recordRemovedDeviceOptions } from "../acp/lib/calls";
-import { CONTEXT_OFF_NOTICE, OUTDATED_NOTICE } from "../acp/lib/start";
+import { COMMIT_LOCKED_REASON, COMMIT_OUTDATED_REASON } from "../acp/lib/commit-input";
+import { projectOfContextStamp } from "../acp/lib/context-stamp";
+import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE, OUTDATED_NOTICE } from "../acp/lib/start";
+import { callerSignInStanding } from "../auth/lib/caller-session";
+import { isThreadLocked } from "../lib/thread-lock";
 import { endHostSessionsOfDevice } from "../acp/lib/revoke";
 import { internal } from "../_generated/internal";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
@@ -39,8 +43,18 @@ import { scheduleClearDeviceProjects, scheduleRemovedDeviceAlert } from "./inter
 import { noteShardActivity } from "../lib/shard-housekeeping";
 import { announceNewDevice, assertRoomForDevice, insertDevice } from "./lib/register";
 import { parseAcpOffers, parseManifestTools } from "./lib/manifest";
-import { filterOwnProjectIds, ownProjectTitles } from "./lib/scope";
-import { carriesContext, claimWindowMs, expireOpenCalls, isAcpTool, isContextCapable, isDeviceOutdated, isForwardPhase } from "./lib/state";
+import { filterOwnProjectIds, isDeviceInScope, ownProjectTitles, resolveThreadProject } from "./lib/scope";
+import {
+    carriesContext,
+    claimWindowMs,
+    expireOpenCalls,
+    inputWithoutContext,
+    isAcpTool,
+    isCommitCapable,
+    isContextCapable,
+    isDeviceOutdated,
+    isForwardPhase,
+} from "./lib/state";
 import { capUtf8, clockSkewData, clockSkewMessage, isFreshTimestamp, parseSignedPayload, verifyDevicePayload } from "./lib/signing";
 import { vDeviceCallView, vDevicePlatform, vDeviceView, vDeviceCallStatusView } from "./validators";
 
@@ -80,8 +94,9 @@ const requireOwnDevice = async (
     deviceId: Id<"devices">,
     userId: string,
     viaDeviceId?: Id<"devices">,
+    { primary = false }: { primary?: boolean } = {},
 ): Promise<Doc<"devices">> => {
-    const device = await ctx.db.devices.findFirst({ where: { _id: deviceId, userId } });
+    const device = await ctx.db.devices.findFirst({ where: { _id: deviceId, userId }, ...(primary && { consistency: "primary" as const }) });
 
     if (!device || device.viaDeviceId !== viaDeviceId) {
         throw new LunoraError("NOT_FOUND", "Device not found");
@@ -476,6 +491,54 @@ export const updateDeviceManifest = authMutation
     });
 
 /**
+ * Why a send that carries the account's guidance is not handed to this computer now, or `undefined`: its owner switched sharing off, the
+ * thread moved to another project than the one the guidance was read from, or the computer was limited to other projects than that one.
+ * Consent and scope are the computer's as they stand when the call is listed or claimed, not as they stood when the send was queued, and
+ * the text in the envelope is that of the project the turn's stream was stamped with (`context-stamp.ts`). An ordinary send is never
+ * refused here.
+ */
+const guidanceRefusal = async (ctx: Pick<QueryCtx, "db">, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<string | undefined> => {
+    if (!carriesContext(call)) {
+        return undefined;
+    }
+
+    if (!isContextCapable(device)) {
+        return CONTEXT_OFF_NOTICE;
+    }
+
+    // Every row this rests on is read from the primary (the thread, the turn's stream and its stamp, the project; the caller reads the device the
+    // same way): a replica that has not seen one must not read it as missing, and refuse a send the owner sees.
+    const thread =
+        call.threadId === undefined ? null : await ctx.db.threads.findFirst({ consistency: "primary", where: { _id: call.threadId, userId: call.userId } });
+    const stream = thread === null ? null : await ctx.db.persistentStreams.findFirst({ consistency: "primary", where: { hostTurnId: turnOf(call) } });
+    const stamped = stream?.contextStamp === undefined ? undefined : projectOfContextStamp(stream.contextStamp);
+
+    // A thread that is gone, a send with no stamp, or a thread that moved since cannot show the computer is in scope for the project whose
+    // rules the envelope holds: refused, not read as unscoped. A stamp naming no project (the project was unreadable to the person when the
+    // send was composed) means the envelope holds no project rules, so there is no project to match: only the computer's own scope applies.
+    if (thread === null || stamped === undefined || (stamped !== "" && stamped !== (thread.projectId ?? ""))) {
+        return CONTEXT_SCOPE_NOTICE;
+    }
+
+    return isDeviceInScope(device, await resolveThreadProject(ctx, thread, call.userId, [device], { primary: true })) ? undefined : CONTEXT_SCOPE_NOTICE;
+};
+
+/** Pending calls listed to the relay at most per device, and how many pages of a queue are walked to fill them. */
+const PENDING_PER_LIST = 10;
+const MAX_PENDING_PAGES = 5;
+
+/** The turn an `acp_send` carries, `""` when its input has none. */
+const turnOf = (call: Pick<Doc<"deviceCalls">, "input">): string => {
+    try {
+        const parsed = JSON.parse(call.input) as { turnId?: unknown };
+
+        return typeof parsed.turnId === "string" ? parsed.turnId : "";
+    } catch {
+        return "";
+    }
+};
+
+/**
  * Calls waiting for this device and for the servers it holds — the relay's live
  * query. The page forwards each envelope to the shell, which verifies our
  * signature before anything else. `hostDeviceIds` are the servers the relay
@@ -490,30 +553,99 @@ export const listPendingDeviceCalls = authQuery
     .output(v.array(v.object({ callId: v.string(), deviceId: v.string(), envelope: v.string(), signature: v.string() })))
     .query(async ({ args, ctx }) => {
         const { userId } = ctx.user;
-        const primary = await ctx.db.devices.findFirst({ where: { _id: args.deviceId, userId } });
+        const primary = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: args.deviceId, userId } });
 
         // The desktop is the primary device: a server's id is reached only through the desktop that holds it.
         if (!primary || primary.viaDeviceId !== undefined) {
             return [];
         }
 
-        const held = await Promise.all((args.hostDeviceIds ?? []).map(async (id) => await ctx.db.devices.findFirst({ where: { _id: id, userId } })));
-        const deviceIds = [args.deviceId, ...held.flatMap((host) => (host?.viaDeviceId === args.deviceId ? [host._id] : []))];
-        const pages = await Promise.all(
-            deviceIds.map(
-                async (deviceId) =>
-                    await ctx.db.deviceCalls.findMany({ limit: 10, orderBy: [{ createdAt: "asc" }], where: { deviceId, status: "pending", userId } }),
-            ),
+        const held = await Promise.all(
+            (args.hostDeviceIds ?? []).map(async (id) => await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: id, userId } })),
         );
+        const hosts = held.flatMap((host) => (host?.viaDeviceId === args.deviceId ? [host] : []));
+        const deviceIds = [args.deviceId, ...hosts.map((host) => host._id)];
+        // Whether the request's own sign-in is verifiably the owner's (a live session or grant, from the primary, with no impersonation mark),
+        // read once and only when a call carries guidance. A replica that cannot see the session row, or an admin acting as the person, is not that.
+        let standing: Promise<boolean> | undefined;
+        const verified = async (): Promise<boolean> => {
+            standing ??= callerSignInStanding(ctx).then((result) => result === "own");
 
-        return pages
-            .flatMap(({ page }) => page)
+            return await standing;
+        };
+        // Calls this sign-in may be listed come first and the page limit applies to them: guidance-bearing calls it cannot receive are skipped,
+        // so older hidden ones cannot fill the page and keep a Stop out. The walk is bounded, and each device's own queue is drained oldest first.
+        const pendingOf = async (deviceId: Id<"devices">): Promise<Doc<"deviceCalls">[]> => {
+            const found: Doc<"deviceCalls">[] = [];
+            let cursor: string | undefined;
+
+            for (let pageNumber = 0; pageNumber < MAX_PENDING_PAGES && found.length < PENDING_PER_LIST; pageNumber += 1) {
+                const result = await ctx.db.deviceCalls.findMany({
+                    cursor,
+                    limit: PENDING_PER_LIST,
+                    orderBy: [{ createdAt: "asc" }],
+                    where: { deviceId, status: "pending", userId },
+                });
+
+                for (const call of result.page) {
+                    if (!carriesContext(call) || (await verified())) {
+                        found.push(call);
+                    }
+                }
+
+                if (result.isDone) {
+                    break;
+                }
+
+                cursor = result.continueCursor ?? undefined;
+            }
+
+            return found;
+        };
+        const queues = await Promise.all(deviceIds.map(async (deviceId) => await pendingOf(deviceId)));
+        const listed = queues
+            .flat()
             .toSorted((a, b) => a.createdAt - b.createdAt)
-            .slice(0, 10)
-            .map((call) => {
-                return { callId: call._id as string, deviceId: call.deviceId as string, envelope: call.envelope, signature: call.signature };
-            });
+            .slice(0, PENDING_PER_LIST);
+        const devicesById = new Map([primary, ...hosts].map((device) => [device._id as string, device]));
+        const calls: { callId: string; deviceId: string; envelope: string; signature: string }[] = [];
+
+        for (const call of listed) {
+            const entry = { callId: call._id as string, deviceId: call.deviceId as string };
+
+            if (!carriesContext(call)) {
+                calls.push({ ...entry, envelope: call.envelope, signature: call.signature });
+                continue;
+            }
+
+            const device = devicesById.get(call.deviceId as string);
+            const refusal = device ? await guidanceRefusal(ctx, call, device) : CONTEXT_SCOPE_NOTICE;
+
+            // A call the claim will refuse is listed without its envelope, so the text never leaves; the relay still claims it, the claim fails it and
+            // the turn ends with the notice.
+            calls.push({ ...entry, envelope: refusal === undefined ? call.envelope : "", signature: refusal === undefined ? call.signature : "" });
+        }
+
+        return calls;
     });
+
+/**
+ * Why a queued commit is not handed out as it stands now, or `undefined`: the computer fell below the commit protocol after it was queued,
+ * or the chat was locked or removed since. The commit writes to the person's repository and pushes, so it is judged again at the claim.
+ */
+const commitRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<string | undefined> => {
+    if (call.toolName !== "acp_commit") {
+        return undefined;
+    }
+
+    if (!isCommitCapable(device)) {
+        return COMMIT_OUTDATED_REASON;
+    }
+
+    const thread = call.threadId === undefined ? null : await ctx.db.threads.findFirst({ where: { _id: call.threadId, userId: call.userId } });
+
+    return !thread || thread.deleted === true || thread.deletingAt !== undefined || isThreadLocked(thread) ? COMMIT_LOCKED_REASON : undefined;
+};
 
 /** Ends a call the computer is not given: failed with `notice`, its payload cleared, its turn told (`onAcpCallEnded`). */
 const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: string, now: number): Promise<void> => {
@@ -537,16 +669,25 @@ const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: s
 export const claimDeviceCall = authMutation
     .use(rateLimit("devices/relay"))
     .input({ callId: v.id("deviceCalls"), claimId: v.optional(v.string().max(MAX_LENGTH.id)), deviceId: v.id("devices"), viaDeviceId: vViaDeviceId })
+    // Never the call's text: the runtime keeps a mutation's result for a day (`IDEMPOTENCY_TABLE`, past the call's own cleanup), so a call whose
+    // listed entry was blank is read by the relay it was claimed for through `getClaimedDeviceCall`, a query.
     .output(v.object({ claimed: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
         const { userId } = ctx.user;
-        const call = await ctx.db.deviceCalls.findFirst({ where: { _id: args.callId, deviceId: args.deviceId, userId } });
+        const call = await ctx.db.deviceCalls.findFirst({ consistency: "primary", where: { _id: args.callId, deviceId: args.deviceId, userId } });
         const { now } = ctx;
+
+        // A call that carries the account's guidance is acted on, whether taken or failed, only by the owner's own verified sign-in (as the list):
+        // any other, an admin acting as the person included, is told it is not claimed before anything else is decided, and the call stays as it
+        // was for the relay that may take it, its turn untouched.
+        if (call !== null && carriesContext(call) && (await callerSignInStanding(ctx)) !== "own") {
+            return { claimed: false };
+        }
 
         // The same window asking again: its claim was saved and the answer was lost, so it is told so. No other
         // window, and no claim without an id, is ever handed a call that is already taken.
         if (call?.status === "claimed" && args.claimId !== undefined && call.claimId === args.claimId) {
-            const holder = await requireOwnDevice(ctx, args.deviceId, userId, args.viaDeviceId);
+            const holder = await requireOwnDevice(ctx, args.deviceId, userId, args.viaDeviceId, { primary: true });
 
             // It fell below the minimum protocol since the first claim: the retry must not run it. A stop is always let through.
             if (call.toolName !== "acp_cancel" && isDeviceOutdated(holder)) {
@@ -555,13 +696,17 @@ export const claimDeviceCall = authMutation
                 return { claimed: false };
             }
 
-            // The computer reported its switch off (or an app that cannot take guidance) after the first claim: the retry must not run it.
-            if (carriesContext(call) && !isContextCapable(holder)) {
-                await refuseClaim(ctx, call, CONTEXT_OFF_NOTICE, now);
+            // The computer reported its switch off (or an app that cannot take guidance), or was narrowed away from the thread's project,
+            // after the first claim: the retry must not run it.
+            const retryRefusal = await guidanceRefusal(ctx, call, holder);
+
+            if (retryRefusal !== undefined) {
+                await refuseClaim(ctx, call, retryRefusal, now);
 
                 return { claimed: false };
             }
 
+            // A commit is judged at its first hand-out only: this window may already be running it, and its result is still wanted.
             return { claimed: true };
         }
 
@@ -576,7 +721,7 @@ export const claimDeviceCall = authMutation
             return { claimed: false };
         }
 
-        const device = await requireOwnDevice(ctx, args.deviceId, userId, args.viaDeviceId);
+        const device = await requireOwnDevice(ctx, args.deviceId, userId, args.viaDeviceId, { primary: true });
 
         // The computer was marked outdated after this call was queued: it would fail the call, so say why instead. A stop is always let through.
         if (call.toolName !== "acp_cancel" && isDeviceOutdated(device)) {
@@ -585,10 +730,21 @@ export const claimDeviceCall = authMutation
             return { claimed: false };
         }
 
-        // Consent is the computer's as it stands now, not as it stood when the send was queued: a guidance-bearing send is never
-        // handed out once the computer reported its switch off. An ordinary send is unaffected.
-        if (carriesContext(call) && !isContextCapable(device)) {
-            await refuseClaim(ctx, call, CONTEXT_OFF_NOTICE, now);
+        // A guidance-bearing send is never handed out once the computer reported its switch off or was narrowed away from the
+        // thread's project. An ordinary send is unaffected.
+        const refusal = await guidanceRefusal(ctx, call, device);
+
+        if (refusal !== undefined) {
+            await refuseClaim(ctx, call, refusal, now);
+
+            return { claimed: false };
+        }
+
+        // Only a first hand-out is judged again: a commit whose lease lapsed while git ran is claimed again and its result is still wanted.
+        const commitRefusal = call.claimedAt === undefined ? await commitRefusalNow(ctx, call, device) : undefined;
+
+        if (commitRefusal !== undefined) {
+            await refuseClaim(ctx, call, commitRefusal, now);
 
             return { claimed: false };
         }
@@ -602,6 +758,32 @@ export const claimDeviceCall = authMutation
         ctx.log.event("devices.claim_device_call", { claimed: true });
 
         return { claimed: true };
+    });
+
+/**
+ * What the relay that claimed a guidance-bearing call runs, when the entry it was listed with was blank (the computer was refused the
+ * guidance at that moment and the claim approved it since). A query, because a claim's result is kept by the runtime beyond the call's own
+ * cleanup and must not carry the text. The same checks as the list: the owner's own verified sign-in, the call this window's own claim
+ * (`claimId`), and the computer still allowed it. `null` otherwise, which the relay treats as not runnable now.
+ */
+export const getClaimedDeviceCall = authQuery
+    .input({ callId: v.id("deviceCalls"), claimId: v.string().max(MAX_LENGTH.id), deviceId: v.id("devices"), viaDeviceId: vViaDeviceId })
+    .output(v.union(v.null(), v.object({ envelope: v.string(), signature: v.string() })))
+    .query(async ({ args, ctx }) => {
+        const { userId } = ctx.user;
+        const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: args.deviceId, userId } });
+        // From the primary: the claim that made it this window's has just committed.
+        const call = await ctx.db.deviceCalls.findFirst({ consistency: "primary", where: { _id: args.callId, deviceId: args.deviceId, userId } });
+
+        if (!device || device.viaDeviceId !== args.viaDeviceId || call?.status !== "claimed" || call.claimId !== args.claimId || !carriesContext(call)) {
+            return null;
+        }
+
+        if ((await callerSignInStanding(ctx)) !== "own" || (await guidanceRefusal(ctx, call, device)) !== undefined) {
+            return null;
+        }
+
+        return { envelope: call.envelope, signature: call.signature };
     });
 
 /**
@@ -641,9 +823,13 @@ export const completeDeviceCall = authMutation
 
         // A clone answers when git ends, long after the 30 s lease: the window that claimed it may still give its result while the call
         // waits in the queue, until another window claims it (which names a new `claimId`).
-        const lapsedClone = call?.toolName === "acp_clone" && call.status === "pending" && call.claimedAt !== undefined && ctx.now < call.deadline;
+        const lapsedLongCall =
+            (call?.toolName === "acp_clone" || call?.toolName === "acp_commit") &&
+            call.status === "pending" &&
+            call.claimedAt !== undefined &&
+            ctx.now < call.deadline;
 
-        if (!call || (call.status !== "claimed" && !lapsedClone) || (call.claimId !== undefined && args.claimId !== call.claimId)) {
+        if (!call || (call.status !== "claimed" && !lapsedLongCall) || (call.claimId !== undefined && args.claimId !== call.claimId)) {
             return { accepted: false };
         }
 
@@ -789,7 +975,8 @@ export const listDeviceCalls = authQuery
                 createdAt: call.createdAt,
                 deviceId: call.deviceId as string,
                 deviceName: call.deviceName,
-                input: call.input.slice(0, OUTPUT_PREVIEW_CHARS),
+                // A send's guidance is the person's own text and is never previewed, to an admin acting as them or to anyone else.
+                input: (inputWithoutContext(call) ?? "").slice(0, OUTPUT_PREVIEW_CHARS),
                 status: call.status,
                 taintedBy: call.taintedBy,
                 toolName: call.toolName,

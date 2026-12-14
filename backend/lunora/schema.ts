@@ -206,6 +206,15 @@ export const schema = defineSchema({
         // arrives, so the fallback summary of a fork that did not fork lands before the first prompt. Cleared by that open.
         awaitingForkResult: v.optional(v.boolean()),
         capabilities: v.optional(vCapabilityReport),
+        // The account guidance the agent holds (`acp/lib/host-context-send.ts`): a stamp and a digest, never text. `contextDigest` is the SHA-256 of
+        // what the agent was last handed and is set only at the first agent event of a turn that carried it (`ingest.ts`), never at `turn_start`,
+        // so a send that failed before the agent saw it records nothing. `contextStamp` is what the set was read under, `contextSentAt` when it
+        // was handed over, `contextCheckedAt` when the stamp was last confirmed, also by a compose that found nothing new to send.
+        // Unset on a new session. Left out of the export, as `availableCommands` is.
+        contextCheckedAt: v.optional(v.number()),
+        contextDigest: v.optional(v.string()),
+        contextSentAt: v.optional(v.number()),
+        contextStamp: v.optional(v.string()),
         createdAt: v.number(),
         deviceId: v.id("devices"),
         folderId: v.string(),
@@ -230,6 +239,9 @@ export const schema = defineSchema({
         nativeSessionId: v.optional(v.string()),
         // How the agent answered the last change of one of its options made from the app (`acp_set_config`). Unset until one was made.
         optionResult: v.optional(vAcpOptionResult),
+        // The session was opened from an agent session saved earlier or forked from one (`acp_start` with a saved or forked id): the
+        // computer cannot know what that context holds, so it allows the session's requests only in its own window. Unset: a fresh one.
+        restored: v.optional(v.boolean()),
         status: vAcpSessionStatus,
         // The untrusted content the agent was handed when it took over (`agent/thread-summary-taint.ts`), signed onto every
         // prompt it is sent. Unset: it was handed none.
@@ -274,6 +286,23 @@ export const schema = defineSchema({
         // Who a coding-agent pull request's commits are made as: the agent (absent, the default) or the person who
         // started the run, with the agent as co-author. Server-written only (`coding_agents.functions.setCodingAgentCommitIdentity`).
         codingAgentCommitIdentity: v.optional(v.union(v.literal("agent"), v.literal("user"))),
+        // The audit outbox of those grants and withdrawals, written in the same patch as the change itself (so a rolled-back
+        // change leaves no entry) and published to `documentHistory` afterwards, once per entry (`publishSetupApprovalAudit`).
+        codingAgentSetupApprovalAudit: v.optional(
+            v.array(
+                v.object({
+                    action: v.union(v.literal("grant"), v.literal("withdraw")),
+                    at: v.number(),
+                    id: v.string(),
+                    published: v.optional(v.boolean()),
+                    repoUrl: v.string(),
+                    setupSha: v.string(),
+                }),
+            ),
+        ),
+        // The `.neore/setup` runs the user approved in a coding-agent sandbox: the repository (clone form) and the checkout's
+        // commit id (`git rev-parse HEAD`, named `setupSha`), oldest first, capped (`coding_agents.functions.approveRepoSetup`). Server-written only.
+        codingAgentSetupApprovals: v.optional(v.array(v.object({ approvedAt: v.number(), repoUrl: v.string(), setupSha: v.string() }))),
         customAIProviders: v.optional(v.any()),
         customization: v.optional(v.any()),
         customModels: v.optional(v.any()),
@@ -820,6 +849,16 @@ export const schema = defineSchema({
         finishedAt: v.optional(v.number()),
         // A "Fix setup" run: the setup step it repairs, which it skips so its agent can run (`setup-fix.ts`).
         fixesSetupStep: v.optional(v.string()),
+        // The backend's record of the key hand-over, kept outside the sandbox: "offering" while an offer is in flight or lost,
+        // "sending" once the publish is about to run (it may have delivered), "delivered" once the script took the key. Neither lets a later key request in the sandbox trigger another offer.
+        keyHandover: v.optional(v.union(v.literal("offering"), v.literal("sending"), v.literal("delivered"))),
+        // When the open offer was made: an offer never settled lapses after `KEY_OFFER_LEASE_MS`.
+        keyOfferedAt: v.optional(v.number()),
+        // Counts the offers made: a poll that holds an older offer than the current one is stale and changes nothing.
+        keyOfferGeneration: v.optional(v.number()),
+        // Set when the run is claimed, before its script exists: this run uses the delayed key hand-over. A run without it
+        // (started by the earlier script, which got the key in its environment) never takes part in a hand-over.
+        keyProtocol: v.optional(v.boolean()),
         log: v.string(),
         // Byte offset into the sandbox's run log the poller has consumed.
         logOffset: v.optional(v.number()),
@@ -839,6 +878,10 @@ export const schema = defineSchema({
         prUrl: v.optional(v.string()),
         repoUrl: v.string(),
         sandboxId: v.optional(v.string()),
+        // Set by the first poll that offers the provider key, and never cleared: the approval prompt is decided by then (`claimKeyHandover`).
+        setupApprovalClosed: v.optional(v.boolean()),
+        // The checkout commit id (`git rev-parse HEAD`) whose `.neore/setup` this run skipped for lack of approval, until it is approved (`approveRepoSetup`).
+        setupApprovalSha: v.optional(v.string()),
         // The step a `setup-failed` run stopped at and the capped, redacted end of its log, kept for "Fix setup".
         setupFailure: v.optional(v.object({ logTail: v.string(), step: v.string() })),
         // On a fix run: the failed run it repairs, so its finish notification can link where that run was started.
@@ -937,6 +980,9 @@ export const schema = defineSchema({
         error: v.optional(v.string()),
         exitCode: v.optional(v.number()),
         input: v.string(),
+        // A send that carries the account's guidance: the computer's `manifestIssuedAt` when it was queued. A refusal that says the computer
+        // switched sharing off clears the switch only while the row still holds this value, so an opt-in renewed since is left alone.
+        manifestIssuedAt: v.optional(v.number()),
         output: v.optional(v.string()),
         // Where a `claimed` call is on the device, from its SIGNED progress
         // reports (`reportDeviceCallProgress`): the approval window shows it,
@@ -1377,6 +1423,38 @@ export const schema = defineSchema({
         .index("by_user_and_status", ["userId", "status"])
         .index("by_dataset_and_createdAt", ["datasetId", "createdAt"]),
 
+    // One queued Events webhook delivery (`public-api/event-webhook-deliveries.ts`): a matched log position (`kind` "event") or a
+    // gap ("gap"). `status` is "pending", "delivered" or "abandoned"; `webhookId` is stable across its attempts.
+    eventWebhookDeliveries: defineTable({
+        attempts: v.number(),
+        createdAt: v.number(),
+        eventId: v.string(),
+        firstAttemptAt: v.number(),
+        // The attempt in flight: a claim is refused until it lapses. Optional, so rows written before it read as none in flight.
+        inFlightUntil: v.optional(v.number()),
+        keyHash: v.string(),
+        kind: v.string(),
+        lastError: v.string(),
+        leaseUntil: v.number(),
+        name: v.string(),
+        nextAttemptAt: v.number(),
+        seq: v.number(),
+        status: v.string(),
+        // The lifetime of the subscription that queued the row (`subscriptionLifetime` there). A row whose lifetime no live
+        // subscription holds is an orphan: it is never claimed and is drained (`dispatchOn`).
+        subscriptionLifetime: v.string(),
+        timestamp: v.number(),
+        updatedAt: v.number(),
+        userId: v.string(),
+        webhookId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_status_nextAttemptAt", ["status", "nextAttemptAt"])
+        // Settled rows by when they settled, for the retention purge.
+        .index("by_status_updatedAt", ["status", "updatedAt"])
+        .index("by_userId_keyHash", ["userId", "keyHash"])
+        .index("by_userId_keyHash_lifetime_status_seq", ["userId", "keyHash", "subscriptionLifetime", "status", "seq"]),
+
     // The owner's approved callback hosts for Events webhooks (`auth/event-webhook-hosts.ts`). Written only from the owner's session.
     eventWebhookHosts: defineTable({
         createdAt: v.number(),
@@ -1399,6 +1477,10 @@ export const schema = defineSchema({
         principal: v.string(),
         scanSeq: v.number(),
         secretCiphertext: v.string(),
+        // A fresh random id for each lifetime of the subscription: set when a subscribe creates the row or renews an expired one, and
+        // kept by a refresh of a live one. Its queued deliveries carry it, so a re-subscribe under the same key never claims the old ones.
+        // Optional for the same reason: every subscribe that writes the row sets it, and the sweep neither scans nor sends a row that has none.
+        subscriptionLifetime: v.optional(v.string()),
         updatedAt: v.number(),
         url: v.string(),
         userId: v.string(),
@@ -1406,6 +1488,17 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId_keyHash", ["userId", "keyHash"])
         .index("by_expiresAt", ["expiresAt"]),
+
+    // The verification handshake's cache (SEP-3415): one row per (principal, callback URL), valid until `verifiedUntil`.
+    eventWebhookVerifications: defineTable({
+        createdAt: v.number(),
+        principal: v.string(),
+        url: v.string(),
+        userId: v.string(),
+        verifiedUntil: v.number(),
+    })
+        .shardBy("userId")
+        .index("by_userId_principal_url", ["userId", "principal", "url"]),
 
     /**
      * What a user sent through "Send feedback": a kind, their text, up to
@@ -2545,6 +2638,10 @@ export const schema = defineSchema({
         beatAt: v.optional(v.number()),
         // The turn's prompt carried a handoff; `turn_start` is the proof the agent received it (`acpSessions.handoffSentAt`).
         carriesHandoff: v.optional(v.boolean()),
+        // The turn's prompt carried account guidance for the agent: its digest and the stamp it was read under. The session records both at the
+        // turn's first agent event (`ingest.ts`), the proof the agent received it; a turn that ends before that records nothing.
+        contextDigest: v.optional(v.string()),
+        contextStamp: v.optional(v.string()),
         // The steps whose pause "Retry now" cut short (`retryPausedRunsNow`): the provider's limit may not have lifted, so
         // such a step may pause once more. It still counts toward the cap on pauses.
         earlySteps: v.optional(v.array(v.string())),

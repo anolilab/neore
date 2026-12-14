@@ -51,6 +51,33 @@ describe("the owner's approved callback hosts", () => {
         }
     });
 
+    it("erases the account's webhook verification records with the cascade delete, past one batch", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const identity = await signedIn(harness);
+
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < 205; index += 1) {
+                    await context.db.insert("eventWebhookVerifications", {
+                        createdAt: index,
+                        principal: "key-1",
+                        url: `https://hooks.example.com/${index}`,
+                        userId: identity.userId,
+                        verifiedUntil: 9,
+                    });
+                }
+            });
+            await harness.run(async (context: any) => await context.runMutation(cascadeDeleteUser, { userId: identity.userId }));
+
+            const left = await harness.run(async (context: any) => await context.db.eventWebhookVerifications.findMany({ where: { userId: identity.userId } }));
+
+            expect(left.page).toStrictEqual([]);
+        } finally {
+            harness.close();
+        }
+    });
+
     it("refuses a host approved once the account's erasure has begun, and stores nothing", async () => {
         const harness = lunoraTest(schema as never);
 
@@ -88,6 +115,7 @@ describe("the owner's approved callback hosts", () => {
                     principal: "key-1",
                     scanSeq: 0,
                     secretCiphertext: "ciphertext",
+                    subscriptionLifetime: "life-1",
                     updatedAt: 0,
                     url: "https://hooks.example.com/neore",
                     userId: identity.userId,
@@ -98,6 +126,11 @@ describe("the owner's approved callback hosts", () => {
             const left = await harness.run(async (context: any) => await context.db.eventWebhookSubscriptions.findMany({ where: { userId: identity.userId } }));
 
             expect(left.page).toStrictEqual([]);
+
+            // The shard is armed, so the sweep drains the subscription's queued deliveries.
+            const census = await harness.run(async (context: any) => await context.db.shardActivity.findFirst({ where: { shardKey: identity.userId } }));
+
+            expect(census?.nextDueAt).toBeDefined();
         } finally {
             harness.close();
         }
@@ -215,6 +248,52 @@ describe("the owner's approved callback hosts", () => {
 
             expect(await as.mutation(removeEventWebhookHost as never, { host: "hooks.example.com" } as never)).toStrictEqual({ removed: true });
             expect(await as.query(listEventWebhookHosts as never, {} as never)).toStrictEqual({ hosts: [] });
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("ends the owner's subscriptions on a removed host, leaves others, and arms the shard to drain their deliveries", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const identity = await signedIn(harness);
+            const as = harness.withIdentity(identity as never);
+            const subscription = (host: string, keyHash: string) => {
+                return {
+                    argumentsKey: "{}",
+                    createdAt: 0,
+                    expiresAt: Date.now() + 86_400_000,
+                    id: `sub_${keyHash}`,
+                    keyHash,
+                    minTimestamp: 0,
+                    name: "run.completed",
+                    principal: "key-1",
+                    scanSeq: 0,
+                    secretCiphertext: "ciphertext",
+                    subscriptionLifetime: `life-${keyHash}`,
+                    updatedAt: 0,
+                    url: `https://${host}/neore`,
+                    userId: identity.userId,
+                };
+            };
+
+            await harness.run(async (context: any) => {
+                for (const host of ["hooks.example.com", "other.example.com"]) {
+                    await context.db.insert("eventWebhookHosts", { createdAt: 0, host, userId: identity.userId });
+                }
+
+                await context.db.insert("eventWebhookSubscriptions", subscription("hooks.example.com", "a"));
+                await context.db.insert("eventWebhookSubscriptions", subscription("other.example.com", "b"));
+            });
+
+            expect(await as.mutation(removeEventWebhookHost as never, { host: "hooks.example.com" } as never)).toStrictEqual({ removed: true });
+
+            const left = await harness.run(async (context: any) => await context.db.eventWebhookSubscriptions.findMany({ where: { userId: identity.userId } }));
+            const census = await harness.run(async (context: any) => await context.db.shardActivity.findFirst({ where: { shardKey: identity.userId } }));
+
+            expect(left.page.map((row: { keyHash: string }) => row.keyHash)).toStrictEqual(["b"]);
+            expect(census?.nextDueAt).toBeDefined();
         } finally {
             harness.close();
         }

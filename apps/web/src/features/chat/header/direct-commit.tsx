@@ -1,0 +1,375 @@
+"use client";
+
+import { Trans, useLingui } from "@lingui/react/macro";
+import { Button } from "@neore/ui/components/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/dialog";
+import { Input } from "@neore/ui/components/input";
+import { Label } from "@neore/ui/components/label";
+import { Textarea } from "@neore/ui/components/textarea";
+import { AlertTriangle, Check, GitPullRequestArrow, Loader2 } from "lucide-react";
+import type { FC } from "react";
+import { useId, useMemo, useRef, useState } from "react";
+
+import { useChatMessages } from "@/features/chat/core/context/chat-context";
+import useHostSendErrorMessages from "@/features/chat/host/host-send-errors";
+import { prefillComposer } from "@/features/chat/thread/composer-prefill";
+import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
+
+import type { CommitDraft } from "./commit-draft";
+import { buildDraftPrompt, changedPathsOf, commitMessageFits, lastDraftOf, PULL_REQUEST_BODY_MAX, PULL_REQUEST_TITLE_MAX } from "./commit-draft";
+import { commitReasonText, pullRequestMessageText } from "./commit-reasons";
+import type { CommitRefusal, HostCommitState, PullRequestState } from "./use-host-commit";
+import useHostCommit from "./use-host-commit";
+
+/** The states in which the person can start again. */
+const RETRYABLE: ReadonlySet<HostCommitState["kind"]> = new Set(["failed", "refused", "unknown", "unreachable"]);
+
+/** The PostHog flag that shows the direct action. Off unless it is turned on. */
+export const DIRECT_COMMIT_FLAG = "direct-commit-pr";
+
+const EMPTY: CommitDraft = { body: "", commit: "", title: "" };
+
+/** What each refusal says: most reuse the words of a refused send; two are this action's own. */
+const useRefusalTexts = (): Record<CommitRefusal, string> => {
+    const { t } = useLingui();
+    const send = useHostSendErrorMessages();
+
+    return {
+        busy: send.busy,
+        ended: send.session_ended,
+        invalid: t`The message or the file names are not ones the computer will take.`,
+        locked: send.locked,
+        offline: send.offline,
+        out_of_scope: t`That computer may only be used in some projects, and this chat is not in one of them. Change this in the computer's settings.`,
+        outdated: send.outdated,
+        rate_limited: send.rate_limited,
+        running: send.turn_running,
+        unpaired: t`That computer is no longer paired.`,
+    };
+};
+
+interface Status {
+    text: string;
+    tone: "failed" | "ok" | "working";
+}
+
+/** What to say about the commit as it stands: nothing while it has not been asked for. */
+const useStatusOf = (state: HostCommitState): Status | undefined => {
+    const { i18n, t } = useLingui();
+    const refusals = useRefusalTexts();
+
+    switch (state.kind) {
+        case "done": {
+            return { text: t`Pushed ${state.commit.branch} as ${state.commit.sha.slice(0, 8)}.`, tone: "ok" };
+        }
+        case "failed": {
+            return { text: state.reason === undefined ? t`The commit could not be made.` : commitReasonText(i18n, state.reason), tone: "failed" };
+        }
+        case "refused": {
+            return { text: state.reason === undefined ? t`The commit could not be started.` : refusals[state.reason], tone: "failed" };
+        }
+        case "running":
+        case "sending": {
+            return { text: t`Committing and pushing…`, tone: "working" };
+        }
+        case "unknown": {
+            return { text: t`The computer did not answer. Check the repository there before trying again.`, tone: "failed" };
+        }
+        case "unreachable": {
+            return { text: t`Could not reach the server. Try again.`, tone: "failed" };
+        }
+        default: {
+            return undefined;
+        }
+    }
+};
+
+/** What to say when the pull request could not be opened: the limit, the backend's own words, or a general line; nothing otherwise. */
+const usePullRequestError = (pullRequest: PullRequestState): string => {
+    const { i18n, t } = useLingui();
+
+    if (pullRequest.kind !== "error") {
+        return "";
+    }
+
+    if (pullRequest.rateLimited === true) {
+        return t`Too many pull requests were opened lately. The branch is pushed; try again in a while.`;
+    }
+
+    return pullRequest.message === "" ? t`The pull request could not be opened.` : pullRequestMessageText(i18n, pullRequest.message);
+};
+
+interface DirectCommitDialogProps {
+    commit: ReturnType<typeof useHostCommit>;
+    draft: CommitDraft;
+    onClose: () => void;
+    onDraft: (draft: CommitDraft) => void;
+    threadId: string;
+}
+
+/** The dialog's body: read only while it is open, since it reads the chat's messages. */
+const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClose, onDraft, threadId }) => {
+    const { i18n, t } = useLingui();
+    const { messages, messagesStatus } = useChatMessages();
+    const { cancel, open, pullRequest, reset, start, state, stopFailed } = commit;
+    // The older messages load as the chat is scrolled: the files their turns changed are not listed until they are.
+    const olderUnloaded = messagesStatus === "CanLoadMore" || messagesStatus === "LoadingMore";
+    const paths = useMemo(() => changedPathsOf(messages), [messages]);
+    const agentDraft = useMemo(() => lastDraftOf(messages), [messages]);
+    const closeButton = useRef<HTMLButtonElement>(null);
+    // These buttons go away when the state is reset: focus moves to a button that stays.
+    const startAgain = () => {
+        reset();
+        closeButton.current?.focus();
+    };
+    const ids = { body: useId(), commit: useId(), commitHint: useId(), title: useId(), titleHint: useId() };
+    const busy = state.kind === "sending" || state.kind === "running";
+    const made = state.kind === "done";
+    const commitFits = commitMessageFits(draft.commit);
+    const canStart = !busy && !made && paths.length > 0 && draft.commit.trim() !== "" && commitFits;
+    const canOpenPullRequest =
+        made && state.commit.canOpenPullRequest && draft.title.trim() !== "" && pullRequest.kind !== "opening" && pullRequest.kind !== "opened";
+
+    const pullRequestError = usePullRequestError(pullRequest);
+
+    // The commit is made and the title is blank: the pull request cannot be opened until it is filled.
+    const titleBlocks = made && state.commit.canOpenPullRequest && draft.title.trim() === "" && pullRequest.kind !== "opened";
+
+    const status = useStatusOf(state);
+
+    return (
+        <>
+            <DialogHeader>
+                <DialogTitle>
+                    <Trans>Commit and open a pull request</Trans>
+                </DialogTitle>
+                <DialogDescription>
+                    <Trans>
+                        The files below are committed on the computer this chat runs on and the branch is pushed. Nothing else is staged. Read the text first.
+                    </Trans>
+                </DialogDescription>
+            </DialogHeader>
+            <DialogPanel className="flex flex-col gap-3">
+                <p className="text-sm font-medium">
+                    {paths.length === 0 ? t`No file was changed in this chat.` : t`Files changed in this chat: ${paths.length}`}
+                </p>
+                {olderUnloaded && (
+                    <p className="text-muted-foreground text-xs">
+                        <Trans>Older messages are not loaded, so the files their turns changed are not listed.</Trans>
+                    </p>
+                )}
+                {paths.length > 0 && (
+                    <ul className="text-muted-foreground font-mono text-xs">
+                        {paths.map((path) => (
+                            <li key={path}>{path}</li>
+                        ))}
+                    </ul>
+                )}
+                <div className="flex flex-wrap gap-2">
+                    <Button
+                        onClick={() => {
+                            prefillComposer(threadId, buildDraftPrompt(i18n));
+                            onClose();
+                        }}
+                        size="sm"
+                        variant="outline"
+                    >
+                        <Trans>Ask the agent to write the text</Trans>
+                    </Button>
+                    <Button
+                        disabled={agentDraft === undefined || busy || pullRequest.kind === "opening" || pullRequest.kind === "opened"}
+                        // After the commit its message is made and shown as it was: only the pull request's fields are filled.
+                        onClick={() => agentDraft && onDraft(made ? { ...agentDraft, commit: draft.commit } : agentDraft)}
+                        size="sm"
+                        variant="outline"
+                    >
+                        <Trans>Use the agent&apos;s text</Trans>
+                    </Button>
+                </div>
+                <Label className="text-sm font-medium" htmlFor={ids.commit}>
+                    <Trans>Commit message</Trans>
+                </Label>
+                <Textarea
+                    aria-describedby={commitFits ? undefined : ids.commitHint}
+                    aria-invalid={!commitFits}
+                    disabled={busy || made}
+                    id={ids.commit}
+                    onChange={(event) => onDraft({ ...draft, commit: event.target.value })}
+                    required
+                    rows={4}
+                    value={draft.commit}
+                />
+                {!commitFits && (
+                    <p className="text-destructive text-sm" id={ids.commitHint} role="alert">
+                        <Trans>The commit message is over 4096 bytes or holds a character the computer refuses. Shorten it.</Trans>
+                    </p>
+                )}
+                <Label className="text-sm font-medium" htmlFor={ids.title}>
+                    <Trans>Pull request title</Trans>
+                </Label>
+                <Input
+                    aria-describedby={titleBlocks ? ids.titleHint : undefined}
+                    aria-invalid={titleBlocks}
+                    disabled={pullRequest.kind === "opened" || pullRequest.kind === "opening"}
+                    id={ids.title}
+                    maxLength={PULL_REQUEST_TITLE_MAX}
+                    onChange={(event) => onDraft({ ...draft, title: event.target.value })}
+                    required={made && state.commit.canOpenPullRequest}
+                    value={draft.title}
+                />
+                {titleBlocks && (
+                    <p className="text-destructive text-sm" id={ids.titleHint} role="alert">
+                        <Trans>Enter a title for the pull request.</Trans>
+                    </p>
+                )}
+                <Label className="text-sm font-medium" htmlFor={ids.body}>
+                    <Trans>Pull request description</Trans>
+                </Label>
+                <Textarea
+                    disabled={pullRequest.kind === "opened" || pullRequest.kind === "opening"}
+                    id={ids.body}
+                    maxLength={PULL_REQUEST_BODY_MAX}
+                    onChange={(event) => onDraft({ ...draft, body: event.target.value })}
+                    rows={5}
+                    value={draft.body}
+                />
+                <div aria-live="polite" role="status">
+                    {status && (
+                        <p className={status.tone === "failed" ? "text-destructive flex items-center gap-1 text-sm" : "flex items-center gap-1 text-sm"}>
+                            {status.tone === "working" && <Loader2 aria-hidden className="size-4 animate-spin" />}
+                            {status.tone === "ok" && <Check aria-hidden className="size-4" />}
+                            {status.tone === "failed" && <AlertTriangle aria-hidden className="size-4" />}
+                            {status.text}
+                        </p>
+                    )}
+                    {pullRequest.kind === "opening" && (
+                        <p className="text-sm">
+                            <Trans>Opening pull request…</Trans>
+                        </p>
+                    )}
+                    {stopFailed && state.kind === "running" && (
+                        <p className="text-destructive text-sm">
+                            <Trans>Could not reach the server. Try again.</Trans>
+                        </p>
+                    )}
+                    {made && !state.commit.canOpenPullRequest && (
+                        <p className="text-muted-foreground text-sm">
+                            <Trans>This host&apos;s pull requests cannot be opened from here. The branch is pushed.</Trans>
+                        </p>
+                    )}
+                    {pullRequest.kind === "opened" && (
+                        <p className="text-sm">
+                            <a className="underline" href={pullRequest.url} rel="noreferrer" target="_blank">
+                                <Trans>View the pull request</Trans>
+                            </a>
+                        </p>
+                    )}
+                    {pullRequest.kind === "error" && <p className="text-destructive text-sm">{pullRequestError}</p>}
+                </div>
+            </DialogPanel>
+            <DialogFooter>
+                {state.kind === "running" && (
+                    <Button
+                        onClick={() => {
+                            cancel();
+                            // The Stop button goes away when the call ends: focus moves to a button that stays.
+                            closeButton.current?.focus();
+                        }}
+                        variant="outline"
+                    >
+                        <Trans>Stop</Trans>
+                    </Button>
+                )}
+                {RETRYABLE.has(state.kind) && (
+                    <Button onClick={startAgain} variant="outline">
+                        <Trans>Try again</Trans>
+                    </Button>
+                )}
+                <Button onClick={onClose} ref={closeButton} variant="outline">
+                    <Trans>Close</Trans>
+                </Button>
+                {made && (
+                    <Button
+                        disabled={pullRequest.kind === "opening"}
+                        onClick={() => {
+                            // The next commit is a new one: the message of the last is not carried into it. The pull request's text stays.
+                            onDraft({ ...draft, commit: "" });
+                            startAgain();
+                        }}
+                        variant="outline"
+                    >
+                        <Trans>Commit more changes</Trans>
+                    </Button>
+                )}
+                {made ? (
+                    <Button
+                        disabled={!canOpenPullRequest}
+                        onClick={() => {
+                            open({ body: draft.body, title: draft.title });
+                            // This button is disabled while the request runs: focus moves to a button that stays.
+                            closeButton.current?.focus();
+                        }}
+                    >
+                        {pullRequest.kind === "opening" ? (
+                            <Loader2 aria-hidden className="size-4 animate-spin" />
+                        ) : (
+                            <GitPullRequestArrow aria-hidden className="size-4" />
+                        )}
+                        <Trans>Open the pull request</Trans>
+                    </Button>
+                ) : (
+                    <Button
+                        disabled={!canStart}
+                        onClick={() => {
+                            start({ message: draft.commit, paths });
+                            // This button is disabled while the request runs: focus moves to a button that stays.
+                            closeButton.current?.focus();
+                        }}
+                    >
+                        <Trans>Commit and push</Trans>
+                    </Button>
+                )}
+            </DialogFooter>
+        </>
+    );
+};
+
+/**
+ * The direct way to "Commit and open a pull request" for a chat on a computer: the person reads (or asks the agent for) the text, then the
+ * computer commits this chat's files and pushes the branch, and the backend opens the pull request. The prompt route beside it stays.
+ */
+const DirectCommit: FC<{ threadId: string }> = ({ threadId }) => {
+    const { t } = useLingui();
+    // Off until the flag is on: the prompt route beside it is the way until then.
+    const isEnabled = useFeatureFlagEnabled(DIRECT_COMMIT_FLAG) === true;
+    const [isOpen, setIsOpen] = useState(false);
+    // Here, not in the dialog: the commit made and its pull request step outlive the dialog being closed.
+    const commit = useHostCommit(threadId);
+    // Kept here, not in the dialog: it survives the dialog being closed to send the agent's request.
+    const [draft, setDraft] = useState<CommitDraft>(EMPTY);
+
+    if (!isEnabled) {
+        return null;
+    }
+
+    return (
+        <>
+            <Button
+                aria-label={t`Commit and open a pull request directly`}
+                className="text-muted-foreground h-7 px-2 text-xs"
+                onClick={() => setIsOpen(true)}
+                size="sm"
+                variant="ghost"
+            >
+                <GitPullRequestArrow aria-hidden className="size-3.5" />
+            </Button>
+            <Dialog onOpenChange={setIsOpen} open={isOpen}>
+                <DialogContent>
+                    {isOpen && <DirectCommitDialog commit={commit} draft={draft} onClose={() => setIsOpen(false)} onDraft={setDraft} threadId={threadId} />}
+                </DialogContent>
+            </Dialog>
+        </>
+    );
+};
+
+export default DirectCommit;

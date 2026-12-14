@@ -7,7 +7,8 @@
     "implicitDependencies": [],
     "targets": {
         "dev": {
-            "command": "pnpm dev",
+            "command": "pnpm exec vite dev --port 5173",
+            "dependsOn": ["^codegen"],
             "preset": "server",
             "options": {
                 "service": {
@@ -20,6 +21,44 @@
                     }
                 }
             }
+        },
+        "test": {
+            "//": "The story guard (`src/storybook/quarantine.guard.test.ts`) reads the stories of `packages/ui` and `packages/chat-ui`; `^production` does not hash them, so they are listed here.",
+            "inputs": [
+                "default",
+                "^production",
+                "{projectRoot}/vite.config.ts",
+                "{projectRoot}/vitest.config.ts",
+                "{workspaceRoot}/scripts/vitest/time-sharding.ts",
+                "{workspaceRoot}/scripts/vitest/timings/*.json",
+                {
+                    "env": "VITEST_SHARD"
+                },
+                {
+                    "env": "VITEST_RECORD_TIMINGS"
+                },
+                "{workspaceRoot}/packages/ui/src/**/*.stories.@(ts|tsx)",
+                "{workspaceRoot}/packages/chat-ui/src/**/*.stories.@(ts|tsx)"
+            ]
+        },
+        "test:coverage": {
+            "//": "The story guard (`src/storybook/quarantine.guard.test.ts`) reads the stories of `packages/ui` and `packages/chat-ui`; `^production` does not hash them, so they are listed here.",
+            "inputs": [
+                "default",
+                "^production",
+                "{projectRoot}/vite.config.ts",
+                "{projectRoot}/vitest.config.ts",
+                "{workspaceRoot}/scripts/vitest/time-sharding.ts",
+                "{workspaceRoot}/scripts/vitest/timings/*.json",
+                {
+                    "env": "VITEST_SHARD"
+                },
+                {
+                    "env": "VITEST_RECORD_TIMINGS"
+                },
+                "{workspaceRoot}/packages/ui/src/**/*.stories.@(ts|tsx)",
+                "{workspaceRoot}/packages/chat-ui/src/**/*.stories.@(ts|tsx)"
+            ]
         }
     }
 }

@@ -158,7 +158,10 @@ export const selectModel = async (
 
     if (!best) {
         // No eligible candidates — fall back to first in tier pool
-        const fallbackId = modelPool[0] ?? "gpt-4o";
+        // A query with an image never falls back to a model that cannot take one.
+        const requiresImages = score.multimodal > 0;
+        const poolChoice = requiresImages ? modelPool.find((id) => candidates.some((c) => c.modelId === id && c.supportsMultimodal)) : modelPool[0];
+        const fallbackId = poolChoice ?? (requiresImages ? candidates.find((c) => c.supportsMultimodal)?.modelId : undefined) ?? modelPool[0] ?? "gpt-4o";
         const fallbackCandidate = candidates.find((c) => c.modelId === fallbackId);
 
         return {

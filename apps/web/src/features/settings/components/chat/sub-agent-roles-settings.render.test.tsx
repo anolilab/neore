@@ -389,6 +389,15 @@ describe("SubAgentRolesSettings", () => {
         expect(screen.getAllByText("model-gone").length).toBeGreaterThan(0);
     });
 
+    it("shows a saved retired id as it is saved when the model that now runs it is not offered either", async () => {
+        // `cf-kimi-k2.5` runs as `cf-qwen3.8-27b`, which this list does not offer: the saved id keeps its label.
+        state.roles = { review: { model: "cf-kimi-k2.5" } };
+        renderSettings();
+
+        expect(await screen.findByText("This model cannot run for you, so the role is not offered to the assistant. Pick another one.")).toBeDefined();
+        expect(screen.getAllByText("cf-kimi-k2.5").length).toBeGreaterThan(0);
+    });
+
     it("does not call a saved model unusable before the plan it depends on has loaded", async () => {
         state.accessPending = true;
         state.roles = { review: { model: "model-gone" } };

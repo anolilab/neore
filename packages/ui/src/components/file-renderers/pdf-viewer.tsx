@@ -15,8 +15,10 @@ import "react-pdf/dist/Page/TextLayer.css";
 import { useLingui } from "@lingui/react/macro";
 import { isFetchableUrl, useFetchableOrigins } from "@ui/hooks/use-fetchable-origins";
 import cn from "@ui/utils/cn";
-import { ChevronLeft, ChevronRight, Minus, Plus, ZoomIn } from "lucide-react";
-import type { FC } from "react";
+import { latestPdfUrl } from "@ui/utils/pdf-preview-event";
+import { safeImageDownloadUrl, saveOnClick } from "@ui/utils/save-from-url";
+import { ChevronLeft, ChevronRight, Download, Minus, Plus, ZoomIn } from "lucide-react";
+import type { FC, SyntheticEvent } from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Document, Page } from "react-pdf";
 
@@ -28,10 +30,32 @@ export interface PdfViewerProps {
     filename?: string;
     /** Takes the height its parent gives it, instead of a 600px document area. */
     fill?: boolean;
+    /** Leaves out the save link, for a host that has its own download action (the side panel). */
+    hideSave?: boolean;
     url: string;
 }
 
-const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, url }) => {
+/** A `data:` URL of a PDF is a valid save target; any other `data:` type (HTML, SVG) would save as an attacker-chosen file. */
+const PDF_DATA_URL = /^data:application\/pdf[;,]/iu;
+const DATA_URL = /^data:/iu;
+
+/**
+ * The `href` of the save link: a PDF data URL, or an http(s) or `blob:` URL. Any other `data:` URL is refused, even a
+ * raster image, since a download would save its bytes under the PDF's name. `undefined` means no link.
+ */
+const pdfSaveHref = (url: string): string | undefined => {
+    const trimmed = url.trim();
+
+    if (PDF_DATA_URL.test(trimmed)) {
+        return trimmed;
+    }
+
+    return DATA_URL.test(trimmed) ? undefined : safeImageDownloadUrl(trimmed);
+};
+
+const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSave, url: rawUrl }) => {
+    // Every use below takes the trimmed address, so the preview, the origin check and the save link agree on one URL.
+    const url = rawUrl.trim();
     const { t } = useLingui();
     const [numberPages, setNumberPages] = useState<number>(0);
     const [loadState, setLoadState] = useState<"failed" | "loaded" | "loading">("loading");
@@ -42,6 +66,28 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, url }) 
     // A URL the page may not fetch is refused before any request, as the thumbnail refuses it.
     const origins = useFetchableOrigins();
     const refused = !isFetchableUrl(url, origins);
+    // Like the panel's own links, the save link is offered only for a URL the page may fetch. The check runs on the
+    // trimmed href the link actually navigates to, not the raw prop: whitespace the URL parser keeps can make the raw
+    // string look same-origin while the link goes elsewhere.
+    // Read again at each use: a signed URL can expire while the PDF stays open, and latestPdfUrl holds the newest one for the file.
+    // Set when a save fails: a long-open PDF's link may have expired, and the alert says the save did not happen.
+    const [saveFailed, setSaveFailed] = useState(false);
+    // Each click is an attempt: only a failure of the latest one may show the alert.
+    const latestAttempt = useRef(0);
+    const saveTargetNow = (): string | undefined => {
+        // A data URL is its own file: the remembered-URL key drops everything after a `?`, which can be part of its payload.
+        const href = pdfSaveHref(DATA_URL.test(url) ? url : latestPdfUrl(url));
+
+        return !hideSave && !refused && href !== undefined && isFetchableUrl(href, origins) ? href : undefined;
+    };
+    const saveTarget = saveTargetNow();
+    const refreshSaveHref = (event: SyntheticEvent<HTMLAnchorElement>): void => {
+        const href = saveTargetNow();
+
+        if (href !== undefined) {
+            event.currentTarget.href = href;
+        }
+    };
     // The shared pdf.js worker, taken after commit and only for a document that will load: it renders once it is there.
     const pdfOptions = useSharedPdfOptions(loadState !== "failed" && !refused);
 
@@ -173,8 +219,63 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, url }) 
                     </button>
                 </div>
 
-                {filename && <span className="text-muted-foreground max-w-[120px] truncate text-xs">{filename}</span>}
+                {(filename || saveTarget !== undefined) && (
+                    <div className="flex min-w-0 items-center gap-2">
+                        {filename && <span className="text-muted-foreground max-w-[120px] truncate text-xs">{filename}</span>}
+                        {saveTarget !== undefined && (
+                            <a
+                                aria-label={filename ? t`Download ${filename}` : t`Download`}
+                                className="hover:bg-accent inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded p-1"
+                                download={filename ?? "document.pdf"}
+                                href={saveTarget}
+                                // A middle click, a context menu or a focus uses the link's href without a click: it is read again first.
+                                onAuxClick={refreshSaveHref}
+                                onClick={(event) => {
+                                    // Only a plain click saves: a modified one or another button opens the link in a tab, and must not clear
+                                    // the alert of a save that failed.
+                                    const saves = event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+                                    const attempt = saves ? ++latestAttempt.current : latestAttempt.current;
+
+                                    if (saves) {
+                                        setSaveFailed(false);
+                                    }
+
+                                    // A data URL is already in the link: the browser saves it natively, since a fetch of it is blocked by the page's policy.
+                                    const target = saveTargetNow();
+
+                                    if (target !== undefined && DATA_URL.test(target)) {
+                                        return;
+                                    }
+
+                                    saveOnClick(target, filename, "document.pdf", {
+                                        // The alert says the save did not happen: the browser's error tab for the expired link is not opened as well.
+                                        fallback: false,
+                                        headersDeadlineMs: PDF_LOAD_TIMEOUT_MS,
+                                        onFailure: () => {
+                                            if (attempt === latestAttempt.current) {
+                                                setSaveFailed(true);
+                                            }
+                                        },
+                                    })(event);
+                                }}
+                                onContextMenu={refreshSaveHref}
+                                onFocus={refreshSaveHref}
+                                onKeyDown={refreshSaveHref}
+                                onPointerDown={refreshSaveHref}
+                                rel="noopener noreferrer"
+                                target="_blank"
+                            >
+                                <Download aria-hidden="true" className="size-4" />
+                            </a>
+                        )}
+                    </div>
+                )}
             </div>
+            {saveFailed && (
+                <p className="text-destructive px-1 text-xs" role="alert">
+                    {t`The PDF could not be downloaded.`}
+                </p>
+            )}
 
             {/* PDF Content */}
             <div

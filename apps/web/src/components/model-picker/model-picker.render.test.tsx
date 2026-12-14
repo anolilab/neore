@@ -30,10 +30,14 @@ vi.mock("@/hooks/use-feature-flagged-models", () => {
     return { default: () => [] };
 });
 
+const filters = vi.hoisted(() => {
+    return { loaded: true };
+});
+
 vi.mock("@/hooks/use-model-filter-rules", () => {
     return {
         useBlockedCreators: () => {
-            return { blockedCreators: [], isLoaded: true, setBlockedCreators: vi.fn() };
+            return { blockedCreators: [], isLoaded: filters.loaded, setBlockedCreators: vi.fn() };
         },
         withCreatorHidden: (blocked: string[]) => blocked,
         withoutCreator: (blocked: string[]) => blocked,
@@ -141,12 +145,65 @@ describe("ModelPicker opening scope", () => {
     });
 
     it("keeps the opening scope when leaving Starred for All models", () => {
-        render(<ModelPicker defaultModeFilter="text" footer={null} initialModelId={kimi.id} models={[kimi, gpt]} />);
+        // A star on the other creator's model, so the picker opens on Starred and the click below is the Starred-to-All move.
+        render(<ModelPicker defaultModeFilter="text" favorites={[gpt.id]} footer={null} initialModelId={kimi.id} models={[kimi, gpt]} />);
 
+        expect(screen.getByText("GPT-5")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "All models" }));
 
         expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
         expect(screen.queryByText("GPT-5")).toBeNull();
+    });
+});
+
+describe("ModelPicker opening creator scope", () => {
+    const flux = { displayProvider: "Black Forest Labs", id: "bfl/flux", mode: "image", name: "Flux", provider: "fal" } as GatewayModel;
+
+    it("lists the other creators' models when the selected model's creator has none of the type shown", () => {
+        render(<ModelPicker defaultModeFilter="text" defaultTab="all" footer={null} initialModelId={flux.id} models={[flux, gpt]} />);
+
+        expect(screen.getByText("GPT-5")).toBeTruthy();
+    });
+});
+
+describe("ModelPicker starting tab", () => {
+    const starting = (favorites: string[], models: GatewayModel[] = [kimi, gpt]) => (
+        <ModelPicker defaultModeFilter="text" favorites={favorites} footer={null} models={models} />
+    );
+
+    it("opens on All models when nothing is starred, so a new person sees models and a search finds them", () => {
+        render(starting([]));
+
+        expect(screen.queryByText("No starred models")).toBeNull();
+        expect(screen.getByText("GPT-5")).toBeTruthy();
+        expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
+    });
+
+    it("opens on All models when every saved star is gone from the catalog, so the list is not empty", () => {
+        render(starting(["a/model-removed-from-the-catalog"]));
+
+        expect(screen.getByText("GPT-5")).toBeTruthy();
+        expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
+    });
+
+    it("opens on All models while the saved filters are not read, since a star may belong to a creator they hide", () => {
+        filters.loaded = false;
+
+        try {
+            render(starting([gpt.id]));
+
+            expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
+            expect(screen.getByText("GPT-5")).toBeTruthy();
+        } finally {
+            filters.loaded = true;
+        }
+    });
+
+    it("opens on Starred when something is starred, and lists only the starred models", () => {
+        render(starting([gpt.id]));
+
+        expect(screen.getByText("GPT-5")).toBeTruthy();
+        expect(screen.queryByText("Kimi K2.5 (Workers AI)")).toBeNull();
     });
 });
 
@@ -174,5 +231,18 @@ describe("ModelPicker guest banner", () => {
 
         expect(screen.getByRole("link", { name: "Sign in to unlock all models." }).getAttribute("href")).toBe("/auth/sign-in");
         expect(screen.queryByRole("link", { name: "Subscribe for $8/mo to unlock all models." })).toBeNull();
+    });
+});
+
+describe("ModelPicker selection modes", () => {
+    it("offers the Parallel tab, and hides it for a caller that takes one model only", () => {
+        const view = render(<ModelPicker defaultModeFilter="text" defaultTab="all" footer={null} models={[kimi, gpt]} />);
+
+        expect(screen.getByRole("button", { name: "Parallel" })).toBeTruthy();
+
+        view.rerender(<ModelPicker defaultModeFilter="text" defaultTab="all" footer={null} models={[kimi, gpt]} singleOnly />);
+
+        expect(screen.queryByRole("button", { name: "Parallel" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Single" })).toBeNull();
     });
 });

@@ -3,6 +3,7 @@
 import { plural } from "@lingui/core/macro";
 import { Plural, useLingui } from "@lingui/react/macro";
 import type { GatewayModel } from "@neore/ai/models";
+import { enabledModelOf } from "@neore/ai/models";
 import { ProviderIcon } from "@neore/ui/components/ai-elements/provider-icon";
 import { Button } from "@neore/ui/components/button";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from "@neore/ui/components/drawer";
@@ -42,7 +43,11 @@ interface ModelPickerButtonProps {
     placeholder?: string;
     /** When provided (≥2 ids), renders the multi-model comparison trigger */
     selectedModelIds?: string[];
+    /** Hides the Parallel tab, for a caller that takes one model only (`onSelectMultiple` is never called). */
+    singleOnly?: boolean;
     size?: "default" | "xs" | "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg";
+    /** Lists only enabled text models and hides the type filter, for a caller whose pick must be a text model. */
+    textOnly?: boolean;
     /** What a form field gives its control (`FormControl`): the id its label targets and its description and error state. */
     triggerProps?: Pick<ComponentProps<"button">, "aria-describedby" | "aria-invalid" | "id">;
     variant?: "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
@@ -93,7 +98,9 @@ const ModelPickerButton: FC<ModelPickerButtonProps> = ({
     onSelectMultiple,
     placeholder,
     selectedModelIds,
+    singleOnly = false,
     size = "default",
+    textOnly = false,
     triggerProps,
     variant = "outline",
 }) => {
@@ -107,7 +114,13 @@ const ModelPickerButton: FC<ModelPickerButtonProps> = ({
     // Custom endpoints only when the picker opens, or when the current pick is
     // one (its label comes from that list) — not on every first paint.
     const customModels = useCustomModels(includeCustomModels && (open || Boolean(modelId?.startsWith("custom:"))));
-    const featureFlaggedModels = useMemo(() => (customModels.length > 0 ? [...gatewayModels, ...customModels] : gatewayModels), [gatewayModels, customModels]);
+    // The current model's label only: a hosted custom chat's own model, which the list below does not offer, still names itself.
+    const currentCustomModels = useCustomModels(textOnly && Boolean(modelId?.startsWith("custom:")));
+    const featureFlaggedModels = useMemo(() => {
+        const listed = customModels.length > 0 ? [...gatewayModels, ...customModels] : gatewayModels;
+
+        return textOnly ? listed.filter((entry) => enabledModelOf(entry.id, { mode: "text" }) !== undefined) : listed;
+    }, [gatewayModels, customModels, textOnly]);
     const { favoriteModelIds, swapFavorites, toggleFavorite } = useFavoriteModels();
     const { nicknames } = useModelNicknames();
 
@@ -132,11 +145,14 @@ const ModelPickerButton: FC<ModelPickerButtonProps> = ({
         }
 
         if (modelId) {
-            return findModelById(featureFlaggedModels, modelId) ?? findModelById(allGatewayModels, modelId);
+            return findModelById(featureFlaggedModels, modelId) ?? findModelById(allGatewayModels, modelId) ?? findModelById(currentCustomModels, modelId);
         }
 
         return undefined;
-    }, [modelProp, modelId, featureFlaggedModels, allGatewayModels]);
+    }, [modelProp, modelId, featureFlaggedModels, allGatewayModels, currentCustomModels]);
+
+    // The picker selects by exact id: a saved retired id opens on the model that now runs it, as the trigger names it.
+    const pickerModelId = isComparisonMode ? undefined : (findModelById(featureFlaggedModels, modelId)?.id ?? modelId);
 
     const handleSelect = useCallback(
         (selectedModelId: string) => {
@@ -217,7 +233,8 @@ const ModelPickerButton: FC<ModelPickerButtonProps> = ({
                         <ModelPicker
                             favorites={favoriteModelIds}
                             footer={null}
-                            initialModelId={isComparisonMode ? undefined : modelId}
+                            hideModeFilter={textOnly}
+                            initialModelId={pickerModelId}
                             initialModelIds={isComparisonMode ? selectedModelIds : undefined}
                             isAnonymous={isAnonymous}
                             models={featureFlaggedModels}
@@ -226,6 +243,7 @@ const ModelPickerButton: FC<ModelPickerButtonProps> = ({
                             onSelectMultiple={handleSelectMultiple}
                             onToggleFavorite={toggleFavorite}
                             panelClassName="h-[50vh]"
+                            singleOnly={singleOnly}
                         />
                     </div>
                 </DrawerContent>
@@ -237,7 +255,8 @@ const ModelPickerButton: FC<ModelPickerButtonProps> = ({
         <ModelPicker
             favorites={favoriteModelIds}
             footer={null}
-            initialModelId={isComparisonMode ? undefined : modelId}
+            hideModeFilter={textOnly}
+            initialModelId={pickerModelId}
             initialModelIds={isComparisonMode ? selectedModelIds : undefined}
             isAnonymous={isAnonymous}
             models={featureFlaggedModels}
@@ -245,6 +264,7 @@ const ModelPickerButton: FC<ModelPickerButtonProps> = ({
             onSelect={handleSelect}
             onSelectMultiple={handleSelectMultiple}
             onToggleFavorite={toggleFavorite}
+            singleOnly={singleOnly}
         />
     );
 

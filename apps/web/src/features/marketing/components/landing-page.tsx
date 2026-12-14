@@ -200,7 +200,7 @@ const modelProviders: ModelProvider[] = [
 
 const features = [
     {
-        description: msg`Switch between GPT-4, Claude, Gemini, and DeepSeek mid-conversation. Compare answers, pick the best one — no extra tabs, no extra logins.`,
+        description: msg`Switch between GPT-5, Claude, Gemini, and DeepSeek mid-conversation. Compare answers, pick the best one — no extra tabs, no extra logins.`,
         icon: Bot,
         tabLabel: msg`Multi-Model Chat`,
         title: msg`Every leading AI model. One conversation.`,
@@ -226,7 +226,7 @@ const benefits = [
         title: msg`One subscription, not six`,
     },
     {
-        description: msg`Ask GPT-4, Claude, and Gemini the same question. Run the same prompt across FLUX, Imagen, and Stable Diffusion. Pick the winner — not the default.`,
+        description: msg`Ask GPT-5, Claude, and Gemini the same question. Run the same prompt across FLUX, Imagen, and Stable Diffusion. Pick the winner — not the default.`,
         icon: Search,
         title: msg`Compare before you commit`,
     },
@@ -254,7 +254,7 @@ const benefits = [
 
 const faqItems = [
     {
-        answer: msg`Neore includes 30+ models: GPT-4, Claude, Gemini, and DeepSeek for chat. FLUX, Imagen, Stable Diffusion, and Recraft for images. Runway, Luma, Kling, and Pika for video. Switch between any of them mid-conversation.`,
+        answer: msg`Neore includes 30+ models: GPT-5, Claude, Gemini, and DeepSeek for chat. FLUX, Imagen, Stable Diffusion, and Recraft for images. Runway, Luma, Kling, and Pika for video. Switch between any of them mid-conversation.`,
         question: msg`Which AI models are included?`,
     },
     {
@@ -274,7 +274,7 @@ const faqItems = [
         question: msg`What's included in the free plan?`,
     },
     {
-        answer: msg`ChatGPT gives you one model family. Neore gives you 30+ models from 12 providers — chat, image generation, video creation, a canvas editor, code execution, and deep research. Same $20/month, but you get GPT-4 plus Claude, Gemini, FLUX, Runway, and 25 more.`,
+        answer: msg`ChatGPT gives you one model family. Neore gives you 30+ models from 12 providers — chat, image generation, video creation, a canvas editor, code execution, and deep research. Same $20/month, but you get GPT-5 plus Claude, Gemini, FLUX, Runway, and 25 more.`,
         question: msg`How is Neore different from ChatGPT?`,
     },
 ];
@@ -610,7 +610,7 @@ const LandingPage: FC = () => {
                                     </Trans>
                                 </h2>
                                 <p className="max-w-xl text-base text-white/50 sm:text-lg">
-                                    {t`GPT-4, Claude, Gemini, FLUX, Runway, Luma, and 25 more — one subscription replaces $100+/month in separate tools.`}
+                                    {t`GPT-5, Claude, Gemini, FLUX, Runway, Luma, and 25 more — one subscription replaces $100+/month in separate tools.`}
                                 </p>
                             </div>
                         </FadeIn>

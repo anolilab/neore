@@ -11,6 +11,7 @@
  */
 
 import type { ModelMessage } from "@ai-sdk/provider-utils";
+import { resolveRetiredModelId } from "@neore/ai/models";
 
 import { computeTaint } from "../../devices/lib/taint";
 import { DROPPED_SUMMARY_NOTE, formatTaintLine, SUMMARY_HEADER } from "./compressed-history";
@@ -244,7 +245,18 @@ export const estimateTokens = (messages: ModelMessage[]): number => charsToToken
  * Falls back to 128K if unknown. Checked from most specific to least.
  */
 export const getModelContextWindow = (modelId: string): number => {
-    const id = modelId.toLowerCase();
+    // A model Cloudflare removed is sized as the model that now runs it.
+    const canonicalId = resolveRetiredModelId(modelId);
+    const id = canonicalId.toLowerCase();
+
+    // The two Workers AI models with a long window, by their exact ids: a custom endpoint may carry the same words in its own model id.
+    if (canonicalId === "cf-qwen3.8-27b") {
+        return 262_144;
+    }
+
+    if (canonicalId === "cf-gemma-4-26b") {
+        return 256_000;
+    }
 
     // Gemini models: 1M-2M context
     if (id.includes("gemini-2")) {

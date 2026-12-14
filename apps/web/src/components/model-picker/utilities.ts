@@ -1,4 +1,5 @@
 import type { GatewayModel } from "@neore/ai/models";
+import { resolveRetiredModelId } from "@neore/ai/models";
 
 /**
  * Known creator slug → display name mapping.
@@ -346,14 +347,19 @@ export const getModelModeName = (mode: "text" | "image" | "video" | "speech-to-t
 
 /**
  * Look up a catalog entry by its gateway id, returning `undefined` when the id
- * is unset or no longer present in the catalog.
+ * is unset or no longer present in the catalog. A saved id of a model that was
+ * retired finds the model that now runs it.
  */
 export const findModelById = (models: GatewayModel[], modelId: string | undefined): GatewayModel | undefined => {
     if (!modelId) {
         return undefined;
     }
 
-    return models.find((m) => m.id === modelId);
+    // The model that now runs a retired id, when the list has it; else the id as saved (a list that adds the saved id of a
+    // model it no longer offers, so it still has a label).
+    const id = resolveRetiredModelId(modelId);
+
+    return models.find((m) => m.id === id) ?? models.find((m) => m.id === modelId);
 };
 
 /**

@@ -13,6 +13,8 @@ import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { useCRPC } from "@/lib/lunora/crpc";
 
+import SetupApprovalsSettings from "./setup-approvals-settings";
+
 type BrowserClickMode = "page" | "pointer" | "all";
 
 /** The stored click mode as one of the three modes; anything else (an unset or unknown value) is the safe default, "page". */
@@ -240,6 +242,8 @@ const AgentSettings: FC = () => {
                     </RadioGroup>
                 </div>
             </SettingsCard>
+
+            <SetupApprovalsSettings />
 
             <SettingsCard description={t`Estimated token cost per conversation`} title={t`Token Cost Impact`}>
                 <div className="text-muted-foreground py-3 text-sm">
