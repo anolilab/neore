@@ -330,6 +330,7 @@ describe("a late walk whose index upsert failed", () => {
         // Every vector is lost: the repairs of a page cost more calls than a run has left after the first pages.
         const index = fakeIndex({});
         let start: { cursor?: string; dirty: boolean } | undefined;
+        let stoppedMidPass = 0;
 
         for (let runs = 0; runs < 30; runs += 1) {
             await verify(index, claimedAt, start);
@@ -343,6 +344,10 @@ describe("a late walk whose index upsert failed", () => {
             // The next job, as the scheduler hands it over: at the saved place, or a new pass from the start.
             const saved = JSON.parse(String(state)) as { cursor?: string; dirty: boolean };
 
+            if (saved.cursor !== undefined) {
+                stoppedMidPass += 1;
+            }
+
             start = { dirty: false, ...(saved.cursor !== undefined && { cursor: saved.cursor }) };
 
             if (saved.cursor === undefined) {
@@ -350,6 +355,8 @@ describe("a late walk whose index upsert failed", () => {
             }
         }
 
+        // The premise: runs did stop at a saved place before the pass ended, so the next one resumed there.
+        expect(stoppedMidPass).toBeGreaterThan(0);
         expect(new Set(index.upserts.map((upsert) => upsert.id))).toEqual(new Set(ids));
         expect(await filterOn()).toBe(true);
     });
@@ -591,6 +598,48 @@ describe("the scan, the run token and the backfill", () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+});
+
+describe("a superseded job", () => {
+    it("repairs nothing: its token no longer matches the claim, so no page is served", async () => {
+        const { claimedAt } = await run(async (ctx) => {
+            await seedMemory(ctx);
+
+            return { claimedAt: await claimWalkDone(ctx) };
+        });
+        const index = fakeIndex({});
+
+        await run(async (ctx) => {
+            const row = await ctx.db
+                .query("idempotencyClaims")
+                .withIndex("by_scope_key", (q: any) => q.eq("scope", VERIFIED_CLAIM).eq("key", OWNER))
+                .first();
+
+            await ctx.db.patch("idempotencyClaims", row._id, {
+                result: JSON.stringify({ attempts: 2, dirty: false, leaseUntil: Date.now() + 1000, token: "t2" }),
+            });
+        });
+
+        await verify(index, claimedAt, { dirty: false, token: "t1" });
+
+        expect(index.upserts).toEqual([]);
+        expect(index.calls).toEqual([]);
+    });
+
+    it("writes the owner's key as the vector's user metadata, not the stored column of a merged guest", async () => {
+        const { claimedAt } = await run(async (ctx) => {
+            const id = await seedMemory(ctx);
+
+            await ctx.db.patch("embeddings_1024", id, { model_table_userId: "bge-m3|memories|guest-old" });
+
+            return { claimedAt: await claimWalkDone(ctx) };
+        });
+        const index = fakeIndex({});
+
+        await verify(index, claimedAt);
+
+        expect(index.upserts[0]?.metadata).toMatchObject({ model_table_userId: `bge-m3|memories|${OWNER}` });
     });
 });
 
