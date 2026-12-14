@@ -19,7 +19,7 @@ const harness = vi.hoisted(() => {
                     name: `Prompt ${String(index).padStart(2, "0")}`,
                 }) as Record<string, unknown>,
         );
-    const state = { prompts: listOfThirteen() };
+    const state = { models: [] as { filterCapabilities: string[]; id: string; name: string }[], prompts: listOfThirteen() };
     const noop = async () => {};
     const actions = new Map<string, () => Promise<unknown>>([
         [
@@ -142,9 +142,7 @@ vi.mock("@/features/chat/core/utils/draft-origin", () => {
 
 // The replacement that runs the retired `cf-kimi-k2.5`, with the one feature the saved prompt below asks for.
 vi.mock("@/hooks/use-feature-flagged-models", () => {
-    const models = [{ filterCapabilities: ["web_search"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" }];
-
-    return { default: () => models };
+    return { default: () => harness.state.models };
 });
 
 // Base UI's scroll viewport needs a real ResizeObserver, which jsdom lacks.
@@ -240,6 +238,8 @@ describe("PromptsSidebarTab variables dialog", () => {
 
     beforeEach(() => {
         harness.state.prompts = harness.listOfThirteen();
+        // The replacement that runs the retired `cf-kimi-k2.5`, with the one feature the saved prompt asks for.
+        harness.state.models = [{ filterCapabilities: ["web_search"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" }];
         vi.clearAllMocks();
     });
 
@@ -291,5 +291,28 @@ describe("PromptsSidebarTab variables dialog", () => {
         expect(screen.queryByRole("button", { name: "Use filled" })).toBeNull();
         expect(harness.setSelectedModel).not.toHaveBeenCalled();
         expect(harness.setPendingSettings).not.toHaveBeenCalled();
+    });
+
+    it("does not bring a dismissed dialog back when the sidebar returns to the chat it opened in", async () => {
+        const view = await openFillDialog(greeting, "thread-a");
+
+        view.rerender(<PromptsSidebarTab threadId="thread-b" />);
+        view.rerender(<PromptsSidebarTab threadId="thread-a" />);
+
+        expect(screen.queryByRole("button", { name: "Use filled" })).toBeNull();
+        expect(harness.setSelectedModel).not.toHaveBeenCalled();
+    });
+
+    it("checks the prompt against the models available when the dialog is confirmed, not when it opened", async () => {
+        const view = await openFillDialog();
+
+        harness.state.models = [];
+        view.rerender(<PromptsSidebarTab />);
+        fireEvent.click(await screen.findByRole("button", { name: "Use filled" }));
+
+        expect(harness.setSelectedModel).not.toHaveBeenCalled();
+        expect(harness.setPendingSettings).not.toHaveBeenCalled();
+        expect(harness.setComposerText).not.toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: "Use filled" })).toBeNull();
     });
 });

@@ -136,25 +136,19 @@ export const promptFeaturesToApply = (modelId: string | undefined, features: str
 };
 
 /**
- * A new draft's pending settings with a saved prompt's applied: only what the prompt owns is written, so the draft's temporary-chat and
- * retention choices stay. A prompt that names a model turns Auto off (the router would answer with another model), and one that does
+ * A new draft's pending settings with a saved prompt's applied: only what the prompt owns is written, so the draft's temporary-chat,
+ * retention, effort and feature choices stay unless the prompt sets them. A prompt that names a model turns Auto off (the router would answer with another model), and one that does
  * not leaves Auto as it is.
  */
 export const mergePromptSettings = (
     previous: PendingSettings | undefined,
     prompt: { enabledFeatures: string[] | undefined; model: string | undefined; reasoningEffort: number | undefined },
 ): PendingSettings => {
-    const autoModel = prompt.model ? false : previous?.autoModel;
-
-    // A prompt with a model and nothing else owns neither effort nor features: the draft's stay.
-    if (prompt.reasoningEffort === undefined && !prompt.enabledFeatures) {
-        return { ...previous, autoModel };
-    }
-
+    // Each setting the prompt owns is written; one it does not (a model-only prompt, or an effort without features) stays as the draft has it.
     return {
         ...previous,
-        autoModel,
-        enabledFeatures: prompt.enabledFeatures,
-        reasoningEffort: prompt.reasoningEffort,
+        autoModel: prompt.model ? false : previous?.autoModel,
+        ...(prompt.enabledFeatures !== undefined && { enabledFeatures: prompt.enabledFeatures }),
+        ...(prompt.reasoningEffort !== undefined && { reasoningEffort: prompt.reasoningEffort }),
     };
 };

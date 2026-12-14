@@ -202,6 +202,19 @@ describe("mergePromptSettings", () => {
         });
     });
 
+    it("keeps the draft's features for a prompt with only an effort, and its effort for one with only features", () => {
+        const withSettings = { enabledFeatures: ["code"], reasoningEffort: 3 };
+
+        expect(mergePromptSettings(withSettings, { enabledFeatures: undefined, model: undefined, reasoningEffort: 0 })).toEqual({
+            enabledFeatures: ["code"],
+            reasoningEffort: 0,
+        });
+        expect(mergePromptSettings(withSettings, { enabledFeatures: [], model: undefined, reasoningEffort: undefined })).toEqual({
+            enabledFeatures: [],
+            reasoningEffort: 3,
+        });
+    });
+
     it("works on a draft with no settings yet", () => {
         expect(mergePromptSettings(undefined, { enabledFeatures: undefined, model: undefined, reasoningEffort: 1 })).toEqual({
             autoModel: undefined,
