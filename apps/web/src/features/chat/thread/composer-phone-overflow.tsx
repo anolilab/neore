@@ -44,10 +44,14 @@ const ComposerPhoneOverflow: FC<{ children: ReactNode }> = ({ children }) => {
                 type="button"
             >
                 <Ellipsis aria-hidden="true" className={cn("size-5", isContextCritical && "text-destructive")} />
+                {/* In forced-colors mode the dot is drawn in the system text colour, so the warning stays visible when the amber and red are replaced. */}
                 {isContextHigh && (
                     <span
                         aria-hidden="true"
-                        className={cn("absolute top-2 right-2 size-2 rounded-full", isContextCritical ? "bg-destructive" : "bg-warning")}
+                        className={cn(
+                            "absolute top-2 right-2 size-2 rounded-full forced-colors:bg-[CanvasText]",
+                            isContextCritical ? "bg-destructive" : "bg-warning",
+                        )}
                     />
                 )}
             </PopoverTrigger>
