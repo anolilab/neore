@@ -8242,6 +8242,10 @@ msgstr "Compositor"
 msgid "Composer options"
 msgstr "Opciones del compositor"
 
+#: src/features/chat/thread/composer-phone-overflow.tsx
+msgid "Composer options, the context is nearly full"
+msgstr "Opciones del compositor, el contexto está casi lleno"
+
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Composer status"
 msgstr "Estado del compositor"

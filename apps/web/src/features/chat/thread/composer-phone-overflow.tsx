@@ -2,8 +2,13 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Popover, PopoverContent, PopoverTrigger } from "@neore/ui/components/popover";
+import cn from "@neore/ui/utils/cn";
 import { Ellipsis } from "lucide-react";
 import type { FC, ReactNode } from "react";
+
+import { useChatThread } from "@/features/chat/core/context/chat-context";
+import useModelInfo from "@/features/chat/core/hooks/use-model-info";
+import useThreadUsage from "@/features/chat/core/hooks/use-thread-usage";
 
 /**
  * The composer toolbar's rarely used controls (a side question, the context meter, the response language) behind one button on a
@@ -12,15 +17,22 @@ import type { FC, ReactNode } from "react";
  */
 const ComposerPhoneOverflow: FC<{ children: ReactNode }> = ({ children }) => {
     const { t } = useLingui();
+    const { threadId } = useChatThread();
+    const usage = useThreadUsage(threadId);
+    const { contextWindow } = useModelInfo(threadId);
+    // The context meter's own "critical" threshold (90%), read the same way: the ring sits inside the closed popup on a phone, so the
+    // button carries the warning.
+    const isContextCritical = Boolean(contextWindow) && (usage?.totalTokens ?? 0) / (contextWindow ?? 1) >= 0.9;
 
     return (
         <Popover>
             <PopoverTrigger
-                aria-label={t`Composer options`}
-                className="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring flex size-11 shrink-0 items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:outline-hidden"
+                aria-label={isContextCritical ? t`Composer options, the context is nearly full` : t`Composer options`}
+                className="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring relative flex size-11 shrink-0 items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:outline-hidden"
                 type="button"
             >
-                <Ellipsis aria-hidden="true" className="size-5" />
+                <Ellipsis aria-hidden="true" className={cn("size-5", isContextCritical && "text-destructive")} />
+                {isContextCritical && <span aria-hidden="true" className="bg-destructive absolute top-2 right-2 size-2 rounded-full" />}
             </PopoverTrigger>
             <PopoverContent
                 align="end"

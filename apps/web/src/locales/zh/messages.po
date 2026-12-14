@@ -8242,6 +8242,10 @@ msgstr "输入框"
 msgid "Composer options"
 msgstr "输入框选项"
 
+#: src/features/chat/thread/composer-phone-overflow.tsx
+msgid "Composer options, the context is nearly full"
+msgstr "输入框选项，上下文即将用满"
+
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Composer status"
 msgstr "输入框状态"
