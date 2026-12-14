@@ -14,7 +14,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { adminAction, adminMutation, adminQuery, rateLimit } from "../lib/crpc";
 import { withoutUndefined } from "../lib/patch";
-import { beginCleanupLease, CLEANUP_LIVE_MS, heartbeatCleanupMarker, keepCleanupMarker } from "../lib/account-moves";
+import { beginCleanupLease, CLEANUP_LIVE_MS, heartbeatCleanupMarker, keepCleanupMarker, RESUMABLE_RUN } from "../lib/account-moves";
 import { cascadeDeleteUserNow } from "../auth/hooks";
 import { deleteEventWebhookHostsOf } from "../auth/gdpr";
 import { callOnShard } from "../lib/cross-shard";
@@ -324,9 +324,15 @@ export const getEligibleUsers = internalQuery
  */
 export const beginCleanupErasure = internalMutation
     .input({ runId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
-    .output(v.object({ started: v.boolean() }))
+    .output(v.object({ resumed: v.boolean(), started: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
-        return { started: await beginCleanupLease(ctx, args.userId, args.runId, ctx.now) };
+        // A marker an earlier pass kept (it had begun to delete the guest) is the only erasing row a new run can take on: when it is taken, the
+        // guest is already partly erased, and this pass must not release the marker either.
+        const { page } = await ctx.db.accountMoves.findMany({ consistency: "primary", where: { userId: args.userId } });
+        const keptBefore = page.some((row) => row.kind === "erasing" && row.leaseId === RESUMABLE_RUN);
+        const started = await beginCleanupLease(ctx, args.userId, args.runId, ctx.now);
+
+        return { resumed: started && keptBefore, started };
     });
 
 /**
@@ -547,7 +553,7 @@ export const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise
         // check and the marker are admitted together (`lib/account-moves.ts#beginCleanupLease`), before anything of the guest is touched. The
         // marker stays until the record is gone: a bearer still valid meanwhile is refused when it adds or removes a callback host, so no row or
         // revocation is written after the erasure drained them. Inside the try: a start that fails after its insert releases the marker.
-        const { started } = await callOnShard(internal.admin.cleanup.beginCleanupErasure, { runId, userId }, onUserShard);
+        const { resumed, started } = await callOnShard(internal.admin.cleanup.beginCleanupErasure, { runId, userId }, onUserShard);
 
         if (!started) {
             // Skipped: nothing of the guest was touched, so the calls reserved for the rest go back; the lease request itself was made, and
@@ -556,6 +562,9 @@ export const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise
 
             return "kept";
         }
+
+        // A marker taken over from a pass that had begun deleting: the guest is already partly erased, so this pass keeps the marker on any deferral.
+        deletionStarted = resumed;
 
         // Read no more than this pass can take. The read's own done flag says whether threads are left, whatever the shared budget has become
         // since (other guests spend it meanwhile): a page that is not the last keeps the guest for the next pass.

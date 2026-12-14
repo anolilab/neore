@@ -58,7 +58,7 @@ beforeEach(() => {
     calls.length = 0;
     responses.clear();
     responses.set(BEGIN, () => {
-        return { started: true };
+        return { resumed: false, started: true };
     });
     responses.set(COUNT, () => {
         return { hosts: 3, revocations: 2 };
@@ -219,7 +219,7 @@ describe("eraseGuest", () => {
 
     it("charges the lease request of a guest it refuses, and gives back only the calls it did not make", async () => {
         responses.set(BEGIN, () => {
-            return { started: false };
+            return { resumed: false, started: false };
         });
 
         const budget = { calls: 600 };
@@ -262,5 +262,19 @@ describe("eraseGuest", () => {
         expect(calls).not.toContain(CASCADE);
         expect(calls).not.toContain(RECORD);
         expect(calls).toContain(KEEP);
+    });
+
+    it("keeps the marker it took over from a pass that had begun deleting, when it defers before deleting anything itself", async () => {
+        responses.set(BEGIN, () => {
+            return { resumed: true, started: true };
+        });
+        responses.set(THREADS, () => {
+            return { isDone: true, threads: threadsOf(3) };
+        });
+
+        expect(await eraseGuest("user-1" as never, { calls: 6 })).toBe("kept");
+        expect(calls).not.toContain(DELETE_THREAD);
+        expect(calls).toContain(KEEP);
+        expect(calls).not.toContain(RELEASE);
     });
 });

@@ -3268,9 +3268,7 @@ describe("a guest merge against an admin cleanup of the same guest", () => {
             expect(await start(harness)).toMatchObject({ stopped: false });
             expect(
                 await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId: "guest" })),
-            ).toStrictEqual({
-                started: false,
-            });
+            ).toStrictEqual({ resumed: false, started: false });
             expect(await kinds(harness)).toStrictEqual(["merging"]);
         } finally {
             harness.close();

@@ -446,9 +446,7 @@ describe("the admin cleanup's erasing marker", () => {
         try {
             expect(
                 await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId: "user-idle" })),
-            ).toStrictEqual({
-                started: true,
-            });
+            ).toStrictEqual({ resumed: false, started: true });
             expect(await markers(harness, "user-idle")).toStrictEqual(["erasing"]);
         } finally {
             harness.close();
@@ -463,9 +461,7 @@ describe("the admin cleanup's erasing marker", () => {
 
             expect(
                 await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId: "user-merging" })),
-            ).toStrictEqual({
-                started: false,
-            });
+            ).toStrictEqual({ resumed: false, started: false });
             expect(await markers(harness, "user-merging")).toStrictEqual(["merging"]);
         } finally {
             harness.close();
@@ -479,8 +475,8 @@ describe("the admin cleanup's erasing marker", () => {
         const harness = lunoraTest(schema as never);
 
         try {
-            expect(await begin(harness, "user-lease", "run-a")).toStrictEqual({ started: true });
-            expect(await begin(harness, "user-lease", "run-b")).toStrictEqual({ started: false });
+            expect(await begin(harness, "user-lease", "run-a")).toStrictEqual({ resumed: false, started: true });
+            expect(await begin(harness, "user-lease", "run-b")).toStrictEqual({ resumed: false, started: false });
             expect(await markers(harness, "user-lease")).toStrictEqual(["erasing"]);
         } finally {
             harness.close();
@@ -623,8 +619,10 @@ describe("the admin cleanup's erasing marker", () => {
             expect(await harness.run(async (context: any) => await erasureStateOf(context, "user-kept", Date.now()))).toBe("erasing");
             // A different run cannot keep it, and one new run takes it on; a second finds it taken.
             expect(await harness.run(async (context: any) => await keepCleanupMarker(context, "user-kept", "run-x", Date.now()))).toBe(false);
-            expect(await begin(harness, "user-kept", "run-b")).toStrictEqual({ started: true });
-            expect(await begin(harness, "user-kept", "run-c")).toStrictEqual({ started: false });
+            // The pass that takes it on is told it is a kept one; a fresh marker is not.
+            expect(await begin(harness, "user-kept", "run-b")).toStrictEqual({ resumed: true, started: true });
+            expect(await begin(harness, "user-kept", "run-c")).toStrictEqual({ resumed: false, started: false });
+            expect(await begin(harness, "user-fresh", "run-d")).toStrictEqual({ resumed: false, started: true });
             expect(await markers(harness, "user-kept")).toStrictEqual(["erasing"]);
         } finally {
             harness.close();
@@ -640,8 +638,8 @@ describe("the admin cleanup's erasing marker", () => {
                 await context.db.insert("accountMoves", { createdAt: 1, kind: "erasing", userId: "user-deleting" });
             });
 
-            expect(await begin(harness, "user-lapsed", "run-b")).toStrictEqual({ started: false });
-            expect(await begin(harness, "user-deleting", "run-b")).toStrictEqual({ started: false });
+            expect(await begin(harness, "user-lapsed", "run-b")).toStrictEqual({ resumed: false, started: false });
+            expect(await begin(harness, "user-deleting", "run-b")).toStrictEqual({ resumed: false, started: false });
         } finally {
             harness.close();
         }
@@ -658,7 +656,7 @@ describe("a guest whose merge is handed off", () => {
         try {
             await harness.run(async (context: any) => await context.runMutation(recordGuestMerge, { from: "guest-queued", to: "user-new" }));
 
-            expect(await begin(harness, "guest-queued")).toStrictEqual({ started: false });
+            expect(await begin(harness, "guest-queued")).toStrictEqual({ resumed: false, started: false });
         } finally {
             harness.close();
         }
@@ -670,7 +668,7 @@ describe("a guest whose merge is handed off", () => {
         try {
             await harness.run(async (context: any) => await context.runMutation(markGuestHandedOver, { from: "guest-marked" }));
 
-            expect(await begin(harness, "guest-marked")).toStrictEqual({ started: false });
+            expect(await begin(harness, "guest-marked")).toStrictEqual({ resumed: false, started: false });
         } finally {
             harness.close();
         }
@@ -680,7 +678,7 @@ describe("a guest whose merge is handed off", () => {
         const harness = lunoraTest(schema as never);
 
         try {
-            expect(await begin(harness, "guest-idle")).toStrictEqual({ started: true });
+            expect(await begin(harness, "guest-idle")).toStrictEqual({ resumed: false, started: true });
         } finally {
             harness.close();
         }
@@ -697,7 +695,7 @@ describe("a guest whose merge is handed off", () => {
                 await context.db.patch("accountMoves", page[0]._id, { createdAt: Date.now() - MERGE_MARKER_MAX_AGE_MS - 1000 });
             });
 
-            expect(await begin(harness, "guest-stale")).toStrictEqual({ started: true });
+            expect(await begin(harness, "guest-stale")).toStrictEqual({ resumed: false, started: true });
         } finally {
             harness.close();
         }
