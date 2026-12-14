@@ -8,7 +8,7 @@ import { Progress, ProgressValue } from "@neore/ui/components/progress";
 import { formatDate } from "@neore/ui/utils/locale-format";
 import { onlineManager, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import SettingsCard from "@/components/settings/settings-card";
@@ -140,6 +140,45 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
         }
     };
 
+    // The signed URL is never in the page: the fallback is a button, and the account is read fresh, not from the cached hook, both while
+    // the button is shown and when it is pressed.
+    useEffect(() => {
+        if (readyLink === null) {
+            return undefined;
+        }
+
+        let cancelled = false;
+        const check = async () => {
+            const account = await signedInUser();
+
+            if (!cancelled && account !== readyLink.account) {
+                setReadyLink(null);
+            }
+        };
+
+        void check();
+
+        return () => {
+            cancelled = true;
+        };
+        // `signedInUser` only reads the session; the link and the cached account are what should trigger a new check.
+    }, [readyLink, userId]);
+
+    const openReadyLink = async () => {
+        if (readyLink === null) {
+            return;
+        }
+
+        if ((await signedInUser()) !== readyLink.account) {
+            setReadyLink(null);
+            toast.error(t`This download is no longer available.`);
+
+            return;
+        }
+
+        window.open(readyLink.url, "_blank", "noopener,noreferrer");
+    };
+
     const handleDownload = async () => {
         setIsDownloading(true);
         await download((account) => getDownloadUrl({ expectedUserId: account }), t`Failed to download export`, downloadRef.current);
@@ -262,9 +301,9 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
                 {readyLink && readyLink.account === userId ? (
                     <p className="text-sm" role="status">
                         {t`Your download is ready. If it did not open, use this link:`}{" "}
-                        <a className="underline" href={readyLink.url} rel="noopener noreferrer" target="_blank">
+                        <Button onClick={openReadyLink} size="sm" variant="link">
                             {t`Open the download`}
-                        </a>
+                        </Button>
                     </p>
                 ) : null}
 

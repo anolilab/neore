@@ -153,7 +153,7 @@ describe("DataExport removed hosts download", () => {
             expect(globalThis.open).toHaveBeenCalledWith("https://files.example/getExportRevocationsDownloadUrl", "_blank", "noopener,noreferrer");
         });
         // A blocked popup leaves no sign on the page, so the link stays for the owner to use.
-        expect(screen.getByRole("link", { name: "Open the download" }).getAttribute("href")).toBe("https://files.example/getExportRevocationsDownloadUrl");
+        expect(screen.queryByRole("link", { name: "Open the download" })).toBeNull();
     });
 
     it("shows no removed hosts link for an export without that file", () => {
@@ -252,21 +252,30 @@ describe("DataExport removed hosts download", () => {
         expect(globalThis.open).not.toHaveBeenCalled();
     });
 
-    it("drops the fallback link when the signed-in account changes, and reads the session fresh", async () => {
+    it("keeps the signed URL out of the page, and opens it only if a fresh read still names the account that asked", async () => {
         const view = renderCard(completed);
 
         fireEvent.click(screen.getByRole("button", { name: "Download Export" }));
-        expect(await screen.findByRole("link", { name: "Open the download" })).toBeTruthy();
+
+        const open = await screen.findByRole("button", { name: "Open the download" });
+
+        expect(screen.queryByRole("link", { name: "Open the download" })).toBeNull();
         expect(harness.sessionReads.length).toBeGreaterThan(0);
         expect(harness.sessionReads.every((options) => JSON.stringify(options) === JSON.stringify({ query: { disableCookieCache: true } }))).toBe(true);
 
-        harness.userId = "user-b";
-        view.rerender(
-            <QueryClientProvider client={new QueryClient()}>
-                <DataExport exportStatus={completed} isLoading={false} />
-            </QueryClientProvider>,
-        );
+        // The cached hook still says A, but the fresh read says B: pressing it opens nothing, and the link goes.
+        harness.sessionUser = "user-b";
+        vi.mocked(globalThis.open).mockClear();
+        const readsBefore = harness.sessionReads.length;
 
-        expect(screen.queryByRole("link", { name: "Open the download" })).toBeNull();
+        fireEvent.click(open);
+
+        await waitFor(() => {
+            expect(screen.queryByRole("button", { name: "Open the download" })).toBeNull();
+        });
+        expect(harness.sessionReads.length).toBeGreaterThan(readsBefore);
+        expect(globalThis.open).not.toHaveBeenCalled();
+
+        view.unmount();
     });
 });
