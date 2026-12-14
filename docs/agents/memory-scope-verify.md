@@ -17,8 +17,12 @@ How (`backend/lunora/memory/vector-scope-verify.ts`, state in `vector-scope.ts`)
   the index in commit order. A memory deleted after the repair read its live row, but before its queued write is applied, depends
   on that order; if a leftover vector shows up, do not rule the repair path out. A queued write that fails is not reported.
 - Deleting a memory's vector goes through `deleteVectorRow` (`ctx.db.delete` on `embeddings_1024`), a vectorized table, whose row
-  delete Lunora's sync queues as an index delete after that commit; the repair adds no delete of its own. That hook is not
-  exercised by the test harness (its `ctx.vectors` is a stub), so it is relied on, not tested here.
+  delete Lunora's sync queues as an index delete after that commit; the repair adds no delete of its own. Proven: a repair writes
+  nothing for a row already gone when its mutation runs. Not proven: the sync hook itself (the harness's `ctx.vectors` is a stub).
+  **Open:** a namespaced index delete skips an id it cannot read yet, so a memory deleted after a repair write was accepted but
+  before the vector is readable can leave the vector in the index, and the binding cannot list index ids to find it later. No
+  sweep or ledger is built here; the limit is filed upstream as
+  [lunora#1882](https://github.com/anolilab/lunora/issues/1882).
 - Probe: `getByIds` also answers for a vector the index's metadata index does not cover (written before that index existed), and
   the filtered query never finds it. So a vector `getByIds` returns is also probed with the filtered query retrieval uses (its
   scope and its owning user); one the query does not return is queued for the index again. **Cost: one query per vector** on every pass, a
