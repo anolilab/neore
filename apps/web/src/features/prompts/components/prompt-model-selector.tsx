@@ -5,6 +5,7 @@ import clsx from "clsx";
 import type { ComponentProps, FC } from "react";
 
 import { ModelPickerButton } from "@/components/model-picker";
+import { findModelById } from "@/components/model-picker/utilities";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 
 /** `FormControl` hands its control these; they go to the picker button, the element the field's label and messages are about. */
@@ -21,7 +22,7 @@ interface PromptModelSelectorProps extends FieldControlProps {
 const PromptModelSelector: FC<PromptModelSelectorProps> = ({ disabled, errorMessage, onChange, showError, value, ...fieldControl }) => {
     const { t } = useLingui();
     const models = useFeatureFlaggedModels();
-    const selectedModel = value ? models.find((m) => m.id === value) : undefined;
+    const selectedModel = findModelById(models, value);
 
     const handleSelect = (modelId: string) => {
         onChange(modelId);
