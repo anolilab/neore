@@ -23,7 +23,7 @@ import {
     VERIFIED_CLAIM,
     VERIFY_MAX_ATTEMPTS,
 } from "./vector-scope";
-import { GET_BY_IDS_CHUNK, VERIFY_PAGE, verifyMemoryVectorScopeRun } from "./vector-scope-verify";
+import { PROBE_BATCH, RUN_CALL_BUDGET, VERIFY_PAGE, verifyMemoryVectorScopeRun } from "./vector-scope-verify";
 
 const { registry } = vi.hoisted(() => {
     return { registry: new Map<string, unknown>() };
@@ -105,9 +105,18 @@ interface Upsert {
 /** Vectorize with the ids it holds and the key each has; `upsertNow` stores, `getByIds` answers what it holds. */
 const fakeIndex = (
     held: Record<string, string | undefined>,
-    options: { afterUpsert?: (ctx: any) => Promise<void>; failGet?: boolean; userKeys?: Record<string, string> } = {},
+    options: {
+        afterUpsert?: (ctx: any) => Promise<void>;
+        dropUpserts?: boolean;
+        failGet?: boolean;
+        uncovered?: string[];
+        userKeys?: Record<string, string>;
+    } = {},
 ) => {
     const userKeys = options.userKeys ?? {};
+    // The vectors the index's metadata index covers: only those a filtered query returns, whatever `getByIds` answers.
+    const uncovered = new Set(options.uncovered);
+    const queries: unknown[] = [];
     const holder: { ctx?: any } = {};
     const deletes: string[] = [];
     const upserts: Upsert[] = [];
@@ -117,6 +126,7 @@ const fakeIndex = (
         calls,
         deletes,
         holder,
+        queries,
         upserts,
         vectors: {
             deleteByIds: async (_index: string, ids: string[]) => {
@@ -146,9 +156,32 @@ const fakeIndex = (
                         : [],
                 );
             },
+            query: async (_index: string, input: { filter: { memory_scope?: { $in: string[] }; model_table_userId?: string } }) => {
+                queries.push(input);
+
+                const matches = Object.keys(held)
+                    .filter(
+                        (id) =>
+                            !uncovered.has(id) &&
+                            (input.filter.memory_scope?.$in ?? []).includes(held[id] as string) &&
+                            (input.filter.model_table_userId === undefined || (userKeys[id] ?? `bge-m3|memories|${OWNER}`) === input.filter.model_table_userId),
+                    )
+                    .map((id) => {
+                        return { id, score: 1 };
+                    });
+
+                return { count: matches.length, matches };
+            },
             upsertNow: async (_index: string, input: Upsert) => {
                 await options.afterUpsert?.(holder.ctx);
                 upserts.push(input);
+
+                // A write the index never applied: the vector stays as it was.
+                if (options.dropUpserts === true) {
+                    return;
+                }
+
+                uncovered.delete(input.id);
                 held[input.id] = input.metadata?.memory_scope as string | undefined;
                 userKeys[input.id] = input.metadata?.model_table_userId as string;
             },
@@ -159,7 +192,7 @@ const fakeIndex = (
 const verify = async (
     index: ReturnType<typeof fakeIndex>,
     claimedAt: number,
-    start?: { backfill?: boolean; cursor?: string; dirty: boolean; recheck?: boolean; token?: string },
+    start?: { backfill?: boolean; callBudget?: number; cursor?: string; dirty: boolean; offset?: number; recheck?: boolean; token?: string },
 ) =>
     await run(async (ctx) => {
         vi.spyOn(ctx.log, "event").mockImplementation(() => undefined);
@@ -173,6 +206,8 @@ const verify = async (
         const token = start?.token ?? (JSON.parse(row?.result?.startsWith("{") === true ? row.result : "{}") as { token?: string }).token;
 
         return await verifyMemoryVectorScopeRun(Object.create(ctx, { vectors: { value: index.vectors } }), OWNER, claimedAt, {
+            // The call budget is the real one only in the tests that are about it.
+            callBudget: 10_000,
             ...start,
             dirty: start?.dirty ?? false,
             ...(token !== undefined && { token }),
@@ -188,6 +223,29 @@ const claimResult = async (scope: string): Promise<string | undefined> =>
 
         return row?.result as string | undefined;
     });
+
+/** Runs the jobs the scheduler would hand over, at the real call budget, until the shard is verified. How many runs. */
+const driveToVerified = async (index: ReturnType<typeof fakeIndex>, claimedAt: number, callBudget = RUN_CALL_BUDGET): Promise<number> => {
+    for (let runs = 1; runs <= 80; runs += 1) {
+        const state = await claimResult(VERIFIED_CLAIM);
+        const saved = state?.startsWith("{") === true ? (JSON.parse(state) as { cursor?: string; dirty: boolean; offset?: number }) : undefined;
+
+        await verify(index, claimedAt, {
+            callBudget,
+            dirty: saved?.dirty ?? false,
+            ...(saved?.cursor !== undefined && { cursor: saved.cursor }),
+            ...(saved?.offset !== undefined && { offset: saved.offset }),
+        });
+
+        const after = await claimResult(VERIFIED_CLAIM);
+
+        if (after?.startsWith("verified:") === true) {
+            return runs;
+        }
+    }
+
+    throw new Error("never verified");
+};
 
 const isWalkDone = async (): Promise<boolean> => await run(async (ctx) => await isMemoryVectorScopeDone(ctx, OWNER));
 
@@ -247,64 +305,10 @@ describe("a late walk whose index upsert failed", () => {
 
         expect(await verify(index, claimedAt)).toEqual({ read: total, repaired: 1, verified: false });
         expect(index.upserts.map((upsert) => upsert.id)).toEqual([ids.at(-1)]);
-        expect(Math.max(...index.calls.map((call) => call.length))).toBeLessThanOrEqual(GET_BY_IDS_CHUNK);
+        expect(Math.max(...index.calls.map((call) => call.length))).toBeLessThanOrEqual(PROBE_BATCH);
         expect(index.calls.flat()).toHaveLength(total);
         expect(await filterOn()).toBe(false);
         expect(await verify(index, claimedAt)).toEqual({ read: total, repaired: 0, verified: true });
-        expect(await filterOn()).toBe(true);
-    });
-
-    it("reads a shard larger than one run's call budget over several runs, and marks it only after the last page", async () => {
-        const total = VERIFY_PAGE * 20;
-        const { claimedAt, ids } = await run(async (ctx) => {
-            const seeded: string[] = [];
-
-            for (let n = 0; n < total; n += 1) {
-                seeded.push(await seedMemory(ctx));
-            }
-
-            return { claimedAt: await claimWalkDone(ctx), ids: seeded };
-        });
-        // The last vector is lost: it is on the last page, beyond what one run's budget reaches.
-        const index = fakeIndex(Object.fromEntries(ids.slice(0, -1).map((id) => [id, "u"])));
-        const firstRun = await verify(index, claimedAt);
-
-        expect(firstRun.read).toBeLessThan(total);
-        expect(firstRun.verified).toBe(false);
-        expect(index.upserts).toHaveLength(0);
-
-        // The run saved its place; the next starts there, as the scheduler hands it over.
-        const saved = JSON.parse(String(await claimResult(VERIFIED_CLAIM))) as { cursor?: string; dirty: boolean };
-
-        expect(saved.cursor).toBeDefined();
-
-        let start: { cursor?: string; dirty: boolean } | undefined = saved;
-        let runs = 0;
-
-        while (start !== undefined && runs < 10) {
-            await verify(index, claimedAt, start);
-            runs += 1;
-
-            const state = JSON.parse(String(await claimResult(VERIFIED_CLAIM))) as { cursor?: string; dirty: boolean };
-
-            start = state.cursor === undefined ? undefined : state;
-        }
-
-        expect(index.upserts.map((upsert) => upsert.id)).toEqual([ids.at(-1)]);
-        // The pass that repaired is not trusted; the new pass finds nothing and marks.
-        expect(await filterOn()).toBe(false);
-
-        const state = JSON.parse(String(await claimResult(VERIFIED_CLAIM))) as { cursor?: string; dirty: boolean };
-        let again: { cursor?: string; dirty: boolean } | undefined = state;
-
-        for (let guard = 0; again !== undefined && guard < 10; guard += 1) {
-            await verify(index, claimedAt, again);
-
-            const next = await claimResult(VERIFIED_CLAIM);
-
-            again = next?.startsWith("verified:") === true ? undefined : (JSON.parse(String(next)) as { cursor?: string; dirty: boolean });
-        }
-
         expect(await filterOn()).toBe(true);
     });
 
@@ -332,7 +336,7 @@ describe("a late walk whose index upsert failed", () => {
         expect(index.deletes).toEqual([vectorId]);
     });
 
-    it("a page that spends the run's budget partway is read again by the next run: no vector after the stopping point is skipped", async () => {
+    it("a run stops at its call budget inside a page and the next run goes on after the vectors handled: a lost vector past the stopping point is still repaired", async () => {
         const total = VERIFY_PAGE * 4;
         const { claimedAt, ids } = await run(async (ctx) => {
             const seeded: string[] = [];
@@ -343,38 +347,86 @@ describe("a late walk whose index upsert failed", () => {
 
             return { claimedAt: await claimWalkDone(ctx), ids: seeded };
         });
-        // Every vector is lost: the repairs of a page cost more calls than a run has left after the first pages.
-        const index = fakeIndex({});
-        let start: { cursor?: string; dirty: boolean } | undefined;
-        let stoppedMidPass = 0;
+        // Every vector is in the index but the last: it is on the last page, past what the first runs reach.
+        const index = fakeIndex(Object.fromEntries(ids.slice(0, -1).map((id) => [id, "u"])));
+        const first = await verify(index, claimedAt, { callBudget: 30, dirty: false });
+        const firstState = JSON.parse(String(await claimResult(VERIFIED_CLAIM))) as { offset?: number };
 
-        for (let runs = 0; runs < 30; runs += 1) {
-            await verify(index, claimedAt, start);
+        // The first run stopped short of the shard, inside its first page (a probe per vector fills the budget).
+        expect(first.read).toBeLessThanOrEqual(VERIFY_PAGE);
+        expect(firstState.offset).toBeGreaterThan(0);
+        expect(index.upserts).toEqual([]);
 
-            const state = await claimResult(VERIFIED_CLAIM);
+        const runs = await driveToVerified(index, claimedAt, 30);
 
-            if (state?.startsWith("verified:") === true) {
-                break;
-            }
-
-            // The next job, as the scheduler hands it over: at the saved place, or a new pass from the start.
-            const saved = JSON.parse(String(state)) as { cursor?: string; dirty: boolean };
-
-            if (saved.cursor !== undefined) {
-                stoppedMidPass += 1;
-            }
-
-            start = { dirty: false, ...(saved.cursor !== undefined && { cursor: saved.cursor }) };
-
-            if (saved.cursor === undefined) {
-                start = undefined;
-            }
-        }
-
-        // The premise: runs did stop at a saved place before the pass ended, so the next one resumed there.
-        expect(stoppedMidPass).toBeGreaterThan(0);
-        expect(new Set(index.upserts.map((upsert) => upsert.id))).toEqual(new Set(ids));
+        expect(runs).toBeGreaterThan(2);
+        expect(index.upserts.map((upsert) => upsert.id)).toEqual([ids.at(-1)]);
         expect(await filterOn()).toBe(true);
+    });
+
+    it("spends no more calls in a run than its budget: every vector is probed once, in batches", async () => {
+        const { claimedAt } = await run(async (ctx) => {
+            for (let n = 0; n < VERIFY_PAGE; n += 1) {
+                await seedMemory(ctx);
+            }
+
+            return { claimedAt: await claimWalkDone(ctx) };
+        });
+        const rows = await run(async (ctx) => await ctx.db.query("embeddings_1024").collect());
+        const index = fakeIndex(Object.fromEntries(rows.map((row: { _id: string }) => [row._id, "u"])));
+
+        await verify(index, claimedAt, { callBudget: RUN_CALL_BUDGET, dirty: false });
+
+        // Calls: 2 to start, the page read, then a `getByIds` and a probe per vector for each batch. Never past the budget.
+        const used = 2 + 1 + index.calls.length + index.queries.length;
+
+        expect(used).toBeLessThanOrEqual(RUN_CALL_BUDGET);
+        expect(index.queries.length).toBeGreaterThanOrEqual(PROBE_BATCH);
+    });
+
+    it("keeps the shard unverified while a forced backfill write was dropped and the filtered query does not find the vector", async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+
+        try {
+            const base = Date.now();
+
+            vi.setSystemTime(base);
+
+            const oldId = await run(async (ctx) => await seedMemory(ctx));
+
+            vi.setSystemTime(base + 10_000);
+
+            const claimedAt = await run(async (ctx) => {
+                const armed = await claimWalkDone(ctx);
+                const walk = await ctx.db
+                    .query("idempotencyClaims")
+                    .withIndex("by_scope_key", (q: any) => q.eq("scope", SCOPE_CLAIM).eq("key", OWNER))
+                    .first();
+
+                await ctx.db.patch("idempotencyClaims", walk._id, { claimedAt: base + 10_000 });
+
+                return armed;
+            });
+            // `getByIds` answers with the right key, the filtered query does not return the vector (written before the metadata index).
+            const held: Record<string, string | undefined> = { [oldId]: "u" };
+            const dropping = fakeIndex(held, { dropUpserts: true, uncovered: [oldId] });
+
+            // The backfill pass forces the upsert, which the index drops: not verified.
+            expect(await verify(dropping, claimedAt, { backfill: true, dirty: false })).toMatchObject({ repaired: 1, verified: false });
+            // The read-back pass: `getByIds` is fine, the probe is not: queued again, still not verified.
+            expect(await verify(dropping, claimedAt)).toMatchObject({ repaired: 1, verified: false });
+            expect(await filterOn()).toBe(false);
+
+            // Once the write lands the probe finds it, and the pass after a repair is clean.
+            const working = fakeIndex(held, { uncovered: [oldId] });
+
+            expect(await verify(working, claimedAt)).toMatchObject({ repaired: 1, verified: false });
+            expect(await verify(working, claimedAt)).toMatchObject({ repaired: 0, verified: true });
+            expect(working.queries.length).toBeGreaterThan(0);
+            expect(await filterOn()).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("repairs a vector the index holds with another key", async () => {

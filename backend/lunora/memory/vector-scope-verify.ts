@@ -43,6 +43,14 @@ export const GET_BY_IDS_CHUNK = 20;
  */
 export const RUN_CALL_BUDGET = 40;
 
+/**
+ * Vectors one batch reads back and probes. A batch costs a `getByIds`, a filtered query per vector (the probe), and, for what it
+ * repairs, a read of their values, an upsert each and a check: at most {@link BATCH_CALLS}. A run starts a batch only with that
+ * much of its budget left, so a batch is never cut short, and the position within a page is saved at a batch boundary.
+ */
+export const PROBE_BATCH = 5;
+export const BATCH_CALLS = 4 + 2 * PROBE_BATCH;
+
 const INDEX_NAME = getVectorIndexName(1024);
 
 /** One memory vector the index should hold: its id and the metadata its upsert carries. */
@@ -53,6 +61,8 @@ const vEntry = v.object({
     key: v.string(),
     model_table_threadId: v.optional(v.string()),
     model_table_userId: v.optional(v.string()),
+    /** The stored vector: the probe's query. */
+    vector: v.array(v.number()),
     vectorId: v.string(),
 });
 
@@ -62,6 +72,7 @@ type Entry = {
     key: string;
     model_table_threadId?: string;
     model_table_userId?: string;
+    vector: number[];
     vectorId: string;
 };
 
@@ -134,6 +145,7 @@ export const memoryVectorEntriesPage = internalQuery
                 ...(row.model_table_threadId !== undefined && { model_table_threadId: row.model_table_threadId }),
                 // From the memory's current owner, not the stored column: a merged guest's vector can still name the guest there.
                 model_table_userId: vectorFilterKey(row.model, "memories", args.userId),
+                vector: row.vector,
                 vectorId: row._id as string,
             });
         }
@@ -180,6 +192,7 @@ export const saveMemoryVectorVerifyProgressStep = internalMutation
         claimedAt: v.number(),
         cursor: v.optional(v.string().max(MAX_LENGTH.cursor)),
         dirty: v.boolean(),
+        offset: v.optional(v.number()),
         recheck: v.optional(v.boolean()),
         token: v.optional(v.string().max(MAX_LENGTH.id)),
     })
@@ -195,7 +208,12 @@ export const saveMemoryVectorVerifyProgressStep = internalMutation
             ctx,
             userId,
             args.claimedAt,
-            { dirty: args.dirty, ...(args.cursor !== undefined && { cursor: args.cursor }), ...(args.token !== undefined && { token: args.token }) },
+            {
+                dirty: args.dirty,
+                ...(args.cursor !== undefined && { cursor: args.cursor }),
+                ...(args.offset !== undefined && { offset: args.offset }),
+                ...(args.token !== undefined && { token: args.token }),
+            },
             ctx.now,
             args.recheck === true ? RECHECK_CLAIM : VERIFIED_CLAIM,
         );
@@ -223,10 +241,11 @@ const chunks = <T>(items: T[], size: number): T[][] => {
 /** What a run has spent of its call budget. */
 interface Budget {
     calls: number;
+    limit: number;
 }
 
 const spend = (budget: Budget, calls = 1): boolean => {
-    if (budget.calls + calls > RUN_CALL_BUDGET) {
+    if (budget.calls + calls > budget.limit) {
         return false;
     }
 
@@ -235,39 +254,55 @@ const spend = (budget: Budget, calls = 1): boolean => {
     return true;
 };
 
-/** One page's repairs: the entries the index lacks or holds with another key are upserted again. How many, and whether the budget ran out first. */
-const repairPage = async (ctx: ActionCtx, userId: string, entries: Entry[], budget: Budget): Promise<{ exhausted: boolean; repaired: number }> => {
-    // The forced ones are upserted whatever the index answers, so only the others are read back.
+/**
+ * One batch: the entries the index lacks or holds with another key are found by `getByIds`; those it returns are then probed with
+ * the filtered query retrieval uses (the scope and the owning user), since `getByIds` also answers for a vector the metadata index
+ * does not cover, which the filter never finds. Whatever fails either is upserted again. The forced ones skip both. How many were
+ * upserted. The caller has checked the batch fits the run's budget ({@link BATCH_CALLS}).
+ */
+const repairBatch = async (ctx: ActionCtx, userId: string, entries: Entry[], budget: Budget): Promise<number> => {
     const missing: Entry[] = entries.filter((entry) => entry.force);
-    const toRead = chunks(
-        entries.filter((entry) => !entry.force),
-        GET_BY_IDS_CHUNK,
-    );
+    const toRead = entries.filter((entry) => !entry.force);
 
-    for (const chunk of toRead) {
-        // The page was admitted with room for its reads: `chunks` of one page is one call.
+    if (toRead.length > 0) {
         spend(budget);
 
         const records = await ctx.vectors.getByIds(
             INDEX_NAME as Parameters<typeof ctx.vectors.getByIds>[0],
-            chunk.map((entry) => entry.vectorId),
+            toRead.map((entry) => entry.vectorId),
         );
         const held = new Map(records.map((record) => [record.id, record.metadata]));
 
-        // Both keys the filtered query matches on: the scope and the owning user (a merged guest's vector can still name the guest).
-        missing.push(
-            ...chunk.filter((entry) => {
-                const metadata = held.get(entry.vectorId);
+        for (const entry of toRead) {
+            const metadata = held.get(entry.vectorId);
 
-                return (
-                    metadata?.memory_scope !== entry.key || (entry.model_table_userId !== undefined && metadata.model_table_userId !== entry.model_table_userId)
-                );
-            }),
-        );
+            // Both keys the filtered query matches on: the scope and the owning user (a merged guest's vector can still name the guest).
+            if (metadata?.memory_scope !== entry.key || (entry.model_table_userId !== undefined && metadata.model_table_userId !== entry.model_table_userId)) {
+                missing.push(entry);
+
+                continue;
+            }
+
+            // One query per vector: the filtered query is the only proof the index covers it.
+            spend(budget);
+
+            const found = await ctx.vectors.query(INDEX_NAME as Parameters<typeof ctx.vectors.query>[0], {
+                filter: {
+                    memory_scope: { $in: [entry.key] },
+                    ...(entry.model_table_userId !== undefined && { model_table_userId: entry.model_table_userId }),
+                },
+                topK: PROBE_TOP_K,
+                vector: entry.vector,
+            });
+
+            if (found.matches.every((match) => match.id !== entry.vectorId)) {
+                missing.push(entry);
+            }
+        }
     }
 
     if (missing.length === 0) {
-        return { exhausted: false, repaired: 0 };
+        return 0;
     }
 
     spend(budget);
@@ -278,20 +313,12 @@ const repairPage = async (ctx: ActionCtx, userId: string, entries: Entry[], budg
     });
     const stored = new Map(rows.map((row) => [row.id, row.values]));
     const upserted: string[] = [];
-    let exhausted = false;
 
     for (const entry of missing) {
         const values = stored.get(entry.vectorId);
 
         if (values === undefined) {
             continue;
-        }
-
-        // Out of calls, keeping two for the check below: the page is read again by the next run, which finds the rest.
-        if (budget.calls + 3 > RUN_CALL_BUDGET) {
-            exhausted = true;
-
-            break;
         }
 
         spend(budget);
@@ -328,18 +355,22 @@ const repairPage = async (ctx: ActionCtx, userId: string, entries: Entry[], budg
         }
     }
 
-    return { exhausted, repaired: upserted.length };
+    return upserted.length;
 };
 
-/** A page: its read, its `getByIds` and, when something is missing, its stored vectors, before a repair is counted. */
-const PAGE_BASE_CALLS = 3;
+/** Hits a probe asks for: duplicates of the same text rank beside the vector itself. */
+const PROBE_TOP_K = 20;
 
 /** Where a run starts, and what the pass has found so far. */
 export interface VerifyStart {
     /** The one-time backfill pass of the first verification (see {@link memoryVectorEntriesPage}). */
     backfill?: boolean;
+    /** The run's call budget: {@link RUN_CALL_BUDGET}, unless a test says otherwise. */
+    callBudget?: number;
     cursor?: string;
     dirty: boolean;
+    /** Vectors of the page at `cursor` already handled: the run goes on with the next. */
+    offset?: number;
     /** The periodic re-check of a verified shard, not the first verification. */
     recheck?: boolean;
     /** The token of the run the claim names: a job whose token is no longer the claim's exits without writing. */
@@ -348,14 +379,16 @@ export interface VerifyStart {
 
 /** One verification run for `userId`, on the claim `claimedAt` (what the sweep armed), from `start`. Exported for the tests. */
 export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string, claimedAt: number, start?: VerifyStart): Promise<VerifyScopeResult> => {
-    const budget: Budget = { calls: 2 };
+    const budget: Budget = { calls: 2, limit: start?.callBudget ?? RUN_CALL_BUDGET };
     let cursor = start?.cursor;
+    let offset = start?.offset ?? 0;
     let dirty = start?.dirty ?? false;
     let read = 0;
     let repaired = 0;
     let complete = false;
 
-    while (budget.calls + PAGE_BASE_CALLS <= RUN_CALL_BUDGET) {
+    // A page read, then batches of it while the budget holds room for one more.
+    while (budget.calls + 1 + BATCH_CALLS <= budget.limit) {
         spend(budget);
 
         const result = await ctx.runQuery(internal.memory.vector_scope_verify.memoryVectorEntriesPage, {
@@ -374,15 +407,30 @@ export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string,
         read += result.entries.length;
         dirty ||= result.unkeyed > 0;
 
-        const page = await repairPage(ctx, userId, result.entries, budget);
+        let stopped = false;
 
-        repaired += page.repaired;
-        dirty ||= page.repaired > 0 || page.exhausted;
+        const batches = chunks(result.entries.slice(offset), PROBE_BATCH);
 
-        if (page.exhausted) {
-            // The page stays the place: its remaining repairs are found again.
+        for (const batch of batches) {
+            if (budget.calls + BATCH_CALLS > budget.limit) {
+                stopped = true;
+
+                break;
+            }
+
+            const queued = await repairBatch(ctx, userId, batch, budget);
+
+            repaired += queued;
+            dirty ||= queued > 0;
+            offset += batch.length;
+        }
+
+        if (stopped) {
+            // The place is inside the page: the next run reads it again and goes on after the vectors handled.
             break;
         }
+
+        offset = 0;
 
         if (result.next === null) {
             complete = true;
@@ -398,11 +446,12 @@ export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string,
         claimedAt,
         dirty,
         recheck: start?.recheck === true,
+        ...(offset > 0 && { offset }),
         ...(start?.token !== undefined && { token: start.token }),
         ...(!complete && cursor !== undefined && { cursor }),
     });
 
-    ctx.log.event("memory.vector_scope_verified", { complete, dirty, read, repaired, verified });
+    ctx.log.event("memory.vector_scope_verified", { complete, dirty, queued: repaired, read, verified });
 
     return { read, repaired, verified };
 };
@@ -414,6 +463,7 @@ export const verifyMemoryVectorScope = internalAction
         claimedAt: v.number(),
         cursor: v.optional(v.string().max(MAX_LENGTH.cursor)),
         dirty: v.optional(v.boolean()),
+        offset: v.optional(v.number()),
         recheck: v.optional(v.boolean()),
         token: v.optional(v.string().max(MAX_LENGTH.id)),
         userId: v.string(),
@@ -423,6 +473,7 @@ export const verifyMemoryVectorScope = internalAction
         await verifyMemoryVectorScopeRun(ctx, args.userId, args.claimedAt, {
             dirty: args.dirty ?? false,
             recheck: args.recheck === true,
+            ...(args.offset !== undefined && { offset: args.offset }),
             ...(args.backfill === true && { backfill: true }),
             ...(args.token !== undefined && { token: args.token }),
             ...(args.cursor !== undefined && { cursor: args.cursor }),

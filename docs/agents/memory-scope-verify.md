@@ -9,6 +9,12 @@ How (`backend/lunora/memory/vector-scope-verify.ts`, state in `vector-scope.ts`)
 - The walk's end arms an action. It pages through the user's memories by cursor, asks Vectorize `getByIds` for each vector id,
   and upserts again (`upsertNow`) each vector the index lacks or holds with another key. After a page's upserts it asks again which
   rows still exist and removes the others from the index, so a repair does not outlive a memory deleted meanwhile.
+- Probe: `getByIds` also answers for a vector the index's metadata index does not cover (written before that index existed), and
+  the filtered query never finds it. So a vector `getByIds` returns is also probed with the filtered query retrieval uses (its
+  scope and its owning user); one the query does not return is upserted again. **Cost: one query per vector** on every pass, a
+  `getByIds` per batch of 5 on top. A run (40 calls) therefore reads back about 25 vectors, so a shard of 1000 vectors takes
+  about 40 runs per pass, and a re-check repeats that weekly. A run starts a batch only with 14 calls of its budget left and saves
+  its place inside the page (the page's cursor and how many of its vectors are done), so no vector is skipped or probed twice.
 - The scan pages the user's vector rows (`embeddings_1024.by_userId`, ordered by the row's creation), not the memories: an edit
   of a memory's type, bot or project moves it in every memory index, and would move it behind the cursor.
 - Each scheduled run carries a token stored in the claim; only the run holding the current token advances the pass or records the
