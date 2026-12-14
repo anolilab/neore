@@ -86,6 +86,9 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
     } = useTaskProjects(values.projectId);
     const models = useFeatureFlaggedModels();
     const selectedModel = findModelById(models, values.model);
+    // Whether an effort is kept on save is decided by the entry under the exact saved id: a retired id has none, so its saved
+    // effort stands (an unrelated edit must not erase it), as it did before the alias lookup.
+    const exactModel = models.find((entry) => entry.id === values.model);
 
     const errors = validateTaskForm(values);
     const hasErrors = Object.keys(errors).length > 0;
@@ -205,7 +208,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
         setIsSubmitting(true);
 
         try {
-            await onSubmit(toTaskPayload(values, { effortApplies: effortAppliesTo(values.model, selectedModel) }));
+            await onSubmit(toTaskPayload(values, { effortApplies: effortAppliesTo(values.model, exactModel) }));
             onClose();
         } catch (error) {
             toast.error(error instanceof Error && error.message ? error.message : t`Failed to save task`);

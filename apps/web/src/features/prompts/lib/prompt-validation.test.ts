@@ -1,7 +1,7 @@
 import type { GatewayModel } from "@neore/ai/models";
 import { describe, expect, it } from "vitest";
 
-import validatePromptSettings from "./prompt-validation";
+import validatePromptSettings, { promptEffortToApply } from "./prompt-validation";
 
 const mockModels: GatewayModel[] = [
     {
@@ -38,12 +38,16 @@ describe("validatePromptSettings", () => {
             expect(result.isValid).toBe(true);
         });
 
-        it("accepts a saved retired id when the model that now runs it is available, and checks its settings", () => {
-            const models = [{ filterCapabilities: ["reasoning"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" } as unknown as GatewayModel];
+        it("accepts a saved retired id when the model that now runs it is available, whatever settings were saved with it", () => {
+            // The replacement advertises vision only: the effort and feature saved with the old model are not checked against it.
+            const models = [{ filterCapabilities: ["vision"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" } as unknown as GatewayModel];
 
             expect(validatePromptSettings("cf-kimi-k2.5", undefined, undefined, models).isValid).toBe(true);
-            expect(validatePromptSettings("cf-kimi-k2.5", 2, undefined, models).isValid).toBe(true);
-            expect(validatePromptSettings("cf-kimi-k2.5", 2, undefined, mockModels).errors.model).toContain("no longer available");
+            expect(validatePromptSettings("cf-kimi-k2.5", 2, ["code"], models).isValid).toBe(true);
+            // A retired id whose replacement is not offered is still reported unavailable.
+            expect(validatePromptSettings("cf-kimi-k2.5", undefined, undefined, mockModels).errors.model).toContain("no longer available");
+            // A current model is still checked strictly.
+            expect(validatePromptSettings("cf-qwen3.8-27b", 2, undefined, models).errors.reasoningEffort).toContain("does not support reasoning effort");
         });
 
         it("should return error for non-existent model", () => {
@@ -129,5 +133,22 @@ describe("validatePromptSettings", () => {
             expect(result.errors.reasoningEffort).toBeDefined();
             expect(result.errors.enabledFeatures).toBeDefined();
         });
+    });
+});
+
+describe("promptEffortToApply", () => {
+    const qwen = { filterCapabilities: ["vision"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" } as unknown as GatewayModel;
+    const reasoner = { filterCapabilities: ["reasoning"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" } as unknown as GatewayModel;
+
+    it("leaves an effort out for a retired model whose replacement does not take one, and keeps it where it does", () => {
+        expect(promptEffortToApply("cf-kimi-k2.5", 2, [qwen])).toBeUndefined();
+        expect(promptEffortToApply("cf-kimi-k2.5", 2, [reasoner])).toBe(2);
+    });
+
+    it("keeps a saved effort for a current model, an unknown one and no model, and passes undefined through", () => {
+        expect(promptEffortToApply("cf-qwen3.8-27b", 2, [qwen])).toBe(2);
+        expect(promptEffortToApply("gone", 2, [qwen])).toBe(2);
+        expect(promptEffortToApply(undefined, 2, [qwen])).toBe(2);
+        expect(promptEffortToApply("cf-kimi-k2.5", undefined, [qwen])).toBeUndefined();
     });
 });

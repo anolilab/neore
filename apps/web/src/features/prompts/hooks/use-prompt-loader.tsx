@@ -13,7 +13,7 @@ import { markComposerDraft, noteSavedPrompt } from "@/features/chat/core/utils/d
 import useFeatureFlaggedModels, { useFeatureFlaggedModelsSettled } from "@/hooks/use-feature-flagged-models";
 import { useCRPC } from "@/lib/lunora/crpc";
 
-import validatePromptSettings from "../lib/prompt-validation";
+import validatePromptSettings, { promptEffortToApply } from "../lib/prompt-validation";
 import { fillsAnyOf, getAutoPopulatedVariables, organizationValueNames, replaceVariables } from "../lib/prompt-variables";
 
 /**
@@ -77,7 +77,7 @@ const usePromptLoader = (promptId: string | undefined) => {
         if (prompt.reasoningEffort !== undefined || prompt.enabledFeatures) {
             setPendingSettings({
                 enabledFeatures: prompt.enabledFeatures,
-                reasoningEffort: prompt.reasoningEffort,
+                reasoningEffort: promptEffortToApply(prompt.model, prompt.reasoningEffort, models),
             });
         }
 

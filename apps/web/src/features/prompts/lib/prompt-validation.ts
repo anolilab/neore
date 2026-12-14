@@ -45,6 +45,13 @@ const validatePromptSettings = (
         };
     }
 
+    // A retired id keeps what was saved with it: its replacement's capabilities say nothing about what the old model took,
+    // and the editor hides a control the replacement lacks, so the prompt could never be corrected. Picking a model replaces
+    // the id, and the settings are checked against it from then on.
+    if (model.id !== modelId) {
+        return { errors, isValid: true };
+    }
+
     // Validate reasoning effort if specified
     if (reasoningEffort !== undefined) {
         const supportsReasoningEffort = model.filterCapabilities?.includes("effort_control") || model.filterCapabilities?.includes("reasoning");
@@ -87,3 +94,21 @@ const validatePromptSettings = (
 };
 
 export default validatePromptSettings;
+
+/**
+ * The reasoning effort to apply with a saved prompt. A retired model's replacement may not take an effort, so it is left out
+ * there instead of being sent to a model that cannot use it; anywhere else the saved value stands (it was validated).
+ */
+export const promptEffortToApply = (modelId: string | undefined, reasoningEffort: number | undefined, availableModels: GatewayModel[]): number | undefined => {
+    if (reasoningEffort === undefined || !modelId) {
+        return reasoningEffort;
+    }
+
+    const model = findModelById(availableModels, modelId);
+
+    if (model === undefined || model.id === modelId) {
+        return reasoningEffort;
+    }
+
+    return model.filterCapabilities?.includes("reasoning") || model.filterCapabilities?.includes("effort_control") ? reasoningEffort : undefined;
+};

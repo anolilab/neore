@@ -2,7 +2,7 @@
  * The task form opened from a chat draft: an over-limit draft is described to a screen reader through the field, and the reason the
  * prefill left the project out shows beside the project field while that prefill is in use.
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { INSTRUCTIONS_MAX } from "../lib/task-board";
@@ -58,8 +58,12 @@ vi.mock("../hooks/use-task-projects", () => {
         },
     };
 });
+const catalog = vi.hoisted(() => {
+    return { models: [] as { filterCapabilities?: string[]; id: string; name: string }[] };
+});
+
 vi.mock("@/hooks/use-feature-flagged-models", () => {
-    return { default: () => [] };
+    return { default: () => catalog.models };
 });
 vi.mock("@/features/chat/model-settings/reasoning-effort-selector", () => {
     return { ReasoningEffortSelector: () => null };
@@ -255,5 +259,38 @@ describe("the messenger destination of a task", () => {
         open(editing({ codingAgent: { agent: "codex", repoUrl: "anolilab/neore" }, cronExpression: "0 9 * * 1", deliverTo: "conn-1" }));
 
         expect(await screen.findByTestId("deliver-to")).toBeTruthy();
+    });
+});
+
+describe("saving a task whose model was retired", () => {
+    const saved = {
+        _id: "task-1",
+        assignee: "chat",
+        instructions: "Do it",
+        maxRepairRounds: 2,
+        model: "cf-kimi-k2.5",
+        reasoningEffort: 50,
+        status: "todo",
+        title: "Weekly report",
+        updatedAt: 1,
+    };
+
+    const save = async (models: typeof catalog.models) => {
+        catalog.models = models;
+
+        const onSubmit = vi.fn(async () => {});
+
+        render(<TaskFormDialog editingTask={saved as never} goals={[]} onClose={() => {}} onSubmit={onSubmit} open tasks={[]} />);
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+
+        return (onSubmit.mock.calls[0] as unknown as [{ model?: string; reasoningEffort?: number }])[0];
+    };
+
+    it("keeps its saved effort and model on an unrelated edit, though the replacement does not reason", async () => {
+        const payload = await save([{ filterCapabilities: ["vision"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" }]);
+
+        expect(payload.model).toBe("cf-kimi-k2.5");
+        expect(payload.reasoningEffort).toBe(50);
     });
 });
