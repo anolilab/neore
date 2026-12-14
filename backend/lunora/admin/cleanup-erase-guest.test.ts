@@ -33,6 +33,20 @@ const threadsOf = (count: number) =>
         return { _id: `thread-${String(index)}` };
     });
 
+/** A thread store the delete really empties, as a finished deletion does. */
+const storeOf = (count: number) => {
+    const store = { threads: threadsOf(count) };
+
+    responses.set(THREADS, (args) => store.threads.slice(0, Number(args["limit"] ?? store.threads.length)));
+    responses.set(DELETE_THREAD, (args) => {
+        store.threads = store.threads.filter((thread) => thread._id !== args["threadId"]);
+
+        return { isDone: true };
+    });
+
+    return store;
+};
+
 beforeEach(() => {
     calls.length = 0;
     responses.clear();
@@ -61,7 +75,7 @@ beforeEach(() => {
 
 describe("eraseGuest", () => {
     it("erases the approvals and revocations after the threads and before the cascade, when it goes all the way", async () => {
-        responses.set(THREADS, () => threadsOf(2));
+        storeOf(2);
 
         expect(await eraseGuest("user-1" as never, { calls: 600 })).toBe("deleted");
 
@@ -89,7 +103,7 @@ describe("eraseGuest", () => {
     });
 
     it("keeps them too when a thread is refused", async () => {
-        responses.set(THREADS, () => threadsOf(1));
+        storeOf(1);
         responses.set(DELETE_THREAD, () => {
             throw new Error("a suggestion is being sent");
         });
@@ -153,5 +167,20 @@ describe("eraseGuest", () => {
         expect(threads).toHaveLength(0);
         // No pass that left threads behind touched the approvals.
         expect(hostsCalledWhileThreadsLeft.every((called) => !called)).toBe(true);
+    });
+
+    it("keeps the guest when a thread delete resolves while its chats remain, as one that only schedules the rest does", async () => {
+        const store = storeOf(2);
+
+        // Resolves, but removes nothing: the rest of the deletion is a scheduled job.
+        responses.set(DELETE_THREAD, () => {
+            return { isDone: false };
+        });
+
+        expect(await eraseGuest("user-1" as never, { calls: 600 })).toBe("kept");
+        expect(store.threads).toHaveLength(2);
+        expect(calls).not.toContain(HOSTS);
+        expect(calls).not.toContain(CASCADE);
+        expect(calls).not.toContain(RECORD);
     });
 });

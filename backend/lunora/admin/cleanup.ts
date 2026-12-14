@@ -572,6 +572,14 @@ export const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise
             throw new AccountKept("more of the account's threads are left for a later pass");
         }
 
+        // A resolved delete is not proof the chats are gone: `deleteAllForThreadIdAsync` removes a page and schedules the rest (`agent/threads.ts`).
+        // The guest goes on only when a fresh read finds none; otherwise it is kept, and a later pass finds them gone.
+        const remaining = await callOnShard(internal.admin.cleanup.getUserThreads, { limit: 1, userId }, onUserShard);
+
+        if (remaining.length > 0) {
+            throw new AccountKept("the account's threads are still being deleted");
+        }
+
         // The point of no return for the approvals: a batch a call, as the deletion workflow does, so the user-record delete never shares one
         // write budget with them. The calls were reserved above; rows that appeared since (none can: the marker refuses a new approval) would
         // need more, and a pass past its budget keeps the guest for the next, which finds the threads gone and goes on from here.
