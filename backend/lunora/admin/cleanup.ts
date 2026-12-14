@@ -387,6 +387,9 @@ export const cleanupDeleteUserRecord = internalMutation
  * (`lib/account-moves.ts#beginCleanupLease`). A marker whose run showed a sign of life within {@link CLEANUP_LIVE_MS} is left (`live`): that
  * run is still working, and clearing its marker would let it and another run act on the account together.
  */
+/** The run id a cleared marker carries for the instant between its conditional take and its delete: no run has it. */
+const CLEARED_RUN = "cleared-by-admin";
+
 export const clearCleanupMarker = adminMutation
     .use(rateLimit("admin/write"))
     .input({ userId: v.string().max(MAX_LENGTH.id) })
@@ -403,6 +406,20 @@ export const clearCleanupMarker = adminMutation
             }
 
             if (ctx.now - row.createdAt < CLEANUP_LIVE_MS) {
+                live += 1;
+
+                continue;
+            }
+
+            // Taken in one conditional write on what was read (the run id and the heartbeat time), then deleted: a heartbeat that refreshed the
+            // marker in between changes the time, the write does not apply, and the marker stays. A run that finds its marker taken sees no
+            // run id of its own any more, and stops.
+            const taken = await ctx.db.patchIf("accountMoves", row._id, {
+                patch: { leaseId: CLEARED_RUN },
+                where: { createdAt: row.createdAt, leaseId: row.leaseId },
+            });
+
+            if (!taken.applied) {
                 live += 1;
 
                 continue;
@@ -432,8 +449,11 @@ const GUEST_BASE_CALLS = 5;
 /** The calls after the threads: the cascade, the record, and the marker's release with its retries. */
 const GUEST_TAIL_CALLS = 10;
 
-/** Host batches (each a call, 100 hosts and 100 revocations) one account takes at most in one pass. */
-const MAX_HOST_CALLS_PER_ACCOUNT = 50;
+/** Rows of each table one host batch erases (`gdpr/batch.ts#BATCH`). */
+const HOST_BATCH_ROWS = 100;
+
+/** Host batches (each a call, 100 hosts and 100 revocations) one account takes at most. */
+const MAX_HOST_CALLS_PER_ACCOUNT = 200;
 
 /** Tries to release the erasing marker of a guest whose record is already deleted. */
 const MARKER_RELEASE_ATTEMPTS = 3;
@@ -457,12 +477,27 @@ const reserveCalls = (budget: CleanupBudget, calls: number): boolean => {
 };
 
 /**
+ * How many of a guest's `threadCount` threads one pass deletes with `callsLeft` calls in the budget (a guard and a delete each), and whether
+ * that is all of them with the tail's calls (`GUEST_TAIL_CALLS`) still to spare: only then does the pass go on to the cascade and the record.
+ */
+export const planThreadBatch = (threadCount: number, callsLeft: number): { batch: number; complete: boolean } => {
+    const room = Math.max(0, Math.floor((callsLeft - GUEST_TAIL_CALLS) / 2));
+
+    if (threadCount <= room) {
+        return { batch: threadCount, complete: true };
+    }
+
+    // The tail does not fit with all of them: this pass deletes as many as the calls allow, and keeps the guest.
+    return { batch: Math.max(0, Math.min(threadCount, Math.floor(callsLeft / 2))), complete: false };
+};
+
+/**
  * One guest, start to end, on its own shard. `kept` when a live merge, another cleanup's marker, a refused thread's guest or the budget
  * leaves it for a later pass; throws when a step fails (the guest stays, and its marker goes). Every decision to keep the guest is made
  * before the first chat is deleted: the host batches come first, then the budget for all that follows is reserved, and only then do the
  * threads go. Each destructive step is one call that checks the run still holds its marker.
  */
-const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise<"deleted" | "kept"> => {
+export const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise<"deleted" | "kept"> => {
     if (!reserveCalls(budget, GUEST_BASE_CALLS)) {
         return "kept";
     }
@@ -489,31 +524,29 @@ const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise<"delet
 
         const threads = await callOnShard(internal.admin.cleanup.getUserThreads, { userId }, onUserShard);
 
-        // The hosts and revocations first, a batch a call, as the deletion workflow does, so the user-record delete never shares one write
-        // budget with them. A guest the hosts defer is kept with its chats untouched. Rows a failed pass leaves are erased by the next.
-        for (let call = 0; ; call += 1) {
-            if (call >= MAX_HOST_CALLS_PER_ACCOUNT || (call > 0 && !reserveCalls(budget, 1))) {
-                throw new AccountKept("the account's callback hosts are not all erased in this pass");
-            }
+        // Every decision to keep the guest is made here, before anything is deleted: how many host batches its approvals and revocations
+        // take, and how many threads this pass can take with the budget that is left. The approvals and the revocation history go only at
+        // the point of no return, after the threads and before the cascade, so a guest that is kept keeps them.
+        const rows = await callOnShard(internal.admin.cleanup.countWebhookRows, { userId }, onUserShard);
+        const hostBatches = Math.max(1, Math.ceil(Math.max(rows.hosts, rows.revocations) / HOST_BATCH_ROWS));
 
-            const batch = await callOnShard(internal.admin.cleanup.cleanupEraseHosts, { runId, userId }, onUserShard);
-
-            if (!batch.held) {
-                throw lost();
-            }
-
-            if (!batch.hasMore) {
-                break;
-            }
+        if (hostBatches > MAX_HOST_CALLS_PER_ACCOUNT || budget.calls < hostBatches) {
+            throw new AccountKept("the account's callback hosts do not fit this pass");
         }
 
-        // Everything the guest still costs is reserved now, before the first chat goes: a thread's guard and delete, then the tail.
-        if (!reserveCalls(budget, threads.length * 2 + GUEST_TAIL_CALLS)) {
+        const plan = planThreadBatch(threads.length, budget.calls - hostBatches);
+
+        // Only a pass that can finish reserves the host batches and the tail; one that cannot takes the threads it can and keeps the guest.
+        if (!reserveCalls(budget, plan.batch * 2 + (plan.complete ? hostBatches + GUEST_TAIL_CALLS : 0))) {
+            throw new AccountKept("the action's call budget is spent");
+        }
+
+        if (plan.batch === 0 && !plan.complete) {
             throw new AccountKept("the action's call budget is spent");
         }
 
         const threadResults = await Promise.allSettled(
-            threads.map(async (thread: { _id: string }) => {
+            threads.slice(0, plan.batch).map(async (thread: { _id: string }) => {
                 const guard = await callOnShard(internal.admin.cleanup.heartbeatCleanupErasure, { runId, userId }, onUserShard);
 
                 if (!guard.held) {
@@ -530,6 +563,29 @@ const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise<"delet
 
         if (refused?.status === "rejected") {
             throw new LunoraError("CONFLICT", "A thread of this account could not be deleted, so the account is kept", { cause: refused.reason });
+        }
+
+        if (!plan.complete) {
+            throw new AccountKept("more of the account's threads are left for a later pass");
+        }
+
+        // The point of no return for the approvals: a batch a call, as the deletion workflow does, so the user-record delete never shares one
+        // write budget with them. The calls were reserved above; rows that appeared since (none can: the marker refuses a new approval) would
+        // need more, and a pass past its budget keeps the guest for the next, which finds the threads gone and goes on from here.
+        for (let call = 0; ; call += 1) {
+            if (call >= MAX_HOST_CALLS_PER_ACCOUNT || (call >= hostBatches && !reserveCalls(budget, 1))) {
+                throw new AccountKept("the account's callback hosts are not all erased in this pass");
+            }
+
+            const batch = await callOnShard(internal.admin.cleanup.cleanupEraseHosts, { runId, userId }, onUserShard);
+
+            if (!batch.held) {
+                throw lost();
+            }
+
+            if (!batch.hasMore) {
+                break;
+            }
         }
 
         // The session and account rows, by index, along with the other user-owned tables, through the one function that owns them.
@@ -577,6 +633,17 @@ const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise<"delet
 
     return "deleted";
 };
+
+/** How many approved hosts and revocations the account holds, to plan the batches that erase them before anything is deleted. */
+export const countWebhookRows = internalQuery
+    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ hosts: v.number(), revocations: v.number() }))
+    .query(async ({ args, ctx }) => {
+        return {
+            hosts: await ctx.db.eventWebhookHosts.count({ userId: args.userId }),
+            revocations: await ctx.db.eventWebhookRevocations.count({ userId: args.userId }),
+        };
+    });
 
 export const getUserThreads = internalQuery.input({ userId: v.string() }).query(async ({ args: { userId }, ctx }) =>
     ctx.db

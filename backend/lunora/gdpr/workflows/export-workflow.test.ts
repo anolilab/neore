@@ -195,8 +195,9 @@ describe("data export workflow: removed callback hosts, successor run", () => {
         expect(ran(ref)).toHaveLength(256);
         expect(progressWith("failed")).toHaveLength(0);
         expect(ran("gdpr_steps:generateExportFile")).toHaveLength(0);
-        // Nothing else of the export was begun: no usage run, no other section.
-        expect(ran("usage_gdpr:openUsageExportRun")).toHaveLength(0);
+        // The run's record is opened before the first page is stored, so the sweep can find the pages; nothing else of the export was begun.
+        expect(ran("usage_gdpr:openUsageExportRun")).toHaveLength(1);
+        expect(stepNames.indexOf("open-export-run")).toBeLessThan(stepNames.indexOf("collect-event-webhook-revocations-0"));
         expect(stepNames).toContain("continue-export-in-new-run");
 
         const successor = ran("gdpr_workflow_actions:startExportWorkflow");

@@ -164,6 +164,8 @@ export interface RevocationAssemblyState {
 
 /** What one assembly step does to storage; the action implements it over R2, the test over a fake. */
 export interface RevocationAssemblyIo {
+    /** Whether the finished file is already there: a replay of the last step finds the upload completed, and ends without uploading again. */
+    alreadyComplete?: () => Promise<boolean>;
     /** Completes the upload from its parts. */
     complete: (uploadId: string, parts: RevocationAssemblyState["parts"]) => Promise<void>;
     /** The bytes the step before it left (under the page it ends at): less than one part. */
@@ -228,6 +230,11 @@ export const assembleRevocationsStep = async (
     }
 
     const end = Math.min(pages, fromPage + groupSize);
+
+    // A replay of the step that ends the file, after it completed: the finished object is the answer, and nothing is read or uploaded again.
+    if (end >= pages && io.alreadyComplete !== undefined && (await io.alreadyComplete())) {
+        return { done: true, nextPage: end, state };
+    }
 
     for (let page = fromPage; page < end; page += 1) {
         const stored = JSON.parse(await io.readPage(page)) as { revocations?: unknown[] };

@@ -374,7 +374,8 @@ export const endAccountMoveFor = internalMutation
 
         // An erasure also lifts the fence on the account's own shard. The owner shards' fences are lifted by the erasure's release step
         // (`gdpr/steps.ts#releasePinFences`), once both owner sweeps have run.
-        if (args.kind === "erasing") {
+        // A cleanup run's release (it names its run) never fenced the shard, and must not lift the fence of an account deletion that began.
+        if (args.kind === "erasing" && args.runId === undefined) {
             await unfencePinsOnShard(ctx, args.userId);
         }
 
@@ -418,6 +419,37 @@ export const CLEANUP_ADMISSION_MS = 60 * 1000;
  * count as a live cleanup, which an admin may not clear (`admin/cleanup.ts#clearCleanupMarker`). Past this the run is taken for dead.
  */
 export const CLEANUP_LIVE_MS = 5 * 60 * 1000;
+
+/**
+ * Removes the account's cleanup candidates that were never confirmed and are older than {@link CLEANUP_ADMISSION_MS}: the run died between
+ * its insert and its confirmation (a run goes on only after it, so none of its work was done). Taken in a write that applies only while the
+ * candidate is still unconfirmed, so a confirmation that lands meanwhile wins and the marker stays an erasure. A merge reclaims before it
+ * reads the state, so a dead candidate neither holds it for ever nor stops it.
+ */
+export const reclaimStaleCleanupCandidates = async (context: Pick<MutationCtx, "db">, userId: string, now: number): Promise<void> => {
+    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+
+    for (const row of page) {
+        const stale =
+            row.kind === "erasing" &&
+            typeof row.cleanupKey === "string" &&
+            (row.admittedAt === undefined || row.admittedAt === null) &&
+            now - row.createdAt >= CLEANUP_ADMISSION_MS;
+
+        if (!stale) {
+            continue;
+        }
+
+        const taken = await context.db.patchIf("accountMoves", row._id, {
+            patch: { leaseId: "reclaimed" },
+            where: { admittedAt: null, createdAt: row.createdAt },
+        });
+
+        if (taken.applied) {
+            await context.db.delete("accountMoves", row._id);
+        }
+    }
+};
 
 /**
  * What a merge sees of the account's erasing markers: `none`; `admitting`, when every one is a cleanup's candidate, not yet confirmed (`confirmCleanupMarker`) and younger than

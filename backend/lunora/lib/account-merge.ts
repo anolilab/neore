@@ -93,6 +93,7 @@ import {
     hasAccountMove,
     isErasing,
     MERGE_MARKER_MAX_AGE_MS,
+    reclaimStaleCleanupCandidates,
     pinWritesInFlightUntil,
 } from "./account-moves";
 import { AUDIT_TABLES } from "./audit-triggers";
@@ -1355,6 +1356,12 @@ export const resumeStalledMerges = async (ctx: MutationCtx): Promise<{ dropped: 
 
             continue;
         }
+
+        if (to !== undefined) {
+            await reclaimStaleCleanupCandidates(ctx, to, now);
+        }
+
+        await reclaimStaleCleanupCandidates(ctx, from, now);
 
         const finished = to !== undefined && (await mergeFinished(ctx.db, from, now)) && !(await mergeCleanupPending(ctx, from, to));
         const stopped =
@@ -2991,6 +2998,10 @@ export const beginMergeRun = internalMutation
 
         await markGuestMerging(ctx, args.from, args.to, now);
         await beginImporting(ctx, args.from, args.to, now);
+
+        // A cleanup candidate that was never confirmed and has gone stale is a dead run's: it is removed, so it is neither an erasure nor a wait.
+        await reclaimStaleCleanupCandidates(ctx, args.to, now);
+        await reclaimStaleCleanupCandidates(ctx, args.from, now);
 
         const states = new Set([await erasureStateOf(ctx, args.from, now), await erasureStateOf(ctx, args.to, now)]);
 

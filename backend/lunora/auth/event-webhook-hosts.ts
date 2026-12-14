@@ -247,11 +247,10 @@ export const removeEventWebhookHost = authMutation
             }
         }
 
-        // A revocation is written for every removal, a host that was not on the list too: a merge that has not yet copied the guest's approval
-        // of that host would otherwise copy it in after the owner removed it, and it skips the host instead.
-        await recordRevocation(context, context.user.userId, host, context.now);
-
         if (removed) {
+            // A revocation is written only for a host that was approved: only then is there an approval a merge that resumes or runs later
+            // could copy back, and it skips the host instead. A removal that found the host absent writes none.
+            await recordRevocation(context, context.user.userId, host, context.now);
             await endSubscriptionsOfHost(context, context.user.userId, host, context.now);
         }
 

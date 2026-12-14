@@ -82,7 +82,7 @@ describe("the owner's approved callback hosts", () => {
         }
     });
 
-    it("a removal of a host that was not approved still writes a revocation, so a merge that has not copied the guest's approval skips it", async () => {
+    it("a removal of a host that was never approved writes no revocation", async () => {
         const harness = lunoraTest(schema as never);
 
         try {
@@ -97,7 +97,7 @@ describe("the owner's approved callback hosts", () => {
                 async (context: any) => await context.db.eventWebhookRevocations.findMany({ where: { userId: identity.userId } }),
             );
 
-            expect(revoked.page.map((row: { host: string }) => row.host)).toStrictEqual(["never.example.com"]);
+            expect(revoked.page).toStrictEqual([]);
         } finally {
             harness.close();
         }

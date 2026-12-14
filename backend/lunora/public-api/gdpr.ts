@@ -460,6 +460,7 @@ export const appendRevocationsExportFile = internalAction
         try {
             result = await assembleRevocationsStep(
                 {
+                    alreadyComplete: async () => (await ctx.storage.getMetadata(key)) !== null,
                     complete: async (uploadId, parts) => {
                         await completeUploadOnce(
                             async () => {

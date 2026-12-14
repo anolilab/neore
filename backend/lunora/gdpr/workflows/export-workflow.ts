@@ -25,7 +25,7 @@ import { onUserShard } from "../../lib/workflow-shard";
 import { stepDedupId } from "./dedup-id";
 import type { BrowserExportCursor } from "../../browser/gdpr";
 import { browserExportPageKey, browserExportPrefix, storeAllBrowserPages } from "../../browser/export-pages";
-import { type RevocationResume, revocationsExportPageKey, storeRevocationPages } from "../../public-api/export-pages";
+import { type RevocationResume, revocationsExportObjectKey, revocationsExportPageKey, storeRevocationPages } from "../../public-api/export-pages";
 import { GrantRevisionsExportError, grantRevisionsExportPageKey, storeAllGrantRevisionPages } from "../../agent/export-pages";
 import { learnedSkillsExportKey } from "../../skills/gdpr";
 import { collectAllCodingAgentRuns } from "../../coding-agents/export-pages";
@@ -124,11 +124,11 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                 );
             }
 
-            if (revocationsKey === undefined) {
+            const key = revocationsKey ?? revocationsPlannedKey;
+
+            if (key === undefined) {
                 return;
             }
-
-            const key = revocationsKey;
 
             await context.step.do(
                 "delete-revocations-file",
@@ -207,6 +207,8 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
         let storageId: Id<"_storage"> | undefined;
         // The removed-hosts file the run wrote, deleted again if the export does not complete.
         let revocationsKey: string | undefined;
+        // The file's key, known before assembly starts: a step that stores the object and then fails leaves it, and the failure path deletes it.
+        let revocationsPlannedKey: string | undefined;
         // The id of the removed-hosts upload while it is open: a failed export aborts it.
         let revocationsUploadId: string | undefined;
         // The usage JSON the usage action stored for this run, deleted if the export fails.
@@ -264,6 +266,14 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
         try {
             // The collect steps run inside the try, so one that fails for good fails the export as generation does, and the request
             // does not stay `processing` until the sweep.
+            // The run's record comes first, before any page is stored, so a run killed at any point leaves pages the sweep finds
+            // (`usage/gdpr.ts`).
+            await context.step.do(
+                "open-export-run",
+                async () =>
+                    await context.run(internal.usage.gdpr.openUsageExportRun, { requestId: scope, userId }, { dedupId: stepDedupId(scope, "open-export-run") }),
+            );
+
             // The removed callback hosts (`public-api/gdpr.ts`) come first: a page per step, stored under a prefix of the request's own (not this
             // run's), so a successor run reads them. Past this run's page steps the walk is handed on: the successor starts at the next page and
             // goes through the rest of the export, and this run ends before it has created anything else. No page is repeated, and the file is
@@ -470,12 +480,6 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
             // object under the run's prefix. Only the page count reaches the export file's action, which reads the pages itself, so no
             // dispatch body (Lunora's 1 MiB) or step result carries the whole history. Inside the try, so a page that fails for good
             // fails the export, and the pages already stored are deleted.
-            // The run's record comes first, so a run killed before its cleanup leaves pages the sweep finds (`usage/gdpr.ts`).
-            await context.step.do(
-                "open-export-run",
-                async () =>
-                    await context.run(internal.usage.gdpr.openUsageExportRun, { requestId: scope, userId }, { dedupId: stepDedupId(scope, "open-export-run") }),
-            );
             const { cut: browserCut, pages: browserPages } = await storeAllBrowserPages(async (cursor, page) => {
                 const name = `collect-browser-${String(page)}`;
 
@@ -509,6 +513,8 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
 
             // The pages become a file of their own, written a page at a time from the stored ones (`public-api/gdpr.ts`): the main export only
             // names it, so no step, call body or JSON value carries the rows.
+            revocationsPlannedKey = revocationsExportObjectKey(userId, requestId);
+
             let assembly: { parts: { etag: string; partNumber: number }[]; uploadId?: string; written: number } = { parts: [], written: 0 };
 
             for (let fromPage = 0; revocationsKey === undefined;) {

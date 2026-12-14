@@ -29,7 +29,7 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("../lib/rate-limiter")>()), rateLimitGuard: async () => undefined };
 });
 
-const { clearCleanupMarker } = await import("./cleanup");
+const { clearCleanupMarker, planThreadBatch } = await import("./cleanup");
 
 let harness: ReturnType<typeof lunoraTest>;
 
@@ -90,5 +90,36 @@ describe("clearCleanupMarker", () => {
             live: 1,
         });
         expect(await kindsOf("user-live")).toStrictEqual(["erasing"]);
+    });
+});
+
+describe("planThreadBatch", () => {
+    it("takes every thread in one pass when they fit with the tail, so a guest with a few hundred threads is erased", () => {
+        expect(planThreadBatch(0, 600)).toStrictEqual({ batch: 0, complete: true });
+        expect(planThreadBatch(295, 600)).toStrictEqual({ batch: 295, complete: true });
+    });
+
+    it("takes a batch within the budget and keeps the guest when more are left, and so goes on over several passes", () => {
+        let left = 1000;
+        let passes = 0;
+
+        while (left > 0) {
+            const plan = planThreadBatch(left, 600);
+
+            expect(plan.batch).toBeGreaterThan(0);
+            left -= plan.batch;
+            passes += 1;
+
+            if (plan.complete) {
+                break;
+            }
+        }
+
+        expect(left).toBe(0);
+        expect(passes).toBeGreaterThan(1);
+    });
+
+    it("takes none when the budget is spent", () => {
+        expect(planThreadBatch(5, 0)).toStrictEqual({ batch: 0, complete: false });
     });
 });

@@ -4,7 +4,7 @@
  * write renews nothing, and a move waits while a lease is in flight.
  */
 import { lunoraTest } from "@lunora/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { beginCleanupErasure } from "../admin/cleanup";
 import { markGuestHandedOver, recordGuestMerge } from "./account-merge";
@@ -16,7 +16,9 @@ import {
     admitPinWrite,
     admitPinWriteAs,
     beginAccountMove,
+    CLEANUP_ADMISSION_MS,
     heartbeatCleanupMarker,
+    reclaimStaleCleanupCandidates,
     confirmCleanupMarker,
     insertCleanupMarker,
     endAccountMove,
@@ -584,6 +586,30 @@ describe("the admin cleanup's erasing marker", () => {
         }
     });
 
+    it("removes a stale unconfirmed candidate, and leaves a confirmed one, when a merge reclaims", async () => {
+        const harness = lunoraTest(schema as never);
+        const start = 1_800_000_000_000;
+
+        vi.useFakeTimers({ now: start, toFake: ["Date"] });
+
+        try {
+            await harness.run(async (context: any) => await insertCleanupMarker(context, "user-dead", "run-dead", start));
+            await begin(harness, "user-live", "run-live");
+
+            vi.setSystemTime(start + CLEANUP_ADMISSION_MS + 1000);
+
+            for (const userId of ["user-dead", "user-live"]) {
+                await harness.run(async (context: any) => await reclaimStaleCleanupCandidates(context, userId, Date.now()));
+            }
+
+            expect(await markers(harness, "user-dead")).toStrictEqual([]);
+            expect(await markers(harness, "user-live")).toStrictEqual(["erasing"]);
+        } finally {
+            vi.useRealTimers();
+            harness.close();
+        }
+    });
+
     it("refuses a new run while a lapsed marker is there, whoever left it", async () => {
         const harness = lunoraTest(schema as never);
 
@@ -697,12 +723,16 @@ describe("the orphan sweep of the cleanup's erasing markers", () => {
         }
     });
 
-    it("keeps a marker younger than the grace period on a deleted user, and clears it once it is older", async () => {
+    it("keeps a marker younger than the grace period on a deleted user, and clears it once the clock is past the grace", async () => {
         const harness = lunoraTest(schema as never);
+        // One fake clock for the fixture and the sweeps: advanced past the grace for the second.
+        const start = 1_800_000_000_000;
+
+        vi.useFakeTimers({ now: start, toFake: ["Date"] });
 
         try {
             await harness.run(async (context: any) => {
-                await context.db.insert("accountMoves", { createdAt: Date.now(), kind: "erasing", leaseId: "run", userId: "k17gone0000000000000000000000000" });
+                await context.db.insert("accountMoves", { createdAt: start, kind: "erasing", leaseId: "run", userId: "k17gone0000000000000000000000000" });
             });
 
             const kept = await sweep(harness);
@@ -710,17 +740,14 @@ describe("the orphan sweep of the cleanup's erasing markers", () => {
             expect(kept.deleted).toBe(0);
             expect(await left(harness)).toHaveLength(1);
 
-            await harness.run(async (context: any) => {
-                const { page } = await context.db.accountMoves.findMany({ consistency: "primary" });
-
-                await context.db.patch("accountMoves", page[0]._id, { createdAt: Date.now() - ORPHAN_MARKER_GRACE_MS - 1000 });
-            });
+            vi.setSystemTime(start + ORPHAN_MARKER_GRACE_MS + 1000);
 
             const cleared = await sweep(harness);
 
             expect(cleared.deleted).toBe(1);
             expect(await left(harness)).toHaveLength(0);
         } finally {
+            vi.useRealTimers();
             harness.close();
         }
     });
@@ -728,29 +755,29 @@ describe("the orphan sweep of the cleanup's erasing markers", () => {
     it("keeps a marker that is older than the grace while its run's heartbeat is recent, and clears it once the heartbeat is older too", async () => {
         const harness = lunoraTest(schema as never);
         const gone = "k17gone0000000000000000000000000";
+        const start = 1_800_000_000_000;
+
+        vi.useFakeTimers({ now: start, toFake: ["Date"] });
 
         try {
             await harness.run(async (context: any) => {
-                await context.db.insert("accountMoves", { createdAt: Date.now() - 3 * ORPHAN_MARKER_GRACE_MS, kind: "erasing", leaseId: "run", userId: gone });
+                await context.db.insert("accountMoves", { createdAt: start - 3 * ORPHAN_MARKER_GRACE_MS, kind: "erasing", leaseId: "run", userId: gone });
             });
-            // The run's heartbeat renews the marker's time.
-            expect(await harness.run(async (context: any) => await heartbeatCleanupMarker(context, gone, "run", Date.now()))).toBe(true);
-            expect(await harness.run(async (context: any) => await heartbeatCleanupMarker(context, gone, "other-run", Date.now()))).toBe(false);
+            // The run's heartbeat renews the marker's time, to the clock's.
+            expect(await harness.run(async (context: any) => await heartbeatCleanupMarker(context, gone, "run", start))).toBe(true);
+            expect(await harness.run(async (context: any) => await heartbeatCleanupMarker(context, gone, "other-run", start))).toBe(false);
 
             const kept = await sweep(harness);
 
             expect(kept.deleted).toBe(0);
 
-            await harness.run(async (context: any) => {
-                const { page } = await context.db.accountMoves.findMany({ consistency: "primary" });
-
-                await context.db.patch("accountMoves", page[0]._id, { createdAt: Date.now() - ORPHAN_MARKER_GRACE_MS - 1000 });
-            });
+            vi.setSystemTime(start + ORPHAN_MARKER_GRACE_MS + 1000);
 
             const cleared = await sweep(harness);
 
             expect(cleared.deleted).toBe(1);
         } finally {
+            vi.useRealTimers();
             harness.close();
         }
     });

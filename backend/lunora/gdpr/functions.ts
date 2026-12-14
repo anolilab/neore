@@ -8,6 +8,7 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import { getSession } from "../auth/session";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { toEpochMs } from "../lib/epoch-ms";
+import { MAX_LENGTH } from "../lib/validators";
 import { EXPORT_EXPIRY_MS } from "./constants";
 import { assertAccountDeletionAllowed } from "./deletion-guard";
 import { withoutUndefined } from "../lib/patch";
@@ -362,12 +363,25 @@ export const requestAccountDeletion = authMutation.use(rateLimit("gdpr/request")
     return { requestId };
 });
 
+/**
+ * The page asked for the download on behalf of one account (`expectedUserId`); a session that has since become another account's must not
+ * be handed that account's export under the first one's page. Refused when the two differ; an absent id asks nothing.
+ */
+const refuseOtherAccount = (userId: string, expectedUserId: string | undefined): void => {
+    if (expectedUserId !== undefined && expectedUserId !== userId) {
+        throw new LunoraError("FORBIDDEN", "This export belongs to another account than the one that asked for it");
+    }
+};
+
 export const getExportDownloadUrl = authAction
     .use(refuseImpersonation("A data export cannot be downloaded"))
     .use(rateLimit("gdpr/request"))
+    .input({ expectedUserId: v.optional(v.string().max(MAX_LENGTH.id)) })
     .output(v.object({ expiresAt: v.union(v.number(), v.null()), url: v.string() }))
-    .action(async ({ ctx }) => {
+    .action(async ({ args: { expectedUserId }, ctx }) => {
         const { userId } = ctx.user;
+
+        refuseOtherAccount(userId, expectedUserId);
 
         const request = await ctx.runQuery(internal.gdpr.functions.getExportRequest, { userId });
 
@@ -417,9 +431,12 @@ export const getExportDownloadUrl = authAction
 export const getExportRevocationsDownloadUrl = authAction
     .use(refuseImpersonation("A data export cannot be downloaded"))
     .use(rateLimit("gdpr/download"))
+    .input({ expectedUserId: v.optional(v.string().max(MAX_LENGTH.id)) })
     .output(v.object({ expiresAt: v.union(v.number(), v.null()), url: v.union(v.string(), v.null()) }))
-    .action(async ({ ctx }) => {
+    .action(async ({ args: { expectedUserId }, ctx }) => {
         const { userId } = ctx.user;
+
+        refuseOtherAccount(userId, expectedUserId);
         const request = await ctx.runQuery(internal.gdpr.functions.getExportRequest, { userId });
 
         if (!request || request.status !== "completed") {

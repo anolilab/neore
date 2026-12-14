@@ -658,4 +658,37 @@ describe("the removed-hosts file", () => {
             ),
         ).rejects.toThrow("no such upload");
     });
+
+    it("ends a replay of the last step at the finished object, without reading or uploading again", async () => {
+        const reads: number[] = [];
+        const uploads: number[] = [];
+        const result = await assembleRevocationsStep(
+            {
+                alreadyComplete: async () => true,
+                complete: async () => {
+                    throw new Error("must not complete twice");
+                },
+                readCarry: async () => null,
+                readPage: async (page) => {
+                    reads.push(page);
+
+                    return "{}";
+                },
+                storeWhole: async () => {
+                    throw new Error("must not store twice");
+                },
+                uploadPart: async (_uploadId, partNumber) => {
+                    uploads.push(partNumber);
+
+                    return { etag: "e", partNumber, uploadId: "u" };
+                },
+                writeCarry: async () => {},
+            },
+            { fromPage: 40, pages: 41, state: { parts: [{ etag: "e", partNumber: 1 }], uploadId: "u", written: 5 } },
+        );
+
+        expect(result.done).toBe(true);
+        expect(reads).toStrictEqual([]);
+        expect(uploads).toStrictEqual([]);
+    });
 });

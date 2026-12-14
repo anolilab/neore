@@ -58,6 +58,7 @@ import { eraseSubAgentRunsForUser } from "../../sub-agents/gdpr";
 import { eraseSystemPromptPresetsForUser } from "../../system-prompts/gdpr";
 import { eraseWorkflowVersionsAndPresenceForProject, eraseWorkflowVersionsAndPresenceForUser } from "../../workflow/gdpr";
 import { eraseSkillRatingRows } from "../../skills/gdpr";
+import { patchRow } from "../../lib/patch";
 import { purgeObject } from "../../usage/gdpr";
 import { eraseKnowledgeForUser, eraseProjectKnowledgeForProject } from "../../knowledge/gdpr";
 import { eraseProjectRepositories, eraseProjectRepositoriesForUser } from "../../projects/gdpr";
@@ -578,12 +579,12 @@ export const minimiseUserRecords = async (context: MutationCtx, userId: string, 
             await scheduleObjectDeletion(context, stored);
         }
 
-        // `null` clears an optional column; `undefined` is rejected by `patch`.
-        await context.db.patch("gdprRequests", request._id, {
-            downloadUrl: null,
-            errorMessage: null,
-            revocationsStorageId: null,
-            storageId: null,
+        // `undefined` removes an optional column through `patchRow` (a `null` would be stored in a field that allows none).
+        await patchRow(context.db, "gdprRequests", request, {
+            downloadUrl: undefined,
+            errorMessage: undefined,
+            revocationsStorageId: undefined,
+            storageId: undefined,
             ...(request._id !== retainEmailOf && { userEmail: "" }),
         });
     }
