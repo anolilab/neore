@@ -192,7 +192,7 @@ const fakeIndex = (
 const verify = async (
     index: ReturnType<typeof fakeIndex>,
     claimedAt: number,
-    start?: { backfill?: boolean; callBudget?: number; cursor?: string; dirty: boolean; offset?: number; recheck?: boolean; token?: string },
+    start?: { after?: string; backfill?: boolean; callBudget?: number; cursor?: string; dirty: boolean; recheck?: boolean; token?: string },
 ) =>
     await run(async (ctx) => {
         vi.spyOn(ctx.log, "event").mockImplementation(() => undefined);
@@ -228,13 +228,13 @@ const claimResult = async (scope: string): Promise<string | undefined> =>
 const driveToVerified = async (index: ReturnType<typeof fakeIndex>, claimedAt: number, callBudget = RUN_CALL_BUDGET): Promise<number> => {
     for (let runs = 1; runs <= 80; runs += 1) {
         const state = await claimResult(VERIFIED_CLAIM);
-        const saved = state?.startsWith("{") === true ? (JSON.parse(state) as { cursor?: string; dirty: boolean; offset?: number }) : undefined;
+        const saved = state?.startsWith("{") === true ? (JSON.parse(state) as { after?: string; cursor?: string; dirty: boolean }) : undefined;
 
         await verify(index, claimedAt, {
             callBudget,
             dirty: saved?.dirty ?? false,
             ...(saved?.cursor !== undefined && { cursor: saved.cursor }),
-            ...(saved?.offset !== undefined && { offset: saved.offset }),
+            ...(saved?.after !== undefined && { after: saved.after }),
         });
 
         const after = await claimResult(VERIFIED_CLAIM);
@@ -350,11 +350,11 @@ describe("a late walk whose index upsert failed", () => {
         // Every vector is in the index but the last: it is on the last page, past what the first runs reach.
         const index = fakeIndex(Object.fromEntries(ids.slice(0, -1).map((id) => [id, "u"])));
         const first = await verify(index, claimedAt, { callBudget: 30, dirty: false });
-        const firstState = JSON.parse(String(await claimResult(VERIFIED_CLAIM))) as { offset?: number };
+        const firstState = JSON.parse(String(await claimResult(VERIFIED_CLAIM))) as { after?: string };
 
         // The first run stopped short of the shard, inside its first page (a probe per vector fills the budget).
         expect(first.read).toBeLessThanOrEqual(VERIFY_PAGE);
-        expect(firstState.offset).toBeGreaterThan(0);
+        expect(firstState.after).toBeDefined();
         expect(index.upserts).toEqual([]);
 
         const runs = await driveToVerified(index, claimedAt, 30);
@@ -362,6 +362,51 @@ describe("a late walk whose index upsert failed", () => {
         expect(runs).toBeGreaterThan(2);
         expect(index.upserts.map((upsert) => upsert.id)).toEqual([ids.at(-1)]);
         expect(await filterOn()).toBe(true);
+    });
+
+    it("resumes inside a page by the last vector handled, not a count: a row deleted between runs does not hide the rows after it", async () => {
+        const total = VERIFY_PAGE;
+        const { claimedAt, ids } = await run(async (ctx) => {
+            const seeded: string[] = [];
+
+            for (let n = 0; n < total; n += 1) {
+                seeded.push(await seedMemory(ctx));
+            }
+
+            return { claimedAt: await claimWalkDone(ctx), ids: seeded };
+        });
+        // The index holds none of them. A budget of 30 stops the first run inside the page, after the first batches.
+        const index = fakeIndex({});
+
+        await verify(index, claimedAt, { callBudget: 30, dirty: false });
+
+        const saved = JSON.parse(String(await claimResult(VERIFIED_CLAIM))) as { after?: string; cursor?: string; dirty: boolean };
+
+        expect(saved.after).toBeDefined();
+
+        const handled = new Set(index.upserts.map((upsert) => upsert.id));
+
+        expect(handled.size).toBeGreaterThan(0);
+        expect(handled.size).toBeLessThan(total);
+
+        // A memory (and its vector) that was handled is deleted before the next run: a count of rows would now point past the
+        // first unhandled vector.
+        const gone = [...handled][0] as string;
+
+        await run(async (ctx) => {
+            const memory = await ctx.db
+                .query("memories")
+                .withIndex("embeddingId", (q: any) => q.eq("embeddingId", gone))
+                .first();
+
+            await ctx.db.delete("memories", memory._id);
+            await ctx.db.delete("embeddings_1024", gone);
+        });
+
+        await verify(index, claimedAt, { callBudget: 10_000, dirty: true, ...(saved.cursor !== undefined && { cursor: saved.cursor }), after: saved.after });
+
+        // Every other vector of the page was written, including the ones after the deleted row.
+        expect(new Set(index.upserts.map((upsert) => upsert.id))).toEqual(new Set(ids));
     });
 
     it("spends no more calls in a run than its budget: every vector is probed once, in batches", async () => {
