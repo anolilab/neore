@@ -703,8 +703,10 @@ html.dark [data-streamdown="code-block-body"] pre {
         @apply my-0;
     }
 
+    /* The list renderer pads its own lists (`list-inside` and a left padding), so the prose margin above it would indent twice:
+       a list's text started 70px in on a desktop and 70px of a 390px phone. The padding alone is the indent. */
     & ul:not(.not-prose ul) {
-        @apply my-6 list-disc [&>li]:mt-2;
+        @apply my-6 ml-0 list-disc [&>li]:mt-2;
 
         & p {
             @apply my-0 inline;
@@ -712,7 +714,7 @@ html.dark [data-streamdown="code-block-body"] pre {
     }
 
     & ol:not(.not-prose ol) {
-        @apply my-6 list-decimal [&>li]:mt-2;
+        @apply my-6 ml-0 list-decimal [&>li]:mt-2;
 
         & p {
             @apply my-0 inline;
