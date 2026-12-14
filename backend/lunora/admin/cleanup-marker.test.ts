@@ -134,7 +134,7 @@ describe("planThreadBatch", () => {
 });
 
 describe("getUserThreads", () => {
-    it("reads only the id of each thread, up to the limit, and not the documents of large chats", async () => {
+    const seed = async (): Promise<void> => {
         await harness.run(async (context: any) => {
             for (let index = 0; index < 5; index += 1) {
                 await context.db.insert("threads", { status: "active", title: `a large chat ${String(index)}`.repeat(50), updatedAt: 1, userId: "guest" });
@@ -142,14 +142,31 @@ describe("getUserThreads", () => {
 
             await context.db.insert("threads", { status: "active", title: "someone else's", updatedAt: 1, userId: "other" });
         });
+    };
+    const read = async (limit: number) =>
+        (await harness.run(async (context: any) => await context.runQuery(getUserThreads, { limit, userId: "guest" }))) as {
+            isDone: boolean;
+            threads: Record<string, unknown>[];
+        };
 
-        const rows = (await harness.run(async (context: any) => await context.runQuery(getUserThreads, { limit: 3, userId: "guest" }))) as Record<
-            string,
-            unknown
-        >[];
+    it("reads no more rows than the limit, as ids only, and says the page was not the last", async () => {
+        await seed();
 
-        expect(rows).toHaveLength(3);
-        // Nothing but the id comes back: the narrow read did not return the title, status or any other field.
-        expect(rows.every((row) => Object.keys(row).length === 1 && typeof row["_id"] === "string")).toBe(true);
+        const page = await read(3);
+
+        expect(page.threads).toHaveLength(3);
+        expect(page.isDone).toBe(false);
+        // Nothing but the id comes back.
+        expect(page.threads.every((row) => Object.keys(row).length === 1 && typeof row["_id"] === "string")).toBe(true);
+    });
+
+    it("says a page that holds the rest is the last, whether it is short of the limit or exactly at it", async () => {
+        await seed();
+
+        const short = await read(10);
+        const exact = await read(5);
+        const cut = await read(4);
+
+        expect([short.isDone, exact.isDone, cut.isDone]).toStrictEqual([true, true, false]);
     });
 });

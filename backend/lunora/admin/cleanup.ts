@@ -443,6 +443,11 @@ const MAX_ELIGIBLE_PAGES = 5;
  */
 const CLEANUP_CALLS_PER_ACTION = 600;
 
+// Every cross-shard call a pass makes is reserved before it is made: the base (the marker, the thread read, the row count, two spare), then
+// for the threads a guard and a delete each plus one for the release when the pass ends there, or for a pass that finishes the host batches,
+// the tail (the check read, the cascade, the record, the release and its retries). The rest of the invocation's subrequests (the config, the
+// eligible-guest reads, the log) fit in the 400 this leaves under a Worker's 1,000.
+
 /** The calls every guest starts with: the marker, the thread read, a first host batch and a heartbeat. Refunded when the guest is skipped. */
 const GUEST_BASE_CALLS = 5;
 
@@ -493,7 +498,8 @@ export const planThreadBatch = (threadCount: number, callsLeft: number, reserved
         return { batch: threadCount, complete: true };
     }
 
-    return { batch: Math.max(0, Math.min(threadCount, Math.floor(callsLeft / 2))), complete: false };
+    // One call is kept back for the release of the marker when the pass ends here.
+    return { batch: Math.max(0, Math.min(threadCount, Math.floor((callsLeft - 1) / 2))), complete: false };
 };
 
 /**
@@ -527,12 +533,11 @@ export const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise
             return "kept";
         }
 
-        // Read no more than this pass can take, and one more: that one says there are threads left, and keeps the guest for the next pass.
-        // The limit is taken once and the read judged by it alone: a read that comes back full may have left threads behind, whatever the
-        // shared budget has become since (other guests spend it meanwhile).
-        const readLimit = Math.min(MAX_THREADS_READ, Math.floor(budget.calls / 2) + 1);
-        const threads = await callOnShard(internal.admin.cleanup.getUserThreads, { limit: readLimit, userId }, onUserShard);
-        const truncated = threads.length >= readLimit;
+        // Read no more than this pass can take. The read's own done flag says whether threads are left, whatever the shared budget has become
+        // since (other guests spend it meanwhile): a page that is not the last keeps the guest for the next pass.
+        const readLimit = Math.max(1, Math.min(MAX_THREADS_READ, Math.floor(budget.calls / 2)));
+        const { isDone, threads } = await callOnShard(internal.admin.cleanup.getUserThreads, { limit: readLimit, userId }, onUserShard);
+        const truncated = !isDone;
 
         // How many host batches the approvals and revocations take, and how many threads this pass can take with the budget that is left. The approvals and the revocation history go only at
         // the point of no return, after the threads and before the cascade, so a guest that is kept keeps them.
@@ -541,7 +546,7 @@ export const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise
         const plan = planThreadBatch(threads.length, budget.calls, hostBatches, truncated);
 
         // Only a pass that can finish reserves the host batches and the tail; one that cannot takes the threads it can and keeps the guest.
-        if (!reserveCalls(budget, plan.batch * 2 + (plan.complete ? hostBatches + GUEST_TAIL_CALLS : 0))) {
+        if (!reserveCalls(budget, plan.batch * 2 + (plan.complete ? hostBatches + GUEST_TAIL_CALLS : 1))) {
             throw new AccountKept("the action's call budget is spent");
         }
 
@@ -577,7 +582,7 @@ export const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise
         // The guest goes on only when a fresh read finds none; otherwise it is kept, and a later pass finds them gone.
         const remaining = await callOnShard(internal.admin.cleanup.getUserThreads, { limit: 1, userId }, onUserShard);
 
-        if (remaining.length > 0) {
+        if (remaining.threads.length > 0) {
             throw new AccountKept("the account's threads are still being deleted");
         }
 
@@ -658,19 +663,23 @@ export const countWebhookRows = internalQuery
     });
 
 /**
- * The first `limit` of the account's threads (all of them without one), as ids only: a pass reads no more than it can take, and not the
- * documents of large chats, so a guest with a very large history costs one small bounded read. Threads a pass deletes are gone from the
- * next pass's read, which is its continuation.
+ * The first `limit` of the account's threads (all of them without one), as ids, and whether the page was the last (`isDone`). `threads` is a
+ * shard table, not a `.global()` one: `select` keeps the large documents out of what comes back, but the rows read are what a read costs,
+ * so the bound is the row `limit` on the account's index (`by_user_and_status`, which leads with the user). A pass reads no more rows than
+ * it can take, and the next pass's read starts past the threads this one deleted.
  */
 export const getUserThreads = internalQuery
     .input({ limit: v.optional(v.number()), userId: v.string() })
-    .output(v.array(v.object({ _id: v.string() })))
+    .output(v.object({ isDone: v.boolean(), threads: v.array(v.object({ _id: v.string() })) }))
     .query(async ({ args: { limit, userId }, ctx }) => {
-        const { page } = await ctx.db.threads.findMany({ ...(limit !== undefined && { limit }), select: THREAD_ID_ONLY, where: { userId } });
+        const { isDone, page } = await ctx.db.threads.findMany({ ...(limit !== undefined && { limit }), select: THREAD_ID_ONLY, where: { userId } });
 
-        return page.map((row) => {
-            return { _id: String(row._id) };
-        });
+        return {
+            isDone,
+            threads: page.map((row) => {
+                return { _id: String(row._id) };
+            }),
+        };
     });
 
 /** The one field the cleanup reads of a thread. */

@@ -37,7 +37,11 @@ const threadsOf = (count: number) =>
 const storeOf = (count: number) => {
     const store = { threads: threadsOf(count) };
 
-    responses.set(THREADS, (args) => store.threads.slice(0, Number(args["limit"] ?? store.threads.length)));
+    responses.set(THREADS, (args) => {
+        const limit = Number(args["limit"] ?? store.threads.length);
+
+        return { isDone: store.threads.length <= limit, threads: store.threads.slice(0, limit) };
+    });
     responses.set(DELETE_THREAD, (args) => {
         store.threads = store.threads.filter((thread) => thread._id !== args["threadId"]);
 
@@ -86,7 +90,9 @@ describe("eraseGuest", () => {
     });
 
     it("keeps the approvals and revocations of a guest that is kept because its threads do not all fit this pass", async () => {
-        responses.set(THREADS, () => threadsOf(400));
+        responses.set(THREADS, () => {
+            return { isDone: true, threads: threadsOf(400) };
+        });
 
         expect(await eraseGuest("user-1" as never, { calls: 600 })).toBe("kept");
         expect(calls).toContain(DELETE_THREAD);
@@ -95,7 +101,9 @@ describe("eraseGuest", () => {
     });
 
     it("keeps the approvals and revocations of a guest kept because the budget cannot hold the pass, and deletes nothing", async () => {
-        responses.set(THREADS, () => threadsOf(3));
+        responses.set(THREADS, () => {
+            return { isDone: true, threads: threadsOf(3) };
+        });
 
         expect(await eraseGuest("user-1" as never, { calls: 6 })).toBe("kept");
         expect(calls).not.toContain(HOSTS);
@@ -121,12 +129,13 @@ describe("eraseGuest", () => {
 
         // The read honours its limit, as the query does: no pass reads the guest's whole history.
         responses.set(THREADS, (args) => {
-            const page = threads.slice(0, Number(args["limit"]));
+            const limit = Number(args["limit"]);
+            const page = threads.slice(0, limit);
 
-            limits.push(Number(args["limit"]));
+            limits.push(limit);
             lengths.push(page.length);
 
-            return page;
+            return { isDone: threads.length <= limit, threads: page };
         });
         responses.set(DELETE_THREAD, (args) => {
             threads = threads.filter((thread) => thread._id !== args["threadId"]);
@@ -161,9 +170,11 @@ describe("eraseGuest", () => {
 
         expect(deleted).toBe(true);
         expect(passes).toBeGreaterThan(1);
-        // More threads than one read page, and every read was a bounded page.
-        expect(limits.every((limit) => limit <= 300)).toBe(true);
-        expect(Math.max(...lengths)).toBeLessThanOrEqual(300);
+        // Exact reads per pass for 1,500 threads and a budget of 600: five passes read a full page of 297 (the budget after the base, halved)
+        // and delete all of it; the sixth reads the last 15, which the read says are the last, and finishes; the check read finds none.
+        expect(limits).toStrictEqual([297, 297, 297, 297, 297, 297, 1]);
+        expect(lengths).toStrictEqual([297, 297, 297, 297, 297, 15, 0]);
+        expect(passes).toBe(6);
         expect(threads).toHaveLength(0);
         // No pass that left threads behind touched the approvals.
         expect(hostsCalledWhileThreadsLeft.every((called) => !called)).toBe(true);
@@ -182,5 +193,21 @@ describe("eraseGuest", () => {
         expect(calls).not.toContain(HOSTS);
         expect(calls).not.toContain(CASCADE);
         expect(calls).not.toContain(RECORD);
+    });
+
+    it.each([
+        ["a pass that finishes", 20, { hosts: 250, revocations: 120 }],
+        ["a pass that takes a batch and keeps the guest", 1500, { hosts: 5, revocations: 0 }],
+        ["a pass with nothing to delete", 0, { hosts: 0, revocations: 0 }],
+    ])("makes no more cross-shard calls than it reserved: %s", async (_name, threadCount, counts) => {
+        storeOf(threadCount);
+        responses.set(COUNT, () => counts);
+
+        const budget = { calls: 600 };
+
+        await eraseGuest("user-1" as never, budget);
+
+        // Every call was taken from the budget before it was made.
+        expect(calls.length).toBeLessThanOrEqual(600 - budget.calls);
     });
 });
