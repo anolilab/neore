@@ -58,7 +58,7 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
     const [isDownloadingRevocations, setIsDownloadingRevocations] = useState(false);
     const [isCancelling, setIsCancelling] = useState(false);
     // The link of the file that was asked for, kept on screen: a browser that blocks the new tab gives the page no sign of it.
-    const [readyLink, setReadyLink] = useState<string | null>(null);
+    const [readyLink, setReadyLink] = useState<{ account: string; url: string } | null>(null);
     // The server refuses to start or download an export for an admin acting as the owner.
     const impersonation = useImpersonationState();
     const canExport = impersonation === "self";
@@ -78,7 +78,8 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
     /** The signed-in account right now, read from the session itself: a component's own state stops tracking it once the tab unmounts. */
     const signedInUser = async (): Promise<string | undefined> => {
         try {
-            const { data } = await authClient.getSession();
+            // A read with its own query skips the shared and cookie caches, which can predate an account switch.
+            const { data } = await authClient.getSession({ query: { disableCookieCache: true } });
 
             return data?.user.id;
         } catch {
@@ -123,7 +124,7 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
             if (result?.url) {
                 // With `noopener` the call returns null even when the tab opens, so it says nothing about a blocked popup: the link stays.
                 window.open(result.url, "_blank", "noopener,noreferrer");
-                setReadyLink(result.url);
+                setReadyLink({ account: askedFor, url: result.url });
             } else {
                 // The file is gone (the export expired): say so, and read the status again so the button for it goes away.
                 toast.error(t`This download is no longer available.`);
@@ -258,10 +259,10 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
                     )}
                 </div>
 
-                {readyLink ? (
+                {readyLink && readyLink.account === userId ? (
                     <p className="text-sm" role="status">
                         {t`Your download is ready. If it did not open, use this link:`}{" "}
-                        <a className="underline" href={readyLink} rel="noopener noreferrer" target="_blank">
+                        <a className="underline" href={readyLink.url} rel="noopener noreferrer" target="_blank">
                             {t`Open the download`}
                         </a>
                     </p>

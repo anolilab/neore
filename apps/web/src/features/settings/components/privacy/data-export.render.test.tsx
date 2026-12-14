@@ -16,6 +16,7 @@ const harness = vi.hoisted(() => {
         userId: "user-a",
         sessionUser: "user-a",
         askedFor: [] as unknown[],
+        sessionReads: [] as unknown[],
         hold: false,
         nullUrl: false,
     };
@@ -70,7 +71,9 @@ vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
 vi.mock("@/lib/auth/client", () => {
     return {
         authClient: {
-            getSession: async () => {
+            getSession: async (options?: unknown) => {
+                harness.sessionReads.push(options);
+
                 return { data: { user: { id: harness.sessionUser } } };
             },
         },
@@ -131,6 +134,7 @@ describe("DataExport removed hosts download", () => {
         harness.userId = "user-a";
         harness.sessionUser = "user-a";
         harness.askedFor = [];
+        harness.sessionReads = [];
         harness.impersonation = "self";
         vi.spyOn(globalThis, "open").mockImplementation(() => null);
     });
@@ -246,5 +250,23 @@ describe("DataExport removed hosts download", () => {
         });
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["gdpr-status"] });
         expect(globalThis.open).not.toHaveBeenCalled();
+    });
+
+    it("drops the fallback link when the signed-in account changes, and reads the session fresh", async () => {
+        const view = renderCard(completed);
+
+        fireEvent.click(screen.getByRole("button", { name: "Download Export" }));
+        expect(await screen.findByRole("link", { name: "Open the download" })).toBeTruthy();
+        expect(harness.sessionReads.length).toBeGreaterThan(0);
+        expect(harness.sessionReads.every((options) => JSON.stringify(options) === JSON.stringify({ query: { disableCookieCache: true } }))).toBe(true);
+
+        harness.userId = "user-b";
+        view.rerender(
+            <QueryClientProvider client={new QueryClient()}>
+                <DataExport exportStatus={completed} isLoading={false} />
+            </QueryClientProvider>,
+        );
+
+        expect(screen.queryByRole("link", { name: "Open the download" })).toBeNull();
     });
 });
