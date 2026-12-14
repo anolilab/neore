@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SkillModelCandidate } from "./slash-command";
-import { findSkillCommand, parseSkillCommand, resolveReasoningEffort, resolveSkillModel } from "./slash-command";
+import { findSkillCommand, parseSkillCommand, queuedSkillSettings, resolveReasoningEffort, resolveSkillModel } from "./slash-command";
 
 describe(parseSkillCommand, () => {
     it("reads the slug and the arguments", () => {
@@ -95,5 +95,21 @@ describe(resolveReasoningEffort, () => {
 
     it("lets the user's explicit per-message choice beat the skill", () => {
         expect(resolveReasoningEffort({ messageEffort: 1, skillEffort: 4, threadEffort: 2 })).toBe(1);
+    });
+});
+
+describe(queuedSkillSettings, () => {
+    const models: Record<string, { enabled?: boolean; mode?: string }> = { retired: { enabled: false }, "text-model": { mode: "text" } };
+    const lookup = (id: string) => models[id];
+
+    it("returns the preferred model the run would use and the configured search mode, and nothing else of the config", () => {
+        expect(queuedSkillSettings({ preferredModel: "text-model", searchMode: "web" }, lookup, false)).toEqual({ modelId: "text-model", searchMode: "web" });
+    });
+
+    it("leaves the message's model alone for a preference the run would not use", () => {
+        expect(queuedSkillSettings({ preferredModel: "retired" }, lookup, false)).toEqual({});
+        expect(queuedSkillSettings({ preferredModel: "custom:p:m" }, lookup, false)).toEqual({});
+        expect(queuedSkillSettings({ preferredModel: "text-model" }, lookup, true)).toEqual({});
+        expect(queuedSkillSettings(undefined, lookup, false)).toEqual({});
     });
 });

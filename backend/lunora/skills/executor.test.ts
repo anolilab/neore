@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { QueryCtx as QueryContext } from "../_generated/server";
-import { getEnabledSkillsForSystemPrompt, loadSkillForInvocation } from "./executor";
+import { findSkillBySlug, getEnabledSkillsForSystemPrompt, loadSkillForInvocation, loadTestDriveDraft } from "./executor";
 
 interface SkillRow {
     _id: string;
@@ -137,5 +137,38 @@ describe("organization-shared skills", () => {
 
         await expect(getEnabledSkillsForSystemPrompt(context, "installer")).resolves.toStrictEqual([]);
         await expect(loadSkillForInvocation(context, "installer", "team-review")).resolves.toBeNull();
+    });
+});
+
+describe("the skill a queued message's editor reads settings from", () => {
+    it("is the caller's own skill, not a newer one with the same slug that was shared with them", async () => {
+        const shared: SkillRow = { ...orgShared, _id: "skill-newer", slug: "review", userId: "owner" };
+        const own: SkillRow = { ...orgShared, _id: "skill-own", organizationId: undefined, slug: "review", userId: "member", visibility: "private" };
+        // The library lists the newest first: the shared one comes before the caller's own.
+        const context = fakeContext([shared, own], [{ enabled: true, skillId: "skill-newer", userId: "member" }]);
+
+        await expect(findSkillBySlug(context, "member", "review", "org-x")).resolves.toMatchObject({ _id: "skill-own" });
+    });
+
+    it("is the unsaved test-drive draft attached to the caller's live temporary thread when no saved skill matches", async () => {
+        const draft = { config: { preferredModel: "text-model", searchMode: "web" }, instructions: "draft instructions" };
+        const temporaryThreads = (row: Record<string, unknown>) =>
+            ({
+                db: {
+                    query: () => {
+                        return {
+                            withIndex: () => {
+                                return { first: async () => row };
+                            },
+                        };
+                    },
+                },
+            }) as unknown as QueryContext;
+        const live = { expiresAt: Date.now() + 60_000, skillDraft: draft, userId: "member" };
+
+        await expect(loadTestDriveDraft(temporaryThreads(live), "thread-1", "member")).resolves.toMatchObject({ config: draft.config, slug: "draft" });
+        // Not another user's, and not one whose temporary thread has lapsed.
+        await expect(loadTestDriveDraft(temporaryThreads(live), "thread-1", "someone-else")).resolves.toBeNull();
+        await expect(loadTestDriveDraft(temporaryThreads({ ...live, expiresAt: Date.now() - 1 }), "thread-1", "member")).resolves.toBeNull();
     });
 });

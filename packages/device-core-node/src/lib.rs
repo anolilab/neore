@@ -931,7 +931,7 @@ impl DeviceCore {
         self.state.acp_permission_cancel_session(&session_id);
     }
 
-    /// Checks one relayed coding-agent command (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`, `acp_clone`)
+    /// Checks one relayed coding-agent command (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`, `acp_clone`, `acp_commit`)
     /// without acting on it or spending its nonce (JSON `{ callId, expiresAt, command, refusal }`). The main process
     /// writes its receipt, acts on `command`, then asks for the result with `acp_sign`.
     #[napi]
@@ -965,6 +965,29 @@ impl DeviceCore {
         to_json(&signed)
     }
 
+    /// The signed result of an `acp_commit` that was carried out, with the one line of detail it made (branch, commit id,
+    /// repository address, tab separated). Throws for any other call and for a detail that is not one short line.
+    #[napi]
+    pub fn acp_sign_detail(
+        &self,
+        envelope: String,
+        signature: String,
+        detail: String,
+    ) -> Result<String> {
+        let signed = self
+            .state
+            .acp_sign_detail(
+                &Signed {
+                    payload: envelope,
+                    signature,
+                },
+                &detail,
+            )
+            .map_err(Error::from_reason)?;
+
+        to_json(&signed)
+    }
+
     /// Answers the coding-agent request the backend named, under the device window's rules. Throws
     /// `already_answered` when it is no longer waiting.
     #[napi]
@@ -976,6 +999,19 @@ impl DeviceCore {
     ) -> Result<()> {
         self.state
             .acp_permission_answer_remote(&session_id, &request_id, &option_id)
+            .map_err(Error::from_reason)
+    }
+
+    /// Says no to the coding-agent request the backend named, as the device window's "no" does: the agent's reject-once
+    /// option, or a cancel when it offered none. Throws `already_answered` when it is no longer waiting.
+    #[napi]
+    pub fn acp_permission_decline_remote(
+        &self,
+        session_id: String,
+        request_id: String,
+    ) -> Result<()> {
+        self.state
+            .acp_permission_decline_remote(&session_id, &request_id)
             .map_err(Error::from_reason)
     }
 

@@ -22,11 +22,9 @@ const ImpressumPage: FC = () => (
                         <p>
                             Daniel Bannert
                             <br />
-                            c/o Online-Impressum.de #22125
+                            Bäckergasse 37
                             <br />
-                            Europaring 90
-                            <br />
-                            53757 Sankt Augustin
+                            93059 Regensburg
                         </p>
                     </section>
 
@@ -34,7 +32,7 @@ const ImpressumPage: FC = () => (
                     <section>
                         <h2 className="text-brand-obsidian mb-4 text-xl font-semibold">Kontakt</h2>
                         <p>
-                            Telefon: +49 (0) 175 7322833
+                            Telefon: +49 (0) 152 28644614
                             <br />
                             E-Mail: d.bannert@anolilab.de
                         </p>
@@ -46,11 +44,9 @@ const ImpressumPage: FC = () => (
                         <p>
                             Daniel Bannert
                             <br />
-                            c/o Online-Impressum.de #22125
+                            Bäckergasse 37
                             <br />
-                            Europaring 90
-                            <br />
-                            53757 Sankt Augustin
+                            93059 Regensburg
                         </p>
                     </section>
 

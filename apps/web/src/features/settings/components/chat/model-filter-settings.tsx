@@ -2,6 +2,7 @@
 
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { resolveRetiredModelId } from "@neore/ai/models";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
@@ -85,21 +86,25 @@ const ModelFilterSettings: FC = () => {
 
         if (!modelId) return;
 
-        if (rules.blockedModels?.includes(modelId)) {
+        // A saved block of a model Cloudflare removed is a block of the model that now runs it: one entry per model.
+        const blocked = resolveRetiredModelId(modelId);
+
+        if (rules.blockedModels?.some((m) => resolveRetiredModelId(m) === blocked)) {
             toast.error(t`Model already blocked`);
 
             return;
         }
 
         updateRules((current) => {
-            return { ...current, blockedModels: [...(current.blockedModels ?? []).filter((m) => m !== modelId), modelId] };
+            return { ...current, blockedModels: [...(current.blockedModels ?? []).filter((m) => resolveRetiredModelId(m) !== blocked), blocked] };
         });
         setModelInput("");
     };
 
     const removeBlockedModel = (modelId: string) => {
         updateRules((current) => {
-            return { ...current, blockedModels: (current.blockedModels ?? []).filter((m) => m !== modelId) };
+            // Every saved spelling of the model goes, or a block saved under a removed id would keep applying.
+            return { ...current, blockedModels: (current.blockedModels ?? []).filter((m) => resolveRetiredModelId(m) !== resolveRetiredModelId(modelId)) };
         });
     };
 
@@ -305,7 +310,7 @@ const ModelFilterSettings: FC = () => {
 
                     {rules.blockedModels && rules.blockedModels.length > 0 && (
                         <div className="flex flex-wrap gap-1.5">
-                            {rules.blockedModels.map((modelId) => (
+                            {[...new Set(rules.blockedModels.map((id) => resolveRetiredModelId(id)))].map((modelId) => (
                                 <Badge className="gap-1 pr-1 text-xs" key={modelId} variant="destructive">
                                     {modelId}
                                     <button

@@ -10,6 +10,7 @@ import {
     adjacentFavorite,
     filterModelsByBlockedCreators,
     filterModelsByQuery,
+    findModelById,
     formatPricePerMillion,
     formatTokenCount,
     getCreatorSlug,
@@ -85,6 +86,29 @@ describe(filterModelsByQuery, () => {
 
         expect(filterModelsByQuery(items, " ".repeat(3), germanIndex)).toBe(items);
         expect(ids(filterModelsByQuery(items, "replicate", emptyIndex))).toStrictEqual([flux.id]);
+    });
+});
+
+describe(findModelById, () => {
+    const qwen = { id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" } as GatewayModel;
+
+    it("finds a model by its id, and nothing for an unset or unknown one", () => {
+        expect(findModelById([haiku, qwen], "anthropic/claude-haiku")).toBe(haiku);
+        expect(findModelById([haiku, qwen], undefined)).toBeUndefined();
+        expect(findModelById([haiku, qwen], "nope")).toBeUndefined();
+    });
+
+    it("finds the model that now runs a retired id", () => {
+        expect(findModelById([haiku, qwen], "cf-kimi-k2.5")).toBe(qwen);
+        expect(findModelById([haiku], "cf-kimi-k2.5")).toBeUndefined();
+    });
+
+    it("finds the saved id itself when the model that runs it is not in the list", () => {
+        const saved = { id: "cf-kimi-k2.5", name: "cf-kimi-k2.5" } as GatewayModel;
+
+        expect(findModelById([haiku, saved], "cf-kimi-k2.5")).toBe(saved);
+        // The replacement wins when both are there.
+        expect(findModelById([saved, qwen], "cf-kimi-k2.5")).toBe(qwen);
     });
 });
 

@@ -29,6 +29,7 @@ import type { SandboxHandle } from "./runner";
 import {
     checkPullRequest,
     finalizeRun,
+    KeyHandoverUnconfirmed,
     openPullRequestForBranch,
     pollRun,
     PR_BUDGET_MS,
@@ -119,9 +120,19 @@ export const startCodingAgentRun = internalAction
 
         await ctx.runMutation(internal.coding_agents.functions.appendRunLog, { runId, text: `Starting sandbox for ${repo.cloneUrl}\n` });
 
+        // A lookup that fails leaves setup off for this run, never unchecked: the agent still runs, without repository setup.
+        const approvedSetupShas = await ctx
+            .runQuery(internal.coding_agents.functions.getSetupApprovals, { repoUrl: claim.repoUrl, userId: claim.userId })
+            .catch((error: unknown) => {
+                ctx.log.event("coding_agents.approvals_unreadable", { message: error instanceof Error ? error.message : "unknown", runId });
+
+                return [] as string[];
+            });
+
         const started = await startRun(
             {
                 agent: claim.agent,
+                approvedSetupShas,
                 ...(claim.branch !== undefined && { branch: claim.branch }),
                 ...(githubToken !== undefined && { githubToken }),
                 prompt: claim.prompt,
@@ -172,6 +183,11 @@ export const pollCodingAgentRun = internalAction
             await enqueueJob(internal.coding_agents.execute.pollCodingAgentRun, { runId, seq: seq + 1 }, { delayMs: POLL_INTERVAL_MS });
         };
 
+        // The next poll is queued before this one does any work: a worker that dies partway (after recording an offer of the
+        // key, say) leaves the chain alive, and the next poll's claim can recover what this one left open. A poll for a run
+        // that has ended finds it no longer running and stops.
+        await next();
+
         const provider = createE2BSandboxProvider(E2B_API_KEY);
 
         if (!run.sandboxId || Date.now() - run.startedAt > POLL_DEADLINE_MS) {
@@ -194,7 +210,7 @@ export const pollCodingAgentRun = internalAction
             return null;
         }
 
-        // Exact-match redaction needs the key; the GitHub token never reaches
+        // Exact-match redaction and the key hand-off need the key; the GitHub token never reaches
         // the log (it lives only in the clone's `git` process), and the token
         // patterns in `redactSecrets` back that up.
         const providerKey = await loadProviderKey(ctx, run.userId, run.agent);
@@ -202,10 +218,58 @@ export const pollCodingAgentRun = internalAction
         let polled: Awaited<ReturnType<typeof pollRun>>;
 
         try {
-            polled = await pollRun(sandbox, { agent: run.agent, offset: run.logOffset, secrets });
-        } catch {
-            // A transient read failure: try again next time; the deadline bounds it.
-            await next();
+            // The key goes to the sandbox only when the script asks for it, after the repository's setup script.
+            polled = await pollRun(sandbox, {
+                agent: run.agent,
+                handover: {
+                    claim: async (setupApprovalSha) => {
+                        const claimed = await ctx.runMutation(internal.coding_agents.functions.claimKeyHandover, {
+                            runId,
+                            ...(setupApprovalSha !== undefined && { setupApprovalSha }),
+                        });
+
+                        return claimed.granted ? claimed.offer : undefined;
+                    },
+                    sending: async (offer) => {
+                        const sending = await ctx.runMutation(internal.coding_agents.functions.markKeySending, { offer, runId });
+
+                        return sending.proceed;
+                    },
+                    settle: async (offer, delivered) => {
+                        await ctx.runMutation(internal.coding_agents.functions.settleKeyHandover, { delivered, offer, runId });
+                    },
+                },
+                offset: run.logOffset,
+                ...(providerKey !== undefined && { providerKey }),
+                secrets,
+            });
+        } catch (error) {
+            // A hand-over that may have delivered the key is never made twice: the run ends rather than wait on it.
+            if (error instanceof KeyHandoverUnconfirmed) {
+                await sandbox.kill().catch(() => {});
+                await failRun(ctx, runId, "Your API key could not be confirmed as handed to the agent; start the run again.");
+
+                return null;
+            }
+
+            // A transient read failure: the next poll, already queued, tries again; the deadline bounds it.
+            return null;
+        }
+
+        // The key was removed after the run started: waiting would only hold the sandbox, and the user's run slot, idle.
+        if (polled.keyRequested && providerKey === undefined) {
+            // The key lookup answers "no key" for a failed read as well as for an absent key: only a stored key that could not
+            // be read is a reason to try again, and only a key confirmed absent ends the run.
+            const stored = await ctx
+                .runQuery(internal.coding_agents.functions.hasProviderKey, { provider: CODING_AGENTS[run.agent].providerKey, userId: run.userId })
+                .catch(() => true);
+
+            if (stored) {
+                return null;
+            }
+
+            await sandbox.kill().catch(() => {});
+            await failRun(ctx, runId, missingKeyMessage(run.agent));
 
             return null;
         }
@@ -238,8 +302,6 @@ export const pollCodingAgentRun = internalAction
         }
 
         if (!polled.status) {
-            await next();
-
             return null;
         }
 

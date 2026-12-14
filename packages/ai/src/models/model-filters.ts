@@ -4,6 +4,8 @@
  * Enforces user/org-level restrictions on which models can be used,
  * based on geographic regions, model IDs, provider names, and privacy settings.
  */
+import { resolveRetiredModelId } from "./retired";
+
 /** What a filter reads of a model: its id, provider and hosting regions. */
 export interface FilterableModel {
     modelId: string;
@@ -48,13 +50,18 @@ export const GLOBAL_REGION = "GLOBAL";
  * Returns `null` if allowed, or a human-readable rejection reason if blocked.
  */
 export const getModelRejectionReason = (candidate: FilterableModel, rules: ModelFilterRules): string | null => {
+    // A saved entry may still name a model Cloudflare removed, and a candidate may arrive as the model that now runs it:
+    // both sides are compared as the model that runs.
+    const modelId = resolveRetiredModelId(candidate.modelId);
+    const namesCandidate = (id: string): boolean => resolveRetiredModelId(id) === modelId;
+
     // Model ID allow-list (strict: only these models are usable)
-    if (rules.allowedModels && rules.allowedModels.length > 0 && !rules.allowedModels.includes(candidate.modelId)) {
+    if (rules.allowedModels && rules.allowedModels.length > 0 && rules.allowedModels.every((id) => !namesCandidate(id))) {
         return `Model "${candidate.modelId}" is not in the allowed models list`;
     }
 
     // Model ID block-list
-    if (rules.blockedModels && rules.blockedModels.length > 0 && rules.blockedModels.includes(candidate.modelId)) {
+    if (rules.blockedModels && rules.blockedModels.some((id) => namesCandidate(id))) {
         return `Model "${candidate.modelId}" is blocked`;
     }
 

@@ -21,14 +21,15 @@ import {
     MAX_OPEN_ACP_CALLS_PER_DEVICE,
     MAX_OPEN_ACP_CANCELS_PER_DEVICE,
     MAX_OPEN_ACP_CLONES_PER_DEVICE,
+    MAX_OPEN_ACP_COMMITS_PER_DEVICE,
     MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE,
 } from "./constants";
 import { signDevicePayload, utf8Length } from "./signing";
-import { countOpenCalls, isAcpTool, isContextCapable, isDeviceOnline, isDeviceOutdated } from "./state";
+import { countOpenCalls, isAcpTool, isCommitCapable, isContextCapable, isDeviceOnline, isDeviceOutdated } from "./state";
 import type { DeviceTaintSource } from "./taint";
 import { mergeTaint } from "./taint";
 
-export type AcpCallKind = "acp_cancel" | "acp_clone" | "acp_permission_answer" | "acp_send" | "acp_set_config" | "acp_start";
+export type AcpCallKind = "acp_cancel" | "acp_clone" | "acp_commit" | "acp_permission_answer" | "acp_send" | "acp_set_config" | "acp_start";
 
 export type AcpCallResult = { callId: string } | { error: "busy" | "context_unsupported" | "ineligible" | "input_too_large" | "offline" | "outdated" };
 
@@ -43,6 +44,9 @@ const openBudgetOf = (kind: AcpCallKind): number => {
         }
         case "acp_clone": {
             return MAX_OPEN_ACP_CLONES_PER_DEVICE;
+        }
+        case "acp_commit": {
+            return MAX_OPEN_ACP_COMMITS_PER_DEVICE;
         }
         case "acp_set_config": {
             return MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE;
@@ -60,6 +64,9 @@ const openBudgetOf = (kind: AcpCallKind): number => {
  */
 const REFUSED_CHARACTER = /(?![\t\n\r])[\p{Cc}\p{Cs}]/u;
 
+/** Whether the computer would refuse `text` as guidance for its content: the composer checks its own output with the call's own rule before it signs. */
+export const hasRefusedCharacter = (text: string): boolean => REFUSED_CHARACTER.test(text);
+
 /**
  * Why a call's input is refused before anything is written, if it is. A send that names a `context` goes only to a computer
  * that takes one ({@link isContextCapable}): an older build would accept it and drop the key silently, and a computer whose
@@ -71,7 +78,7 @@ const REFUSED_CHARACTER = /(?![\t\n\r])[\p{Cc}\p{Cs}]/u;
  */
 const inputRefusal = (
     kind: AcpCallKind,
-    input: Record<string, boolean | string>,
+    input: Record<string, ReadonlyArray<string> | boolean | string>,
     json: string,
     device: Doc<"devices">,
 ): "context_unsupported" | "input_too_large" | undefined => {
@@ -95,14 +102,14 @@ const inputRefusal = (
     }
 
     // A context the computer would refuse for its content fails the whole turn there, the person's prompt with it: never signed.
-    return REFUSED_CHARACTER.test(context) ? "context_unsupported" : undefined;
+    return hasRefusedCharacter(context) ? "context_unsupported" : undefined;
 };
 
 export const createAcpCall = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,
     args: {
         deviceId: Id<"devices">;
-        input: Record<string, boolean | string>;
+        input: Record<string, ReadonlyArray<string> | boolean | string>;
         kind: AcpCallKind;
         /** Untrusted content the call's text carries (`lib/taint.ts`); signed into the envelope. Absent = the user's own words. */
         taintedBy?: ReadonlyArray<DeviceTaintSource>;
@@ -126,6 +133,11 @@ export const createAcpCall = async (
         return { error: "outdated" };
     }
 
+    // An older build never signs a result for a call it does not know: a commit goes only to one that does (a manifest with no protocol does not): it is told as an update notice, like a computer too old for any call.
+    if (kind === "acp_commit" && !isCommitCapable(device)) {
+        return { error: "outdated" };
+    }
+
     // A cancel is the one command that may wait for a host that is not answering right now.
     if (kind !== "acp_cancel" && !isDeviceOnline(device, now)) {
         return { error: "offline" };
@@ -143,15 +155,17 @@ export const createAcpCall = async (
     // lapsed is the exception: it is claimed again, and its first window may still answer, so it keeps the computer's one clone.
     // Stop, an option change and a clone have budgets of their own, so three answers waiting to be delivered cannot swallow any of them.
     const limit = openBudgetOf(kind);
-    const budgetOf = (name: string): string => (["acp_cancel", "acp_clone", "acp_set_config"].includes(name) ? name : "other");
+    const budgetOf = (name: string): string => (["acp_cancel", "acp_clone", "acp_commit", "acp_set_config"].includes(name) ? name : "other");
+    // A clone and a commit answer when git ends, long after the claim window: claimed once, they keep their slot until their deadline.
+    const isLongRunning = (name: string): boolean => name === "acp_clone" || name === "acp_commit";
     const open = await countOpenCalls(
         ctx,
         deviceId,
         (call) =>
             isAcpTool(call.toolName) &&
-            !(call.status === "pending" && (call.toolName !== "acp_clone" || call.claimedAt === undefined) && now - call.createdAt > ACP_CLAIM_WINDOW_MS) &&
+            !(call.status === "pending" && (!isLongRunning(call.toolName) || call.claimedAt === undefined) && now - call.createdAt > ACP_CLAIM_WINDOW_MS) &&
             // A clone back in the queue past its deadline can no longer be claimed or answered: only the expiry check is left to run.
-            !(call.toolName === "acp_clone" && call.status === "pending" && now >= call.deadline) &&
+            !(isLongRunning(call.toolName) && call.status === "pending" && now >= call.deadline) &&
             budgetOf(call.toolName) === budgetOf(kind),
         limit,
     );
@@ -170,6 +184,10 @@ export const createAcpCall = async (
         deviceName: device.name,
         envelope: "",
         input,
+        // Which manifest the consent was read from, by the computer's own value: compared with the same field later, never with our clock.
+        ...(kind === "acp_send" &&
+            Object.hasOwn(args.input, "context") &&
+            device.manifestIssuedAt !== undefined && { manifestIssuedAt: device.manifestIssuedAt }),
         signature: "",
         status: "pending",
         taintedBy,

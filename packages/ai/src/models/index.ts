@@ -121,6 +121,7 @@ export {
     TEXT_CATALOG,
     VIDEO_CATALOG,
 } from "./registry";
+export { resolveRetiredModelId, RETIRED_MODEL_ALIASES, RetiredAliasMap } from "./retired";
 export { isSelectableTextModel, type ModelCandidate } from "./selectable-text-model";
 export { isVisiblePart } from "./stream-parts";
 export type { AgentConfig, ContextOptions, ModelDefinition, ProviderKind, StorageOptions, UsageHandler } from "./types";

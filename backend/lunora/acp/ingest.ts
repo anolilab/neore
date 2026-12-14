@@ -501,6 +501,17 @@ const applyTurnPost = async (
 
             if (isForwardHostState(hostState, "running")) {
                 hostState = "running";
+
+                // The agent's first event of a turn whose prompt carried account guidance is the proof it was handed over (not `turn_start`: a send held
+                // for a session that is not open posts that at once and can still fail or be cancelled). Only now does the session hold the digest.
+                if (stream.contextDigest !== undefined && stream.contextStamp !== undefined) {
+                    await ctx.db.patch("acpSessions", session._id, {
+                        contextCheckedAt: now,
+                        contextDigest: stream.contextDigest,
+                        contextSentAt: now,
+                        contextStamp: stream.contextStamp,
+                    });
+                }
             }
         }
 

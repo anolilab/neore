@@ -447,13 +447,30 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
     const [parallelSelectedIds, setParallelSelectedIds] = useState<Set<string>>(() => new Set(initialModelIds));
     const [searchQuery, setSearchQuery] = useState("");
     const [groupCache] = useState((): GroupCache => new WeakMap());
-    const [activeTab, setActiveTab] = useState<ModelPickerTab>(defaultTab);
+    // The tab is chosen once, as the picker opens. With no starred model the Starred tab can list (a saved id the list no longer has, or the
+    // opening mode filter hides, shows nothing) it would open empty, and a search there only looks through stars.
+    const [activeTab, setActiveTab] = useState<ModelPickerTab>(() => {
+        if (defaultTab !== "starred") {
+            return defaultTab;
+        }
+
+        const canList = models.some((model) => favoriteSet.has(model.id) && (defaultModeFilter === null || getModelMode(model) === defaultModeFilter));
+
+        return canList ? "starred" : "all";
+    });
     const [selectionMode, setSelectionMode] = useState<"parallel" | "single">(() => ((initialModelIds?.length ?? 0) > 0 ? "parallel" : "single"));
     const [modeFilter, setModeFilter] = useState<ModelModeFilter>(defaultModeFilter);
     // `undefined` until the user picks a creator or "All": the scope then follows the selected model's creator, so it
     // waits for the model to arrive in the list and clears itself when that creator is hidden.
     const [chosenProvider, setChosenProvider] = useState<string | null | undefined>(undefined);
-    const selectedProvider = chosenProvider === undefined ? initialCreatorSlug(models, initialModelId) : chosenProvider;
+    // The creator of the selected model scopes the list at the start, but only when that creator has models of the type the
+    // picker shows: otherwise the list would open empty while other creators have some.
+    const openingCreator = chosenProvider === undefined ? initialCreatorSlug(models, initialModelId) : null;
+    const openingCreatorListsModels =
+        openingCreator !== null &&
+        models.some((model) => getCreatorSlug(model) === openingCreator && (modeFilter === null || getModelMode(model) === modeFilter));
+    const openingProvider = openingCreatorListsModels ? openingCreator : null;
+    const selectedProvider = chosenProvider === undefined ? openingProvider : chosenProvider;
 
     const pickerRef = useRef<HTMLDivElement>(null);
     const onSelectRef = useRef(onSelect);

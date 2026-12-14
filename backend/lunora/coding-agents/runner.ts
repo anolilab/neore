@@ -11,7 +11,8 @@
  * 1. {@link startRun} — creates the sandbox, writes the script, the prompt and
  *    the GitHub credential, and launches the script in the background;
  * 2. {@link pollRun} — reads the log from a byte offset, formats and redacts
- *    it, and reports whether the script finished;
+ *    it, hands over the provider key once the script asks for it (after the
+ *    repository's own setup script ended), and reports whether it finished;
  * 3. {@link finalizeRun} — collects the diff and summary and kills the sandbox.
  *
  * Each step takes seconds. Kept free of Lunora and E2B so the lifecycle is
@@ -23,11 +24,14 @@
 import { formatClaudeStreamLine } from "./agent-output";
 import type { CodingAgentId, CommitAuthor, ParsedRepo, RunStatus } from "./commands";
 import {
+    AGENT_KEY_STAGE_PATH,
+    APPROVED_SETUP_PATH,
     agentEnv,
     BASE_INFO_PATH,
     buildAgentPrompt,
     buildDiffCommand,
     buildDiffStatCommand,
+    buildKeyPublishCommand,
     buildPollCommand,
     buildPullRequestScript,
     buildRunScript,
@@ -35,6 +39,8 @@ import {
     credentialFor,
     DIFF_MAX_BYTES,
     GIT_AUTH_PATH,
+    isSetupSha,
+    KEY_WANTED_MARK,
     parsePullRequestStatus,
     parseRunStatus,
     PATCH_PATH,
@@ -46,7 +52,9 @@ import {
     READ_CHUNK_BYTES,
     REPO_DIR,
     RUN_LOG_PATH,
+    RUN_DIR,
     RUN_SCRIPT_PATH,
+    SETUP_STEP_LABELS,
     TIMEOUT_EXIT_CODE,
 } from "./commands";
 import { expandSecrets, redactSecrets } from "./redact";
@@ -85,6 +93,8 @@ export interface SandboxProvider {
 
 export interface RunSpec {
     agent: CodingAgentId;
+    /** Checkout commit ids the user approved to run the repository's `.neore/setup` for; setup runs only for one of them. */
+    approvedSetupShas?: ReadonlyArray<string>;
     branch?: string;
     githubToken?: string;
     prompt: string;
@@ -118,6 +128,13 @@ const describeFailure = (step: string, outcome: CommandOutcome): string => {
     const detail = (outcome.stderr || outcome.stdout).trim().split("\n").slice(-5).join("\n");
 
     return `${step} failed (exit ${String(outcome.exitCode)})${detail ? `: ${detail}` : ""}`;
+};
+
+const setupFailure = (step: string): string => {
+    // Own properties only: the status text is the agent's to write, and "constructor" is not a step.
+    const label = Object.hasOwn(SETUP_STEP_LABELS, step) ? SETUP_STEP_LABELS[step] : undefined;
+
+    return `${label ? `Setup failed while ${label}` : `Setup failed at step "${step}"`}. See the log for details.`;
 };
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -169,11 +186,21 @@ export const startRun = async (
             await sandbox.writeFile(GIT_AUTH_PATH, credential);
         }
 
-        // The provider key is the one secret the script's environment carries:
-        // the agent needs it, and it is the user's own key for the agent they chose.
+        // No secret in the script's environment: the repository's setup script runs
+        // before the agent, and the provider key is handed over by `pollRun` after it.
+        // The private directory is what tells the poller this run uses the current protocol.
+        const prepared = await sandbox.run(`mkdir -p -m 700 ${RUN_DIR}`, { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS });
+
+        if (prepared.exitCode !== 0) {
+            throw new Error("Could not create the run directory in the sandbox.");
+        }
+
+        const approved = (spec.approvedSetupShas ?? []).filter((sha) => isSetupSha(sha));
+
+        await sandbox.writeFile(APPROVED_SETUP_PATH, approved.map((sha) => `${sha}\n`).join(""));
         await sandbox.startDetached(`bash ${RUN_SCRIPT_PATH} > ${RUN_LOG_PATH} 2>&1 < /dev/null`, {
             cwd: "/home/user",
-            envs: agentEnv(spec.agent, spec.providerKey),
+            envs: agentEnv(spec.agent),
         });
 
         return { sandboxId: sandbox.id, status: "started" };
@@ -185,6 +212,8 @@ export const startRun = async (
 };
 
 export interface PollResult {
+    /** The script is waiting for the provider key. */
+    keyRequested?: boolean;
     /** Byte offset to resume from next time. */
     offset: number;
     /** Set once the script has written its status. */
@@ -221,19 +250,127 @@ const formatClaudeChunk = (chunk: string): { summary?: string; text: string } =>
 };
 
 /**
+ * The backend's side of the key hand-over, kept outside the sandbox. `claim` is asked once per offer, before the key
+ * leaves, with the approval request the poll read; it answers whether this poll may deliver the key, and it records that
+ * decision (and the approval request, first time only) before anything is sent. `settle` says how the offer ended.
+ */
+export interface KeyHandover {
+    claim: (setupApprovalSha: string | undefined) => Promise<number | undefined>;
+    /** Recorded just before the publish runs: from then on the key may have been delivered. False: the run ended meanwhile. */
+    sending: (offer: number) => Promise<boolean>;
+    settle: (offer: number, delivered: boolean) => Promise<void>;
+}
+
+/** The publish of the provider key threw, so whether the agent got it is unknown; the key is not offered again. */
+export class KeyHandoverUnconfirmed extends Error {
+    constructor(cause: unknown) {
+        super("The key hand-over could not be confirmed", { cause });
+        this.name = "KeyHandoverUnconfirmed";
+    }
+}
+
+/**
+ * Stages the key and publishes it, and tells `handover` how it ended. A staged key outlives its request only if both steps
+ * fail, so a failure of either removes it again, best effort, before the error goes on. A failure before the publish ran
+ * settles the offer as not delivered, so it can be made again; a publish that threw may have delivered, and ends in
+ * {@link KeyHandoverUnconfirmed}; one that answered settles by its exit code. Returns what the person should see for a hand-over that did not complete.
+ */
+const deliverKey = async (
+    sandbox: Pick<SandboxHandle, "run" | "writeFile">,
+    key: string,
+    handover: KeyHandover | undefined,
+    offer: number,
+): Promise<string> => {
+    const removeStaged = async (): Promise<void> => {
+        await sandbox.run(`rm -f ${AGENT_KEY_STAGE_PATH}`, { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS }).catch(() => {});
+    };
+
+    try {
+        await sandbox.writeFile(AGENT_KEY_STAGE_PATH, key);
+    } catch (error) {
+        await removeStaged();
+        await handover?.settle(offer, false).catch(() => {});
+
+        throw error;
+    }
+
+    let published: CommandOutcome;
+    let sent = false;
+
+    try {
+        if (handover && !(await handover.sending(offer))) {
+            // The run was cancelled or ended while the key waited: nothing is sent, nothing stays staged.
+            await removeStaged();
+
+            return "";
+        }
+
+        sent = true;
+        published = await sandbox.run(buildKeyPublishCommand(), { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS });
+    } catch (error) {
+        await removeStaged();
+
+        if (!sent || handover === undefined) {
+            // Nothing was sent: the offer is settled as not delivered, and the next poll may make it again.
+            await handover?.settle(offer, false).catch(() => {});
+
+            throw error;
+        }
+
+        // The publish may have run and delivered the key before its answer was lost: it is never offered again, and the run
+        // says so instead of waiting on a hand-over that cannot be confirmed.
+        throw new KeyHandoverUnconfirmed(error);
+    }
+
+    await handover?.settle(offer, published.exitCode === 0);
+
+    return published.exitCode === 0 ? "" : `agent key hand-over failed (exit ${String(published.exitCode)}); trying again\n`;
+};
+
+/** The first line of `text`, and what follows it. */
+const splitLine = (text: string): [string, string] => {
+    const newline = text.indexOf("\n");
+
+    return newline === -1 ? [text, ""] : [text.slice(0, newline), text.slice(newline + 1)];
+};
+
+/**
  * Read what the script logged since `offset`. Only whole lines are consumed —
  * the rest is re-read next poll — so neither a secret nor a JSON event is ever
  * split across two polls. The exceptions: a line longer than a whole read, and
  * the tail once the script has ended.
+ *
+ * When the script waits for the provider key (repository setup has ended), the
+ * key is written to its private directory. Without a key the script gives up on
+ * its own (`setup-failed:agent-key`).
  */
 export const pollRun = async (
-    sandbox: Pick<SandboxHandle, "run">,
-    input: { agent: CodingAgentId; offset: number; secrets: ReadonlyArray<string> },
+    sandbox: Pick<SandboxHandle, "run" | "writeFile">,
+    input: { agent: CodingAgentId; handover?: KeyHandover; offset: number; providerKey?: string; secrets: ReadonlyArray<string> },
 ): Promise<PollResult> => {
     const result = await sandbox.run(buildPollCommand(input.offset), { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS });
-    const newline = result.stdout.indexOf("\n");
-    const status = parseRunStatus(newline === -1 ? result.stdout : result.stdout.slice(0, newline));
-    const chunk = newline === -1 ? "" : result.stdout.slice(newline + 1);
+    const [statusLine, afterStatus] = splitLine(result.stdout);
+    const [keyLine, afterKey] = splitLine(afterStatus);
+    const [approvalLine, chunk] = splitLine(afterKey);
+    const status = parseRunStatus(statusLine);
+    let keyFailure = "";
+
+    const keyRequested = !status && keyLine.trim() === KEY_WANTED_MARK;
+    // The script's own record of why it skipped setup, valid only as a commit id, and only while it still waits for the key.
+    const setupApprovalSha = keyRequested && isSetupSha(approvalLine.trim()) ? approvalLine.trim() : undefined;
+
+    // The request is the sandbox's word, which the agent can repeat once it runs: the backend's own record decides whether
+    // the key may go, and the first answer closes both that and the approval prompt for good.
+    let offer: number | undefined;
+
+    if (keyRequested && input.providerKey) {
+        offer = input.handover ? await input.handover.claim(setupApprovalSha) : 0;
+    }
+
+    if (input.providerKey && offer !== undefined) {
+        keyFailure = await deliverKey(sandbox, input.providerKey, input.handover, offer);
+    }
+
     const lastNewline = chunk.lastIndexOf("\n");
     let consumed = chunk;
 
@@ -246,7 +383,13 @@ export const pollRun = async (
     const redacted = redactSecrets(consumed, input.secrets);
     const rendered = input.agent === "claude_code" ? formatClaudeChunk(redacted) : { text: redacted };
 
-    return { offset: input.offset + utf8Length(consumed), ...(status && { status }), ...rendered };
+    return {
+        offset: input.offset + utf8Length(consumed),
+        ...(keyRequested && { keyRequested }),
+        ...(status && { status }),
+        ...rendered,
+        text: `${rendered.text}${keyFailure}`,
+    };
 };
 
 /** Bytes read from the end of the run log for "Fix setup": far more than the stored tail, so its last lines are whole. */
@@ -296,7 +439,7 @@ export const finalizeRun = async (
         const { status } = input;
 
         if (status.kind === "setup-failed") {
-            outcome.error = `Setup failed at step "${status.step}". See the log for details.`;
+            outcome.error = setupFailure(status.step);
 
             return outcome;
         }

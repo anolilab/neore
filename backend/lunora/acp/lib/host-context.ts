@@ -8,7 +8,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { sha256Hex } from "../../lib/crypto";
 import { REDACTED, redactSecrets } from "../../lib/secret-redaction";
 import { oneLine, type RuleFile } from "../../projects/rule-files";
-import { HOST_CONTEXT_MAX_BYTES } from "./constants";
+import { HOST_CONTEXT_BUDGET_BYTES } from "./constants";
 
 /**
  * The fields of a skill row the composer reads, and no others: `config`, `variables` (and their defaults), `source` beyond
@@ -87,6 +87,9 @@ const NATIVE_SOURCES: ReadonlySet<string> = new Set(["editor"]);
 // eslint-disable-next-line no-control-regex -- stripping them is the point
 const CONTROL_CHARACTERS = /[\u{0}-\u{8}\v\f\u{E}-\u{1F}\u{7F}-\u{9F}\u{AD}\u{200B}-\u{200F}\u{202A}-\u{202E}\u{2060}-\u{2064}\u{FEFF}]/gu;
 
+/** With the `u` flag a valid pair is one code point, so `\p{Cs}` matches only an unpaired half. */
+const UNPAIRED_SURROGATE = /\p{Cs}/gu;
+
 /** A quoted value made only of placeholders and spaces, such as `"{{API_KEY}}"`. */
 const PLACEHOLDER_ONLY_QUOTED = /(["'`])(?:\s|\{\{[a-z_][\w.]*\}\})*\1/gi;
 
@@ -107,6 +110,11 @@ const LINE_BREAKS = /[\r\n]+/g;
 
 const encoder = new TextEncoder();
 const byteLength = (text: string): number => encoder.encode(text).length;
+/**
+ * What `text` costs inside the call's JSON input: its UTF-8 bytes after JSON escaping, without the quotes. The block rides in a JSON string,
+ * and the input is capped as a whole, so it is this size, not the raw one, that the budget counts (a newline or a quote costs two bytes).
+ */
+const jsonBytes = (text: string): number => byteLength(JSON.stringify(text)) - 2;
 
 /**
  * The one place a managed policy would plug in (a future organization setting of `off | rules | all`). Today every
@@ -160,7 +168,9 @@ const nameIsSecret = (name: string): boolean => {
     return false;
 };
 
-const clean = (raw: string): { redacted: boolean; text: string } => {
+const clean = (rawText: string): { redacted: boolean; text: string } => {
+    // An unpaired surrogate (a cut emoji in a saved text) becomes U+FFFD: the JSON the computer reads cannot carry one, and it would refuse the block.
+    const raw = rawText.replaceAll(UNPAIRED_SURROGATE, "\u{FFFD}");
     const stripped = raw.replaceAll(CONTROL_CHARACTERS, "");
     // Each distinct name is read once, and only when an answer needs it.
     const verdicts = new Map<string, boolean>();
@@ -226,23 +236,19 @@ const autoLine = (file: RuleFile): Candidate => {
 };
 
 /**
- * Each saved pattern is scanned on its own, from its raw text, and then written as a quoted JSON array that no later scan touches:
- * a scan of the finished array could take its closing quote or hide a tab, and the patterns are paths the agent matches by.
- * Format characters stay in a pattern as `\uXXXX` escapes, so it reads as saved.
+ * Each saved pattern is scanned on its own, and then written as a quoted JSON array that no later scan touches: a scan of the finished
+ * array could take its closing quote or hide a tab, and the patterns are paths the agent matches by. It is scanned raw AND in every
+ * reading an entry's text is (`clean`: invisible and control characters taken out and read as a space, placeholder-only quoted values
+ * left out): the readings find what a split hides, and only the raw scan finds a literal the readings exempt as a setting's value. A
+ * pattern in which any of them finds a secret holds its rule back whole, since its redaction would name other files, and the pattern sent
+ * is always the one saved, never a rewritten one. Format characters stay in a pattern as `\uXXXX` escapes, so it reads as saved.
  */
 const escapeCharacter = (character: string): string => String.raw`\u${(character.codePointAt(0) ?? 0).toString(16).padStart(4, "0")}`;
 
 const patternList = (globs: ReadonlyArray<string>): { list: string; redacted: boolean } => {
-    let redacted = false;
-    const scanned = globs.map((glob) => {
-        const safe = redactSecrets(glob);
-
-        redacted ||= safe !== glob;
-
-        return safe;
-    });
+    const redacted = globs.some((glob) => redactSecrets(glob) !== glob || clean(glob).redacted);
     // Escaped after the array is written, so each reads back (JSON.parse) as the character the project saved.
-    const list = JSON.stringify(scanned).replaceAll(FORMAT_CHARACTERS, (character) => escapeCharacter(character));
+    const list = JSON.stringify(globs).replaceAll(FORMAT_CHARACTERS, (character) => escapeCharacter(character));
 
     return { list, redacted };
 };
@@ -347,7 +353,7 @@ export const composeHostContext = async (input: HostContextInput): Promise<HostC
     ];
     // The budget leaves room for the replacement line and the closing line, so the final text always fits the cap and the
     // set chosen never depends on what was sent before.
-    let left = HOST_CONTEXT_MAX_BYTES - byteLength(HOST_CONTEXT_REPLACEMENT) - SEPARATOR.length - CLOSING_RESERVE_BYTES;
+    let left = HOST_CONTEXT_BUDGET_BYTES - jsonBytes(HOST_CONTEXT_REPLACEMENT) - jsonBytes(SEPARATOR) - CLOSING_RESERVE_BYTES;
     const sent: HostContextEntry[] = [];
     const omitted: HostContextResult["omitted"] = [];
     const parts: string[] = [];
@@ -361,6 +367,7 @@ export const composeHostContext = async (input: HostContextInput): Promise<HostC
         const bytes = byteLength(text);
         // A blank line separates entries; a list line follows the previous list line directly.
         const joiner = joinerFor(parts.length === 0, isListLine && listOpen);
+        const cost = jsonBytes(text) + jsonBytes(joiner);
         const entry: HostContextEntry = { bytes, kind: candidate.kind, name: candidate.name, redacted: candidate.redacted };
 
         if (candidate.omitReason) {
@@ -368,12 +375,12 @@ export const composeHostContext = async (input: HostContextInput): Promise<HostC
             continue;
         }
 
-        if (bytes + joiner.length > left) {
+        if (cost > left) {
             omitted.push({ ...entry, reason: "size" });
             continue;
         }
 
-        left -= bytes + joiner.length;
+        left -= cost;
         parts.push(`${joiner}${text}`);
         sent.push(entry);
         listOpen = isListLine;

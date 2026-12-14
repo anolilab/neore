@@ -32,6 +32,8 @@ const seen = vi.hoisted(() => {
         met: [] as boolean[],
         /** The owner has left the run's organization. */
         notMember: false,
+        /** The owner holds a paid plan: `getUserRunPlanQuery` answers; unset it is an unexpected query. */
+        paidPlan: false,
         prepareSteps: [] as unknown[],
         prompts: [] as unknown[],
         providerOptions: [] as unknown[],
@@ -190,6 +192,10 @@ const fakeCtx = (prefs: typeof PREFS = PREFS) =>
 
             if (reference === "auth_organization_policy:isOrganizationMemberQuery") {
                 return !seen.notMember;
+            }
+
+            if (reference === "auth_functions:getUserRunPlanQuery" && seen.paidPlan) {
+                return { isAdmin: false, plan: "premium" };
             }
 
             if (reference === "auth_functions:getDecryptedProviderKeysQuery") {
@@ -464,6 +470,7 @@ describe("runHeadlessAgent saved prompt", () => {
 describe("runHeadlessAgent project instructions", () => {
     beforeEach(() => {
         seen.removesInstructionRead = false;
+        seen.paidPlan = false;
     });
 
     const instructions = [{ content: "Run the script.", description: "How to deploy", id: "d", title: "Deploy" }];
@@ -508,7 +515,9 @@ describe("runHeadlessAgent project instructions", () => {
     });
 
     it("neither lists nor offers them to a model that cannot call tools", async () => {
-        await run("headless", "cf-gemma-3-12b");
+        // The only live model without tools is a paid-plan one.
+        seen.paidPlan = true;
+        await run("headless", "kimi-k2-instruct");
 
         expect(seen.tools.at(-1)).not.toContain("instruction_read");
         expect(seen.system.at(-1)).not.toContain("instruction_read");

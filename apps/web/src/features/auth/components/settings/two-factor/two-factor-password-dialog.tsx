@@ -24,6 +24,9 @@ import BackupCodesDialog from "./backup-codes-dialog";
  */
 const TOTP_URI_HANDOFF_KEY = "auth.totpURI.handoff";
 
+/** Where enabling two-factor from settings ends after its verification: the destination this flow had before the sign-in fallback became the chat. */
+const ENROLLMENT_REDIRECT = "/";
+
 interface TwoFactorPasswordDialogProperties extends ComponentProps<typeof Dialog> {
     classNames?: SettingsCardClassNames;
     isTwoFactorEnabled: boolean;
@@ -201,7 +204,9 @@ const TwoFactorPasswordDialog = ({ classNames, isTwoFactorEnabled, onOpenChange,
                     setShowBackupCodesDialog(open);
 
                     if (!open) {
+                        // Enabling two-factor from settings is no sign-in: its verification ends where it always did, not in the chat.
                         const url = `${basePath}/${viewPaths.TWO_FACTOR}`;
+                        const destination = `redirectTo=${encodeURIComponent(ENROLLMENT_REDIRECT)}`;
 
                         // Hand the TOTP provisioning URI to the next view via sessionStorage,
                         // not the URL. The URI embeds the TOTP shared secret, so putting it in
@@ -218,9 +223,9 @@ const TwoFactorPasswordDialog = ({ classNames, isTwoFactorEnabled, onOpenChange,
 
                             // `replace` (not `navigate`) so the dialog URL is not left on the
                             // history stack — `navigate` takes an href only, it has no options arg.
-                            replace(`${url}?hideForgotAuthenticator=true`);
+                            replace(`${url}?hideForgotAuthenticator=true&${destination}`);
                         } else {
-                            replace(url);
+                            replace(`${url}?${destination}`);
                         }
                     }
                 }}
