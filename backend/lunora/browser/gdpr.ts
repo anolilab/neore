@@ -596,21 +596,36 @@ export const storeBrowserExportPage = internalAction
         return next === undefined ? { bytes } : { bytes, next };
     });
 
-/** Deletes every object under `prefix`, a listing at a time; none left is not an error. */
+/** Objects one call of the account erasure's browser-page deletion removes at most. */
+const USER_PAGES_DELETED_PER_CALL = 300;
+
+/**
+ * Deletes the objects under `prefix`, a listing at a time; none left is not an error. With `limit`, at most about that many go in one call
+ * and the result says whether more may remain, so a prefix of any size is emptied by repeating the call (one step each) rather than in one
+ * invocation.
+ */
 export const deleteObjectsUnder = async (
     storage: {
         delete: (key: string) => Promise<unknown>;
         list: (prefix: string, options: { limit: number }) => Promise<{ objects: { key: string }[]; truncated?: boolean }>;
     },
     prefix: string,
-): Promise<void> => {
+    limit: number = Infinity,
+): Promise<boolean> => {
+    let deleted = 0;
+
     for (;;) {
         const listing = await storage.list(prefix, { limit: 100 });
 
         await Promise.all(listing.objects.map(async (object) => await storage.delete(object.key)));
+        deleted += listing.objects.length;
 
         if (!listing.truncated) {
-            return;
+            return false;
+        }
+
+        if (deleted >= limit) {
+            return true;
         }
     }
 };
@@ -643,9 +658,8 @@ export const deleteBrowserExportPages = internalAction
  */
 export const deleteUserBrowserExportPages = internalAction
     .input({ userId: v.string().max(MAX_LENGTH.id) })
-    .output(v.null())
+    .output(v.object({ hasMore: v.boolean() }))
     .action(async ({ args: { userId }, ctx }) => {
-        await deleteObjectsUnder(ctx.storage, browserExportUserPrefix(userId));
-
-        return null;
+        // A bounded batch a call: the deletion workflow repeats it, a step each, so leftovers of any number never stall one invocation.
+        return { hasMore: await deleteObjectsUnder(ctx.storage, browserExportUserPrefix(userId), USER_PAGES_DELETED_PER_CALL) };
     });

@@ -398,14 +398,16 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                 // guest's shard: move them to the new user's (`lib/account-merge.ts`).
                 // The plugin deletes the guest right after this returns: the one better-auth user delete we let through
                 // (`auth/user-delete-guard.ts`). The allowance is granted AFTER the hand-over, so its clock covers only the gap to
-                // that delete, however long the hand-over takes. A failed hand-over is swallowed here as before, and the delete
-                // still follows, so the allowance is granted then too and nothing is left over from before the await.
+                // that delete, however long the hand-over takes. A failed hand-over is swallowed here, but then no allowance is granted: the delete that follows is refused and the guest is kept.
                 onLinkAccount: async ({ anonymousUser, newUser }) => {
                     try {
                         await hooks.onGuestConverted?.(String(anonymousUser.user.id), String(newUser.user.id));
                     } catch (error) {
-                        // The account itself is created; losing the guest's history must not fail the sign-up.
-                        authLogger.error(`[auth] queueing the move of guest ${String(anonymousUser.user.id)} failed:`, error);
+                        // The account itself is created; losing the guest's history must not fail the sign-up. But the guest is not let go:
+                        // the delete that follows is refused (no allowance below), so its rows stay where the merge can still find them.
+                        authLogger.error(`[auth] queueing the move of guest ${String(anonymousUser.user.id)} failed; the guest is kept:`, error);
+
+                        return;
                     }
 
                     allowGuestDelete(anonymousUser, newUser);

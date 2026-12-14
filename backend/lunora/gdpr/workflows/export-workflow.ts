@@ -521,10 +521,16 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                             { fromPage: from, pages: eventWebhookRevocationPages, prefix: revocationPrefix, requestId, runKey: scope, state: assembly, userId },
                             { dedupId: stepDedupId(scope, "assemble-event-webhook-revocations", from) },
                         ),
-                )) as { key?: string; nextPage: number; state: typeof assembly };
+                )) as { failed?: boolean; key?: string; nextPage: number; state: typeof assembly };
 
                 assembly = step.state;
                 revocationsUploadId = assembly.uploadId;
+
+                // The step failed and said which upload it opened: the failure path aborts it, so no unfinished parts are left behind.
+                if (step.failed === true) {
+                    throw new Error("The removed-host file could not be assembled");
+                }
+
                 revocationsKey = step.key;
                 fromPage = step.nextPage;
             }

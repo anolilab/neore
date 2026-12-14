@@ -15,7 +15,7 @@ import { browserExportUserPrefix } from "../browser/export-pages";
 import { withDependency } from "../lib/dependency";
 import { MAX_LENGTH } from "../lib/validators";
 import { endSubscription } from "./event-webhook-end";
-import { assembleRevocationsStep, REVOCATION_PART_BYTES, revocationsExportObjectKey, revocationsExportPageKey } from "./export-pages";
+import { assembleRevocationsStep, completeUploadOnce, REVOCATION_PART_BYTES, revocationsExportObjectKey, revocationsExportPageKey } from "./export-pages";
 import { MAX_SUBSCRIPTIONS } from "./events-webhook";
 import { readStoredObject, readStoredText } from "../lib/storage-read";
 
@@ -432,6 +432,8 @@ export const appendRevocationsExportFile = internalAction
     })
     .output(
         v.object({
+            // The step failed after it may have opened the upload: the state names it, so the workflow can abort it.
+            failed: v.optional(v.boolean()),
             key: v.optional(v.string()),
             nextPage: v.number(),
             state: v.object({
@@ -451,46 +453,70 @@ export const appendRevocationsExportFile = internalAction
         await stopIfRunStopped(ctx, key, runKey, userId);
 
         const carryKey = (page: number): string => `${prefix}revocations-carry-${String(page)}.bin`;
-        const result = await assembleRevocationsStep(
-            {
-                complete: async (uploadId, parts) => {
-                    await withDependency("file storage", () => ctx.storage.resumeMultipartUpload(key, uploadId).complete(parts));
-                },
-                readCarry: async (page) => {
-                    const carry = await readStoredObject(ctx.storage, carryKey(page), { maxBytes: REVOCATION_PART_BYTES * 2 });
+        // The id of an upload this step opened, kept for the failure path: a step that throws returns nothing, so the failure is returned.
+        let opened: string | undefined;
+        let result: Awaited<ReturnType<typeof assembleRevocationsStep>>;
 
-                    return new Uint8Array(carry.bytes);
-                },
-                readPage: async (page) => await readStoredText(ctx.storage, revocationsExportPageKey(prefix, page), { maxBytes: REVOCATION_PAGE_MAX_BYTES }),
-                storeWhole: async (bytes) => {
-                    await withDependency("file storage", () =>
-                        ctx.storage.store(key, new Blob([bytes as unknown as ArrayBuffer], { type: "application/json" }), {
-                            allowedContentTypes: ["application/json"],
-                            contentType: "application/json",
-                        }),
-                    );
-                },
-                uploadPart: async (uploadId, partNumber, bytes) => {
-                    const upload =
-                        uploadId === undefined
-                            ? await withDependency("file storage", () => ctx.storage.createMultipartUpload(key, { contentType: "application/json" }))
-                            : ctx.storage.resumeMultipartUpload(key, uploadId);
-                    const part = await withDependency("file storage", () => upload.uploadPart(partNumber, bytes));
+        try {
+            result = await assembleRevocationsStep(
+                {
+                    complete: async (uploadId, parts) => {
+                        await completeUploadOnce(
+                            async () => {
+                                await withDependency("file storage", () => ctx.storage.resumeMultipartUpload(key, uploadId).complete(parts));
+                            },
+                            async () => (await ctx.storage.getMetadata(key)) !== null,
+                        );
+                    },
+                    readCarry: async (page) => {
+                        const carry = await readStoredObject(ctx.storage, carryKey(page), { maxBytes: REVOCATION_PART_BYTES * 2 });
 
-                    return { etag: part.etag, partNumber: part.partNumber, uploadId: upload.uploadId };
+                        return new Uint8Array(carry.bytes);
+                    },
+                    readPage: async (page) =>
+                        await readStoredText(ctx.storage, revocationsExportPageKey(prefix, page), { maxBytes: REVOCATION_PAGE_MAX_BYTES }),
+                    storeWhole: async (bytes) => {
+                        await withDependency("file storage", () =>
+                            ctx.storage.store(key, new Blob([bytes as unknown as ArrayBuffer], { type: "application/json" }), {
+                                allowedContentTypes: ["application/json"],
+                                contentType: "application/json",
+                            }),
+                        );
+                    },
+                    uploadPart: async (uploadId, partNumber, bytes) => {
+                        const upload =
+                            uploadId === undefined
+                                ? await withDependency("file storage", () => ctx.storage.createMultipartUpload(key, { contentType: "application/json" }))
+                                : ctx.storage.resumeMultipartUpload(key, uploadId);
+
+                        // Kept before the part is written: a part that fails still leaves the upload open.
+                        opened = upload.uploadId;
+
+                        const part = await withDependency("file storage", () => upload.uploadPart(partNumber, bytes));
+
+                        return { etag: part.etag, partNumber: part.partNumber, uploadId: upload.uploadId };
+                    },
+                    writeCarry: async (page, bytes) => {
+                        await withDependency("file storage", () =>
+                            ctx.storage.store(carryKey(page), new Blob([bytes as unknown as ArrayBuffer], { type: "application/octet-stream" }), {
+                                allowedContentTypes: ["application/octet-stream"],
+                                contentType: "application/octet-stream",
+                                maxSize: REVOCATION_PART_BYTES * 2,
+                            }),
+                        );
+                    },
                 },
-                writeCarry: async (page, bytes) => {
-                    await withDependency("file storage", () =>
-                        ctx.storage.store(carryKey(page), new Blob([bytes as unknown as ArrayBuffer], { type: "application/octet-stream" }), {
-                            allowedContentTypes: ["application/octet-stream"],
-                            contentType: "application/octet-stream",
-                            maxSize: REVOCATION_PART_BYTES * 2,
-                        }),
-                    );
-                },
-            },
-            { fromPage, pages, state },
-        );
+                { fromPage, pages, state },
+            );
+        } catch (error) {
+            console.error("The removed-host file's step failed:", error);
+
+            return {
+                failed: true,
+                nextPage: fromPage,
+                state: { ...state, ...((opened ?? state.uploadId) !== undefined && { uploadId: opened ?? state.uploadId }) },
+            };
+        }
 
         if (result.done) {
             await stopIfRunStopped(ctx, key, runKey, userId);

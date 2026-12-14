@@ -49,14 +49,32 @@ export const storeRevocationPages = async (
     }
 };
 
-/** The name of the removed-hosts file in the export, and the object it is stored as: a file of its own, beside the main export. */
-export const REVOCATIONS_FILE_NAME = "removed-callback-hosts.json";
+/**
+ * The removed-hosts file's name, the same in the export's main file (which names it) and in the object's key, so what the main file says is
+ * the name of the file that is downloaded.
+ */
+export const revocationsExportFileName = (requestId: string): string => `removed-callback-hosts-${requestId}.json`;
+
 /**
  * Under the user's export prefix (`browser/export-pages.ts`), which account erasure deletes whole, but outside every run's own prefix,
  * which the export's cleanup deletes: the file outlives its run (it is the download) and never outlives the account.
  */
 export const revocationsExportObjectKey = (userId: string, requestId: string): string =>
-    `${browserExportUserPrefix(userId)}${requestId}-${REVOCATIONS_FILE_NAME}`;
+    `${browserExportUserPrefix(userId)}${revocationsExportFileName(requestId)}`;
+
+/**
+ * Completes the upload, once: a completion that fails after it took effect (the answer was lost, and the step runs again) finds the
+ * finished object and counts as done; any other failure is thrown.
+ */
+export const completeUploadOnce = async (complete: () => Promise<void>, exists: () => Promise<boolean>): Promise<void> => {
+    try {
+        await complete();
+    } catch (error) {
+        if (!(await exists())) {
+            throw error;
+        }
+    }
+};
 
 /** R2 refuses a part smaller than this, the last one aside. */
 export const REVOCATION_PART_BYTES = 5 * 1024 * 1024;

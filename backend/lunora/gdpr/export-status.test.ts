@@ -30,7 +30,7 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
     };
 });
 
-const { getExportStatus, getGdprStatus } = await import("./functions");
+const { getExportStatus, getGdprStatus, updateRequestProgress } = await import("./functions");
 
 let harness: ReturnType<typeof lunoraTest>;
 
@@ -64,5 +64,39 @@ describe("the export status", () => {
 
         expect(overall.export.hasRevocationsFile).toBe(true);
         expect(overallWithout.export.hasRevocationsFile).toBe(false);
+    });
+});
+
+describe("the progress of a request in flight", () => {
+    const progressOf = async (id: string): Promise<number | undefined> => {
+        const row = await harness.run(async (context: any) => await context.db.gdprRequests.findFirst({ where: { _id: id } }));
+
+        return row?.progress;
+    };
+    const write = async (id: string, fields: Record<string, unknown>) =>
+        await harness.run(async (context: any) => await context.runMutation(updateRequestProgress, { requestId: id, ...fields }));
+
+    it("does not fall when a successor run writes an earlier step's value again, and restarts after a failure", async () => {
+        const id = (await harness.run(
+            async (context: any) =>
+                await context.db.insert("gdprRequests", {
+                    progress: 60,
+                    requestedAt: 1,
+                    requestType: "deletion",
+                    status: "processing",
+                    userEmail: "u@example.com",
+                    userId: "u",
+                }),
+        )) as string;
+
+        await write(id, { fromStatus: ["pending", "processing", "failed"], progress: 3, status: "processing" });
+        expect(await progressOf(id)).toBe(60);
+
+        await write(id, { progress: 75 });
+        expect(await progressOf(id)).toBe(75);
+
+        await write(id, { status: "failed" });
+        await write(id, { fromStatus: ["failed"], progress: 3, status: "processing" });
+        expect(await progressOf(id)).toBe(3);
     });
 });

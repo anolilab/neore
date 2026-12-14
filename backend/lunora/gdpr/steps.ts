@@ -22,7 +22,7 @@ import { callOnShard } from "../lib/cross-shard";
 import { SWEEP_CALL_BUDGET, SWEEP_ROUTES_PER_ACTION, sweepRoutePage } from "./owner-sweep";
 import { collectOrganizationReplyPages } from "../usage/organization";
 import { collectAcpSessionPages } from "../acp/gdpr";
-import { REVOCATIONS_FILE_NAME } from "../public-api/export-pages";
+import { revocationsExportFileName } from "../public-api/export-pages";
 import { BROWSER_EXPORT_BYTES, browserExportPageKey, readAllBrowserPages } from "../browser/export-pages";
 import { readAllTaskSuggestionPages, taskSuggestionsExportPageKey, taskSuggestionsSectionBudget } from "../tasks/export-pages";
 import { collectAllFeedback } from "../feedback/gdpr";
@@ -1085,7 +1085,7 @@ export const generateExportFile = internalAction
             devices: args.devices ?? { calls: [], devices: [] },
             evals: args.evals ?? { datasets: [] },
             // The removed callback hosts are a file of their own, beside this one (`public-api/gdpr.ts`): this names it.
-            eventWebhookRevocationsFile: REVOCATIONS_FILE_NAME,
+            eventWebhookRevocationsFile: revocationsExportFileName(args.requestId),
             eventWebhooks: args.eventWebhooks ?? {
                 deliveries: [],
                 deliveriesTruncated: false,

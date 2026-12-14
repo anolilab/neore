@@ -52,6 +52,7 @@ const COLUMNS_ADDED_SINCE: ReadonlyArray<{ column: string; table: string; type: 
     // The admin cleanup's erasing marker (`lib/account-moves.ts`): the run that set it, and the unique key that admits one run per account.
     { column: "leaseId", table: "accountMoves", type: "TEXT" },
     { column: "cleanupKey", table: "accountMoves", type: "TEXT" },
+    { column: "admittedAt", table: "accountMoves", type: "REAL" },
 ];
 
 const addMissingColumns = async (exec: SqlExec): Promise<void> => {

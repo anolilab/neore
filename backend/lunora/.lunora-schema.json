@@ -143,6 +143,12 @@
     "accountMoves": {
       "commitOrdered": false,
       "fields": {
+        "admittedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "cleanupKey": {
           "kind": "string",
           "nullable": false,

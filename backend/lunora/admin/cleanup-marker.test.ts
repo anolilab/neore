@@ -59,11 +59,13 @@ describe("clearCleanupMarker", () => {
 
         expect(await harness.withIdentity({ userId: "admin-1" } as never).mutation(clearCleanupMarker as never, { userId: "user-a" } as never)).toStrictEqual({
             cleared: 1,
+            live: 0,
         });
         expect(await kindsOf("user-a")).toStrictEqual(["merging"]);
         expect(await kindsOf("user-b")).toStrictEqual(["erasing"]);
         expect(await harness.withIdentity({ userId: "admin-1" } as never).mutation(clearCleanupMarker as never, { userId: "user-c" } as never)).toStrictEqual({
             cleared: 0,
+            live: 0,
         });
         expect(await kindsOf("user-c")).toStrictEqual(["erasing"]);
     });
@@ -74,5 +76,19 @@ describe("clearCleanupMarker", () => {
         ).rejects.toMatchObject({
             code: "FORBIDDEN",
         });
+    });
+
+    it("leaves a marker whose run showed a sign of life lately, and counts it", async () => {
+        await harness.run(async (context: any) => {
+            await context.db.insert("accountMoves", { createdAt: Date.now(), kind: "erasing", leaseId: "run-working", userId: "user-live" });
+        });
+
+        expect(
+            await harness.withIdentity({ userId: "admin-1" } as never).mutation(clearCleanupMarker as never, { userId: "user-live" } as never),
+        ).toStrictEqual({
+            cleared: 0,
+            live: 1,
+        });
+        expect(await kindsOf("user-live")).toStrictEqual(["erasing"]);
     });
 });

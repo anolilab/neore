@@ -887,14 +887,15 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
         // Writes made while the export was live are removed as well.
         await eraseUsage("delete-user-usage-daily-after-purge");
 
-        // Browser pages an export run stored and never cleaned up, killed before its ending (`browser/export-pages.ts`).
-        await context.step.do(
+        // Browser pages an export run stored and never cleaned up, killed before its ending (`browser/export-pages.ts`): a bounded batch a
+        // step, so a long list of leftovers does not hold the erasure up in one invocation.
+        await drain(
             "delete-user-browser-export-pages",
-            async () =>
+            async (round) =>
                 await context.run(
                     internal.browser.gdpr.deleteUserBrowserExportPages,
                     { userId: args.userId },
-                    { dedupId: stepDedupId(scope, "delete-user-browser-export-pages") },
+                    { dedupId: stepDedupId(scope, "delete-user-browser-export-pages", round) },
                 ),
         );
 

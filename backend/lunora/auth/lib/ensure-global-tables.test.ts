@@ -212,7 +212,7 @@ describe("the cleanup columns on accountMoves", () => {
 
         await ensureGlobalTables(database.exec);
 
-        expect(columnsAtSweep).toEqual(expect.arrayContaining(["cleanupKey", "leaseId"]));
-        expect(database.statements.filter((sql) => sql.startsWith("ALTER TABLE"))).toHaveLength(2);
+        expect(columnsAtSweep).toEqual(expect.arrayContaining(["admittedAt", "cleanupKey", "leaseId"]));
+        expect(database.statements.filter((sql) => sql.startsWith("ALTER TABLE"))).toHaveLength(3);
     });
 });

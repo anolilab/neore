@@ -100,10 +100,14 @@ export const promoteVerifiedAdmin = internalMutation.input({ userId: v.id("user"
  * in it: they go a batch per call (`gdpr/steps/deletion-steps.ts#deleteUserEventWebhookHosts`), so one transaction never carries
  * them all, and the caller runs those batches first (the deletion workflow, the admin cleanup).
  */
-export const cascadeDeleteUser = internalMutation.input({ userId: v.id("user") }).mutation(async ({ args, ctx }) => {
-    await cascadeDelete(ctx, args.userId);
+export const cascadeDeleteUserNow = async (ctx: MutationCtx, userId: Id<"user">): Promise<void> => {
+    await cascadeDelete(ctx, userId);
 
-    await deleteEventSubscriptionsOf(ctx, args.userId, ctx.now);
+    await deleteEventSubscriptionsOf(ctx, userId, ctx.now);
+};
+
+export const cascadeDeleteUser = internalMutation.input({ userId: v.id("user") }).mutation(async ({ args, ctx }) => {
+    await cascadeDeleteUserNow(ctx, args.userId);
 });
 
 const cascadeDelete = async (ctx: MutationCtx, user: Id<"user">): Promise<void> => {

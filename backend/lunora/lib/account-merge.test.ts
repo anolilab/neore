@@ -76,7 +76,7 @@ import {
 import { IMPORT_MARKER_EXPIRES_AT, IMPORT_MARKER_SCOPE, MERGE_CLEARED_SCOPE, MERGE_PINS_LEFT_SCOPE, pinsLeftShard, resolvePinsLeft } from "./account-merge";
 import { clearPlanOf, dropMergeGeneration, dropPinsLeft, mergeGenerationCurrent, moveSharedPinRouteOf } from "./account-merge";
 import { claimHeld, claimKey, purgeExpiredClaims, releaseKey } from "./claim-once";
-import { CLEANUP_ADMISSION_MS, eraseWaitUntil, erasureStateOf, isAccountMoving } from "./account-moves";
+import { CLEANUP_ADMISSION_MS, eraseWaitUntil, erasureStateOf, insertCleanupMarker, isAccountMoving } from "./account-moves";
 import { runInShard } from "./shard-context";
 import { schemaWithShardedTables } from "./test-schema";
 import { mergedGuestTarget, setShardRoute, shardRouteOwner } from "./shard-routes";
@@ -3277,13 +3277,13 @@ describe("a guest merge against an admin cleanup of the same guest", () => {
         }
     });
 
-    it("waits, keeping its progress and markers, when it reads a cleanup's marker that is still within its admission", async () => {
+    it("waits, keeping its progress and markers, when it reads a cleanup marker that is not yet confirmed", async () => {
         const harness = lunoraTest(schemaWithShardedTables([]) as never);
 
         try {
-            // The cleanup's candidate marker is there first; the hand-over then marks the guest, as it does between a cleanup's read and its
-            // confirmation.
-            await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId: "guest" }));
+            // The cleanup's candidate marker is there first (inserted, not yet confirmed); the hand-over then marks the guest, as it does
+            // between a cleanup's read and its confirmation.
+            await harness.run(async (context: any) => await insertCleanupMarker(context, "guest", "run-a", Date.now()));
             await harness.run(async (context: any) => await context.runMutation(recordGuestMerge, { from: "guest", to: "user" }));
 
             const begun = (await start(harness)) as { pinWritesUntil: number | null; stopped: boolean };
@@ -3291,7 +3291,6 @@ describe("a guest merge against an admin cleanup of the same guest", () => {
             expect(begun.stopped).toBe(false);
             expect(begun.pinWritesUntil).not.toBeNull();
 
-            // The progress record stays, and so do the merge's markers.
             const progress = await harness.run(async (context: any) => {
                 const { page } = await context.db.idempotencyClaims.findMany({ where: { key: "guest", scope: MERGE_PROGRESS_SCOPE } });
 
@@ -3305,29 +3304,42 @@ describe("a guest merge against an admin cleanup of the same guest", () => {
         }
     });
 
-    it("still stops for the account deletion's erasing marker, and for a cleanup's once it is past its admission", async () => {
+    it("stops, and drops its progress, when the cleanup marker is young but confirmed", async () => {
         const harness = lunoraTest(schemaWithShardedTables([]) as never);
 
         try {
-            await harness.run(async (context: any) => await context.db.insert("accountMoves", { createdAt: 1, kind: "erasing", userId: "guest" }));
+            await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId: "guest" }));
 
             expect(await start(harness)).toMatchObject({ stopped: true });
+
+            const progress = await harness.run(async (context: any) => {
+                const { page } = await context.db.idempotencyClaims.findMany({ where: { key: "guest", scope: MERGE_PROGRESS_SCOPE } });
+
+                return page.length;
+            });
+
+            expect(progress).toBe(0);
         } finally {
             harness.close();
         }
+    });
 
-        const later = lunoraTest(schemaWithShardedTables([]) as never);
+    it("reads an account deletion's marker, a confirmed cleanup's, and an old unconfirmed one as an erasure, and a young unconfirmed one as admitting", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
 
         try {
-            await later.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId: "guest" }));
+            await harness.run(async (context: any) => await context.db.insert("accountMoves", { createdAt: 1, kind: "erasing", userId: "deleting" }));
+            await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId: "confirmed" }));
+            await harness.run(async (context: any) => await insertCleanupMarker(context, "candidate", "run-b", Date.now()));
 
-            // Past the admission window, as the helper reads it: a real erasure, which has priority.
-            const state = await later.run(async (context: any) => await erasureStateOf(context, "guest", Date.now() + CLEANUP_ADMISSION_MS + 1000));
+            const stateOf = async (userId: string, now: number) => await harness.run(async (context: any) => await erasureStateOf(context, userId, now));
 
-            expect(state).toBe("erasing");
-            expect(await later.run(async (context: any) => await erasureStateOf(context, "guest", Date.now()))).toBe("admitting");
+            expect(await stateOf("deleting", Date.now())).toBe("erasing");
+            expect(await stateOf("confirmed", Date.now())).toBe("erasing");
+            expect(await stateOf("candidate", Date.now())).toBe("admitting");
+            expect(await stateOf("candidate", Date.now() + CLEANUP_ADMISSION_MS + 1000)).toBe("erasing");
         } finally {
-            later.close();
+            harness.close();
         }
     });
 });

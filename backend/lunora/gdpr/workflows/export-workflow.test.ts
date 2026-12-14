@@ -225,6 +225,20 @@ describe("data export workflow: removed callback hosts, successor run", () => {
     });
 });
 
+describe("data export workflow: a failed assembly step", () => {
+    it("aborts the upload the step opened, deletes nothing it did not write, and fails the export", async () => {
+        stubs["public_api_gdpr:appendRevocationsExportFile"] = () => {
+            return { failed: true, nextPage: 0, state: { parts: [], uploadId: "upload-9", written: 0 } };
+        };
+
+        await execute();
+
+        expect(ran("public_api_gdpr:abortRevocationsExportUpload")[0]?.args).toMatchObject({ uploadId: "upload-9" });
+        expect(progressWith("failed")).toHaveLength(1);
+        expect(ran("gdpr_steps:generateExportFile")).toHaveLength(0);
+    });
+});
+
 describe("data export workflow: failure", () => {
     it("marks the request failed with a generic message and notifies the user when generation throws", async () => {
         generate = () => {

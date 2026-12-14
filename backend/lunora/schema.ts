@@ -181,6 +181,9 @@ export const schema = defineSchema({
      * for a user, that user cannot add pins (`lib/account-moves.ts`). Global, so every shard reads it; written before the move starts.
      */
     accountMoves: defineTable({
+        // When a cleanup's erasing marker was confirmed (`lib/account-moves.ts#confirmCleanupMarker`): from then on it is an erasure a merge
+        // stops for. Unset while the marker is only a candidate, which a merge waits out.
+        admittedAt: v.optional(v.number()),
         // Set to the account's id on the admin cleanup's erasing marker, and unique: a second cleanup's insert for the same account is
         // refused by the database, which is the one exclusive admission a global table gives (its statements share no transaction).
         cleanupKey: v.optional(v.string()),

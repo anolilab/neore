@@ -4,7 +4,7 @@
  */
 /* eslint-disable sonarjs/no-hardcoded-ip -- test data: an address the host rule must refuse, never dialled */
 import { lunoraTest } from "@lunora/testing";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BATCH } from "../gdpr/batch";
 import { beginAccountMove, MERGE_MARKER_MAX_AGE_MS } from "../lib/account-moves";
@@ -13,6 +13,12 @@ import { cascadeDeleteUser } from "./hooks";
 import schema from "../schema";
 import { MAX_APPROVED_HOSTS, MAX_LISTED_APPROVED_HOSTS } from "../public-api/events-webhook";
 import { addEventWebhookHost, listEventWebhookHosts, removeEventWebhookHost } from "./event-webhook-hosts";
+
+const FIXED_NOW = 1_800_000_000_000;
+
+afterEach(() => {
+    vi.useRealTimers();
+});
 
 const signedIn = async (harness: ReturnType<typeof lunoraTest>) =>
     (await harness.run(async (context: any) => {
@@ -76,7 +82,7 @@ describe("the owner's approved callback hosts", () => {
         }
     });
 
-    it("a removal of a host that was never approved writes no revocation", async () => {
+    it("a removal of a host that was not approved still writes a revocation, so a merge that has not copied the guest's approval skips it", async () => {
         const harness = lunoraTest(schema as never);
 
         try {
@@ -91,7 +97,7 @@ describe("the owner's approved callback hosts", () => {
                 async (context: any) => await context.db.eventWebhookRevocations.findMany({ where: { userId: identity.userId } }),
             );
 
-            expect(revoked.page).toStrictEqual([]);
+            expect(revoked.page.map((row: { host: string }) => row.host)).toStrictEqual(["never.example.com"]);
         } finally {
             harness.close();
         }
@@ -348,23 +354,21 @@ describe("the owner's approved callback hosts", () => {
             const identity = await signedIn(harness);
             const as = harness.withIdentity(identity as never);
 
+            vi.useFakeTimers({ now: FIXED_NOW, toFake: ["Date"] });
+
             await harness.run(async (context: any) => {
                 await context.db.insert("eventWebhookRevocations", { createdAt: 5, host: "hooks.example.com", userId: identity.userId });
                 await context.db.insert("eventWebhookHosts", { createdAt: 10, host: "hooks.example.com", userId: identity.userId });
             });
-            const before = Date.now();
-
             await as.mutation(removeEventWebhookHost as never, { host: "hooks.example.com", userId: identity.userId } as never);
 
-            const after = Date.now();
             const revoked = await harness.run(
                 async (context: any) => await context.db.eventWebhookRevocations.findMany({ where: { userId: identity.userId } }),
             );
 
-            // Renewed to the time of this removal, within the window the call ran in.
+            // Renewed to the time of this removal: the one fixed clock value of the test.
             expect(revoked.page).toHaveLength(1);
-            expect(revoked.page[0].createdAt).toBeGreaterThanOrEqual(before);
-            expect(revoked.page[0].createdAt).toBeLessThanOrEqual(after);
+            expect(revoked.page[0].createdAt).toBe(FIXED_NOW);
         } finally {
             harness.close();
         }

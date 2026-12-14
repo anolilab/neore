@@ -566,7 +566,9 @@ export const updateRequestProgress = internalMutation
             patch.currentStep = updates.currentStep;
         }
 
-        if (updates.progress !== undefined) {
+        // A request in flight never goes back: a successor run of the workflow starts from the top and writes the early steps' values again,
+        // and the percentage the owner sees must not fall. A request that was failed and is started over (`status` not `processing`) restarts.
+        if (updates.progress !== undefined && !(current?.status === "processing" && (current.progress ?? 0) > updates.progress)) {
             patch.progress = updates.progress;
         }
 

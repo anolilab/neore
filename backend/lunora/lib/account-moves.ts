@@ -96,7 +96,9 @@ export const isAccountImporting = async (context: Pick<QueryCtx, "db">, userId: 
 export const beginAccountMove = async (context: Pick<MutationCtx, "db">, userId: string, kind: AccountMoveKind, now: number): Promise<void> => {
     const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
 
-    const marker = page.find((row) => row.kind === kind);
+    // An erasure of the account is its own marker, never a cleanup's (the one that carries a `cleanupKey`): the cleanup releases or loses its
+    // own, and that must not lift the fence of an account deletion that began meanwhile.
+    const marker = page.find((row) => row.kind === kind && (kind !== "erasing" || row.cleanupKey === undefined || row.cleanupKey === null));
 
     if (marker === undefined) {
         await context.db.insert("accountMoves", { createdAt: now, kind, userId });
@@ -269,6 +271,9 @@ export const confirmCleanupMarker = async (context: Pick<MutationCtx, "db">, use
         return false;
     }
 
+    // Admitted: from here the marker is an erasure, which a merge stops for instead of waiting out (`erasureStateOf`).
+    await context.db.patch("accountMoves", own._id, { admittedAt: now });
+
     return true;
 };
 
@@ -404,16 +409,20 @@ export const hasAccountMove = async (context: Pick<QueryCtx, "db">, userId: stri
 };
 
 /**
- * How long a cleanup's erasing marker may be a candidate that is not yet admitted: it is inserted before it is confirmed
- * ({@link confirmCleanupMarker}), and a merge that marks the guest in between makes the cleanup remove it again. Counted from the row's
- * creation, which no heartbeat moves.
+ * How long a cleanup's marker may be only a candidate, and how long a merge that meets one waits before it looks again.
  */
 export const CLEANUP_ADMISSION_MS = 60 * 1000;
 
 /**
- * What a merge sees of the account's erasing markers: `none`; `admitting`, when every one is a cleanup's (it carries a `cleanupKey`) and
- * younger than {@link CLEANUP_ADMISSION_MS}, so it may be taken back at once and the merge should wait, not stop; or `erasing`, which has
- * priority over the merge: an account deletion's marker, or a cleanup's that has outlived its admission.
+ * How recently a cleanup run must have shown a sign of life (`heartbeatCleanupMarker` renews the marker's `createdAt`) for its marker to
+ * count as a live cleanup, which an admin may not clear (`admin/cleanup.ts#clearCleanupMarker`). Past this the run is taken for dead.
+ */
+export const CLEANUP_LIVE_MS = 5 * 60 * 1000;
+
+/**
+ * What a merge sees of the account's erasing markers: `none`; `admitting`, when every one is a cleanup's candidate, not yet confirmed (`confirmCleanupMarker`) and younger than
+ * {@link CLEANUP_ADMISSION_MS}: the merge's own marker makes the cleanup take it back, so the merge should wait, not stop; or `erasing`, which has
+ * priority over the merge: an account deletion's marker, or a cleanup's that was confirmed (or never was, and is old).
  */
 export const erasureStateOf = async (context: Pick<QueryCtx, "db">, userId: string, now: number): Promise<"admitting" | "erasing" | "none"> => {
     const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
@@ -423,7 +432,11 @@ export const erasureStateOf = async (context: Pick<QueryCtx, "db">, userId: stri
         return "none";
     }
 
-    const admitting = erasing.every((row) => typeof row.cleanupKey === "string" && now - row._creationTime < CLEANUP_ADMISSION_MS);
+    // Only a cleanup marker that has not been confirmed, and only for a short while (a run that died between its insert and its
+    // confirmation leaves one that must not hold a merge for ever): a confirmed one is an erasure.
+    const admitting = erasing.every(
+        (row) => typeof row.cleanupKey === "string" && (row.admittedAt === undefined || row.admittedAt === null) && now - row.createdAt < CLEANUP_ADMISSION_MS,
+    );
 
     return admitting ? "admitting" : "erasing";
 };

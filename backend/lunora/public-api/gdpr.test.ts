@@ -4,7 +4,15 @@ import { describe, expect, it } from "vitest";
 import { schemaWithShardedTables } from "../lib/test-schema";
 import { browserExportPrefix, browserExportUserPrefix } from "../browser/export-pages";
 import { deleteObjectsUnder } from "../browser/gdpr";
-import { assembleRevocationsStep, createPartBuffer, type RevocationAssemblyState, revocationsExportObjectKey, writeRevocationsFile } from "./export-pages";
+import {
+    assembleRevocationsStep,
+    completeUploadOnce,
+    createPartBuffer,
+    revocationsExportFileName,
+    type RevocationAssemblyState,
+    revocationsExportObjectKey,
+    writeRevocationsFile,
+} from "./export-pages";
 import {
     collectEventWebhookRevocationsForExport,
     collectEventWebhooksForExport,
@@ -623,5 +631,31 @@ describe("the removed-hosts file", () => {
 
         expect(result.done).toBe(true);
         expect(JSON.parse(new TextDecoder().decode(whole))).toStrictEqual({ eventWebhookRevocations: [{ host: "a.example.com", revokedAt: 1 }] });
+    });
+
+    it("names the file the same in the export and in its object, and keeps that name under the user's prefix", () => {
+        const key = revocationsExportObjectKey("user-1", "request-1");
+
+        expect(key.endsWith(`/${revocationsExportFileName("request-1")}`)).toBe(true);
+        expect(revocationsExportFileName("request-1")).toBe("removed-callback-hosts-request-1.json");
+    });
+
+    it("counts a completion that failed after it took effect as done, and throws any other failure", async () => {
+        await expect(
+            completeUploadOnce(
+                async () => {
+                    throw new Error("answer lost");
+                },
+                async () => true,
+            ),
+        ).resolves.toBeUndefined();
+        await expect(
+            completeUploadOnce(
+                async () => {
+                    throw new Error("no such upload");
+                },
+                async () => false,
+            ),
+        ).rejects.toThrow("no such upload");
     });
 });

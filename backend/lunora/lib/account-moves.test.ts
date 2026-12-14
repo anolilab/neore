@@ -563,6 +563,27 @@ describe("the admin cleanup's erasing marker", () => {
         }
     });
 
+    it("keeps an account deletion's erasing marker apart from a cleanup's: neither reuses the other, and the cleanup's release lifts only its own", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await begin(harness, "user-both", "run-a");
+            // The account deletion begins meanwhile: its own marker, not the cleanup's.
+            await harness.run(async (context: any) => await beginAccountMove(context, "user-both", "erasing", Date.now()));
+
+            expect(await markers(harness, "user-both")).toStrictEqual(["erasing", "erasing"]);
+
+            await harness.run(
+                async (context: any) => await context.runMutation(endAccountMoveFor, { kind: "erasing", ownOnly: true, runId: "run-a", userId: "user-both" }),
+            );
+
+            // The deletion's fence stays.
+            expect(await markers(harness, "user-both")).toStrictEqual(["erasing"]);
+        } finally {
+            harness.close();
+        }
+    });
+
     it("refuses a new run while a lapsed marker is there, whoever left it", async () => {
         const harness = lunoraTest(schema as never);
 
