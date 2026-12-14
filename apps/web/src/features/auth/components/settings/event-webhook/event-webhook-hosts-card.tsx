@@ -428,9 +428,8 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
         );
     } else if (hosts.length > 0) {
         listBody = (
-            // A styled list loses its list semantics in some browsers, so the role is said out loud.
-            // eslint-disable-next-line jsx-a11y/no-redundant-roles
-            <ul aria-label={t`Approved hosts`} className="divide-border divide-y" ref={listRef} role="list" tabIndex={-1}>
+            // Markers are kept (`list-disc`): a list styled without them loses its list semantics in some browsers.
+            <ul aria-label={t`Approved hosts`} className="divide-border list-disc divide-y pl-5" ref={listRef} tabIndex={-1}>
                 {hosts.map((row) => (
                     <li className="flex flex-wrap items-center justify-between gap-2 py-2" key={row.host}>
                         <div className="min-w-0">
@@ -440,13 +439,14 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
                             </span>
                         </div>
                         {pendingRemoval?.host === row.host ? (
-                            <div className="flex flex-wrap items-center gap-2 text-sm">
+                            <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
                                 <span
+                                    className="min-w-0 break-words"
                                     id={`remove-warning-${row.host}`}
                                 >{t`Events to ${row.host} will stop. Its subscriptions are deleted, and approving the host again does not restore them.`}</span>
                                 <Button
                                     aria-describedby={`remove-warning-${row.host}`}
-                                    className="any-pointer-coarse:min-h-11"
+                                    className="h-auto max-w-full min-w-0 py-1 text-left break-all whitespace-normal any-pointer-coarse:min-h-11"
                                     disabled={removeHost.isPending || addHost.isPending || locked}
                                     focusableWhenDisabled
                                     onClick={async () => {
@@ -592,6 +592,10 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
                         {t`Try again`}
                     </Button>
                 ) : null}
+                {/* Always rendered, so a screen reader that is told of the pending approval has a region to hear it from; focus stays on Approve. */}
+                <p className="sr-only" role="status">
+                    {addHost.isPending ? t`Approving…` : ""}
+                </p>
                 {removeHost.isPending ? (
                     <p className="text-muted-foreground text-sm" role="status">
                         {t`Removing the host…`}

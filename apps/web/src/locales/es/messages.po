@@ -25079,6 +25079,10 @@ msgctxt "stock opening price"
 msgid "Open"
 msgstr "Apertura"
 
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Open the download"
+msgstr "Abrir la descarga"
+
 #: ../../packages/chat-ui/src/chat/gallery-image.tsx
 msgid "Open {alt} in the image gallery"
 msgstr "Abrir {alt} en la galería de imágenes"
@@ -36606,6 +36610,10 @@ msgstr "Pensando..."
 msgid "Thinking…"
 msgstr "Pensando…"
 
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "This download is no longer available."
+msgstr "Esta descarga ya no está disponible."
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "This {requestNoun} is still a draft."
 msgstr "Este {requestNoun} sigue siendo un borrador."
@@ -41487,6 +41495,10 @@ msgstr "Has alcanzado el límite de uso. Inténtalo de nuevo dentro de {minutes,
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "You've successfully joined the thread. Redirecting..."
 msgstr "Te has unido a la conversación. Redirigiendo..."
+
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Your download is ready. If it did not open, use this link:"
+msgstr "Tu descarga está lista. Si no se abrió, usa este enlace:"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Your {hostLabel} sign-in has expired. Connect it again."

@@ -143,7 +143,7 @@ const EventWebhookHostsSection: FC = () => {
     // React keeps a rejected lazy component rejected: each retry gets a new one, so its import runs again.
 
     return (
-        <div className="outline-none" ref={sectionRef} tabIndex={-1}>
+        <div className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-2" ref={sectionRef} tabIndex={-1}>
             <ErrorBoundary fallback={(error) => <SettingsTabError error={error} onRetry={() => setRetryKey((k) => k + 1)} />} key={retryKey} showToast={false}>
                 <Suspense
                     fallback={

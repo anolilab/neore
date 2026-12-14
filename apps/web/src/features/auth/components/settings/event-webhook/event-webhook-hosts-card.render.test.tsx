@@ -111,8 +111,8 @@ vi.mock("@/lib/lunora/crpc", () => {
                                 state.listArguments.push(arguments_);
 
                                 return {
-                                    queryFn: async ({ queryKey }: { queryKey: ReadonlyArray<unknown> }) => {
-                                        state.requests.push(queryKey.at(-1) as string | null);
+                                    queryFn: async () => {
+                                        state.requests.push(arguments_.cursor ?? null);
 
                                         await state.listGate;
 
@@ -120,7 +120,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                                             throw new Error("offline");
                                         }
 
-                                        if (queryKey.at(-1) === "page-2" && state.failPageTwo > 0) {
+                                        if (arguments_.cursor === "page-2" && state.failPageTwo > 0) {
                                             state.failPageTwo -= 1;
 
                                             // The bearer moves to another account as the read fails: the card is unbound when it shows the failure.
@@ -138,7 +138,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                                         }
 
                                         // Paged: the first page holds one row and asks for the rest.
-                                        const cursor = queryKey.at(-1);
+                                        const cursor = arguments_.cursor ?? null;
 
                                         if (cursor === null) {
                                             return { continueCursor: "page-2", hosts: rows.slice(0, 1), isDone: false };

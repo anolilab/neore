@@ -25079,6 +25079,10 @@ msgctxt "stock opening price"
 msgid "Open"
 msgstr "开盘"
 
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Open the download"
+msgstr "打开下载"
+
 #: ../../packages/chat-ui/src/chat/gallery-image.tsx
 msgid "Open {alt} in the image gallery"
 msgstr "在图库中打开 {alt}"
@@ -36606,6 +36610,10 @@ msgstr "正在思考..."
 msgid "Thinking…"
 msgstr "正在思考…"
 
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "This download is no longer available."
+msgstr "此下载已不可用。"
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "This {requestNoun} is still a draft."
 msgstr "此{requestNoun}仍是草稿。"
@@ -41487,6 +41495,10 @@ msgstr "你已达到速率限制。请在 {minutes, plural, other {# 分钟}}后
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "You've successfully joined the thread. Redirecting..."
 msgstr "你已成功加入对话，正在跳转..."
+
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Your download is ready. If it did not open, use this link:"
+msgstr "下载已准备好。如果没有打开，请使用此链接："
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Your {hostLabel} sign-in has expired. Connect it again."

@@ -14,7 +14,10 @@ const harness = vi.hoisted(() => {
         impersonation: "self" as "impersonating" | "self" | "unknown",
         release: undefined as (() => void) | undefined,
         userId: "user-a",
+        sessionUser: "user-a",
+        askedFor: [] as unknown[],
         hold: false,
+        nullUrl: false,
     };
 });
 
@@ -64,6 +67,15 @@ vi.mock("@/features/auth/hooks/use-auth-session", () => {
 vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
     return { useImpersonationState: () => harness.impersonation };
 });
+vi.mock("@/lib/auth/client", () => {
+    return {
+        authClient: {
+            getSession: async () => {
+                return { data: { user: { id: harness.sessionUser } } };
+            },
+        },
+    };
+});
 vi.mock("@/lib/lunora/crpc", () => {
     const noop = {
         mutationOptions: () => {
@@ -77,12 +89,13 @@ vi.mock("@/lib/lunora/crpc", () => {
 
     return {
         useCRPC: () => {
-            return { gdpr: { functions: { cancelStuckExport: noop, requestDataExport: noop } } };
+            return { gdpr: { functions: { cancelStuckExport: noop, getGdprStatus: { queryKey: () => ["gdpr-status"] }, requestDataExport: noop } } };
         },
         useLunoraActionOptions: (reference: string) => {
             return {
-                mutationFn: async () => {
+                mutationFn: async (variables: unknown) => {
                     harness.calls.push(reference);
+                    harness.askedFor.push(variables);
 
                     if (harness.hold) {
                         await new Promise<void>((resolve) => {
@@ -90,7 +103,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                         });
                     }
 
-                    return { expiresAt: null, url: `https://files.example/${reference}` };
+                    return { expiresAt: null, url: harness.nullUrl ? null : `https://files.example/${reference}` };
                 },
             };
         },
@@ -114,7 +127,10 @@ describe("DataExport removed hosts download", () => {
         harness.calls = [];
         harness.errors = [];
         harness.hold = false;
+        harness.nullUrl = false;
         harness.userId = "user-a";
+        harness.sessionUser = "user-a";
+        harness.askedFor = [];
         harness.impersonation = "self";
         vi.spyOn(globalThis, "open").mockImplementation(() => null);
     });
@@ -129,6 +145,11 @@ describe("DataExport removed hosts download", () => {
         await waitFor(() => {
             expect(harness.calls).toEqual(["getExportRevocationsDownloadUrl"]);
         });
+        await waitFor(() => {
+            expect(globalThis.open).toHaveBeenCalledWith("https://files.example/getExportRevocationsDownloadUrl", "_blank", "noopener,noreferrer");
+        });
+        // A blocked popup leaves no sign on the page, so the link stays for the owner to use.
+        expect(screen.getByRole("link", { name: "Open the download" }).getAttribute("href")).toBe("https://files.example/getExportRevocationsDownloadUrl");
     });
 
     it("shows no removed hosts link for an export without that file", () => {
@@ -154,28 +175,37 @@ describe("DataExport removed hosts download", () => {
         }
     });
 
-    it("does not open a link that arrives after the account changed", async () => {
+    it("names the account in the request, and does not open the file when the signed-in account changed to another", async () => {
         harness.hold = true;
-
-        const { rerender } = renderCard(completed);
+        renderCard(completed);
 
         fireEvent.click(screen.getByRole("button", { name: "Download Export" }));
         await waitFor(() => {
             expect(harness.calls).toHaveLength(1);
         });
 
-        harness.userId = "user-b";
-        rerender(
-            <QueryClientProvider client={new QueryClient()}>
-                <DataExport exportStatus={completed} isLoading={false} />
-            </QueryClientProvider>,
-        );
+        expect(harness.askedFor).toEqual([{ expectedUserId: "user-a" }]);
+
+        // The card is not told: the session itself now names another account when the link arrives.
+        harness.sessionUser = "user-b";
         harness.release?.();
 
         await waitFor(() => {
             expect(harness.errors).toEqual(["Failed to download export"]);
         });
         expect(globalThis.open).not.toHaveBeenCalled();
+    });
+
+    it("does not ask for a link when the signed-in account is not the one the card shows", async () => {
+        harness.sessionUser = "user-b";
+        renderCard(completed);
+
+        fireEvent.click(screen.getByRole("button", { name: "Download Export" }));
+
+        await waitFor(() => {
+            expect(harness.errors).toEqual(["Failed to download export"]);
+        });
+        expect(harness.calls).toEqual([]);
     });
 
     it("keeps focus on the download button while the link is prepared", async () => {
@@ -196,5 +226,25 @@ describe("DataExport removed hosts download", () => {
         await waitFor(() => {
             expect(document.activeElement).toBe(screen.getByRole("button", { name: "Download Export" }));
         });
+    });
+
+    it("says so and reads the export status again when the removed hosts file is gone", async () => {
+        harness.nullUrl = true;
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+
+        render(
+            <QueryClientProvider client={client}>
+                <DataExport exportStatus={{ ...completed, hasRevocationsFile: true }} isLoading={false} />
+            </QueryClientProvider>,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Download Removed Hosts" }));
+
+        await waitFor(() => {
+            expect(harness.errors).toEqual(["This download is no longer available."]);
+        });
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["gdpr-status"] });
+        expect(globalThis.open).not.toHaveBeenCalled();
     });
 });

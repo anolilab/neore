@@ -18,7 +18,7 @@ const SettingsTabError: FC<{ error: Error; onRetry: () => void }> = ({ error, on
     return (
         <div className="flex h-64 flex-col items-center justify-center gap-4 p-6 text-center">
             <AlertTriangle className="text-destructive h-8 w-8" />
-            <div>
+            <div role="alert">
                 <p className="font-medium">{t`Something went wrong`}</p>
                 <p className="text-muted-foreground mt-1 text-sm">{userMessage}</p>
             </div>
