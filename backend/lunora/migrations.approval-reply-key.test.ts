@@ -12,13 +12,12 @@ const approval = (extra: Row = {}, config: Row = {}): Row => {
 
 describe("backfillApprovalReplyKey", () => {
     it("fills the key the snapshot carries, like replyKeyOfStream", () => {
-        expect.assertions(2);
+        expect.assertions(1);
 
         const row = approval({ streamId: "s-continuation" }, { replyKey: "s-first" });
 
+        // The row's own continuation stream id is not the key while the snapshot names another reply.
         expect(up(row)).toStrictEqual({ ...row, replyKey: "s-first" });
-        // A continuation's own stream id is not the reply's key while the snapshot names another.
-        expect(up(row)?.replyKey).not.toBe("s-continuation");
     });
 
     it("falls back to the stream that answered the request when the snapshot names no key", () => {

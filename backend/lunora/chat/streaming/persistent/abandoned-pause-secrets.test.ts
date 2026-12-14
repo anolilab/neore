@@ -227,10 +227,21 @@ describe("a paused reply that is abandoned", () => {
         await insertSnapshot("approved", "stream-B");
         await insertStream("done", Date.now());
 
-        await run(async (ctx) => await ctx.runMutation(stopActiveForThread, { threadId }));
+        const reads: (string | undefined)[] = [];
+
+        await run(async (ctx) => {
+            recordApprovalIndexes(ctx, reads);
+
+            return await ctx.runMutation(stopActiveForThread, { threadId });
+        });
+
+        // What the stop read, before this test's own reads below (the recorder stays on the harness's ctx).
+        const stopReads = [...reads];
 
         expect(await holdsValue(paused)).toBe(false);
         expect(await holdsValue(approvedElsewhere)).toBe(true);
+        // With nothing live the cleanup reads the pending set once, and looks up no reply key.
+        expect(stopReads).toEqual(["by_threadId_status_createdAt"]);
     });
 
     it("keeps it while a claimed live reply is stopped through its own run, which drops its references when it ends", async () => {
@@ -468,25 +479,6 @@ describe("a paused reply that is abandoned", () => {
 
         expect(after.find((row) => row.approvalId === "appr-renewed")).toMatchObject({ status: "denied" });
         expect(await holdsValue(ref)).toBe(false);
-    });
-
-    it("reads the pending approvals once when a stop finds a chat that is paused only, with nothing live", async () => {
-        const paused = await storeSecret("stream-A");
-
-        await insertKeyedSnapshot("pending", "stream-A", "appr-paused", true);
-        await insertStream("done", Date.now());
-
-        const reads: (string | undefined)[] = [];
-
-        await run(async (ctx) => {
-            recordApprovalIndexes(ctx, reads);
-
-            return await ctx.runMutation(stopActiveForThread, { threadId });
-        });
-
-        expect(await holdsValue(paused)).toBe(false);
-        // The pending set is read by the cleanup alone: no earlier look for it, and no reply-key lookup, as nothing is live.
-        expect(reads).toEqual(["by_threadId_status_createdAt"]);
     });
 
     it("abandons the stopped replies' pending requests when the named prompt matches no live reply", async () => {
