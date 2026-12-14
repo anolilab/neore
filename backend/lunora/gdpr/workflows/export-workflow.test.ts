@@ -37,7 +37,7 @@ const refOf = (reference: unknown): string => (reference as { __lunoraRef: strin
 /** Per-test replacements for a call's result, or for what the call does instead. */
 let stubs: Partial<Record<string, () => unknown>> = {};
 
-const resultOf = (ref: string): unknown => {
+const resultOf = (ref: string, args: Record<string, unknown> = {}): unknown => {
     const stub = stubs[ref];
 
     if (stub) {
@@ -50,6 +50,12 @@ const resultOf = (ref: string): unknown => {
         }
         case "gdpr_steps:prepareUsageForExport": {
             return "gdpr-exports/usage-test.json";
+        }
+        case "public_api_gdpr:appendRevocationsExportFile": {
+            // Each step takes up to 40 pages (`REVOCATION_PAGES_PER_STEP`); the last one names the file.
+            const nextPage = Math.min(Number(args["pages"]), Number(args["fromPage"]) + 40);
+
+            return { ...(nextPage >= Number(args["pages"]) && { key: "gdpr-exports/user-1/removed.json" }), nextPage, state: args["state"] };
         }
         case "usage_activity:verifyUsageTitles": {
             return { bytes: 0, done: true, next: 0, titles: 0 };
@@ -86,7 +92,7 @@ const execute = async (params: Record<string, unknown> = PARAMS): Promise<void> 
 
             calls.push({ args, dedupId: options?.dedupId, ref });
 
-            return resultOf(ref);
+            return resultOf(ref, args);
         },
         step: {
             do: async (name: string, callback: () => Promise<unknown>) => {
@@ -151,7 +157,7 @@ describe("data export workflow: removed callback hosts", () => {
 
         const generated = ran("gdpr_steps:generateExportFile")[0]?.args;
 
-        expect(ran("public_api_gdpr:assembleRevocationsExportFile")[0]?.args).toMatchObject({ pages: 3 });
+        expect(ran("public_api_gdpr:appendRevocationsExportFile")[0]?.args).toMatchObject({ fromPage: 0, pages: 3 });
         expect(generated).not.toHaveProperty("eventWebhookRevocationPages");
         expect(generated?.["eventWebhooks"]).not.toHaveProperty("revocations");
         expect(generated?.["eventWebhooks"]).not.toHaveProperty("revocationsTruncated");
@@ -172,7 +178,7 @@ describe("data export workflow: removed callback hosts", () => {
         expect(ran(ref)).toHaveLength(pages);
         expect(new Set(ran(ref).map((call) => call.dedupId)).size).toBe(pages);
         expect(progressWith("failed")).toHaveLength(0);
-        expect(ran("public_api_gdpr:assembleRevocationsExportFile")[0]?.args).toMatchObject({ pages });
+        expect(ran("public_api_gdpr:appendRevocationsExportFile").map((call) => call.args["fromPage"])).toStrictEqual([0, 40, 80, 120]);
     });
 });
 
@@ -213,7 +219,7 @@ describe("data export workflow: removed callback hosts, successor run", () => {
         expect(stores[0]?.args["cursor"]).toBe("c256");
         expect(String(stores[0]?.args["key"])).toMatch(REVOCATION_PAGE_256);
         // The file is assembled once, from the pages of both runs: 256 stored before, one now.
-        expect(ran("public_api_gdpr:assembleRevocationsExportFile")[0]?.args).toMatchObject({ pages: 257 });
+        expect(ran("public_api_gdpr:appendRevocationsExportFile")[0]?.args).toMatchObject({ pages: 257 });
         expect(progressWith("failed")).toHaveLength(0);
         expect(progressWith("completed")).toHaveLength(1);
     });
@@ -428,7 +434,7 @@ describe("data export workflow: replay", () => {
 
                     if (!cache.has(options.dedupId)) {
                         effects.push(`${ref}#${options.dedupId}`);
-                        cache.set(options.dedupId, resultOf(ref));
+                        cache.set(options.dedupId, resultOf(ref, _args));
                     }
 
                     return cache.get(options.dedupId);

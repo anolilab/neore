@@ -15,10 +15,9 @@ import { browserExportUserPrefix } from "../browser/export-pages";
 import { withDependency } from "../lib/dependency";
 import { MAX_LENGTH } from "../lib/validators";
 import { endSubscription } from "./event-webhook-end";
-import { createPartBuffer, REVOCATION_PART_BYTES, revocationsExportObjectKey, revocationsExportPageKey, writeRevocationsFile } from "./export-pages";
+import { assembleRevocationsStep, REVOCATION_PART_BYTES, revocationsExportObjectKey, revocationsExportPageKey } from "./export-pages";
 import { MAX_SUBSCRIPTIONS } from "./events-webhook";
-import { readStoredText } from "../lib/storage-read";
-import type { StorageUploadedPart } from "lunorash/server";
+import { readStoredObject, readStoredText } from "../lib/storage-read";
 
 /** Host rows read per page of the account export. */
 const EXPORT_HOST_PAGE = 100;
@@ -411,21 +410,38 @@ export const storeEventWebhookRevocationsExportPage = internalAction
     });
 
 /**
- * Writes the removed callback hosts as a file of their own from the `pages` pages the export stored under the run's prefix, and returns
- * its key. Pages are read, and the file is uploaded in parts, one page at a time (a part is at least 5 MiB, R2's floor), so the rows are
- * never one value in memory and the file has no size limit of its own. Nothing is written once the run has stopped, and a file whose write
- * ends after it stopped is deleted again.
+ * One step of writing the removed callback hosts as a file of their own (`export-pages.ts#assembleRevocationsStep`): up to
+ * {@link REVOCATION_PAGES_PER_STEP} of the `pages` stored pages are read and uploaded in parts of exactly 5 MiB, and the workflow calls
+ * again from `nextPage` until `key` comes back. The upload's id and parts travel in `state`, which the workflow keeps between steps, so a
+ * retry resumes the same upload. One step reads few pages, so no invocation's limits depend on how large the history is. Nothing is
+ * written once the run has stopped, and a file whose write ends after it stopped is deleted again.
  */
-export const assembleRevocationsExportFile = internalAction
+export const appendRevocationsExportFile = internalAction
     .input({
+        fromPage: v.number(),
         pages: v.number(),
         prefix: v.string().max(MAX_LENGTH.key),
         requestId: v.string().max(MAX_LENGTH.id),
         runKey: v.string().max(MAX_LENGTH.key),
+        state: v.object({
+            parts: v.array(v.object({ etag: v.string(), partNumber: v.number() })),
+            uploadId: v.optional(v.string()),
+            written: v.number(),
+        }),
         userId: v.string().max(MAX_LENGTH.id),
     })
-    .output(v.string())
-    .action(async ({ args: { pages, prefix, requestId, runKey, userId }, ctx }) => {
+    .output(
+        v.object({
+            key: v.optional(v.string()),
+            nextPage: v.number(),
+            state: v.object({
+                parts: v.array(v.object({ etag: v.string(), partNumber: v.number() })),
+                uploadId: v.optional(v.string()),
+                written: v.number(),
+            }),
+        }),
+    )
+    .action(async ({ args: { fromPage, pages, prefix, requestId, runKey, state, userId }, ctx }) => {
         if (!prefix.startsWith(browserExportUserPrefix(userId))) {
             throw new LunoraError("FORBIDDEN", "The removed-host pages belong under the user's own export prefix");
         }
@@ -434,62 +450,70 @@ export const assembleRevocationsExportFile = internalAction
 
         await stopIfRunStopped(ctx, key, runKey, userId);
 
-        const parts: StorageUploadedPart[] = [];
-        let upload: Awaited<ReturnType<typeof ctx.storage.createMultipartUpload>> | undefined;
-        // What has been written so far, kept only while it still fits one part: a file that never reaches R2's 5 MiB part floor is one store.
-        const whole: string[] = [];
-        const buffer = createPartBuffer(REVOCATION_PART_BYTES, async (bytes) => {
-            upload ??= await withDependency("file storage", () => ctx.storage.createMultipartUpload(key, { contentType: "application/json" }));
-
-            const current = upload;
-
-            whole.length = 0;
-            parts.push(await withDependency("file storage", () => current.uploadPart(parts.length + 1, bytes)));
-        });
-
-        try {
-            await writeRevocationsFile(
-                async (page) => await readStoredText(ctx.storage, revocationsExportPageKey(prefix, page), { maxBytes: REVOCATION_PAGE_MAX_BYTES }),
-                pages,
-                async (text) => {
-                    if (upload === undefined) {
-                        whole.push(text);
-                    }
-
-                    await buffer.append(text);
+        const carryKey = (page: number): string => `${prefix}revocations-carry-${String(page)}.bin`;
+        const result = await assembleRevocationsStep(
+            {
+                complete: async (uploadId, parts) => {
+                    await withDependency("file storage", () => ctx.storage.resumeMultipartUpload(key, uploadId).complete(parts));
                 },
-            );
+                readCarry: async (page) => {
+                    const carry = await readStoredObject(ctx.storage, carryKey(page), { maxBytes: REVOCATION_PART_BYTES * 2 });
 
-            if (upload === undefined) {
-                await withDependency("file storage", () =>
-                    ctx.storage.store(key, new Blob(whole, { type: "application/json" }), {
-                        allowedContentTypes: ["application/json"],
-                        contentType: "application/json",
-                    }),
-                );
-            } else {
-                await buffer.finish();
-                await withDependency("file storage", () => upload!.complete(parts));
-            }
-        } catch (error) {
-            if (upload !== undefined) {
-                // The upload id is kept for this: unfinished parts hold removed-host data, so they are aborted, and an abort that fails is
-                // surfaced with the id (nothing is deleted behind it), so the parts are not left unnoticed.
-                try {
-                    await upload.abort();
-                } catch (abortError) {
-                    throw new LunoraError("INTERNAL_SERVER_ERROR", `The removed-host upload ${upload.uploadId} could not be aborted`, { cause: abortError });
-                }
-            }
+                    return new Uint8Array(carry.bytes);
+                },
+                readPage: async (page) => await readStoredText(ctx.storage, revocationsExportPageKey(prefix, page), { maxBytes: REVOCATION_PAGE_MAX_BYTES }),
+                storeWhole: async (bytes) => {
+                    await withDependency("file storage", () =>
+                        ctx.storage.store(key, new Blob([bytes as unknown as ArrayBuffer], { type: "application/json" }), {
+                            allowedContentTypes: ["application/json"],
+                            contentType: "application/json",
+                        }),
+                    );
+                },
+                uploadPart: async (uploadId, partNumber, bytes) => {
+                    const upload =
+                        uploadId === undefined
+                            ? await withDependency("file storage", () => ctx.storage.createMultipartUpload(key, { contentType: "application/json" }))
+                            : ctx.storage.resumeMultipartUpload(key, uploadId);
+                    const part = await withDependency("file storage", () => upload.uploadPart(partNumber, bytes));
 
-            await ctx.storage.delete(key).catch(() => {});
+                    return { etag: part.etag, partNumber: part.partNumber, uploadId: upload.uploadId };
+                },
+                writeCarry: async (page, bytes) => {
+                    await withDependency("file storage", () =>
+                        ctx.storage.store(carryKey(page), new Blob([bytes as unknown as ArrayBuffer], { type: "application/octet-stream" }), {
+                            allowedContentTypes: ["application/octet-stream"],
+                            contentType: "application/octet-stream",
+                            maxSize: REVOCATION_PART_BYTES * 2,
+                        }),
+                    );
+                },
+            },
+            { fromPage, pages, state },
+        );
 
-            throw error;
+        if (result.done) {
+            await stopIfRunStopped(ctx, key, runKey, userId);
         }
 
-        await stopIfRunStopped(ctx, key, runKey, userId);
+        return { ...(result.done && { key }), nextPage: result.nextPage, state: result.state };
+    });
 
-        return key;
+/**
+ * Aborts the removed-hosts upload of a failed export (`upload` is the id its steps kept): unfinished parts hold removed-host data. An
+ * abort that fails is surfaced with the id, and nothing is deleted behind it.
+ */
+export const abortRevocationsExportUpload = internalAction
+    .input({ requestId: v.string().max(MAX_LENGTH.id), uploadId: v.string(), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .action(async ({ args: { requestId, uploadId, userId }, ctx }) => {
+        try {
+            await ctx.storage.resumeMultipartUpload(revocationsExportObjectKey(userId, requestId), uploadId).abort();
+        } catch (error) {
+            throw new LunoraError("INTERNAL_SERVER_ERROR", `The removed-host upload ${uploadId} could not be aborted`, { cause: error });
+        }
+
+        return null;
     });
 
 /**

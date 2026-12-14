@@ -108,6 +108,21 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
         };
 
         const deleteRevocationsObject = async (): Promise<void> => {
+            // An upload still open holds parts of the file: it is aborted (an abort that fails fails this step, which is retried).
+            if (revocationsUploadId !== undefined && revocationsKey === undefined) {
+                const uploadId = revocationsUploadId;
+
+                await context.step.do(
+                    "abort-revocations-upload",
+                    async () =>
+                        await context.run(
+                            internal.public_api.gdpr.abortRevocationsExportUpload,
+                            { requestId, uploadId, userId },
+                            { dedupId: stepDedupId(scope, "abort-revocations-upload") },
+                        ),
+                );
+            }
+
             if (revocationsKey === undefined) {
                 return;
             }
@@ -191,6 +206,8 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
         let storageId: Id<"_storage"> | undefined;
         // The removed-hosts file the run wrote, deleted again if the export does not complete.
         let revocationsKey: string | undefined;
+        // The id of the removed-hosts upload while it is open: a failed export aborts it.
+        let revocationsUploadId: string | undefined;
         // The usage JSON the usage action stored for this run, deleted if the export fails.
         let usageKey: string | undefined;
 
@@ -485,15 +502,25 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
 
             // The pages become a file of their own, written a page at a time from the stored ones (`public-api/gdpr.ts`): the main export only
             // names it, so no step, call body or JSON value carries the rows.
-            revocationsKey = (await context.step.do(
-                "assemble-event-webhook-revocations",
-                async () =>
-                    await context.run(
-                        internal.public_api.gdpr.assembleRevocationsExportFile,
-                        { pages: eventWebhookRevocationPages, prefix: revocationPrefix, requestId, runKey: scope, userId },
-                        { dedupId: stepDedupId(scope, "assemble-event-webhook-revocations") },
-                    ),
-            )) as string;
+            let assembly: { parts: { etag: string; partNumber: number }[]; uploadId?: string; written: number } = { parts: [], written: 0 };
+
+            for (let fromPage = 0; revocationsKey === undefined;) {
+                const from = fromPage;
+                const step = (await context.step.do(
+                    `assemble-event-webhook-revocations-${String(from)}`,
+                    async () =>
+                        await context.run(
+                            internal.public_api.gdpr.appendRevocationsExportFile,
+                            { fromPage: from, pages: eventWebhookRevocationPages, prefix: revocationPrefix, requestId, runKey: scope, state: assembly, userId },
+                            { dedupId: stepDedupId(scope, "assemble-event-webhook-revocations", from) },
+                        ),
+                )) as { key?: string; nextPage: number; state: typeof assembly };
+
+                assembly = step.state;
+                revocationsUploadId = assembly.uploadId;
+                revocationsKey = step.key;
+                fromPage = step.nextPage;
+            }
 
             // The user's task suggestions, every status: a page per step, each stored under the run's prefix as the browser pages are
             // (`tasks/export-pages.ts`), so no step result or dispatch body carries the history. Held to its share of the file: past it

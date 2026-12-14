@@ -130,3 +130,116 @@ export const writeRevocationsFile = async (
 
     return written;
 };
+
+/**
+ * Page reads one assembly step makes at most: each is a Worker subrequest, and a Free plan's invocation allows 50, with the parts the
+ * step uploads and its carry object on top.
+ */
+export const REVOCATION_PAGES_PER_STEP = 40;
+
+/** The assembly's progress between steps: the upload, the parts already in it, and the rows written (for the commas). */
+export interface RevocationAssemblyState {
+    parts: { etag: string; partNumber: number }[];
+    uploadId?: string;
+    written: number;
+}
+
+/** What one assembly step does to storage; the action implements it over R2, the test over a fake. */
+export interface RevocationAssemblyIo {
+    /** Completes the upload from its parts. */
+    complete: (uploadId: string, parts: RevocationAssemblyState["parts"]) => Promise<void>;
+    /** The bytes the step before it left (under the page it ends at): less than one part. */
+    readCarry: (page: number) => Promise<Uint8Array | null>;
+    readPage: (page: number) => Promise<string>;
+    /** The file in one write: for one that never reached a part. */
+    storeWhole: (bytes: Uint8Array) => Promise<void>;
+    /** Uploads one part, opening the upload first when `uploadId` is absent. */
+    uploadPart: (uploadId: string | undefined, partNumber: number, bytes: Uint8Array) => Promise<{ etag: string; partNumber: number; uploadId: string }>;
+    writeCarry: (page: number, bytes: Uint8Array) => Promise<void>;
+}
+
+/**
+ * One step of the removed-hosts file's assembly: pages `fromPage` up to `groupSize` more are read and appended, every full part is
+ * uploaded at exactly `partBytes`, and what is left goes to a carry object under the page the step ends at, for the next step. A retried
+ * step reads the carry of its own start, which only the step before it wrote, so a retry is the same step. The last step also ends the
+ * file and completes the upload. Idempotent per step: a part number written twice is the same part.
+ */
+export const assembleRevocationsStep = async (
+    io: RevocationAssemblyIo,
+    {
+        fromPage,
+        groupSize = REVOCATION_PAGES_PER_STEP,
+        pages,
+        partBytes = REVOCATION_PART_BYTES,
+        state,
+    }: {
+        fromPage: number;
+        groupSize?: number;
+        pages: number;
+        partBytes?: number;
+        state: RevocationAssemblyState;
+    },
+): Promise<{ done: boolean; nextPage: number; state: RevocationAssemblyState }> => {
+    const encoder = new TextEncoder();
+    const parts = [...state.parts];
+    let { uploadId, written } = state;
+    let held = fromPage === 0 ? new Uint8Array(0) : ((await io.readCarry(fromPage)) ?? new Uint8Array(0));
+
+    const append = async (text: string): Promise<void> => {
+        const added = encoder.encode(text);
+        const merged = new Uint8Array(held.byteLength + added.byteLength);
+
+        merged.set(held, 0);
+        merged.set(added, held.byteLength);
+        held = merged;
+
+        while (held.byteLength >= partBytes) {
+            const part = held.slice(0, partBytes);
+
+            held = held.slice(partBytes);
+
+            const uploaded = await io.uploadPart(uploadId, parts.length + 1, part);
+
+            uploadId = uploaded.uploadId;
+            parts.push({ etag: uploaded.etag, partNumber: uploaded.partNumber });
+        }
+    };
+
+    if (fromPage === 0) {
+        await append('{"eventWebhookRevocations":[');
+    }
+
+    const end = Math.min(pages, fromPage + groupSize);
+
+    for (let page = fromPage; page < end; page += 1) {
+        const stored = JSON.parse(await io.readPage(page)) as { revocations?: unknown[] };
+        const rows = (stored.revocations ?? []).map((row) => JSON.stringify(row));
+
+        if (rows.length > 0) {
+            await append(`${written > 0 ? "," : ""}${rows.join(",")}`);
+            written += rows.length;
+        }
+    }
+
+    if (end < pages) {
+        await io.writeCarry(end, held);
+
+        return { done: false, nextPage: end, state: { parts, ...(uploadId !== undefined && { uploadId }), written } };
+    }
+
+    await append("]}");
+
+    if (uploadId === undefined) {
+        await io.storeWhole(held);
+    } else {
+        if (held.byteLength > 0) {
+            const uploaded = await io.uploadPart(uploadId, parts.length + 1, held);
+
+            parts.push({ etag: uploaded.etag, partNumber: uploaded.partNumber });
+        }
+
+        await io.complete(uploadId, parts);
+    }
+
+    return { done: true, nextPage: end, state: { parts, ...(uploadId !== undefined && { uploadId }), written } };
+};

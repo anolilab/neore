@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { schemaWithShardedTables } from "../lib/test-schema";
 import { browserExportPrefix, browserExportUserPrefix } from "../browser/export-pages";
 import { deleteObjectsUnder } from "../browser/gdpr";
-import { createPartBuffer, revocationsExportObjectKey, writeRevocationsFile } from "./export-pages";
+import { assembleRevocationsStep, createPartBuffer, type RevocationAssemblyState, revocationsExportObjectKey, writeRevocationsFile } from "./export-pages";
 import {
     collectEventWebhookRevocationsForExport,
     collectEventWebhooksForExport,
@@ -536,5 +536,92 @@ describe("the removed-hosts file", () => {
         await deleteObjectsUnder(storage, browserExportUserPrefix("user-1"));
         expect(objects.has(key)).toBe(false);
         expect(objects.has("gdpr-exports/other.json")).toBe(true);
+    });
+
+    it("assembles across steps, with a page group smaller than the page count and parts of exactly the part size, and every row is in the file", async () => {
+        const pages = 23;
+        const partBytes = 256;
+        const groupSize = 5;
+        const rowOf = (index: number) => {
+            return { host: `gone-${String(index)}.example.com`, revokedAt: index };
+        };
+        const carries = new Map<number, Uint8Array>();
+        const uploaded: Uint8Array[] = [];
+        let whole: Uint8Array | undefined;
+        let completed: string | undefined;
+        const reads: number[] = [];
+        const io = {
+            complete: async (uploadId: string) => {
+                completed = uploadId;
+            },
+            readCarry: async (page: number) => carries.get(page) ?? null,
+            readPage: async (page: number) => {
+                reads.push(page);
+
+                return JSON.stringify({ revocations: [rowOf(page * 2), rowOf(page * 2 + 1)] });
+            },
+            storeWhole: async (bytes: Uint8Array) => {
+                whole = bytes;
+            },
+            uploadPart: async (uploadId: string | undefined, partNumber: number, bytes: Uint8Array) => {
+                uploaded[partNumber - 1] = bytes;
+
+                return { etag: `etag-${String(partNumber)}`, partNumber, uploadId: uploadId ?? "upload-1" };
+            },
+            writeCarry: async (page: number, bytes: Uint8Array) => {
+                carries.set(page, bytes);
+            },
+        };
+        let state: RevocationAssemblyState = { parts: [], written: 0 };
+        let fromPage = 0;
+        let steps = 0;
+
+        for (;;) {
+            const result = await assembleRevocationsStep(io, { fromPage, groupSize, pages, partBytes, state });
+
+            steps += 1;
+            state = result.state;
+            fromPage = result.nextPage;
+
+            if (result.done) {
+                break;
+            }
+        }
+
+        // More than one step, none reading more than its group, every page read once.
+        expect(steps).toBe(Math.ceil(pages / groupSize));
+        expect(reads).toStrictEqual(Array.from({ length: pages }, (_value, index) => index));
+        expect(completed).toBe("upload-1");
+        expect(whole).toBeUndefined();
+        // Every part but the last is exactly the part size.
+        expect(uploaded.slice(0, -1).every((part) => part.byteLength === partBytes)).toBe(true);
+        expect(state.parts.map((part) => part.partNumber)).toStrictEqual(uploaded.map((_part, index) => index + 1));
+
+        const text = uploaded.map((part) => new TextDecoder().decode(part)).join("");
+        const file = JSON.parse(text) as { eventWebhookRevocations: { revokedAt: number }[] };
+
+        expect(file.eventWebhookRevocations.map((entry) => entry.revokedAt)).toStrictEqual(Array.from({ length: pages * 2 }, (_value, index) => index));
+    });
+
+    it("writes a file that never reaches one part in a single store", async () => {
+        let whole: Uint8Array | undefined;
+        const result = await assembleRevocationsStep(
+            {
+                complete: async () => {},
+                readCarry: async () => null,
+                readPage: async () => JSON.stringify({ revocations: [{ host: "a.example.com", revokedAt: 1 }] }),
+                storeWhole: async (bytes) => {
+                    whole = bytes;
+                },
+                uploadPart: async () => {
+                    throw new Error("no part expected");
+                },
+                writeCarry: async () => {},
+            },
+            { fromPage: 0, pages: 1, state: { parts: [], written: 0 } },
+        );
+
+        expect(result.done).toBe(true);
+        expect(JSON.parse(new TextDecoder().decode(whole))).toStrictEqual({ eventWebhookRevocations: [{ host: "a.example.com", revokedAt: 1 }] });
     });
 });
