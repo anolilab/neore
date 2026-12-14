@@ -27,6 +27,16 @@ export const Default: Story = {
 
         await userEvent.type(field, "Hello there");
         await expect(field).toHaveValue("Hello there");
+        // Resizable vertically unless the caller says otherwise.
+        await expect(getComputedStyle(field).resize).toBe("vertical");
+    },
+};
+
+/** A `resize-none` passed to the component reaches the field, not only its wrapper: no resize grip. */
+export const NoResize: Story = {
+    args: { className: "resize-none" },
+    play: async ({ canvas }) => {
+        await expect(getComputedStyle(canvas.getByRole("textbox", { name: "Message" })).resize).toBe("none");
     },
 };
 
@@ -42,5 +52,7 @@ export const Expandable: Story = {
     args: { defaultValue: "A long note that can be opened in a larger editor.", expandable: true, expandableDialogTitle: "Edit message" },
     play: async ({ canvas }) => {
         await expect(canvas.getByRole("button", { name: "Expand textarea" })).toBeVisible();
+        // It opens a larger editor instead of resizing in place.
+        await expect(getComputedStyle(canvas.getByRole("textbox", { name: "Message" })).resize).toBe("none");
     },
 };
