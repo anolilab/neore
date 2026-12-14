@@ -25,17 +25,22 @@ interface ComposerGoalProps {
     threadId?: string;
 }
 
+/** A local model runs in the browser and never reaches the goal loop, so neither the goal control nor the pin is offered there. */
+export const useIsLocalGoalModel = (): boolean => {
+    const crpc = useCRPC();
+    const currentModel: string = useCurrentModel();
+    const { data: providers } = useQuery(crpc.chat.custom_providers.listCustomProviders.queryOptions(isCustomModelId(currentModel) ? {} : skipToken));
+
+    return findLocalModelTarget(providers, currentModel) !== undefined;
+};
+
 /**
  * Makes the next message a goal. The agent keeps working, and after each turn a short review decides whether the goal is met;
  * if not, the review's reason is the next instruction. It stops when the goal is met or after the chosen number of review rounds.
  */
 const ComposerGoal: FC<ComposerGoalProps> = ({ disabled, hidePin = false, threadId }) => {
     const { t } = useLingui();
-    const crpc = useCRPC();
-    const currentModel: string = useCurrentModel();
-    // A local model runs in the browser and never reaches the goal loop, so the control is not offered there.
-    const { data: providers } = useQuery(crpc.chat.custom_providers.listCustomProviders.queryOptions(isCustomModelId(currentModel) ? {} : skipToken));
-    const isLocalModel = findLocalModelTarget(providers, currentModel) !== undefined;
+    const isLocalModel = useIsLocalGoalModel();
     const enabled = useGoalComposer((state) => state.enabled);
     const maxRounds = useGoalComposer((state) => state.maxRounds);
     const setEnabled = useGoalComposer((state) => state.setEnabled);

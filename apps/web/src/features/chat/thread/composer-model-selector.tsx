@@ -110,7 +110,7 @@ const ComposerModelSelector: FC<ComposerModelSelectorProps> = ({ className }) =>
 
     const baseClassName =
         className ||
-        "bg-transparent hover:bg-surface-row-hover dark:hover:bg-surface-row-hover rounded-lg text-foreground h-7 max-w-[200px] @max-[26rem]/strip:max-w-[120px]";
+        "bg-transparent hover:bg-surface-row-hover dark:hover:bg-surface-row-hover rounded-lg text-foreground h-7 max-w-[200px] @max-[26rem]/strip:max-w-[160px] max-sm:@max-[26rem]/strip:max-w-[120px]";
 
     return (
         <>
