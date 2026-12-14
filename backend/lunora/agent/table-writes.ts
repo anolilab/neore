@@ -397,6 +397,15 @@ export const markRuleFilesSaving = async (db: Database, projectId: Id<"projects"
 };
 
 /**
+ * Sets the `model_table_userId` of a memory's vector row (`memory/vector-scope-verify.ts`): the filter key the memory search
+ * matches on, `model|table|<owner>`. A guest merge re-points only a column equal to the raw guest id, so a merged vector's
+ * composite key can still name the guest. The caller has read the row and checked it is its memory's own vector.
+ */
+export const setMemoryVectorOwnerKey = async (db: Database, vectorId: Id<"embeddings_1024">, ownerKey: string): Promise<void> => {
+    await db.patch("embeddings_1024", vectorId, { model_table_userId: ownerKey });
+};
+
+/**
  * Marks a project changed by a save of its rule files (`projects.functions.setProjectRuleFiles`), and with
  * `clearContext`, the legacy `context` text the save moved into the list, empties it while it is still that text, in
  * one conditional write (`patchIf`): a `.global()` read and a later write are not one transaction, and removing the

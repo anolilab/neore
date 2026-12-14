@@ -199,6 +199,8 @@ interface VerifyState {
     /** A page of this pass needed a repair or held a row without its key: the pass cannot mark the shard verified. */
     dirty: boolean;
     leaseUntil: number;
+    /** Vectors of the page at `cursor` already handled by a run that spent its budget inside it. */
+    offset?: number;
     /** The run the claim names: only a job holding it may advance the pass or record the marker. */
     token?: string;
 }
@@ -211,6 +213,7 @@ const parseVerifyState = (result: string | undefined): VerifyState => {
             cursor?: unknown;
             dirty?: unknown;
             leaseUntil?: unknown;
+            offset?: unknown;
             token?: unknown;
         };
 
@@ -218,6 +221,7 @@ const parseVerifyState = (result: string | undefined): VerifyState => {
             attempts: typeof parsed.attempts === "number" ? parsed.attempts : 0,
             ...(parsed.backfill === true && { backfill: true }),
             ...(typeof parsed.cursor === "string" && { cursor: parsed.cursor }),
+            ...(typeof parsed.offset === "number" && parsed.offset > 0 && { offset: parsed.offset }),
             dirty: parsed.dirty === true,
             leaseUntil: typeof parsed.leaseUntil === "number" ? parsed.leaseUntil : 0,
             ...(typeof parsed.token === "string" && { token: parsed.token }),
@@ -261,6 +265,7 @@ const scheduleVerify = async (
             claimedAt,
             ...(state.cursor !== undefined && { cursor: state.cursor }),
             dirty: state.dirty,
+            ...(state.offset !== undefined && { offset: state.offset }),
             recheck: scope === RECHECK_CLAIM,
             token,
             ...(state.backfill === true && { backfill: true }),
@@ -350,7 +355,7 @@ export const saveMemoryVectorVerifyProgress = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,
     userId: string,
     claimedAt: number,
-    progress: { cursor?: string; dirty: boolean; token?: string },
+    progress: { cursor?: string; dirty: boolean; offset?: number; token?: string },
     now: number,
     scope: VerifyScope = VERIFIED_CLAIM,
 ): Promise<boolean> => {
@@ -367,12 +372,19 @@ export const saveMemoryVectorVerifyProgress = async (
         return false;
     }
 
-    if (progress.cursor !== undefined) {
+    if (progress.cursor !== undefined || (progress.offset ?? 0) > 0) {
         await scheduleVerify(
             ctx,
             userId,
             claimedAt,
-            { attempts: state.attempts, ...(state.backfill === true && { backfill: true }), cursor: progress.cursor, dirty: progress.dirty, leaseUntil: 0 },
+            {
+                attempts: state.attempts,
+                ...(state.backfill === true && { backfill: true }),
+                ...(progress.cursor !== undefined && { cursor: progress.cursor }),
+                dirty: progress.dirty,
+                leaseUntil: 0,
+                ...((progress.offset ?? 0) > 0 && { offset: progress.offset }),
+            },
             0,
             scope,
         );

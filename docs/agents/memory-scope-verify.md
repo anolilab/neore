@@ -7,10 +7,10 @@ Why: a vector the scope walk patched is upserted to the index after the commit, 
 How (`backend/lunora/memory/vector-scope-verify.ts`, state in `vector-scope.ts`):
 
 - The walk's end arms an action. It pages through the user's vector rows by cursor, asks Vectorize `getByIds` for each vector id,
-  and for each one the index lacks or holds with another key calls an internal mutation on the user's shard
+  and for the ones of a batch the index lacks or holds with another key calls one internal mutation on the user's shard
   (`requeueMemoryVectorsStep`). The mutation re-reads the row and its memory in its own transaction and queues the index write
   after that commit (`ctx.vectors.upsert`), the way a memory's own delete queues its index delete. A vector whose memory is gone
-  or unlinked, or of an account being erased, is not written. The mutation costs the run one call plus one per queued write.
+  or unlinked, or of an account being erased, is not written. The mutation costs the run one call per batch plus one per queued write.
 - What the tests prove: the repair writes nothing for a row that is already gone when the mutation runs, nothing for an unlinked
   vector or an account being erased, and a queued write that the index drops is found by the next read-back pass, which does not
   record the shard verified until the vector is in the index. What is assumed, not proven: that queued writes of one shard reach
@@ -19,6 +19,15 @@ How (`backend/lunora/memory/vector-scope-verify.ts`, state in `vector-scope.ts`)
 - Deleting a memory's vector goes through `deleteVectorRow` (`ctx.db.delete` on `embeddings_1024`), a vectorized table, whose row
   delete Lunora's sync queues as an index delete after that commit; the repair adds no delete of its own. That hook is not
   exercised by the test harness (its `ctx.vectors` is a stub), so it is relied on, not tested here.
+- Probe: `getByIds` also answers for a vector the index's metadata index does not cover (written before that index existed), and
+  the filtered query never finds it. So a vector `getByIds` returns is also probed with the filtered query retrieval uses (its
+  scope and its owning user); one the query does not return is queued for the index again. **Cost: one query per vector** on every pass, a
+  `getByIds` per batch of 5 on top. A run (40 calls) therefore reads back about 25 vectors, so a shard of 1000 vectors takes
+  about 40 runs per pass, and a re-check repeats that weekly. A run starts a batch only with 14 calls of its budget left and saves
+  its place inside the page (the page's cursor and how many of its vectors are done), so no vector is skipped or probed twice.
+- A repair also corrects a guest-merged memory's stored `model_table_userId` (the merge re-points only a column equal to the raw
+  guest id, so the composite `model|table|<owner>` key can still name the guest): the scan flags such a row, and the repair
+  mutation patches it to the receiving account's key in the same transaction as the index write, so the row and the index agree.
 - The scan pages the user's vector rows (`embeddings_1024.by_userId`, ordered by the row's creation), not the memories: an edit
   of a memory's type, bot or project moves it in every memory index, and would move it behind the cursor.
 - Each scheduled run carries a token stored in the claim; only the run holding the current token advances the pass or records the
