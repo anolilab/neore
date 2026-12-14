@@ -11,7 +11,7 @@ How (`backend/lunora/memory/vector-scope-verify.ts`, state in `vector-scope.ts`)
   rows still exist and removes the others from the index, so a repair does not outlive a memory deleted meanwhile.
 - Probe: `getByIds` also answers for a vector the index's metadata index does not cover (written before that index existed), and
   the filtered query never finds it. So a vector `getByIds` returns is also probed with the filtered query retrieval uses (its
-  scope and its owning user); one the query does not return is upserted again. **Cost: one query per vector** on every pass, a
+  scope and its owning user); one the query does not return is upserted again. A full answer (100 hits) that lacks the vector proves nothing, since identical embeddings tie and a rewrite leaves the tie, so only a short answer counts as missing. **Cost: one query per vector** on every pass, a
   `getByIds` per batch of 5 on top. A run (40 calls) therefore reads back about 25 vectors, so a shard of 1000 vectors takes
   about 40 runs per pass, and a re-check repeats that weekly. A run starts a batch only with 14 calls of its budget left and saves
   its place inside the page (the page's cursor and how many of its vectors are done), so no vector is skipped or probed twice.

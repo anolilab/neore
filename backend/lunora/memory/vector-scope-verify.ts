@@ -311,7 +311,9 @@ const repairBatch = async (ctx: ActionCtx, userId: string, entries: Entry[], bud
                 vector: entry.vector,
             });
 
-            if (found.matches.every((match) => match.id !== entry.vectorId)) {
+            // A full answer without the vector proves nothing: identical embeddings tie, the query keeps `PROBE_TOP_K` of them, and a
+            // rewrite would leave the tie as it is. Only a short answer (the index returned everything that matches) says it is missing.
+            if (found.matches.length < PROBE_TOP_K && found.matches.every((match) => match.id !== entry.vectorId)) {
                 missing.push(entry);
             }
         }
@@ -374,8 +376,8 @@ const repairBatch = async (ctx: ActionCtx, userId: string, entries: Entry[], bud
     return upserted.length;
 };
 
-/** Hits a probe asks for: duplicates of the same text rank beside the vector itself. */
-const PROBE_TOP_K = 20;
+/** Hits a probe asks for (the most Vectorize returns without values): duplicates of the same text rank beside the vector itself. */
+const PROBE_TOP_K = 100;
 
 /** Where a run starts, and what the pass has found so far. */
 export interface VerifyStart {
