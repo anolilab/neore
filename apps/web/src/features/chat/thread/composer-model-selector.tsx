@@ -133,7 +133,9 @@ const ComposerModelSelector: FC<ComposerModelSelectorProps> = ({ className }) =>
                     <span className="text-muted-foreground text-xs @max-[26rem]/strip:sr-only" id={autoLabelId}>{t`Auto`}</span>
                     <Switch
                         aria-labelledby={autoLabelId}
+                        // The switch is 14px tall; its hit area (an `after:` box) grows to 44px high on a phone.
                         checked={autoModel}
+                        className="max-sm:after:-inset-y-[15px]"
                         disabled={(Boolean(threadId) && isRunning) || autoModelPending}
                         onCheckedChange={(checked) => {
                             setAutoModel(checked).catch((error: unknown) => {
