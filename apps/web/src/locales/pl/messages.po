@@ -8238,6 +8238,10 @@ msgstr "Złożone wnioskowanie wizualne wymagające przejrzystego myślenia nad 
 msgid "Composer"
 msgstr "Kompozytor"
 
+#: src/features/chat/thread/composer-phone-overflow.tsx
+msgid "Composer options"
+msgstr "Opcje kompozytora"
+
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Composer status"
 msgstr "Stan pola wiadomości"
@@ -15406,7 +15410,7 @@ msgstr "Obraz wyróżniający"
 msgid "Features"
 msgstr "Funkcje"
 
-#. placeholder {0}: enabledFeatures.join(", ")
+#. placeholder {0}: shownFeatures.join(", ")
 #: src/features/prompts/components/prompt-form-dialog.tsx
 msgid "Features: {0}"
 msgstr "Funkcje: {0}"

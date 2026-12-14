@@ -8238,6 +8238,10 @@ msgstr "Komplexes visuelles Reasoning, das transparentes Denken über visuelle E
 msgid "Composer"
 msgstr "Eingabefeld"
 
+#: src/features/chat/thread/composer-phone-overflow.tsx
+msgid "Composer options"
+msgstr "Optionen des Eingabefelds"
+
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Composer status"
 msgstr "Status des Eingabefelds"
@@ -15406,7 +15410,7 @@ msgstr "Beitragsbild"
 msgid "Features"
 msgstr "Funktionen"
 
-#. placeholder {0}: enabledFeatures.join(", ")
+#. placeholder {0}: shownFeatures.join(", ")
 #: src/features/prompts/components/prompt-form-dialog.tsx
 msgid "Features: {0}"
 msgstr "Funktionen: {0}"

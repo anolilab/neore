@@ -19,6 +19,8 @@ import PinnedGoal from "./pinned-goal";
 
 interface ComposerGoalProps {
     disabled?: boolean;
+    /** Leave the pin control out: the phone composer lists it in its overflow popover instead. */
+    hidePin?: boolean;
     /** The chat the pin belongs to. Unset for a chat not yet created, which cannot be pinned. */
     threadId?: string;
 }
@@ -27,7 +29,7 @@ interface ComposerGoalProps {
  * Makes the next message a goal. The agent keeps working, and after each turn a short review decides whether the goal is met;
  * if not, the review's reason is the next instruction. It stops when the goal is met or after the chosen number of review rounds.
  */
-const ComposerGoal: FC<ComposerGoalProps> = ({ disabled, threadId }) => {
+const ComposerGoal: FC<ComposerGoalProps> = ({ disabled, hidePin = false, threadId }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const currentModel: string = useCurrentModel();
@@ -97,7 +99,7 @@ const ComposerGoal: FC<ComposerGoalProps> = ({ disabled, threadId }) => {
                     </TooltipContent>
                 </Tooltip>
             )}
-            {threadId !== undefined && <PinnedGoal disabled={disabled} threadId={threadId} />}
+            {threadId !== undefined && !hidePin && <PinnedGoal disabled={disabled} threadId={threadId} />}
         </div>
     );
 };

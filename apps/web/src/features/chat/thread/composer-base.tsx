@@ -162,7 +162,7 @@ const ComposerBase = ({
                         {bottomToolbar && !compact && (
                             <motion.div
                                 animate={{ height: "auto", opacity: 1 }}
-                                className="@container/strip mx-2 mb-2 flex flex-row flex-wrap items-center gap-0.5 rounded-[12px] px-1 py-0.5"
+                                className="@container/strip mx-2 mb-2 flex flex-row flex-wrap items-center gap-0.5 rounded-[12px] px-1 py-0.5 max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11"
                                 exit={{ height: 0, opacity: 0 }}
                                 initial={skipEntrance ? false : { height: 0, opacity: 0 }}
                                 transition={{ duration: 0.15, ease: "easeOut" }}

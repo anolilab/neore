@@ -28,6 +28,7 @@ import { FileText, Image, Mic, Video } from "lucide-react";
 import { AnimatePresence, domAnimation, LazyMotion, m, useReducedMotion } from "motion/react";
 import type { FC, RefObject } from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMediaMatch } from "rooks";
 
 import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
 import ComposerAskAside from "@/features/chat/aside/composer-ask-aside";
@@ -53,6 +54,7 @@ import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { markPrefilledDraft } from "@/features/chat/core/utils/draft-origin";
 import { getValidThreadId } from "@/features/chat/core/utils/thread-id";
 import ComposerGoal from "@/features/chat/goal/composer-goal";
+import PinnedGoal from "@/features/chat/goal/pinned-goal";
 import HostComposer from "@/features/chat/host/host-composer";
 import PromptImprovementPanel from "@/features/chat/prompt-improvement/components/prompt-improvement-panel";
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
@@ -70,6 +72,7 @@ import ComposerLanguageSelector from "./composer-language-selector";
 import ComposerMCPSelector from "./composer-mcp-selector";
 import ComposerModelSelector from "./composer-model-selector";
 import ComposerThreadPermissionMode, { usePermissionModeSaving } from "./composer-permission-mode";
+import ComposerPhoneOverflow from "./composer-phone-overflow";
 import ComposerReferencesButton from "./composer-references-button";
 import ComposerResearchDepth from "./composer-research-depth";
 import ComposerSearchMode from "./composer-search-mode";
@@ -267,6 +270,8 @@ const ComposerInputWrapper: FC<{
     );
 };
 
+const PHONE_QUERY = "(max-width: 639px)";
+
 const Composer: FC<ComposerProps> = ({
     animateEntrance = true,
     className,
@@ -280,6 +285,8 @@ const Composer: FC<ComposerProps> = ({
 }) => {
     const crpc = useCRPC();
     const queryClient = useQueryClient();
+    // Phones fold the toolbar's rarely used controls into one button (the same query the header's overflow uses).
+    const isPhone = useMediaMatch(PHONE_QUERY);
     const [isDrawOpen, setIsDrawOpen] = useState(false);
     const composerInputRef = useRef<ComposerInputRef>(null);
 
@@ -746,7 +753,7 @@ const Composer: FC<ComposerProps> = ({
                                 )}
                             </AnimatePresence>
                             {/* Run until done - a goal needs an account and a text message */}
-                            {composerMode === "text" && !isAnonymous && <ComposerGoal disabled={isSSEStreaming} threadId={validThreadId} />}
+                            {composerMode === "text" && !isAnonymous && <ComposerGoal disabled={isSSEStreaming} hidePin={isPhone} threadId={validThreadId} />}
                             {/* MCP server selector - only for text mode */}
                             <AnimatePresence initial={animateEntrance} mode="popLayout">
                                 {composerMode === "text" && (
@@ -777,9 +784,22 @@ const Composer: FC<ComposerProps> = ({
                             </AnimatePresence>
                             <div className="grow" />
                             {composerMode === "text" && validThreadId && !minimal && !compact && <CompactionChip key={validThreadId} />}
-                            {composerMode === "text" && validThreadId && !minimal && <ComposerAskAside />}
-                            <ComposerContextCount className="px-2" />
-                            <ComposerLanguageSelector />
+                            {isPhone ? (
+                                <ComposerPhoneOverflow>
+                                    {composerMode === "text" && !isAnonymous && validThreadId && (
+                                        <PinnedGoal disabled={isSSEStreaming} threadId={validThreadId} />
+                                    )}
+                                    {composerMode === "text" && validThreadId && !minimal && <ComposerAskAside />}
+                                    <ComposerContextCount className="px-2" />
+                                    <ComposerLanguageSelector />
+                                </ComposerPhoneOverflow>
+                            ) : (
+                                <>
+                                    {composerMode === "text" && validThreadId && !minimal && <ComposerAskAside />}
+                                    <ComposerContextCount className="px-2" />
+                                    <ComposerLanguageSelector />
+                                </>
+                            )}
                         </>
                     }
                     compact={compact}
