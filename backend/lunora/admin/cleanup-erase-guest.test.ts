@@ -97,4 +97,47 @@ describe("eraseGuest", () => {
         await expect(eraseGuest("user-1" as never, { calls: 600 })).rejects.toMatchObject({ code: "CONFLICT" });
         expect(calls).not.toContain(HOSTS);
     });
+
+    it("erases a guest with more threads than one pass can take over several passes, and the approvals stay until the threads are gone", async () => {
+        let threads = threadsOf(1500);
+        let deleted = false;
+
+        responses.set(THREADS, () => threads);
+        responses.set(DELETE_THREAD, (args) => {
+            threads = threads.filter((thread) => thread._id !== args["threadId"]);
+
+            return { isDone: true };
+        });
+        responses.set(RECORD, () => {
+            deleted = true;
+
+            return { held: true };
+        });
+        // A history that would not itself fit the budget: it must not keep the guest from moving.
+        responses.set(COUNT, () => {
+            return { hosts: 30_000, revocations: 0 };
+        });
+
+        let passes = 0;
+        const hostsCalledWhileThreadsLeft: boolean[] = [];
+
+        while (!deleted && passes < 20) {
+            const before = calls.filter((reference) => reference === HOSTS).length;
+            const left = threads.length;
+
+            await eraseGuest("user-1" as never, { calls: 600 });
+
+            passes += 1;
+
+            if (left > 0 && threads.length > 0) {
+                hostsCalledWhileThreadsLeft.push(calls.filter((reference) => reference === HOSTS).length > before);
+            }
+        }
+
+        expect(deleted).toBe(true);
+        expect(passes).toBeGreaterThan(1);
+        expect(threads).toHaveLength(0);
+        // No pass that left threads behind touched the approvals.
+        expect(hostsCalledWhileThreadsLeft.every((called) => !called)).toBe(true);
+    });
 });

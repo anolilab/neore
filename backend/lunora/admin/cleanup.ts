@@ -478,16 +478,17 @@ const reserveCalls = (budget: CleanupBudget, calls: number): boolean => {
 
 /**
  * How many of a guest's `threadCount` threads one pass deletes with `callsLeft` calls in the budget (a guard and a delete each), and whether
- * that is all of them with the tail's calls (`GUEST_TAIL_CALLS`) still to spare: only then does the pass go on to the cascade and the record.
+ * that is all of them with `reserved` calls (the host batches) and the tail's (`GUEST_TAIL_CALLS`) still to spare: only then does the pass go
+ * on to the hosts, the cascade and the record. A pass that cannot finish takes as many threads as the whole budget allows, so a guest with
+ * more threads than one pass holds still moves on every pass, and one with none to spare for the hosts is not held back by them.
  */
-export const planThreadBatch = (threadCount: number, callsLeft: number): { batch: number; complete: boolean } => {
-    const room = Math.max(0, Math.floor((callsLeft - GUEST_TAIL_CALLS) / 2));
+export const planThreadBatch = (threadCount: number, callsLeft: number, reserved = 0): { batch: number; complete: boolean } => {
+    const room = Math.max(0, Math.floor((callsLeft - reserved - GUEST_TAIL_CALLS) / 2));
 
     if (threadCount <= room) {
         return { batch: threadCount, complete: true };
     }
 
-    // The tail does not fit with all of them: this pass deletes as many as the calls allow, and keeps the guest.
     return { batch: Math.max(0, Math.min(threadCount, Math.floor(callsLeft / 2))), complete: false };
 };
 
@@ -524,17 +525,11 @@ export const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise
 
         const threads = await callOnShard(internal.admin.cleanup.getUserThreads, { userId }, onUserShard);
 
-        // Every decision to keep the guest is made here, before anything is deleted: how many host batches its approvals and revocations
-        // take, and how many threads this pass can take with the budget that is left. The approvals and the revocation history go only at
+        // How many host batches the approvals and revocations take, and how many threads this pass can take with the budget that is left. The approvals and the revocation history go only at
         // the point of no return, after the threads and before the cascade, so a guest that is kept keeps them.
         const rows = await callOnShard(internal.admin.cleanup.countWebhookRows, { userId }, onUserShard);
-        const hostBatches = Math.max(1, Math.ceil(Math.max(rows.hosts, rows.revocations) / HOST_BATCH_ROWS));
-
-        if (hostBatches > MAX_HOST_CALLS_PER_ACCOUNT || budget.calls < hostBatches) {
-            throw new AccountKept("the account's callback hosts do not fit this pass");
-        }
-
-        const plan = planThreadBatch(threads.length, budget.calls - hostBatches);
+        const hostBatches = Math.min(MAX_HOST_CALLS_PER_ACCOUNT, Math.max(1, Math.ceil(Math.max(rows.hosts, rows.revocations) / HOST_BATCH_ROWS)));
+        const plan = planThreadBatch(threads.length, budget.calls, hostBatches);
 
         // Only a pass that can finish reserves the host batches and the tail; one that cannot takes the threads it can and keeps the guest.
         if (!reserveCalls(budget, plan.batch * 2 + (plan.complete ? hostBatches + GUEST_TAIL_CALLS : 0))) {
