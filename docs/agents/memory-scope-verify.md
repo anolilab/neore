@@ -9,9 +9,13 @@ How (`backend/lunora/memory/vector-scope-verify.ts`, state in `vector-scope.ts`)
 - The walk's end arms an action. It pages through the user's vector rows by cursor, asks Vectorize `getByIds` for each vector id,
   and for each one the index lacks or holds with another key calls an internal mutation on the user's shard
   (`requeueMemoryVectorsStep`). The mutation re-reads the row and its memory in its own transaction and queues the index write
-  after that commit (`ctx.vectors.upsert`), the way a memory's own delete queues its index delete, so an index write cannot land
-  after the memory's delete. A vector whose memory is gone or unlinked, or of an account being erased, is not written. A queued
-  write that fails is not reported; the next read-back pass finds it.
+  after that commit (`ctx.vectors.upsert`), the way a memory's own delete queues its index delete. A vector whose memory is gone
+  or unlinked, or of an account being erased, is not written. The mutation costs the run one call plus one per queued write.
+- What the tests prove: the repair writes nothing for a row that is already gone when the mutation runs, nothing for an unlinked
+  vector or an account being erased, and a queued write that the index drops is found by the next read-back pass, which does not
+  record the shard verified until the vector is in the index. What is assumed, not proven: that queued writes of one shard reach
+  the index in commit order. A memory deleted after the repair read its live row, but before its queued write is applied, depends
+  on that order; if a leftover vector shows up, do not rule the repair path out. A queued write that fails is not reported.
 - The scan pages the user's vector rows (`embeddings_1024.by_userId`, ordered by the row's creation), not the memories: an edit
   of a memory's type, bot or project moves it in every memory index, and would move it behind the cursor.
 - Each scheduled run carries a token stored in the claim; only the run holding the current token advances the pass or records the

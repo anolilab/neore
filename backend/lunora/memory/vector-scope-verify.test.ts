@@ -8,10 +8,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { internalMutation } from "../_generated/server";
 import { registerModule, registeredApi } from "../../test/registered-api";
-import { runInShard } from "../lib/shard-context";
+import { currentUserShard, runInShard } from "../lib/shard-context";
 import schema from "../schema";
 import { countOlderMemoryVectors, getMemoryRetrievalGate } from "./functions";
-import { memoryVectorEntriesPage, requeueMemoryVectors } from "./vector-scope-verify";
+import { memoryVectorEntriesPage, requeueMemoryVectors, RUN_CALL_BUDGET } from "./vector-scope-verify";
 import {
     isMemoryVectorScopeDone,
     RECHECK_CLAIM,
@@ -54,7 +54,7 @@ beforeAll(async () => {
             .mutation(async ({ args, ctx }) => {
                 await currentIndex?.beforeRequeue?.(ctx);
 
-                return await requeueMemoryVectors(Object.create(ctx, { vectors: { value: currentIndex?.vectors } }), OWNER, args.ids);
+                return await requeueMemoryVectors(Object.create(ctx, { vectors: { value: currentIndex?.vectors } }), currentUserShard() as string, args.ids);
             }),
     );
 });
@@ -121,7 +121,10 @@ interface Upsert {
 }
 
 /** Vectorize with the ids it holds and the key each has; `upsertNow` stores, `getByIds` answers what it holds. */
-const fakeIndex = (held: Record<string, string | undefined>, options: { beforeRequeue?: (ctx: any) => Promise<void>; failGet?: boolean } = {}) => {
+const fakeIndex = (
+    held: Record<string, string | undefined>,
+    options: { beforeRequeue?: (ctx: any) => Promise<void>; dropUpserts?: boolean; failGet?: boolean } = {},
+) => {
     const holder: { ctx?: any } = {};
     const deletes: string[] = [];
     const upserts: Upsert[] = [];
@@ -152,6 +155,12 @@ const fakeIndex = (held: Record<string, string | undefined>, options: { beforeRe
             },
             upsert: async (_index: string, input: Upsert) => {
                 upserts.push(input);
+
+                // A write the mutation queued and the index never applied (a failed after-commit write is not reported).
+                if (options.dropUpserts === true) {
+                    return;
+                }
+
                 held[input.id] = input.metadata?.memory_scope as string | undefined;
             },
         },
@@ -371,6 +380,48 @@ describe("a late walk whose index upsert failed", () => {
 
         expect(new Set(index.upserts.map((upsert) => upsert.id))).toEqual(new Set(ids));
         expect(await filterOn()).toBe(true);
+    });
+
+    it("does not record the shard verified while a queued repair write was dropped, and repairs it on the pass that finds it missing", async () => {
+        const { claimedAt, vectorId } = await run(async (ctx) => {
+            const seeded = await seedMemory(ctx);
+
+            return { claimedAt: await claimWalkDone(ctx), vectorId: seeded };
+        });
+        const held: Record<string, string | undefined> = {};
+        const dropping = fakeIndex(held, { dropUpserts: true });
+
+        expect(await verify(dropping, claimedAt)).toMatchObject({ repaired: 1, verified: false });
+        expect(held[vectorId]).toBeUndefined();
+
+        // The next pass reads the index back, finds the vector still missing and queues it again: not verified yet.
+        const dropped = fakeIndex(held, { dropUpserts: true });
+
+        expect(await verify(dropped, claimedAt)).toMatchObject({ repaired: 1, verified: false });
+        expect(await filterOn()).toBe(false);
+
+        // Once a write lands, the pass after it finds the vector and records the marker.
+        const working = fakeIndex(held);
+
+        expect(await verify(working, claimedAt)).toMatchObject({ repaired: 1, verified: false });
+        expect(await verify(working, claimedAt)).toMatchObject({ repaired: 0, verified: true });
+        expect(await filterOn()).toBe(true);
+    });
+
+    it("sends the mutation no more ids than the run's call budget has room for", async () => {
+        const { claimedAt } = await run(async (ctx) => {
+            for (let n = 0; n < VERIFY_PAGE; n += 1) {
+                await seedMemory(ctx);
+            }
+
+            return { claimedAt: await claimWalkDone(ctx) };
+        });
+        const index = fakeIndex({});
+
+        await verify(index, claimedAt);
+
+        // Budget 40: two calls to start, the page read, the `getByIds`, the mutation itself and one call per queued write.
+        expect(index.upserts.length + 5).toBeLessThanOrEqual(RUN_CALL_BUDGET);
     });
 
     it("repairs a vector the index holds with another key", async () => {
@@ -614,7 +665,7 @@ describe("the scan, the run token and the backfill", () => {
 });
 
 describe("which vectors a repair may write", () => {
-    it("skips a vector no memory points to any more, and one of an account being erased", async () => {
+    it("skips a vector no memory points to any more", async () => {
         const written = await run(async (ctx) => {
             const linked = await seedMemory(ctx);
             const unlinked = await seedMemory(ctx);
@@ -628,6 +679,21 @@ describe("which vectors a repair may write", () => {
         });
 
         expect(written).toHaveLength(1);
+    });
+
+    it("writes nothing for an account being erased, though its vectors are linked", async () => {
+        const index = fakeIndex({});
+        const written = await run(async (ctx) => {
+            const first = await seedMemory(ctx);
+            const second = await seedMemory(ctx);
+
+            await ctx.db.insert("gdprRequests", { requestedAt: 1, requestType: "deletion", status: "pending", userEmail: "a@example.com", userId: OWNER });
+
+            return await requeueMemoryVectors(Object.create(ctx, { vectors: { value: index.vectors } }), OWNER, [first, second]);
+        });
+
+        expect(written).toEqual([]);
+        expect(index.upserts).toEqual([]);
     });
 });
 

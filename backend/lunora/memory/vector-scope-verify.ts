@@ -249,7 +249,7 @@ const spend = (budget: Budget, calls = 1): boolean => {
     return true;
 };
 
-/** One page's repairs: the entries the index lacks or holds with another key are upserted again. How many, and whether the budget ran out first. */
+/** One page's repairs: the entries the index lacks or holds with another key are queued for the index again. How many were queued (a queued write that fails is not reported), and whether the budget ran out first. */
 const repairPage = async (ctx: ActionCtx, entries: Entry[], budget: Budget): Promise<{ exhausted: boolean; repaired: number }> => {
     // The forced ones are upserted whatever the index answers, so only the others are read back.
     const missing: Entry[] = entries.filter((entry) => entry.force);
@@ -275,16 +275,22 @@ const repairPage = async (ctx: ActionCtx, entries: Entry[], budget: Budget): Pro
         return { exhausted: false, repaired: 0 };
     }
 
-    // One mutation for the page: the rows are re-read and queued for the index in the shard's own transaction.
-    if (!spend(budget)) {
+    // One mutation for the page, which queues one index write per id: each costs a call of the run's budget, so only as many ids go
+    // as the budget has room for; the rest are found again by the next run (the page is read again).
+    const room = RUN_CALL_BUDGET - budget.calls - 1;
+    const queue = missing.slice(0, Math.max(room, 0));
+
+    if (queue.length === 0) {
         return { exhausted: true, repaired: 0 };
     }
 
+    spend(budget, 1 + queue.length);
+
     const written = await ctx.runMutation(internal.memory.vector_scope_verify.requeueMemoryVectorsStep, {
-        ids: missing.map((entry) => entry.vectorId as Id<"embeddings_1024">),
+        ids: queue.map((entry) => entry.vectorId as Id<"embeddings_1024">),
     });
 
-    return { exhausted: false, repaired: written.length };
+    return { exhausted: queue.length < missing.length, repaired: written.length };
 };
 
 /** A page: its read, its `getByIds` and, when something is missing, its stored vectors, before a repair is counted. */
@@ -355,7 +361,7 @@ export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string,
         ...(!complete && cursor !== undefined && { cursor }),
     });
 
-    ctx.log.event("memory.vector_scope_verified", { complete, dirty, read, repaired, verified });
+    ctx.log.event("memory.vector_scope_verified", { complete, dirty, queued: repaired, read, verified });
 
     return { read, repaired, verified };
 };
