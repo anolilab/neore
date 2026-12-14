@@ -29,7 +29,7 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("../lib/rate-limiter")>()), rateLimitGuard: async () => undefined };
 });
 
-const { clearCleanupMarker, planThreadBatch } = await import("./cleanup");
+const { clearCleanupMarker, getUserThreads, planThreadBatch } = await import("./cleanup");
 
 let harness: ReturnType<typeof lunoraTest>;
 
@@ -121,5 +121,35 @@ describe("planThreadBatch", () => {
 
     it("takes none when the budget is spent", () => {
         expect(planThreadBatch(5, 0)).toStrictEqual({ batch: 0, complete: false });
+    });
+
+    it("takes a read that came back full as possibly incomplete, however large the budget has become, and one below the limit as whole", () => {
+        // The same read size and a budget that changes between the two: only the read decides.
+        expect(planThreadBatch(300, 5000, 1, true).complete).toBe(false);
+        expect(planThreadBatch(300, 600, 1, true).complete).toBe(false);
+        expect(planThreadBatch(299, 5000, 1, false).complete).toBe(true);
+        // Below the limit but past what a pass can finish: still incomplete, by the budget.
+        expect(planThreadBatch(299, 100, 1, false).complete).toBe(false);
+    });
+});
+
+describe("getUserThreads", () => {
+    it("reads only the id of each thread, up to the limit, and not the documents of large chats", async () => {
+        await harness.run(async (context: any) => {
+            for (let index = 0; index < 5; index += 1) {
+                await context.db.insert("threads", { status: "active", title: `a large chat ${String(index)}`.repeat(50), updatedAt: 1, userId: "guest" });
+            }
+
+            await context.db.insert("threads", { status: "active", title: "someone else's", updatedAt: 1, userId: "other" });
+        });
+
+        const rows = (await harness.run(async (context: any) => await context.runQuery(getUserThreads, { limit: 3, userId: "guest" }))) as Record<
+            string,
+            unknown
+        >[];
+
+        expect(rows).toHaveLength(3);
+        // Nothing but the id comes back: the narrow read did not return the title, status or any other field.
+        expect(rows.every((row) => Object.keys(row).length === 1 && typeof row["_id"] === "string")).toBe(true);
     });
 });

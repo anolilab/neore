@@ -481,14 +481,15 @@ const reserveCalls = (budget: CleanupBudget, calls: number): boolean => {
 
 /**
  * How many of a guest's `threadCount` threads one pass deletes with `callsLeft` calls in the budget (a guard and a delete each), and whether
- * that is all of them with `reserved` calls (the host batches) and the tail's (`GUEST_TAIL_CALLS`) still to spare: only then does the pass go
+ * that is all of them (`truncated`: the read came back full, so it may not be) with `reserved` calls (the host batches) and the tail's (`GUEST_TAIL_CALLS`) still to spare: only then does the pass go
  * on to the hosts, the cascade and the record. A pass that cannot finish takes as many threads as the whole budget allows, so a guest with
  * more threads than one pass holds still moves on every pass, and one with none to spare for the hosts is not held back by them.
  */
-export const planThreadBatch = (threadCount: number, callsLeft: number, reserved = 0): { batch: number; complete: boolean } => {
+export const planThreadBatch = (threadCount: number, callsLeft: number, reserved = 0, truncated = false): { batch: number; complete: boolean } => {
     const room = Math.max(0, Math.floor((callsLeft - reserved - GUEST_TAIL_CALLS) / 2));
 
-    if (threadCount <= room) {
+    // A read that came back full may have left threads behind: it is never the whole set, whatever the budget says afterwards.
+    if (!truncated && threadCount <= room) {
         return { batch: threadCount, complete: true };
     }
 
@@ -527,17 +528,17 @@ export const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise
         }
 
         // Read no more than this pass can take, and one more: that one says there are threads left, and keeps the guest for the next pass.
-        const threads = await callOnShard(
-            internal.admin.cleanup.getUserThreads,
-            { limit: Math.min(MAX_THREADS_READ, Math.floor(budget.calls / 2) + 1), userId },
-            onUserShard,
-        );
+        // The limit is taken once and the read judged by it alone: a read that comes back full may have left threads behind, whatever the
+        // shared budget has become since (other guests spend it meanwhile).
+        const readLimit = Math.min(MAX_THREADS_READ, Math.floor(budget.calls / 2) + 1);
+        const threads = await callOnShard(internal.admin.cleanup.getUserThreads, { limit: readLimit, userId }, onUserShard);
+        const truncated = threads.length >= readLimit;
 
         // How many host batches the approvals and revocations take, and how many threads this pass can take with the budget that is left. The approvals and the revocation history go only at
         // the point of no return, after the threads and before the cascade, so a guest that is kept keeps them.
         const rows = await callOnShard(internal.admin.cleanup.countWebhookRows, { userId }, onUserShard);
         const hostBatches = Math.min(MAX_HOST_CALLS_PER_ACCOUNT, Math.max(1, Math.ceil(Math.max(rows.hosts, rows.revocations) / HOST_BATCH_ROWS)));
-        const plan = planThreadBatch(threads.length, budget.calls, hostBatches);
+        const plan = planThreadBatch(threads.length, budget.calls, hostBatches, truncated);
 
         // Only a pass that can finish reserves the host batches and the tail; one that cannot takes the threads it can and keeps the guest.
         if (!reserveCalls(budget, plan.batch * 2 + (plan.complete ? hostBatches + GUEST_TAIL_CALLS : 0))) {
@@ -657,14 +658,23 @@ export const countWebhookRows = internalQuery
     });
 
 /**
- * The first `limit` of the account's threads (all of them without one): a pass reads no more than it can take, so a guest with a very
- * large history costs one bounded read, not all of it. Threads a pass deletes are gone from the next pass's read, which is its continuation.
+ * The first `limit` of the account's threads (all of them without one), as ids only: a pass reads no more than it can take, and not the
+ * documents of large chats, so a guest with a very large history costs one small bounded read. Threads a pass deletes are gone from the
+ * next pass's read, which is its continuation.
  */
-export const getUserThreads = internalQuery.input({ limit: v.optional(v.number()), userId: v.string() }).query(async ({ args: { limit, userId }, ctx }) => {
-    const query = ctx.db.query("threads").withIndex("by_user_and_status", (q) => q.eq("userId", userId));
+export const getUserThreads = internalQuery
+    .input({ limit: v.optional(v.number()), userId: v.string() })
+    .output(v.array(v.object({ _id: v.string() })))
+    .query(async ({ args: { limit, userId }, ctx }) => {
+        const { page } = await ctx.db.threads.findMany({ ...(limit !== undefined && { limit }), select: THREAD_ID_ONLY, where: { userId } });
 
-    return limit === undefined ? await query.collect() : await query.take(limit);
-});
+        return page.map((row) => {
+            return { _id: String(row._id) };
+        });
+    });
+
+/** The one field the cleanup reads of a thread. */
+export const THREAD_ID_ONLY = ["_id"] as const;
 
 export const writeCleanupLog = internalMutation
     .input({
