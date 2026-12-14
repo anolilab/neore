@@ -14,8 +14,16 @@ vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
             return {
+                i18n: { _: (message: { id: string }) => message.id },
                 t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values),
             };
+        },
+    };
+});
+vi.mock("@lingui/core/macro", () => {
+    return {
+        msg: (strings: TemplateStringsArray) => {
+            return { id: strings.join("") };
         },
     };
 });
@@ -65,10 +73,6 @@ const catalog = vi.hoisted(() => {
 
 vi.mock("@/hooks/use-feature-flagged-models", () => {
     return { default: () => catalog.models };
-});
-vi.mock("@/features/chat/model-settings/reasoning-effort-selector", () => {
-    // Names the model it is given, so a test can tell which catalog entry the form resolved the saved id to.
-    return { ReasoningEffortSelector: ({ model }: { model: { name: string } }) => <span data-testid="effort-model">{model.name}</span> };
 });
 vi.mock("@neore/ui/components/responsive-dialog", () => {
     const Box = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
@@ -293,14 +297,22 @@ describe("saving a task whose model was retired", () => {
         return (onSubmit.mock.calls[0] as unknown as [{ model?: string; reasoningEffort?: number; title?: string }])[0];
     };
 
-    // The form hands the replacement to the effort control (the exact-id lookup found nothing to hand over), while the effort is decided
-    // by the entry under the exact saved id: reading it from the replacement, which advertises no reasoning here, would erase the saved effort.
-    it("hands the replacement to the effort control and keeps its saved effort and model on an unrelated edit", async () => {
+    // The effort is decided by the entry under the exact saved id: reading it from the replacement, which advertises no reasoning here,
+    // would erase the saved effort. The form shows no effort control then, as the replacement offers none.
+    it("keeps its saved effort and model on an unrelated edit, and shows no effort control when the replacement does not reason", async () => {
         const payload = await save([{ filterCapabilities: ["vision"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" }]);
 
-        expect(screen.getByTestId("effort-model").textContent).toBe("Qwen3.8 27B");
+        expect(screen.queryByText("Reasoning Effort")).toBeNull();
         expect(payload.title).toBe("Weekly report (draft)");
         expect(payload.model).toBe("cf-kimi-k2.5");
+        expect(payload.reasoningEffort).toBe(50);
+    });
+
+    // The exact-id lookup finds nothing for the retired id, so only the alias-aware one can show the replacement's slider.
+    it("shows the replacement's effort control with the saved effort when the replacement reasons", async () => {
+        const payload = await save([{ filterCapabilities: ["reasoning"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" }]);
+
+        expect(screen.getAllByText("Reasoning Effort").length).toBeGreaterThan(0);
         expect(payload.reasoningEffort).toBe(50);
     });
 });
