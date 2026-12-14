@@ -26,16 +26,16 @@ interface ComposerGoalProps {
 }
 
 /**
- * Whether the model runs in the browser (a local model never reaches the goal loop, so neither the goal control nor the pin is offered
- * there), and whether that is known yet: a custom model's provider list has to load first. A built-in model is known at once.
+ * Whether the model runs in the browser: a local model never reaches the goal loop, so neither the goal control nor the pin is offered
+ * there. A custom model counts as hosted until its provider list says otherwise, so the pin's read (which also feeds the goal
+ * indicator) is not held back by that list.
  */
-export const useGoalModelTarget = (): { isLocal: boolean; isResolved: boolean } => {
+export const useGoalModelTarget = (): { isLocal: boolean } => {
     const crpc = useCRPC();
     const currentModel: string = useCurrentModel();
-    const isCustom = isCustomModelId(currentModel);
-    const { data: providers } = useQuery(crpc.chat.custom_providers.listCustomProviders.queryOptions(isCustom ? {} : skipToken));
+    const { data: providers } = useQuery(crpc.chat.custom_providers.listCustomProviders.queryOptions(isCustomModelId(currentModel) ? {} : skipToken));
 
-    return { isLocal: findLocalModelTarget(providers, currentModel) !== undefined, isResolved: !isCustom || providers !== undefined };
+    return { isLocal: findLocalModelTarget(providers, currentModel) !== undefined };
 };
 
 /**

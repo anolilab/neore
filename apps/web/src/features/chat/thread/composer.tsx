@@ -788,7 +788,7 @@ const Composer: FC<ComposerProps> = ({
                             {composerMode === "text" && validThreadId && !minimal && !compact && <CompactionChip key={validThreadId} />}
                             {isPhone ? (
                                 <ComposerPhoneOverflow>
-                                    {composerMode === "text" && !isAnonymous && goalModel.isResolved && !goalModel.isLocal && validThreadId && (
+                                    {composerMode === "text" && !isAnonymous && !goalModel.isLocal && validThreadId && (
                                         <PinnedGoal disabled={isSSEStreaming} threadId={validThreadId} />
                                     )}
                                     {composerMode === "text" && validThreadId && !minimal && <ComposerAskAside />}
