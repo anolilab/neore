@@ -215,9 +215,13 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
             const enabledFeatures = promptFeaturesToApply(prompt.model ?? undefined, prompt.enabledFeatures, models);
 
             if (prompt.reasoningEffort !== undefined || enabledFeatures) {
-                setPendingSettings({
-                    enabledFeatures,
-                    reasoningEffort: prompt.reasoningEffort ?? undefined,
+                // Only what the prompt owns is written: a draft's temporary-chat and retention choices stay.
+                setPendingSettings((previous) => {
+                    return {
+                        ...previous,
+                        enabledFeatures,
+                        reasoningEffort: prompt.reasoningEffort ?? undefined,
+                    };
                 });
             }
 

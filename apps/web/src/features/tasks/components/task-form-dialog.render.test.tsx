@@ -3,6 +3,7 @@
  * prefill left the project out shows beside the project field while that prefill is in use.
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { INSTRUCTIONS_MAX } from "../lib/task-board";
@@ -280,16 +281,23 @@ describe("saving a task whose model was retired", () => {
 
         const onSubmit = vi.fn(async () => {});
 
+        const user = userEvent.setup();
+
         render(<TaskFormDialog editingTask={saved as never} goals={[]} onClose={() => {}} onSubmit={onSubmit} open tasks={[]} />);
-        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+        // An unrelated edit: the title.
+        await user.type(screen.getByLabelText("Title"), " (draft)");
+        await user.click(screen.getByRole("button", { name: "Save changes" }));
         await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
 
-        return (onSubmit.mock.calls[0] as unknown as [{ model?: string; reasoningEffort?: number }])[0];
+        return (onSubmit.mock.calls[0] as unknown as [{ model?: string; reasoningEffort?: number; title?: string }])[0];
     };
 
+    // Guards the alias-aware lookup the form shows the replacement with: the effort is decided by the entry under the exact saved id,
+    // so reading it from the replacement (which advertises no reasoning here) would drop the saved effort and erase it on save.
     it("keeps its saved effort and model on an unrelated edit, though the replacement does not reason", async () => {
         const payload = await save([{ filterCapabilities: ["vision"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" }]);
 
+        expect(payload.title).toBe("Weekly report (draft)");
         expect(payload.model).toBe("cf-kimi-k2.5");
         expect(payload.reasoningEffort).toBe(50);
     });

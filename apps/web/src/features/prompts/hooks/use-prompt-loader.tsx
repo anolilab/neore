@@ -77,9 +77,13 @@ const usePromptLoader = (promptId: string | undefined) => {
         const enabledFeatures = promptFeaturesToApply(prompt.model, prompt.enabledFeatures, models);
 
         if (prompt.reasoningEffort !== undefined || enabledFeatures) {
-            setPendingSettings({
-                enabledFeatures,
-                reasoningEffort: prompt.reasoningEffort,
+            // Only what the prompt owns is written: a draft's temporary-chat and retention choices stay.
+            setPendingSettings((previous) => {
+                return {
+                    ...previous,
+                    enabledFeatures,
+                    reasoningEffort: prompt.reasoningEffort,
+                };
             });
         }
 

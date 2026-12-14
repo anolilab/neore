@@ -2,6 +2,7 @@ import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import { useModelStore } from "@/features/chat/core/stores/model-store";
 
 import usePromptLoader from "./use-prompt-loader";
 
@@ -10,7 +11,15 @@ const cached = vi.hoisted(
     () =>
         new Map<
             string,
-            { content: string; contentBy?: string; contentByImpersonator?: boolean; userId?: string; variables?: { defaultValue?: string; name: string }[] }
+            {
+                content: string;
+                contentBy?: string;
+                contentByImpersonator?: boolean;
+                enabledFeatures?: string[];
+                reasoningEffort?: number;
+                userId?: string;
+                variables?: { defaultValue?: string; name: string }[];
+            }
         >(),
 );
 
@@ -97,9 +106,19 @@ beforeEach(() => {
     organization.data = null;
     catalog.settled = true;
     useChatUIStore.getState().clearComposer();
+    useModelStore.getState().setPendingSettings(undefined);
 });
 
 describe(usePromptLoader, () => {
+    it("writes only the settings a saved prompt owns, and keeps a draft's temporary-chat choice", () => {
+        useModelStore.getState().setPendingSettings({ isTempChat: true, retentionHours: 24 });
+        cached.set("prompt-a", { content: "First prompt", reasoningEffort: 50 });
+
+        renderHook(() => usePromptLoader("prompt-a"));
+
+        expect(useModelStore.getState().pendingSettings).toMatchObject({ isTempChat: true, reasoningEffort: 50, retentionHours: 24 });
+    });
+
     it("loads a second saved prompt the cache already holds when the address switches to it", () => {
         cached.set("prompt-b", { content: "Second prompt" });
 
