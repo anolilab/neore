@@ -122,7 +122,7 @@ const ComposerBase = ({
             {/* Main composer container: one raised panel, the input sits on it without a box of its own. */}
             <motion.div
                 className={clsx(
-                    "surface-raised w-full overflow-hidden rounded-2xl",
+                    "surface-raised w-full overflow-hidden rounded-[20px]",
                     "data-[dragging=true]:outline-ring data-[dragging=true]:bg-accent/50 data-[dragging=true]:-outline-offset-2 data-[dragging=true]:outline-2 data-[dragging=true]:outline-dashed",
                     "relative z-10",
                 )}
@@ -162,7 +162,7 @@ const ComposerBase = ({
                         {bottomToolbar && !compact && (
                             <motion.div
                                 animate={{ height: "auto", opacity: 1 }}
-                                className="surface-well @container/strip mx-1.5 mb-1.5 flex flex-row flex-wrap items-center gap-0.5 rounded-[11px] px-1 py-0.5"
+                                className="@container/strip mx-2 mb-2 flex flex-row flex-wrap items-center gap-0.5 rounded-[12px] px-1 py-0.5"
                                 exit={{ height: 0, opacity: 0 }}
                                 initial={skipEntrance ? false : { height: 0, opacity: 0 }}
                                 transition={{ duration: 0.15, ease: "easeOut" }}

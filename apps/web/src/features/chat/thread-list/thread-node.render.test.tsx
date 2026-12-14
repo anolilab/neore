@@ -704,7 +704,10 @@ describe("ThreadNode", () => {
         // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access -- the surfaces are only classes on the card
         const card = (id: string) => container.querySelector(`[data-thread-id="${CSS.escape(id)}"]`)?.classList;
 
-        expect(card("t1")?.contains("bg-surface-row")).toBe(true);
+        // A resting row has no card of its own (only the open thread lifts one), and a 10px corner.
+        expect(card("t1")?.contains("bg-transparent")).toBe(true);
+        expect(card("t1")?.contains("bg-surface-row")).toBe(false);
+        expect(card("t1")?.contains("rounded-[10px]")).toBe(true);
         expect(card("t1")?.contains("ml-4")).toBe(false);
 
         rerender(<ThreadNode {...baseProps} node={{ ...child }} />);

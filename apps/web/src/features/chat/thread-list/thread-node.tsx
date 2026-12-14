@@ -512,7 +512,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const containerClassName = useMemo(
         () =>
             cn(
-                "bg-surface-row web:hover:bg-surface-row-hover has-[a:focus-visible]:ring-ring cursor-pointer rounded-xl has-[a:focus-visible]:ring-2",
+                "web:hover:bg-foreground/5 has-[a:focus-visible]:ring-ring cursor-pointer rounded-[10px] bg-transparent has-[a:focus-visible]:ring-2",
                 isActive && "bg-surface-row-active web:hover:bg-surface-row-active surface-edge bg-(image:--surface-glow)",
                 isKeyboardSelected && "ring-ring ring-2",
                 isSelectionMode && isSelected && "bg-surface-row-active web:hover:bg-surface-row-active",
