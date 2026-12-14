@@ -47,15 +47,23 @@ describe(shouldKeepClientMessageId, () => {
 });
 
 describe(replyCheckAnnouncement, () => {
-    it("says sent only for a reply found in the chat", () => {
-        expect(replyCheckAnnouncement("confirmed")).toContain("Message sent");
+    it("says the reply is in the chat when it was found", () => {
+        expect(replyCheckAnnouncement("confirmed")).toContain("The reply is in the chat");
     });
 
-    it("says the message may have been sent, and where to check, when no reply could be confirmed", () => {
+    it("says an acknowledged send was sent, and only its reply unconfirmed, with where to check", () => {
         const spoken = replyCheckAnnouncement("unconfirmed");
 
-        expect(spoken).toContain("may have been sent");
+        expect(spoken).toContain("Message sent");
+        expect(spoken).toContain("reply is not confirmed");
         expect(spoken).toContain("chat history");
+        expect(spoken).not.toContain("may have been sent");
+    });
+
+    it("keeps 'may have been sent' for a send whose start got no answer", () => {
+        const spoken = failedSendAnnouncement(new ChatError("The gateway did not answer in time."), "requested");
+
+        expect(spoken).toContain("Could not confirm the message was sent");
         expect(spoken).not.toContain("Message sent");
     });
 });
