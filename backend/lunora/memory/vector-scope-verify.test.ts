@@ -175,7 +175,7 @@ const fakeIndex = (
                         : [],
                 );
             },
-            query: async (_index: string, input: { filter: { memory_scope?: { $in: string[] }; model_table_userId?: string } }) => {
+            query: async (_index: string, input: { filter: { memory_scope?: { $in: string[] }; model_table_userId?: string }; topK?: number }) => {
                 queries.push(input);
 
                 const matches = Object.keys(held)
@@ -187,7 +187,9 @@ const fakeIndex = (
                     )
                     .map((id) => {
                         return { id, score: 1 };
-                    });
+                    })
+                    // Identical embeddings tie, and the index keeps the first `topK` of them.
+                    .slice(0, input.topK ?? 10);
 
                 return { count: matches.length, matches };
             },
@@ -480,6 +482,25 @@ describe("a late walk whose index upsert failed", () => {
 
         // Every other vector of the page was written, including the ones after the deleted row.
         expect(new Set(index.upserts.map((upsert) => upsert.id))).toEqual(new Set(ids));
+    });
+
+    it("reaches verified when more vectors tie than the probe keeps: an id left out of a full answer is not read as missing", async () => {
+        // Near-duplicates: far more vectors of one owner and scope than the probe's top-K, all in the index.
+        const total = 120;
+        const { claimedAt, ids } = await run(async (ctx) => {
+            const seeded: string[] = [];
+
+            for (let n = 0; n < total; n += 1) {
+                seeded.push(await seedMemory(ctx));
+            }
+
+            return { claimedAt: await claimWalkDone(ctx), ids: seeded };
+        });
+        const index = fakeIndex(Object.fromEntries(ids.map((id) => [id, "u"])));
+
+        expect(await verify(index, claimedAt)).toMatchObject({ read: total, repaired: 0, verified: true });
+        expect(index.upserts).toEqual([]);
+        expect(await filterOn()).toBe(true);
     });
 
     it("spends no more calls in a run than its budget, counting the calls it makes: reads, probes and the queued writes of a repair", async () => {
