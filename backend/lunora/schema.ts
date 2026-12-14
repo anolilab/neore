@@ -3658,12 +3658,16 @@ export const schema = defineSchema({
      * and the erasure sweeps each owner shard it names (`gdpr/steps.ts#eraseStartClaimsOnOwnerShards`). One row per pair.
      */
     startClaimRoutes: defineTable({
+        // The account the sender is: the sender's own id at first, and the account a guest merged into after a guest merge
+        // (`lib/account-merge.ts` re-points it), so the erasure of that account finds the claims the guest made.
+        accountId: v.string(),
         createdAt: v.number(),
         ownerId: v.string(),
+        // The id the claims on the owner's shard are tagged with: it never changes.
         userId: v.string(),
     })
         .global()
-        .index("by_user", ["userId"])
+        .index("by_account", ["accountId"])
         .index("by_user_and_owner", ["userId", "ownerId"]),
 
     streamDeltas: defineTable({

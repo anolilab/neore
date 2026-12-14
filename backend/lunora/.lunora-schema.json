@@ -28963,6 +28963,12 @@
     "startClaimRoutes": {
       "commitOrdered": false,
       "fields": {
+        "accountId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
         "createdAt": {
           "kind": "number",
           "nullable": false,
@@ -28983,9 +28989,9 @@
         }
       },
       "indexes": {
-        "by_user": {
+        "by_account": {
           "fields": [
-            "userId"
+            "accountId"
           ],
           "unique": false
         },

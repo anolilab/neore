@@ -543,10 +543,11 @@ export const eraseStartClaimsOnOwnerShards = internalAction
         const { unfinished } = await sweepClaimOwners(
             owners,
             {
-                dropRoute: async (ownerId) => {
-                    await context.runMutation(internal.chat.start_claim.dropStartClaimRoute, { ownerId, userId });
+                dropRoute: async ({ ownerId, senderId }) => {
+                    await context.runMutation(internal.chat.start_claim.dropStartClaimRoute, { ownerId, userId: senderId });
                 },
-                eraseBatch: async (ownerId) => await callOnShard(internal.chat.start_claim.eraseStartClaimsOfUser, { userId }, { shardKey: ownerId }),
+                eraseBatch: async ({ ownerId, senderId }) =>
+                    await callOnShard(internal.chat.start_claim.eraseStartClaimsOfUser, { userId: senderId }, { shardKey: ownerId }),
             },
             { budget: SWEEP_CALL_BUDGET - 1 },
         );

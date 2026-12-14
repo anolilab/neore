@@ -80,11 +80,14 @@ export const sweepRoutePage = async (
     return { owners: [...fenced], shardCalls, unfinished: null };
 };
 
+/** An owner shard that holds an erased account's claims, with the id they are tagged with (the account's, or a merged guest's). */
+export type ClaimRoute = { ownerId: string; senderId: string };
+
 export type ClaimSweepCalls = {
-    /** Takes the route to this owner shard away: its claims of the user are gone. */
-    dropRoute: (ownerId: string) => Promise<void>;
-    /** One erase batch of the user's saved send claims on this owner's shard. Its `hasMore` asks for another batch. */
-    eraseBatch: (ownerId: string) => Promise<{ hasMore: boolean }>;
+    /** Takes the route to this owner shard away: its claims of the sender are gone. */
+    dropRoute: (route: ClaimRoute) => Promise<void>;
+    /** One erase batch of the sender's saved send claims on this owner's shard. Its `hasMore` asks for another batch. */
+    eraseBatch: (route: ClaimRoute) => Promise<{ hasMore: boolean }>;
 };
 
 /**
@@ -93,27 +96,27 @@ export type ClaimSweepCalls = {
  * (null when every owner is done): its route is still there, so the next action starts it again.
  */
 export const sweepClaimOwners = async (
-    owners: ReadonlyArray<string>,
+    owners: ReadonlyArray<ClaimRoute>,
     calls: ClaimSweepCalls,
     { budget }: { budget: number },
-): Promise<{ shardCalls: number; unfinished: string | null }> => {
+): Promise<{ shardCalls: number; unfinished: ClaimRoute | null }> => {
     let shardCalls = 0;
 
-    for (const ownerId of owners) {
+    for (const route of owners) {
         let more = true;
 
         while (more) {
             if (shardCalls + 2 > budget) {
-                return { shardCalls, unfinished: ownerId };
+                return { shardCalls, unfinished: route };
             }
 
-            const batch = await calls.eraseBatch(ownerId);
+            const batch = await calls.eraseBatch(route);
 
             shardCalls += 1;
             more = batch.hasMore;
         }
 
-        await calls.dropRoute(ownerId);
+        await calls.dropRoute(route);
         shardCalls += 1;
     }
 

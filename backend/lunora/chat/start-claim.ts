@@ -27,7 +27,9 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internal } from "../_generated/internal";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { claimFence, claimRow, recordClaimResult } from "../lib/claim-once";
+import { currentUserShard } from "../lib/shard-context";
 import { sha256Hex } from "../lib/crypto";
+import { getUser } from "../auth/lib/better-auth-queries";
 import { isErasing } from "../lib/account-moves";
 import { authQuery } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
@@ -387,6 +389,15 @@ export const tombstoneStartClaimsOfThread = async (ctx: Pick<MutationCtx, "db">,
     return rows.length === TOMBSTONE_BATCH;
 };
 
+/** Records that `userId` has claims on `ownerId`'s shard, for the account erasure's sweep. Idempotent. */
+const ensureStartClaimRoute = async (ctx: Pick<MutationCtx, "db" | "now">, ownerId: string, userId: string): Promise<void> => {
+    const route = await ctx.db.startClaimRoutes.findFirst({ consistency: "primary", where: { ownerId, userId } });
+
+    if (route === null) {
+        await ctx.db.insert("startClaimRoutes", { accountId: userId, createdAt: ctx.now, ownerId, userId });
+    }
+};
+
 /** Claims one erasure call deletes on an owner's shard: bounded writes, the caller repeats while `hasMore`. */
 const ERASE_CLAIMS_BATCH = 200;
 
@@ -409,17 +420,22 @@ export const eraseStartClaimsOfUser = internalMutation
         return { hasMore: rows.length === ERASE_CLAIMS_BATCH };
     });
 
-/** The owner shards that hold an erased user's claims, a page at a time: the page is dropped as it is swept, so each call reads the first. */
+/**
+ * The owner shards that hold the claims of an erased account, each with the id its claims are tagged with (the account's own, or a
+ * guest's that merged into it), a page at a time: a route is dropped as it is swept, so each call reads the first.
+ */
 export const listStartClaimRoutes = internalQuery
     .input({ limit: v.number(), userId: v.string().max(MAX_LENGTH.id) })
-    .output(v.array(v.string()))
+    .output(v.array(v.object({ ownerId: v.string(), senderId: v.string() })))
     .query(async ({ args: { limit, userId }, ctx }) => {
-        const { page } = await ctx.db.startClaimRoutes.findMany({ consistency: "primary", limit, where: { userId } });
+        const { page } = await ctx.db.startClaimRoutes.findMany({ consistency: "primary", limit, where: { accountId: userId } });
 
-        return page.map((route) => route.ownerId);
+        return page.map((route) => {
+            return { ownerId: route.ownerId, senderId: route.userId };
+        });
     });
 
-/** Takes the route to an owner shard away once that shard's claims of the user are gone. */
+/** Takes the route to an owner shard away once that shard's claims of the sender are gone. */
 export const dropStartClaimRoute = internalMutation
     .input({ ownerId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
     .output(v.null())
@@ -427,6 +443,77 @@ export const dropStartClaimRoute = internalMutation
         const { page } = await ctx.db.startClaimRoutes.findMany({ consistency: "primary", limit: 10, where: { ownerId, userId } });
 
         await Promise.all(page.map((route) => ctx.db.delete("startClaimRoutes", route._id)));
+
+        return null;
+    });
+
+/** Claims one backfill step reads: bounded reads and writes in one housekeeping run. */
+const BACKFILL_CLAIMS_PAGE = 100;
+
+/** A backfill marker never expires on its own within the window that matters: a year, as the claims it covers could outlive a day. */
+const BACKFILL_MARKER_TTL_MS = 365 * 24 * 60 * 60 * 1000;
+
+/** The claim scope of a shard's one-time backfill; its key is the shard's id, its `result` the place it stopped at, or `done`. */
+const BACKFILL_SCOPE = "start-claim-routes-backfill";
+
+/**
+ * Gives the saved send claims written before routes and the `threadId` link existed what they would have had: the chat link (so a
+ * chat's delete reaches them) and, for a collaborator's claim, the route to this owner shard (so the account erasure does). A
+ * one-time, budgeted walk of this shard's `chat-start` claims, a page per call from where the last stopped. Those claims live a
+ * day, so the walk matters only around the deployment. Returns whether the shard is done.
+ */
+export const backfillStartClaimRoutesPage = async (ctx: Pick<MutationCtx, "db" | "now">, shardKey: string): Promise<{ isDone: boolean }> => {
+    const marker = await claimRow(ctx, BACKFILL_SCOPE, shardKey);
+
+    if (marker?.result === "done") {
+        return { isDone: true };
+    }
+
+    const claimedAt = marker?.claimedAt ?? (await claimFence(ctx, BACKFILL_SCOPE, shardKey, { ttlMs: BACKFILL_MARKER_TTL_MS }));
+
+    if (claimedAt === null) {
+        return { isDone: false };
+    }
+
+    const after = marker?.result ?? "";
+    const rows = await ctx.db
+        .query("idempotencyClaims")
+        .withIndex("by_scope_key", (q) => q.eq("scope", CHAT_START_SCOPE).gt("key", after))
+        .take(BACKFILL_CLAIMS_PAGE);
+
+    for (const row of rows) {
+        const record = recordOf(row.result);
+
+        if (row.threadId !== undefined || !isSaved(record)) {
+            continue;
+        }
+
+        const thread = await ctx.db.get("threads", record.threadId as Id<"threads">);
+
+        await patchRow(ctx.db, "idempotencyClaims", row, { threadId: record.threadId });
+
+        if (thread?.userId !== undefined && row.userId !== undefined && thread.userId !== row.userId) {
+            await ensureStartClaimRoute(ctx, thread.userId, row.userId);
+        }
+    }
+
+    const isDone = rows.length < BACKFILL_CLAIMS_PAGE;
+
+    await recordClaimResult(ctx, BACKFILL_SCOPE, shardKey, claimedAt, isDone ? "done" : (rows.at(-1)?.key ?? after));
+
+    return { isDone };
+};
+
+/** The shard housekeeping's step of the backfill above (`lib/shard-housekeeping.ts`): a no-op once the shard is done. */
+export const sweepStartClaimRoutes = internalMutation
+    .input({})
+    .output(v.null())
+    .mutation(async ({ ctx }) => {
+        const shardKey = currentUserShard();
+
+        if (shardKey !== undefined) {
+            await backfillStartClaimRoutesPage(ctx, shardKey);
+        }
 
         return null;
     });
@@ -509,20 +596,17 @@ export const recordStartSaved = async (
 
     // An account being erased saves nothing new: the erasure's sweep of its claims has read their routes already, or is about to, and a
     // route or claim written after it would outlive the account. The same marker the pin writes check in their own transaction.
-    if (existing.userId !== undefined && (await isErasing(ctx, existing.userId))) {
-        throw new LunoraError("CONFLICT", "This account is being erased, so nothing is saved for it.");
+    // A finished erasure has no marker left, so the account's absence says it: its user row is gone.
+    if (existing.userId !== undefined && ((await isErasing(ctx, existing.userId)) || (await getUser(ctx, existing.userId)) === null)) {
+        throw new LunoraError("CONFLICT", "This account is erased or being erased, so nothing is saved for it.");
     }
 
     // A collaborator's claim sits on the owner's shard, out of reach of their own account erasure: the route recorded here is how the
     // erasure finds it (`eraseStartClaimsOfUser`). The owner's own claims are erased with their shard.
     const thread = await ctx.db.get("threads", saved.threadId as Id<"threads">);
 
-    if (thread !== null && existing.userId !== undefined && thread.userId !== existing.userId) {
-        const route = await ctx.db.startClaimRoutes.findFirst({ consistency: "primary", where: { ownerId: thread.userId, userId: existing.userId } });
-
-        if (route === null) {
-            await ctx.db.insert("startClaimRoutes", { createdAt: ctx.now, ownerId: thread.userId, userId: existing.userId });
-        }
+    if (thread?.userId !== undefined && existing.userId !== undefined && thread.userId !== existing.userId) {
+        await ensureStartClaimRoute(ctx, thread.userId, existing.userId);
     }
 
     await patchRow(ctx.db, "idempotencyClaims", existing, {

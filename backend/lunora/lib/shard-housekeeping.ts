@@ -143,6 +143,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "sweepAbandonedHostForks", ref: internal.acp.remote.sweepAbandonedHostForks },
     // A guest merge whose queued job ran out of redeliveries is queued again from its saved progress (`lib/account-merge.ts`).
     { name: "resumeStalledGuestMerges", ref: internal.lib.account_merge.resumeStalledGuestMerges },
+    // Saved send claims written before routes and the chat link existed get them, once per shard (`chat/start-claim.ts`).
+    { name: "sweepStartClaimRoutes", ref: internal.chat.start_claim.sweepStartClaimRoutes },
 ];
 
 type CensusCtx = Pick<MutationCtx, "db">;
