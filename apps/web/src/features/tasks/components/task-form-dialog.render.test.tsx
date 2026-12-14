@@ -67,7 +67,8 @@ vi.mock("@/hooks/use-feature-flagged-models", () => {
     return { default: () => catalog.models };
 });
 vi.mock("@/features/chat/model-settings/reasoning-effort-selector", () => {
-    return { ReasoningEffortSelector: () => null };
+    // Names the model it is given, so a test can tell which catalog entry the form resolved the saved id to.
+    return { ReasoningEffortSelector: ({ model }: { model: { name: string } }) => <span data-testid="effort-model">{model.name}</span> };
 });
 vi.mock("@neore/ui/components/responsive-dialog", () => {
     const Box = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
@@ -292,11 +293,12 @@ describe("saving a task whose model was retired", () => {
         return (onSubmit.mock.calls[0] as unknown as [{ model?: string; reasoningEffort?: number; title?: string }])[0];
     };
 
-    // Guards the alias-aware lookup the form shows the replacement with: the effort is decided by the entry under the exact saved id,
-    // so reading it from the replacement (which advertises no reasoning here) would drop the saved effort and erase it on save.
-    it("keeps its saved effort and model on an unrelated edit, though the replacement does not reason", async () => {
+    // The form shows the replacement (the exact-id lookup found nothing, so no controls), while the effort is decided by the entry
+    // under the exact saved id: reading it from the replacement, which advertises no reasoning here, would erase the saved effort.
+    it("shows the replacement's controls and keeps its saved effort and model on an unrelated edit", async () => {
         const payload = await save([{ filterCapabilities: ["vision"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" }]);
 
+        expect(screen.getByTestId("effort-model").textContent).toBe("Qwen3.8 27B");
         expect(payload.title).toBe("Weekly report (draft)");
         expect(payload.model).toBe("cf-kimi-k2.5");
         expect(payload.reasoningEffort).toBe(50);
