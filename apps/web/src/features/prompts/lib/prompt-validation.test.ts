@@ -1,7 +1,7 @@
 import type { GatewayModel } from "@neore/ai/models";
 import { describe, expect, it } from "vitest";
 
-import validatePromptSettings, { promptEffortApplies, promptFeaturesToApply } from "./prompt-validation";
+import validatePromptSettings, { mergePromptSettings, promptEffortApplies, promptFeaturesToApply } from "./prompt-validation";
 
 const mockModels: GatewayModel[] = [
     {
@@ -168,5 +168,32 @@ describe("promptFeaturesToApply", () => {
         expect(promptFeaturesToApply("gone", ["search"], [model])).toEqual(["search"]);
         expect(promptFeaturesToApply(undefined, ["search"], [model])).toEqual(["search"]);
         expect(promptFeaturesToApply("cf-kimi-k2.5", undefined, [model])).toBeUndefined();
+    });
+});
+
+describe("mergePromptSettings", () => {
+    const draft = { autoModel: true, isTempChat: true, projectId: "p1", retentionHours: 24 };
+
+    it("writes the prompt's settings and keeps the draft's temporary-chat, retention and project choices", () => {
+        expect(mergePromptSettings(draft, { enabledFeatures: ["code"], model: undefined, reasoningEffort: 2 })).toEqual({
+            autoModel: true,
+            enabledFeatures: ["code"],
+            isTempChat: true,
+            projectId: "p1",
+            reasoningEffort: 2,
+            retentionHours: 24,
+        });
+    });
+
+    it("turns Auto off when the prompt names a model, so the router cannot answer with another one", () => {
+        expect(mergePromptSettings(draft, { enabledFeatures: undefined, model: "gpt-4", reasoningEffort: 2 }).autoModel).toBe(false);
+    });
+
+    it("works on a draft with no settings yet", () => {
+        expect(mergePromptSettings(undefined, { enabledFeatures: undefined, model: undefined, reasoningEffort: 1 })).toEqual({
+            autoModel: undefined,
+            enabledFeatures: undefined,
+            reasoningEffort: 1,
+        });
     });
 });

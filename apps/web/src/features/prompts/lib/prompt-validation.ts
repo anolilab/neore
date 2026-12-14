@@ -1,6 +1,7 @@
 import type { GatewayModel } from "@neore/ai/models";
 
 import { findModelById } from "@/components/model-picker/utilities";
+import type { PendingSettings } from "@/features/chat/core/stores/model-store";
 
 export interface ValidationResult {
     errors: {
@@ -131,4 +132,21 @@ export const promptFeaturesToApply = (modelId: string | undefined, features: str
     }
 
     return [...new Set(features)].filter((feature) => NON_SELECTABLE_FEATURES.has(feature) || model.filterCapabilities?.includes(feature) === true);
+};
+
+/**
+ * A new draft's pending settings with a saved prompt's applied: only what the prompt owns is written, so the draft's temporary-chat and
+ * retention choices stay. A prompt that names a model turns Auto off (the router would answer with another model), and one that does
+ * not leaves Auto as it is.
+ */
+export const mergePromptSettings = (
+    previous: PendingSettings | undefined,
+    prompt: { enabledFeatures: string[] | undefined; model: string | undefined; reasoningEffort: number | undefined },
+): PendingSettings => {
+    return {
+        ...previous,
+        autoModel: prompt.model ? false : previous?.autoModel,
+        enabledFeatures: prompt.enabledFeatures,
+        reasoningEffort: prompt.reasoningEffort,
+    };
 };

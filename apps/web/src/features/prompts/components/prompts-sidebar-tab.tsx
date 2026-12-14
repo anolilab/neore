@@ -26,7 +26,7 @@ import { markComposerDraft, noteSavedPrompt } from "@/features/chat/core/utils/d
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 
-import validatePromptSettings, { promptFeaturesToApply } from "../lib/prompt-validation";
+import validatePromptSettings, { mergePromptSettings, promptFeaturesToApply } from "../lib/prompt-validation";
 import {
     extractVariables,
     fillsAnyOf,
@@ -215,14 +215,9 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
             const enabledFeatures = promptFeaturesToApply(prompt.model ?? undefined, prompt.enabledFeatures, models);
 
             if (prompt.reasoningEffort !== undefined || enabledFeatures) {
-                // Only what the prompt owns is written: a draft's temporary-chat and retention choices stay.
-                setPendingSettings((previous) => {
-                    return {
-                        ...previous,
-                        enabledFeatures,
-                        reasoningEffort: prompt.reasoningEffort ?? undefined,
-                    };
-                });
+                setPendingSettings((previous) =>
+                    mergePromptSettings(previous, { enabledFeatures, model: prompt.model ?? undefined, reasoningEffort: prompt.reasoningEffort ?? undefined }),
+                );
             }
 
             // Check for missing variables

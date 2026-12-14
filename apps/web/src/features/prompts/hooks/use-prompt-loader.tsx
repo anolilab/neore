@@ -13,7 +13,7 @@ import { markComposerDraft, noteSavedPrompt } from "@/features/chat/core/utils/d
 import useFeatureFlaggedModels, { useFeatureFlaggedModelsSettled } from "@/hooks/use-feature-flagged-models";
 import { useCRPC } from "@/lib/lunora/crpc";
 
-import validatePromptSettings, { promptFeaturesToApply } from "../lib/prompt-validation";
+import validatePromptSettings, { mergePromptSettings, promptFeaturesToApply } from "../lib/prompt-validation";
 import { fillsAnyOf, getAutoPopulatedVariables, organizationValueNames, replaceVariables } from "../lib/prompt-variables";
 
 /**
@@ -77,14 +77,7 @@ const usePromptLoader = (promptId: string | undefined) => {
         const enabledFeatures = promptFeaturesToApply(prompt.model, prompt.enabledFeatures, models);
 
         if (prompt.reasoningEffort !== undefined || enabledFeatures) {
-            // Only what the prompt owns is written: a draft's temporary-chat and retention choices stay.
-            setPendingSettings((previous) => {
-                return {
-                    ...previous,
-                    enabledFeatures,
-                    reasoningEffort: prompt.reasoningEffort,
-                };
-            });
+            setPendingSettings((previous) => mergePromptSettings(previous, { enabledFeatures, model: prompt.model, reasoningEffort: prompt.reasoningEffort }));
         }
 
         // Build variable values with auto-populated ones
