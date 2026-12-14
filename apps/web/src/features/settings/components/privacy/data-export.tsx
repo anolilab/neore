@@ -81,7 +81,8 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
             // A read with its own query skips the shared and cookie caches, which can predate an account switch.
             const { data } = await authClient.getSession({ query: { disableCookieCache: true } });
 
-            return data?.user.id;
+            // An admin acting as the owner is refused, as the server refuses their changes: no account counts as signed in.
+            return data?.session?.impersonatedBy ? undefined : data?.user.id;
         } catch {
             return undefined;
         }
@@ -169,14 +170,27 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
             return;
         }
 
+        // Opened now, inside the press: the session read below takes long enough for the browser to stop counting this as a user action.
+        // The blank tab is given the URL only once the read has passed, and is closed if it has not.
+        const tab = window.open("about:blank", "_blank");
+
+        if (tab) {
+            tab.opener = null;
+        }
+
         if ((await signedInUser()) !== readyLink.account) {
+            tab?.close();
             setReadyLink(null);
             toast.error(t`This download is no longer available.`);
 
             return;
         }
 
-        window.open(readyLink.url, "_blank", "noopener,noreferrer");
+        if (tab) {
+            tab.location.href = readyLink.url;
+        } else {
+            window.open(readyLink.url, "_blank", "noopener,noreferrer");
+        }
     };
 
     const handleDownload = async () => {

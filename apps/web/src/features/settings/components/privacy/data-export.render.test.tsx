@@ -17,6 +17,7 @@ const harness = vi.hoisted(() => {
         sessionUser: "user-a",
         askedFor: [] as unknown[],
         sessionReads: [] as unknown[],
+        impersonatedBy: undefined as string | undefined,
         hold: false,
         nullUrl: false,
     };
@@ -74,7 +75,7 @@ vi.mock("@/lib/auth/client", () => {
             getSession: async (options?: unknown) => {
                 harness.sessionReads.push(options);
 
-                return { data: { user: { id: harness.sessionUser } } };
+                return { data: { session: { impersonatedBy: harness.impersonatedBy }, user: { id: harness.sessionUser } } };
             },
         },
     };
@@ -135,6 +136,7 @@ describe("DataExport removed hosts download", () => {
         harness.sessionUser = "user-a";
         harness.askedFor = [];
         harness.sessionReads = [];
+        harness.impersonatedBy = undefined;
         harness.impersonation = "self";
         vi.spyOn(globalThis, "open").mockImplementation(() => null);
     });
@@ -265,7 +267,11 @@ describe("DataExport removed hosts download", () => {
 
         // The cached hook still says A, but the fresh read says B: pressing it opens nothing, and the link goes.
         harness.sessionUser = "user-b";
-        vi.mocked(globalThis.open).mockClear();
+        const staleTab = { close: vi.fn(), location: { href: "" }, opener: {} as unknown };
+
+        vi.mocked(globalThis.open)
+            .mockReset()
+            .mockReturnValue(staleTab as unknown as Window);
         const readsBefore = harness.sessionReads.length;
 
         fireEvent.click(open);
@@ -274,8 +280,45 @@ describe("DataExport removed hosts download", () => {
             expect(screen.queryByRole("button", { name: "Open the download" })).toBeNull();
         });
         expect(harness.sessionReads.length).toBeGreaterThan(readsBefore);
-        expect(globalThis.open).not.toHaveBeenCalled();
+        // The blank tab opened inside the press is closed, and never given the URL.
+        expect(staleTab.close).toHaveBeenCalled();
+        expect(staleTab.location.href).toBe("");
 
         view.unmount();
+    });
+
+    it("opens a blank tab inside the press and gives it the URL once the fresh session check passes", async () => {
+        renderCard(completed);
+        fireEvent.click(screen.getByRole("button", { name: "Download Export" }));
+
+        const press = await screen.findByRole("button", { name: "Open the download" });
+        const tab = { close: vi.fn(), location: { href: "" }, opener: {} as unknown };
+
+        vi.mocked(globalThis.open)
+            .mockReset()
+            .mockReturnValue(tab as unknown as Window);
+        fireEvent.click(press);
+
+        // Synchronously, before any session read has settled.
+        expect(globalThis.open).toHaveBeenCalledWith("about:blank", "_blank");
+        expect(tab.location.href).toBe("");
+
+        await waitFor(() => {
+            expect(tab.location.href).toBe("https://files.example/getExportDownloadUrl");
+        });
+        expect(tab.close).not.toHaveBeenCalled();
+    });
+
+    it("refuses a download, and opens nothing, while the session is an admin impersonating the owner", async () => {
+        harness.impersonatedBy = "admin-1";
+        renderCard(completed);
+
+        fireEvent.click(screen.getByRole("button", { name: "Download Export" }));
+
+        await waitFor(() => {
+            expect(harness.errors).toEqual(["Failed to download export"]);
+        });
+        expect(harness.calls).toEqual([]);
+        expect(globalThis.open).not.toHaveBeenCalled();
     });
 });
