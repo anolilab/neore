@@ -386,6 +386,50 @@ export const tombstoneStartClaimsOfThread = async (ctx: Pick<MutationCtx, "db">,
     return rows.length === TOMBSTONE_BATCH;
 };
 
+/** Claims one erasure call deletes on an owner's shard: bounded writes, the caller repeats while `hasMore`. */
+const ERASE_CLAIMS_BATCH = 200;
+
+/**
+ * Runs on a chat owner's shard during an account erasure (`gdpr/steps.ts#eraseStartClaimsOnOwnerShards`): deletes a batch of the erased
+ * user's claims there, the saved sends they made as a collaborator with their thread and message ids. Every claim tagged with the user
+ * goes, whatever its scope, as `deleteUserIntegrations` does on the user's own shard.
+ */
+export const eraseStartClaimsOfUser = internalMutation
+    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ hasMore: v.boolean() }))
+    .mutation(async ({ args: { userId }, ctx }) => {
+        const rows = await ctx.db
+            .query("idempotencyClaims")
+            .withIndex("by_userId", (q) => q.eq("userId", userId))
+            .take(ERASE_CLAIMS_BATCH);
+
+        await Promise.all(rows.map((row) => ctx.db.delete("idempotencyClaims", row._id)));
+
+        return { hasMore: rows.length === ERASE_CLAIMS_BATCH };
+    });
+
+/** The owner shards that hold an erased user's claims, a page at a time: the page is dropped as it is swept, so each call reads the first. */
+export const listStartClaimRoutes = internalQuery
+    .input({ limit: v.number(), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.array(v.string()))
+    .query(async ({ args: { limit, userId }, ctx }) => {
+        const { page } = await ctx.db.startClaimRoutes.findMany({ consistency: "primary", limit, where: { userId } });
+
+        return page.map((route) => route.ownerId);
+    });
+
+/** Takes the route to an owner shard away once that shard's claims of the user are gone. */
+export const dropStartClaimRoute = internalMutation
+    .input({ ownerId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args: { ownerId, userId }, ctx }) => {
+        const { page } = await ctx.db.startClaimRoutes.findMany({ consistency: "primary", limit: 10, where: { ownerId, userId } });
+
+        await Promise.all(page.map((route) => ctx.db.delete("startClaimRoutes", route._id)));
+
+        return null;
+    });
+
 /** The rest of a deleted chat's claims, one batch per call, until none is left. */
 export const tombstoneStartClaims = internalMutation
     .input({ threadId: v.string().max(MAX_LENGTH.id) })
@@ -461,13 +505,20 @@ export const recordStartSaved = async (
     saved: { messageId: string; model: string; newThread?: boolean; threadId: string },
 ): Promise<void> => {
     const { existing, record } = await heldClaim(ctx, claim);
-    // The year is for the thread owner's own sends: their account erasure and the chat's deletion reach the claim on their shard. A
-    // collaborator's claim sits on the owner's shard, out of reach of their erasure, so it keeps the one day.
+    // A collaborator's claim sits on the owner's shard, out of reach of their own account erasure: the route recorded here is how the
+    // erasure finds it (`eraseStartClaimsOfUser`). The owner's own claims are erased with their shard.
     const thread = await ctx.db.get("threads", saved.threadId as Id<"threads">);
-    const keepsAYear = thread !== null && thread.userId === existing.userId;
+
+    if (thread !== null && existing.userId !== undefined && thread.userId !== existing.userId) {
+        const route = await ctx.db.startClaimRoutes.findFirst({ consistency: "primary", where: { ownerId: thread.userId, userId: existing.userId } });
+
+        if (route === null) {
+            await ctx.db.insert("startClaimRoutes", { createdAt: ctx.now, ownerId: thread.userId, userId: existing.userId });
+        }
+    }
 
     await patchRow(ctx.db, "idempotencyClaims", existing, {
-        expiresAt: keepsAYear ? Math.max(existing.expiresAt, ctx.now + CHAT_START_SAVED_TTL_MS) : existing.expiresAt,
+        expiresAt: Math.max(existing.expiresAt, ctx.now + CHAT_START_SAVED_TTL_MS),
         result: JSON.stringify({ ...record, ...saved } satisfies StartRecord),
         // Indexed by chat, so deleting the chat for good takes its saved ids with it (`purgeClaimsOfThread`).
         threadId: saved.threadId,

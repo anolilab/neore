@@ -39,7 +39,7 @@ import { HISTORY_PAGE_SIZE, readNewestRows } from "@/chat/message-pages";
 import { displayTextOf, shareTextOf } from "@/chat/message-parts";
 import { MessageRowView } from "@/chat/message-row";
 import type { ReturnedPrompt } from "@/chat/returned-prompts";
-import { returnedPrompts, useResendingPrompts, useReturnedPrompts } from "@/chat/returned-prompts";
+import { returnedPrompts, UNSAVED_CHAT_PREFIX, useResendingPrompts, useReturnedPrompts } from "@/chat/returned-prompts";
 import { ReturnedPromptList } from "@/chat/returned-prompts-list";
 import { findSavedStart } from "@/chat/saved-start";
 import { isScrolledToEnd, scrollToLatestLabel, scrollToLatestText, shouldShowScrollToLatest } from "@/chat/scroll-to-latest";
@@ -88,7 +88,7 @@ const nextUnsavedChat = ((): () => string => {
     return () => {
         count += 1;
 
-        return `${NEW_THREAD}:${String(count)}`;
+        return `${UNSAVED_CHAT_PREFIX}${String(count)}`;
     };
 })();
 
@@ -191,7 +191,7 @@ const fetchMessagePage = (threadId: string, cursor: string | null, pageSize: num
     });
 
 const Chat = () => {
-    const { threadId: routeThreadId } = useLocalSearchParams<{ threadId: string }>();
+    const { threadId: routeThreadId, unsaved: unsavedParameter } = useLocalSearchParams<{ threadId: string; unsaved?: string }>();
     const router = useRouter();
     const { hasToken, status, user } = useAuth();
     const accountId = user?.id;
@@ -248,7 +248,8 @@ const Chat = () => {
     const [sending, setSending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     // The chat's prompts that did not go through, kept on the device until resent or discarded (`returned-prompts.ts`).
-    const [unsavedChatKey] = useState(nextUnsavedChat);
+    // A list entry reopens the unsaved chat it names; any other new chat has a key of its own.
+    const [unsavedChatKey] = useState(() => unsavedParameter ?? nextUnsavedChat());
     const chatKey = threadId ?? unsavedChatKey;
     const returned = useReturnedPrompts(returnedPrompts, chatKey);
     const resending = useResendingPrompts(returnedPrompts);

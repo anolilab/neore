@@ -183,6 +183,29 @@ describe(createReturnedPrompts, () => {
         expect(store.isRefused("deleted")).toBe(true);
     });
 
+    it("lists the unsaved chats that hold prompts, each by its own key, and drops one when its last prompt goes", () => {
+        const store = createReturnedPrompts();
+        const first = store.add("new:1", { clientMessageId: "a", prompt: "first chat's prompt", reason: "x" });
+
+        store.add("new:2", { clientMessageId: "b", prompt: "second chat's prompt", reason: "x" });
+        store.add("t1", { clientMessageId: "c", prompt: "a saved chat's prompt", reason: "x" });
+
+        expect(store.unsavedChats().map((chat) => [chat.key, chat.count, chat.preview])).toStrictEqual([
+            ["new:1", 1, "first chat's prompt"],
+            ["new:2", 1, "second chat's prompt"],
+        ]);
+
+        const before = store.unsavedChats();
+
+        expect(store.unsavedChats()).toBe(before);
+
+        store.remove(first);
+        expect(store.unsavedChats().map((chat) => chat.key)).toStrictEqual(["new:2"]);
+
+        store.clear();
+        expect(store.unsavedChats()).toStrictEqual([]);
+    });
+
     it("counts every refusal of a chat, even one already refused", () => {
         const store = createReturnedPrompts();
 

@@ -555,6 +555,16 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                     { dedupId: stepDedupId(scope, "release-user-project-images", round) },
                 ),
         );
+        // A collaborator's saved send claims sit on the chat owners' shards, out of reach of the delete below (`chat/start-claim.ts`).
+        await drain(
+            "erase-start-claims-on-owner-shards",
+            async (round) =>
+                await context.run(
+                    internal.gdpr.steps.eraseStartClaimsOnOwnerShards,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "erase-start-claims-on-owner-shards", round) },
+                ),
+        );
         await drain(
             "delete-user-integrations",
             async (round) =>

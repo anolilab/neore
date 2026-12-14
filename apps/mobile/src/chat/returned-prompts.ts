@@ -23,6 +23,19 @@ export interface ReturnedPrompt {
     threadId?: string;
 }
 
+/** Every unsaved chat's key starts with this, then a number of its own (`app/chat/[threadId].tsx`). */
+export const UNSAVED_CHAT_PREFIX = "new:";
+
+/** An unsaved chat that holds returned prompts: what the chat list offers to reopen. */
+export interface UnsavedChat {
+    /** How many prompts it holds. */
+    count: number;
+    /** The chat's key: the route reopens the chat under it. */
+    key: string;
+    /** The first prompt, for the list's row. */
+    preview: string;
+}
+
 export interface ReturnedPrompts {
     /** Adds an item to the end of the chat's list, and returns its id. */
     add: (chat: string, item: Omit<ReturnedPrompt, "id">) => string;
@@ -56,6 +69,8 @@ export interface ReturnedPrompts {
     /** Marks an item as being resent, or settled: its Discard and Resend are off in every screen meanwhile. */
     setResending: (id: string, isResending: boolean) => void;
     subscribe: (listener: () => void) => () => void;
+    /** The unsaved chats that hold prompts, oldest first. The same array until a chat's items change. */
+    unsavedChats: () => ReadonlyArray<UnsavedChat>;
     /** Changes an item wherever it is now, or does nothing when it is gone: it is never put back. */
     update: (id: string, patch: Partial<Omit<ReturnedPrompt, "id">>) => void;
     /** The item holding exactly this prompt, when exactly one does: sending that text is a resend of it. */
@@ -88,7 +103,11 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
     const gone = new Set<string>();
     let resendingIds: ReadonlySet<string> = new Set();
 
+    let unsavedSnapshot: ReadonlyArray<UnsavedChat> | undefined;
+
     const notify = (): void => {
+        unsavedSnapshot = undefined;
+
         for (const listener of listeners) {
             listener();
         }
@@ -215,6 +234,15 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
                 listeners.delete(listener);
             };
         },
+        unsavedChats: () => {
+            unsavedSnapshot ??= [...chats]
+                .filter(([key]) => key.startsWith(UNSAVED_CHAT_PREFIX))
+                .map(([key, items]) => {
+                    return { count: items.length, key, preview: items[0]?.prompt ?? "" };
+                });
+
+            return unsavedSnapshot;
+        },
         update: (id, patch) => {
             const chat = chatOf(id);
 
@@ -254,3 +282,6 @@ export const useReturnedPrompts = (store: ReturnedPrompts, chat: string): Readon
 
 /** The ids of the items being resent, in any screen; it re-renders when they change. */
 export const useResendingPrompts = (store: ReturnedPrompts): ReadonlySet<string> => useSyncExternalStore(store.subscribe, store.resending, store.resending);
+
+/** The unsaved chats that hold returned prompts, for the chat list; it re-renders when they change. */
+export const useUnsavedChats = (store: ReturnedPrompts): ReadonlyArray<UnsavedChat> => useSyncExternalStore(store.subscribe, store.unsavedChats, store.unsavedChats);

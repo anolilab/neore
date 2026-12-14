@@ -3652,6 +3652,20 @@ export const schema = defineSchema({
             };
         }),
 
+    /**
+     * Where a collaborator's saved send claims live: the chat owner's shard. A collaborator's send is claimed on the owner's shard
+     * (`chat/start-claim.ts`), out of reach of the collaborator's own account erasure, so the claim's writer records the route here
+     * and the erasure sweeps each owner shard it names (`gdpr/steps.ts#eraseStartClaimsOnOwnerShards`). One row per pair.
+     */
+    startClaimRoutes: defineTable({
+        createdAt: v.number(),
+        ownerId: v.string(),
+        userId: v.string(),
+    })
+        .global()
+        .index("by_user", ["userId"])
+        .index("by_user_and_owner", ["userId", "ownerId"]),
+
     streamDeltas: defineTable({
         end: v.number(),
         parts: v.array(v.any()),

@@ -10,6 +10,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
+import { sweepClaimOwners } from "../gdpr/owner-sweep";
 import { deleteAllForThreadIdAsync } from "../agent/threads";
 import { createThreadWithInitialMessage, gateThreadActionHandler } from "./functions";
 import { startGoal } from "./goals/internal";
@@ -28,6 +29,8 @@ import {
     releaseChatStart,
     saveStartPrompt,
     savedStartOf,
+    dropStartClaimRoute,
+    eraseStartClaimsOfUser,
 } from "./start-claim";
 import { createStreamWithMessage } from "./streaming";
 
@@ -968,24 +971,55 @@ describe("/chat/start with clientMessageId", () => {
         expect(await countRows("threads")).toBe(threadsBefore);
     });
 
-    it("keeps a collaborator's saved claim for the day, not the year: it sits on the owner's shard, out of reach of their erasure", async () => {
-        await run(
-            async (ctx) =>
-                await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId, userId: "collaborator" }),
+    it("erases a collaborator's saved claims on the owner's shard when the account is erased, and only theirs", async () => {
+        for (const userId of ["collaborator", "other-collaborator"]) {
+            await run(
+                async (ctx) => await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId, userId }),
+            );
+        }
+
+        await send({ clientMessageId: "own", threadId });
+        state.userId = "collaborator";
+        await send({ clientMessageId: "theirs", threadId });
+        state.userId = "other-collaborator";
+        await send({ clientMessageId: "someone-elses", threadId });
+        state.userId = OWNER;
+
+        const keys = async (): Promise<string[]> =>
+            await run(async (ctx) =>
+                (await ctx.db.query("idempotencyClaims").collect())
+                    .filter((claim: { scope: string }) => claim.scope === CHAT_START_SCOPE)
+                    .map((claim: { key: string }) => claim.key)
+                    .toSorted((left: string, right: string) => left.localeCompare(right, "en")),
+            );
+
+        expect(await keys()).toStrictEqual(["collaborator:theirs", "other-collaborator:someone-elses", `${OWNER}:own`]);
+
+        // The routes say which owner shards hold the collaborator's claims: one for each collaborator, none for the owner.
+        const routes = await run(async (ctx) => await ctx.db.query("startClaimRoutes").collect());
+
+        expect(
+            routes
+                .map((route: { ownerId: string; userId: string }) => `${route.userId}>${route.ownerId}`)
+                .toSorted((left: string, right: string) => left.localeCompare(right, "en")),
+        ).toStrictEqual([`collaborator>${OWNER}`, `other-collaborator>${OWNER}`]);
+
+        // The erasure's sweep, with each owner shard call answered by the real mutation.
+        const swept = await sweepClaimOwners(
+            ["owner-user"],
+            {
+                dropRoute: async (ownerId) => await run(async (ctx) => await ctx.runMutation(dropStartClaimRoute, { ownerId, userId: "collaborator" })),
+                eraseBatch: async () => await run(async (ctx) => await ctx.runMutation(eraseStartClaimsOfUser, { userId: "collaborator" })),
+            },
+            { budget: 10 },
         );
 
-        const savedAt = Date.now();
-        const own = await send({ clientMessageId: "own-year", threadId });
+        expect(swept.unfinished).toBeNull();
+        expect(await keys()).toStrictEqual(["other-collaborator:someone-elses", `${OWNER}:own`]);
 
-        state.userId = "collaborator";
+        const left = await run(async (ctx) => await ctx.db.query("startClaimRoutes").collect());
 
-        const theirs = await send({ clientMessageId: "their-day", threadId });
-        const expiry = async (key: string) =>
-            await run(async (ctx) => (await ctx.db.query("idempotencyClaims").collect()).find((claim: { key: string }) => claim.key === key)?.expiresAt);
-
-        expect([own.status, theirs.status]).toStrictEqual([200, 200]);
-        expect(await expiry(`${OWNER}:own-year`)).toBeGreaterThan(savedAt + CHAT_START_CLAIM_TTL_MS * 2);
-        expect(await expiry("collaborator:their-day")).toBeLessThanOrEqual(savedAt + CHAT_START_CLAIM_TTL_MS + 1000);
+        expect(left.map((route: { userId: string }) => route.userId)).toStrictEqual(["other-collaborator"]);
     });
 
     it("answers a late resend of a saved send with no stream when its stream row is gone, so the client reads the saved reply", async () => {

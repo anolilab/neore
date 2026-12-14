@@ -39,6 +39,8 @@ const harness = vi.hoisted(() => {
         onDelta: undefined as ((delta: { reasoning: string; text: string }) => void) | undefined,
         /** The route's thread id: `new` opens a chat that has none yet. */
         routeThreadId: "t1",
+        /** The route's `unsaved` param: the key of the unsaved chat a list entry reopens. */
+        routeUnsaved: undefined as string | undefined,
         /** What the lookup of a saved send answers. */
         savedStart: { outcome: "none" } as { outcome: string; threadId?: string },
         /** The `clientMessageId` the lookup answers `savedStart` for: any other id was never saved. */
@@ -180,7 +182,7 @@ vi.mock(import("expo-router"), async () => {
         // The chat is on screen: its reply checks run (`useReplyConfirmation`'s pause).
         useIsFocused: () => true,
         useLocalSearchParams: () => {
-            return { threadId: harness.routeThreadId };
+            return { threadId: harness.routeThreadId, ...harness.routeUnsaved !== undefined && { unsaved: harness.routeUnsaved } };
         },
         useRouter: () => stable.router,
     } as never;
@@ -409,6 +411,7 @@ describe("the chat screen's composer", () => {
         harness.startedThreadId = "t1";
         harness.uuids = 0;
         harness.routeThreadId = "t1";
+        harness.routeUnsaved = undefined;
         returnedPrompts.clear();
         // React reads this to allow `act` outside a testing library.
         Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -634,6 +637,33 @@ describe("the chat screen's composer", () => {
 
         expect(harness.startedIds).toHaveLength(1);
         expect(messageBox().value).toBe("Go on");
+    });
+
+    it("lists a new chat left with a failed prompt, and reopens it with that prompt", async () => {
+        harness.routeThreadId = "new";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await sendAndRefuse("Left behind");
+
+        // Leave the chat: the list now offers it, under its own key.
+        act(() => {
+            mounted.root?.unmount();
+        });
+
+        const [entry] = returnedPrompts.unsavedChats();
+
+        expect(entry?.preview).toBe("Left behind");
+
+        // Opening that entry (the list passes its key) shows the prompt again, in its own chat.
+        harness.routeUnsaved = entry?.key;
+        mounted.root = createRoot(mounted.container as HTMLElement);
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+
+        expect(mounted.container?.textContent).toContain("Left behind");
+        expect(buttonNamed("Resend")).toBeDefined();
     });
 
     it("keeps two unsaved chats' returned prompts apart: each shows only its own", async () => {
