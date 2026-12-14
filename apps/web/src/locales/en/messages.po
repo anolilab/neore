@@ -4416,6 +4416,10 @@ msgstr "approval"
 msgid "Approval"
 msgstr "Approval"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Approval revoked"
+msgstr "Approval revoked"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Approvals"
 msgstr "Approvals"
@@ -4450,6 +4454,10 @@ msgstr "Approve a code"
 msgid "Approve runs the call once and the reply continues from its result. Deny sends a denial back to the model, which carries on without that tool."
 msgstr "Approve runs the call once and the reply continues from its result. Deny sends a denial back to the model, which carries on without that tool."
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Approve setup"
+msgstr "Approve setup"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Approve the request in the desktop app on {name}."
 msgstr "Approve the request in the desktop app on {name}."
@@ -4470,6 +4478,10 @@ msgstr "Approved and not a draft. Branch protection is not checked."
 #: src/features/chat/thread/tool-auto-approval.tsx
 msgid "Approved automatically — low risk"
 msgstr "Approved automatically — low risk"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Approved repository setups"
+msgstr "Approved repository setups"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "Approving…"
@@ -7913,6 +7925,10 @@ msgstr "Commercial projects demanding the absolute best image quality from Black
 msgid "Commit"
 msgstr "Commit"
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Commit {shortId} approved. Start a new run to use it; this run has already started without setup."
+msgstr "Commit {shortId} approved. Start a new run to use it; this run has already started without setup."
+
 #: src/features/chat/header/commit-button.tsx
 #: src/features/chat/header/direct-commit.tsx
 msgid "Commit and open a pull request"
@@ -9261,6 +9277,10 @@ msgstr "Could not answer. Please try again."
 #: src/features/pages/components/page-agent-dialog.tsx
 msgid "Could not apply the changes"
 msgstr "Could not apply the changes"
+
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Could not approve the setup script."
+msgstr "Could not approve the setup script."
 
 #. placeholder {0}: failed.join(", ")
 #: src/features/chat/thread/use-ask-user-attachments.ts
@@ -14758,6 +14778,10 @@ msgstr "Failed to revoke sessions"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to revoke the allow"
 msgstr "Failed to revoke the allow"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Failed to revoke the approval"
+msgstr "Failed to revoke the approval"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Failed to rotate the secret"
@@ -23989,6 +24013,10 @@ msgstr "No remote MCP servers match your search."
 msgid "No replies recorded for this period."
 msgstr "No replies recorded for this period."
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "No repository setups are approved."
+msgstr "No repository setups are approved."
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No resolved comments."
 msgstr "No resolved comments."
@@ -29511,6 +29539,10 @@ msgstr "Repository"
 msgid "Repository address"
 msgstr "Repository address"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Repository setups you approved a coding agent to run. Revoking applies to runs that start later, not to one already running."
+msgstr "Repository setups you approved a coding agent to run. Revoking applies to runs that start later, not to one already running."
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Repository to watch"
 msgstr "Repository to watch"
@@ -30031,6 +30063,7 @@ msgstr "Reviewer note"
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
 #: src/features/pages/components/page-share-dialog.tsx
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Revoke"
 msgstr "Revoke"
@@ -30038,6 +30071,10 @@ msgstr "Revoke"
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "Revoke All Sessions"
 msgstr "Revoke All Sessions"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Revoke approval for {label} at {shortId}"
+msgstr "Revoke approval for {label} at {shortId}"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Revoke link"
@@ -31883,6 +31920,10 @@ msgstr "Settings search results"
 msgid "Settings:"
 msgstr "Settings:"
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup approved — start a new run to use it"
+msgstr "Setup approved — start a new run to use it"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Setup guide: Ollama and LM Studio"
 msgstr "Setup guide: Ollama and LM Studio"
@@ -31890,6 +31931,10 @@ msgstr "Setup guide: Ollama and LM Studio"
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 msgid "Setup required"
 msgstr "Setup required"
+
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup was skipped: commit {shortId} is not approved to run its setup script."
+msgstr "Setup was skipped: commit {shortId} is not approved to run its setup script."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Several agents in one chat"

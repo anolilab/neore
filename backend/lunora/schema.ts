@@ -286,6 +286,23 @@ export const schema = defineSchema({
         // Who a coding-agent pull request's commits are made as: the agent (absent, the default) or the person who
         // started the run, with the agent as co-author. Server-written only (`coding_agents.functions.setCodingAgentCommitIdentity`).
         codingAgentCommitIdentity: v.optional(v.union(v.literal("agent"), v.literal("user"))),
+        // The audit outbox of those grants and withdrawals, written in the same patch as the change itself (so a rolled-back
+        // change leaves no entry) and published to `documentHistory` afterwards, once per entry (`publishSetupApprovalAudit`).
+        codingAgentSetupApprovalAudit: v.optional(
+            v.array(
+                v.object({
+                    action: v.union(v.literal("grant"), v.literal("withdraw")),
+                    at: v.number(),
+                    id: v.string(),
+                    published: v.optional(v.boolean()),
+                    repoUrl: v.string(),
+                    setupSha: v.string(),
+                }),
+            ),
+        ),
+        // The `.neore/setup` runs the user approved in a coding-agent sandbox: the repository (clone form) and the checkout's
+        // commit id (`git rev-parse HEAD`, named `setupSha`), oldest first, capped (`coding_agents.functions.approveRepoSetup`). Server-written only.
+        codingAgentSetupApprovals: v.optional(v.array(v.object({ approvedAt: v.number(), repoUrl: v.string(), setupSha: v.string() }))),
         customAIProviders: v.optional(v.any()),
         customization: v.optional(v.any()),
         customModels: v.optional(v.any()),
@@ -832,6 +849,16 @@ export const schema = defineSchema({
         finishedAt: v.optional(v.number()),
         // A "Fix setup" run: the setup step it repairs, which it skips so its agent can run (`setup-fix.ts`).
         fixesSetupStep: v.optional(v.string()),
+        // The backend's record of the key hand-over, kept outside the sandbox: "offering" while an offer is in flight or lost,
+        // "sending" once the publish is about to run (it may have delivered), "delivered" once the script took the key. Neither lets a later key request in the sandbox trigger another offer.
+        keyHandover: v.optional(v.union(v.literal("offering"), v.literal("sending"), v.literal("delivered"))),
+        // When the open offer was made: an offer never settled lapses after `KEY_OFFER_LEASE_MS`.
+        keyOfferedAt: v.optional(v.number()),
+        // Counts the offers made: a poll that holds an older offer than the current one is stale and changes nothing.
+        keyOfferGeneration: v.optional(v.number()),
+        // Set when the run is claimed, before its script exists: this run uses the delayed key hand-over. A run without it
+        // (started by the earlier script, which got the key in its environment) never takes part in a hand-over.
+        keyProtocol: v.optional(v.boolean()),
         log: v.string(),
         // Byte offset into the sandbox's run log the poller has consumed.
         logOffset: v.optional(v.number()),
@@ -851,6 +878,10 @@ export const schema = defineSchema({
         prUrl: v.optional(v.string()),
         repoUrl: v.string(),
         sandboxId: v.optional(v.string()),
+        // Set by the first poll that offers the provider key, and never cleared: the approval prompt is decided by then (`claimKeyHandover`).
+        setupApprovalClosed: v.optional(v.boolean()),
+        // The checkout commit id (`git rev-parse HEAD`) whose `.neore/setup` this run skipped for lack of approval, until it is approved (`approveRepoSetup`).
+        setupApprovalSha: v.optional(v.string()),
         // The step a `setup-failed` run stopped at and the capped, redacted end of its log, kept for "Fix setup".
         setupFailure: v.optional(v.object({ logTail: v.string(), step: v.string() })),
         // On a fix run: the failed run it repairs, so its finish notification can link where that run was started.

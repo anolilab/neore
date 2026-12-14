@@ -4417,6 +4417,10 @@ msgstr "审批"
 msgid "Approval"
 msgstr "审批"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Approval revoked"
+msgstr "已撤销批准"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Approvals"
 msgstr "批准"
@@ -4451,6 +4455,10 @@ msgstr "批准验证码"
 msgid "Approve runs the call once and the reply continues from its result. Deny sends a denial back to the model, which carries on without that tool."
 msgstr "批准会运行该调用一次，回复基于其结果继续。拒绝会将拒绝结果返回给模型，模型将在没有该工具的情况下继续。"
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Approve setup"
+msgstr "批准设置"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Approve the request in the desktop app on {name}."
 msgstr "请在 {name} 上的桌面应用中批准此请求。"
@@ -4471,6 +4479,10 @@ msgstr "已批准且不是草稿。不检查分支保护。"
 #: src/features/chat/thread/tool-auto-approval.tsx
 msgid "Approved automatically — low risk"
 msgstr "已自动批准——低风险"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Approved repository setups"
+msgstr "已批准的仓库设置"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "Approving…"
@@ -7910,6 +7922,10 @@ msgstr "需要 Black Forest Labs 顶级图像质量的商业项目"
 msgid "Commit"
 msgstr "提交"
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Commit {shortId} approved. Start a new run to use it; this run has already started without setup."
+msgstr "提交 {shortId} 已批准。请开始新的运行来使用它；本次运行已在没有设置的情况下启动。"
+
 #: src/features/chat/header/commit-button.tsx
 #: src/features/chat/header/direct-commit.tsx
 msgid "Commit and open a pull request"
@@ -9258,6 +9274,10 @@ msgstr "无法回答。请重试。"
 #: src/features/pages/components/page-agent-dialog.tsx
 msgid "Could not apply the changes"
 msgstr "无法应用更改"
+
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Could not approve the setup script."
+msgstr "无法批准设置脚本。"
 
 #. placeholder {0}: failed.join(", ")
 #: src/features/chat/thread/use-ask-user-attachments.ts
@@ -14755,6 +14775,10 @@ msgstr "撤销会话失败"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to revoke the allow"
 msgstr "撤销允许失败"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Failed to revoke the approval"
+msgstr "无法撤销批准"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Failed to rotate the secret"
@@ -23986,6 +24010,10 @@ msgstr "没有与搜索匹配的远程 MCP 服务器。"
 msgid "No replies recorded for this period."
 msgstr "此期间没有记录到回复。"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "No repository setups are approved."
+msgstr "没有已批准的仓库设置。"
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No resolved comments."
 msgstr "没有已解决的评论。"
@@ -29508,6 +29536,10 @@ msgstr "代码仓库"
 msgid "Repository address"
 msgstr "代码仓库地址"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Repository setups you approved a coding agent to run. Revoking applies to runs that start later, not to one already running."
+msgstr "你批准编码代理运行的仓库设置。撤销适用于之后开始的运行，不影响正在运行的运行。"
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Repository to watch"
 msgstr "要监视的仓库"
@@ -30028,6 +30060,7 @@ msgstr "审核备注"
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
 #: src/features/pages/components/page-share-dialog.tsx
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Revoke"
 msgstr "撤销"
@@ -30035,6 +30068,10 @@ msgstr "撤销"
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "Revoke All Sessions"
 msgstr "撤销所有会话"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Revoke approval for {label} at {shortId}"
+msgstr "撤销对 {label} 在 {shortId} 的批准"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Revoke link"
@@ -31880,6 +31917,10 @@ msgstr "设置搜索结果"
 msgid "Settings:"
 msgstr "设置："
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup approved — start a new run to use it"
+msgstr "设置已批准 — 开始新的运行来使用它"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Setup guide: Ollama and LM Studio"
 msgstr "设置指南：Ollama 和 LM Studio"
@@ -31887,6 +31928,10 @@ msgstr "设置指南：Ollama 和 LM Studio"
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 msgid "Setup required"
 msgstr "需要设置"
+
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup was skipped: commit {shortId} is not approved to run its setup script."
+msgstr "已跳过设置：提交 {shortId} 尚未获准运行其设置脚本。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Several agents in one chat"

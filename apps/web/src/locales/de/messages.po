@@ -4417,6 +4417,10 @@ msgstr "Genehmigung"
 msgid "Approval"
 msgstr "Genehmigung"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Approval revoked"
+msgstr "Genehmigung widerrufen"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Approvals"
 msgstr "Genehmigungen"
@@ -4451,6 +4455,10 @@ msgstr "Code genehmigen"
 msgid "Approve runs the call once and the reply continues from its result. Deny sends a denial back to the model, which carries on without that tool."
 msgstr "Genehmigen führt den Aufruf einmal aus, und die Antwort geht von dessen Ergebnis aus weiter. Ablehnen schickt eine Ablehnung an das Modell, das ohne dieses Tool weitermacht."
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Approve setup"
+msgstr "Einrichtung genehmigen"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Approve the request in the desktop app on {name}."
 msgstr "Bestätige die Anfrage in der Desktop-App auf {name}."
@@ -4471,6 +4479,10 @@ msgstr "Genehmigt und kein Entwurf. Der Branch-Schutz wird nicht geprüft."
 #: src/features/chat/thread/tool-auto-approval.tsx
 msgid "Approved automatically — low risk"
 msgstr "Automatisch genehmigt – geringes Risiko"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Approved repository setups"
+msgstr "Genehmigte Repository-Einrichtungen"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "Approving…"
@@ -7910,6 +7922,10 @@ msgstr "Kommerzielle Projekte, die die absolut beste Bildqualität von Black For
 msgid "Commit"
 msgstr "Committen"
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Commit {shortId} approved. Start a new run to use it; this run has already started without setup."
+msgstr "Commit {shortId} genehmigt. Starte einen neuen Lauf, um sie zu nutzen; dieser Lauf wurde bereits ohne Einrichtung gestartet."
+
 #: src/features/chat/header/commit-button.tsx
 #: src/features/chat/header/direct-commit.tsx
 msgid "Commit and open a pull request"
@@ -9258,6 +9274,10 @@ msgstr "Antwort nicht möglich. Bitte versuche es erneut."
 #: src/features/pages/components/page-agent-dialog.tsx
 msgid "Could not apply the changes"
 msgstr "Die Änderungen konnten nicht übernommen werden"
+
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Could not approve the setup script."
+msgstr "Das Einrichtungsskript konnte nicht genehmigt werden."
 
 #. placeholder {0}: failed.join(", ")
 #: src/features/chat/thread/use-ask-user-attachments.ts
@@ -14755,6 +14775,10 @@ msgstr "Sitzungen konnten nicht widerrufen werden"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to revoke the allow"
 msgstr "Die Freigabe konnte nicht widerrufen werden"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Failed to revoke the approval"
+msgstr "Die Genehmigung konnte nicht widerrufen werden"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Failed to rotate the secret"
@@ -23986,6 +24010,10 @@ msgstr "Keine Remote-MCP-Server entsprechen deiner Suche."
 msgid "No replies recorded for this period."
 msgstr "Für diesen Zeitraum wurden keine Antworten erfasst."
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "No repository setups are approved."
+msgstr "Keine Repository-Einrichtung ist genehmigt."
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No resolved comments."
 msgstr "Keine erledigten Kommentare."
@@ -29508,6 +29536,10 @@ msgstr "Repository"
 msgid "Repository address"
 msgstr "Repository-Adresse"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Repository setups you approved a coding agent to run. Revoking applies to runs that start later, not to one already running."
+msgstr "Repository-Einrichtungen, deren Ausführung durch einen Coding-Agenten du genehmigt hast. Ein Widerruf gilt für Läufe, die später starten, nicht für einen laufenden."
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Repository to watch"
 msgstr "Zu beobachtendes Repository"
@@ -30028,6 +30060,7 @@ msgstr "Notiz des Prüfers"
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
 #: src/features/pages/components/page-share-dialog.tsx
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Revoke"
 msgstr "Widerrufen"
@@ -30035,6 +30068,10 @@ msgstr "Widerrufen"
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "Revoke All Sessions"
 msgstr "Alle Sitzungen widerrufen"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Revoke approval for {label} at {shortId}"
+msgstr "Genehmigung für {label} bei {shortId} widerrufen"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Revoke link"
@@ -31880,6 +31917,10 @@ msgstr "Suchergebnisse in den Einstellungen"
 msgid "Settings:"
 msgstr "Einstellungen:"
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup approved — start a new run to use it"
+msgstr "Einrichtung genehmigt — starte einen neuen Lauf, um sie zu nutzen"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Setup guide: Ollama and LM Studio"
 msgstr "Einrichtungsanleitung: Ollama und LM Studio"
@@ -31887,6 +31928,10 @@ msgstr "Einrichtungsanleitung: Ollama und LM Studio"
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 msgid "Setup required"
 msgstr "Einrichtung erforderlich"
+
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup was skipped: commit {shortId} is not approved to run its setup script."
+msgstr "Einrichtung übersprungen: Commit {shortId} ist nicht für die Ausführung seines Einrichtungsskripts genehmigt."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Several agents in one chat"
