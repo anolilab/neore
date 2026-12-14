@@ -123,8 +123,9 @@ interface Upsert {
 /** Vectorize with the ids it holds and the key each has; `upsertNow` stores, `getByIds` answers what it holds. */
 const fakeIndex = (
     held: Record<string, string | undefined>,
-    options: { beforeRequeue?: (ctx: any) => Promise<void>; dropUpserts?: boolean; failGet?: boolean } = {},
+    options: { beforeRequeue?: (ctx: any) => Promise<void>; dropUpserts?: boolean; failGet?: boolean; userKeys?: Record<string, string> } = {},
 ) => {
+    const userKeys = options.userKeys ?? {};
     const holder: { ctx?: any } = {};
     const deletes: string[] = [];
     const upserts: Upsert[] = [];
@@ -151,7 +152,18 @@ const fakeIndex = (
                     throw new Error("vectorize unavailable");
                 }
 
-                return ids.flatMap((id) => (id in held ? [{ id, metadata: held[id] === undefined ? {} : { memory_scope: held[id] }, values: [] }] : []));
+                return ids.flatMap((id) =>
+                    id in held
+                        ? [
+                              {
+                                  id,
+                                  metadata:
+                                      held[id] === undefined ? {} : { memory_scope: held[id], model_table_userId: userKeys[id] ?? `bge-m3|memories|${OWNER}` },
+                                  values: [],
+                              },
+                          ]
+                        : [],
+                );
             },
             upsert: async (_index: string, input: Upsert) => {
                 upserts.push(input);
@@ -162,6 +174,7 @@ const fakeIndex = (
                 }
 
                 held[input.id] = input.metadata?.memory_scope as string | undefined;
+                userKeys[input.id] = input.metadata?.model_table_userId as string;
             },
         },
     };
@@ -683,6 +696,27 @@ describe("the scan, the run token and the backfill", () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+});
+
+describe("a merged guest's vector", () => {
+    it("is repaired when the index holds its scope but still names the guest, and then verified", async () => {
+        const { claimedAt, vectorId } = await run(async (ctx) => {
+            const seeded = await seedMemory(ctx);
+
+            return { claimedAt: await claimWalkDone(ctx), vectorId: seeded };
+        });
+        // Right scope in the index, the guest's user key: the scope check alone passes it, the filtered query never matches it.
+        const userKeys = { [vectorId]: "bge-m3|memories|guest-old" };
+        const index = fakeIndex({ [vectorId]: "u" }, { userKeys });
+
+        expect(await verify(index, claimedAt)).toMatchObject({ repaired: 1, verified: false });
+        expect(index.upserts[0]?.metadata).toMatchObject({ memory_scope: "u", model_table_userId: `bge-m3|memories|${OWNER}` });
+        expect(userKeys[vectorId]).toBe(`bge-m3|memories|${OWNER}`);
+
+        // The index now matches what the filtered query selects on: the next pass is clean.
+        expect(await verify(index, claimedAt)).toMatchObject({ repaired: 0, verified: true });
+        expect(await filterOn()).toBe(true);
     });
 });
 
