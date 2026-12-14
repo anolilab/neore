@@ -344,7 +344,7 @@ const ThreadPullRequests = ({
     };
 
     return (
-        <div className={cn("flex items-center gap-2", compact ? "min-w-0 flex-nowrap" : "flex-wrap")}>
+        <div className={cn("flex items-center gap-2", compact ? "min-w-7 flex-nowrap" : "flex-wrap")}>
             {links.isPending && links.fetchStatus === "fetching" && (
                 <span className="sr-only" role="status">
                     {t`Loading the linked pull requests…`}
