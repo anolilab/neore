@@ -50,7 +50,7 @@ const ComposerPhoneOverflow: FC<{ children: ReactNode }> = ({ children }) => {
                         aria-hidden="true"
                         className={cn(
                             "absolute top-2 right-2 size-2 rounded-full forced-colors:bg-[CanvasText]",
-                            isContextCritical ? "bg-destructive" : "bg-warning",
+                            isContextCritical ? "bg-destructive" : "bg-warning-foreground",
                         )}
                     />
                 )}
