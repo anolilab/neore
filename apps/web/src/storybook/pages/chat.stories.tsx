@@ -89,7 +89,12 @@ export const Thread: Story = {
         const isPhone = globalThis.matchMedia("(width < 40rem)").matches;
 
         if (isPhone) {
-            await userEvent.click(await canvas.findByRole("button", { name: "Composer options" }, PAGE_WAIT));
+            const options = await canvas.findByRole("button", { name: "Composer options" }, PAGE_WAIT);
+
+            // Only in the popup: the toolbar itself must not also carry the selector.
+            await expect(canvas.queryByRole("combobox", { name: /^Response language:/ })).not.toBeInTheDocument();
+            await userEvent.click(options);
+
             const dialog = await within(document.body).findByRole("dialog", { name: "Composer options" });
 
             // The popup fades in: wait for it, so the visibility check does not race its zero-opacity first frame.

@@ -719,6 +719,7 @@ const Composer: FC<ComposerProps> = ({
                 {/* Main composer using ComposerBase */}
                 <ComposerBase
                     animateEntrance={animateEntrance}
+                    touchToolbar
                     bottomToolbar={
                         <>
                             <ComposerModelSelector />

@@ -133,7 +133,11 @@ const ComposerModelSelector: FC<ComposerModelSelectorProps> = ({ className }) =>
                 variant="ghost"
             />
             {canRouteAuto && (
-                <div aria-labelledby={autoLabelId} className="flex items-center gap-1.5 max-sm:min-h-11 max-sm:min-w-11 max-sm:justify-center" role="group">
+                <div
+                    aria-labelledby={autoLabelId}
+                    className="flex items-center gap-1.5 max-sm:min-h-11 max-sm:min-w-11 max-sm:justify-center max-sm:px-2.5"
+                    role="group"
+                >
                     <span className="text-muted-foreground text-xs @max-[26rem]/strip:sr-only" id={autoLabelId}>{t`Auto`}</span>
                     <Switch
                         aria-labelledby={autoLabelId}
