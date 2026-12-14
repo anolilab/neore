@@ -539,6 +539,8 @@ export const eraseStartClaimsOnOwnerShards = internalAction
     .input({ userId: v.string() })
     .output(v.object({ hasMore: v.boolean() }))
     .action(async ({ args: { userId }, ctx: context }) => {
+        // Routes that point at this account's own shard go too: the shard is going, and they would name an account that is gone.
+        const owned = await context.runMutation(internal.chat.start_claim.dropStartClaimRoutesOfOwner, { ownerId: userId });
         const owners = await context.runQuery(internal.chat.start_claim.listStartClaimRoutes, { limit: SWEEP_CLAIM_OWNERS_PER_ACTION, userId });
         const { unfinished } = await sweepClaimOwners(
             owners,
@@ -552,7 +554,7 @@ export const eraseStartClaimsOnOwnerShards = internalAction
             { budget: SWEEP_CALL_BUDGET - 1 },
         );
 
-        return { hasMore: unfinished !== null || owners.length === SWEEP_CLAIM_OWNERS_PER_ACTION };
+        return { hasMore: owned.hasMore || unfinished !== null || owners.length === SWEEP_CLAIM_OWNERS_PER_ACTION };
     });
 
 /**

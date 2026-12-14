@@ -31,6 +31,7 @@ import {
     savedStartOf,
     backfillStartClaimRoutesPage,
     dropStartClaimRoute,
+    dropStartClaimRoutesOfOwner,
     eraseStartClaimsOfUser,
     listStartClaimRoutes,
 } from "./start-claim";
@@ -1205,6 +1206,33 @@ describe("/chat/start with clientMessageId", () => {
 
         expect(await countRows("messages")).toBe(0);
         expect(await countRows("startClaimRoutes")).toBe(0);
+    });
+
+    it("removes the routes that point at an erased owner's shard, and no other", async () => {
+        await run(async (ctx) => {
+            await ctx.db.insert("startClaimRoutes", { accountId: "c1", createdAt: 1, ownerId: "erased-owner", userId: "c1" });
+            await ctx.db.insert("startClaimRoutes", { accountId: "c2", createdAt: 1, ownerId: "other-owner", userId: "c2" });
+        });
+
+        expect((await run(async (ctx) => await ctx.runMutation(dropStartClaimRoutesOfOwner, { ownerId: "erased-owner" }))).hasMore).toBe(false);
+
+        const left = await run(async (ctx) => await ctx.db.query("startClaimRoutes").collect());
+
+        expect(left.map((route: { ownerId: string }) => route.ownerId)).toStrictEqual(["other-owner"]);
+    });
+
+    it("tells a trashed chat from a deleted one in the saved-start lookup, which the owner can undo", async () => {
+        state.streamFails = true;
+        await expect(send({ clientMessageId: "to-trash" })).rejects.toThrow();
+
+        const lookup = async (): Promise<any> => await run(async (ctx) => await savedStartOf(ctx, OWNER, "to-trash"));
+        const found = await lookup();
+
+        await run(async (ctx) => await ctx.db.patch("threads", found.threadId, { deleted: true, deletedAt: Date.now() }));
+        expect((await lookup()).outcome).toBe("trashed");
+
+        await run(async (ctx) => await ctx.db.patch("threads", found.threadId, { deletingAt: Date.now() }));
+        expect((await lookup()).outcome).toBe("gone");
     });
 
     it("does not relink a legacy claim of an account that was erased before the backfill reached it, and removes the claim", async () => {

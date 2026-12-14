@@ -61,6 +61,8 @@ const SYSTEM_DB_IMPORTERS = [
     "agent/thread-passcode.ts",
     // The thread OWNER's id, read to record where a collaborator's pin lives: no thread row is returned, and the route written is the caller's own.
     "chat/pins/functions.ts",
+    // The chat a caller's own saved send went into, to say whether it still takes their write: a decision read through the write gate, never handed back as a row.
+    "chat/start-claim.ts",
     // A document's versions, read after `historyDocument` admitted the caller (its own author, or a member with the thread's read grant).
     "agent/document-history.ts",
     "chat/functions.ts",

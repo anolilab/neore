@@ -253,7 +253,8 @@ const Chat = () => {
     // A list entry reopens the unsaved chat it names; a param that is not an unsaved chat's key (a crafted link) is ignored, and any
     // other new chat has a key of its own.
     const [unsavedChatKey] = useState(() => {
-        if (typeof unsavedParameter === "string" && unsavedParameter.startsWith(UNSAVED_CHAT_PREFIX)) {
+        // Only a key the app issued, whose queue still holds prompts: a link cannot make a queue for a key of its own choosing.
+        if (typeof unsavedParameter === "string" && unsavedParameter.startsWith(UNSAVED_CHAT_PREFIX) && returnedPrompts.list(unsavedParameter).length > 0) {
             return unsavedParameter;
         }
 
@@ -339,10 +340,16 @@ const Chat = () => {
 
     // Locked, gone or no longer shared: the saved copy is dropped, and nothing of it stays on screen.
     const showRefused = useCallback(
-        (refusedThreadId: string) => {
+        (refusedThreadId: string, { isPublished = false }: { isPublished?: boolean } = {}) => {
             clearRefusedScreen();
-            // Its returned prompts may be saved messages of it: none stays to read or resend.
-            returnedPrompts.forget(refusedThreadId);
+
+            // Its returned prompts may be saved messages of it: none stays to read or resend. Once per refusal: a read's refusal was
+            // published (and its prompts forgotten) when it arrived, before the saved copy was dropped, and a repeat of it now would
+            // drop a prompt queued after the chat reopened.
+            if (!isPublished) {
+                returnedPrompts.forget(refusedThreadId);
+            }
+
             handledRefusals.current = returnedPrompts.refusalCount(refusedThreadId);
 
             // A chat the server refuses is not reopened on launch, and only this account's record of it is forgotten.
@@ -382,7 +389,7 @@ const Chat = () => {
             return olderPageOf(result, {
                 onFailure,
                 onRefused: () => {
-                    showRefused(id);
+                    showRefused(id, { isPublished: true });
                 },
             });
         },
@@ -477,7 +484,7 @@ const Chat = () => {
                     break;
                 }
                 case "refused": {
-                    showRefused(id);
+                    showRefused(id, { isPublished: true });
                     reportRead("succeeded");
                     break;
                 }
@@ -762,9 +769,11 @@ const Chat = () => {
     // For a returned prompt of a new chat whose answer was lost: finds the chat the server saved it into and links the item to it, so a
     // lock or delete on that chat applies to the item before it is sent again (`lookupSavedStart`). `true` when that chat refuses now.
     // A failed lookup lets the resend go: the server checks the same chat when it answers.
-    const isSavedChatRefused = async (item: ReturnedPrompt, target: string | undefined): Promise<boolean> => {
+    // The error that stops the resend, or undefined to let it go: a chat that is locked or deleted drops the item (a refusal of the chat),
+    // while one in the trash, which its owner can undo, or one the person may no longer write to, keeps the prompt with the reason.
+    const savedChatStop = async (item: ReturnedPrompt, target: string | undefined): Promise<ChatError | undefined> => {
         if (target !== undefined || item.clientMessageId === null || item.savedThreadId !== undefined) {
-            return false;
+            return undefined;
         }
 
         // When the lookup began: a refusal it reports is ordered against reads of the chat from here, not from when it lands.
@@ -775,26 +784,32 @@ const Chat = () => {
         );
 
         if (saved === undefined || saved.outcome === "none") {
-            return false;
+            return undefined;
         }
 
         returnedPrompts.update(item.id, { savedThreadId: saved.threadId });
 
         if (saved.outcome === "ok") {
-            return false;
+            return undefined;
         }
 
-        returnedPrompts.forget(saved.threadId, lookedUpAt, { isGone: saved.outcome === "denied" });
+        if (saved.outcome === "trashed" || saved.outcome === "denied") {
+            const reason = saved.outcome === "trashed" ? "This chat is in the trash. Restore it to send this message." : "You can no longer send to this chat.";
+
+            return new ChatError(reason, { code: "thread_unavailable", isRefusal: true, status: 403 });
+        }
+
+        returnedPrompts.forget(saved.threadId, lookedUpAt, { isGone: saved.outcome === "gone" });
 
         // A chat read successfully since the lookup began is open: the stale refusal stops nothing.
         if (!returnedPrompts.isRefused(saved.threadId)) {
-            return false;
+            return undefined;
         }
 
         // A refused chat leaves nothing on the device to reopen offline: its saved history goes, as the thread list drops a locked one.
         settleQuietly(cache?.forgetThreads([saved.threadId]));
 
-        return true;
+        return new ChatError("This chat is locked or no longer available.", { code: "thread_locked", isRefusal: true, status: 403 });
     };
 
     // Sends the composer's prompt, or resends a returned prompt (`from`), which leaves the composer as it is.
@@ -879,9 +894,11 @@ const Chat = () => {
 
             getClient().setAuthToken(jwt);
 
-            // A prompt of a new chat whose answer was lost: its chat may have been locked or deleted since (`isSavedChatRefused`).
-            if (resent && await isSavedChatRefused(resent, target)) {
-                throw new ChatError("This chat is locked or no longer available.", { code: "thread_locked", isRefusal: true, status: 403 });
+            // A prompt of a new chat whose answer was lost: its chat may have been locked or deleted since (`savedChatStop`).
+            const stop = resent ? await savedChatStop(resent, target) : undefined;
+
+            if (stop) {
+                throw stop;
             }
 
             // Nothing is held back for later: a send that finds the app offline is refused, not queued. Online, the same send

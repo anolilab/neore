@@ -33,6 +33,15 @@ this is not test-only: a procedure that admits several threads reads each one's 
 (`admittedThreadDb`, `admittedThreadMessages`; `findSentNote`, `listSubAgentApprovals`).
 `agent/messages.ts#pinFollowingRowParent` is exposed.
 
+**Not filed yet (owner to decide): a read of a global marker is not a fence for a later shard write.** `recordStartSaved`
+(`backend/lunora/chat/start-claim.ts`) reads the account's `erasing` marker from `accountMoves` (a global table, `consistency:
+"primary"`) and then writes the claim on the chat owner's shard and the route in a global table. Those are different stores in
+different transactions, and the platform gives no way to make the marker read a fence for the writes: an erasure that begins
+after the read can still commit before them. The erasure sweeps a user's saved send claims twice, with a 2-minute grace between
+(`gdpr/workflows/deletion-workflow.ts`), which closes a send admitted before the marker. What stays open is a send whose marker
+read happened before the erasure began and whose shard write commits after the second sweep, more than the grace later. A
+transaction that spans the global table and an owner shard, or a fence the shard write can check itself, would close it.
+
 **Not filed yet (owner to decide): a failed vector upsert is not retried.** In `@lunora/do@alpha.282` the write-through
 vector sync runs after commit (`deferAfterCommit`); a failed Vectorize upsert is logged by `flushAfterCommit`, not thrown or
 re-queued, and nothing a mutation can read records it. The row then holds the new columns while the index keeps the old

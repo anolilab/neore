@@ -33,6 +33,7 @@ import { getUser } from "../auth/lib/better-auth-queries";
 import { isErasing } from "../lib/account-moves";
 import { mergedGuestTarget } from "../lib/shard-routes";
 import { authQuery } from "../lib/crpc";
+import { systemDb } from "../lib/rls/scope";
 import { patchRow } from "../lib/patch";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
@@ -222,7 +223,11 @@ export const peekChatStart = internalQuery
  * (it never got a thread id) asks this before resending, so the prompt is linked to its chat and a lock or a delete on it is
  * applied to the item first. Read-only; `none` when nothing was saved under the id (or the chat is gone).
  */
-type SavedStart = { outcome: "none" } | { outcome: "denied" | "locked" | "ok"; threadId: string };
+/**
+ * `gone`: deleted for good or being deleted. `trashed`: in the trash, which its owner can undo. `denied`: the caller may not write
+ * to it now. `locked`: locked without a proof. `ok`: it takes the caller's write.
+ */
+type SavedStart = { outcome: "none" } | { outcome: "denied" | "gone" | "locked" | "ok" | "trashed"; threadId: string };
 
 export const savedStartOf = async (ctx: Pick<QueryCtx, "db">, userId: string, clientMessageId: string): Promise<SavedStart> => {
     const existing = await claimRow(ctx, CHAT_START_SCOPE, startKey(userId, clientMessageId));
@@ -232,11 +237,18 @@ export const savedStartOf = async (ctx: Pick<QueryCtx, "db">, userId: string, cl
         return { outcome: "none" };
     }
 
-    const thread = await ctx.db.get("threads", record.threadId as Id<"threads">);
-    const outcome =
-        thread === null || thread.deleted === true || thread.deletingAt !== undefined
-            ? ("denied" as const)
-            : await threadGateOutcome(ctx, { level: "write", primary: true, threadId: record.threadId as Id<"threads">, userId });
+    // Read past row-level security: a collaborator is not the thread row's reader, and a guarded read would call a shared chat gone.
+    const thread = await systemDb(ctx).get("threads", record.threadId as Id<"threads">);
+
+    if (thread === null || thread.deletingAt !== undefined) {
+        return { outcome: "gone", threadId: record.threadId };
+    }
+
+    if (thread.deleted === true) {
+        return { outcome: "trashed", threadId: record.threadId };
+    }
+
+    const outcome = await threadGateOutcome(ctx, { level: "write", primary: true, threadId: record.threadId as Id<"threads">, userId });
 
     return { outcome, threadId: record.threadId };
 };
@@ -246,7 +258,10 @@ export const lookupSavedStart = authQuery
     .output(
         v.union(
             v.object({ outcome: v.literal("none") }),
-            v.object({ outcome: v.union(v.literal("denied"), v.literal("locked"), v.literal("ok")), threadId: v.string() }),
+            v.object({
+                outcome: v.union(v.literal("denied"), v.literal("gone"), v.literal("locked"), v.literal("ok"), v.literal("trashed")),
+                threadId: v.string(),
+            }),
         ),
     )
     .query(async ({ args: { clientMessageId }, ctx }) => {
@@ -443,6 +458,21 @@ export const listStartClaimRoutes = internalQuery
         });
     });
 
+/**
+ * Removes the routes that point at an erased chat owner's shard, a batch per call: their shard goes with them, and a collaborator's
+ * route to it names an account that is gone. Repeated by the erasure while `hasMore`.
+ */
+export const dropStartClaimRoutesOfOwner = internalMutation
+    .input({ ownerId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ hasMore: v.boolean() }))
+    .mutation(async ({ args: { ownerId }, ctx }) => {
+        const { page } = await ctx.db.startClaimRoutes.findMany({ consistency: "primary", limit: ERASE_CLAIMS_BATCH, where: { ownerId } });
+
+        await Promise.all(page.map((route) => ctx.db.delete("startClaimRoutes", route._id)));
+
+        return { hasMore: page.length === ERASE_CLAIMS_BATCH };
+    });
+
 /** Takes the route to an owner shard away once that shard's claims of the sender are gone. */
 export const dropStartClaimRoute = internalMutation
     .input({ ownerId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
@@ -610,6 +640,8 @@ export const recordStartSaved = async (
 ): Promise<void> => {
     const { existing, record } = await heldClaim(ctx, claim);
 
+    // The marker is read from a global table and the writes below go to this shard and another table: the platform has no fence across them,
+    // so a send whose read precedes an erasure can commit after its second sweep (`docs/agents/lunora-upstream.md`).
     // An account being erased saves nothing new: the erasure's sweep of its claims has read their routes already, or is about to, and a
     // route or claim written after it would outlive the account. The same marker the pin writes check in their own transaction.
     // A finished erasure has no marker left, so the account's absence says it: its user row is gone.

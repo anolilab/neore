@@ -3765,6 +3765,7 @@ export const schema = defineSchema({
     })
         .global()
         .index("by_account", ["accountId"])
+        .index("by_owner", ["ownerId"])
         .index("by_user_and_owner", ["userId", "ownerId"]),
 
     streamDeltas: defineTable({

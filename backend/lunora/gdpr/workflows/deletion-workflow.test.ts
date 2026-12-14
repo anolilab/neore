@@ -668,8 +668,25 @@ describe("account deletion workflow: the owner-shard sweep", () => {
         expect(stepNames()).toContain("erase-pins-grace");
         expect(stepNames()).toContain("erase-pins-on-owner-shards-again-0");
         expect(sleeps).toContain("2 minutes");
-        // Saved send claims are swept twice, with a grace between, as the pins are.
-        expect(stepNames()).toContain("erase-start-claims-on-owner-shards-again");
+    });
+
+    it("marks the account erasing, sweeps its saved send claims, waits the grace, and only then sweeps them again, before the user's own rows go", async () => {
+        await execute();
+
+        const names = stepNames();
+        const marker = names.indexOf("begin-account-erasure");
+        const first = names.indexOf("erase-start-claims-on-owner-shards");
+        const grace = names.indexOf("erase-start-claims-grace");
+        const again = names.indexOf("erase-start-claims-on-owner-shards-again");
+        const own = names.indexOf("delete-user-integrations");
+
+        expect([marker, first, grace, again, own].every((index) => index >= 0)).toBe(true);
+        // A send admitted before the marker and saved after the first read is found by the second sweep, which cannot run before the
+        // grace or before the first sweep, and the marker is up before either.
+        expect(marker).toBeLessThan(first);
+        expect(first).toBeLessThan(grace);
+        expect(grace).toBeLessThan(again);
+        expect(again).toBeLessThan(own);
     });
 
     it("sweeps the owner shards, waits the grace period, sweeps again, and only then drains the routes", async () => {

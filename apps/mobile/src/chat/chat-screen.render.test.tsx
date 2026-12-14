@@ -681,6 +681,43 @@ describe("the chat screen's composer", () => {
         expect(mounted.container?.textContent).not.toContain("Not for a stranger");
     });
 
+    it("issues no queue for an unsaved key the app never issued, whatever a link says", async () => {
+        harness.routeThreadId = "new";
+        harness.routeUnsaved = "new:99";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await sendAndRefuse("Under a made-up key");
+
+        expect(returnedPrompts.list("new:99")).toStrictEqual([]);
+        expect(returnedPrompts.unsavedChats()).toHaveLength(1);
+        expect(returnedPrompts.unsavedChats()[0]?.key).not.toBe("new:99");
+    });
+
+    it("keeps a prompt whose chat is in the trash, with a reason, instead of dropping it", async () => {
+        harness.routeThreadId = "new";
+        harness.savedStart = { outcome: "trashed", threadId: "t8" };
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await sendAndRefuse("Trashed chat prompt");
+
+        harness.savedStartFor = harness.startedIds.at(0);
+        harness.startedIds.length = 0;
+
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+        });
+        await vi.waitFor(() => {
+            expect(mounted.container?.textContent).toContain("in the trash");
+        });
+
+        // Not sent, not dropped, and the chat is not marked gone: restoring it brings it back.
+        expect(harness.startedIds).toHaveLength(0);
+        expect(mounted.container?.textContent).toContain("Trashed chat prompt");
+        expect(returnedPrompts.isRefused("t8")).toBe(false);
+    });
+
     it("lists a new chat left with a failed prompt, and reopens it with that prompt", async () => {
         harness.routeThreadId = "new";
         act(() => {
@@ -1043,6 +1080,45 @@ describe("the chat screen's composer", () => {
         await act(async () => {
             releaseForget?.();
         });
+    });
+
+    it("forgets a chat's prompts once, when its refusal is published, so a late repeat does not drop a prompt queued after it reopened", async () => {
+        let releaseForget: (() => void) | undefined;
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` needs Node 22.11; the package allows 22.0
+        const forgetting = new Promise<void>((resolve) => {
+            releaseForget = resolve;
+        });
+        const forgetStarted = new Promise<void>((resolve) => {
+            stable.offline.cache = {
+                forgetThreads: async () => {
+                    resolve();
+                    await forgetting;
+                },
+                loadMessages: async () => [],
+                saveMessages: async () => {},
+            } as never;
+        });
+
+        harness.newestPageGate = async () => {
+            throw Object.assign(new Error("Forbidden"), { code: "FORBIDDEN" });
+        };
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await act(async () => {
+            await forgetStarted;
+        });
+
+        // The refusal is public. While the saved copy is still being dropped, a read succeeds (the lock was lifted) and a prompt is queued.
+        act(() => {
+            returnedPrompts.allow("t1", Date.now() + 1);
+            returnedPrompts.add("t1", { clientMessageId: "kept", prompt: "Queued after it reopened", reason: "x" });
+        });
+        await act(async () => {
+            releaseForget?.();
+        });
+
+        expect(returnedPrompts.list("t1").map((item) => item.prompt)).toStrictEqual(["Queued after it reopened"]);
     });
 
     it("treats a start the server refuses for the chat like a refused read: no item is kept or given back", async () => {

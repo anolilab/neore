@@ -9,7 +9,7 @@ import { UnsavedChatRow } from "./unsaved-chat-row";
 
 // eslint-disable-next-line no-restricted-syntax -- react-native cannot load in Node
 vi.mock(import("react-native"), () => ({
-    Pressable: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+    Pressable: ({ accessibilityHint, children }: { accessibilityHint?: string; children: ReactNode }) => <div data-hint={accessibilityHint}>{children}</div>,
     Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 } as never));
 
@@ -50,6 +50,8 @@ describe(UnsavedChatRow, () => {
 
         expect(mounted.container?.textContent).toContain("1 message may have been sent");
         expect(mounted.container?.textContent).not.toContain("not sent");
+        // The hint under it agrees: it does not call the messages unsent.
+        expect(mounted.container?.querySelector<HTMLElement>("[data-hint]")?.dataset.hint).not.toContain("not sent");
     });
 
     it("says one message in the singular", () => {
