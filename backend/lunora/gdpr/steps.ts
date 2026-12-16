@@ -128,6 +128,7 @@ export const collectSettings = internalQuery
                       mcpSecretHeaders: undefined,
                       messengerKeys: undefined,
                       providerApiKeys: undefined,
+                      sensitiveTermsEncrypted: undefined,
                   }
                 : null,
             userSettings: userSettings || null,

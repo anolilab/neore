@@ -1,10 +1,13 @@
 import type { Context as AiContext } from "@ai-sdk/provider-utils";
 import { getErrorMessage } from "@ai-sdk/provider-utils";
-import type { StepResult, StreamTextResult, ToolSet, UIMessage as AIUIMessage } from "ai";
+import type { StepResult, StreamTextResult, StreamTextTransform, ToolSet, UIMessage as AIUIMessage, UserContent } from "ai";
 import { streamText as streamTextAi } from "ai";
 
+import { internal } from "../../_generated/internal";
 import { compressContextMessages, getModelContextWindow, isContextExceededError } from "../../chat/lib/auto-continue";
 import { guardMemoryReplay } from "../../chat/lib/memory-replay-guard";
+import { createSensitiveTermMask } from "../../chat/lib/sensitive-terms";
+import { createModelInputFilter, createUnmaskTransform } from "../../chat/lib/sensitive-terms-model";
 import { userTextContent } from "../../lib/not-typed-text";
 import { getModelName, getProviderName } from "../shared";
 import type { Agent } from "./index";
@@ -62,6 +65,24 @@ const streamText = async <TOOLS extends ToolSet, OUTPUT extends Output<any, any,
 ): Promise<GenerationOutputMetadata & PendingMessageAccess & StreamTextResult<TOOLS, AiContext, OUTPUT>> =>
     _doStreamText(context, component, streamTextArgs, options, false);
 
+/** A call's transforms as a list, however the caller gave them. */
+const transformList = <TOOLS extends ToolSet>(
+    transform: StreamTextTransform<TOOLS> | StreamTextTransform<TOOLS>[] | undefined,
+): StreamTextTransform<TOOLS>[] => {
+    if (transform === undefined) {
+        return [];
+    }
+
+    return Array.isArray(transform) ? transform : [transform];
+};
+
+/** The mask of the user's sensitive terms, or `undefined` when they have none. A column that will not decrypt fails the call. */
+const readSensitiveTermMask = async (context: ActionContext, userId: string) => {
+    const terms = await context.runQuery(internal.chat.sensitive_terms_store.getSensitiveTermsQuery, { userId });
+
+    return terms.length > 0 ? createSensitiveTermMask(terms) : undefined;
+};
+
 const _doStreamText = async <TOOLS extends ToolSet, OUTPUT extends Output<any, any, any> = never>(
     context: ActionContext,
     component: AgentComponent,
@@ -82,6 +103,14 @@ const _doStreamText = async <TOOLS extends ToolSet, OUTPUT extends Output<any, a
 ): Promise<GenerationOutputMetadata & PendingMessageAccess & StreamTextResult<TOOLS, AiContext, OUTPUT>> => {
     const { threadId } = options ?? {};
     const { args, order, promptMessageId, stepOrder, userId, ...call } = await startGeneration(context, component, streamTextArgs, options);
+
+    // The person's sensitive terms (`chat/lib/sensitive-terms.ts`): the model reads placeholders for them, and the text it streams back
+    // gets the terms restored before anything keeps it. A user with no terms saved gets this call unchanged. Every agent call goes
+    // through here, so the approval continuations, group turns and the cap wrap-up are covered too.
+    const sensitiveMask = userId ? await readSensitiveTermMask(context, userId) : undefined;
+    const modelInputFilter = sensitiveMask ? createModelInputFilter(sensitiveMask) : undefined;
+    const callerTransforms = transformList(streamTextArgs.experimental_transform);
+    const experimentalTransform = sensitiveMask ? [createUnmaskTransform<TOOLS>(sensitiveMask), ...callerTransforms] : streamTextArgs.experimental_transform;
 
     abortSettlements.push(call.settleAbort);
 
@@ -124,7 +153,7 @@ const _doStreamText = async <TOOLS extends ToolSet, OUTPUT extends Output<any, a
     const result = streamTextAi<TOOLS, AiContext, OUTPUT>({
         ...args,
         abortSignal: streamer?.abortController.signal ?? args.abortSignal,
-        experimental_transform: mergeTransforms(options?.saveStreamDeltas, streamTextArgs.experimental_transform),
+        experimental_transform: mergeTransforms(options?.saveStreamDeltas, experimentalTransform),
         onError: async (error) => {
             const errorMessage = getErrorMessage(error.error);
 
@@ -168,18 +197,29 @@ const _doStreamText = async <TOOLS extends ToolSet, OUTPUT extends Output<any, a
             // override carries forward to later steps.
             const steer = callOptions.stepNumber > 0 ? await call.takeSteer() : null;
 
-            if (steer) {
-                return {
-                    ...stepResult,
-                    // Marked as the saved row is (`agent/steer-rows.ts`): the step's messages are read as they are.
-                    messages: [
-                        ...(stepResult?.messages ?? callOptions.messages),
-                        { content: userTextContent(steer.text, steer.notTyped ?? {}), role: "user" as const },
-                    ],
-                };
+            const next = steer
+                ? {
+                      ...stepResult,
+                      // Marked as the saved row is (`agent/steer-rows.ts`): the step's messages are read as they are.
+                      messages: [
+                          ...(stepResult?.messages ?? callOptions.messages),
+                          // `userTextContent` marks a part with `providerOptions` typed looser than the SDK's: the value is plain JSON either way.
+                          { content: userTextContent(steer.text, steer.notTyped ?? {}) as UserContent, role: "user" as const },
+                      ],
+                  }
+                : stepResult;
+
+            if (!modelInputFilter) {
+                return next ?? undefined;
             }
 
-            return stepResult ?? undefined;
+            // Last, so a steering message is masked too. The SDK reads `instructions` ahead of `system` for this step.
+            const filtered = modelInputFilter({
+                instructions: next?.instructions ?? next?.system ?? callOptions.instructions,
+                messages: next?.messages ?? callOptions.messages,
+            });
+
+            return { ...next, instructions: filtered.instructions, messages: filtered.messages };
         },
     }) as StreamTextResult<TOOLS, AiContext, OUTPUT>;
     const stream = streamer?.consumeStream(result.toUIMessageStream<AIUIMessage<TOOLS>>());

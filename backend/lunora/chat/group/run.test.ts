@@ -207,6 +207,14 @@ const fakeProcedures = () => {
             return null;
         });
 
+    // The person's sensitive terms are encrypted, and these tests save none: a run gets no mask.
+    registry.set(
+        "chat_sensitive_terms_store:getSensitiveTermsQuery",
+        internalQuery
+            .input({ userId: v.string() })
+            .output(v.array(v.string()))
+            .query(async () => []),
+    );
     registry.set("auth_functions:getUserPreferencesQuery", prefs);
     registry.set("auth_functions:getAgentModulePreferencesQuery", agentPrefs);
     registry.set("auth_functions:getDecryptedProviderKeysQuery", keys);

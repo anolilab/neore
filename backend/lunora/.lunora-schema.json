@@ -4021,6 +4021,12 @@
           "optional": true,
           "unique": false
         },
+        "sensitiveTermsEncrypted": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "showTimestamps": {
           "kind": "boolean",
           "nullable": false,
