@@ -13910,6 +13910,12 @@
           "optional": true,
           "unique": false
         },
+        "maskOwner": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "message": {
           "kind": "any",
           "nullable": false,

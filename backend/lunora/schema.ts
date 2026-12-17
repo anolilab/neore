@@ -2313,6 +2313,10 @@ export const schema = defineSchema({
                 ttftMs: v.optional(v.number()),
             }),
         ),
+        // In a shared thread, the person whose sensitive terms the row's text was masked with (`chat/lib/sensitive-terms.ts`): the row
+        // holds placeholders, and only that person's own reads restore them. Server-only (`SERVER_ONLY_MESSAGE_COLUMNS`); unset on a private
+        // thread's rows and on every row written before the field.
+        maskOwner: v.optional(v.string()),
         userId: v.optional(v.string()),
         warnings: v.optional(v.any()),
     })

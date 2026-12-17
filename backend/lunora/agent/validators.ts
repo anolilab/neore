@@ -631,8 +631,9 @@ export const vMessageDoc = v.object(vMessageDocFields);
  * Message columns no client reads: `publicMessage` (`agent/messages.ts`) leaves them out of every message read and stream, so
  * `vMessageDocFields` does not declare them. `typedText` is the prompt search's index column (`schema.ts`); the search
  * reads it through {@link vTypedPromptRow} only. `copiedFromMessageId` is the fork copy's link to its source row (`cloneMessageBatch`).
+ * `maskOwner` names whose terms a shared row's placeholders stand for: the server restores them and no client reads it.
  */
-export const SERVER_ONLY_MESSAGE_COLUMNS = ["copiedFromMessageId", "typedText"] as const;
+export const SERVER_ONLY_MESSAGE_COLUMNS = ["copiedFromMessageId", "maskOwner", "typedText"] as const;
 
 /**
  * A row of the typed-words index as the composer's prompt search reads it (`agent/messages.ts#typedTextSearch`,
