@@ -175,6 +175,8 @@ export const createSensitiveTermMask = (entries: ReadonlyArray<SensitiveTermEntr
         .toSorted((a, b) => [...b.spelling].length - [...a.spelling].length);
     const pattern = order.length > 0 ? new RegExp(order.map(({ spelling }) => `(${escapeRegExp(spelling)})`).join("|"), "giu") : undefined;
     // A lookahead matches at every start, so a term that overlaps an earlier match is still found (`matchAll` would skip it).
+    // The longest spelling, in code units: no match is longer, so a match that starts before a cut ends within this many units of it.
+    const reach = order.reduce((longest, { spelling }) => Math.max(longest, spelling.length), 0);
     const overlapping = order.length > 0 ? new RegExp(`(?=(${order.map(({ spelling }) => escapeRegExp(spelling)).join("|")}))`, "giu") : undefined;
 
     // The placeholders this mask has written into the model's input. Only these are restored: a placeholder the model invents is no term the model was given.
@@ -230,14 +232,19 @@ export const createSensitiveTermMask = (entries: ReadonlyArray<SensitiveTermEntr
             return Math.min(limit, text.length);
         }
 
+        // A spelling straddles the cut only if it starts within `reach` of it, so only that window is scanned: a long message
+        // costs the same as a short one. The window's end is `reach` past the cut, so a match that starts before the cut is whole.
         let cut = limit;
         let moved = true;
 
         while (moved) {
             moved = false;
 
-            for (const match of text.matchAll(overlapping)) {
-                const start = match.index ?? 0;
+            const from = Math.max(0, cut - reach);
+            const window = text.slice(from, cut + reach);
+
+            for (const match of window.matchAll(overlapping)) {
+                const start = from + (match.index ?? 0);
                 const end = start + (match[1] ?? "").length;
 
                 if (start < cut && cut < end) {
