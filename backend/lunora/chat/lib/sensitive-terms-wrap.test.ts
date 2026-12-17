@@ -123,3 +123,67 @@ describe(withSensitiveTerms, () => {
         expect(text).toBe("Dear Anna Müller.");
     });
 });
+
+describe("a term with quotes in a JSON answer", () => {
+    const quoted = createSensitiveTermMask(['ACME "Labs"']);
+    const jsonFormat = { type: "json" as const };
+    // The prompt holds the term, so the mask issues its placeholder and the answer's placeholder is restored.
+    const quotedPrompt: LanguageModelV3Prompt = [{ content: [{ text: 'Name ACME "Labs" in the reply.', type: "text" }], role: "user" }];
+
+    const readAll = async (stream: ReadableStream<LanguageModelV3StreamPart>): Promise<LanguageModelV3StreamPart[]> => {
+        const parts: LanguageModelV3StreamPart[] = [];
+        const reader = stream.getReader();
+
+        for (;;) {
+            const { done, value } = await reader.read();
+
+            if (done) {
+                return parts;
+            }
+
+            parts.push(value);
+        }
+    };
+
+    it("keeps the JSON valid when the restored term has quotes, in a generated answer", async () => {
+        const { model } = fakeModel({ parts: [], text: '{"name":"⟦N0⟧"}' });
+        const wrapped = withSensitiveTerms(model, quoted);
+
+        const result = await wrapped.doGenerate({ prompt: quotedPrompt, responseFormat: jsonFormat } as never);
+        const text = result.content.find((part) => part.type === "text");
+
+        expect(JSON.parse((text as { text: string }).text)).toEqual({ name: 'ACME "Labs"' });
+    });
+
+    it("keeps the JSON valid when a streamed placeholder is split across deltas", async () => {
+        const deltas = ['{"name":"⟦N', '0⟧"}'];
+        const parts: LanguageModelV3StreamPart[] = [
+            { id: "1", type: "text-start" },
+            ...deltas.map((delta) => {
+                return { delta, id: "1", type: "text-delta" as const };
+            }),
+            { id: "1", type: "text-end" },
+        ] as LanguageModelV3StreamPart[];
+        const { model } = fakeModel({ parts, text: "" });
+        const wrapped = withSensitiveTerms(model, quoted);
+
+        const result = await wrapped.doStream({ prompt: quotedPrompt, responseFormat: jsonFormat } as never);
+        const streamed = await readAll(result.stream);
+        const text = streamed
+            .filter((part): part is Extract<LanguageModelV3StreamPart, { type: "text-delta" }> => part.type === "text-delta")
+            .map((part) => part.delta)
+            .join("");
+
+        expect(JSON.parse(text)).toEqual({ name: 'ACME "Labs"' });
+    });
+
+    it("restores a text answer as it is, with no escaping", async () => {
+        const { model } = fakeModel({ parts: [], text: 'Hi ⟦N0⟧ and "friends".' });
+        const wrapped = withSensitiveTerms(model, quoted);
+
+        const result = await wrapped.doGenerate({ prompt: quotedPrompt } as never);
+        const text = result.content.find((part) => part.type === "text");
+
+        expect((text as { text: string }).text).toBe('Hi ACME "Labs" and "friends".');
+    });
+});

@@ -10,7 +10,9 @@
 import type { LanguageModelV3, LanguageModelV3Content, LanguageModelV3Prompt, LanguageModelV3StreamPart } from "@ai-sdk/provider";
 import type { Instructions, ModelMessage, StreamTextTransform, SystemModelMessage, TextStreamPart, ToolResultPart, ToolSet } from "ai";
 
-import type { SensitiveTermMask, SensitiveTermUnmaskStream } from "./sensitive-terms";
+import type { SensitiveTermMask, SensitiveTermUnmaskStream, TermEncoder } from "./sensitive-terms";
+
+import { jsonStringContent } from "./sensitive-terms";
 
 /** What a step gives the model: its system instructions and its messages. */
 export interface ModelInput {
@@ -204,7 +206,11 @@ interface DeltaCodec<PART> {
  * Restores the terms in a stream's text and reasoning blocks, before anything downstream sees them. A marker split across
  * deltas is held until it closes, and whatever a block still holds is released before its end part. Other parts pass through.
  */
-const unmaskBlocks = <PART extends { id?: string; type: string }>(mask: SensitiveTermMask, codec: DeltaCodec<PART>): TransformStream<PART, PART> => {
+const unmaskBlocks = <PART extends { id?: string; type: string }>(
+    mask: SensitiveTermMask,
+    codec: DeltaCodec<PART>,
+    encode?: TermEncoder,
+): TransformStream<PART, PART> => {
     const open = new Map<string, { id: string; kind: BlockKind; stream: SensitiveTermUnmaskStream }>();
 
     return new TransformStream<PART, PART>({
@@ -242,7 +248,7 @@ const unmaskBlocks = <PART extends { id?: string; type: string }>(mask: Sensitiv
                     }
 
                     // A delta with no start part still holds placeholders: its block is opened here, so a split marker is held until it closes.
-                    const block = open.get(key) ?? { id, kind: edge.kind, stream: mask.unmaskStream() };
+                    const block = open.get(key) ?? { id, kind: edge.kind, stream: mask.unmaskStream(edge.kind === "text" ? encode : undefined) };
 
                     open.set(key, block);
 
@@ -256,7 +262,7 @@ const unmaskBlocks = <PART extends { id?: string; type: string }>(mask: Sensitiv
                 }
 
                 case "start": {
-                    open.set(key, { id, kind: edge.kind, stream: mask.unmaskStream() });
+                    open.set(key, { id, kind: edge.kind, stream: mask.unmaskStream(edge.kind === "text" ? encode : undefined) });
                     controller.enqueue(part);
 
                     return;
@@ -303,8 +309,12 @@ export const createUnmaskTransform =
 const maskProviderPrompt = (mask: SensitiveTermMask, prompt: LanguageModelV3Prompt): LanguageModelV3Prompt =>
     createModelInputFilter(mask)({ instructions: undefined, messages: prompt as unknown as ModelMessage[] }).messages as unknown as LanguageModelV3Prompt;
 
-const unmaskProviderContent = (mask: SensitiveTermMask, content: LanguageModelV3Content): LanguageModelV3Content => {
-    if (content.type === "text" || content.type === "reasoning") {
+const unmaskProviderContent = (mask: SensitiveTermMask, content: LanguageModelV3Content, encode?: TermEncoder): LanguageModelV3Content => {
+    if (content.type === "text") {
+        return { ...content, text: mask.unmask(content.text, encode) };
+    }
+
+    if (content.type === "reasoning") {
         return { ...content, text: mask.unmask(content.text) };
     }
 
@@ -327,16 +337,19 @@ export const withSensitiveTerms = (model: LanguageModelV3, mask: SensitiveTermMa
         return model;
     }
 
+    // A JSON response (`generateObject`) is restored with the terms escaped for a JSON string, so a term with quotes keeps the JSON valid.
     return {
         doGenerate: async (options) => {
             const result = await model.doGenerate({ ...options, prompt: maskProviderPrompt(mask, options.prompt) });
+            const encode = options.responseFormat?.type === "json" ? jsonStringContent : undefined;
 
-            return { ...result, content: result.content.map((content) => unmaskProviderContent(mask, content)) };
+            return { ...result, content: result.content.map((content) => unmaskProviderContent(mask, content, encode)) };
         },
         doStream: async (options) => {
             const result = await model.doStream({ ...options, prompt: maskProviderPrompt(mask, options.prompt) });
+            const encode = options.responseFormat?.type === "json" ? jsonStringContent : undefined;
 
-            return { ...result, stream: result.stream.pipeThrough(unmaskBlocks(mask, providerDeltas)) };
+            return { ...result, stream: result.stream.pipeThrough(unmaskBlocks(mask, providerDeltas, encode)) };
         },
         modelId: model.modelId,
         provider: model.provider,

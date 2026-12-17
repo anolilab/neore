@@ -83,13 +83,19 @@ export interface SensitiveTermUnmaskStream {
     write: (chunk: string) => string;
 }
 
+/** How a restored term is written into the text around its placeholder. */
+export type TermEncoder = (term: string) => string;
+
+/** For text that is JSON: a term written inside a JSON string keeps the string valid when it holds quotes or backslashes. */
+export const jsonStringContent: TermEncoder = (term) => JSON.stringify(term).slice(1, -1);
+
 export interface SensitiveTermMask {
     mask: (text: string) => string;
     /** Masks the terms in text the model already wrote, leaving its placeholders as they are (`mask` would escape them). */
     maskTerms: (text: string) => string;
     readonly size: number;
-    unmask: (text: string) => string;
-    unmaskStream: () => SensitiveTermUnmaskStream;
+    unmask: (text: string, encode?: TermEncoder) => string;
+    unmaskStream: (encode?: TermEncoder) => SensitiveTermUnmaskStream;
 }
 
 const escapeRegExp = (text: string): string => text.replaceAll(/[\\^$.*+?()[\]{}|]/gu, String.raw`\$&`);
@@ -113,12 +119,13 @@ export const createSensitiveTermMask = (terms: ReadonlyArray<string>): Sensitive
     // The placeholders this mask has written into the model's input. Only these are restored: a placeholder the model invents is no term the model was given.
     const issued = new Set<number>();
 
-    const restore = (text: string): string =>
+    const restore = (text: string, encode: TermEncoder = (term) => term): string =>
         text.replaceAll(MARKER, (marker: string, index: string | undefined, escaped: string | undefined) => {
             if (index !== undefined) {
                 const position = Number(index);
+                const term = terms[position];
 
-                return issued.has(position) ? (terms[position] ?? marker) : marker;
+                return issued.has(position) && term !== undefined ? encode(term) : marker;
             }
 
             return escaped === "L" ? OPEN : CLOSE;
@@ -161,7 +168,7 @@ export const createSensitiveTermMask = (terms: ReadonlyArray<string>): Sensitive
         maskTerms,
         size: terms.length,
         unmask: restore,
-        unmaskStream: () => {
+        unmaskStream: (encode?: TermEncoder) => {
             let held = "";
 
             return {
@@ -170,7 +177,7 @@ export const createSensitiveTermMask = (terms: ReadonlyArray<string>): Sensitive
 
                     held = "";
 
-                    return restore(rest);
+                    return restore(rest, encode);
                 },
                 write: (chunk: string): string => {
                     const text = held + chunk;
@@ -182,10 +189,10 @@ export const createSensitiveTermMask = (terms: ReadonlyArray<string>): Sensitive
                     if (open !== -1 && !text.includes(CLOSE, open) && text.length - open <= MAX_HELD_CHARACTERS) {
                         held = text.slice(open);
 
-                        return restore(text.slice(0, open));
+                        return restore(text.slice(0, open), encode);
                     }
 
-                    return restore(text);
+                    return restore(text, encode);
                 },
             };
         },
