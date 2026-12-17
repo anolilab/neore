@@ -16,8 +16,17 @@ vi.mock("../../lib/cross-shard", () => {
 
 const THREAD = "thread-1" as Id<"threads">;
 
+// The thread lookup answers with a thread owned by someone other than the caller, so the owner branch is what gets tested.
 const contextWith = () => {
-    const runQuery = vi.fn(async (reference: unknown) => (JSON.stringify(reference).includes("getSensitiveTermsInMediaQuery") ? true : ["Anna Müller"]));
+    const runQuery = vi.fn(async (reference: unknown) => {
+        const name = JSON.stringify(reference);
+
+        if (name.includes("getThreadInternal")) {
+            return { userId: "owner-1" };
+        }
+
+        return name.includes("getSensitiveTermsInMediaQuery") ? true : ["Anna Müller"];
+    });
 
     return { runQuery };
 };
@@ -53,13 +62,16 @@ describe("sensitive terms on another user's shard", () => {
 
     it("routes the media setting read to the user's shard too, with the thread owner's policy subject", async () => {
         vi.mocked(servesUser).mockReturnValue(false);
+        vi.mocked(callOnShard).mockImplementation((async (reference: unknown) =>
+            JSON.stringify(reference).includes("getSensitiveTermsInMediaQuery") ? true : ["Anna Müller"]) as never);
         const ctx = contextWith();
 
-        await mediaMaskFor(ctx as never, { threadId: THREAD, userId: "user-1" });
+        const mask = await mediaMaskFor(ctx as never, { threadId: THREAD, userId: "user-1" });
 
         expect(ctx.runQuery).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ userId: "user-1" }));
-        expect(callOnShard).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ policyUserId: expect.any(String), userId: "user-1" }), {
+        expect(callOnShard).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ policyUserId: "owner-1", userId: "user-1" }), {
             shardKey: "user-1",
         });
+        expect(mask?.mask("Anna Müller")).toBe("⟦N0⟧");
     });
 });
