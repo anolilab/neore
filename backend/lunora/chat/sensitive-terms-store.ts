@@ -118,7 +118,7 @@ export const getSensitiveTermsInMediaQuery = internalQuery
  * The terms in one stored ciphertext. Fails closed: a value that will not decrypt, or holds something other than a valid
  * list, throws, so no caller falls back to the text unmasked.
  */
-const readStoredTerms = async (encrypted: string): Promise<string[]> => {
+export const readStoredTerms = async (encrypted: string): Promise<string[]> => {
     const stored: unknown = JSON.parse(await decryptKey(encrypted, "sensitive-terms"));
 
     if (!Array.isArray(stored) || stored.some((term) => typeof term !== "string")) {

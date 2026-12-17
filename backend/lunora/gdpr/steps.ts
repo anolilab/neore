@@ -1,6 +1,7 @@
 import { LunoraError, v } from "lunorash/server";
 
 import { buildUsageJson, spliceUsageJson, usageObjectKey } from "./usage-export-steps";
+import { readStoredTerms } from "../chat/sensitive-terms-store";
 import { readStoredText } from "../lib/storage-read";
 import { learnedSkillsExportKey } from "../skills/gdpr";
 import {
@@ -119,6 +120,18 @@ export const collectSettings = internalQuery
             .withIndex("by_userId", (q) => q.eq("userId", userId))
             .first();
 
+        // The person's own sensitive terms, decrypted, so the export shows what was saved. A list that cannot be read is
+        // reported as unreadable, not dropped: the rest of the export still goes out.
+        let sensitiveTerms: string[] | null = [];
+
+        if (aiPreferences?.sensitiveTermsEncrypted) {
+            try {
+                sensitiveTerms = await readStoredTerms(aiPreferences.sensitiveTermsEncrypted);
+            } catch {
+                sensitiveTerms = null;
+            }
+        }
+
         return {
             aiUserPreferences: aiPreferences
                 ? {
@@ -128,7 +141,9 @@ export const collectSettings = internalQuery
                       mcpSecretHeaders: undefined,
                       messengerKeys: undefined,
                       providerApiKeys: undefined,
+                      sensitiveTerms,
                       sensitiveTermsEncrypted: undefined,
+                      sensitiveTermsUnreadable: sensitiveTerms === null,
                   }
                 : null,
             userSettings: userSettings || null,
