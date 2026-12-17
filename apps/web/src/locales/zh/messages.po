@@ -9675,6 +9675,10 @@ msgid "Could not load this project's usage."
 msgstr "无法加载此项目的用量。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "Could not load this setting. Reload the page to try again."
+msgstr ""
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Could not load tools: {error}"
 msgstr "无法加载工具：{error}"
 
