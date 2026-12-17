@@ -176,7 +176,7 @@ export const createSensitiveTermMask = (entries: ReadonlyArray<SensitiveTermEntr
     const pattern = order.length > 0 ? new RegExp(order.map(({ spelling }) => `(${escapeRegExp(spelling)})`).join("|"), "giu") : undefined;
     // A lookahead matches at every start, so a term that overlaps an earlier match is still found (`matchAll` would skip it).
     // The longest spelling, in code units: no match is longer, so a match that starts before a cut ends within this many units of it.
-    const reach = order.reduce((longest, { spelling }) => Math.max(longest, spelling.length), 0);
+    const reach = Math.max(0, ...order.map(({ spelling }) => spelling.length));
     const overlapping = order.length > 0 ? new RegExp(`(?=(${order.map(({ spelling }) => escapeRegExp(spelling)).join("|")}))`, "giu") : undefined;
 
     // The placeholders this mask has written into the model's input. Only these are restored: a placeholder the model invents is no term the model was given.
