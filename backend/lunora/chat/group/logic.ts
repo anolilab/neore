@@ -9,6 +9,7 @@ import type { ModelMessage } from "ai";
 
 import type { SkillAccessSubject, SkillAccessTarget } from "../../skills/access";
 import { canReadSkill } from "../../skills/access";
+import type { SensitiveTermMask } from "../lib/sensitive-terms";
 import type { GroupChatMode, GroupStep } from "./validators";
 
 /** Hard cap on speakers per user turn, whatever the router or the mentions ask for. It bounds the cost of one message. */
@@ -397,20 +398,23 @@ export interface GroupHistoryRow {
 export const buildRouterPrompt = (args: {
     cap: number;
     history: ReadonlyArray<GroupHistoryRow>;
+    /** The person's sensitive terms: each text is masked before it is serialized, so a term with quotes is matched as written. */
+    mask?: SensitiveTermMask;
     participants: ReadonlyArray<GroupParticipantInfo>;
 }): string => {
-    const { cap, history, participants } = args;
+    const { cap, history, mask, participants } = args;
     const handles = new Map(participants.map((p, index) => [p.skillId, participantHandle(index)]));
+    const masked = (text: string): string => mask?.mask(text) ?? text;
 
     const data = {
         conversation: history.map((row) => {
             return {
                 from: row.role === "user" ? "user" : (handles.get(row.speakerSkillId ?? "") ?? "assistant"),
-                text: row.text.slice(0, ROUTER_EXCERPT_CHARS),
+                text: masked(row.text).slice(0, ROUTER_EXCERPT_CHARS),
             };
         }),
         participants: participants.map((p, index) => {
-            return { description: p.description, handle: participantHandle(index), name: p.name };
+            return { description: masked(p.description), handle: participantHandle(index), name: masked(p.name) };
         }),
     };
 

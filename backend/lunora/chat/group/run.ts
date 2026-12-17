@@ -45,7 +45,6 @@ import { streamLogger } from "../../lib/logger";
 import { gatewayFetch, type ServiceFetch } from "../../lib/services";
 import { onUserShard } from "../lib/daily-limit";
 import { defaultModelUnderRules, getUtilityModel, readsImagesAndCallsTools } from "../../lib/utility-model";
-import { withSensitiveTerms } from "../lib/sensitive-terms-model";
 import { readSensitiveTermMask } from "../lib/sensitive-terms-read";
 import { resolveReasoningEffort, resolveSkillModel } from "../../skills/slash-command";
 import type { AwaitingInput, RunContext } from "../lib/agent-run";
@@ -239,12 +238,14 @@ export const routeSpeakers = async (args: {
         ]).finally(() => {
             clearTimeout(timer);
         });
-        const model = withSensitiveTerms(await getUtilityModel(gateway, { rules, threadId, userId }), mask);
+        // The prompt is serialized JSON, so the terms are masked in its texts (`buildRouterPrompt`), not by the model wrapper,
+        // which would match the escaped spelling of a term and mask the placeholders a second time.
+        const model = await getUtilityModel(gateway, { rules, threadId, userId });
         const result = await generateText({
             abortSignal: AbortSignal.timeout(ROUTER_TIMEOUT_MS),
             model,
             output: Output.object({ schema: z.object({ speakers: z.array(z.string()) }) }),
-            prompt: buildRouterPrompt({ cap: MAX_SPEAKERS_PER_TURN, history, participants }),
+            prompt: buildRouterPrompt({ cap: MAX_SPEAKERS_PER_TURN, history, mask, participants }),
         });
 
         return parseRoutingDecision(result.output, participants);
