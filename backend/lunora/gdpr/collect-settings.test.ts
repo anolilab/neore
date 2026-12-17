@@ -5,9 +5,10 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
+import { encryptKey } from "../lib/encryption";
 import { collectSettings } from "./steps";
 
-// `lib/encryption` reads the key when it loads, so the key is set before the imports below.
+// Hoisted above the imports, so the key is set before `lib/encryption` reads it.
 vi.hoisted(() => {
     const keyBytes = new Uint8Array(32);
 
@@ -48,7 +49,6 @@ describe("collectSettings", () => {
     });
 
     it("exports the person's sensitive terms in plain text, and never their ciphertext", async () => {
-        const { encryptKey } = await import("../lib/encryption");
         const encrypted = await encryptKey(JSON.stringify([{ id: "0a1b2c3d", term: "Anna Müller" }]), "sensitive-terms");
 
         await harness.run(async (ctx: any) => {

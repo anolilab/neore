@@ -215,10 +215,10 @@ describe("synthesizeSpeech", () => {
 const SPOKEN_PLACEHOLDER = /^⟦N[0-9a-f]{8}⟧ says hi\.$/u;
 
 describe("synthesizeSpeech and the person's sensitive terms", () => {
-    let store: { setSensitiveTerms: unknown; setSensitiveTermsInMedia: unknown };
+    let store: typeof import("../chat/sensitive-terms-store");
 
     beforeAll(async () => {
-        store = (await import("../chat/sensitive-terms-store")) as unknown as typeof store;
+        store = await import("../chat/sensitive-terms-store");
     });
 
     const configure = async (userId: string, terms: string[], mediaOn: boolean): Promise<void> => {

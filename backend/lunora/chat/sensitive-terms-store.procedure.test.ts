@@ -63,8 +63,10 @@ const HEX_ID = /^[0-9a-f]{8}$/u;
 let setSensitiveTerms: unknown;
 
 beforeAll(async () => {
-    registerModule(registry, "chat_sensitive_terms_store", await import("./sensitive-terms-store"));
-    ({ setSensitiveTerms } = (await import("./sensitive-terms-store")) as unknown as { setSensitiveTerms: unknown });
+    const store = await import("./sensitive-terms-store");
+
+    registerModule(registry, "chat_sensitive_terms_store", store);
+    setSensitiveTerms = store.setSensitiveTerms;
 });
 
 let harness: ReturnType<typeof lunoraTest>;

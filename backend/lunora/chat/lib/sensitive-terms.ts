@@ -173,14 +173,10 @@ const LIGATURES: ReadonlyArray<{ expansion: string; ligature: string }> = [0xfb_
 const ligatureForms = (spelling: string): string[] => {
     const forms = new Set<string>([spelling]);
     const applicable = LIGATURES.filter(({ expansion }) => spelling.includes(expansion)).toSorted((a, b) => b.expansion.length - a.expansion.length);
-
-    for (const { expansion, ligature } of applicable) {
-        forms.add(spelling.replaceAll(expansion, () => ligature));
-    }
-
     let all = spelling;
 
     for (const { expansion, ligature } of applicable) {
+        forms.add(spelling.replaceAll(expansion, () => ligature));
         all = all.replaceAll(expansion, () => ligature);
     }
 
