@@ -112,6 +112,16 @@ describe("mask", () => {
     });
 });
 
+describe("cutAt", () => {
+    it("moves a cut past a saved term that straddles it, and keeps a surrogate pair together", () => {
+        const mask = createSensitiveTermMask(entriesOf(["Anna Müller"]));
+
+        expect(mask.cutAt("aaaAnna Müller", 5)).toBe(14);
+        expect(mask.cutAt("ab😀cd", 3)).toBe(4);
+        expect(mask.cutAt("short", 99)).toBe(5);
+    });
+});
+
 describe("unmask", () => {
     const mask = createSensitiveTermMask(entriesOf(TERMS));
 

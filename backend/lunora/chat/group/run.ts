@@ -244,7 +244,7 @@ export const routeSpeakers = async (args: {
             abortSignal: AbortSignal.timeout(ROUTER_TIMEOUT_MS),
             model,
             output: Output.object({ schema: z.object({ speakers: z.array(z.string()) }) }),
-            prompt: buildRouterPrompt({ cap: MAX_SPEAKERS_PER_TURN, history, participants }),
+            prompt: buildRouterPrompt({ cap: MAX_SPEAKERS_PER_TURN, history, mask, participants }),
         });
 
         return parseRoutingDecision(result.output, participants);

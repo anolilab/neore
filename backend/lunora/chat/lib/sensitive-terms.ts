@@ -94,6 +94,11 @@ export type TermEncoder = (term: string) => string;
 export const jsonStringContent: TermEncoder = (term) => JSON.stringify(term).slice(1, -1);
 
 export interface SensitiveTermMask {
+    /**
+     * A cut position for `text` at or past `limit` that no saved spelling straddles: a term that begins before `limit` and
+     * ends after it is read whole, and a surrogate pair is kept together. Cut the raw text here, then mask it.
+     */
+    cutAt: (text: string, limit: number) => number;
     mask: (text: string) => string;
     /** Masks the terms in text the model already wrote, leaving its placeholders as they are (`mask` would escape them). */
     maskTerms: (text: string) => string;
@@ -217,7 +222,40 @@ export const createSensitiveTermMask = (entries: ReadonlyArray<SensitiveTermEntr
             .map((part, index) => (index % 2 === 1 ? part : replaceTerms(part)))
             .join("");
 
+    // Matches are found in the raw text, the same way `mask` finds them: a spelling that straddles the cut moves the cut to its end.
+    const cutAt = (text: string, limit: number): number => {
+        if (!pattern || limit >= text.length) {
+            return Math.min(limit, text.length);
+        }
+
+        let cut = limit;
+        let moved = true;
+
+        while (moved) {
+            moved = false;
+
+            for (const match of text.matchAll(pattern)) {
+                const start = match.index ?? 0;
+                const end = start + match[0].length;
+
+                if (start < cut && cut < end) {
+                    cut = end;
+                    moved = true;
+                }
+            }
+        }
+
+        // A cut between the two halves of a surrogate pair takes the whole pair.
+        // Only a cut between a high and a low surrogate reads back as one code point, above the BMP.
+        if ((text.codePointAt(cut - 1) ?? 0) >= 0x1_00_00) {
+            cut += 1;
+        }
+
+        return Math.min(cut, text.length);
+    };
+
     return {
+        cutAt,
         mask,
         maskTerms,
         size: terms.length,

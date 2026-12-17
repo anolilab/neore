@@ -9,7 +9,7 @@ import type { ModelMessage } from "ai";
 
 import type { SkillAccessSubject, SkillAccessTarget } from "../../skills/access";
 import { canReadSkill } from "../../skills/access";
-import { MAX_SENSITIVE_TERM_LENGTH } from "../lib/sensitive-terms";
+import type { SensitiveTermMask } from "../lib/sensitive-terms";
 import type { GroupChatMode, GroupStep } from "./validators";
 
 /** Hard cap on speakers per user turn, whatever the router or the mentions ask for. It bounds the cost of one message. */
@@ -23,8 +23,6 @@ export const GROUP_HISTORY_ROWS = 40;
 
 /** Characters of one history message the router sees — it only needs the gist. */
 const ROUTER_EXCERPT_CHARS = 600;
-/** Past the excerpt, a sensitive term that starts inside it is read to its end, so it is masked whole and not cut mid-term. */
-const ROUTER_EXCERPT_MARGIN = MAX_SENSITIVE_TERM_LENGTH;
 
 /** Characters of one other participant's message a speaker sees. */
 const SPEAKER_EXCERPT_CHARS = 8000;
@@ -400,16 +398,18 @@ export interface GroupHistoryRow {
 export const buildRouterPrompt = (args: {
     cap: number;
     history: ReadonlyArray<GroupHistoryRow>;
+    /** The person's sensitive terms: the excerpt is cut where no saved term is split. The prompt itself is masked by the model wrapper. */
+    mask?: SensitiveTermMask;
     participants: ReadonlyArray<GroupParticipantInfo>;
 }): string => {
-    const { cap, history, participants } = args;
+    const { cap, history, mask, participants } = args;
     const handles = new Map(participants.map((p, index) => [p.skillId, participantHandle(index)]));
 
     const data = {
         conversation: history.map((row) => {
             return {
                 from: row.role === "user" ? "user" : (handles.get(row.speakerSkillId ?? "") ?? "assistant"),
-                text: row.text.slice(0, ROUTER_EXCERPT_CHARS + ROUTER_EXCERPT_MARGIN),
+                text: row.text.slice(0, mask ? mask.cutAt(row.text, ROUTER_EXCERPT_CHARS) : ROUTER_EXCERPT_CHARS),
             };
         }),
         participants: participants.map((p, index) => {
