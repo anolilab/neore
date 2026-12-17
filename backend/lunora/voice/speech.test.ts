@@ -211,3 +211,34 @@ describe("synthesizeSpeech", () => {
         await expect(speak(MEMBER, "Hello")).rejects.toThrow("Speech gateway error");
     });
 });
+
+const SPOKEN_PLACEHOLDER = /^⟦N[0-9a-f]{8}⟧ says hi\.$/u;
+
+describe("synthesizeSpeech and the person's sensitive terms", () => {
+    let store: { setSensitiveTerms: unknown; setSensitiveTermsInMedia: unknown };
+
+    beforeAll(async () => {
+        store = (await import("../chat/sensitive-terms-store")) as unknown as typeof store;
+    });
+
+    const configure = async (userId: string, terms: string[], mediaOn: boolean): Promise<void> => {
+        await harness.withIdentity({ userId } as never).mutation(store.setSensitiveTerms as never, { terms } as never);
+        await harness.withIdentity({ userId } as never).mutation(store.setSensitiveTermsInMedia as never, { enabled: mediaOn } as never);
+    };
+
+    it("speaks a placeholder for each of the person's terms when the media setting is on", async () => {
+        await configure(MEMBER, ["Anna Müller"], true);
+
+        await speak(MEMBER, "Anna Müller says hi.");
+
+        expect(gatewayCalls[0]?.body.text).toMatch(SPOKEN_PLACEHOLDER);
+    });
+
+    it("speaks the text as written when the media setting is off", async () => {
+        await configure(MEMBER, ["Anna Müller"], false);
+
+        await speak(MEMBER, "Anna Müller says hi.");
+
+        expect(gatewayCalls[0]?.body.text).toBe("Anna Müller says hi.");
+    });
+});

@@ -154,13 +154,53 @@ export const assignPlaceholderIds = (current: ReadonlyArray<SensitiveTermEntry>,
 export const placeholderFor = (entries: ReadonlyArray<SensitiveTermEntry>, term: string): string =>
     `⟦N${entries.find((entry) => entry.term === term)?.id ?? ""}⟧`;
 
-/** The spellings a term is found under: the term as typed, its decomposed and compatibility forms, its upper case, and each of those JSON-escaped. */
+/**
+ * The ligatures whose compatibility form is letters (`ﬁ` is `fi`): a text can hold the ligature where the term has the letters.
+ * Each is read from its own NFKC form, so the table cannot drift from the normalization the spellings use.
+ */
+const LIGATURES: ReadonlyArray<{ expansion: string; ligature: string }> = [0xfb_00, 0xfb_01, 0xfb_02, 0xfb_03, 0xfb_04, 0xfb_05, 0xfb_06, 0x01_32, 0x01_33].map(
+    (code) => {
+        const ligature = String.fromCodePoint(code);
+
+        return { expansion: ligature.normalize("NFKC"), ligature };
+    },
+);
+
+/**
+ * The forms of one spelling that a text may hold: the spelling itself, with each ligature of its letters swapped for the
+ * ligature (one at a time, and all together, longest first).
+ */
+const ligatureForms = (spelling: string): string[] => {
+    const forms = new Set<string>([spelling]);
+    const applicable = LIGATURES.filter(({ expansion }) => spelling.includes(expansion)).toSorted((a, b) => b.expansion.length - a.expansion.length);
+
+    for (const { expansion, ligature } of applicable) {
+        forms.add(spelling.replaceAll(expansion, () => ligature));
+    }
+
+    let all = spelling;
+
+    for (const { expansion, ligature } of applicable) {
+        all = all.replaceAll(expansion, () => ligature);
+    }
+
+    forms.add(all);
+
+    return [...forms];
+};
+
+/**
+ * The spellings a term is found under: the term as typed, its decomposed and compatibility forms, its upper case, each of
+ * those with its ligature forms, and each of those JSON-escaped.
+ */
 const spellingsOf = (term: string): string[] => {
     const spellings = new Set<string>();
 
     for (const base of [term, term.normalize("NFD"), term.normalize("NFKC"), term.toUpperCase()]) {
-        spellings.add(base);
-        spellings.add(jsonStringContent(base));
+        for (const form of ligatureForms(base)) {
+            spellings.add(form);
+            spellings.add(jsonStringContent(form));
+        }
     }
 
     return [...spellings].filter((spelling) => spelling !== "");

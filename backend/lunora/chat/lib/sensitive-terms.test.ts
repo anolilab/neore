@@ -247,3 +247,25 @@ describe(assignPlaceholderIds, () => {
         expect(assignPlaceholderIds(current, ["ACME"])).toEqual([{ id: acme?.id, term: "ACME" }]);
     });
 });
+
+describe("ligatures in the text", () => {
+    it("finds a term whose letters the text spells as a ligature", () => {
+        const terms = ["finance", "office"];
+        const mask = createSensitiveTermMask(entriesOf(terms));
+
+        expect(mask.mask("ﬁnance report, oﬃce hours")).toBe(`${ph("finance", terms)} report, ${ph("office", terms)} hours`);
+    });
+
+    it("finds the term when the text spells it as plain letters, whatever the term's own ligature", () => {
+        const terms = ["ﬁnance"];
+        const mask = createSensitiveTermMask(entriesOf(terms));
+
+        expect(mask.mask("finance")).toBe(ph("ﬁnance", terms));
+    });
+
+    it("leaves a ligature that no term spells as it was", () => {
+        const mask = createSensitiveTermMask(entriesOf(["Anna"]));
+
+        expect(mask.mask("ﬁ and ﬂ")).toBe("ﬁ and ﬂ");
+    });
+});
