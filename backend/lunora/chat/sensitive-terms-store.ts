@@ -51,8 +51,10 @@ export const setSensitiveTerms = authMutation
 
         if (expected !== undefined) {
             const current = prefs?.sensitiveTermsEncrypted ? await readStoredTerms(prefs.sensitiveTermsEncrypted) : [];
+            // The list the editor started from is compared in the form it is stored in: a spelling is normalized the same way the save does it.
+            const base = normalizeSensitiveTerms(expected);
 
-            if (JSON.stringify(current) !== JSON.stringify(expected)) {
+            if (!base.ok || JSON.stringify(current) !== JSON.stringify(base.terms)) {
                 throw new LunoraError("CONFLICT", "Your sensitive terms changed in another window. Discard your edits to see the current list.");
             }
         }

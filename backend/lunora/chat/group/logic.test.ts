@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { createSensitiveTermMask, placeholderFor } from "../lib/sensitive-terms";
 import type { GroupHistoryRow, GroupParticipantInfo } from "./logic";
 import {
     buildGroupSystemContext,
@@ -307,17 +306,25 @@ describe("prompts", () => {
         expect(prompt).not.toContain("s-writer");
     });
 
-    it("masks a term with quotes in the serialized conversation, where its escaped spelling would slip past a raw match", () => {
+    it("leaves the conversation text to the model wrapper, which masks the whole serialized prompt once", () => {
         const prompt = buildRouterPrompt({
             cap: 2,
             history: [{ agentName: "Writer", id: "a1", role: "user", speakerSkillId: undefined, text: 'Ask about a"b today' }],
-            mask: createSensitiveTermMask(['a"b']),
             participants,
         });
 
-        expect(prompt).toContain(placeholderFor(['a"b'], 'a"b'));
-        expect(prompt).not.toContain(String.raw`a\"b`);
-        expect(prompt).not.toContain('a"b');
+        expect(prompt).toContain(String.raw`Ask about a\"b today`);
+    });
+
+    it("cuts a long message past the excerpt by the raw length, so a term that straddles the limit is read whole", () => {
+        const prompt = buildRouterPrompt({
+            cap: 2,
+            history: [{ agentName: "Writer", id: "a1", role: "user", speakerSkillId: undefined, text: "x".repeat(800) }],
+            participants,
+        });
+
+        expect(prompt).toContain("x".repeat(700));
+        expect(prompt).not.toContain("x".repeat(701));
     });
 
     it("tells a speaker who it is and lists only the others", () => {

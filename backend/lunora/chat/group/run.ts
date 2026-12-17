@@ -35,6 +35,7 @@ import z from "zod/v4";
 import { LunoraError } from "lunorash/server";
 
 import { internal } from "../../_generated/internal";
+import { withSensitiveTerms } from "../lib/sensitive-terms-model";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import type { ResearchDepth } from "../../agent/client/create-tool";
@@ -238,14 +239,12 @@ export const routeSpeakers = async (args: {
         ]).finally(() => {
             clearTimeout(timer);
         });
-        // The prompt is serialized JSON, so the terms are masked in its texts (`buildRouterPrompt`), not by the model wrapper,
-        // which would match the escaped spelling of a term and mask the placeholders a second time.
-        const model = await getUtilityModel(gateway, { rules, threadId, userId });
+        const model = withSensitiveTerms(await getUtilityModel(gateway, { rules, threadId, userId }), mask);
         const result = await generateText({
             abortSignal: AbortSignal.timeout(ROUTER_TIMEOUT_MS),
             model,
             output: Output.object({ schema: z.object({ speakers: z.array(z.string()) }) }),
-            prompt: buildRouterPrompt({ cap: MAX_SPEAKERS_PER_TURN, history, mask, participants }),
+            prompt: buildRouterPrompt({ cap: MAX_SPEAKERS_PER_TURN, history, participants }),
         });
 
         return parseRoutingDecision(result.output, participants);
