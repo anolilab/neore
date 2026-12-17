@@ -22,6 +22,9 @@ const CLOSE = "⟧";
 const ESCAPED_OPEN = "⟦L⟧";
 const ESCAPED_CLOSE = "⟦R⟧";
 const MARKER = /⟦(?:N(\d+)|([LR]))⟧/gu;
+
+/** A placeholder, captured, so `split` keeps each one as its own part. */
+const PLACEHOLDER = /(⟦N\d+⟧)/u;
 /** The longest marker a stream holds back while it waits for its closing character: `⟦N` + two digits + `⟧`, with slack. */
 const MAX_HELD_CHARACTERS = 8;
 
@@ -82,6 +85,8 @@ export interface SensitiveTermUnmaskStream {
 
 export interface SensitiveTermMask {
     mask: (text: string) => string;
+    /** Masks the terms in text the model already wrote, leaving its placeholders as they are (`mask` would escape them). */
+    maskTerms: (text: string) => string;
     readonly size: number;
     unmask: (text: string) => string;
     unmaskStream: () => SensitiveTermUnmaskStream;
@@ -114,14 +119,13 @@ export const createSensitiveTermMask = (terms: ReadonlyArray<string>): Sensitive
             return escaped === "L" ? OPEN : CLOSE;
         });
 
-    const mask = (text: string): string => {
-        const escaped = escapeMarkers(text.normalize("NFC"));
-
+    // A term match becomes its placeholder. Shared by `mask` and `maskTerms`: each decides what else the text keeps.
+    const replaceTerms = (text: string): string => {
         if (!pattern) {
-            return escaped;
+            return text;
         }
 
-        return escaped.replace(pattern, (...args: unknown[]) => {
+        return text.replace(pattern, (...args: unknown[]) => {
             // The groups sit between the match and the offset: args[1 .. order.length].
             const groups = args.slice(1, 1 + order.length);
             const index = order[groups.findIndex((group) => group !== undefined)]?.index;
@@ -135,8 +139,19 @@ export const createSensitiveTermMask = (terms: ReadonlyArray<string>): Sensitive
         });
     };
 
+    const mask = (text: string): string => replaceTerms(escapeMarkers(text.normalize("NFC")));
+
+    // The split keeps each placeholder as its own part (odd indexes), so a term inside one (`N0`) is never masked.
+    const maskTerms = (text: string): string =>
+        text
+            .normalize("NFC")
+            .split(PLACEHOLDER)
+            .map((part, index) => (index % 2 === 1 ? part : replaceTerms(part)))
+            .join("");
+
     return {
         mask,
+        maskTerms,
         size: terms.length,
         unmask: restore,
         unmaskStream: () => {

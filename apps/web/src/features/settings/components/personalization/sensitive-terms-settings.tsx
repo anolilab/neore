@@ -18,8 +18,6 @@ const MAX_TERMS = 50;
 /** The longest term. Must match `MAX_SENSITIVE_TERM_LENGTH` in `chat/lib/sensitive-terms.ts`. */
 const MAX_TERM_LENGTH = 100;
 
-const sameTerm = (first: string, second: string): boolean => first.toLocaleLowerCase() === second.toLocaleLowerCase();
-
 /** The person's sensitive terms: the words the AI models see as placeholders. Saved as one list, replaced whole. */
 const SensitiveTermsSettings: FC = () => {
     const { t } = useLingui();
@@ -45,15 +43,11 @@ const SensitiveTermsSettings: FC = () => {
             return;
         }
 
-        if (!shown.some((existing) => sameTerm(existing, term))) {
+        if (!shown.some((existing) => existing.toLocaleLowerCase() === term.toLocaleLowerCase())) {
             setDraft([...shown, term]);
         }
 
         setEntry("");
-    };
-
-    const removeTerm = (term: string) => {
-        setDraft(shown.filter((existing) => existing !== term));
     };
 
     const save = () => {
@@ -116,7 +110,7 @@ const SensitiveTermsSettings: FC = () => {
                                 className={TOUCH_TARGET}
                                 disabled={isSaving}
                                 onClick={() => {
-                                    removeTerm(term);
+                                    setDraft(shown.filter((existing) => existing !== term));
                                 }}
                                 size="icon-sm"
                                 type="button"

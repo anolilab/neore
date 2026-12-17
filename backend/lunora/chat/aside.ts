@@ -61,6 +61,7 @@ import { DEFAULT_SKILL_KEY, usageDayOf } from "../usage/activity-logic";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { isAgentRunError, loadUserProviderKeys, resolveRunModel } from "./lib/agent-run";
 import { defaultModelUnderRules, readsImagesAndCallsTools } from "../lib/utility-model";
+import { callModelFor } from "./lib/sensitive-terms-read";
 import {
     getUtilityModelForUser,
     loadSharedModelFilterRules,
@@ -381,7 +382,8 @@ export const askAside = authAction
                 userProviderKeys,
             });
 
-            model = agent.options.languageModel as LanguageModel;
+            // The thread's own model reads the whole transcript, so the person's sensitive terms mask it like any other call.
+            model = await callModelFor(ctx, userId, agent.options.languageModel as LanguageModel);
             timezone = prefs.timezone;
         } else {
             // The thread's messages are the owner's, so the owner's filters pick the model for a collaborator's question too; the call is metered to, and graded by the plan of, the caller.

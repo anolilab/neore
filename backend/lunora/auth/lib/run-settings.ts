@@ -23,7 +23,8 @@ export const SAFE_VALUE = {
     dailyBriefEnabled: false,
     memoryEnabled: false,
     resumeInterruptedRuns: false,
-    sensitiveTermsInMedia: false,
+    // Protective, not off: a policy that cannot be read keeps the person's terms out of media, whatever their own choice.
+    sensitiveTermsInMedia: true,
     threadSummariesEnabled: false,
 } as const satisfies Record<ManagedSettingKey, boolean>;
 

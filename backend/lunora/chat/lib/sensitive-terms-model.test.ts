@@ -43,7 +43,7 @@ describe(createModelInputFilter, () => {
         ]);
     });
 
-    it("masks the strings of a JSON tool result but never its keys", () => {
+    it("masks the strings and the keys of a JSON tool result", () => {
         const filter = createModelInputFilter(mask);
         const out = filter({
             instructions: undefined,
@@ -64,8 +64,30 @@ describe(createModelInputFilter, () => {
 
         expect(out.messages).toEqual([
             {
-                content: [{ output: { type: "json", value: { "Anna Müller": ["⟦N0⟧", 3] } }, toolCallId: "c2", toolName: "lookup", type: "tool-result" }],
+                content: [{ output: { type: "json", value: { "⟦N0⟧": ["⟦N0⟧", 3] } }, toolCallId: "c2", toolName: "lookup", type: "tool-result" }],
                 role: "tool",
+            },
+        ]);
+    });
+
+    it("masks a term saved in a tool call's input, and keeps the placeholders the model wrote", () => {
+        const filter = createModelInputFilter(mask);
+        const out = filter({
+            instructions: undefined,
+            messages: [
+                {
+                    content: [
+                        { input: { query: "⟦N0⟧ and Anna Müller", tags: { "Anna Müller": 1 } }, toolCallId: "c3", toolName: "lookup", type: "tool-call" },
+                    ],
+                    role: "assistant",
+                },
+            ],
+        });
+
+        expect(out.messages).toEqual([
+            {
+                content: [{ input: { query: "⟦N0⟧ and ⟦N0⟧", tags: { "⟦N0⟧": 1 } }, toolCallId: "c3", toolName: "lookup", type: "tool-call" }],
+                role: "assistant",
             },
         ]);
     });
@@ -144,5 +166,14 @@ describe(createUnmaskTransform, () => {
         ]);
 
         expect(deltasOf(out)).toBe("open ⟦N0");
+    });
+});
+
+describe("the term-only mask", () => {
+    it("masks a term and keeps a placeholder, even one whose digits spell a term", () => {
+        const digits = createSensitiveTermMask(["N0"]);
+
+        expect(mask.maskTerms("⟦N0⟧ Anna Müller")).toBe("⟦N0⟧ ⟦N0⟧");
+        expect(digits.maskTerms("⟦N0⟧ and N0")).toBe("⟦N0⟧ and ⟦N0⟧");
     });
 });

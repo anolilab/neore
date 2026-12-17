@@ -99,7 +99,15 @@ const _doStreamText = async <TOOLS extends ToolSet, OUTPUT extends Output<any, a
     // The person's sensitive terms (`chat/lib/sensitive-terms.ts`): the model reads placeholders for them, and the text it streams back
     // gets the terms restored before anything keeps it. A user with no terms saved gets this call unchanged. Every agent call goes
     // through here, so the approval continuations, group turns and the cap wrap-up are covered too.
-    const sensitiveMask = userId ? await readSensitiveTermMask(context, userId) : undefined;
+    // A failed read ends the call here, after the reply it started was saved as pending: the reply is finished first, so it is not left pending.
+    const sensitiveMask = userId
+        ? await readSensitiveTermMask(context, userId).catch(async (error: unknown) => {
+              await call.fail(getErrorMessage(error));
+              await call.settleAbort();
+
+              throw error;
+          })
+        : undefined;
     const modelInputFilter = sensitiveMask ? createModelInputFilter(sensitiveMask) : undefined;
     const callerTransforms = transformList(streamTextArgs.experimental_transform);
     const experimentalTransform = sensitiveMask ? [createUnmaskTransform<TOOLS>(sensitiveMask), ...callerTransforms] : streamTextArgs.experimental_transform;

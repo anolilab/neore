@@ -6,7 +6,7 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
-import { policyOrganizationOf, readRunPolicy, runSetting } from "../auth/lib/run-settings";
+import { readRunPolicy, runSetting } from "../auth/lib/run-settings";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
 import { internalQuery } from "../_generated/server";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
@@ -85,20 +85,19 @@ export const setSensitiveTermsInMedia = authMutation
     });
 
 /**
- * Whether the person's terms also mask image and video prompts, as the person set it and as the policy of the run's space
- * says (a lock overrides the person's own value). The space is the thread's organization, else the one the run started in
- * (`policyOrganizationOf`). Read by the media actions in `chat/functions.ts`.
+ * Whether the person's terms also mask image, video and speech prompts: the person's own stored value, as the policy of the
+ * run's space says (a lock overrides it). `policyUserId` is the thread owner, whose membership decides the space's policy, so
+ * a collaborator's run is held to the owner's lock. Read by `mediaMaskFor` (`chat/lib/sensitive-terms-read.ts`).
  */
 export const getSensitiveTermsInMediaQuery = internalQuery
-    .input({ organizationId: v.optional(v.union(v.string(), v.null())), threadId: v.id("threads"), userId: v.string() })
+    .input({ organizationId: v.optional(v.union(v.string(), v.null())), policyUserId: v.string(), userId: v.string() })
     .output(v.boolean())
-    .query(async ({ args: { organizationId, threadId, userId }, ctx: context }) => {
+    .query(async ({ args: { organizationId, policyUserId, userId }, ctx: context }) => {
         const prefs = await context.db
             .query("aiUserPreferences")
             .withIndex("by_userId", (q) => q.eq("userId", userId))
             .unique();
-        const thread = await context.db.get("threads", threadId);
-        const policy = await readRunPolicy(context, userId, policyOrganizationOf(thread, organizationId));
+        const policy = await readRunPolicy(context, policyUserId, organizationId);
 
         return runSetting("sensitiveTermsInMedia", prefs?.sensitiveTermsInMedia, policy) === true;
     });

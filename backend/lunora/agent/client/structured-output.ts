@@ -24,7 +24,15 @@ export async function generateObjectFor<
     generateObjectArgs: AgentPrompt & GenerateObjectArgs<SCHEMA, OUTPUT, RESULT>,
     options?: Options,
 ): Promise<GenerateObjectResult<RESULT> & GenerationOutputMetadata> {
-    const { args, fail, getSavedMessages, order, promptMessageId, save } = await agent.start(context, generateObjectArgs, { ...threadOptions, ...options });
+    const {
+        args,
+        fail,
+        getSavedMessages,
+        order,
+        promptMessageId,
+        save,
+        userId: resolvedUserId,
+    } = await agent.start(context, generateObjectArgs, { ...threadOptions, ...options });
 
     try {
         // Extract schema/enum from args and determine the Output type
@@ -57,7 +65,7 @@ export async function generateObjectFor<
         }
 
         // The person's sensitive terms (`chat/lib/sensitive-terms.ts`) mask the call's model, as every agent call's is.
-        const sensitiveMask = threadOptions.userId ? await readSensitiveTermMask(context, threadOptions.userId) : undefined;
+        const sensitiveMask = resolvedUserId ? await readSensitiveTermMask(context, resolvedUserId) : undefined;
 
         // Call generateText with the Output API
         const textResult = await generateText({

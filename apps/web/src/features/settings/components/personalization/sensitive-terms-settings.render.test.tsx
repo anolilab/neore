@@ -3,6 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import SensitiveTermsSettings from "./sensitive-terms-settings";
+
 const harness = vi.hoisted(() => {
     return {
         calls: [] as unknown[],
@@ -66,7 +68,6 @@ vi.mock("@/lib/lunora/crpc", () => {
 });
 
 const renderSection = async () => {
-    const { default: SensitiveTermsSettings } = await import("./sensitive-terms-settings");
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
 
     render(

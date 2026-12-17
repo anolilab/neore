@@ -3,8 +3,9 @@
  * model's streamed text is restored with. Kept apart so the mask itself has no SDK types.
  *
  * Masking applies to the text a model reads. Structure is never masked: a role, a part's type tag, a tool name, a
- * tool-call id, and the input of a tool call. The model wrote that input, so it already holds placeholders, and a tool runs
- * with it as written, so a term never reaches a tool through it.
+ * tool-call id. A tool call's input is masked for the terms only (`maskTerms`): the model wrote it with placeholders, which
+ * stay, and a term saved after the call was made is masked. A tool runs with the input as written, so a term never reaches
+ * a tool through it.
  */
 import type { LanguageModelV3, LanguageModelV3Content, LanguageModelV3Prompt, LanguageModelV3StreamPart } from "@ai-sdk/provider";
 import type { Instructions, ModelMessage, StreamTextTransform, SystemModelMessage, TextStreamPart, ToolResultPart, ToolSet } from "ai";
@@ -39,7 +40,7 @@ const maskToolOutput = (mask: SensitiveTermMask, output: ToolResultPart["output"
     }
 };
 
-/** Strings inside a JSON value are data, so they are masked; the keys are the tool's own shape and are left as they are. */
+/** Strings and keys inside a JSON value are data, so both are masked: a key can name a person's term too. */
 const maskJsonValue = (mask: SensitiveTermMask, value: unknown): unknown => {
     if (typeof value === "string") {
         return mask.mask(value);
@@ -50,7 +51,27 @@ const maskJsonValue = (mask: SensitiveTermMask, value: unknown): unknown => {
     }
 
     if (value !== null && typeof value === "object") {
-        return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, maskJsonValue(mask, inner)]));
+        return Object.fromEntries(Object.entries(value).map(([key, inner]) => [mask.mask(key), maskJsonValue(mask, inner)]));
+    }
+
+    return value;
+};
+
+/**
+ * The terms in a value the model wrote, such as a saved tool-call input. The model already holds placeholders for the terms it
+ * saw, which stay as they are; a term saved after the call was made is masked in place. Keys are masked too.
+ */
+const maskTermsInValue = (mask: SensitiveTermMask, value: unknown): unknown => {
+    if (typeof value === "string") {
+        return mask.maskTerms(value);
+    }
+
+    if (Array.isArray(value)) {
+        return value.map((item) => maskTermsInValue(mask, item));
+    }
+
+    if (value !== null && typeof value === "object") {
+        return Object.fromEntries(Object.entries(value).map(([key, inner]) => [mask.maskTerms(key), maskTermsInValue(mask, inner)]));
     }
 
     return value;
@@ -71,6 +92,10 @@ const maskMessage = (mask: SensitiveTermMask, message: ModelMessage): ModelMessa
 
                               if (part.type === "tool-result") {
                                   return { ...part, output: maskToolOutput(mask, part.output) };
+                              }
+
+                              if (part.type === "tool-call") {
+                                  return { ...part, input: maskTermsInValue(mask, part.input) };
                               }
 
                               return part;

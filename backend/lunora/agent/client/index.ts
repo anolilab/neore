@@ -454,14 +454,14 @@ export class Agent<
         generateTextArgs: AgentPrompt & TextArgs<AgentTools, TOOLS, OUTPUT>,
         options?: Options,
     ): Promise<GenerateTextResult<ResolvedTools<AgentTools, TOOLS>, AiContext, OUTPUT> & GenerationOutputMetadata> {
-        const { args, order, promptMessageId, ...call } = await this.start(ctx, generateTextArgs, { ...threadOptions, ...options });
+        const { args, order, promptMessageId, userId: resolvedUserId, ...call } = await this.start(ctx, generateTextArgs, { ...threadOptions, ...options });
 
         type Tools = ResolvedTools<AgentTools, TOOLS>;
         const steps: StepResult<Tools>[] = [];
 
         // The person's sensitive terms (`chat/lib/sensitive-terms.ts`), read once for the call. A model a step swaps in is
         // masked as well; the model this call starts with already is.
-        const sensitiveMask = threadOptions.userId ? await readSensitiveTermMask(ctx, threadOptions.userId) : undefined;
+        const sensitiveMask = resolvedUserId ? await readSensitiveTermMask(ctx, resolvedUserId) : undefined;
 
         try {
             const result = (await generateText<Tools, AiContext, OUTPUT>({
