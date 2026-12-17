@@ -2,6 +2,7 @@ import type { Id } from "../../_generated/dataModel";
 import { describe, expect, it, vi } from "vitest";
 
 import { mediaMaskFor } from "./sensitive-terms-read";
+import { placeholderFor } from "./sensitive-terms";
 
 const THREAD = "thread-1" as Id<"threads">;
 
@@ -25,7 +26,7 @@ describe(mediaMaskFor, () => {
 
         const mask = await mediaMaskFor({ runQuery } as never, { threadId: THREAD, userId: "user-1" });
 
-        expect(mask?.mask("A portrait of Anna Müller")).toBe("A portrait of ⟦N0⟧");
+        expect(mask?.mask("A portrait of Anna Müller")).toBe(`A portrait of ${placeholderFor(["Anna Müller"], "Anna Müller")}`);
     });
 
     it("leaves a media prompt unmasked, and reads no terms, while the media setting is off", async () => {

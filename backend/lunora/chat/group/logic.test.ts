@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createSensitiveTermMask } from "../lib/sensitive-terms";
+import { createSensitiveTermMask, placeholderFor } from "../lib/sensitive-terms";
 import type { GroupHistoryRow, GroupParticipantInfo } from "./logic";
 import {
     buildGroupSystemContext,
@@ -315,7 +315,7 @@ describe("prompts", () => {
             participants,
         });
 
-        expect(prompt).toContain("⟦N0⟧");
+        expect(prompt).toContain(placeholderFor(['a"b'], 'a"b'));
         expect(prompt).not.toContain(String.raw`a\"b`);
         expect(prompt).not.toContain('a"b');
     });

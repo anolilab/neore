@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { callOnShard } from "../../lib/cross-shard";
 import { servesUser } from "../../lib/shard-context";
+import { placeholderFor } from "./sensitive-terms";
 import { mediaMaskFor, readSensitiveTermMask } from "./sensitive-terms-read";
 
 // The unit harness has one database for every shard, so the routing decision is checked here, against the shard helpers.
@@ -46,7 +47,7 @@ describe("sensitive terms on another user's shard", () => {
 
         expect(ctx.runQuery).toHaveBeenCalledTimes(1);
         expect(callOnShard).not.toHaveBeenCalled();
-        expect(mask?.mask("Anna Müller")).toBe("⟦N0⟧");
+        expect(mask?.mask("Anna Müller")).toBe(placeholderFor(["Anna Müller"], "Anna Müller"));
     });
 
     it("reads the terms on the user's own shard when this run is elsewhere, so a missing local row is not 'no terms'", async () => {
@@ -57,7 +58,7 @@ describe("sensitive terms on another user's shard", () => {
 
         expect(ctx.runQuery).not.toHaveBeenCalled();
         expect(callOnShard).toHaveBeenCalledWith(expect.anything(), { userId: "user-1" }, { shardKey: "user-1" });
-        expect(mask?.mask("Anna Müller")).toBe("⟦N0⟧");
+        expect(mask?.mask("Anna Müller")).toBe(placeholderFor(["Anna Müller"], "Anna Müller"));
     });
 
     it("routes the media setting read to the user's shard too, with the thread owner's policy subject", async () => {
@@ -70,6 +71,6 @@ describe("sensitive terms on another user's shard", () => {
         expect(callOnShard).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ policyUserId: "owner-1", userId: "user-1" }), {
             shardKey: "user-1",
         });
-        expect(mask?.mask("Anna Müller")).toBe("⟦N0⟧");
+        expect(mask?.mask("Anna Müller")).toBe(placeholderFor(["Anna Müller"], "Anna Müller"));
     });
 });

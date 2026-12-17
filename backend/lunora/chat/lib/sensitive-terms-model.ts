@@ -7,7 +7,7 @@
  * stay, and a term saved after the call was made is masked. A tool runs with the input as written, so a term never reaches
  * a tool through it.
  */
-import type { LanguageModelV3, LanguageModelV3Content, LanguageModelV3Prompt, LanguageModelV3StreamPart } from "@ai-sdk/provider";
+import type { LanguageModelV3, LanguageModelV3CallOptions, LanguageModelV3Content, LanguageModelV3Prompt, LanguageModelV3StreamPart } from "@ai-sdk/provider";
 import type { Instructions, ModelMessage, StreamTextTransform, SystemModelMessage, TextStreamPart, ToolResultPart, ToolSet } from "ai";
 
 import type { SensitiveTermMask, SensitiveTermUnmaskStream, TermEncoder } from "./sensitive-terms";
@@ -309,6 +309,10 @@ export const createUnmaskTransform =
 const maskProviderPrompt = (mask: SensitiveTermMask, prompt: LanguageModelV3Prompt): LanguageModelV3Prompt =>
     createModelInputFilter(mask)({ instructions: undefined, messages: prompt as unknown as ModelMessage[] }).messages as unknown as LanguageModelV3Prompt;
 
+/** The tools a call offers the model, with each function tool's description masked: a term can sit in a description, and the model reads it. */
+const maskToolSpecs = (mask: SensitiveTermMask, tools: LanguageModelV3CallOptions["tools"]): LanguageModelV3CallOptions["tools"] =>
+    tools?.map((tool) => (tool.type === "function" && tool.description ? { ...tool, description: mask.mask(tool.description) } : tool));
+
 const unmaskProviderContent = (mask: SensitiveTermMask, content: LanguageModelV3Content, encode?: TermEncoder): LanguageModelV3Content => {
     if (content.type === "text") {
         return { ...content, text: mask.unmask(content.text, encode) };
@@ -341,13 +345,13 @@ export const withSensitiveTerms = (model: LanguageModelV3, mask: SensitiveTermMa
     // A JSON response (`generateObject`) is restored with the terms escaped for a JSON string, so a term with quotes keeps the JSON valid.
     return {
         doGenerate: async (options) => {
-            const result = await model.doGenerate({ ...options, prompt: maskProviderPrompt(mask, options.prompt) });
+            const result = await model.doGenerate({ ...options, prompt: maskProviderPrompt(mask, options.prompt), tools: maskToolSpecs(mask, options.tools) });
             const encode = asJson || options.responseFormat?.type === "json" ? jsonStringContent : undefined;
 
             return { ...result, content: result.content.map((content) => unmaskProviderContent(mask, content, encode)) };
         },
         doStream: async (options) => {
-            const result = await model.doStream({ ...options, prompt: maskProviderPrompt(mask, options.prompt) });
+            const result = await model.doStream({ ...options, prompt: maskProviderPrompt(mask, options.prompt), tools: maskToolSpecs(mask, options.tools) });
             const encode = asJson || options.responseFormat?.type === "json" ? jsonStringContent : undefined;
 
             return { ...result, stream: result.stream.pipeThrough(unmaskBlocks(mask, providerDeltas, encode)) };

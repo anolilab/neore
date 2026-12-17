@@ -2,9 +2,13 @@
  * The person's sensitive terms, anonymised before a model sees the text. Pure: no Lunora imports, so the rules are
  * unit-tested directly.
  *
- * `mask` replaces every occurrence of a term (case-insensitively, anywhere in the text, longest term first) with the
- * placeholder `⟦N<k>⟧`, where `k` is the term's position in the list. The placeholder depends only on the list, so each
- * model step can mask the same way without keeping state.
+ * `mask` replaces every occurrence of a term (case-insensitively, anywhere in the text, longest spelling first) with the
+ * placeholder `⟦N<id>⟧`. The `id` is derived from the term itself, not its position in the list, so editing the list
+ * never points a saved placeholder at another term; each model step can mask the same way without keeping state.
+ *
+ * A term also matches its other spellings: the decomposed and compatibility forms (`ﬁnance` finds `finance`), its upper
+ * case (`STRASSE` finds `straße`), and its JSON-escaped form, so a term with quotes or backslashes is found inside a JSON
+ * string the prompt was serialized to. The text is not normalized: characters outside a match come back as they were.
  *
  * `unmask` puts the terms back into the text the model writes. The marker characters are escaped on the way in
  * (`⟦` becomes `⟦L⟧`, `⟧` becomes `⟦R⟧`), so a `⟦…⟧` marker in the masked text only ever comes from a term.
@@ -21,12 +25,12 @@ const OPEN = "⟦";
 const CLOSE = "⟧";
 const ESCAPED_OPEN = "⟦L⟧";
 const ESCAPED_CLOSE = "⟦R⟧";
-const MARKER = /⟦(?:N(\d+)|([LR]))⟧/gu;
+const MARKER = /⟦(?:N([0-9a-f]{8})|([LR]))⟧/gu;
 
 /** A placeholder, captured, so `split` keeps each one as its own part. */
-const PLACEHOLDER = /(⟦N\d+⟧)/u;
-/** The longest marker a stream holds back while it waits for its closing character: `⟦N` + two digits + `⟧`, with slack. */
-const MAX_HELD_CHARACTERS = 8;
+const PLACEHOLDER = /(⟦N[0-9a-f]{8}⟧)/u;
+/** The longest marker a stream holds back while it waits for its closing character: `⟦N` + eight hex digits + `⟧`, with slack. */
+const MAX_HELD_CHARACTERS = 16;
 
 export type SensitiveTermsResult = { ok: true; terms: string[] } | { ok: false; problem: "too-many" | "too-short" | "too-long" | "marker-character" };
 
@@ -100,6 +104,58 @@ export interface SensitiveTermMask {
 
 const escapeRegExp = (text: string): string => text.replaceAll(/[\\^$.*+?()[\]{}|]/gu, String.raw`\$&`);
 
+/** 32-bit FNV-1a, as eight hex digits. Synchronous, so a mask can be built where the list is read. */
+const fnv1a = (text: string): string => {
+    let hash = 0x81_1c_9d_c5;
+
+    for (const character of text) {
+        hash = Math.imul(hash ^ (character.codePointAt(0) ?? 0), 0x01_00_01_93);
+    }
+
+    return (hash >>> 0).toString(16).padStart(8, "0");
+};
+
+/**
+ * The placeholder id of each term in the list: a hash of the term, so the id does not move when the list is edited. Two
+ * terms that hash alike are salted apart, the second one only, so the ids stay unique.
+ */
+export const placeholderIds = (terms: ReadonlyArray<string>): string[] => {
+    const used = new Set<string>();
+
+    return terms.map((term) => {
+        let id = fnv1a(term);
+        let salt = 0;
+
+        while (used.has(id)) {
+            salt += 1;
+            id = fnv1a(`${String(salt)}\u{0}${term}`);
+        }
+
+        used.add(id);
+
+        return id;
+    });
+};
+
+/** The placeholder a term gets in a mask built from `terms`. */
+export const placeholderFor = (terms: ReadonlyArray<string>, term: string): string => {
+    const position = terms.indexOf(term);
+
+    return `⟦N${placeholderIds(terms)[position] ?? ""}⟧`;
+};
+
+/** The spellings a term is found under: the term as typed, its decomposed and compatibility forms, its upper case, and each of those JSON-escaped. */
+const spellingsOf = (term: string): string[] => {
+    const spellings = new Set<string>();
+
+    for (const base of [term, term.normalize("NFD"), term.normalize("NFKC"), term.toUpperCase()]) {
+        spellings.add(base);
+        spellings.add(jsonStringContent(base));
+    }
+
+    return [...spellings].filter((spelling) => spelling !== "");
+};
+
 // One pass: a second replace would escape the closing character of the escape it had just written.
 const escapeMarkers = (text: string): string => text.replaceAll(/[⟦⟧]/gu, (marker) => (marker === OPEN ? ESCAPED_OPEN : ESCAPED_CLOSE));
 
@@ -108,24 +164,29 @@ const escapeMarkers = (text: string): string => text.replaceAll(/[⟦⟧]/gu, (m
  * nothing and still escapes the marker characters.
  */
 export const createSensitiveTermMask = (terms: ReadonlyArray<string>): SensitiveTermMask => {
-    // One capture group per term, longest first, so the regex prefers "Anna Müller" over "Anna" at the same position.
+    const ids = placeholderIds(terms);
+    const indexById = new Map(ids.map((id, index) => [id, index]));
+
+    // One capture group per spelling, longest first, so the regex prefers "Anna Müller" over "Anna" at the same position.
     const order = terms
-        .map((term, index) => {
-            return { index, term };
-        })
-        .toSorted((a, b) => [...b.term].length - [...a.term].length);
-    const pattern = order.length > 0 ? new RegExp(order.map(({ term }) => `(${escapeRegExp(term)})`).join("|"), "giu") : undefined;
+        .flatMap((term, index) =>
+            spellingsOf(term).map((spelling) => {
+                return { index, spelling };
+            }),
+        )
+        .toSorted((a, b) => [...b.spelling].length - [...a.spelling].length);
+    const pattern = order.length > 0 ? new RegExp(order.map(({ spelling }) => `(${escapeRegExp(spelling)})`).join("|"), "giu") : undefined;
 
     // The placeholders this mask has written into the model's input. Only these are restored: a placeholder the model invents is no term the model was given.
     const issued = new Set<number>();
 
     const restore = (text: string, encode: TermEncoder = (term) => term): string =>
-        text.replaceAll(MARKER, (marker: string, index: string | undefined, escaped: string | undefined) => {
-            if (index !== undefined) {
-                const position = Number(index);
-                const term = terms[position];
+        text.replaceAll(MARKER, (marker: string, id: string | undefined, escaped: string | undefined) => {
+            if (id !== undefined) {
+                const position = indexById.get(id);
+                const term = position === undefined ? undefined : terms[position];
 
-                return issued.has(position) && term !== undefined ? encode(term) : marker;
+                return position !== undefined && issued.has(position) && term !== undefined ? encode(term) : marker;
             }
 
             return escaped === "L" ? OPEN : CLOSE;
@@ -141,24 +202,24 @@ export const createSensitiveTermMask = (terms: ReadonlyArray<string>): Sensitive
             // The groups sit between the match and the offset: args[1 .. order.length].
             const groups = args.slice(1, 1 + order.length);
             const index = order[groups.findIndex((group) => group !== undefined)]?.index;
+            const id = index === undefined ? undefined : ids[index];
 
             // Unreachable: a match always has one group set. Fail closed rather than emit a placeholder for no term.
-            if (index === undefined) {
+            if (index === undefined || id === undefined) {
                 throw new Error("sensitive-term match without a term");
             }
 
             issued.add(index);
 
-            return `⟦N${index}⟧`;
+            return `⟦N${id}⟧`;
         });
     };
 
-    const mask = (text: string): string => replaceTerms(escapeMarkers(text.normalize("NFC")));
+    const mask = (text: string): string => replaceTerms(escapeMarkers(text));
 
-    // The split keeps each placeholder as its own part (odd indexes), so a term inside one (`N0`) is never masked.
+    // The split keeps each placeholder as its own part (odd indexes), so a term inside one is never masked.
     const maskTerms = (text: string): string =>
         text
-            .normalize("NFC")
             .split(PLACEHOLDER)
             .map((part, index) => (index % 2 === 1 ? part : replaceTerms(part)))
             .join("");

@@ -1,10 +1,11 @@
 import type { LanguageModelV3, LanguageModelV3Prompt, LanguageModelV3StreamPart } from "@ai-sdk/provider";
 import { describe, expect, it } from "vitest";
 
-import { createSensitiveTermMask } from "./sensitive-terms";
+import { createSensitiveTermMask, placeholderFor } from "./sensitive-terms";
 import { withSensitiveTerms } from "./sensitive-terms-model";
 
 const mask = createSensitiveTermMask(["Anna Müller"]);
+const P = placeholderFor(["Anna Müller"], "Anna Müller");
 
 /** A V3 model that records the prompt it was called with and answers with the given content and stream parts. */
 const fakeModel = (answer: { parts: LanguageModelV3StreamPart[]; text: string }) => {
@@ -52,13 +53,13 @@ describe(withSensitiveTerms, () => {
     });
 
     it("masks the prompt the model reads and restores the terms in its answer", async () => {
-        const { model, seen } = fakeModel({ parts: [], text: "Dear ⟦N0⟧, thanks." });
+        const { model, seen } = fakeModel({ parts: [], text: `Dear ${P}, thanks.` });
         const wrapped = withSensitiveTerms(model, mask);
 
         const result = await wrapped.doGenerate({ prompt } as never);
 
         expect(JSON.stringify(seen.prompt)).not.toContain("Anna");
-        expect(JSON.stringify(seen.prompt)).toContain("⟦N0⟧");
+        expect(JSON.stringify(seen.prompt)).toContain(P);
         expect(result.content).toEqual([{ text: "Dear Anna Müller, thanks.", type: "text" }]);
     });
 
@@ -66,8 +67,8 @@ describe(withSensitiveTerms, () => {
         const { model } = fakeModel({
             parts: [
                 { id: "a", type: "text-start" },
-                { delta: "Dear ⟦N", id: "a", type: "text-delta" },
-                { delta: "0⟧.", id: "a", type: "text-delta" },
+                { delta: `Dear ${P.slice(0, 2)}`, id: "a", type: "text-delta" },
+                { delta: `${P.slice(2)}.`, id: "a", type: "text-delta" },
                 { id: "a", type: "text-end" },
             ],
             text: "",
@@ -97,8 +98,8 @@ describe(withSensitiveTerms, () => {
     it("restores deltas that arrive with no start part", async () => {
         const { model } = fakeModel({
             parts: [
-                { delta: "Dear ⟦N", id: "a", type: "text-delta" },
-                { delta: "0⟧.", id: "a", type: "text-delta" },
+                { delta: `Dear ${P.slice(0, 2)}`, id: "a", type: "text-delta" },
+                { delta: `${P.slice(2)}.`, id: "a", type: "text-delta" },
             ],
             text: "",
         });
@@ -125,7 +126,9 @@ describe(withSensitiveTerms, () => {
 });
 
 describe("a term with quotes in a JSON answer", () => {
-    const quoted = createSensitiveTermMask(['ACME "Labs"']);
+    const QUOTED_TERMS = ['ACME "Labs"'];
+    const quoted = createSensitiveTermMask(QUOTED_TERMS);
+    const Q = placeholderFor(QUOTED_TERMS, 'ACME "Labs"');
     const jsonFormat = { type: "json" as const };
     // The prompt holds the term, so the mask issues its placeholder and the answer's placeholder is restored.
     const quotedPrompt: LanguageModelV3Prompt = [{ content: [{ text: 'Name ACME "Labs" in the reply.', type: "text" }], role: "user" }];
@@ -146,7 +149,7 @@ describe("a term with quotes in a JSON answer", () => {
     };
 
     it("keeps the JSON valid when the restored term has quotes, in a generated answer", async () => {
-        const { model } = fakeModel({ parts: [], text: '{"name":"⟦N0⟧"}' });
+        const { model } = fakeModel({ parts: [], text: `{"name":"${Q}"}` });
         const wrapped = withSensitiveTerms(model, quoted);
 
         const result = await wrapped.doGenerate({ prompt: quotedPrompt, responseFormat: jsonFormat } as never);
@@ -156,7 +159,7 @@ describe("a term with quotes in a JSON answer", () => {
     });
 
     it("keeps the JSON valid when a streamed placeholder is split across deltas", async () => {
-        const deltas = ['{"name":"⟦N', '0⟧"}'];
+        const deltas = [`{"name":"${Q.slice(0, 2)}`, `${Q.slice(2)}"}`];
         const parts: LanguageModelV3StreamPart[] = [
             { id: "1", type: "text-start" },
             ...deltas.map((delta) => {
@@ -178,7 +181,7 @@ describe("a term with quotes in a JSON answer", () => {
     });
 
     it("keeps the JSON valid for a JSON answer read from the text, when the caller says so", async () => {
-        const { model } = fakeModel({ parts: [], text: '{"name":"⟦N0⟧"}' });
+        const { model } = fakeModel({ parts: [], text: `{"name":"${Q}"}` });
         const wrapped = withSensitiveTerms(model, quoted, true);
 
         const result = await wrapped.doGenerate({ prompt: quotedPrompt } as never);
@@ -188,7 +191,7 @@ describe("a term with quotes in a JSON answer", () => {
     });
 
     it("restores a text answer as it is, with no escaping", async () => {
-        const { model } = fakeModel({ parts: [], text: 'Hi ⟦N0⟧ and "friends".' });
+        const { model } = fakeModel({ parts: [], text: `Hi ${Q} and "friends".` });
         const wrapped = withSensitiveTerms(model, quoted);
 
         const result = await wrapped.doGenerate({ prompt: quotedPrompt } as never);
