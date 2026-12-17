@@ -212,7 +212,7 @@ describe("the tools a model is offered", () => {
             description: "Look up Anna Müller",
             inputSchema: {
                 properties: {
-                    notes: { description: "The Anna Müller record", enum: ["Anna Müller", "other"], type: "string" },
+                    notes: { description: "The Anna Müller record", enum: ["other", "none"], type: "string" },
                 },
                 title: "Anna Müller lookup",
                 type: "object",
@@ -231,7 +231,26 @@ describe("the tools a model is offered", () => {
         expect(schema).toContain(`"title":"${P} lookup"`);
         expect(schema).toContain(`"description":"The ${P} record"`);
         expect(schema).toContain('"notes"');
-        expect(schema).toContain('"enum":["Anna Müller","other"]');
+        expect(schema).toContain('"enum":["other","none"]');
+    });
+
+    it("does not offer a tool whose enum or const holds a term, since the model must write that value", async () => {
+        const { model, seen } = fakeModel({ parts: [], text: "" });
+        const wrapped = withSensitiveTerms(model, mask);
+        const enumTool = {
+            inputSchema: { properties: { who: { enum: ["Anna Müller", "other"], type: "string" } }, type: "object" },
+            name: "pick",
+            type: "function",
+        };
+        const constTool = {
+            inputSchema: { properties: { who: { const: { name: "Anna Müller" } } }, type: "object" },
+            name: "fix",
+            type: "function",
+        };
+
+        await wrapped.doGenerate({ prompt, tools: [enumTool, constTool] } as never);
+
+        expect(seen.tools).toBeUndefined();
     });
 
     it("does not offer a tool whose name holds a term, and keeps the other tools", async () => {

@@ -312,6 +312,22 @@ const maskProviderPrompt = (mask: SensitiveTermMask, prompt: LanguageModelV3Prom
 /** The words of a JSON schema the model reads: its `description` and `title` strings, at any depth. Names, types and enum values are the tool's contract, so they stay. */
 const SCHEMA_TEXT_KEYS = new Set(["description", "title"]);
 
+/** The values a JSON schema fixes for the model to write: a tool offered with a term in one is dropped, never masked. */
+const SCHEMA_LITERAL_KEYS = new Set(["const", "enum"]);
+
+/** One keyword of a schema, masked: its literal values are kept, its text is masked, and anything else is walked. */
+const maskSchemaEntry = (mask: SensitiveTermMask, key: string, value: unknown): unknown => {
+    if (SCHEMA_LITERAL_KEYS.has(key)) {
+        return value;
+    }
+
+    if (SCHEMA_TEXT_KEYS.has(key) && typeof value === "string") {
+        return mask.mask(value);
+    }
+
+    return maskSchemaText(mask, value);
+};
+
 const maskSchemaText = (mask: SensitiveTermMask, schema: unknown): unknown => {
     if (Array.isArray(schema)) {
         return schema.map((item: unknown) => maskSchemaText(mask, item));
@@ -321,12 +337,7 @@ const maskSchemaText = (mask: SensitiveTermMask, schema: unknown): unknown => {
         return schema;
     }
 
-    return Object.fromEntries(
-        Object.entries(schema).map(([key, value]) => [
-            key,
-            SCHEMA_TEXT_KEYS.has(key) && typeof value === "string" ? mask.mask(value) : maskSchemaText(mask, value),
-        ]),
-    );
+    return Object.fromEntries(Object.entries(schema).map(([key, value]) => [key, maskSchemaEntry(mask, key, value)]));
 };
 
 /** Whether any property name in a JSON schema, at any depth, holds a term (a `properties` key, not a JSON Schema keyword). */
@@ -349,11 +360,36 @@ const schemaKeysHoldTerm = (mask: SensitiveTermMask, schema: unknown): boolean =
 };
 
 /**
- * A function tool whose name, or a property name in its schema, holds a term is not offered: those are the tool's contract,
- * and a model could only see the term in them. The tool stays in the run; only the model's offer of it is withheld.
+ * Whether a `const` or `enum` value of a JSON schema, at any depth, holds a term. The value is JSON text here, so a string or a
+ * key that spells a term is found in it.
+ */
+const schemaLiteralHoldsTerm = (mask: SensitiveTermMask, schema: unknown): boolean => {
+    if (Array.isArray(schema)) {
+        return schema.some((item: unknown) => schemaLiteralHoldsTerm(mask, item));
+    }
+
+    if (typeof schema !== "object" || schema === null) {
+        return false;
+    }
+
+    return Object.entries(schema).some(([key, value]: [string, unknown]) => {
+        if (!SCHEMA_LITERAL_KEYS.has(key)) {
+            return schemaLiteralHoldsTerm(mask, value);
+        }
+
+        const json = JSON.stringify(value) ?? "";
+
+        return mask.mask(json) !== json;
+    });
+};
+
+/**
+ * A function tool whose name, a property name in its schema, or a value the schema fixes (`const`, `enum`) holds a term is not
+ * offered: those are the tool's contract, and a model could only see the term in them. The tool stays in the run; only the
+ * model's offer of it is withheld.
  */
 const toolNamesATerm = (mask: SensitiveTermMask, tool: { inputSchema: unknown; name: string }): boolean =>
-    mask.mask(tool.name) !== tool.name || schemaKeysHoldTerm(mask, tool.inputSchema);
+    mask.mask(tool.name) !== tool.name || schemaKeysHoldTerm(mask, tool.inputSchema) || schemaLiteralHoldsTerm(mask, tool.inputSchema);
 
 type OfferedTool = NonNullable<LanguageModelV3CallOptions["tools"]>[number];
 

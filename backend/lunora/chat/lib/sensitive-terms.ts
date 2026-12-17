@@ -186,13 +186,17 @@ const ligatureForms = (spelling: string): string[] => {
 };
 
 /**
- * The spellings a term is found under: the term as typed, its decomposed and compatibility forms, its upper case, each of
- * those with its ligature forms, and each of those JSON-escaped.
+ * The spellings a term is found under: the term as typed and each of its normalization forms (decomposed, composed by
+ * compatibility, and decomposed by compatibility), each in its own case and upper case, each of those with its ligature
+ * forms, and each of those JSON-escaped.
  */
 const spellingsOf = (term: string): string[] => {
     const spellings = new Set<string>();
+    const forms = [term, term.normalize("NFD"), term.normalize("NFKC"), term.normalize("NFKD")];
 
-    for (const base of [term, term.normalize("NFD"), term.normalize("NFKC"), term.toUpperCase()]) {
+    const bases = forms.flatMap((form) => [form, form.toUpperCase()]);
+
+    for (const base of bases) {
         for (const form of ligatureForms(base)) {
             spellings.add(form);
             spellings.add(jsonStringContent(form));
@@ -343,36 +347,62 @@ export const createSensitiveTermMask = (entries: ReadonlyArray<SensitiveTermEntr
             .join("");
 
     // Matches are found in the raw text, the same way `mask` finds them: a spelling that straddles the cut moves the cut to its end.
+    /** The spelling a cut at `cut` would split, if one does: a spelling that starts before the cut and ends after it. */
+    const splitBy = (text: string, cut: number): { end: number; start: number } | undefined => {
+        if (!overlapping) {
+            return undefined;
+        }
+
+        // A spelling straddles the cut only if it starts within `reach` of it, so only that window is scanned: a long message
+        // costs the same as a short one.
+        const from = Math.max(0, cut - reach);
+
+        const matches = text.slice(from, cut + reach).matchAll(overlapping);
+
+        for (const match of matches) {
+            const start = from + (match.index ?? 0);
+            const end = start + (match[1] ?? "").length;
+
+            if (start < cut && cut < end) {
+                return { end, start };
+            }
+        }
+
+        return undefined;
+    };
+
     const cutAt = (text: string, limit: number): number => {
         if (!overlapping || limit >= text.length) {
             return Math.min(limit, text.length);
         }
 
-        // A spelling straddles the cut only if it starts within `reach` of it, so only that window is scanned: a long message
-        // costs the same as a short one. The window's end is `reach` past the cut, so a match that starts before the cut is whole.
+        // Forward first: a spelling the cut splits is taken whole, so the piece runs up to `reach` past the limit. A chain of
+        // overlapping spellings that would run further is not followed.
         let cut = limit;
-        let moved = true;
+        let split = splitBy(text, cut);
+        let backward = false;
 
-        while (moved) {
-            moved = false;
+        while (split && split.end <= limit + reach) {
+            cut = split.end;
+            split = splitBy(text, cut);
+        }
 
-            const from = Math.max(0, cut - reach);
-            const window = text.slice(from, cut + reach);
+        if (split) {
+            // Back up instead: to the start of the spelling the cut splits, again and again, so the piece stays within the limit.
+            backward = true;
+            cut = limit;
+            split = splitBy(text, cut);
 
-            for (const match of window.matchAll(overlapping)) {
-                const start = from + (match.index ?? 0);
-                const end = start + (match[1] ?? "").length;
-
-                if (start < cut && cut < end) {
-                    cut = end;
-                    moved = true;
-                }
+            while (split) {
+                cut = split.start;
+                split = splitBy(text, cut);
             }
         }
 
-        // Only a cut between a high and a low surrogate reads back as one code point, above the BMP: take the whole pair.
+        // Only a cut between a high and a low surrogate reads back as one code point, above the BMP: take the whole pair, or
+        // drop it when backing up, so the piece still stays within the limit.
         if ((text.codePointAt(cut - 1) ?? 0) >= 0x1_00_00) {
-            cut += 1;
+            cut += backward ? -1 : 1;
         }
 
         return Math.min(cut, text.length);

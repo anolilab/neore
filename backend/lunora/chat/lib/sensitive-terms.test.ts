@@ -14,6 +14,7 @@ import {
 import { entriesOf } from "./sensitive-terms-fixtures";
 
 const HEX_ID = /^[0-9a-f]{8}$/u;
+const MASKED_REPORT = /^⟦N[0-9a-f]{8}⟧ report$/u;
 const TERMS = ["Anna Müller", "ACME"];
 const ph = (term: string, terms: ReadonlyArray<string> = TERMS): string => placeholderFor(entriesOf(terms), term);
 
@@ -137,6 +138,15 @@ describe("cutAt", () => {
 
         expect(mask.cutAt(text, 18)).toBe(text.length);
     });
+
+    it("backs up to the start of a chain of overlapping saved terms that runs past the limit, so the piece stays within it", () => {
+        const mask = createSensitiveTermMask(entriesOf(["aba"]));
+        const text = "ababababab";
+
+        // Every cut inside this text splits an occurrence, and following the chain forward would go past the limit: back to 0.
+        expect(mask.cutAt(text, 5)).toBe(0);
+        expect(mask.cutAt(text, 4)).toBe(0);
+    });
 });
 
 describe("unmask", () => {
@@ -252,6 +262,13 @@ describe(assignPlaceholderIds, () => {
 });
 
 describe("ligatures in the text", () => {
+    it("finds a term the text spells in its compatibility-decomposed form, in any case", () => {
+        const mask = createSensitiveTermMask(entriesOf(["ﬁnancé"]));
+
+        expect(mask.mask("finance\u{301} report")).toMatch(MASKED_REPORT);
+        expect(mask.mask("FINANCE\u{301} report")).toMatch(MASKED_REPORT);
+    });
+
     it("finds a term whose letters the text spells as a ligature", () => {
         const terms = ["finance", "office"];
         const mask = createSensitiveTermMask(entriesOf(terms));

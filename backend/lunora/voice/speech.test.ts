@@ -213,6 +213,7 @@ describe("synthesizeSpeech", () => {
 });
 
 const SPOKEN_PLACEHOLDER = /^⟦N[0-9a-f]{8}⟧ says hi\.$/u;
+const TOO_LONG_ONCE_HIDDEN = /too long to speak once the sensitive terms are hidden/u;
 
 describe("synthesizeSpeech and the person's sensitive terms", () => {
     let store: typeof import("../chat/sensitive-terms-store");
@@ -240,5 +241,12 @@ describe("synthesizeSpeech and the person's sensitive terms", () => {
         await speak(MEMBER, "Anna Müller says hi.");
 
         expect(gatewayCalls[0]?.body.text).toBe("Anna Müller says hi.");
+    });
+
+    it("refuses, before anything is sent, a text whose masked form is longer than the gateway's cap", async () => {
+        await configure(MEMBER, ["ab"], true);
+
+        await expect(speak(MEMBER, "ab".repeat(450))).rejects.toThrow(TOO_LONG_ONCE_HIDDEN);
+        expect(gatewayCalls).toHaveLength(0);
     });
 });

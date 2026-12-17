@@ -32,6 +32,9 @@ import { gatewayFetch, SERVICE_ORIGIN } from "../lib/services";
 /** Longest text one call synthesises. A few sentences: the client splits a reply so playback starts early. */
 export const MAX_SPEECH_CHARS = 1000;
 
+/** The gateway's own cap on one speech request (`services/llm-gateway/src/routes/internal/speech.ts`): the masked text must fit it. */
+const MAX_GATEWAY_SPEECH_CHARS = 4096;
+
 /** Longest voice id accepted; the gateway falls back to the model's default for one it does not know. */
 export const MAX_SPEECH_VOICE_LENGTH = 100;
 
@@ -78,6 +81,12 @@ export const synthesizeSpeech = authAction
             args.threadId === undefined ? null : await ctx.runQuery(internal.agent.threads.getThreadInternal, { threadId: args.threadId as Id<"threads"> });
         const mediaMask = await mediaMaskFor(ctx, { threadId: thread?.userId === userId ? args.threadId : undefined, userId });
         const spoken = mediaMask?.mask(text) ?? text;
+
+        // Hiding a term can lengthen the text (each placeholder is longer than a short term), so the gateway's cap applies to the
+        // masked text, checked before the allowance is charged. A reply is split by the client, so this is a per-piece limit.
+        if (spoken.length > MAX_GATEWAY_SPEECH_CHARS) {
+            throw new LunoraError("BAD_REQUEST", "Text is too long to speak once the sensitive terms are hidden");
+        }
 
         if (!isPlatformAdmin({ role: flags.role })) {
             const tier = getUserTier({ plan: ctx.user.plan ?? null }) === "premium" ? "premium" : "free";
