@@ -553,6 +553,11 @@ export const extractMemories = internalAction
                 return NOT_ASKED;
             }
 
+            // A failed read (the rules, or the person's sensitive terms) is transient: the turn stays extractable on a retry, so it is not left marked processed.
+            if (gate.processedKey !== undefined && gate.processedAttempt !== undefined) {
+                await ctx.runMutation(internal.lib.action_cache.removeIfAttempt, { attempt: gate.processedAttempt, key: gate.processedKey }).catch(() => null);
+            }
+
             throw error;
         }
 
