@@ -8073,10 +8073,12 @@ export const generateControlNet = internalAction
 
         chatLogger.debug("[cvx][controlnet] Starting ControlNet generation", { controlType, endpoint });
 
+        // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the ControlNet model gets placeholders for them.
+        const mediaMask = await mediaMaskFor(context, { threadId, userId });
         const input: FalRequestInput = {
             controlnet_conditioning_scale: strength ?? 0.8,
             [imageField]: imageUrl,
-            prompt: prompt ?? "",
+            prompt: mediaMask?.mask(prompt ?? "") ?? prompt ?? "",
         };
 
         const result = await callFalApi<{ images: { content_type?: string; url: string }[] }>(endpoint, input, falApiKey);

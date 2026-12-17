@@ -21,6 +21,7 @@ import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import { isPlatformAdmin } from "../chat/lib/daily-limit";
+import { mediaMaskFor } from "../chat/lib/sensitive-terms-read";
 import { authAction, rateLimit } from "../lib/crpc";
 import { bytesToBase64 } from "../lib/crypto";
 import { assertOk, fetchWithDeadline } from "../lib/fetch-timeout";
@@ -68,6 +69,11 @@ export const synthesizeSpeech = authAction
             throw new LunoraError("FORBIDDEN", SPEECH_GUEST_MESSAGE);
         }
 
+        // Read before the charge, so a failed read bills nothing. The person's sensitive terms, when they also cover media, are
+        // replaced by placeholders before the text reaches the speech model.
+        const mediaMask = await mediaMaskFor(ctx, { userId });
+        const spoken = mediaMask?.mask(text) ?? text;
+
         if (!isPlatformAdmin({ role: flags.role })) {
             const tier = getUserTier({ plan: ctx.user.plan ?? null }) === "premium" ? "premium" : "free";
             const charge = await ctx.runMutation(internal.lib.rate_limiter_mutations.applyRateLimit, {
@@ -89,7 +95,7 @@ export const synthesizeSpeech = authAction
                 modelId: DEFAULT_SPEECH_MODEL,
                 providerApiKey: providerKeys.fal || undefined,
                 requestId: crypto.randomUUID(),
-                text,
+                text: spoken,
                 userId,
                 voice: args.voice?.trim() || undefined,
             }),

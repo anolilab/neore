@@ -103,6 +103,7 @@ const remainingChars = async (userId: string): Promise<number> =>
 beforeAll(async () => {
     registerModule(registry, "auth_functions", await import("../auth/functions"));
     registerModule(registry, "lib_rate_limiter_mutations", await import("../lib/rate-limiter-mutations"));
+    registerModule(registry, "chat_sensitive_terms_store", await import("../chat/sensitive-terms-store"));
     // Decrypting real BYOK ciphertext is not under test: answer with plaintext keys.
     registry.set(
         "auth_functions:getDecryptedProviderKeysQuery",
