@@ -290,13 +290,9 @@ describe(viewText, () => {
 
     it("shows the label for a placeholder no entitled entry holds", () => {
         const masked = createSensitiveTermMask(entries).mask("Anna Müller");
+        const acmeOnly = entries.filter((entry) => entry.term === "ACME");
 
-        expect(
-            viewText(
-                masked,
-                entries.filter((entry) => entry.term === "ACME"),
-            ),
-        ).toBe(HIDDEN_TERM_LABEL);
+        expect(viewText(masked, acmeOnly)).toBe(HIDDEN_TERM_LABEL);
     });
 
     it("reads an escaped marker as the character it stands for, for every viewer", () => {
