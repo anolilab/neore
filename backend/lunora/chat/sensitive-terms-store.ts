@@ -27,9 +27,13 @@ const PROBLEM_MESSAGE = {
  */
 export const setSensitiveTerms = authMutation
     .use(rateLimit("chat/update"))
-    .input({ terms: v.array(v.string().max(MAX_LENGTH.short)).max(MAX_SENSITIVE_TERMS) })
+    .input({
+        /** The list the edit was made from. A save from a window that still holds an older list is refused, not applied over the newer one. */
+        expected: v.optional(v.array(v.string().max(MAX_LENGTH.short)).max(MAX_SENSITIVE_TERMS)),
+        terms: v.array(v.string().max(MAX_LENGTH.short)).max(MAX_SENSITIVE_TERMS),
+    })
     .output(v.null())
-    .mutation(async ({ args: { terms }, ctx: context }) => {
+    .mutation(async ({ args: { expected, terms }, ctx: context }) => {
         if (context.user.impersonatedBy) {
             throw new LunoraError("FORBIDDEN", "Sensitive terms cannot be changed while impersonating");
         }
@@ -44,6 +48,14 @@ export const setSensitiveTerms = authMutation
             .query("aiUserPreferences")
             .withIndex("by_userId", (q) => q.eq("userId", context.user.userId))
             .first();
+
+        if (expected !== undefined) {
+            const current = prefs?.sensitiveTermsEncrypted ? await readStoredTerms(prefs.sensitiveTermsEncrypted) : [];
+
+            if (JSON.stringify(current) !== JSON.stringify(expected)) {
+                throw new LunoraError("CONFLICT", "Your sensitive terms changed in another window. Discard your edits to see the current list.");
+            }
+        }
 
         await saveAiUserPreferences(
             context.db,

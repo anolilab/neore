@@ -57,7 +57,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                         setSensitiveTerms: {
                             mutationOptions: () => {
                                 return {
-                                    mutationFn: async (args: { terms: string[] }) => {
+                                    mutationFn: async (args: { expected?: string[]; terms: string[] }) => {
                                         harness.calls.push(args);
 
                                         if (harness.failWith) {
@@ -112,7 +112,7 @@ describe("SensitiveTermsSettings", () => {
         fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
         await waitFor(() => {
-            expect(harness.calls).toEqual([{ terms: ["Anna Müller", "Berlin Office"] }]);
+            expect(harness.calls).toEqual([{ expected: ["Anna Müller"], terms: ["Anna Müller", "Berlin Office"] }]);
         });
     });
 
@@ -133,7 +133,7 @@ describe("SensitiveTermsSettings", () => {
         fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
         await waitFor(() => {
-            expect(harness.calls).toEqual([{ terms: [] }]);
+            expect(harness.calls).toEqual([{ expected: ["Anna Müller"], terms: [] }]);
         });
         expect(await screen.findByText("No sensitive terms yet.")).toBeTruthy();
     });

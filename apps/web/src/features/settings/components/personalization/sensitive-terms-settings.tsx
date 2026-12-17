@@ -30,6 +30,8 @@ const SensitiveTermsSettings: FC = () => {
     const [entry, setEntry] = useState("");
     // A draft (`null` = no change yet) shadows the saved list, so the page shows what was saved until the person edits it.
     const [draft, setDraft] = useState<string[] | null>(null);
+    // The saved list the draft was started from. A save sends it, so a list changed in another window is not written over.
+    const [draftBase, setDraftBase] = useState<string[] | null>(null);
     // The list the person saved, kept as the baseline until the live query reports the data it was saved against has changed.
     const [acknowledged, setAcknowledged] = useState<{ basis: unknown; terms: string[] } | null>(null);
 
@@ -63,6 +65,14 @@ const SensitiveTermsSettings: FC = () => {
         );
     }
 
+    const startDraft = (next: string[]) => {
+        if (draft === null) {
+            setDraftBase(saved);
+        }
+
+        setDraft(next);
+    };
+
     const addTerm = () => {
         const term = entry.trim();
 
@@ -71,7 +81,7 @@ const SensitiveTermsSettings: FC = () => {
         }
 
         if (shown.every((existing) => existing.toLocaleLowerCase() !== term.toLocaleLowerCase())) {
-            setDraft([...shown, term]);
+            startDraft([...shown, term]);
         }
 
         setEntry("");
@@ -79,7 +89,7 @@ const SensitiveTermsSettings: FC = () => {
 
     const save = () => {
         saveTerms(
-            { terms: shown },
+            { expected: draftBase ?? saved, terms: shown },
             {
                 onError: (error) => {
                     toast.error(error instanceof Error ? error.message : t`Could not save your sensitive terms`);
@@ -87,6 +97,7 @@ const SensitiveTermsSettings: FC = () => {
                 onSuccess: () => {
                     setAcknowledged({ basis: data, terms: shown });
                     setDraft(null);
+                    setDraftBase(null);
                 },
                 onSettled: () => {
                     void queryClient.invalidateQueries({ queryKey: termsOptions.queryKey });
@@ -138,7 +149,7 @@ const SensitiveTermsSettings: FC = () => {
                                 className={TOUCH_TARGET}
                                 disabled={isSaving}
                                 onClick={() => {
-                                    setDraft(shown.filter((existing) => existing !== term));
+                                    startDraft(shown.filter((existing) => existing !== term));
                                 }}
                                 size="icon-sm"
                                 type="button"
@@ -155,7 +166,15 @@ const SensitiveTermsSettings: FC = () => {
                 <p className="text-muted-foreground text-xs">{t`${shown.length} of ${MAX_TERMS} terms`}</p>
                 {isChanged ? (
                     <div className="flex gap-2">
-                        <Button disabled={isSaving} onClick={() => setDraft(null)} type="button" variant="ghost">
+                        <Button
+                            disabled={isSaving}
+                            onClick={() => {
+                                setDraft(null);
+                                setDraftBase(null);
+                            }}
+                            type="button"
+                            variant="ghost"
+                        >
                             {t`Discard`}
                         </Button>
                         <Button disabled={isSaving} onClick={save} type="button">
