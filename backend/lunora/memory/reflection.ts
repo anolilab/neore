@@ -40,6 +40,7 @@ import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { gatewayFetch } from "../lib/services";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { getUtilityModel } from "../lib/utility-model";
+import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { runBeliefRevision } from "./extract";
 import { reembedRewordedMemory, supersedeMemory } from "./functions";
 import { type MemoryRetiredReason, reflectionRetiredReason } from "./retired";
@@ -932,7 +933,7 @@ export const runMemoryReflection = internalAction
         let model: UtilityModel | undefined;
 
         try {
-            model = await getUtilityModel(gatewayFetch(ctx), { rules, userId });
+            model = await withUserSensitiveTerms(ctx, userId, await getUtilityModel(gatewayFetch(ctx), { rules, userId }));
         } catch (error) {
             console.warn("[memory/reflection] Utility model unavailable, applying the deterministic plan only:", error);
         }

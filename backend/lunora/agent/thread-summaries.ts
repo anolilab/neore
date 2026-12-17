@@ -70,6 +70,7 @@ import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { gatewayFetch } from "../lib/services";
 import { isThreadLocked } from "../lib/thread-lock";
 import { getUtilityModel } from "../lib/utility-model";
+import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { MAX_LENGTH } from "../lib/validators";
 import { getThreadRow, resolveLeafRow, walkPath } from "./branch-rows";
 import { resetForTip } from "./context-reset";
@@ -599,11 +600,15 @@ export const summariseTranscript = async (
         userId: string;
     },
 ): Promise<string> => {
-    const model = await getUtilityModel(gatewayFetch(ctx), {
-        rules: await loadModelFilterRules(ctx, args.userId),
-        threadId: args.threadId,
-        userId: args.userId,
-    });
+    const model = await withUserSensitiveTerms(
+        ctx,
+        args.userId,
+        await getUtilityModel(gatewayFetch(ctx), {
+            rules: await loadModelFilterRules(ctx, args.userId),
+            threadId: args.threadId,
+            userId: args.userId,
+        }),
+    );
 
     await args.beforeCall?.();
 

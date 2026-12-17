@@ -9,6 +9,7 @@ import { callOnShard } from "../../lib/cross-shard";
 import type { ServiceFetch } from "../../lib/services";
 import { servesUser } from "../../lib/shard-context";
 import { getUtilityModel, NO_ALLOWED_UTILITY_MODEL_MESSAGE, NoAllowedUtilityModelError, withPaidPlanGrant } from "../../lib/utility-model";
+import { withUserSensitiveTerms } from "./sensitive-terms-read";
 
 export const MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE = "Your model settings could not be read; try again.";
 
@@ -153,7 +154,12 @@ export const getUtilityModelForUser = async (
     try {
         const { filterUserId, ...who } = context;
 
-        return await getUtilityModel(gateway, { ...who, rules: await loadSharedModelFilterRules(ctx, who.userId, filterUserId) }, preferred);
+        // The model carries the person's own text (their sensitive terms are masked; `filterUserId` only shares the rules).
+        return await withUserSensitiveTerms(
+            ctx,
+            who.userId,
+            await getUtilityModel(gateway, { ...who, rules: await loadSharedModelFilterRules(ctx, who.userId, filterUserId) }, preferred),
+        );
     } catch (error) {
         if (error instanceof ModelFilterRulesUnavailableError) {
             throw new LunoraError("BAD_REQUEST", MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE);

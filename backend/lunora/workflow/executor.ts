@@ -20,6 +20,7 @@ import { GatewayLanguageModel } from "../chat/lib/gateway-language-model";
 import { loadModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE, ModelFilterRulesUnavailableError } from "../chat/lib/model-filter-rules";
 import { authAction, internalAction, rateLimit } from "../lib/crpc";
 import { gatewayFetch, type ServiceFetch } from "../lib/services";
+import { callModelFor } from "../chat/lib/sensitive-terms-read";
 import { defaultModelUnderRules } from "../lib/utility-model";
 import {
     accumulateUsage,
@@ -97,15 +98,19 @@ const generateOnGateway = async (ctx: Pick<ActionContext, "runQuery">, gateway: 
     return await generateText({
         abortSignal: AbortSignal.timeout(GATEWAY_NODE_TIMEOUT_MS),
         maxOutputTokens: request.maxTokens,
-        model: new GatewayLanguageModel({
-            gateway,
-            modelApiId: definition.modelApiId,
-            modelFilterRules: hasActiveFilters(rules) ? rules : undefined,
-            modelId: definition.id,
-            orgId: request.orgId,
-            provider: definition.provider,
-            userId: request.userId,
-        }),
+        model: await callModelFor(
+            ctx,
+            request.userId,
+            new GatewayLanguageModel({
+                gateway,
+                modelApiId: definition.modelApiId,
+                modelFilterRules: hasActiveFilters(rules) ? rules : undefined,
+                modelId: definition.id,
+                orgId: request.orgId,
+                provider: definition.provider,
+                userId: request.userId,
+            }),
+        ),
         prompt: request.prompt,
         system: request.system,
         temperature: request.temperature,
@@ -276,7 +281,7 @@ const executeAINode = async (
 
         const result = await generateText({
             maxOutputTokens: nodeMaxTokens(data.maxTokens),
-            model: languageModel,
+            model: await callModelFor(run.ctx, run.userId, languageModel),
             prompt,
             system: systemPromptFor(node, context),
             temperature: data.temperature,

@@ -45,6 +45,7 @@ import { streamLogger } from "../../lib/logger";
 import { gatewayFetch, type ServiceFetch } from "../../lib/services";
 import { onUserShard } from "../lib/daily-limit";
 import { defaultModelUnderRules, getUtilityModel, readsImagesAndCallsTools } from "../../lib/utility-model";
+import { withUserSensitiveTerms } from "../lib/sensitive-terms-read";
 import { resolveReasoningEffort, resolveSkillModel } from "../../skills/slash-command";
 import type { AwaitingInput, RunContext } from "../lib/agent-run";
 import {
@@ -206,6 +207,8 @@ const loadHistory = async (ctx: Pick<ActionCtx, "runQuery">, threadId: string, u
  * nobody picked — is an empty list; the caller falls back to the rotation.
  */
 export const routeSpeakers = async (args: {
+    /** The calling action, which reads the person's sensitive terms. */
+    ctx: Pick<ActionCtx, "runQuery">;
     /** The calling action's gateway binding. */
     gateway: ServiceFetch;
     history: ReadonlyArray<GroupHistoryRow>;
@@ -234,7 +237,7 @@ export const routeSpeakers = async (args: {
         ]).finally(() => {
             clearTimeout(timer);
         });
-        const model = await getUtilityModel(gateway, { rules, threadId, userId });
+        const model = await withUserSensitiveTerms(args.ctx, userId, await getUtilityModel(gateway, { rules, threadId, userId }));
         const result = await generateText({
             abortSignal: AbortSignal.timeout(ROUTER_TIMEOUT_MS),
             model,
@@ -841,6 +844,7 @@ export const runGroupTurn = async (ctx: ActionCtx, input: GroupTurnInput, config
         queue = plan.speakers;
     } else if (plan.kind === "route") {
         queue = await routeSpeakers({
+            ctx,
             gateway: gatewayFetch(ctx),
             history,
             loadRules: async () => await loadModelFilterRules(ctx, userId),

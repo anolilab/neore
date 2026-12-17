@@ -10,6 +10,7 @@ import { generateText, Output } from "ai";
 import { LunoraError, v } from "lunorash/server";
 import z from "zod/v4";
 
+import { callModelFor } from "../chat/lib/sensitive-terms-read";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 
@@ -114,7 +115,7 @@ export const generateWorkflowFromPrompt = authAction
 
         const result = await generateText({
             maxOutputTokens: 4000,
-            model: agent.chat,
+            model: await callModelFor(ctx, ctx.user.userId, agent.chat),
             // `output` / `result.output`, not `experimental_output` — ai@7 promoted
             // structured output out of the experimental namespace on both sides. The
             // result field is no longer optional either, so the "no output" guard

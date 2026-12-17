@@ -3,11 +3,10 @@ import { getErrorMessage } from "@ai-sdk/provider-utils";
 import type { StepResult, StreamTextResult, StreamTextTransform, ToolSet, UIMessage as AIUIMessage, UserContent } from "ai";
 import { streamText as streamTextAi } from "ai";
 
-import { internal } from "../../_generated/internal";
 import { compressContextMessages, getModelContextWindow, isContextExceededError } from "../../chat/lib/auto-continue";
 import { guardMemoryReplay } from "../../chat/lib/memory-replay-guard";
-import { createSensitiveTermMask } from "../../chat/lib/sensitive-terms";
 import { createModelInputFilter, createUnmaskTransform } from "../../chat/lib/sensitive-terms-model";
+import { readSensitiveTermMask } from "../../chat/lib/sensitive-terms-read";
 import { userTextContent } from "../../lib/not-typed-text";
 import { getModelName, getProviderName } from "../shared";
 import type { Agent } from "./index";
@@ -74,13 +73,6 @@ const transformList = <TOOLS extends ToolSet>(
     }
 
     return Array.isArray(transform) ? transform : [transform];
-};
-
-/** The mask of the user's sensitive terms, or `undefined` when they have none. A column that will not decrypt fails the call. */
-const readSensitiveTermMask = async (context: ActionContext, userId: string) => {
-    const terms = await context.runQuery(internal.chat.sensitive_terms_store.getSensitiveTermsQuery, { userId });
-
-    return terms.length > 0 ? createSensitiveTermMask(terms) : undefined;
 };
 
 const _doStreamText = async <TOOLS extends ToolSet, OUTPUT extends Output<any, any, any> = never>(

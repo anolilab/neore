@@ -47,6 +47,7 @@ import { lowReasoningUtilityOptions } from "../chat/lib/reasoning-options";
 import { gatewayFetch, type ServiceFetch } from "../lib/services";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { getUtilityModel, NoAllowedUtilityModelError } from "../lib/utility-model";
+import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import {
     type BeliefRevisionAnswer,
     beliefRevisionSchema,
@@ -228,13 +229,18 @@ interface GateArgs {
  * must degrade to "extract everything", never to "remember nothing".
  */
 const classifyExtractionWorthiness = async (
+    ctx: ActionContext,
     gateway: ServiceFetch,
     args: GateArgs,
     assistantQuestion: string | undefined,
     loadRules: () => Promise<ModelFilterRules>,
 ): Promise<GateDecision> => {
     try {
-        const model = await getUtilityModel(gateway, { rules: await loadRules(), threadId: args.threadId, userId: args.userId });
+        const model = await withUserSensitiveTerms(
+            ctx,
+            args.userId,
+            await getUtilityModel(gateway, { rules: await loadRules(), threadId: args.threadId, userId: args.userId }),
+        );
         const result = await generateText({
             model,
             output: Output.object({ schema: z.object({ remember: z.boolean() }) }),
@@ -302,7 +308,13 @@ const runExtractionGate = async (ctx: ActionContext, args: GateArgs): Promise<Ga
 
     const decision =
         heuristic.verdict === "uncertain" && MEMORY_GATE_CLASSIFIER_ENABLED
-            ? await classifyExtractionWorthiness(gatewayFetch(ctx), args, heuristic.assistantQuestion, async () => await loadModelFilterRules(ctx, args.userId))
+            ? await classifyExtractionWorthiness(
+                  ctx,
+                  gatewayFetch(ctx),
+                  args,
+                  heuristic.assistantQuestion,
+                  async () => await loadModelFilterRules(ctx, args.userId),
+              )
             : heuristic;
 
     // Marked whichever way the classifier answered — asking it again about the
@@ -517,11 +529,15 @@ export const extractMemories = internalAction
 
         try {
             rules = await loadModelFilterRules(ctx, args.userId);
-            model = await getUtilityModel(gatewayFetch(ctx), {
-                rules,
-                threadId: args.threadId,
-                userId: args.userId,
-            });
+            model = await withUserSensitiveTerms(
+                ctx,
+                args.userId,
+                await getUtilityModel(gatewayFetch(ctx), {
+                    rules,
+                    threadId: args.threadId,
+                    userId: args.userId,
+                }),
+            );
         } catch (error) {
             // The user's model filters leave no background model to read the turn with: nothing is extracted.
             if (error instanceof NoAllowedUtilityModelError) {

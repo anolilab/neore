@@ -6,6 +6,7 @@
  * tool-call id, and the input of a tool call. The model wrote that input, so it already holds placeholders, and a tool runs
  * with it as written, so a term never reaches a tool through it.
  */
+import type { LanguageModelV3, LanguageModelV3Content, LanguageModelV3Prompt, LanguageModelV3StreamPart } from "@ai-sdk/provider";
 import type { Instructions, ModelMessage, StreamTextTransform, SystemModelMessage, TextStreamPart, ToolResultPart, ToolSet } from "ai";
 
 import type { SensitiveTermMask, SensitiveTermUnmaskStream } from "./sensitive-terms";
@@ -237,3 +238,120 @@ export const createUnmaskTransform =
             },
         });
     };
+
+/**
+ * The provider-level side, for a call made outside the agent loop (`generateText`, `generateObject`): the model is wrapped
+ * once, so every step's prompt is masked and every text it writes is restored, whatever the call site looks like. The
+ * prompt is masked per call with a fresh filter, from the SDK's own messages, which hold the person's real text.
+ */
+const maskProviderPrompt = (mask: SensitiveTermMask, prompt: LanguageModelV3Prompt): LanguageModelV3Prompt =>
+    createModelInputFilter(mask)({ instructions: undefined, messages: prompt as unknown as ModelMessage[] }).messages as unknown as LanguageModelV3Prompt;
+
+const unmaskProviderContent = (mask: SensitiveTermMask, content: LanguageModelV3Content): LanguageModelV3Content => {
+    if (content.type === "text" || content.type === "reasoning") {
+        return { ...content, text: mask.unmask(content.text) };
+    }
+
+    return content;
+};
+
+/** The provider stream's text and reasoning deltas, restored like `createUnmaskTransform` does for the agent's parts. */
+export const createUnmaskProviderStream = (mask: SensitiveTermMask): TransformStream<LanguageModelV3StreamPart, LanguageModelV3StreamPart> => {
+    const open = new Map<string, { id: string; kind: "reasoning" | "text"; stream: SensitiveTermUnmaskStream }>();
+
+    return new TransformStream<LanguageModelV3StreamPart, LanguageModelV3StreamPart>({
+        flush: (controller) => {
+            for (const { id, kind, stream } of open.values()) {
+                const rest = stream.flush();
+
+                if (rest !== "") {
+                    controller.enqueue(kind === "text" ? { delta: rest, id, type: "text-delta" } : { delta: rest, id, type: "reasoning-delta" });
+                }
+            }
+
+            open.clear();
+        },
+        transform: (part, controller) => {
+            switch (part.type) {
+                case "reasoning-delta":
+                case "text-delta": {
+                    const block = open.get(`${part.type === "text-delta" ? "text" : "reasoning"}:${part.id}`);
+                    const delta = block ? block.stream.write(part.delta) : part.delta;
+
+                    if (delta !== "") {
+                        controller.enqueue({ ...part, delta });
+                    }
+
+                    return;
+                }
+
+                case "reasoning-end":
+                case "text-end": {
+                    const key = `${part.type === "text-end" ? "text" : "reasoning"}:${part.id}`;
+                    const block = open.get(key);
+
+                    if (block) {
+                        const rest = block.stream.flush();
+
+                        if (rest !== "") {
+                            controller.enqueue(
+                                block.kind === "text"
+                                    ? { delta: rest, id: part.id, type: "text-delta" }
+                                    : { delta: rest, id: part.id, type: "reasoning-delta" },
+                            );
+                        }
+
+                        open.delete(key);
+                    }
+
+                    controller.enqueue(part);
+
+                    return;
+                }
+
+                case "reasoning-start":
+                case "text-start": {
+                    const kind = part.type === "text-start" ? "text" : "reasoning";
+
+                    open.set(`${kind}:${part.id}`, { id: part.id, kind, stream: mask.unmaskStream() });
+                    controller.enqueue(part);
+
+                    return;
+                }
+
+                default: {
+                    controller.enqueue(part);
+                }
+            }
+        },
+    });
+};
+
+/**
+ * `model` with the person's terms masked on the way in and restored on the way out. Without a mask it is `model` itself.
+ * A V3 model in and out, so a call site typed for V3 keeps its type. Tool-call inputs are not restored (see above).
+ */
+export const withSensitiveTerms = (model: LanguageModelV3, mask: SensitiveTermMask | undefined): LanguageModelV3 => {
+    if (!mask) {
+        return model;
+    }
+
+    return {
+        doGenerate: async (options) => {
+            const result = await model.doGenerate({ ...options, prompt: maskProviderPrompt(mask, options.prompt) });
+
+            return { ...result, content: result.content.map((content) => unmaskProviderContent(mask, content)) };
+        },
+        doStream: async (options) => {
+            const result = await model.doStream({ ...options, prompt: maskProviderPrompt(mask, options.prompt) });
+
+            return { ...result, stream: result.stream.pipeThrough(createUnmaskProviderStream(mask)) };
+        },
+        modelId: model.modelId,
+        provider: model.provider,
+        specificationVersion: "v3",
+        get supportedUrls() {
+            return model.supportedUrls;
+        },
+    };
+};

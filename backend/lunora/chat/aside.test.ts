@@ -80,6 +80,7 @@ vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
 });
 
 beforeAll(async () => {
+    registerModule(registry, "chat_sensitive_terms_store", await import("./sensitive-terms-store"));
     registerModule(registry, "auth_functions", await import("../auth/functions"));
     registerModule(registry, "lib_rate_limiter_mutations", await import("../lib/rate-limiter-mutations"));
     registerModule(registry, "chat_functions", await import("./functions"));

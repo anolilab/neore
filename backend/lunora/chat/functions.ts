@@ -106,6 +106,7 @@ import { loadOptimizerModel } from "./lib/optimizer-model-rules";
 import { resolveBackgroundModel } from "./lib/background-model";
 import { byokPaysFor, paidModelRefusal } from "./lib/paid-model";
 import { TEXT_TO_VIDEO_PROVIDERS } from "./lib/video-providers";
+import { callModelFor } from "./lib/sensitive-terms-read";
 import { gatewayFetch, NO_SERVICE_FETCH, type ServiceFetch } from "../lib/services";
 import { assertPaidModel, requireEnabledModel } from "./lib/enabled-model";
 import getAgent from "./lib/get-agent";
@@ -5485,7 +5486,7 @@ export const generateFollowupSuggestionsForThread = internalAction
 
                 const output = await generateFollowupSuggestionsInternal(
                     modelMessages,
-                    agent.options.languageModel as LanguageModel,
+                    await callModelFor(context, userId, agent.options.languageModel as LanguageModel),
                     language,
                     timezone,
                     location,

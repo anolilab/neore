@@ -71,6 +71,7 @@ const briefs = async (): Promise<{ body?: string; type: string }[]> =>
     });
 
 beforeAll(async () => {
+    registerModule(registry, "chat_sensitive_terms_store", await import("../chat/sensitive-terms-store"));
     registerModule(registry, "notifications_daily_brief", await import("./daily-brief"));
 });
 

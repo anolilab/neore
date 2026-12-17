@@ -20,6 +20,7 @@ import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import { internalAction } from "../_generated/server";
+import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { gatewayFetch, type ServiceFetch } from "../lib/services";
 import { runHeadlessAgent } from "../chat/lib/headless-run";
@@ -35,6 +36,8 @@ const VERIFIER_TIMEOUT_MS = 60_000;
 /** Runs the verifier model over the answer. Throws when the model cannot be reached; the caller turns that into a human review. */
 const verify = async (input: {
     answer: string;
+    /** The calling action, which reads the person's sensitive terms. */
+    ctx: Pick<ActionCtx, "runQuery">;
     /** The calling action's gateway binding. */
     gateway: ServiceFetch;
     instructions: string;
@@ -47,7 +50,11 @@ const verify = async (input: {
     userId: string;
 }): Promise<VerifierVerdict> => {
     const { getUtilityModel } = await import("../lib/utility-model");
-    const model = await getUtilityModel(input.gateway, { rules: input.rules, threadId: input.threadId, userId: input.userId });
+    const model = await withUserSensitiveTerms(
+        input.ctx,
+        input.userId,
+        await getUtilityModel(input.gateway, { rules: input.rules, threadId: input.threadId, userId: input.userId }),
+    );
     const result = await generateText({
         abortSignal: AbortSignal.timeout(VERIFIER_TIMEOUT_MS),
         model,
@@ -275,7 +282,7 @@ const verifyAndComplete = async (
     let verdict: VerifierVerdict | undefined;
 
     try {
-        verdict = await verify({ ...input, gateway: gatewayFetch(ctx), rules: await loadModelFilterRules(ctx, input.userId) });
+        verdict = await verify({ ...input, ctx, gateway: gatewayFetch(ctx), rules: await loadModelFilterRules(ctx, input.userId) });
     } catch (error) {
         // The answer exists; only the check is missing. A human decides rather
         // than spending repair rounds on a verifier that is down.

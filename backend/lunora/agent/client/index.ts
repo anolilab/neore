@@ -25,6 +25,7 @@ import { internal } from "../../_generated/internal";
 // schema, so the generated builders are the right ones.
 import { internalAction as internalActionGeneric, internalMutation as internalMutationGeneric } from "../../_generated/server";
 import { compressContextMessages, getModelContextWindow, isContextExceededError } from "../../chat/lib/auto-continue";
+import { maskCallModel, readSensitiveTermMask } from "../../chat/lib/sensitive-terms-read";
 import { omit, pick } from "../../lib/collections";
 import { assert } from "../../lib/error-helpers";
 import { toModelMessage } from "../mapping";
@@ -458,9 +459,14 @@ export class Agent<
         type Tools = ResolvedTools<AgentTools, TOOLS>;
         const steps: StepResult<Tools>[] = [];
 
+        // The person's sensitive terms (`chat/lib/sensitive-terms.ts`), read once for the call. A model a step swaps in is
+        // masked as well; the model this call starts with already is.
+        const sensitiveMask = threadOptions.userId ? await readSensitiveTermMask(ctx, threadOptions.userId) : undefined;
+
         try {
             const result = (await generateText<Tools, AiContext, OUTPUT>({
                 ...args,
+                model: maskCallModel(sensitiveMask, args.model),
                 onStepFinish: async (step) => {
                     steps.push(step);
                     await call.save({ step }, await willContinue(steps, args.stopWhen));
@@ -472,7 +478,7 @@ export class Agent<
 
                     call.updateModel(stepResult?.model ?? callOptions.model);
 
-                    return stepResult;
+                    return stepResult?.model ? { ...stepResult, model: maskCallModel(sensitiveMask, stepResult.model) } : stepResult;
                 },
             })) as GenerateTextResult<Tools, AiContext, OUTPUT>;
             const metadata: GenerationOutputMetadata = {

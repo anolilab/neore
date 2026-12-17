@@ -93,6 +93,7 @@ const remainingText = async (userId: string): Promise<number> =>
     });
 
 beforeAll(async () => {
+    registerModule(registry, "chat_sensitive_terms_store", await import("./sensitive-terms-store"));
     registerModule(registry, "auth_functions", await import("../auth/functions"));
     registerModule(registry, "lib_rate_limiter_mutations", await import("../lib/rate-limiter-mutations"));
     registerModule(registry, "lib_action_cache", await import("../lib/action-cache"));
