@@ -226,7 +226,7 @@ export const createSensitiveTermMask = (entries: ReadonlyArray<SensitiveTermEntr
 
     // Matches are found in the raw text, the same way `mask` finds them: a spelling that straddles the cut moves the cut to its end.
     const cutAt = (text: string, limit: number): number => {
-        if (!pattern || limit >= text.length) {
+        if (!overlapping || limit >= text.length) {
             return Math.min(limit, text.length);
         }
 
@@ -236,11 +236,9 @@ export const createSensitiveTermMask = (entries: ReadonlyArray<SensitiveTermEntr
         while (moved) {
             moved = false;
 
-            const matches = text.matchAll(overlapping ?? pattern);
-
-            for (const match of matches) {
+            for (const match of text.matchAll(overlapping)) {
                 const start = match.index ?? 0;
-                const end = start + (match[1] ?? match[0]).length;
+                const end = start + (match[1] ?? "").length;
 
                 if (start < cut && cut < end) {
                     cut = end;
