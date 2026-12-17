@@ -459,11 +459,11 @@ export class Agent<
         type Tools = ResolvedTools<AgentTools, TOOLS>;
         const steps: StepResult<Tools>[] = [];
 
-        // The person's sensitive terms (`chat/lib/sensitive-terms.ts`), read once for the call. A model a step swaps in is
-        // masked as well; the model this call starts with already is.
-        const sensitiveMask = resolvedUserId ? await readSensitiveTermMask(ctx, resolvedUserId) : undefined;
-
         try {
+            // The person's sensitive terms (`chat/lib/sensitive-terms.ts`), read once for the call. A model a step swaps in is
+            // masked as well; the model this call starts with already is. A failed read takes the failure path below.
+            const sensitiveMask = resolvedUserId ? await readSensitiveTermMask(ctx, resolvedUserId) : undefined;
+
             const result = (await generateText<Tools, AiContext, OUTPUT>({
                 ...args,
                 model: maskCallModel(sensitiveMask, args.model),

@@ -15229,7 +15229,11 @@ msgid "Failed to update the case"
 msgstr "Falha ao atualizar o caso"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "Failed to update the image and video setting"
+#~ msgid "Failed to update the image and video setting"
+#~ msgstr ""
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "Failed to update the image, video and speech setting"
 msgstr ""
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
@@ -19583,7 +19587,11 @@ msgid "Keep Permanently"
 msgstr "Manter permanentemente"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "Keep sensitive terms out of image and video prompts"
+#~ msgid "Keep sensitive terms out of image and video prompts"
+#~ msgstr ""
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "Keep sensitive terms out of image, video and speech"
 msgstr ""
 
 #: src/features/knowledge/components/collection-picker.tsx
@@ -36744,8 +36752,12 @@ msgid "The preview could not be loaded. Try again."
 msgstr "Não foi possível carregar a pré-visualização. Tente novamente."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "The placeholders stand in for your sensitive terms in image and video prompts. The model that draws or films them never sees the words, so the picture or clip may not show them. Off by default."
+msgid "The placeholders stand in for your sensitive terms in image and video prompts and in text to speech. The model that draws, films or voices them never sees the words, so the picture, clip or voice may not show or say them. Off by default."
 msgstr ""
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+#~ msgid "The placeholders stand in for your sensitive terms in image and video prompts. The model that draws or films them never sees the words, so the picture or clip may not show them. Off by default."
+#~ msgstr ""
 
 #. placeholder {0}: records.length
 #. placeholder {1}: problems.length

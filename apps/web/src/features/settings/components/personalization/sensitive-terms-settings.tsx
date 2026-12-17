@@ -30,44 +30,16 @@ const SensitiveTermsSettings: FC = () => {
     const [entry, setEntry] = useState("");
     // A draft (`null` = no change yet) shadows the saved list, so the page shows what was saved until the person edits it.
     const [draft, setDraft] = useState<string[] | null>(null);
+    // The list the person saved, kept as the baseline until the live query reports the data it was saved against has changed.
+    const [acknowledged, setAcknowledged] = useState<{ basis: unknown; terms: string[] } | null>(null);
 
-    const saved = data?.terms ?? [];
+    const confirmed = acknowledged !== null && acknowledged.basis === data ? acknowledged.terms : undefined;
+    const saved = confirmed ?? data?.terms ?? [];
     const shown = draft ?? saved;
     const isChanged = draft !== null;
     const isFull = shown.length >= MAX_TERMS;
     // Until the saved list has loaded, a save would replace it with what was never read: nothing is edited before then.
     const isLoaded = data !== undefined;
-
-    const addTerm = () => {
-        const term = entry.trim();
-
-        if (term === "" || isFull) {
-            return;
-        }
-
-        if (!shown.some((existing) => existing.toLocaleLowerCase() === term.toLocaleLowerCase())) {
-            setDraft([...shown, term]);
-        }
-
-        setEntry("");
-    };
-
-    const save = () => {
-        saveTerms(
-            { terms: shown },
-            {
-                onError: (error) => {
-                    toast.error(error instanceof Error ? error.message : t`Could not save your sensitive terms`);
-                },
-                onSuccess: () => {
-                    setDraft(null);
-                },
-                onSettled: () => {
-                    void queryClient.invalidateQueries({ queryKey: termsOptions.queryKey });
-                },
-            },
-        );
-    };
 
     if (!isLoaded) {
         return (
@@ -78,7 +50,7 @@ const SensitiveTermsSettings: FC = () => {
                 {isError ? (
                     <div className="flex items-center justify-between gap-2 py-3">
                         <p className="text-muted-foreground text-xs">{t`Your sensitive terms could not be loaded, so they cannot be changed yet.`}</p>
-                        <Button onClick={() => void refetch()} type="button" variant="outline">
+                        <Button onClick={() => refetch()} type="button" variant="outline">
                             {t`Try again`}
                         </Button>
                     </div>
@@ -90,6 +62,40 @@ const SensitiveTermsSettings: FC = () => {
             </SettingsCard>
         );
     }
+
+    const addTerm = () => {
+        const term = entry.trim();
+
+        if (term === "" || isFull) {
+            return;
+        }
+
+        if (shown.every((existing) => existing.toLocaleLowerCase() !== term.toLocaleLowerCase())) {
+            setDraft([...shown, term]);
+        }
+
+        setEntry("");
+    };
+
+    const save = () => {
+        const submitted = shown;
+
+        saveTerms(
+            { terms: submitted },
+            {
+                onError: (error) => {
+                    toast.error(error instanceof Error ? error.message : t`Could not save your sensitive terms`);
+                },
+                onSuccess: () => {
+                    setAcknowledged({ basis: data, terms: submitted });
+                    setDraft(null);
+                },
+                onSettled: () => {
+                    void queryClient.invalidateQueries({ queryKey: termsOptions.queryKey });
+                },
+            },
+        );
+    };
 
     return (
         <SettingsCard

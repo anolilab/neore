@@ -25,7 +25,7 @@ describe(mediaMaskFor, () => {
 
         const mask = await mediaMaskFor({ runQuery } as never, { threadId: THREAD, userId: "user-1" });
 
-        expect(mask?.mask("A portrait of Anna Müller")).not.toContain("Anna");
+        expect(mask?.mask("A portrait of Anna Müller")).toBe("A portrait of ⟦N0⟧");
     });
 
     it("leaves a media prompt unmasked, and reads no terms, while the media setting is off", async () => {

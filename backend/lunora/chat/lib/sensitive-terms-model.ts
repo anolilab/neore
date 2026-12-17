@@ -28,7 +28,7 @@ const maskToolOutput = (mask: SensitiveTermMask, output: ToolResultPart["output"
         }
         case "error-json":
         case "json": {
-            return { ...output, value: maskJsonValue(mask, output.value) as typeof output.value };
+            return { ...output, value: mapJsonText(output.value, mask.mask) as typeof output.value };
         }
         case "error-text":
         case "text": {
@@ -40,38 +40,21 @@ const maskToolOutput = (mask: SensitiveTermMask, output: ToolResultPart["output"
     }
 };
 
-/** Strings and keys inside a JSON value are data, so both are masked: a key can name a person's term too. */
-const maskJsonValue = (mask: SensitiveTermMask, value: unknown): unknown => {
-    if (typeof value === "string") {
-        return mask.mask(value);
-    }
-
-    if (Array.isArray(value)) {
-        return value.map((item) => maskJsonValue(mask, item));
-    }
-
-    if (value !== null && typeof value === "object") {
-        return Object.fromEntries(Object.entries(value).map(([key, inner]) => [mask.mask(key), maskJsonValue(mask, inner)]));
-    }
-
-    return value;
-};
-
 /**
- * The terms in a value the model wrote, such as a saved tool-call input. The model already holds placeholders for the terms it
- * saw, which stay as they are; a term saved after the call was made is masked in place. Keys are masked too.
+ * Applies `maskText` to every string in a JSON value, keys included: a key can name a person's term too. The tool's own
+ * shape is left as it is.
  */
-const maskTermsInValue = (mask: SensitiveTermMask, value: unknown): unknown => {
+const mapJsonText = (value: unknown, maskText: (text: string) => string): unknown => {
     if (typeof value === "string") {
-        return mask.maskTerms(value);
+        return maskText(value);
     }
 
     if (Array.isArray(value)) {
-        return value.map((item) => maskTermsInValue(mask, item));
+        return value.map((item) => mapJsonText(item, maskText));
     }
 
     if (value !== null && typeof value === "object") {
-        return Object.fromEntries(Object.entries(value).map(([key, inner]) => [mask.maskTerms(key), maskTermsInValue(mask, inner)]));
+        return Object.fromEntries(Object.entries(value).map(([key, inner]) => [maskText(key), mapJsonText(inner, maskText)]));
     }
 
     return value;
@@ -94,8 +77,9 @@ const maskMessage = (mask: SensitiveTermMask, message: ModelMessage): ModelMessa
                                   return { ...part, output: maskToolOutput(mask, part.output) };
                               }
 
+                              // The model wrote this input with placeholders, which `maskTerms` leaves alone; a term saved since is masked.
                               if (part.type === "tool-call") {
-                                  return { ...part, input: maskTermsInValue(mask, part.input) };
+                                  return { ...part, input: mapJsonText(part.input, mask.maskTerms) };
                               }
 
                               return part;

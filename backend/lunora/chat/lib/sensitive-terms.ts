@@ -110,10 +110,15 @@ export const createSensitiveTermMask = (terms: ReadonlyArray<string>): Sensitive
         .toSorted((a, b) => [...b.term].length - [...a.term].length);
     const pattern = order.length > 0 ? new RegExp(order.map(({ term }) => `(${escapeRegExp(term)})`).join("|"), "giu") : undefined;
 
+    // The placeholders this mask has written into the model's input. Only these are restored: a placeholder the model invents is no term the model was given.
+    const issued = new Set<number>();
+
     const restore = (text: string): string =>
         text.replaceAll(MARKER, (marker: string, index: string | undefined, escaped: string | undefined) => {
             if (index !== undefined) {
-                return terms[Number(index)] ?? marker;
+                const position = Number(index);
+
+                return issued.has(position) ? (terms[position] ?? marker) : marker;
             }
 
             return escaped === "L" ? OPEN : CLOSE;
@@ -134,6 +139,8 @@ export const createSensitiveTermMask = (terms: ReadonlyArray<string>): Sensitive
             if (index === undefined) {
                 throw new Error("sensitive-term match without a term");
             }
+
+            issued.add(index);
 
             return `⟦N${index}⟧`;
         });

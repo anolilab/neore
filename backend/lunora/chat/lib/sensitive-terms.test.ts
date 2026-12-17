@@ -61,6 +61,8 @@ describe("unmask", () => {
     const mask = createSensitiveTermMask(["Anna Müller", "ACME"]);
 
     it("restores the terms the model writes back", () => {
+        mask.mask("Anna Müller at ACME");
+
         expect(mask.unmask("Reply to ⟦N0⟧ at ⟦N1⟧.")).toBe("Reply to Anna Müller at ACME.");
     });
 
@@ -93,6 +95,8 @@ describe("unmaskStream", () => {
     });
 
     it("restores a marker split across three chunks", () => {
+        mask.mask("Anna Müller");
+
         const stream = mask.unmaskStream();
         const out = ["Hi ⟦", "N", "0⟧ end"].map((chunk) => stream.write(chunk)).join("") + stream.flush();
 
@@ -110,5 +114,15 @@ describe("unmaskStream", () => {
         const stream = mask.unmaskStream();
 
         expect(stream.write("a ⟦ then a long run of ordinary text")).toBe("a ⟦ then a long run of ordinary text");
+    });
+});
+
+describe("restoring what the mask issued", () => {
+    it("restores only the placeholders it wrote into the input, not one the model invents", () => {
+        const mask = createSensitiveTermMask(["Anna Müller", "Berlin"]);
+
+        mask.mask("Anna Müller");
+
+        expect(mask.unmask("⟦N0⟧ and ⟦N1⟧")).toBe("Anna Müller and ⟦N1⟧");
     });
 });

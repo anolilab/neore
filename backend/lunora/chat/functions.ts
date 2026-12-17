@@ -6388,10 +6388,10 @@ export const generateAudio = internalAction
             threadId,
         });
 
-        // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the voice reads placeholders for them.
-        const mediaMask = await mediaMaskFor(context, { threadId: threadId as Id<"threads">, userId });
-
         try {
+            // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the voice reads placeholders for them.
+            const mediaMask = await mediaMaskFor(context, { threadId: threadId as Id<"threads">, userId });
+
             const speechModel = languageModel as unknown as SpeechModel;
             const result = await experimental_generateSpeech({
                 model: speechModel,

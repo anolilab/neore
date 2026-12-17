@@ -305,9 +305,9 @@ const MediaMaskSetting: FC<MediaMaskProps> = ({ checked, isManaged, isSaving, no
             description={
                 <span
                     id={detailsId}
-                >{t`The placeholders stand in for your sensitive terms in image and video prompts. The model that draws or films them never sees the words, so the picture or clip may not show them. Off by default.`}</span>
+                >{t`The placeholders stand in for your sensitive terms in image and video prompts and in text to speech. The model that draws, films or voices them never sees the words, so the picture, clip or voice may not show or say them. Off by default.`}</span>
             }
-            title={<Label className="text-[15px] font-semibold" htmlFor={switchId}>{t`Keep sensitive terms out of image and video prompts`}</Label>}
+            title={<Label className="text-[15px] font-semibold" htmlFor={switchId}>{t`Keep sensitive terms out of image, video and speech`}</Label>}
         >
             <div className="flex items-start justify-end gap-4 py-3">
                 <Switch
@@ -387,7 +387,7 @@ const ToolPermissionsSettings: FC = () => {
         setMediaMask(
             { enabled },
             {
-                onError: (error) => showError(error instanceof Error ? error : t`Failed to update the image and video setting`),
+                onError: (error) => showError(error instanceof Error ? error : t`Failed to update the image, video and speech setting`),
                 onSettled: () => {
                     void queryClient.invalidateQueries({ queryKey: settingsOptions.queryKey });
                 },
@@ -447,7 +447,8 @@ const ToolPermissionsSettings: FC = () => {
 
             <MediaMaskSetting
                 checked={managed.value("sensitiveTermsInMedia", settings?.sensitiveTermsInMediaStored) === true}
-                isManaged={managed.readOnly("sensitiveTermsInMedia")}
+                // Until the stored value has loaded, the switch shows nothing it could be wrong about: it stays read-only.
+                isManaged={managed.readOnly("sensitiveTermsInMedia") || settings === undefined}
                 isSaving={isSavingMediaMask}
                 note={managed.note("sensitiveTermsInMedia")}
                 onChange={handleMediaMask}

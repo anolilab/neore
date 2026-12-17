@@ -45,7 +45,8 @@ import { streamLogger } from "../../lib/logger";
 import { gatewayFetch, type ServiceFetch } from "../../lib/services";
 import { onUserShard } from "../lib/daily-limit";
 import { defaultModelUnderRules, getUtilityModel, readsImagesAndCallsTools } from "../../lib/utility-model";
-import { withUserSensitiveTerms } from "../lib/sensitive-terms-read";
+import { withSensitiveTerms } from "../lib/sensitive-terms-model";
+import { readSensitiveTermMask } from "../lib/sensitive-terms-read";
 import { resolveReasoningEffort, resolveSkillModel } from "../../skills/slash-command";
 import type { AwaitingInput, RunContext } from "../lib/agent-run";
 import {
@@ -227,8 +228,9 @@ export const routeSpeakers = async (args: {
     try {
         // The rules read is under the same deadline as the routing call: a stalled read falls back to the rotation.
         let timer: ReturnType<typeof setTimeout> | undefined;
-        const rules = await Promise.race([
-            loadRules(),
+        // The sensitive-terms read shares the deadline too: a stalled read must not hold the turn before the rotation.
+        const [rules, mask] = await Promise.race([
+            Promise.all([loadRules(), readSensitiveTermMask(args.ctx, userId)]),
             new Promise<never>((_resolve, reject) => {
                 timer = setTimeout(() => {
                     reject(new Error("Reading the model filter rules ran out of time"));
@@ -237,7 +239,7 @@ export const routeSpeakers = async (args: {
         ]).finally(() => {
             clearTimeout(timer);
         });
-        const model = await withUserSensitiveTerms(args.ctx, userId, await getUtilityModel(gateway, { rules, threadId, userId }));
+        const model = withSensitiveTerms(await getUtilityModel(gateway, { rules, threadId, userId }), mask);
         const result = await generateText({
             abortSignal: AbortSignal.timeout(ROUTER_TIMEOUT_MS),
             model,
