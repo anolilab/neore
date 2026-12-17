@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
     assignPlaceholderIds,
     createSensitiveTermMask,
+    HIDDEN_TERM_LABEL,
     MAX_SENSITIVE_TERMS,
     newPlaceholderId,
     normalizeSensitiveTerms,
     placeholderFor,
+    viewText,
 } from "./sensitive-terms";
 import { entriesOf } from "./sensitive-terms-fixtures";
 
@@ -267,5 +269,40 @@ describe("ligatures in the text", () => {
         const mask = createSensitiveTermMask(entriesOf(["Anna"]));
 
         expect(mask.mask("ﬁ and ﬂ")).toBe("ﬁ and ﬂ");
+    });
+});
+
+describe(viewText, () => {
+    const terms = ["Anna Müller", "ACME"];
+    const entries = entriesOf(terms);
+
+    it("restores the terms of the entries the viewer may read", () => {
+        const masked = createSensitiveTermMask(entries).mask("Anna Müller at ACME");
+
+        expect(viewText(masked, entries)).toBe("Anna Müller at ACME");
+    });
+
+    it("shows the label for every placeholder when the viewer has no entries", () => {
+        const masked = createSensitiveTermMask(entries).mask("Anna Müller at ACME");
+
+        expect(viewText(masked)).toBe(`${HIDDEN_TERM_LABEL} at ${HIDDEN_TERM_LABEL}`);
+    });
+
+    it("shows the label for a placeholder no entitled entry holds", () => {
+        const masked = createSensitiveTermMask(entries).mask("Anna Müller");
+
+        expect(
+            viewText(
+                masked,
+                entries.filter((entry) => entry.term === "ACME"),
+            ),
+        ).toBe(HIDDEN_TERM_LABEL);
+    });
+
+    it("reads an escaped marker as the character it stands for, for every viewer", () => {
+        const masked = createSensitiveTermMask(entries).mask("⟦x⟧ and Anna Müller");
+
+        expect(viewText(masked)).toBe(`⟦x⟧ and ${HIDDEN_TERM_LABEL}`);
+        expect(viewText(masked, entries)).toBe("⟦x⟧ and Anna Müller");
     });
 });

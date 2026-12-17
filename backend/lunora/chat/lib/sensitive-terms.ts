@@ -202,6 +202,26 @@ const spellingsOf = (term: string): string[] => {
     return [...spellings].filter((spelling) => spelling !== "");
 };
 
+/** What a viewer who may not read a term sees where its placeholder is. */
+export const HIDDEN_TERM_LABEL = "[sensitive term]";
+
+/**
+ * The text a viewer reads from a masked message. `entitled` holds the entries whose placeholders the viewer may read: the
+ * author of the run passes the entries it issued, anyone else passes none and sees the label. A placeholder no entitled entry
+ * holds (another run's, or one the model made up) shows the label too, and an escaped marker reads as the character it stands for.
+ */
+export const viewText = (text: string, entitled: ReadonlyArray<SensitiveTermEntry> = []): string => {
+    const termById = new Map(entitled.map((entry) => [entry.id, entry.term]));
+
+    return text.replaceAll(MARKER, (_marker: string, id: string | undefined, escaped: string | undefined) => {
+        if (id !== undefined) {
+            return termById.get(id) ?? HIDDEN_TERM_LABEL;
+        }
+
+        return escaped === "L" ? OPEN : CLOSE;
+    });
+};
+
 // One pass: a second replace would escape the closing character of the escape it had just written.
 const escapeMarkers = (text: string): string => text.replaceAll(/[⟦⟧]/gu, (marker) => (marker === OPEN ? ESCAPED_OPEN : ESCAPED_CLOSE));
 
