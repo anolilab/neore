@@ -146,6 +146,11 @@ export const getSensitiveTerms = authQuery
     .input({})
     .output(v.object({ terms: v.array(v.string()) }))
     .query(async ({ ctx: context }) => {
+        // An admin acting as the owner does not read the owner's private list, as the mutations refuse to change it.
+        if (context.user.impersonatedBy) {
+            throw new LunoraError("FORBIDDEN", "Sensitive terms cannot be read while impersonating");
+        }
+
         const prefs = await context.db
             .query("aiUserPreferences")
             .withIndex("by_userId", (q) => q.eq("userId", context.user.userId))

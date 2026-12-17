@@ -382,7 +382,8 @@ const PersonalizationSettings: FC = () => {
 
             <LearnedProceduresSettings />
 
-            <SensitiveTermsSettings />
+            {/* Keyed by account: switching accounts on this page remounts the editor, so a draft never follows the new account. */}
+            <SensitiveTermsSettings key={ownerId ?? "signed-out"} />
 
             {onboardingCompleted && (
                 <SettingsCard
