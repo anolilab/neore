@@ -60,11 +60,12 @@ export const setSensitiveTerms = authMutation
             }
         }
 
-        // A term that stays keeps its placeholder id; a new term gets a fresh random one.
-        const kept = new Map(current.map((entry) => [entry.term, entry.id]));
+        // A term that stays keeps its placeholder id, also when only its case changed (the list is deduplicated the same way);
+        // a new term gets a fresh random one.
+        const kept = new Map(current.map((entry) => [entry.term.toLowerCase(), entry.id]));
         const taken = new Set(kept.values());
         const entries: SensitiveTermEntry[] = normalized.terms.map((term) => {
-            const id = kept.get(term) ?? newPlaceholderId(taken);
+            const id = kept.get(term.toLowerCase()) ?? newPlaceholderId(taken);
 
             taken.add(id);
 
