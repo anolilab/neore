@@ -15214,6 +15214,10 @@ msgid "Failed to update the case"
 msgstr "Échec de la mise à jour du cas"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "Failed to update the image and video setting"
+msgstr ""
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update the quick check"
 msgstr "Échec de la mise à jour de la vérification rapide"
 
@@ -19562,6 +19566,10 @@ msgstr "Conservez une partie de la vidéo. La partie conservée est réencodée 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Keep Permanently"
 msgstr "Conserver définitivement"
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "Keep sensitive terms out of image and video prompts"
+msgstr ""
 
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Keep the files as uncategorised, or delete them together with the collection. Chats and projects that use the collection stop searching it."
@@ -36698,6 +36706,10 @@ msgstr "Le PDF n’a pas pu être téléchargé."
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "The preview could not be loaded. Try again."
 msgstr "L'aperçu n'a pas pu être chargé. Réessayez."
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "The placeholders stand in for your sensitive terms in image and video prompts. The model that draws or films them never sees the words, so the picture or clip may not show them. Off by default."
+msgstr ""
 
 #. placeholder {0}: records.length
 #. placeholder {1}: problems.length

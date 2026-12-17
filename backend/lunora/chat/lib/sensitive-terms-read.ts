@@ -7,6 +7,7 @@ import type { LanguageModelV3 } from "@ai-sdk/provider";
 import type { LanguageModel } from "ai";
 
 import { internal } from "../../_generated/internal";
+import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import { createSensitiveTermMask, type SensitiveTermMask } from "./sensitive-terms";
 import { withSensitiveTerms } from "./sensitive-terms-model";
@@ -54,4 +55,17 @@ export const callModelFor = async (ctx: Pick<ActionCtx, "runQuery">, userId: str
     }
 
     return maskCallModel(await readSensitiveTermMask(ctx, userId), model);
+};
+
+/**
+ * The mask for a media prompt (an image or a video) of a run in `threadId`, or `undefined` when the person's terms stay out of
+ * media. The prompt is a string, so the mask is applied to it directly: a media model is not a language model to wrap.
+ */
+export const mediaMaskFor = async (
+    ctx: Pick<ActionCtx, "runQuery">,
+    args: { organizationId?: string | null; threadId: Id<"threads">; userId: string },
+): Promise<SensitiveTermMask | undefined> => {
+    const enabled = await ctx.runQuery(internal.chat.sensitive_terms_store.getSensitiveTermsInMediaQuery, args);
+
+    return enabled ? await readSensitiveTermMask(ctx, args.userId) : undefined;
 };

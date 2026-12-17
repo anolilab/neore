@@ -455,6 +455,7 @@ for a schema table that is neither policed nor listed:
 | `chat_tool_permissions.respondToToolApproval` | mutation | authMutation + RL | threads | thread access (owner/grant) | ok |
 | `chat_tool_permissions.revokeToolPermissionGrant` | mutation | authMutation + RL | — | caller-scoped (ctx.user) | ok |
 | `chat_sensitive_terms_store.setSensitiveTerms` | mutation | authMutation + RL | aiUserPreferences | caller-scoped (ctx.user) | ok — new; replaces the caller's own sensitive-term list (stored encrypted, `sensitiveTermsEncrypted`); refused while impersonating; the count only is logged |
+| `chat_sensitive_terms_store.setSensitiveTermsInMedia` | mutation | authMutation + RL | aiUserPreferences | caller-scoped (ctx.user) | ok — new; turns the caller's own media masking on or off (`sensitiveTermsInMedia`); refused while impersonating; an organization policy can lock it on, read at run time |
 | `chat_tool_permissions.setAutoApproveLowRisk` | mutation | authMutation + RL | — | caller-scoped (ctx.user) | ok |
 | `chat_tool_permissions.setLowRiskTrustedServer` | mutation | authMutation + RL | — | caller-scoped (ctx.user); an MCP server must be one the caller saved | ok |
 | `chat_tool_permissions.setToolPermission` | mutation | authMutation + RL | — | caller-scoped (ctx.user) | ok |

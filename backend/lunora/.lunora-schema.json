@@ -4027,6 +4027,12 @@
           "optional": true,
           "unique": false
         },
+        "sensitiveTermsInMedia": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "showTimestamps": {
           "kind": "boolean",
           "nullable": false,

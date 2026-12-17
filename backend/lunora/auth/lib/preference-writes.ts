@@ -34,6 +34,7 @@ export type AiUserPreferencesPatch = Partial<
         | "mcpServers"
         | "providerApiKeys"
         | "sensitiveTermsEncrypted"
+        | "sensitiveTermsInMedia"
         | "toolPermissionGrants"
         | "toolPermissions"
     >

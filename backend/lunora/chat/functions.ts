@@ -106,7 +106,7 @@ import { loadOptimizerModel } from "./lib/optimizer-model-rules";
 import { resolveBackgroundModel } from "./lib/background-model";
 import { byokPaysFor, paidModelRefusal } from "./lib/paid-model";
 import { TEXT_TO_VIDEO_PROVIDERS } from "./lib/video-providers";
-import { callModelFor } from "./lib/sensitive-terms-read";
+import { callModelFor, mediaMaskFor } from "./lib/sensitive-terms-read";
 import { gatewayFetch, NO_SERVICE_FETCH, type ServiceFetch } from "../lib/services";
 import { assertPaidModel, requireEnabledModel } from "./lib/enabled-model";
 import getAgent from "./lib/get-agent";
@@ -6092,6 +6092,10 @@ export const generateImage = internalAction
 
             // Enhance prompt with cinema settings if provided
             const enhancedPrompt = buildCinemaPrompt(prompt, cinemaSettings);
+            // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the image model gets placeholders for them.
+            const mediaMask = await mediaMaskFor(context, { threadId: threadId as Id<"threads">, userId });
+            const mediaPrompt = mediaMask?.mask(enhancedPrompt) ?? enhancedPrompt;
+            const maskedNegativePrompt = negativePrompt && (mediaMask?.mask(negativePrompt) ?? negativePrompt);
 
             // Create pending message to show user that generation is in progress
             // Use special text marker that Streamdown can detect and render with a loading animation
@@ -6159,7 +6163,7 @@ export const generateImage = internalAction
                         ...baseProviderOptions,
                         ...imageConfig,
                         modalities: ["image", "text"],
-                        ...(negativePrompt && { negative_prompt: negativePrompt }),
+                        ...(maskedNegativePrompt && { negative_prompt: maskedNegativePrompt }),
                         ...(seed !== undefined && { seed }),
                     };
 
@@ -6176,7 +6180,7 @@ export const generateImage = internalAction
                         Array.from({ length: numberImages }, () =>
                             generateText({
                                 model: languageModel as LanguageModel,
-                                prompt: `Generate an image: ${enhancedPrompt}`,
+                                prompt: `Generate an image: ${mediaPrompt}`,
                                 providerOptions: { openrouter: openrouterOptions },
                             }),
                         ),
@@ -6217,8 +6221,8 @@ export const generateImage = internalAction
                     const providerOptions: { image_url?: string; image_urls?: string[]; negative_prompt?: string } = {};
 
                     // Build provider-specific options
-                    if (negativePrompt) {
-                        providerOptions.negative_prompt = negativePrompt;
+                    if (maskedNegativePrompt) {
+                        providerOptions.negative_prompt = maskedNegativePrompt;
                     }
 
                     // FAL is the only provider with an `image_url`/`image_urls`
@@ -6231,7 +6235,7 @@ export const generateImage = internalAction
 
                     const result = await aiGenerateImage({
                         model: imageModel,
-                        prompt: enhancedPrompt,
+                        prompt: mediaPrompt,
                         ...(size ? { size } : { aspectRatio }),
                         n: numberImages,
                         ...(seed !== undefined && { seed }),
@@ -6585,6 +6589,9 @@ export const generateVideo = internalAction
 
             // Enhance prompt with cinema settings if provided
             const enhancedPrompt = buildCinemaPrompt(prompt, cinemaSettings);
+            // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the video model gets placeholders for them.
+            const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
+            const mediaPrompt = mediaMask?.mask(enhancedPrompt) ?? enhancedPrompt;
 
             let videoData: { mimeType?: string; uint8Array: Uint8Array } | null = null;
             let warnings: any[] | undefined;
@@ -6600,7 +6607,7 @@ export const generateVideo = internalAction
                 const endpoint = modelDefinition.modelApiId ?? model;
                 const premium = exceedsFreePlanCap(modelDefinition.modelApiId, args.resolution) && paidPlan;
                 const referenceInput = buildFalReferenceVideoInput(modelDefinition, { referenceAudioUrls, referenceVideoUrls, startFrameUrl });
-                const falInput: FalRequestInput = { prompt: enhancedPrompt, ...referenceInput, ...falVideoOptionInput(modelDefinition, args, premium) };
+                const falInput: FalRequestInput = { prompt: mediaPrompt, ...referenceInput, ...falVideoOptionInput(modelDefinition, args, premium) };
 
                 // An image-only endpoint needs the start frame, whichever field it takes it under.
                 const startFrameSent = startFrameUrl !== undefined && Object.values(referenceInput).flat().includes(startFrameUrl);
@@ -6662,7 +6669,7 @@ export const generateVideo = internalAction
 
                 const result = await generateText({
                     model: languageModel as LanguageModel,
-                    prompt: enhancedPrompt,
+                    prompt: mediaPrompt,
                     providerOptions: {
                         openrouter: {
                             ...baseProviderOptions,

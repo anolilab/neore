@@ -23,6 +23,7 @@ export const SAFE_VALUE = {
     dailyBriefEnabled: false,
     memoryEnabled: false,
     resumeInterruptedRuns: false,
+    sensitiveTermsInMedia: false,
     threadSummariesEnabled: false,
 } as const satisfies Record<ManagedSettingKey, boolean>;
 

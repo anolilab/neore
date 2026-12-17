@@ -376,6 +376,8 @@ export const schema = defineSchema({
          * history leaves it out. A chat run reads it where it builds the model's input (`chat/sensitive-terms-store.ts`).
          */
         sensitiveTermsEncrypted: v.optional(v.string()),
+        // Mask the person's sensitive terms in image and video prompts too (`chat/sensitive-terms-store.ts`). Absent = off.
+        sensitiveTermsInMedia: v.optional(v.boolean()),
         showTimestamps: v.optional(v.boolean()),
         // Per-tool permission overrides, keyed `builtin:<tool>` / `mcp:<server>:<tool>`
         // (see chat/lib/tool-permissions.ts). Absent key = the tool's default mode.

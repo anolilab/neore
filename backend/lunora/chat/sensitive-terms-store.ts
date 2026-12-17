@@ -6,6 +6,7 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
+import { policyOrganizationOf, readRunPolicy, runSetting } from "../auth/lib/run-settings";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
 import { internalQuery } from "../_generated/server";
 import { authMutation, rateLimit } from "../lib/crpc";
@@ -56,6 +57,50 @@ export const setSensitiveTerms = authMutation
         context.log.event("chat.set_sensitive_terms", { count: normalized.terms.length });
 
         return null;
+    });
+
+/**
+ * Turns the masking of image and video prompts on or off. Off is the default; an organization's policy can lock it on
+ * (`MANAGED_SETTINGS`), and the run reads the lock through `getSensitiveTermsInMediaQuery`, not here.
+ */
+export const setSensitiveTermsInMedia = authMutation
+    .use(rateLimit("chat/update"))
+    .input({ enabled: v.boolean() })
+    .output(v.null())
+    .mutation(async ({ args: { enabled }, ctx: context }) => {
+        if (context.user.impersonatedBy) {
+            throw new LunoraError("FORBIDDEN", "Sensitive terms cannot be changed while impersonating");
+        }
+
+        const prefs = await context.db
+            .query("aiUserPreferences")
+            .withIndex("by_userId", (q) => q.eq("userId", context.user.userId))
+            .first();
+
+        await saveAiUserPreferences(context.db, prefs, context.user.userId, { sensitiveTermsInMedia: enabled }, context.user.activeOrganization?.id ?? null);
+
+        context.log.event("chat.set_sensitive_terms_in_media", { enabled });
+
+        return null;
+    });
+
+/**
+ * Whether the person's terms also mask image and video prompts, as the person set it and as the policy of the run's space
+ * says (a lock overrides the person's own value). The space is the thread's organization, else the one the run started in
+ * (`policyOrganizationOf`). Read by the media actions in `chat/functions.ts`.
+ */
+export const getSensitiveTermsInMediaQuery = internalQuery
+    .input({ organizationId: v.optional(v.union(v.string(), v.null())), threadId: v.id("threads"), userId: v.string() })
+    .output(v.boolean())
+    .query(async ({ args: { organizationId, threadId, userId }, ctx: context }) => {
+        const prefs = await context.db
+            .query("aiUserPreferences")
+            .withIndex("by_userId", (q) => q.eq("userId", userId))
+            .unique();
+        const thread = await context.db.get("threads", threadId);
+        const policy = await readRunPolicy(context, userId, policyOrganizationOf(thread, organizationId));
+
+        return runSetting("sensitiveTermsInMedia", prefs?.sensitiveTermsInMedia, policy) === true;
     });
 
 /**
