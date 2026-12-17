@@ -60,3 +60,27 @@ describe(splitForSpeech, () => {
         expect(splitForSpeech("")).toStrictEqual([]);
     });
 });
+
+describe("splitForSpeech with kept terms", () => {
+    it("never splits a kept term between two pieces, even where the piece limit falls inside it", () => {
+        const sentence = "one two three four five six seven Anna Müller eleven twelve thirteen fourteen fifteen";
+        const chunks = splitForSpeech(sentence, 40, ["Anna Müller"]);
+
+        expect(chunks.join(" ")).toBe(sentence);
+        expect(chunks.some((chunk) => chunk.endsWith("Anna"))).toBe(false);
+        expect(chunks.some((chunk) => chunk.startsWith("Müller"))).toBe(false);
+    });
+
+    it("splits the same sentence where the limit falls when no term is kept", () => {
+        const sentence = "one two three four five six seven Anna Müller eleven twelve thirteen fourteen fifteen";
+
+        expect(splitForSpeech(sentence, 40).some((chunk) => chunk.endsWith("Anna"))).toBe(true);
+    });
+
+    it("matches a kept term without regard to case", () => {
+        const sentence = "one two three four five six seven eight nine ten anna müller eleven twelve thirteen fourteen fifteen";
+        const chunks = splitForSpeech(sentence, 40, ["Anna Müller"]);
+
+        expect(chunks.some((chunk) => chunk.endsWith("anna"))).toBe(false);
+    });
+});

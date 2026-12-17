@@ -161,11 +161,52 @@ const splitSentences = (text: string): string[] => {
 };
 
 /**
+ * The words of a sentence, cut only at spaces no kept term spans: a term is one unit, never split between two. Terms match without
+ * regard to case. With no term in the sentence this is the sentence's own words.
+ */
+const unitsKeepingTermsWhole = (sentence: string, terms: ReadonlyArray<string>): string[] => {
+    const lower = sentence.toLowerCase();
+    // Lower-casing can change the length of a text; then the terms are matched as written.
+    const haystack = lower.length === sentence.length ? lower : sentence;
+    const inside = new Set<number>();
+
+    for (const term of terms) {
+        const needle = haystack === lower ? term.toLowerCase() : term;
+
+        if (needle === "") {
+            continue;
+        }
+
+        for (let at = haystack.indexOf(needle); at !== -1; at = haystack.indexOf(needle, at + 1)) {
+            for (let index = at + 1; index < at + needle.length; index += 1) {
+                inside.add(index);
+            }
+        }
+    }
+
+    const units: string[] = [];
+    let start = 0;
+
+    for (let index = 0; index < sentence.length; index += 1) {
+        if (sentence[index] !== " " || inside.has(index)) {
+            continue;
+        }
+
+        units.push(sentence.slice(start, index));
+        start = index + 1;
+    }
+
+    units.push(sentence.slice(start));
+
+    return units;
+};
+
+/**
  * Split text into utterance-sized pieces. Chrome silently stops a single
  * `SpeechSynthesisUtterance` after roughly 15 seconds, so long messages are
  * queued as several shorter ones, broken at sentence boundaries where possible.
  */
-export const splitForSpeech = (text: string, maxLength = 220): string[] => {
+export const splitForSpeech = (text: string, maxLength = 220, keepTogether: ReadonlyArray<string> = []): string[] => {
     const chunks: string[] = [];
     let current = "";
 
@@ -190,8 +231,8 @@ export const splitForSpeech = (text: string, maxLength = 220): string[] => {
         if (sentence.length <= maxLength) {
             append(sentence);
         } else {
-            // An overlong sentence goes word by word.
-            for (const word of sentence.split(" ")) {
+            // An overlong sentence goes word by word, but never between two words of a kept term (the voice model would read each part).
+            for (const word of unitsKeepingTermsWhole(sentence, keepTogether)) {
                 append(word);
             }
         }
