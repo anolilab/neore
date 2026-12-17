@@ -245,8 +245,7 @@ export const createSensitiveTermMask = (entries: ReadonlyArray<SensitiveTermEntr
             }
         }
 
-        // A cut between the two halves of a surrogate pair takes the whole pair.
-        // Only a cut between a high and a low surrogate reads back as one code point, above the BMP.
+        // Only a cut between a high and a low surrogate reads back as one code point, above the BMP: take the whole pair.
         if ((text.codePointAt(cut - 1) ?? 0) >= 0x1_00_00) {
             cut += 1;
         }
