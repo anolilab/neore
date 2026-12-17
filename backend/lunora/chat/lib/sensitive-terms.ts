@@ -134,7 +134,8 @@ export const newPlaceholderId = (taken: ReadonlySet<string>): string => {
 
 /**
  * The entries a saved list is stored as. A term that stays keeps its placeholder id, matched case-insensitively so a case-only
- * edit keeps it; a new term gets a fresh random id that no kept term holds. The list's order is the order of `terms`.
+ * edit keeps it (the list is deduplicated on the same key, so one key is one term); a new term gets a fresh random id that
+ * no kept term holds. The list's order is the order of `terms`.
  */
 export const assignPlaceholderIds = (current: ReadonlyArray<SensitiveTermEntry>, terms: ReadonlyArray<string>): SensitiveTermEntry[] => {
     const kept = new Map(current.map((entry) => [entry.term.toLowerCase(), entry.id]));

@@ -60,7 +60,6 @@ export const setSensitiveTerms = authMutation
             }
         }
 
-        // A term that stays keeps its placeholder id, also when only its case changed; a new term gets a fresh random one.
         const entries = assignPlaceholderIds(current, normalized.terms);
 
         await saveAiUserPreferences(
