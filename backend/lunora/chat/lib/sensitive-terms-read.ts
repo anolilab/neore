@@ -67,7 +67,7 @@ export const callModelFor = async (ctx: Pick<ActionCtx, "runQuery">, userId: str
 };
 
 /**
- * The mask for a media prompt (an image, a video or speech) of a run in `threadId` (none for a speech call outside a chat), or `undefined` when the person's terms stay
+ * The mask for a media prompt (an image, a video or speech) of a run in `threadId`, or `undefined` when the person's terms stay
  * out of media. The prompt is a string, so the mask is applied to it directly: a media model is not a language model to wrap.
  * The organization policy is the thread owner's (a collaborator's run is held to the owner's lock). A workflow run names no
  * thread (`"workflow"`), so its space is the one it started in.
