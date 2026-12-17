@@ -12,7 +12,7 @@ import { internalQuery } from "../_generated/server";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { decryptKey, encryptKey } from "../lib/encryption";
 import { MAX_LENGTH } from "../lib/validators";
-import { type SensitiveTermEntry, MAX_SENSITIVE_TERMS, newPlaceholderId, normalizeSensitiveTerms } from "./lib/sensitive-terms";
+import { assignPlaceholderIds, type SensitiveTermEntry, MAX_SENSITIVE_TERMS, normalizeSensitiveTerms } from "./lib/sensitive-terms";
 
 const PROBLEM_MESSAGE = {
     "marker-character": "A sensitive term cannot contain the characters ⟦ or ⟧",
@@ -60,17 +60,8 @@ export const setSensitiveTerms = authMutation
             }
         }
 
-        // A term that stays keeps its placeholder id, also when only its case changed (the list is deduplicated the same way);
-        // a new term gets a fresh random one.
-        const kept = new Map(current.map((entry) => [entry.term.toLowerCase(), entry.id]));
-        const taken = new Set(kept.values());
-        const entries: SensitiveTermEntry[] = normalized.terms.map((term) => {
-            const id = kept.get(term.toLowerCase()) ?? newPlaceholderId(taken);
-
-            taken.add(id);
-
-            return { id, term };
-        });
+        // A term that stays keeps its placeholder id, also when only its case changed; a new term gets a fresh random one.
+        const entries = assignPlaceholderIds(current, normalized.terms);
 
         await saveAiUserPreferences(
             context.db,

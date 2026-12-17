@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { createSensitiveTermMask, MAX_SENSITIVE_TERMS, newPlaceholderId, normalizeSensitiveTerms, placeholderFor } from "./sensitive-terms";
+import {
+    assignPlaceholderIds,
+    createSensitiveTermMask,
+    MAX_SENSITIVE_TERMS,
+    newPlaceholderId,
+    normalizeSensitiveTerms,
+    placeholderFor,
+} from "./sensitive-terms";
 import { entriesOf } from "./sensitive-terms-fixtures";
 
 const HEX_ID = /^[0-9a-f]{8}$/u;
@@ -202,5 +209,41 @@ describe("restoring what the mask issued", () => {
         mask.mask("Anna Müller");
 
         expect(mask.unmask(`${ph("Anna Müller", terms)} and ${ph("Berlin", terms)}`)).toBe(`Anna Müller and ${ph("Berlin", terms)}`);
+    });
+});
+
+describe(assignPlaceholderIds, () => {
+    it("keeps the id of a term that stays, even when only its case changed", () => {
+        const current = entriesOf(["Anna Müller", "ACME"]);
+        const [anna, acme] = current;
+
+        expect(assignPlaceholderIds(current, ["anna müller", "ACME"])).toEqual([
+            { id: anna?.id, term: "anna müller" },
+            { id: acme?.id, term: "ACME" },
+        ]);
+    });
+
+    it("gives a new term a fresh id that no kept term holds", () => {
+        const current = entriesOf(["Anna Müller"]);
+        const [anna] = current;
+        const [kept, added] = assignPlaceholderIds(current, ["Anna Müller", "Berlin GmbH"]);
+
+        expect(kept?.id).toBe(anna?.id);
+        expect(added?.term).toBe("Berlin GmbH");
+        expect(added?.id).toMatch(HEX_ID);
+        expect(added?.id).not.toBe(anna?.id);
+    });
+
+    it("gives every term of a new list its own id", () => {
+        const ids = assignPlaceholderIds([], ["Anna Müller", "ACME", "Berlin GmbH"]).map((entry) => entry.id);
+
+        expect(new Set(ids).size).toBe(3);
+    });
+
+    it("drops a removed term and keeps the order of the list it is given", () => {
+        const current = entriesOf(["Anna Müller", "ACME"]);
+        const [, acme] = current;
+
+        expect(assignPlaceholderIds(current, ["ACME"])).toEqual([{ id: acme?.id, term: "ACME" }]);
     });
 });
