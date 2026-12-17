@@ -346,7 +346,6 @@ export const createSensitiveTermMask = (entries: ReadonlyArray<SensitiveTermEntr
             .map((part, index) => (index % 2 === 1 ? part : replaceTerms(part)))
             .join("");
 
-    // Matches are found in the raw text, the same way `mask` finds them: a spelling that straddles the cut moves the cut to its end.
     /** The spelling a cut at `cut` would split, if one does: a spelling that starts before the cut and ends after it. */
     const splitBy = (text: string, cut: number): { end: number; start: number } | undefined => {
         if (!overlapping) {
