@@ -177,6 +177,16 @@ describe("a term with quotes in a JSON answer", () => {
         expect(JSON.parse(text)).toEqual({ name: 'ACME "Labs"' });
     });
 
+    it("keeps the JSON valid for a JSON answer read from the text, when the caller says so", async () => {
+        const { model } = fakeModel({ parts: [], text: '{"name":"⟦N0⟧"}' });
+        const wrapped = withSensitiveTerms(model, quoted, true);
+
+        const result = await wrapped.doGenerate({ prompt: quotedPrompt } as never);
+        const text = result.content.find((part) => part.type === "text");
+
+        expect(JSON.parse((text as { text: string }).text)).toEqual({ name: 'ACME "Labs"' });
+    });
+
     it("restores a text answer as it is, with no escaping", async () => {
         const { model } = fakeModel({ parts: [], text: 'Hi ⟦N0⟧ and "friends".' });
         const wrapped = withSensitiveTerms(model, quoted);

@@ -32,12 +32,13 @@ export const withUserSensitiveTerms = async (
     ctx: Pick<ActionCtx, "runQuery">,
     userId: string | null | undefined,
     model: LanguageModelV3,
+    asJson = false,
 ): Promise<LanguageModelV3> => {
     if (!userId) {
         return model;
     }
 
-    return withSensitiveTerms(model, await readSensitiveTermMask(ctx, userId));
+    return withSensitiveTerms(model, await readSensitiveTermMask(ctx, userId), asJson);
 };
 
 /**

@@ -331,8 +331,9 @@ const providerDeltas: DeltaCodec<LanguageModelV3StreamPart> = {
 /**
  * `model` with the person's terms masked on the way in and restored on the way out. Without a mask it is `model` itself.
  * A V3 model in and out, so a call site typed for V3 keeps its type. Tool-call inputs are not restored (see above).
+ * `asJson` marks an answer the caller parses as JSON from its text, for a call that sets no response format.
  */
-export const withSensitiveTerms = (model: LanguageModelV3, mask: SensitiveTermMask | undefined): LanguageModelV3 => {
+export const withSensitiveTerms = (model: LanguageModelV3, mask: SensitiveTermMask | undefined, asJson = false): LanguageModelV3 => {
     if (!mask) {
         return model;
     }
@@ -341,13 +342,13 @@ export const withSensitiveTerms = (model: LanguageModelV3, mask: SensitiveTermMa
     return {
         doGenerate: async (options) => {
             const result = await model.doGenerate({ ...options, prompt: maskProviderPrompt(mask, options.prompt) });
-            const encode = options.responseFormat?.type === "json" ? jsonStringContent : undefined;
+            const encode = asJson || options.responseFormat?.type === "json" ? jsonStringContent : undefined;
 
             return { ...result, content: result.content.map((content) => unmaskProviderContent(mask, content, encode)) };
         },
         doStream: async (options) => {
             const result = await model.doStream({ ...options, prompt: maskProviderPrompt(mask, options.prompt) });
-            const encode = options.responseFormat?.type === "json" ? jsonStringContent : undefined;
+            const encode = asJson || options.responseFormat?.type === "json" ? jsonStringContent : undefined;
 
             return { ...result, stream: result.stream.pipeThrough(unmaskBlocks(mask, providerDeltas, encode)) };
         },

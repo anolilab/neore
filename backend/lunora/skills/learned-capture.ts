@@ -185,6 +185,7 @@ export const captureLearnedProcedure = internalAction
         let text: string;
 
         try {
+            // The draft is JSON read from the text, so a term with quotes is escaped to keep it parseable.
             const model = await withUserSensitiveTerms(
                 ctx,
                 args.userId,
@@ -193,6 +194,7 @@ export const captureLearnedProcedure = internalAction
                     threadId: args.threadId,
                     userId: args.userId,
                 }),
+                true,
             );
 
             // The chat may have been locked or shared, or an opt-in turned off, since the claim: then the words are not sent.
