@@ -783,7 +783,7 @@ msgstr "{0} di {MAX_REFERENCE_IMAGES} riferimenti selezionati"
 #. placeholder {0}: shown.length
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "{0} of {MAX_TERMS} terms"
-msgstr ""
+msgstr "{0} di {MAX_TERMS} termini"
 
 #. placeholder {0}: selection.length
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
@@ -2802,7 +2802,7 @@ msgstr "Aggiungi un tag..."
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Add a word or name to keep from the models"
-msgstr ""
+msgstr "Aggiungi una parola o un nome da tenere lontano dai modelli"
 
 #: src/features/auth/components/settings/account/accounts-card.tsx
 #: src/features/layout/components/nav-user.tsx
@@ -9676,7 +9676,7 @@ msgstr "Impossibile caricare l'utilizzo di questo progetto."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Could not load this setting. Reload the page to try again."
-msgstr ""
+msgstr "Impossibile caricare questa impostazione. Ricarica la pagina per riprovare."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Could not load tools: {error}"
@@ -9912,7 +9912,7 @@ msgstr "Impossibile salvare la tua risposta. Riprova."
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Could not save your sensitive terms"
-msgstr ""
+msgstr "Impossibile salvare i tuoi termini sensibili"
 
 #: src/features/chat/host/host-options.tsx
 msgid "Could not send the change."
@@ -15238,7 +15238,7 @@ msgstr "Impossibile aggiornare il caso"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update the image, video and speech setting"
-msgstr ""
+msgstr "Impossibile aggiornare l'impostazione per immagini, video e voce"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update the quick check"
@@ -19596,7 +19596,7 @@ msgstr "Conserva per sempre"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Keep sensitive terms out of image, video and speech"
-msgstr ""
+msgstr "Tieni i termini sensibili fuori da immagini, video e voce"
 
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Keep the files as uncategorised, or delete them together with the collection. Chats and projects that use the collection stop searching it."
@@ -20938,7 +20938,7 @@ msgstr "Caricamento dei tuoi progetti…"
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Loading your sensitive terms…"
-msgstr ""
+msgstr "Caricamento dei tuoi termini sensibili…"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Loading your servers, connectors and computers…"
@@ -24322,7 +24322,7 @@ msgstr "Ancora nessuna esecuzione. Avviane una per assegnare un punteggio a ogni
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "No sensitive terms yet."
-msgstr ""
+msgstr "Nessun termine sensibile ancora."
 
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "No sent prompts match \"{searched}\"."
@@ -29476,7 +29476,7 @@ msgstr "Rimuovi {shown}"
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Remove {term}"
-msgstr ""
+msgstr "Rimuovi {term}"
 
 #: src/features/admin/components/update-user-role-dialog.tsx
 #: src/features/admin/components/user-cell.tsx
@@ -32051,7 +32051,7 @@ msgstr "Invia una breve nota e un link alla tua chat quando un'esecuzione termin
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Sensitive terms"
-msgstr ""
+msgstr "Termini sensibili"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -35983,7 +35983,7 @@ msgstr "L'IA impara dalle tue conversazioni per personalizzare le risposte e ogn
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "The AI models see a placeholder in place of each term, and replies show the term to you again. Only you can read the list."
-msgstr ""
+msgstr "I modelli IA vedono un segnaposto al posto di ogni termine, e le risposte ti mostrano di nuovo il termine. Solo tu puoi leggere l'elenco."
 
 #. placeholder {0}: entry.name
 #: src/features/settings/connectors/connector-card.tsx
@@ -36757,7 +36757,7 @@ msgstr "Impossibile caricare l'anteprima. Riprova."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image and video prompts and in text to speech. The model that draws, films or voices them never sees the words, so the picture, clip or voice may not show or say them. Off by default."
-msgstr ""
+msgstr "I segnaposto sostituiscono i tuoi termini sensibili nei prompt di immagini e video e nella sintesi vocale. Il modello che disegna, filma o legge non vede mai le parole, quindi immagine, clip o voce potrebbero non mostrarle né dirle. Disattivato per impostazione predefinita."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 #~ msgid "The placeholders stand in for your sensitive terms in image and video prompts. The model that draws or films them never sees the words, so the picture or clip may not show them. Off by default."
@@ -42602,11 +42602,11 @@ msgstr "Impossibile caricare i tuoi server MCP salvati, quindi per ora non è po
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Your sensitive terms"
-msgstr ""
+msgstr "I tuoi termini sensibili"
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Your sensitive terms could not be loaded, so they cannot be changed yet."
-msgstr ""
+msgstr "I tuoi termini sensibili non sono stati caricati, quindi non possono ancora essere modificati."
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Your servers, connectors and computers are still loading. Try again in a moment."

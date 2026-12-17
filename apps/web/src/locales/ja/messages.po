@@ -783,7 +783,7 @@ msgstr "{0} / {MAX_REFERENCE_IMAGES} 枚の参照画像を選択中"
 #. placeholder {0}: shown.length
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "{0} of {MAX_TERMS} terms"
-msgstr ""
+msgstr "{MAX_TERMS} 件中 {0} 件"
 
 #. placeholder {0}: selection.length
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
@@ -2802,7 +2802,7 @@ msgstr "タグを追加..."
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Add a word or name to keep from the models"
-msgstr ""
+msgstr "モデルに渡したくない単語や名前を追加"
 
 #: src/features/auth/components/settings/account/accounts-card.tsx
 #: src/features/layout/components/nav-user.tsx
@@ -9676,7 +9676,7 @@ msgstr "このプロジェクトの使用状況を読み込めませんでした
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Could not load this setting. Reload the page to try again."
-msgstr ""
+msgstr "この設定を読み込めませんでした。ページを再読み込みして、もう一度お試しください。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Could not load tools: {error}"
@@ -9912,7 +9912,7 @@ msgstr "回答を保存できませんでした。もう一度お試しくださ
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Could not save your sensitive terms"
-msgstr ""
+msgstr "機密用語を保存できませんでした"
 
 #: src/features/chat/host/host-options.tsx
 msgid "Could not send the change."
@@ -15238,7 +15238,7 @@ msgstr "ケースの更新に失敗しました"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update the image, video and speech setting"
-msgstr ""
+msgstr "画像・動画・音声の設定を更新できませんでした"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update the quick check"
@@ -19596,7 +19596,7 @@ msgstr "永続的に保持"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Keep sensitive terms out of image, video and speech"
-msgstr ""
+msgstr "機密用語を画像・動画・音声に含めない"
 
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Keep the files as uncategorised, or delete them together with the collection. Chats and projects that use the collection stop searching it."
@@ -20938,7 +20938,7 @@ msgstr "プロジェクトを読み込み中…"
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Loading your sensitive terms…"
-msgstr ""
+msgstr "機密用語を読み込み中…"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Loading your servers, connectors and computers…"
@@ -24322,7 +24322,7 @@ msgstr "実行はまだありません。実行を開始してすべてのケー
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "No sensitive terms yet."
-msgstr ""
+msgstr "機密用語はまだありません。"
 
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "No sent prompts match \"{searched}\"."
@@ -29476,7 +29476,7 @@ msgstr "{shown} を削除"
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Remove {term}"
-msgstr ""
+msgstr "{term} を削除"
 
 #: src/features/admin/components/update-user-role-dialog.tsx
 #: src/features/admin/components/user-cell.tsx
@@ -32051,7 +32051,7 @@ msgstr "実行が結果付きで終了すると、短いメッセージとリン
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Sensitive terms"
-msgstr ""
+msgstr "機密用語"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -35983,7 +35983,7 @@ msgstr "AI は会話から学習して応答をパーソナライズし、毎晩
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "The AI models see a placeholder in place of each term, and replies show the term to you again. Only you can read the list."
-msgstr ""
+msgstr "AI モデルには各用語の代わりにプレースホルダーが渡され、返信では用語が再びあなたに表示されます。リストを読めるのはあなただけです。"
 
 #. placeholder {0}: entry.name
 #: src/features/settings/connectors/connector-card.tsx
@@ -36757,7 +36757,7 @@ msgstr "プレビューを読み込めませんでした。もう一度お試し
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image and video prompts and in text to speech. The model that draws, films or voices them never sees the words, so the picture, clip or voice may not show or say them. Off by default."
-msgstr ""
+msgstr "プレースホルダーは、画像・動画プロンプトと音声読み上げで機密用語の代わりに使われます。描画・撮影・音声化を行うモデルは単語を一切見ないため、画像・動画・音声にその単語が現れない、または読み上げられないことがあります。初期設定ではオフです。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 #~ msgid "The placeholders stand in for your sensitive terms in image and video prompts. The model that draws or films them never sees the words, so the picture or clip may not show them. Off by default."
@@ -42602,11 +42602,11 @@ msgstr "保存済みの MCP サーバーを読み込めなかったため、ま�
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Your sensitive terms"
-msgstr ""
+msgstr "あなたの機密用語"
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Your sensitive terms could not be loaded, so they cannot be changed yet."
-msgstr ""
+msgstr "機密用語を読み込めなかったため、まだ変更できません。"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Your servers, connectors and computers are still loading. Try again in a moment."
