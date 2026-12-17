@@ -104,7 +104,10 @@ export interface SensitiveTermMask {
 
 const escapeRegExp = (text: string): string => text.replaceAll(/[\\^$.*+?()[\]{}|]/gu, String.raw`\$&`);
 
-/** A saved term and the id its placeholder carries. The id is random and chosen once, when the term is saved: a provider cannot derive it from the term, and a list edit cannot move it to another term. */
+/**
+ * A saved term and the id its placeholder carries. The id is random and chosen once, when the term is saved: a provider
+ * cannot derive it from the term, and a list edit cannot move it to another term.
+ */
 export interface SensitiveTermEntry {
     id: string;
     term: string;
