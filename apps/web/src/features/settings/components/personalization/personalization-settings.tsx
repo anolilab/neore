@@ -24,6 +24,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 
 import LearnedProceduresSettings from "./learned-procedures-settings";
 import MemorySettings from "./memory-settings";
+import SensitiveTermsSettings from "./sensitive-terms-settings";
 
 const MAX_ABOUT_ME_LENGTH = 2000;
 const MAX_CUSTOM_INSTRUCTIONS_LENGTH = 3000;
@@ -380,6 +381,8 @@ const PersonalizationSettings: FC = () => {
             <MemorySettings />
 
             <LearnedProceduresSettings />
+
+            <SensitiveTermsSettings />
 
             {onboardingCompleted && (
                 <SettingsCard

@@ -780,6 +780,11 @@ msgstr "{0} von {MAX_PARALLEL} ausgewählt"
 msgid "{0} of {MAX_REFERENCE_IMAGES} references selected"
 msgstr "{0} von {MAX_REFERENCE_IMAGES} Referenzen ausgewählt"
 
+#. placeholder {0}: shown.length
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "{0} of {MAX_TERMS} terms"
+msgstr ""
+
 #. placeholder {0}: selection.length
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
 msgid "{0} of {maxReferences} selected"
@@ -2735,6 +2740,7 @@ msgstr "Aktivität pro Monat"
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Add"
 msgstr "Hinzufügen"
@@ -2793,6 +2799,10 @@ msgstr "Tag hinzufügen"
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Add a tag..."
 msgstr "Tag hinzufügen..."
+
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Add a word or name to keep from the models"
+msgstr ""
 
 #: src/features/auth/components/settings/account/accounts-card.tsx
 #: src/features/layout/components/nav-user.tsx
@@ -9896,6 +9906,10 @@ msgstr "Speichern nicht möglich. Versuche es erneut."
 msgid "Could not save your answer. Try again."
 msgstr "Deine Antwort konnte nicht gespeichert werden. Versuche es erneut."
 
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Could not save your sensitive terms"
+msgstr ""
+
 #: src/features/chat/host/host-options.tsx
 msgid "Could not send the change."
 msgstr "Die Änderung konnte nicht gesendet werden."
@@ -11878,6 +11892,7 @@ msgstr "Wird deaktiviert..."
 #: src/features/develop/components/review-panel.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/pages/components/page-kept-draft.tsx
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Discard"
 msgstr "Verwerfen"
 
@@ -24289,6 +24304,10 @@ msgstr "Keine ausgemusterten Erinnerungen."
 msgid "No runs yet. Start one to score every case."
 msgstr "Noch keine Durchläufe. Starte einen, um jeden Testfall zu bewerten."
 
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "No sensitive terms yet."
+msgstr ""
+
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "No sent prompts match \"{searched}\"."
 msgstr "Keine gesendeten Prompts passen zu \"{searched}\"."
@@ -29439,6 +29458,10 @@ msgstr "{name} entfernen"
 msgid "Remove {shown}"
 msgstr "{shown} entfernen"
 
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Remove {term}"
+msgstr ""
+
 #: src/features/admin/components/update-user-role-dialog.tsx
 #: src/features/admin/components/user-cell.tsx
 msgid "Remove Admin"
@@ -30849,6 +30872,7 @@ msgstr "Saudi-Arabien"
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 #: src/features/slides/components/slide-editor-dialog.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Save"
@@ -32008,6 +32032,10 @@ msgstr "Wird gesendet…"
 #: src/features/settings/components/chat/deliver-to-select.tsx
 msgid "Sends a short note and a link to your own chat when a run finishes with a result. The result itself never leaves the app."
 msgstr "Sendet eine kurze Nachricht mit einem Link an deinen eigenen Chat, wenn ein Lauf mit einem Ergebnis endet. Das Ergebnis selbst verlässt die App nie."
+
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Sensitive terms"
+msgstr ""
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -35936,6 +35964,10 @@ msgstr "Die Tool-Aufrufe des Agenten"
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "The AI learns from your conversations to personalize its responses, and reflects on what it learned each night. Everything it remembers is listed here — edit, retype, pin or delete any of it."
 msgstr "Die KI lernt aus deinen Unterhaltungen, um ihre Antworten zu personalisieren, und reflektiert jede Nacht, was sie gelernt hat. Alles, woran sie sich erinnert, ist hier aufgelistet – bearbeite, ändere den Typ, hefte an oder lösche beliebige Einträge."
+
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "The AI models see a placeholder in place of each term, and replies show the term to you again. Only you can read the list."
+msgstr ""
 
 #. placeholder {0}: entry.name
 #: src/features/settings/connectors/connector-card.tsx
@@ -42546,6 +42578,10 @@ msgstr "Deine gespeicherten Logins konnten nicht geladen werden."
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Your saved MCP servers could not be loaded, so this cannot be saved yet."
 msgstr "Deine gespeicherten MCP-Server konnten nicht geladen werden, daher kann dies noch nicht gespeichert werden."
+
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Your sensitive terms"
+msgstr ""
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Your servers, connectors and computers are still loading. Try again in a moment."

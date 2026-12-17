@@ -9,7 +9,7 @@ import { LunoraError, v } from "lunorash/server";
 import { policyOrganizationOf, readRunPolicy, runSetting } from "../auth/lib/run-settings";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
 import { internalQuery } from "../_generated/server";
-import { authMutation, rateLimit } from "../lib/crpc";
+import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { decryptKey, encryptKey } from "../lib/encryption";
 import { MAX_LENGTH } from "../lib/validators";
 import { MAX_SENSITIVE_TERMS, normalizeSensitiveTerms } from "./lib/sensitive-terms";
@@ -104,8 +104,28 @@ export const getSensitiveTermsInMediaQuery = internalQuery
     });
 
 /**
- * The person's terms, decrypted, for a chat run. Fails closed: a column that will not decrypt, or holds something other than
- * a valid list, throws, so the run stops rather than sending the model the text unmasked.
+ * The terms in one stored ciphertext. Fails closed: a value that will not decrypt, or holds something other than a valid
+ * list, throws, so no caller falls back to the text unmasked.
+ */
+const readStoredTerms = async (encrypted: string): Promise<string[]> => {
+    const stored: unknown = JSON.parse(await decryptKey(encrypted, "sensitive-terms"));
+
+    if (!Array.isArray(stored) || stored.some((term) => typeof term !== "string")) {
+        throw new Error("The sensitive terms column does not hold a list of strings");
+    }
+
+    const normalized = normalizeSensitiveTerms(stored);
+
+    if (!normalized.ok) {
+        throw new Error(`The stored sensitive terms are invalid: ${normalized.problem}`);
+    }
+
+    return normalized.terms;
+};
+
+/**
+ * The person's terms, decrypted, for a chat run. Fails closed (`readStoredTerms`), so the run stops rather than sending the
+ * model the text unmasked.
  */
 export const getSensitiveTermsQuery = internalQuery
     .input({ userId: v.string() })
@@ -116,21 +136,21 @@ export const getSensitiveTermsQuery = internalQuery
             .withIndex("by_userId", (q) => q.eq("userId", userId))
             .unique();
 
-        if (!prefs?.sensitiveTermsEncrypted) {
-            return [];
-        }
+        return prefs?.sensitiveTermsEncrypted ? await readStoredTerms(prefs.sensitiveTermsEncrypted) : [];
+    });
 
-        const stored: unknown = JSON.parse(await decryptKey(prefs.sensitiveTermsEncrypted, "sensitive-terms"));
+/**
+ * The caller's own terms, for the settings page to show and edit. Owner-only: `ctx.user` is the only person it reads, and
+ * the list never leaves that person's account.
+ */
+export const getSensitiveTerms = authQuery
+    .input({})
+    .output(v.object({ terms: v.array(v.string()) }))
+    .query(async ({ ctx: context }) => {
+        const prefs = await context.db
+            .query("aiUserPreferences")
+            .withIndex("by_userId", (q) => q.eq("userId", context.user.userId))
+            .unique();
 
-        if (!Array.isArray(stored) || stored.some((term) => typeof term !== "string")) {
-            throw new Error("The sensitive terms column does not hold a list of strings");
-        }
-
-        const normalized = normalizeSensitiveTerms(stored);
-
-        if (!normalized.ok) {
-            throw new Error(`The stored sensitive terms are invalid: ${normalized.problem}`);
-        }
-
-        return normalized.terms;
+        return { terms: prefs?.sensitiveTermsEncrypted ? await readStoredTerms(prefs.sensitiveTermsEncrypted) : [] };
     });
