@@ -6011,6 +6011,7 @@ export const generateImage = internalAction
         model: v.string(),
         negativePrompt: v.optional(v.string()),
         numImages: v.optional(v.number()),
+        organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         prompt: v.string(),
         /** The prompt this is a reply to. Set by `/chat/media`, so a regenerate becomes a sibling reply (`agent/branch-tree.ts`). */
         promptMessageId: v.optional(v.id("messages")),
@@ -6045,6 +6046,7 @@ export const generateImage = internalAction
                 model,
                 negativePrompt,
                 numImages: numberImages = 1,
+                organizationId,
                 prompt,
                 promptMessageId,
                 referenceCheckedAt,
@@ -6115,7 +6117,7 @@ export const generateImage = internalAction
             try {
                 // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the image model gets placeholders for them.
                 // Read inside the guard, after the pending row exists, so a failed read marks that row failed.
-                const mediaMask = await mediaMaskFor(context, { threadId: threadId as Id<"threads">, userId });
+                const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
                 const mediaPrompt = mediaMask?.mask(enhancedPrompt) ?? enhancedPrompt;
                 const maskedNegativePrompt = negativePrompt && (mediaMask?.mask(negativePrompt) ?? negativePrompt);
 
@@ -6346,6 +6348,7 @@ export const generateAudio = internalAction
         /** Set by `lib/job-once.ts:runJobOnce` on the jobs queue; stamped on the pending row so a dead delivery's row can be failed (`chat/media-abandon.ts`). */
         jobId: v.optional(v.string()),
         model: v.string(),
+        organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         prompt: v.string(),
         /** The prompt this is a reply to. Set by `/chat/media`, so a regenerate becomes a sibling reply (`agent/branch-tree.ts`). */
         promptMessageId: v.optional(v.id("messages")),
@@ -6365,7 +6368,7 @@ export const generateAudio = internalAction
             prompt: v.string(),
         }),
     )
-    .action(async ({ args: { jobId, model, prompt, promptMessageId, threadId, userId, voice }, ctx: context }) => {
+    .action(async ({ args: { jobId, model, organizationId, prompt, promptMessageId, threadId, userId, voice }, ctx: context }) => {
         requireEnabledModel(model, WORKFLOW_KIND_ACCEPTS.tts, "text-to-speech");
         const agent = await getAgentForUser(context, userId, model);
         const { languageModel } = agent.options;
@@ -6391,7 +6394,7 @@ export const generateAudio = internalAction
 
         try {
             // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the voice reads placeholders for them.
-            const mediaMask = await mediaMaskFor(context, { threadId: threadId as Id<"threads">, userId });
+            const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
 
             const speechModel = languageModel as unknown as SpeechModel;
             const result = await experimental_generateSpeech({
@@ -7082,6 +7085,7 @@ export const generateImg2Img = internalAction
         imageUrl: v.string(),
         model: v.optional(v.string()),
         negativePrompt: v.optional(v.string()),
+        organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         prompt: v.optional(v.string()),
         strength: v.optional(v.number()),
         threadId: v.string(),
@@ -7094,7 +7098,9 @@ export const generateImg2Img = internalAction
             model: v.string(),
         }),
     )
-    .action(async ({ args: { imageUrl, model, negativePrompt, prompt, strength, threadId, userId }, ctx: context }) => {
+    .action(async ({ args: { imageUrl, model, negativePrompt, organizationId, prompt, strength, threadId, userId }, ctx: context }) => {
+        const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
+        const masked = (text: string): string => mediaMask?.mask(text) ?? text;
         const falApiKey = process.env.FAL_API_KEY;
 
         if (!falApiKey) {
@@ -7118,11 +7124,11 @@ export const generateImg2Img = internalAction
         };
 
         if (prompt) {
-            input.prompt = prompt;
+            input.prompt = masked(prompt);
         }
 
         if (negativePrompt && modelDefinition.supportsNegativePrompt) {
-            input.negative_prompt = negativePrompt;
+            input.negative_prompt = masked(negativePrompt);
         }
 
         const result = await callFalApi<{ images: { content_type?: string; url: string }[] }>(endpoint, input, falApiKey);
@@ -7242,6 +7248,7 @@ export const generateInpaint = internalAction
         maskUrl: v.string(),
         model: v.optional(v.string()),
         negativePrompt: v.optional(v.string()),
+        organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         prompt: v.string(),
         threadId: v.string(),
         userId: v.string(),
@@ -7253,7 +7260,9 @@ export const generateInpaint = internalAction
             model: v.string(),
         }),
     )
-    .action(async ({ args: { imageUrl, maskUrl, model, negativePrompt, prompt, threadId, userId }, ctx: context }) => {
+    .action(async ({ args: { imageUrl, maskUrl, model, negativePrompt, organizationId, prompt, threadId, userId }, ctx: context }) => {
+        const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
+        const masked = (text: string): string => mediaMask?.mask(text) ?? text;
         const falApiKey = process.env.FAL_API_KEY;
 
         if (!falApiKey) {
@@ -7274,11 +7283,11 @@ export const generateInpaint = internalAction
         const input: FalRequestInput = {
             image_url: imageUrl,
             mask_url: maskUrl,
-            prompt,
+            prompt: masked(prompt),
         };
 
         if (negativePrompt && modelDefinition.supportsNegativePrompt) {
-            input.negative_prompt = negativePrompt;
+            input.negative_prompt = masked(negativePrompt);
         }
 
         const result = await callFalApi<{ images: { content_type?: string; url: string }[] }>(endpoint, input, falApiKey);
@@ -7310,6 +7319,7 @@ export const generateCharacterRef = internalAction
         mode: v.string(), // "face" | "style" | "composition"
         model: v.optional(v.string()),
         negativePrompt: v.optional(v.string()),
+        organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         prompt: v.optional(v.string()),
         referenceImages: v.array(v.string()),
         strength: v.optional(v.number()),
@@ -7324,112 +7334,117 @@ export const generateCharacterRef = internalAction
             model: v.string(),
         }),
     )
-    .action(async ({ args: { aspectRatio, mode, model, negativePrompt, prompt, referenceImages, strength, threadId, userId }, ctx: context }) => {
-        const falApiKey = process.env.FAL_API_KEY;
+    .action(
+        async ({ args: { aspectRatio, mode, model, negativePrompt, organizationId, prompt, referenceImages, strength, threadId, userId }, ctx: context }) => {
+            const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
+            const masked = (text: string): string => mediaMask?.mask(text) ?? text;
+            const falApiKey = process.env.FAL_API_KEY;
 
-        if (!falApiKey) {
-            throw new LunoraError("BAD_REQUEST", "FAL_API_KEY not configured");
-        }
+            if (!falApiKey) {
+                throw new LunoraError("BAD_REQUEST", "FAL_API_KEY not configured");
+            }
 
-        if (!referenceImages || referenceImages.length === 0) {
-            throw new LunoraError("BAD_REQUEST", "At least one reference image is required");
-        }
+            if (!referenceImages || referenceImages.length === 0) {
+                throw new LunoraError("BAD_REQUEST", "At least one reference image is required");
+            }
 
-        // The node's model, or its kind's default when unset. Refused before any FAL call.
-        const modelId = resolveWorkflowModel("characterRef", model);
-        const modelDefinition = requireEnabledModel(modelId, WORKFLOW_KIND_ACCEPTS.characterRef, "character reference");
+            // The node's model, or its kind's default when unset. Refused before any FAL call.
+            const modelId = resolveWorkflowModel("characterRef", model);
+            const modelDefinition = requireEnabledModel(modelId, WORKFLOW_KIND_ACCEPTS.characterRef, "character reference");
 
-        await assertPaidModel(context, userId, modelDefinition);
+            await assertPaidModel(context, userId, modelDefinition);
 
-        // Validate reference image count
-        const maxImages = modelDefinition.maxReferenceImages ?? 0;
+            // Validate reference image count
+            const maxImages = modelDefinition.maxReferenceImages ?? 0;
 
-        if (maxImages === 0) {
-            throw new LunoraError("BAD_REQUEST", `Model ${modelId} does not accept reference images`);
-        }
+            if (maxImages === 0) {
+                throw new LunoraError("BAD_REQUEST", `Model ${modelId} does not accept reference images`);
+            }
 
-        if (referenceImages.length > maxImages) {
-            throw new LunoraError("BAD_REQUEST", `Model ${modelId} supports max ${maxImages} reference images`);
-        }
+            if (referenceImages.length > maxImages) {
+                throw new LunoraError("BAD_REQUEST", `Model ${modelId} supports max ${maxImages} reference images`);
+            }
 
-        // Use modelApiId as the actual fal.ai endpoint
-        const endpoint = modelDefinition.modelApiId ?? modelId;
+            // Use modelApiId as the actual fal.ai endpoint
+            const endpoint = modelDefinition.modelApiId ?? modelId;
 
-        chatLogger.debug("[cvx][character-ref] Starting character reference generation", {
-            endpoint,
-            mode,
-            modelId,
-            numReferences: referenceImages.length,
-        });
+            chatLogger.debug("[cvx][character-ref] Starting character reference generation", {
+                endpoint,
+                mode,
+                modelId,
+                numReferences: referenceImages.length,
+            });
 
-        const input: FalRequestInput = {
-            image_url: referenceImages[0], // Primary reference
-            strength: strength ?? 0.8,
-        };
+            const input: FalRequestInput = {
+                image_url: referenceImages[0], // Primary reference
+                strength: strength ?? 0.8,
+            };
 
-        // Add additional reference images if supported
-        if (referenceImages.length > 1) {
-            input.image_urls = referenceImages;
-        }
+            // Add additional reference images if supported
+            if (referenceImages.length > 1) {
+                input.image_urls = referenceImages;
+            }
 
-        // Add prompt if provided
-        if (prompt) {
-            input.prompt = prompt;
-        }
+            // Add prompt if provided
+            if (prompt) {
+                input.prompt = masked(prompt);
+            }
 
-        // Add negative prompt if model supports it
-        if (negativePrompt && modelDefinition.supportsNegativePrompt) {
-            input.negative_prompt = negativePrompt;
-        }
+            // Add negative prompt if model supports it
+            if (negativePrompt && modelDefinition.supportsNegativePrompt) {
+                input.negative_prompt = masked(negativePrompt);
+            }
 
-        // Add aspect ratio if provided
-        if (aspectRatio) {
-            input.image_size = aspectRatio;
-        }
+            // Add aspect ratio if provided
+            if (aspectRatio) {
+                input.image_size = aspectRatio;
+            }
 
-        // Model-specific configurations based on mode
-        if (endpoint.includes("redux")) {
-            // Flux Pro Redux settings
-            input.redux_mode = REDUX_MODE_BY_REFERENCE_MODE[mode] ?? "composition";
-        } else if (endpoint.includes("ip-adapter")) {
-            // IP-Adapter settings
-            input.face_strength = mode === "face" ? (strength ?? 0.8) : 0.3;
-        } else if (endpoint.includes("pulid")) {
-            // PuLID settings for face
-            input.id_weight = strength ?? 0.8;
-        }
+            // Model-specific configurations based on mode
+            if (endpoint.includes("redux")) {
+                // Flux Pro Redux settings
+                input.redux_mode = REDUX_MODE_BY_REFERENCE_MODE[mode] ?? "composition";
+            } else if (endpoint.includes("ip-adapter")) {
+                // IP-Adapter settings
+                input.face_strength = mode === "face" ? (strength ?? 0.8) : 0.3;
+            } else if (endpoint.includes("pulid")) {
+                // PuLID settings for face
+                input.id_weight = strength ?? 0.8;
+            }
 
-        const result = await callFalApi<{ images: { content_type?: string; url: string }[] }>(endpoint, input, falApiKey);
+            const result = await callFalApi<{ images: { content_type?: string; url: string }[] }>(endpoint, input, falApiKey);
 
-        if (!result.images || result.images.length === 0) {
-            throw new LunoraError("BAD_REQUEST", "No image generated");
-        }
+            if (!result.images || result.images.length === 0) {
+                throw new LunoraError("BAD_REQUEST", "No image generated");
+            }
 
-        // Store the generated image. Bound once: `result.images[0]` is
-        // possibly-undefined under `noUncheckedIndexedAccess`, and the emptiness
-        // check above does not narrow a repeated index expression.
-        const [generatedImage] = result.images;
-        const imageResponse = await fetchWithDeadline(generatedImage!.url, { timeoutMs: FETCH_TIMEOUT_LONG_MS });
-        const imageBlob = await imageResponse.blob();
+            // Store the generated image. Bound once: `result.images[0]` is
+            // possibly-undefined under `noUncheckedIndexedAccess`, and the emptiness
+            // check above does not narrow a repeated index expression.
+            const [generatedImage] = result.images;
+            const imageResponse = await fetchWithDeadline(generatedImage!.url, { timeoutMs: FETCH_TIMEOUT_LONG_MS });
+            const imageBlob = await imageResponse.blob();
 
-        const { file, mediaType } = await storeGeneratedImage(context, new Uint8Array(await imageBlob.arrayBuffer()), imageBlob.type || "image/png", {
-            threadId,
-            userId,
-        });
+            const { file, mediaType } = await storeGeneratedImage(context, new Uint8Array(await imageBlob.arrayBuffer()), imageBlob.type || "image/png", {
+                threadId,
+                userId,
+            });
 
-        return {
-            imageUrl: file.url,
-            mimeType: mediaType,
-            mode,
-            model: modelId,
-        };
-    });
+            return {
+                imageUrl: file.url,
+                mimeType: mediaType,
+                mode,
+                model: modelId,
+            };
+        },
+    );
 
 export const generateStyleRef = internalAction
     .input({
         contentImageUrl: v.optional(v.string()),
         model: v.optional(v.string()),
         negativePrompt: v.optional(v.string()),
+        organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         preserveContent: v.optional(v.boolean()),
         prompt: v.optional(v.string()),
         strength: v.optional(v.number()),
@@ -7444,108 +7459,116 @@ export const generateStyleRef = internalAction
             model: v.string(),
         }),
     )
-    .action(async ({ args: { contentImageUrl, model, negativePrompt, preserveContent, prompt, strength, styleImageUrl, threadId, userId }, ctx: context }) => {
-        const falApiKey = process.env.FAL_API_KEY;
+    .action(
+        async ({
+            args: { contentImageUrl, model, negativePrompt, organizationId, preserveContent, prompt, strength, styleImageUrl, threadId, userId },
+            ctx: context,
+        }) => {
+            const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
+            const masked = (text: string): string => mediaMask?.mask(text) ?? text;
+            const falApiKey = process.env.FAL_API_KEY;
 
-        if (!falApiKey) {
-            throw new LunoraError("BAD_REQUEST", "FAL_API_KEY not configured");
-        }
-
-        if (!styleImageUrl) {
-            throw new LunoraError("BAD_REQUEST", "Style image URL is required");
-        }
-
-        // The node's model, or its kind's default when unset. Refused before any FAL call.
-        const modelId = resolveWorkflowModel("styleRef", model);
-        const modelDefinition = requireEnabledModel(modelId, WORKFLOW_KIND_ACCEPTS.styleRef, "style reference");
-
-        await assertPaidModel(context, userId, modelDefinition);
-
-        // Use modelApiId as the actual fal.ai endpoint
-        const endpoint = modelDefinition.modelApiId ?? modelId;
-
-        chatLogger.debug("[cvx][style-ref] Starting style reference generation", {
-            endpoint,
-            hasContentImage: !!contentImageUrl,
-            modelId,
-            preserveContent,
-        });
-
-        const input: FalRequestInput = {
-            strength: strength ?? 0.8,
-            style_image_url: styleImageUrl,
-        };
-
-        // Add content image if provided (for style transfer)
-        if (contentImageUrl) {
-            input.image_url = contentImageUrl;
-            input.content_image_url = contentImageUrl;
-        }
-
-        // Add prompt if provided
-        if (prompt) {
-            input.prompt = prompt;
-        }
-
-        // Add negative prompt if model supports it
-        if (negativePrompt && modelDefinition.supportsNegativePrompt) {
-            input.negative_prompt = negativePrompt;
-        }
-
-        // Preserve content structure setting
-        if (preserveContent !== undefined) {
-            input.preserve_content = preserveContent;
-            input.content_weight = preserveContent ? 0.7 : 0.3;
-        }
-
-        // Model-specific configurations
-        if (endpoint.includes("redux")) {
-            // Flux Pro Redux settings for style transfer
-            input.redux_mode = "style_transfer";
-            input.image_url = styleImageUrl;
-
-            if (contentImageUrl) {
-                input.image_urls = [styleImageUrl, contentImageUrl];
+            if (!falApiKey) {
+                throw new LunoraError("BAD_REQUEST", "FAL_API_KEY not configured");
             }
-        } else if (endpoint.includes("style-transfer")) {
-            // Classic style transfer settings
-            input.style_strength = strength ?? 0.8;
-        } else if (endpoint.includes("ip-adapter")) {
-            // IP-Adapter style mode
-            input.image_url = styleImageUrl;
-            input.style_strength = strength ?? 0.8;
-        }
 
-        const result = await callFalApi<{ images: { content_type?: string; url: string }[] }>(endpoint, input, falApiKey);
+            if (!styleImageUrl) {
+                throw new LunoraError("BAD_REQUEST", "Style image URL is required");
+            }
 
-        if (!result.images || result.images.length === 0) {
-            throw new LunoraError("BAD_REQUEST", "No image generated");
-        }
+            // The node's model, or its kind's default when unset. Refused before any FAL call.
+            const modelId = resolveWorkflowModel("styleRef", model);
+            const modelDefinition = requireEnabledModel(modelId, WORKFLOW_KIND_ACCEPTS.styleRef, "style reference");
 
-        // Store the generated image. Bound once: `result.images[0]` is
-        // possibly-undefined under `noUncheckedIndexedAccess`, and the emptiness
-        // check above does not narrow a repeated index expression.
-        const [generatedImage] = result.images;
-        const imageResponse = await fetchWithDeadline(generatedImage!.url, { timeoutMs: FETCH_TIMEOUT_LONG_MS });
-        const imageBlob = await imageResponse.blob();
+            await assertPaidModel(context, userId, modelDefinition);
 
-        const { file, mediaType } = await storeGeneratedImage(context, new Uint8Array(await imageBlob.arrayBuffer()), imageBlob.type || "image/png", {
-            threadId,
-            userId,
-        });
+            // Use modelApiId as the actual fal.ai endpoint
+            const endpoint = modelDefinition.modelApiId ?? modelId;
 
-        return {
-            imageUrl: file.url,
-            mimeType: mediaType,
-            model: modelId,
-        };
-    });
+            chatLogger.debug("[cvx][style-ref] Starting style reference generation", {
+                endpoint,
+                hasContentImage: !!contentImageUrl,
+                modelId,
+                preserveContent,
+            });
+
+            const input: FalRequestInput = {
+                strength: strength ?? 0.8,
+                style_image_url: styleImageUrl,
+            };
+
+            // Add content image if provided (for style transfer)
+            if (contentImageUrl) {
+                input.image_url = contentImageUrl;
+                input.content_image_url = contentImageUrl;
+            }
+
+            // Add prompt if provided
+            if (prompt) {
+                input.prompt = masked(prompt);
+            }
+
+            // Add negative prompt if model supports it
+            if (negativePrompt && modelDefinition.supportsNegativePrompt) {
+                input.negative_prompt = masked(negativePrompt);
+            }
+
+            // Preserve content structure setting
+            if (preserveContent !== undefined) {
+                input.preserve_content = preserveContent;
+                input.content_weight = preserveContent ? 0.7 : 0.3;
+            }
+
+            // Model-specific configurations
+            if (endpoint.includes("redux")) {
+                // Flux Pro Redux settings for style transfer
+                input.redux_mode = "style_transfer";
+                input.image_url = styleImageUrl;
+
+                if (contentImageUrl) {
+                    input.image_urls = [styleImageUrl, contentImageUrl];
+                }
+            } else if (endpoint.includes("style-transfer")) {
+                // Classic style transfer settings
+                input.style_strength = strength ?? 0.8;
+            } else if (endpoint.includes("ip-adapter")) {
+                // IP-Adapter style mode
+                input.image_url = styleImageUrl;
+                input.style_strength = strength ?? 0.8;
+            }
+
+            const result = await callFalApi<{ images: { content_type?: string; url: string }[] }>(endpoint, input, falApiKey);
+
+            if (!result.images || result.images.length === 0) {
+                throw new LunoraError("BAD_REQUEST", "No image generated");
+            }
+
+            // Store the generated image. Bound once: `result.images[0]` is
+            // possibly-undefined under `noUncheckedIndexedAccess`, and the emptiness
+            // check above does not narrow a repeated index expression.
+            const [generatedImage] = result.images;
+            const imageResponse = await fetchWithDeadline(generatedImage!.url, { timeoutMs: FETCH_TIMEOUT_LONG_MS });
+            const imageBlob = await imageResponse.blob();
+
+            const { file, mediaType } = await storeGeneratedImage(context, new Uint8Array(await imageBlob.arrayBuffer()), imageBlob.type || "image/png", {
+                threadId,
+                userId,
+            });
+
+            return {
+                imageUrl: file.url,
+                mimeType: mediaType,
+                model: modelId,
+            };
+        },
+    );
 
 export const generateParallelCompare = internalAction
     .input({
         aspectRatio: v.optional(v.string()),
         models: v.array(v.string()), // 2-4 model IDs
         negativePrompt: v.optional(v.string()),
+        organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         prompt: v.string(),
         threadId: v.string(),
         userId: v.string(),
@@ -7567,7 +7590,9 @@ export const generateParallelCompare = internalAction
             totalModels: v.number(),
         }),
     )
-    .action(async ({ args: { aspectRatio, models, negativePrompt, prompt, threadId, userId }, ctx: context }) => {
+    .action(async ({ args: { aspectRatio, models, negativePrompt, organizationId, prompt, threadId, userId }, ctx: context }) => {
+        const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
+        const masked = (text: string): string => mediaMask?.mask(text) ?? text;
         const falApiKey = process.env.FAL_API_KEY;
 
         if (!falApiKey) {
@@ -7610,12 +7635,12 @@ export const generateParallelCompare = internalAction
 
                 const endpoint = modelDefinition.modelApiId ?? modelId;
                 const input: FalRequestInput = {
-                    prompt,
+                    prompt: masked(prompt),
                 };
 
                 // Add negative prompt if supported
                 if (negativePrompt && modelDefinition.supportsNegativePrompt) {
-                    input.negative_prompt = negativePrompt;
+                    input.negative_prompt = masked(negativePrompt);
                 }
 
                 // Add aspect ratio
@@ -7686,6 +7711,7 @@ export const generateOutpaint = internalAction
         imageUrl: v.string(),
         model: v.optional(v.string()),
         negativePrompt: v.optional(v.string()),
+        organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         prompt: v.optional(v.string()),
         threadId: v.string(),
         userId: v.string(),
@@ -7697,7 +7723,9 @@ export const generateOutpaint = internalAction
             model: v.string(),
         }),
     )
-    .action(async ({ args: { expandDirection, expandPixels, imageUrl, model, negativePrompt, prompt, threadId, userId }, ctx: context }) => {
+    .action(async ({ args: { expandDirection, expandPixels, imageUrl, model, negativePrompt, organizationId, prompt, threadId, userId }, ctx: context }) => {
+        const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
+        const masked = (text: string): string => mediaMask?.mask(text) ?? text;
         const modelDefinition = requireEnabledModel(resolveWorkflowModel("outpaint", model), WORKFLOW_KIND_ACCEPTS.outpaint, "outpaint");
 
         await assertPaidModel(context, userId, modelDefinition);
@@ -7715,11 +7743,11 @@ export const generateOutpaint = internalAction
         const pixels = expandPixels ?? 256;
         const input: FalRequestInput = {
             image_url: imageUrl,
-            prompt: prompt ?? "",
+            prompt: masked(prompt ?? ""),
         };
 
         if (negativePrompt) {
-            input.negative_prompt = negativePrompt;
+            input.negative_prompt = masked(negativePrompt);
         }
 
         // Set expand dimensions based on direction
@@ -7853,6 +7881,7 @@ export const generateObjectEdit = internalAction
         mode: v.string(), // "remove" | "add"
         model: v.optional(v.string()),
         negativePrompt: v.optional(v.string()),
+        organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         prompt: v.optional(v.string()),
         threadId: v.string(),
         userId: v.string(),
@@ -7864,7 +7893,9 @@ export const generateObjectEdit = internalAction
             model: v.string(),
         }),
     )
-    .action(async ({ args: { imageUrl, maskUrl, mode, model, negativePrompt, prompt, threadId, userId }, ctx: context }) => {
+    .action(async ({ args: { imageUrl, maskUrl, mode, model, negativePrompt, organizationId, prompt, threadId, userId }, ctx: context }) => {
+        const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
+        const masked = (text: string): string => mediaMask?.mask(text) ?? text;
         // LaMa for removal, an inpaint row for adding. The kind decides which capability the row must carry.
         const kind = mode === "remove" ? "objectRemove" : "inpaint";
         const objectModel = requireEnabledModel(
@@ -7891,10 +7922,10 @@ export const generateObjectEdit = internalAction
                 throw new LunoraError("BAD_REQUEST", "Prompt required for add mode");
             }
 
-            input.prompt = prompt;
+            input.prompt = masked(prompt);
 
             if (negativePrompt) {
-                input.negative_prompt = negativePrompt;
+                input.negative_prompt = masked(negativePrompt);
             }
         }
 
@@ -7957,6 +7988,9 @@ export const generateImageToVideo = internalAction
     )
     .action(async ({ args, ctx: context }) => {
         const { duration, fps, imageUrl, loop, model, motionStrength, organizationId, prompt, referenceAudioUrls, referenceVideoUrls, threadId, userId } = args;
+        // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the video model gets placeholders for them.
+        const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
+        const masked = (text: string): string => mediaMask?.mask(text) ?? text;
         const falApiKey = process.env.FAL_API_KEY;
 
         if (!falApiKey) {
@@ -7977,7 +8011,7 @@ export const generateImageToVideo = internalAction
         };
 
         if (prompt) {
-            input.prompt = prompt;
+            input.prompt = masked(prompt);
         }
 
         if (duration) {
@@ -8036,6 +8070,7 @@ export const generateControlNet = internalAction
         endPercent: v.optional(v.number()),
         imageUrl: v.string(),
         model: v.optional(v.string()),
+        organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         preprocessor: v.optional(v.string()),
         prompt: v.optional(v.string()),
         startPercent: v.optional(v.number()),
@@ -8051,7 +8086,7 @@ export const generateControlNet = internalAction
             model: v.string(),
         }),
     )
-    .action(async ({ args: { controlType, imageUrl, model, prompt, strength, threadId, userId }, ctx: context }) => {
+    .action(async ({ args: { controlType, imageUrl, model, organizationId, prompt, strength, threadId, userId }, ctx: context }) => {
         const controlNetModel = requireEnabledModel(resolveWorkflowModel("controlnet", model), WORKFLOW_KIND_ACCEPTS.controlnet, "ControlNet");
 
         await assertPaidModel(context, userId, controlNetModel);
@@ -8074,7 +8109,7 @@ export const generateControlNet = internalAction
         chatLogger.debug("[cvx][controlnet] Starting ControlNet generation", { controlType, endpoint });
 
         // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the ControlNet model gets placeholders for them.
-        const mediaMask = await mediaMaskFor(context, { threadId, userId });
+        const mediaMask = await mediaMaskFor(context, { organizationId, threadId, userId });
         const input: FalRequestInput = {
             controlnet_conditioning_scale: strength ?? 0.8,
             [imageField]: imageUrl,
