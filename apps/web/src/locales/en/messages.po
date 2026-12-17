@@ -20927,6 +20927,10 @@ msgstr "Loading your overview…"
 msgid "Loading your projects…"
 msgstr "Loading your projects…"
 
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Loading your sensitive terms…"
+msgstr "Loading your sensitive terms…"
+
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Loading your servers, connectors and computers…"
 msgstr "Loading your servers, connectors and computers…"
@@ -38973,6 +38977,7 @@ msgstr "Try adjusting your search terms."
 #: src/features/settings/components/personalization/memory-file-import.tsx
 #: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/settings/components/personalization/retired-memories.tsx
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/vault/components/site-logins.tsx
@@ -42585,6 +42590,10 @@ msgstr "Your saved MCP servers could not be loaded, so this cannot be saved yet.
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Your sensitive terms"
 msgstr "Your sensitive terms"
+
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Your sensitive terms could not be loaded, so they cannot be changed yet."
+msgstr "Your sensitive terms could not be loaded, so they cannot be changed yet."
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Your servers, connectors and computers are still loading. Try again in a moment."

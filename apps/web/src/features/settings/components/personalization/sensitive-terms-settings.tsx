@@ -25,7 +25,7 @@ const SensitiveTermsSettings: FC = () => {
     const queryClient = useQueryClient();
     const inputId = useId();
     const termsOptions = crpc.chat.sensitive_terms_store.getSensitiveTerms.queryOptions({});
-    const { data } = useQuery(termsOptions);
+    const { data, isError, refetch } = useQuery(termsOptions);
     const { isPending: isSaving, mutate: saveTerms } = useMutation(crpc.chat.sensitive_terms_store.setSensitiveTerms.mutationOptions());
     const [entry, setEntry] = useState("");
     // A draft (`null` = no change yet) shadows the saved list, so the page shows what was saved until the person edits it.
@@ -35,6 +35,8 @@ const SensitiveTermsSettings: FC = () => {
     const shown = draft ?? saved;
     const isChanged = draft !== null;
     const isFull = shown.length >= MAX_TERMS;
+    // Until the saved list has loaded, a save would replace it with what was never read: nothing is edited before then.
+    const isLoaded = data !== undefined;
 
     const addTerm = () => {
         const term = entry.trim();
@@ -66,6 +68,28 @@ const SensitiveTermsSettings: FC = () => {
             },
         );
     };
+
+    if (!isLoaded) {
+        return (
+            <SettingsCard
+                description={t`The AI models see a placeholder in place of each term, and replies show the term to you again. Only you can read the list.`}
+                title={t`Sensitive terms`}
+            >
+                {isError ? (
+                    <div className="flex items-center justify-between gap-2 py-3">
+                        <p className="text-muted-foreground text-xs">{t`Your sensitive terms could not be loaded, so they cannot be changed yet.`}</p>
+                        <Button onClick={() => void refetch()} type="button" variant="outline">
+                            {t`Try again`}
+                        </Button>
+                    </div>
+                ) : (
+                    <p className="text-muted-foreground py-3 text-xs" role="status">
+                        {t`Loading your sensitive terms…`}
+                    </p>
+                )}
+            </SettingsCard>
+        );
+    }
 
     return (
         <SettingsCard
