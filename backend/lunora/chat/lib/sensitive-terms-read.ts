@@ -27,6 +27,32 @@ export const readSensitiveTermMask = async (ctx: Pick<ActionCtx, "runQuery">, us
     return entries.length > 0 ? createSensitiveTermMask(entries) : undefined;
 };
 
+/**
+ * Whether `text` spells one of the terms of any of `userIds` (each person's list read once). Text that does is not kept
+ * where another member could read it, so the caller drops it.
+ */
+export const holdsSensitiveTerm = async (
+    ctx: Pick<ActionCtx, "runQuery">,
+    userIds: ReadonlyArray<string | null | undefined>,
+    text: string,
+): Promise<boolean> => {
+    const people = new Set(userIds);
+
+    for (const userId of people) {
+        if (!userId) {
+            continue;
+        }
+
+        const mask = await readSensitiveTermMask(ctx, userId);
+
+        if (mask && mask.mask(text) !== text) {
+            return true;
+        }
+    }
+
+    return false;
+};
+
 /** `model` masked with the person's terms. A call with no person (`userId` absent) gets the model unchanged. */
 export const withUserSensitiveTerms = async (
     ctx: Pick<ActionCtx, "runQuery">,

@@ -106,7 +106,7 @@ import { loadOptimizerModel } from "./lib/optimizer-model-rules";
 import { resolveBackgroundModel } from "./lib/background-model";
 import { byokPaysFor, paidModelRefusal } from "./lib/paid-model";
 import { TEXT_TO_VIDEO_PROVIDERS } from "./lib/video-providers";
-import { callModelFor, mediaMaskFor } from "./lib/sensitive-terms-read";
+import { callModelFor, holdsSensitiveTerm, mediaMaskFor } from "./lib/sensitive-terms-read";
 import { gatewayFetch, NO_SERVICE_FETCH, type ServiceFetch } from "../lib/services";
 import { assertPaidModel, requireEnabledModel } from "./lib/enabled-model";
 import getAgent from "./lib/get-agent";
@@ -1941,6 +1941,14 @@ const writeGeneratedTitle = async (
         // A blank answer (a reply spent on reasoning, or filtered) is no title: the chat keeps the one it has, and nothing is recorded.
         if (title === "") {
             context.log.event("chat.thread_title", titleUsageEvent(model, usage, "empty-answer"));
+
+            return;
+        }
+
+        // The model's answer is restored before it arrives, so a title can spell a person's sensitive term. A title is shown to
+        // everyone the chat is shared with, so one that holds a term is not written: the chat keeps the title it has.
+        if (await holdsSensitiveTerm(context, [userId, arguments_.requestedBy], title)) {
+            context.log.event("chat.thread_title", titleUsageEvent(model, usage, "holds-sensitive-term"));
 
             return;
         }

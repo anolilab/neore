@@ -1,7 +1,7 @@
 import type { Id } from "../../_generated/dataModel";
 import { describe, expect, it, vi } from "vitest";
 
-import { mediaMaskFor } from "./sensitive-terms-read";
+import { holdsSensitiveTerm, mediaMaskFor } from "./sensitive-terms-read";
 import { placeholderFor } from "./sensitive-terms";
 import { entriesOf } from "./sensitive-terms-fixtures";
 
@@ -45,5 +45,28 @@ describe(mediaMaskFor, () => {
         const mask = await mediaMaskFor({ runQuery } as never, { threadId: THREAD, userId: "user-1" });
 
         expect(mask).toBeUndefined();
+    });
+});
+
+describe(holdsSensitiveTerm, () => {
+    it("is true when the text spells a term of one of the people named", async () => {
+        const { runQuery } = contextWith(false, ["Anna Müller"]);
+
+        expect(await holdsSensitiveTerm({ runQuery } as never, ["user-1"], "Plans for Anna Müller")).toBe(true);
+    });
+
+    it("is false for text with no term, and when the person has no terms", async () => {
+        const { runQuery } = contextWith(false, ["Anna Müller"]);
+        const { runQuery: noTerms } = contextWith(false, []);
+
+        expect(await holdsSensitiveTerm({ runQuery } as never, ["user-1"], "Plans for the trip")).toBe(false);
+        expect(await holdsSensitiveTerm({ runQuery: noTerms } as never, ["user-1"], "Plans for Anna Müller")).toBe(false);
+    });
+
+    it("checks each named person's terms and skips an absent one", async () => {
+        const { runQuery } = contextWith(false, ["Anna Müller"]);
+
+        expect(await holdsSensitiveTerm({ runQuery } as never, [null, undefined, "user-2"], "Plans for Anna Müller")).toBe(true);
+        expect(runQuery).toHaveBeenCalledTimes(1);
     });
 });
