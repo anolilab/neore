@@ -19,6 +19,7 @@
 import { DEFAULT_SPEECH_MODEL } from "@neore/ai/models";
 import { LunoraError, v } from "lunorash/server";
 
+import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { isPlatformAdmin } from "../chat/lib/daily-limit";
 import { mediaMaskFor } from "../chat/lib/sensitive-terms-read";
@@ -46,6 +47,8 @@ export const synthesizeSpeech = authAction
     .input({
         /** Plain text to speak — the client strips Markdown first. Trimmed, then checked against `MAX_SPEECH_CHARS`. */
         text: v.string().check((value) => value.length <= MAX_SPEECH_CHARS * 2, { message: "Text is too long to speak" }),
+        /** The chat the reply is read in, so its organization's media policy applies. Honoured only for a chat the caller owns. */
+        threadId: v.optional(v.string()),
         /** A preset voice id of the speech model (a skill's `voice`, or the user's default). */
         voice: v.optional(v.string().check((value) => value.length <= MAX_SPEECH_VOICE_LENGTH, { message: "Invalid voice" })),
     })
@@ -71,7 +74,9 @@ export const synthesizeSpeech = authAction
 
         // Read before the charge, so a failed read bills nothing. The person's sensitive terms, when they also cover media, are
         // replaced by placeholders before the text reaches the speech model.
-        const mediaMask = await mediaMaskFor(ctx, { userId });
+        const thread =
+            args.threadId === undefined ? null : await ctx.runQuery(internal.agent.threads.getThreadInternal, { threadId: args.threadId as Id<"threads"> });
+        const mediaMask = await mediaMaskFor(ctx, { threadId: thread?.userId === userId ? args.threadId : undefined, userId });
         const spoken = mediaMask?.mask(text) ?? text;
 
         if (!isPlatformAdmin({ role: flags.role })) {
