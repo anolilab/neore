@@ -387,7 +387,11 @@ const maskCallTools = (
         ];
     });
 
-    if (tools === undefined || tools.length === 0) {
+    if (dropped.size === 0) {
+        return { toolChoice: options.toolChoice, tools };
+    }
+
+    if (!tools || tools.length === 0) {
         return { toolChoice: undefined, tools: undefined };
     }
 
