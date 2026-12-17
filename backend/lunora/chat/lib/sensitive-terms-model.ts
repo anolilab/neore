@@ -161,83 +161,118 @@ export const createModelInputFilter = (mask: SensitiveTermMask): ((input: ModelI
     };
 };
 
+type BlockKind = "reasoning" | "text";
+
+/** Where a stream part sits in a text or reasoning block: `start` opens it, `delta` carries text, `end` closes it. */
+const BLOCK_EDGES = new Map<string, { edge: "delta" | "end" | "start"; kind: BlockKind }>([
+    ["reasoning-delta", { edge: "delta", kind: "reasoning" }],
+    ["reasoning-end", { edge: "end", kind: "reasoning" }],
+    ["reasoning-start", { edge: "start", kind: "reasoning" }],
+    ["text-delta", { edge: "delta", kind: "text" }],
+    ["text-end", { edge: "end", kind: "text" }],
+    ["text-start", { edge: "start", kind: "text" }],
+]);
+
+/** How one stream carries a text or reasoning delta, for the transform that restores them. */
+interface DeltaCodec<PART> {
+    /** A delta part for text released when its block closes: such text has no part of its own. */
+    deltaPart: (kind: BlockKind, id: string, delta: string) => PART;
+    /** The delta a part carries, or `undefined` for a part that carries none. */
+    readDelta: (part: PART) => string | undefined;
+    /** The part with its delta replaced. */
+    writeDelta: (part: PART, delta: string) => PART;
+}
+
+/**
+ * Restores the terms in a stream's text and reasoning blocks, before anything downstream sees them. A marker split across
+ * deltas is held until it closes, and whatever a block still holds is released before its end part. Other parts pass through.
+ */
+const unmaskBlocks = <PART extends { id?: string; type: string }>(mask: SensitiveTermMask, codec: DeltaCodec<PART>): TransformStream<PART, PART> => {
+    const open = new Map<string, { id: string; kind: BlockKind; stream: SensitiveTermUnmaskStream }>();
+
+    return new TransformStream<PART, PART>({
+        flush: (controller) => {
+            for (const { id, kind, stream } of open.values()) {
+                const rest = stream.flush();
+
+                if (rest !== "") {
+                    controller.enqueue(codec.deltaPart(kind, id, rest));
+                }
+            }
+
+            open.clear();
+        },
+        transform: (part, controller) => {
+            const edge = BLOCK_EDGES.get(part.type);
+
+            if (edge === undefined || part.id === undefined) {
+                controller.enqueue(part);
+
+                return;
+            }
+
+            const { id } = part;
+            const key = `${edge.kind}:${id}`;
+
+            switch (edge.edge) {
+                case "delta": {
+                    const raw = codec.readDelta(part);
+
+                    if (raw === undefined) {
+                        controller.enqueue(part);
+
+                        return;
+                    }
+
+                    const block = open.get(key);
+                    const delta = block ? block.stream.write(raw) : raw;
+
+                    if (delta !== "") {
+                        controller.enqueue(codec.writeDelta(part, delta));
+                    }
+
+                    return;
+                }
+
+                case "start": {
+                    open.set(key, { id, kind: edge.kind, stream: mask.unmaskStream() });
+                    controller.enqueue(part);
+
+                    return;
+                }
+
+                default: {
+                    const block = open.get(key);
+
+                    if (block) {
+                        const rest = block.stream.flush();
+
+                        if (rest !== "") {
+                            controller.enqueue(codec.deltaPart(block.kind, block.id, rest));
+                        }
+
+                        open.delete(key);
+                    }
+
+                    controller.enqueue(part);
+                }
+            }
+        },
+    });
+};
+
 /**
  * Restores the terms in the model's streamed text and reasoning, before anything downstream sees it: the saved reply, the
- * steps the run keeps, and the client's stream. Tool parts pass through unchanged. A marker split across deltas is held
- * until it closes, and whatever a block still holds is released before its end part.
+ * steps the run keeps, and the client's stream. Tool parts pass through unchanged.
  */
 export const createUnmaskTransform =
     <TOOLS extends ToolSet>(mask: SensitiveTermMask): StreamTextTransform<TOOLS> =>
-    () => {
-        const open = new Map<string, { id: string; kind: "reasoning" | "text"; stream: SensitiveTermUnmaskStream }>();
-
-        return new TransformStream<TextStreamPart<TOOLS>, TextStreamPart<TOOLS>>({
-            flush: (controller) => {
-                for (const { id, kind, stream } of open.values()) {
-                    const rest = stream.flush();
-
-                    if (rest !== "") {
-                        controller.enqueue(kind === "text" ? { id, text: rest, type: "text-delta" } : { id, text: rest, type: "reasoning-delta" });
-                    }
-                }
-
-                open.clear();
-            },
-            transform: (part, controller) => {
-                switch (part.type) {
-                    case "reasoning-delta":
-                    case "text-delta": {
-                        const block = open.get(`${part.type === "text-delta" ? "text" : "reasoning"}:${part.id}`);
-                        const text = block ? block.stream.write(part.text) : part.text;
-
-                        if (text !== "") {
-                            controller.enqueue({ ...part, text });
-                        }
-
-                        return;
-                    }
-
-                    case "reasoning-end":
-                    case "text-end": {
-                        const key = `${part.type === "text-end" ? "text" : "reasoning"}:${part.id}`;
-                        const block = open.get(key);
-
-                        if (block) {
-                            const rest = block.stream.flush();
-
-                            if (rest !== "") {
-                                controller.enqueue(
-                                    block.kind === "text"
-                                        ? { id: part.id, text: rest, type: "text-delta" }
-                                        : { id: part.id, text: rest, type: "reasoning-delta" },
-                                );
-                            }
-
-                            open.delete(key);
-                        }
-
-                        controller.enqueue(part);
-
-                        return;
-                    }
-
-                    case "reasoning-start":
-                    case "text-start": {
-                        const kind = part.type === "text-start" ? "text" : "reasoning";
-
-                        open.set(`${kind}:${part.id}`, { id: part.id, kind, stream: mask.unmaskStream() });
-                        controller.enqueue(part);
-
-                        return;
-                    }
-
-                    default: {
-                        controller.enqueue(part);
-                    }
-                }
-            },
+    () =>
+        unmaskBlocks<TextStreamPart<TOOLS>>(mask, {
+            deltaPart: (kind, id, text) => (kind === "text" ? { id, text, type: "text-delta" } : { id, text, type: "reasoning-delta" }),
+            readDelta: (part) => (part.type === "text-delta" || part.type === "reasoning-delta" ? part.text : undefined),
+            writeDelta: (part, text) => (part.type === "text-delta" || part.type === "reasoning-delta" ? { ...part, text } : part),
         });
-    };
 
 /**
  * The provider-level side, for a call made outside the agent loop (`generateText`, `generateObject`): the model is wrapped
@@ -255,76 +290,11 @@ const unmaskProviderContent = (mask: SensitiveTermMask, content: LanguageModelV3
     return content;
 };
 
-/** The provider stream's text and reasoning deltas, restored like `createUnmaskTransform` does for the agent's parts. */
-export const createUnmaskProviderStream = (mask: SensitiveTermMask): TransformStream<LanguageModelV3StreamPart, LanguageModelV3StreamPart> => {
-    const open = new Map<string, { id: string; kind: "reasoning" | "text"; stream: SensitiveTermUnmaskStream }>();
-
-    return new TransformStream<LanguageModelV3StreamPart, LanguageModelV3StreamPart>({
-        flush: (controller) => {
-            for (const { id, kind, stream } of open.values()) {
-                const rest = stream.flush();
-
-                if (rest !== "") {
-                    controller.enqueue(kind === "text" ? { delta: rest, id, type: "text-delta" } : { delta: rest, id, type: "reasoning-delta" });
-                }
-            }
-
-            open.clear();
-        },
-        transform: (part, controller) => {
-            switch (part.type) {
-                case "reasoning-delta":
-                case "text-delta": {
-                    const block = open.get(`${part.type === "text-delta" ? "text" : "reasoning"}:${part.id}`);
-                    const delta = block ? block.stream.write(part.delta) : part.delta;
-
-                    if (delta !== "") {
-                        controller.enqueue({ ...part, delta });
-                    }
-
-                    return;
-                }
-
-                case "reasoning-end":
-                case "text-end": {
-                    const key = `${part.type === "text-end" ? "text" : "reasoning"}:${part.id}`;
-                    const block = open.get(key);
-
-                    if (block) {
-                        const rest = block.stream.flush();
-
-                        if (rest !== "") {
-                            controller.enqueue(
-                                block.kind === "text"
-                                    ? { delta: rest, id: part.id, type: "text-delta" }
-                                    : { delta: rest, id: part.id, type: "reasoning-delta" },
-                            );
-                        }
-
-                        open.delete(key);
-                    }
-
-                    controller.enqueue(part);
-
-                    return;
-                }
-
-                case "reasoning-start":
-                case "text-start": {
-                    const kind = part.type === "text-start" ? "text" : "reasoning";
-
-                    open.set(`${kind}:${part.id}`, { id: part.id, kind, stream: mask.unmaskStream() });
-                    controller.enqueue(part);
-
-                    return;
-                }
-
-                default: {
-                    controller.enqueue(part);
-                }
-            }
-        },
-    });
+/** The provider stream's text and reasoning deltas, restored by `unmaskBlocks` like the agent's parts. */
+const providerDeltas: DeltaCodec<LanguageModelV3StreamPart> = {
+    deltaPart: (kind, id, delta) => (kind === "text" ? { delta, id, type: "text-delta" } : { delta, id, type: "reasoning-delta" }),
+    readDelta: (part) => (part.type === "text-delta" || part.type === "reasoning-delta" ? part.delta : undefined),
+    writeDelta: (part, delta) => (part.type === "text-delta" || part.type === "reasoning-delta" ? { ...part, delta } : part),
 };
 
 /**
@@ -345,7 +315,7 @@ export const withSensitiveTerms = (model: LanguageModelV3, mask: SensitiveTermMa
         doStream: async (options) => {
             const result = await model.doStream({ ...options, prompt: maskProviderPrompt(mask, options.prompt) });
 
-            return { ...result, stream: result.stream.pipeThrough(createUnmaskProviderStream(mask)) };
+            return { ...result, stream: result.stream.pipeThrough(unmaskBlocks(mask, providerDeltas)) };
         },
         modelId: model.modelId,
         provider: model.provider,
