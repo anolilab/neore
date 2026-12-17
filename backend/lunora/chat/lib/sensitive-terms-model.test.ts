@@ -3,10 +3,11 @@ import { describe, expect, it } from "vitest";
 
 import { createSensitiveTermMask, placeholderFor } from "./sensitive-terms";
 import { createModelInputFilter, createUnmaskTransform } from "./sensitive-terms-model";
+import { entriesOf } from "./sensitive-terms-fixtures";
 
 const TERMS = ["Anna Müller"];
-const P = placeholderFor(TERMS, "Anna Müller");
-const mask = createSensitiveTermMask(TERMS);
+const P = placeholderFor(entriesOf(TERMS), "Anna Müller");
+const mask = createSensitiveTermMask(entriesOf(TERMS));
 
 describe(createModelInputFilter, () => {
     it("masks the text a model reads, and leaves a tool call's own input as the model wrote it", () => {
@@ -177,9 +178,9 @@ describe(createUnmaskTransform, () => {
 
 describe("the term-only mask", () => {
     it("masks a term and keeps a placeholder, even one whose digits spell a term", () => {
-        const digits = createSensitiveTermMask(["N0"]);
+        const digits = createSensitiveTermMask(entriesOf(["N0"]));
 
         expect(mask.maskTerms(`${P} Anna Müller`)).toBe(`${P} ${P}`);
-        expect(digits.maskTerms(`${P} and N0`)).toBe(`${P} and ${placeholderFor(["N0"], "N0")}`);
+        expect(digits.maskTerms(`${P} and N0`)).toBe(`${P} and ${placeholderFor(entriesOf(["N0"]), "N0")}`);
     });
 });

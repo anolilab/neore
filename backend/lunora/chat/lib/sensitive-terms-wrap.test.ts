@@ -3,21 +3,24 @@ import { describe, expect, it } from "vitest";
 
 import { createSensitiveTermMask, placeholderFor } from "./sensitive-terms";
 import { withSensitiveTerms } from "./sensitive-terms-model";
+import { entriesOf } from "./sensitive-terms-fixtures";
 
-const mask = createSensitiveTermMask(["Anna Müller"]);
-const P = placeholderFor(["Anna Müller"], "Anna Müller");
+const mask = createSensitiveTermMask(entriesOf(["Anna Müller"]));
+const P = placeholderFor(entriesOf(["Anna Müller"]), "Anna Müller");
 
 /** A V3 model that records the prompt it was called with and answers with the given content and stream parts. */
 const fakeModel = (answer: { parts: LanguageModelV3StreamPart[]; text: string }) => {
-    const seen: { prompt: LanguageModelV3Prompt | undefined } = { prompt: undefined };
+    const seen: { prompt: LanguageModelV3Prompt | undefined; tools: unknown } = { prompt: undefined, tools: undefined };
     const model = {
-        doGenerate: async (options: { prompt: LanguageModelV3Prompt }) => {
+        doGenerate: async (options: { prompt: LanguageModelV3Prompt; tools?: unknown }) => {
             seen.prompt = options.prompt;
+            seen.tools = options.tools;
 
             return { content: [{ text: answer.text, type: "text" as const }], finishReason: { raw: undefined, unified: "stop" as const }, usage: {} };
         },
-        doStream: async (options: { prompt: LanguageModelV3Prompt }) => {
+        doStream: async (options: { prompt: LanguageModelV3Prompt; tools?: unknown }) => {
             seen.prompt = options.prompt;
+            seen.tools = options.tools;
 
             return {
                 stream: new ReadableStream<LanguageModelV3StreamPart>({
@@ -127,8 +130,8 @@ describe(withSensitiveTerms, () => {
 
 describe("a term with quotes in a JSON answer", () => {
     const QUOTED_TERMS = ['ACME "Labs"'];
-    const quoted = createSensitiveTermMask(QUOTED_TERMS);
-    const Q = placeholderFor(QUOTED_TERMS, 'ACME "Labs"');
+    const quoted = createSensitiveTermMask(entriesOf(QUOTED_TERMS));
+    const Q = placeholderFor(entriesOf(QUOTED_TERMS), 'ACME "Labs"');
     const jsonFormat = { type: "json" as const };
     // The prompt holds the term, so the mask issues its placeholder and the answer's placeholder is restored.
     const quotedPrompt: LanguageModelV3Prompt = [{ content: [{ text: 'Name ACME "Labs" in the reply.', type: "text" }], role: "user" }];
@@ -198,5 +201,36 @@ describe("a term with quotes in a JSON answer", () => {
         const text = result.content.find((part) => part.type === "text");
 
         expect((text as { text: string }).text).toBe('Hi ACME "Labs" and "friends".');
+    });
+});
+
+describe("the tools a model is offered", () => {
+    it("masks the description and title in a tool's schema, and keeps its names and enum values", async () => {
+        const { model, seen } = fakeModel({ parts: [], text: "" });
+        const wrapped = withSensitiveTerms(model, mask);
+        const tool = {
+            description: "Look up Anna Müller",
+            inputSchema: {
+                properties: {
+                    "Anna Müller": { description: "The Anna Müller record", enum: ["Anna Müller", "other"], type: "string" },
+                },
+                title: "Anna Müller lookup",
+                type: "object",
+            },
+            name: "lookup",
+            type: "function",
+        };
+
+        await wrapped.doGenerate({ prompt, tools: [tool] } as never);
+
+        const [offered] = seen.tools as { description: string; inputSchema: Record<string, unknown>; name: string }[];
+        const schema = JSON.stringify(offered?.inputSchema);
+
+        expect(offered?.name).toBe("lookup");
+        expect(offered?.description).toBe(`Look up ${P}`);
+        expect(schema).toContain(`"title":"${P} lookup"`);
+        expect(schema).toContain(`"description":"The ${P} record"`);
+        expect(schema).toContain('"Anna Müller"');
+        expect(schema).toContain('"enum":["Anna Müller","other"]');
     });
 });

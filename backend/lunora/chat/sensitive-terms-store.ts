@@ -12,7 +12,7 @@ import { internalQuery } from "../_generated/server";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { decryptKey, encryptKey } from "../lib/encryption";
 import { MAX_LENGTH } from "../lib/validators";
-import { MAX_SENSITIVE_TERMS, normalizeSensitiveTerms } from "./lib/sensitive-terms";
+import { type SensitiveTermEntry, MAX_SENSITIVE_TERMS, newPlaceholderId, normalizeSensitiveTerms } from "./lib/sensitive-terms";
 
 const PROBLEM_MESSAGE = {
     "marker-character": "A sensitive term cannot contain the characters ⟦ or ⟧",
@@ -49,21 +49,33 @@ export const setSensitiveTerms = authMutation
             .withIndex("by_userId", (q) => q.eq("userId", context.user.userId))
             .first();
 
+        const current = prefs?.sensitiveTermsEncrypted ? await readStoredEntries(prefs.sensitiveTermsEncrypted) : [];
+
         if (expected !== undefined) {
-            const current = prefs?.sensitiveTermsEncrypted ? await readStoredTerms(prefs.sensitiveTermsEncrypted) : [];
             // The list the editor started from is compared in the form it is stored in: a spelling is normalized the same way the save does it.
             const base = normalizeSensitiveTerms(expected);
 
-            if (!base.ok || JSON.stringify(current) !== JSON.stringify(base.terms)) {
+            if (!base.ok || JSON.stringify(current.map((entry) => entry.term)) !== JSON.stringify(base.terms)) {
                 throw new LunoraError("CONFLICT", "Your sensitive terms changed in another window. Discard your edits to see the current list.");
             }
         }
+
+        // A term that stays keeps its placeholder id; a new term gets a fresh random one.
+        const kept = new Map(current.map((entry) => [entry.term, entry.id]));
+        const taken = new Set(kept.values());
+        const entries: SensitiveTermEntry[] = normalized.terms.map((term) => {
+            const id = kept.get(term) ?? newPlaceholderId(taken);
+
+            taken.add(id);
+
+            return { id, term };
+        });
 
         await saveAiUserPreferences(
             context.db,
             prefs,
             context.user.userId,
-            { sensitiveTermsEncrypted: await encryptKey(JSON.stringify(normalized.terms), "sensitive-terms") },
+            { sensitiveTermsEncrypted: await encryptKey(JSON.stringify(entries), "sensitive-terms") },
             context.user.activeOrganization?.id ?? null,
         );
 
@@ -116,40 +128,50 @@ export const getSensitiveTermsInMediaQuery = internalQuery
         return runSetting("sensitiveTermsInMedia", prefs?.sensitiveTermsInMedia, policy) === true;
     });
 
+const isStoredEntry = (value: unknown): value is SensitiveTermEntry =>
+    typeof value === "object" && value !== null && "id" in value && "term" in value && typeof value.id === "string" && typeof value.term === "string";
+
 /**
- * The terms in one stored ciphertext. Fails closed: a value that will not decrypt, or holds something other than a valid
- * list, throws, so no caller falls back to the text unmasked.
+ * The entries in one stored ciphertext, with their placeholder ids. Fails closed: a value that will not decrypt, or holds
+ * something other than a valid list, throws, so no caller falls back to the text unmasked.
  */
-export const readStoredTerms = async (encrypted: string): Promise<string[]> => {
+const readStoredEntries = async (encrypted: string): Promise<SensitiveTermEntry[]> => {
     const stored: unknown = JSON.parse(await decryptKey(encrypted, "sensitive-terms"));
 
-    if (!Array.isArray(stored) || stored.some((term) => typeof term !== "string")) {
-        throw new Error("The sensitive terms column does not hold a list of strings");
+    if (!Array.isArray(stored) || !stored.every(isStoredEntry)) {
+        throw new Error("The sensitive terms column does not hold a list of terms with their placeholder ids");
     }
 
-    const normalized = normalizeSensitiveTerms(stored);
+    const normalized = normalizeSensitiveTerms(stored.map((entry) => entry.term));
 
     if (!normalized.ok) {
         throw new Error(`The stored sensitive terms are invalid: ${normalized.problem}`);
     }
 
-    return normalized.terms;
+    return stored;
+};
+
+/** The terms in one stored ciphertext. Fails closed, as `readStoredEntries` does. */
+export const readStoredTerms = async (encrypted: string): Promise<string[]> => {
+    const entries = await readStoredEntries(encrypted);
+
+    return entries.map((entry) => entry.term);
 };
 
 /**
- * The person's terms, decrypted, for a chat run. Fails closed (`readStoredTerms`), so the run stops rather than sending the
- * model the text unmasked.
+ * The person's terms with their placeholder ids, decrypted, for a chat run. Fails closed (`readStoredEntries`), so the run
+ * stops rather than sending the model the text unmasked.
  */
 export const getSensitiveTermsQuery = internalQuery
     .input({ userId: v.string() })
-    .output(v.array(v.string()))
+    .output(v.array(v.object({ id: v.string(), term: v.string() })))
     .query(async ({ args: { userId }, ctx: context }) => {
         const prefs = await context.db
             .query("aiUserPreferences")
             .withIndex("by_userId", (q) => q.eq("userId", userId))
             .unique();
 
-        return prefs?.sensitiveTermsEncrypted ? await readStoredTerms(prefs.sensitiveTermsEncrypted) : [];
+        return prefs?.sensitiveTermsEncrypted ? await readStoredEntries(prefs.sensitiveTermsEncrypted) : [];
     });
 
 /**
@@ -170,5 +192,7 @@ export const getSensitiveTerms = authQuery
             .withIndex("by_userId", (q) => q.eq("userId", context.user.userId))
             .unique();
 
-        return { terms: prefs?.sensitiveTermsEncrypted ? await readStoredTerms(prefs.sensitiveTermsEncrypted) : [] };
+        const terms = prefs?.sensitiveTermsEncrypted ? await readStoredTerms(prefs.sensitiveTermsEncrypted) : [];
+
+        return { terms };
     });

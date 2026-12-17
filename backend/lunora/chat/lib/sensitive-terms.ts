@@ -3,8 +3,8 @@
  * unit-tested directly.
  *
  * `mask` replaces every occurrence of a term (case-insensitively, anywhere in the text, longest spelling first) with the
- * placeholder `⟦N<id>⟧`. The `id` is derived from the term itself, not its position in the list, so editing the list
- * never points a saved placeholder at another term; each model step can mask the same way without keeping state.
+ * placeholder `⟦N<id>⟧`. The `id` is random and stored with the term (see `SensitiveTermEntry`), so a provider cannot work
+ * it out from a guess at the term, and editing the list never points a saved placeholder at another term.
  *
  * A term also matches its other spellings: the decomposed and compatibility forms (`ﬁnance` finds `finance`), its upper
  * case (`STRASSE` finds `straße`), and its JSON-escaped form, so a term with quotes or backslashes is found inside a JSON
@@ -104,45 +104,29 @@ export interface SensitiveTermMask {
 
 const escapeRegExp = (text: string): string => text.replaceAll(/[\\^$.*+?()[\]{}|]/gu, String.raw`\$&`);
 
-/** 32-bit FNV-1a, as eight hex digits. Synchronous, so a mask can be built where the list is read. */
-const fnv1a = (text: string): string => {
-    let hash = 0x81_1c_9d_c5;
+/** A saved term and the id its placeholder carries. The id is random and chosen once, when the term is saved: a provider cannot derive it from the term, and a list edit cannot move it to another term. */
+export interface SensitiveTermEntry {
+    id: string;
+    term: string;
+}
 
-    for (const character of text) {
-        hash = Math.imul(hash ^ (character.codePointAt(0) ?? 0), 0x01_00_01_93);
-    }
+const PLACEHOLDER_ID = /^[0-9a-f]{8}$/u;
 
-    return (hash >>> 0).toString(16).padStart(8, "0");
-};
+/** A placeholder id no entry in `taken` has: eight random hex digits. */
+export const newPlaceholderId = (taken: ReadonlySet<string>): string => {
+    for (;;) {
+        const [value = 0] = crypto.getRandomValues(new Uint32Array(1));
+        const id = value.toString(16).padStart(8, "0");
 
-/**
- * The placeholder id of each term in the list: a hash of the term, so the id does not move when the list is edited. Two
- * terms that hash alike are salted apart, the second one only, so the ids stay unique.
- */
-export const placeholderIds = (terms: ReadonlyArray<string>): string[] => {
-    const used = new Set<string>();
-
-    return terms.map((term) => {
-        let id = fnv1a(term);
-        let salt = 0;
-
-        while (used.has(id)) {
-            salt += 1;
-            id = fnv1a(`${String(salt)}\u{0}${term}`);
+        if (!taken.has(id)) {
+            return id;
         }
-
-        used.add(id);
-
-        return id;
-    });
+    }
 };
 
-/** The placeholder a term gets in a mask built from `terms`. */
-export const placeholderFor = (terms: ReadonlyArray<string>, term: string): string => {
-    const position = terms.indexOf(term);
-
-    return `⟦N${placeholderIds(terms)[position] ?? ""}⟧`;
-};
+/** The placeholder a term gets in a mask built from `entries`. */
+export const placeholderFor = (entries: ReadonlyArray<SensitiveTermEntry>, term: string): string =>
+    `⟦N${entries.find((entry) => entry.term === term)?.id ?? ""}⟧`;
 
 /** The spellings a term is found under: the term as typed, its decomposed and compatibility forms, its upper case, and each of those JSON-escaped. */
 const spellingsOf = (term: string): string[] => {
@@ -163,8 +147,14 @@ const escapeMarkers = (text: string): string => text.replaceAll(/[⟦⟧]/gu, (m
  * Builds the mask for a list of terms. The list must be the output of `normalizeSensitiveTerms`; an empty list masks
  * nothing and still escapes the marker characters.
  */
-export const createSensitiveTermMask = (terms: ReadonlyArray<string>): SensitiveTermMask => {
-    const ids = placeholderIds(terms);
+export const createSensitiveTermMask = (entries: ReadonlyArray<SensitiveTermEntry>): SensitiveTermMask => {
+    const terms = entries.map((entry) => entry.term);
+    const ids = entries.map((entry) => entry.id);
+
+    if (ids.some((id) => !PLACEHOLDER_ID.test(id)) || new Set(ids).size !== ids.length) {
+        throw new Error("Sensitive-term placeholder ids must be unique, eight hex digits each");
+    }
+
     const indexById = new Map(ids.map((id, index) => [id, index]));
 
     // One capture group per spelling, longest first, so the regex prefers "Anna Müller" over "Anna" at the same position.

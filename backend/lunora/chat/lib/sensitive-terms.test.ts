@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { createSensitiveTermMask, MAX_SENSITIVE_TERMS, normalizeSensitiveTerms, placeholderFor, placeholderIds } from "./sensitive-terms";
+import { createSensitiveTermMask, MAX_SENSITIVE_TERMS, newPlaceholderId, normalizeSensitiveTerms, placeholderFor } from "./sensitive-terms";
+import { entriesOf } from "./sensitive-terms-fixtures";
 
+const HEX_ID = /^[0-9a-f]{8}$/u;
 const TERMS = ["Anna Müller", "ACME"];
-const ph = (term: string, terms: ReadonlyArray<string> = TERMS): string => placeholderFor(terms, term);
+const ph = (term: string, terms: ReadonlyArray<string> = TERMS): string => placeholderFor(entriesOf(terms), term);
 
 describe(normalizeSensitiveTerms, () => {
     it("trims, drops blanks and keeps the first spelling of a repeat", () => {
@@ -31,70 +33,87 @@ describe(normalizeSensitiveTerms, () => {
 });
 
 describe("placeholders", () => {
-    it("depend on the term, not on its place in the list, so an edit does not re-point a saved placeholder", () => {
-        expect(ph("Anna Müller", ["Anna Müller", "ACME"])).toBe(ph("Anna Müller", ["ACME", "Anna Müller"]));
-        expect(ph("Anna Müller", ["Anna Müller", "ACME"])).toBe(ph("Anna Müller", ["Anna Müller"]));
+    it("keep their id when the list is reordered, so a placeholder never moves to another term", () => {
+        const entries = entriesOf(["Anna Müller", "ACME"]);
+        const reversed = entries.toReversed();
+
+        expect(placeholderFor(reversed, "Anna Müller")).toBe(placeholderFor(entries, "Anna Müller"));
     });
 
-    it("are unique within a list, even when two terms hash alike", () => {
-        const ids = placeholderIds([...TERMS, "Berlin Office", "Hamburg Office"]);
+    it("are refused as a mask when two terms share an id, so a placeholder is never ambiguous", () => {
+        expect(() =>
+            createSensitiveTermMask([
+                { id: "00000001", term: "Anna" },
+                { id: "00000001", term: "ACME" },
+            ]),
+        ).toThrow("must be unique");
+    });
 
-        expect(new Set(ids).size).toBe(ids.length);
+    it("are refused as a mask when an id is not eight hex digits", () => {
+        expect(() => createSensitiveTermMask([{ id: "N0", term: "Anna" }])).toThrow("must be unique");
+    });
+
+    it("are drawn fresh, eight hex digits, and not from the taken set", () => {
+        const taken = new Set(["00000001", "00000002"]);
+        const id = newPlaceholderId(taken);
+
+        expect(id).toMatch(HEX_ID);
+        expect(taken.has(id)).toBe(false);
     });
 });
 
 describe("mask", () => {
     it("replaces every occurrence, case-insensitively, with the term's placeholder", () => {
-        const mask = createSensitiveTermMask(TERMS);
+        const mask = createSensitiveTermMask(entriesOf(TERMS));
 
         expect(mask.mask("anna müller works at Acme; ANNA MÜLLER signed.")).toBe(`${ph("Anna Müller")} works at ${ph("ACME")}; ${ph("Anna Müller")} signed.`);
     });
 
     it("prefers the longer term where two terms start at the same place", () => {
-        const mask = createSensitiveTermMask(["Anna", "Anna Müller"]);
+        const mask = createSensitiveTermMask(entriesOf(["Anna", "Anna Müller"]));
 
         expect(mask.mask("Anna Müller and Anna")).toBe(`${ph("Anna Müller", ["Anna", "Anna Müller"])} and ${ph("Anna", ["Anna", "Anna Müller"])}`);
     });
 
     it("masks a term inside a longer word, on purpose", () => {
-        const mask = createSensitiveTermMask(["Ann"]);
+        const mask = createSensitiveTermMask(entriesOf(["Ann"]));
 
         expect(mask.mask("Annemarie")).toBe(`${ph("Ann", ["Ann"])}emarie`);
     });
 
     it("matches a decomposed input against a composed term", () => {
-        const mask = createSensitiveTermMask(["Müller"]);
+        const mask = createSensitiveTermMask(entriesOf(["Müller"]));
 
         expect(mask.mask("Mu\u{308}ller")).toBe(ph("Müller", ["Müller"]));
     });
 
     it("finds a term written in its JSON-escaped form, so a quote or backslash does not slip past", () => {
         const terms = ['Acme "North"', String.raw`C:\Users\Alice`];
-        const mask = createSensitiveTermMask(terms);
+        const mask = createSensitiveTermMask(entriesOf(terms));
 
         expect(mask.mask(String.raw`{"name":"Acme \"North\""}`)).toBe(`{"name":"${ph('Acme "North"', terms)}"}`);
         expect(mask.mask(String.raw`{"path":"C:\\Users\\Alice"}`)).toBe(`{"path":"${ph(String.raw`C:\Users\Alice`, terms)}"}`);
     });
 
     it("finds a compatibility spelling of a term (a ligature), and its upper case (ß as SS)", () => {
-        expect(createSensitiveTermMask(["ﬁnance"]).mask("finance report")).toBe(`${ph("ﬁnance", ["ﬁnance"])} report`);
-        expect(createSensitiveTermMask(["straße"]).mask("STRASSE 1")).toBe(`${ph("straße", ["straße"])} 1`);
+        expect(createSensitiveTermMask(entriesOf(["ﬁnance"])).mask("finance report")).toBe(`${ph("ﬁnance", ["ﬁnance"])} report`);
+        expect(createSensitiveTermMask(entriesOf(["straße"])).mask("STRASSE 1")).toBe(`${ph("straße", ["straße"])} 1`);
     });
 
     it("leaves unrelated decomposed characters exactly as they were", () => {
-        const mask = createSensitiveTermMask(["ACME"]);
+        const mask = createSensitiveTermMask(entriesOf(["ACME"]));
         const text = "Cafe\u{301} with ACME";
 
         expect(mask.mask(text)).toBe(`Cafe\u{301} with ${ph("ACME", ["ACME"])}`);
     });
 
     it("returns the text unchanged when there are no terms", () => {
-        expect(createSensitiveTermMask([]).mask("plain text")).toBe("plain text");
+        expect(createSensitiveTermMask(entriesOf([])).mask("plain text")).toBe("plain text");
     });
 });
 
 describe("unmask", () => {
-    const mask = createSensitiveTermMask(TERMS);
+    const mask = createSensitiveTermMask(entriesOf(TERMS));
 
     it("restores the terms the model writes back", () => {
         mask.mask("Anna Müller at ACME");
@@ -118,7 +137,7 @@ describe("unmask", () => {
 });
 
 describe("unmaskStream", () => {
-    const mask = createSensitiveTermMask(["Anna Müller"]);
+    const mask = createSensitiveTermMask(entriesOf(["Anna Müller"]));
     const reply = `Hi ${ph("Anna Müller", ["Anna Müller"])}, see ${ph("Anna Müller", ["Anna Müller"])} and ⟦L⟧ done.`;
 
     it("restores a marker split across two chunks at every possible point", () => {
@@ -161,7 +180,7 @@ describe("unmaskStream", () => {
 describe("restoring what the mask issued", () => {
     it("restores only the placeholders it wrote into the input, not one the model invents", () => {
         const terms = ["Anna Müller", "Berlin"];
-        const mask = createSensitiveTermMask(terms);
+        const mask = createSensitiveTermMask(entriesOf(terms));
 
         mask.mask("Anna Müller");
 

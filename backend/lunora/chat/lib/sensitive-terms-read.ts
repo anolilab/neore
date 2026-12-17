@@ -20,11 +20,11 @@ import { withSensitiveTerms } from "./sensitive-terms-model";
  * owner's) reads them there, so a missing row on this shard is never taken for "no terms".
  */
 export const readSensitiveTermMask = async (ctx: Pick<ActionCtx, "runQuery">, userId: string): Promise<SensitiveTermMask | undefined> => {
-    const terms = servesUser(userId)
+    const entries = servesUser(userId)
         ? await ctx.runQuery(internal.chat.sensitive_terms_store.getSensitiveTermsQuery, { userId })
         : await callOnShard(internal.chat.sensitive_terms_store.getSensitiveTermsQuery, { userId }, { shardKey: userId });
 
-    return terms.length > 0 ? createSensitiveTermMask(terms) : undefined;
+    return entries.length > 0 ? createSensitiveTermMask(entries) : undefined;
 };
 
 /** `model` masked with the person's terms. A call with no person (`userId` absent) gets the model unchanged. */

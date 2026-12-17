@@ -309,9 +309,37 @@ export const createUnmaskTransform =
 const maskProviderPrompt = (mask: SensitiveTermMask, prompt: LanguageModelV3Prompt): LanguageModelV3Prompt =>
     createModelInputFilter(mask)({ instructions: undefined, messages: prompt as unknown as ModelMessage[] }).messages as unknown as LanguageModelV3Prompt;
 
-/** The tools a call offers the model, with each function tool's description masked: a term can sit in a description, and the model reads it. */
+/** The words of a JSON schema the model reads: its `description` and `title` strings, at any depth. Names, types and enum values are the tool's contract, so they stay. */
+const SCHEMA_TEXT_KEYS = new Set(["description", "title"]);
+
+const maskSchemaText = (mask: SensitiveTermMask, schema: unknown): unknown => {
+    if (Array.isArray(schema)) {
+        return schema.map((item: unknown) => maskSchemaText(mask, item));
+    }
+
+    if (typeof schema !== "object" || schema === null) {
+        return schema;
+    }
+
+    return Object.fromEntries(
+        Object.entries(schema).map(([key, value]) => [
+            key,
+            SCHEMA_TEXT_KEYS.has(key) && typeof value === "string" ? mask.mask(value) : maskSchemaText(mask, value),
+        ]),
+    );
+};
+
+/** The tools a call offers the model, with the words the model reads in each function tool masked: its description and its schema's text. */
 const maskToolSpecs = (mask: SensitiveTermMask, tools: LanguageModelV3CallOptions["tools"]): LanguageModelV3CallOptions["tools"] =>
-    tools?.map((tool) => (tool.type === "function" && tool.description ? { ...tool, description: mask.mask(tool.description) } : tool));
+    tools?.map((tool) =>
+        tool.type === "function"
+            ? {
+                  ...tool,
+                  description: tool.description === undefined ? undefined : mask.mask(tool.description),
+                  inputSchema: maskSchemaText(mask, tool.inputSchema) as typeof tool.inputSchema,
+              }
+            : tool,
+    );
 
 const unmaskProviderContent = (mask: SensitiveTermMask, content: LanguageModelV3Content, encode?: TermEncoder): LanguageModelV3Content => {
     if (content.type === "text") {

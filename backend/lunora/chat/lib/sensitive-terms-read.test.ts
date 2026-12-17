@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { mediaMaskFor } from "./sensitive-terms-read";
 import { placeholderFor } from "./sensitive-terms";
+import { entriesOf } from "./sensitive-terms-fixtures";
 
 const THREAD = "thread-1" as Id<"threads">;
 
@@ -14,7 +15,7 @@ const contextWith = (enabled: boolean, terms: string[]) => {
 
         reads.push(name);
 
-        return name.includes("getSensitiveTermsInMediaQuery") ? enabled : terms;
+        return name.includes("getSensitiveTermsInMediaQuery") ? enabled : entriesOf(terms);
     });
 
     return { reads, runQuery };
@@ -26,7 +27,7 @@ describe(mediaMaskFor, () => {
 
         const mask = await mediaMaskFor({ runQuery } as never, { threadId: THREAD, userId: "user-1" });
 
-        expect(mask?.mask("A portrait of Anna Müller")).toBe(`A portrait of ${placeholderFor(["Anna Müller"], "Anna Müller")}`);
+        expect(mask?.mask("A portrait of Anna Müller")).toBe(`A portrait of ${placeholderFor(entriesOf(["Anna Müller"]), "Anna Müller")}`);
     });
 
     it("leaves a media prompt unmasked, and reads no terms, while the media setting is off", async () => {
