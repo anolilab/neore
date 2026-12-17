@@ -4,6 +4,7 @@ import {
     assignPlaceholderIds,
     createSensitiveTermMask,
     HIDDEN_TERM_LABEL,
+    viewMessageRow,
     MAX_SENSITIVE_TERMS,
     newPlaceholderId,
     normalizeSensitiveTerms,
@@ -300,5 +301,44 @@ describe(viewText, () => {
 
         expect(viewText(masked)).toBe(`⟦x⟧ and ${HIDDEN_TERM_LABEL}`);
         expect(viewText(masked, entries)).toBe("⟦x⟧ and Anna Müller");
+    });
+});
+
+describe(viewMessageRow, () => {
+    const entries = entriesOf(["Anna Müller"]);
+    const placeholder = createSensitiveTermMask(entries).mask("Anna Müller");
+    const row = {
+        _id: "message-1",
+        maskOwner: "owner",
+        message: { content: [{ text: `Hi ${placeholder}`, type: "text" }], role: "user" },
+        reasoning: `Recall ${placeholder}`,
+        text: `Hi ${placeholder}`,
+    };
+
+    it("returns a row with no mask owner as it is", () => {
+        const plain = { _id: "message-2", text: "Hi Anna Müller" };
+
+        expect(viewMessageRow(plain, "owner", entries)).toBe(plain);
+    });
+
+    it("restores the text, the reasoning and every string of the model message for the owner", () => {
+        expect(viewMessageRow(row, "owner", entries)).toEqual({
+            ...row,
+            message: { content: [{ text: "Hi Anna Müller", type: "text" }], role: "user" },
+            reasoning: "Recall Anna Müller",
+            text: "Hi Anna Müller",
+        });
+    });
+
+    it("shows the label to anyone else, even when handed the entries", () => {
+        const view = viewMessageRow(row, "collaborator", entries);
+
+        expect(view.text).toBe(`Hi ${HIDDEN_TERM_LABEL}`);
+        expect(view.reasoning).toBe(`Recall ${HIDDEN_TERM_LABEL}`);
+        expect(JSON.stringify(view)).not.toContain("Anna");
+    });
+
+    it("keeps the other fields of the row", () => {
+        expect(viewMessageRow(row, "owner", entries)._id).toBe("message-1");
     });
 });

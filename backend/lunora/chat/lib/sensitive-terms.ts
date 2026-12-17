@@ -222,6 +222,48 @@ export const viewText = (text: string, entitled: ReadonlyArray<SensitiveTermEntr
     });
 };
 
+/** Every string in a stored JSON value, mapped; keys and other kinds of value are kept as they are. */
+const mapStrings = (value: unknown, view: (text: string) => string): unknown => {
+    if (typeof value === "string") {
+        return view(value);
+    }
+
+    if (Array.isArray(value)) {
+        return value.map((item) => mapStrings(item, view));
+    }
+
+    if (value !== null && typeof value === "object") {
+        return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, mapStrings(item, view)]));
+    }
+
+    return value;
+};
+
+/**
+ * A stored message as `viewer` reads it. A row with no `maskOwner` (a private thread's, or one written before the column) is returned
+ * as it is. Otherwise its text, its reasoning and every string of its model message are read by `viewText`, with the entries of the
+ * row's owner when the viewer is that owner, and none for anyone else.
+ */
+export const viewMessageRow = <ROW extends { maskOwner?: string; message?: unknown; reasoning?: string; text?: string }>(
+    row: ROW,
+    viewer: string,
+    entitled: ReadonlyArray<SensitiveTermEntry>,
+): ROW => {
+    if (row.maskOwner === undefined) {
+        return row;
+    }
+
+    const entries = row.maskOwner === viewer ? entitled : [];
+    const view = (text: string) => viewText(text, entries);
+
+    return {
+        ...row,
+        ...(row.text !== undefined && { text: view(row.text) }),
+        ...(row.reasoning !== undefined && { reasoning: view(row.reasoning) }),
+        ...(row.message !== undefined && { message: mapStrings(row.message, view) }),
+    };
+};
+
 // One pass: a second replace would escape the closing character of the escape it had just written.
 const escapeMarkers = (text: string): string => text.replaceAll(/[⟦⟧]/gu, (marker) => (marker === OPEN ? ESCAPED_OPEN : ESCAPED_CLOSE));
 
