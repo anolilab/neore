@@ -450,7 +450,6 @@ const ToolPermissionsSettings: FC = () => {
                 // Until the stored value has loaded, the switch shows nothing it could be wrong about: it stays read-only.
                 isManaged={managed.readOnly("sensitiveTermsInMedia") || settings === undefined}
                 isSaving={isSavingMediaMask}
-                // A failed read is said outright, so the switch's "off" is not taken for the stored value.
                 note={settings === undefined ? t`Could not load this setting. Reload the page to try again.` : managed.note("sensitiveTermsInMedia")}
                 onChange={handleMediaMask}
             />
