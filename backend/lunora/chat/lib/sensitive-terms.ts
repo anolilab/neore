@@ -174,6 +174,8 @@ export const createSensitiveTermMask = (entries: ReadonlyArray<SensitiveTermEntr
         )
         .toSorted((a, b) => [...b.spelling].length - [...a.spelling].length);
     const pattern = order.length > 0 ? new RegExp(order.map(({ spelling }) => `(${escapeRegExp(spelling)})`).join("|"), "giu") : undefined;
+    // A lookahead matches at every start, so a term that overlaps an earlier match is still found (`matchAll` would skip it).
+    const overlapping = order.length > 0 ? new RegExp(`(?=(${order.map(({ spelling }) => escapeRegExp(spelling)).join("|")}))`, "giu") : undefined;
 
     // The placeholders this mask has written into the model's input. Only these are restored: a placeholder the model invents is no term the model was given.
     const issued = new Set<number>();
@@ -234,9 +236,11 @@ export const createSensitiveTermMask = (entries: ReadonlyArray<SensitiveTermEntr
         while (moved) {
             moved = false;
 
-            for (const match of text.matchAll(pattern)) {
+            const matches = text.matchAll(overlapping ?? pattern);
+
+            for (const match of matches) {
                 const start = match.index ?? 0;
-                const end = start + match[0].length;
+                const end = start + (match[1] ?? match[0]).length;
 
                 if (start < cut && cut < end) {
                     cut = end;

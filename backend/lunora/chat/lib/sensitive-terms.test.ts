@@ -120,6 +120,13 @@ describe("cutAt", () => {
         expect(mask.cutAt("ab😀cd", 3)).toBe(4);
         expect(mask.cutAt("short", 99)).toBe(5);
     });
+
+    it("finds a saved term that overlaps an earlier one and straddles the cut", () => {
+        const mask = createSensitiveTermMask(entriesOf(["Anna Müller", "Müller Berlin"]));
+        const text = "aaaaaaaaaaAnna Müller Berlin";
+
+        expect(mask.cutAt(text, 18)).toBe(text.length);
+    });
 });
 
 describe("unmask", () => {
