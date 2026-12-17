@@ -6092,11 +6092,6 @@ export const generateImage = internalAction
 
             // Enhance prompt with cinema settings if provided
             const enhancedPrompt = buildCinemaPrompt(prompt, cinemaSettings);
-            // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the image model gets placeholders for them.
-            const mediaMask = await mediaMaskFor(context, { threadId: threadId as Id<"threads">, userId });
-            const mediaPrompt = mediaMask?.mask(enhancedPrompt) ?? enhancedPrompt;
-            const maskedNegativePrompt = negativePrompt && (mediaMask?.mask(negativePrompt) ?? negativePrompt);
-
             // Create pending message to show user that generation is in progress
             // Use special text marker that Streamdown can detect and render with a loading animation
             const { messageId: pendingMessageId } = await savePendingMediaMessage(agent, context, {
@@ -6118,6 +6113,12 @@ export const generateImage = internalAction
             const referenceRequestId = crypto.randomUUID();
 
             try {
+                // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the image model gets placeholders for them.
+                // Read inside the guard, after the pending row exists, so a failed read marks that row failed.
+                const mediaMask = await mediaMaskFor(context, { threadId: threadId as Id<"threads">, userId });
+                const mediaPrompt = mediaMask?.mask(enhancedPrompt) ?? enhancedPrompt;
+                const maskedNegativePrompt = negativePrompt && (mediaMask?.mask(negativePrompt) ?? negativePrompt);
+
                 // Checked again here, after the queue delivered the job: a lock or grant change since the request must not reach the
                 // provider. Only a job that carries reference ids is checked: `/chat/media` sends them with its references and refuses
                 // references without them, while the image tool and the workflows pass their own URLs, which are not picker rows.

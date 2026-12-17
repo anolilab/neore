@@ -78,16 +78,14 @@ const SensitiveTermsSettings: FC = () => {
     };
 
     const save = () => {
-        const submitted = shown;
-
         saveTerms(
-            { terms: submitted },
+            { terms: shown },
             {
                 onError: (error) => {
                     toast.error(error instanceof Error ? error.message : t`Could not save your sensitive terms`);
                 },
                 onSuccess: () => {
-                    setAcknowledged({ basis: data, terms: submitted });
+                    setAcknowledged({ basis: data, terms: shown });
                     setDraft(null);
                 },
                 onSettled: () => {

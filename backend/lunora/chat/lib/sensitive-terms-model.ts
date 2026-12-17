@@ -49,6 +49,14 @@ const mapJsonText = (value: unknown, maskText: (text: string) => string): unknow
         return maskText(value);
     }
 
+    // A number holding a term (digits) is masked as its text, so the term does not reach the model as a number.
+    if (typeof value === "number") {
+        const text = String(value);
+        const masked = maskText(text);
+
+        return masked === text ? value : masked;
+    }
+
     if (Array.isArray(value)) {
         return value.map((item) => mapJsonText(item, maskText));
     }
@@ -233,8 +241,12 @@ const unmaskBlocks = <PART extends { id?: string; type: string }>(mask: Sensitiv
                         return;
                     }
 
-                    const block = open.get(key);
-                    const delta = block ? block.stream.write(raw) : raw;
+                    // A delta with no start part still holds placeholders: its block is opened here, so a split marker is held until it closes.
+                    const block = open.get(key) ?? { id, kind: edge.kind, stream: mask.unmaskStream() };
+
+                    open.set(key, block);
+
+                    const delta = block.stream.write(raw);
 
                     if (delta !== "") {
                         controller.enqueue(codec.writeDelta(part, delta));

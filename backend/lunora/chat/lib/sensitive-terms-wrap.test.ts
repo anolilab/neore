@@ -94,4 +94,32 @@ describe(withSensitiveTerms, () => {
         expect(parts.map((part) => part.type)).toEqual(["text-start", "text-delta", "text-delta", "text-end"]);
         expect(parts.every((part) => !("id" in part) || part.id === "a")).toBe(true);
     });
+    it("restores deltas that arrive with no start part", async () => {
+        const { model } = fakeModel({
+            parts: [
+                { delta: "Dear ⟦N", id: "a", type: "text-delta" },
+                { delta: "0⟧.", id: "a", type: "text-delta" },
+            ],
+            text: "",
+        });
+        const wrapped = withSensitiveTerms(model, mask);
+
+        const streamed = await wrapped.doStream({ prompt } as never);
+        const reader = streamed.stream.getReader();
+        let text = "";
+
+        for (;;) {
+            const next = await reader.read();
+
+            if (next.done) {
+                break;
+            }
+
+            if (next.value.type === "text-delta") {
+                text += next.value.delta;
+            }
+        }
+
+        expect(text).toBe("Dear Anna Müller.");
+    });
 });
