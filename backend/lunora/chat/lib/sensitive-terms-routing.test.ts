@@ -62,8 +62,6 @@ describe("sensitive terms on another user's shard", () => {
 
     it("routes the media setting read to the user's shard too, with the thread owner's policy subject", async () => {
         vi.mocked(servesUser).mockReturnValue(false);
-        vi.mocked(callOnShard).mockImplementation((async (reference: unknown) =>
-            JSON.stringify(reference).includes("getSensitiveTermsInMediaQuery") ? true : ["Anna Müller"]) as never);
         const ctx = contextWith();
 
         const mask = await mediaMaskFor(ctx as never, { threadId: THREAD, userId: "user-1" });
