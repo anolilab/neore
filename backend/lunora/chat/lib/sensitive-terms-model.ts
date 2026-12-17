@@ -329,17 +329,72 @@ const maskSchemaText = (mask: SensitiveTermMask, schema: unknown): unknown => {
     );
 };
 
-/** The tools a call offers the model, with the words the model reads in each function tool masked: its description and its schema's text. */
-const maskToolSpecs = (mask: SensitiveTermMask, tools: LanguageModelV3CallOptions["tools"]): LanguageModelV3CallOptions["tools"] =>
-    tools?.map((tool) =>
-        tool.type === "function"
-            ? {
-                  ...tool,
-                  description: tool.description === undefined ? undefined : mask.mask(tool.description),
-                  inputSchema: maskSchemaText(mask, tool.inputSchema) as typeof tool.inputSchema,
-              }
-            : tool,
-    );
+/** Whether any property name in a JSON schema, at any depth, holds a term (a `properties` key, not a JSON Schema keyword). */
+const schemaKeysHoldTerm = (mask: SensitiveTermMask, schema: unknown): boolean => {
+    if (Array.isArray(schema)) {
+        return schema.some((item: unknown) => schemaKeysHoldTerm(mask, item));
+    }
+
+    if (typeof schema !== "object" || schema === null) {
+        return false;
+    }
+
+    const { properties } = schema as { properties?: unknown };
+
+    if (typeof properties === "object" && properties !== null && Object.keys(properties).some((key) => mask.mask(key) !== key)) {
+        return true;
+    }
+
+    return Object.values(schema).some((value: unknown) => schemaKeysHoldTerm(mask, value));
+};
+
+/**
+ * A function tool whose name, or a property name in its schema, holds a term is not offered: those are the tool's contract,
+ * and a model could only see the term in them. The tool stays in the run; only the model's offer of it is withheld.
+ */
+const toolNamesATerm = (mask: SensitiveTermMask, tool: { inputSchema: unknown; name: string }): boolean =>
+    mask.mask(tool.name) !== tool.name || schemaKeysHoldTerm(mask, tool.inputSchema);
+
+type OfferedTool = NonNullable<LanguageModelV3CallOptions["tools"]>[number];
+
+/**
+ * The tools and tool choice a call offers the model: a function tool that names a term is dropped, and each kept function
+ * tool has the words the model reads masked (its description and its schema's text). A forced choice of a dropped tool
+ * falls back to automatic, and no tools means no choice.
+ */
+const maskCallTools = (
+    mask: SensitiveTermMask,
+    options: Pick<LanguageModelV3CallOptions, "toolChoice" | "tools">,
+): Pick<LanguageModelV3CallOptions, "toolChoice" | "tools"> => {
+    const dropped = new Set<string>();
+    const tools = options.tools?.flatMap((tool): OfferedTool[] => {
+        if (tool.type !== "function") {
+            return [tool];
+        }
+
+        if (toolNamesATerm(mask, tool)) {
+            dropped.add(tool.name);
+
+            return [];
+        }
+
+        return [
+            {
+                ...tool,
+                description: tool.description === undefined ? undefined : mask.mask(tool.description),
+                inputSchema: maskSchemaText(mask, tool.inputSchema) as typeof tool.inputSchema,
+            },
+        ];
+    });
+
+    if (tools === undefined || tools.length === 0) {
+        return { toolChoice: undefined, tools: undefined };
+    }
+
+    const toolChoice = options.toolChoice?.type === "tool" && dropped.has(options.toolChoice.toolName) ? { type: "auto" as const } : options.toolChoice;
+
+    return { toolChoice, tools };
+};
 
 const unmaskProviderContent = (mask: SensitiveTermMask, content: LanguageModelV3Content, encode?: TermEncoder): LanguageModelV3Content => {
     if (content.type === "text") {
@@ -373,13 +428,13 @@ export const withSensitiveTerms = (model: LanguageModelV3, mask: SensitiveTermMa
     // A JSON response (`generateObject`) is restored with the terms escaped for a JSON string, so a term with quotes keeps the JSON valid.
     return {
         doGenerate: async (options) => {
-            const result = await model.doGenerate({ ...options, prompt: maskProviderPrompt(mask, options.prompt), tools: maskToolSpecs(mask, options.tools) });
+            const result = await model.doGenerate({ ...options, ...maskCallTools(mask, options), prompt: maskProviderPrompt(mask, options.prompt) });
             const encode = asJson || options.responseFormat?.type === "json" ? jsonStringContent : undefined;
 
             return { ...result, content: result.content.map((content) => unmaskProviderContent(mask, content, encode)) };
         },
         doStream: async (options) => {
-            const result = await model.doStream({ ...options, prompt: maskProviderPrompt(mask, options.prompt), tools: maskToolSpecs(mask, options.tools) });
+            const result = await model.doStream({ ...options, ...maskCallTools(mask, options), prompt: maskProviderPrompt(mask, options.prompt) });
             const encode = asJson || options.responseFormat?.type === "json" ? jsonStringContent : undefined;
 
             return { ...result, stream: result.stream.pipeThrough(unmaskBlocks(mask, providerDeltas, encode)) };

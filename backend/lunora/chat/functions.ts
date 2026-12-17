@@ -6934,6 +6934,10 @@ export const generateMusic = internalAction
             throw new LunoraError("BAD_REQUEST", "FAL_API_KEY not configured");
         }
 
+        // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the music model gets placeholders for them.
+        const mediaMask = await mediaMaskFor(context, { threadId, userId });
+        const masked = (text: string): string => mediaMask?.mask(text) ?? text;
+
         const agent = await getAgentForUser(context, userId, model);
 
         const { messageId: pendingMessageId } = await agent.saveMessage(context, {
@@ -6950,10 +6954,10 @@ export const generateMusic = internalAction
 
         try {
             const endpoint = modelDefinition.modelApiId ?? model;
-            const inputs: FalRequestInput = { prompt };
+            const inputs: FalRequestInput = { prompt: masked(prompt) };
 
             if (negativePrompt && modelDefinition.supportsNegativePrompt) {
-                inputs.negative_prompt = negativePrompt;
+                inputs.negative_prompt = masked(negativePrompt);
             }
 
             // Honour the model's max-duration cap silently rather than 422'ing.

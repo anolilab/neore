@@ -15238,7 +15238,7 @@ msgstr "ケースの更新に失敗しました"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update the image, video and speech setting"
-msgstr "画像・動画・音声の設定を更新できませんでした"
+msgstr "画像・動画・音楽・音声の設定を更新できませんでした"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update the quick check"
@@ -19596,7 +19596,7 @@ msgstr "永続的に保持"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Keep sensitive terms out of image, video and speech"
-msgstr "機密用語を画像・動画・音声に含めない"
+msgstr "機密用語を画像・動画・音楽・音声に含めない"
 
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Keep the files as uncategorised, or delete them together with the collection. Chats and projects that use the collection stop searching it."
@@ -36757,7 +36757,7 @@ msgstr "プレビューを読み込めませんでした。もう一度お試し
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image and video prompts and in text to speech. The model that draws, films or voices them never sees the words, so the picture, clip or voice may not show or say them. Off by default."
-msgstr "プレースホルダーは、画像・動画プロンプトと音声読み上げで機密用語の代わりに使われます。描画・撮影・音声化を行うモデルは単語を一切見ないため、画像・動画・音声にその単語が現れない、または読み上げられないことがあります。初期設定ではオフです。"
+msgstr "プレースホルダーは、画像・動画・音楽のプロンプトと音声読み上げで機密用語の代わりに使われます。描画・撮影・作曲・音声化を行うモデルは単語を一切見ないため、画像・動画・楽曲・音声にその単語が現れない、または読み上げられないことがあります。初期設定ではオフです。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 #~ msgid "The placeholders stand in for your sensitive terms in image and video prompts. The model that draws or films them never sees the words, so the picture or clip may not show them. Off by default."

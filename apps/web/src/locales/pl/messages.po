@@ -15238,7 +15238,7 @@ msgstr "Nie udało się zaktualizować przypadku"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update the image, video and speech setting"
-msgstr "Nie udało się zaktualizować ustawienia obrazów, wideo i mowy"
+msgstr "Nie udało się zaktualizować ustawienia obrazów, wideo, muzyki i mowy"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update the quick check"
@@ -19596,7 +19596,7 @@ msgstr "Zachowaj na stałe"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Keep sensitive terms out of image, video and speech"
-msgstr "Trzymaj wrażliwe terminy poza obrazami, wideo i mową"
+msgstr "Trzymaj wrażliwe terminy poza obrazami, wideo, muzyką i mową"
 
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Keep the files as uncategorised, or delete them together with the collection. Chats and projects that use the collection stop searching it."
@@ -36757,7 +36757,7 @@ msgstr "Nie udało się wczytać podglądu. Spróbuj ponownie."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image and video prompts and in text to speech. The model that draws, films or voices them never sees the words, so the picture, clip or voice may not show or say them. Off by default."
-msgstr "Symbole zastępcze zastępują Twoje wrażliwe terminy w podpowiedziach do obrazów i wideo oraz w syntezie mowy. Model, który rysuje, nagrywa lub czyta, nigdy nie widzi tych słów, więc obraz, klip czy głos mogą ich nie pokazać ani nie wypowiedzieć. Domyślnie wyłączone."
+msgstr "Symbole zastępcze zastępują Twoje wrażliwe terminy w podpowiedziach do obrazów, wideo i muzyki oraz w syntezie mowy. Model, który rysuje, nagrywa, komponuje lub czyta, nigdy nie widzi tych słów, więc obraz, klip, utwór czy głos mogą ich nie pokazać ani nie wypowiedzieć. Domyślnie wyłączone."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 #~ msgid "The placeholders stand in for your sensitive terms in image and video prompts. The model that draws or films them never sees the words, so the picture or clip may not show them. Off by default."

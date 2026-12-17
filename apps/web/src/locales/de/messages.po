@@ -15238,7 +15238,7 @@ msgstr "Der Testfall konnte nicht aktualisiert werden"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update the image, video and speech setting"
-msgstr "Die Einstellung für Bilder, Videos und Sprache konnte nicht aktualisiert werden"
+msgstr "Die Einstellung für Bilder, Videos, Musik und Sprache konnte nicht aktualisiert werden"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update the quick check"
@@ -19596,7 +19596,7 @@ msgstr "Dauerhaft behalten"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Keep sensitive terms out of image, video and speech"
-msgstr "Sensible Begriffe aus Bildern, Videos und Sprache heraushalten"
+msgstr "Sensible Begriffe aus Bildern, Videos, Musik und Sprache heraushalten"
 
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Keep the files as uncategorised, or delete them together with the collection. Chats and projects that use the collection stop searching it."
@@ -36757,7 +36757,7 @@ msgstr "Die Vorschau konnte nicht geladen werden. Versuche es erneut."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image and video prompts and in text to speech. The model that draws, films or voices them never sees the words, so the picture, clip or voice may not show or say them. Off by default."
-msgstr "Die Platzhalter ersetzen deine sensiblen Begriffe in Bild- und Videoprompts sowie in Text-zu-Sprache. Das Modell, das sie zeichnet, filmt oder vertont, sieht die Wörter nie; Bild, Clip oder Stimme zeigen oder sagen sie deshalb möglicherweise nicht. Standardmäßig aus."
+msgstr "Die Platzhalter ersetzen deine sensiblen Begriffe in Bild-, Video- und Musikprompts sowie in Text-zu-Sprache. Das Modell, das sie zeichnet, filmt, komponiert oder vertont, sieht die Wörter nie; Bild, Clip, Track oder Stimme zeigen oder sagen sie deshalb möglicherweise nicht. Standardmäßig aus."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 #~ msgid "The placeholders stand in for your sensitive terms in image and video prompts. The model that draws or films them never sees the words, so the picture or clip may not show them. Off by default."

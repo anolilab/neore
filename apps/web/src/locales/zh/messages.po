@@ -15238,7 +15238,7 @@ msgstr "无法更新用例"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update the image, video and speech setting"
-msgstr "无法更新图片、视频和语音的设置"
+msgstr "无法更新图片、视频、音乐和语音的设置"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update the quick check"
@@ -19596,7 +19596,7 @@ msgstr "永久保留"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Keep sensitive terms out of image, video and speech"
-msgstr "不让敏感词出现在图片、视频和语音中"
+msgstr "不让敏感词出现在图片、视频、音乐和语音中"
 
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Keep the files as uncategorised, or delete them together with the collection. Chats and projects that use the collection stop searching it."
@@ -36757,7 +36757,7 @@ msgstr "无法加载预览。请重试。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image and video prompts and in text to speech. The model that draws, films or voices them never sees the words, so the picture, clip or voice may not show or say them. Off by default."
-msgstr "占位符会在图片和视频提示词以及文本转语音中替代你的敏感词。负责绘制、拍摄或配音的模型永远看不到这些词，因此图片、视频片段或语音可能不会显示或说出这些词。默认关闭。"
+msgstr "占位符会在图片、视频和音乐提示词以及文本转语音中替代你的敏感词。负责绘制、拍摄、作曲或配音的模型永远看不到这些词，因此图片、视频片段、音乐或语音可能不会显示或说出这些词。默认关闭。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 #~ msgid "The placeholders stand in for your sensitive terms in image and video prompts. The model that draws or films them never sees the words, so the picture or clip may not show them. Off by default."

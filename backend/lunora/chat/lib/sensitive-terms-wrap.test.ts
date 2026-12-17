@@ -212,7 +212,7 @@ describe("the tools a model is offered", () => {
             description: "Look up Anna Müller",
             inputSchema: {
                 properties: {
-                    "Anna Müller": { description: "The Anna Müller record", enum: ["Anna Müller", "other"], type: "string" },
+                    notes: { description: "The Anna Müller record", enum: ["Anna Müller", "other"], type: "string" },
                 },
                 title: "Anna Müller lookup",
                 type: "object",
@@ -230,7 +230,58 @@ describe("the tools a model is offered", () => {
         expect(offered?.description).toBe(`Look up ${P}`);
         expect(schema).toContain(`"title":"${P} lookup"`);
         expect(schema).toContain(`"description":"The ${P} record"`);
-        expect(schema).toContain('"Anna Müller"');
+        expect(schema).toContain('"notes"');
         expect(schema).toContain('"enum":["Anna Müller","other"]');
+    });
+
+    it("does not offer a tool whose name holds a term, and keeps the other tools", async () => {
+        const { model, seen } = fakeModel({ parts: [], text: "" });
+        const wrapped = withSensitiveTerms(model, mask);
+        const named = { description: "Look up", inputSchema: { type: "object" }, name: "Anna Müller", type: "function" };
+        const kept = { description: "Look up", inputSchema: { type: "object" }, name: "lookup", type: "function" };
+
+        await wrapped.doGenerate({ prompt, tools: [named, kept] } as never);
+
+        expect((seen.tools as { name: string }[]).map((tool) => tool.name)).toEqual(["lookup"]);
+    });
+
+    it("does not offer a tool with a term as a property key", async () => {
+        const { model, seen } = fakeModel({ parts: [], text: "" });
+        const wrapped = withSensitiveTerms(model, mask);
+        const keyed = {
+            description: "Look up",
+            inputSchema: { properties: { "Anna Müller": { type: "string" } }, type: "object" },
+            name: "lookup",
+            type: "function",
+        };
+
+        await wrapped.doGenerate({ prompt, toolChoice: { toolName: "lookup", type: "tool" }, tools: [keyed] } as never);
+
+        expect(seen.tools).toBeUndefined();
+    });
+
+    it("falls back to automatic choice when the forced tool is dropped", async () => {
+        let seenChoice: unknown;
+        const model = {
+            doGenerate: async (options: { toolChoice?: unknown }) => {
+                seenChoice = options.toolChoice;
+
+                return { content: [], finishReason: { raw: undefined, unified: "stop" as const }, usage: {} };
+            },
+            doStream: async () => {
+                throw new Error("not used");
+            },
+            modelId: "m",
+            provider: "p",
+            specificationVersion: "v3" as const,
+            supportedUrls: {},
+        } as unknown as LanguageModelV3;
+        const wrapped = withSensitiveTerms(model, mask);
+        const named = { description: "Look up", inputSchema: { type: "object" }, name: "Anna Müller", type: "function" };
+        const kept = { description: "Look up", inputSchema: { type: "object" }, name: "lookup", type: "function" };
+
+        await wrapped.doGenerate({ prompt, toolChoice: { toolName: "Anna Müller", type: "tool" }, tools: [named, kept] } as never);
+
+        expect(seenChoice).toEqual({ type: "auto" });
     });
 });

@@ -293,7 +293,7 @@ interface MediaMaskProps {
     onChange: (enabled: boolean) => void;
 }
 
-/** Whether the sensitive terms also mask the prompts of image and video generation. Says what the model then cannot see. */
+/** Whether the sensitive terms also mask the prompts of image, video and music generation, and speech. Says what the model then cannot see. */
 const MediaMaskSetting: FC<MediaMaskProps> = ({ checked, isManaged, isSaving, note, onChange }) => {
     const { t } = useLingui();
     const switchId = useId();
@@ -305,9 +305,9 @@ const MediaMaskSetting: FC<MediaMaskProps> = ({ checked, isManaged, isSaving, no
             description={
                 <span
                     id={detailsId}
-                >{t`The placeholders stand in for your sensitive terms in image and video prompts and in text to speech. The model that draws, films or voices them never sees the words, so the picture, clip or voice may not show or say them. Off by default.`}</span>
+                >{t`The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default.`}</span>
             }
-            title={<Label className="text-[15px] font-semibold" htmlFor={switchId}>{t`Keep sensitive terms out of image, video and speech`}</Label>}
+            title={<Label className="text-[15px] font-semibold" htmlFor={switchId}>{t`Keep sensitive terms out of image, video, music and speech`}</Label>}
         >
             <div className="flex items-start justify-end gap-4 py-3">
                 <Switch
@@ -387,7 +387,7 @@ const ToolPermissionsSettings: FC = () => {
         setMediaMask(
             { enabled },
             {
-                onError: (error) => showError(error instanceof Error ? error : t`Failed to update the image, video and speech setting`),
+                onError: (error) => showError(error instanceof Error ? error : t`Failed to update the image, video, music and speech setting`),
                 onSettled: () => {
                     void queryClient.invalidateQueries({ queryKey: settingsOptions.queryKey });
                 },
