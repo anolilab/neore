@@ -4,11 +4,11 @@ import {
     assignPlaceholderIds,
     createSensitiveTermMask,
     HIDDEN_TERM_LABEL,
-    viewMessageRow,
     MAX_SENSITIVE_TERMS,
     newPlaceholderId,
     normalizeSensitiveTerms,
     placeholderFor,
+    viewMessageRow,
     viewText,
 } from "./sensitive-terms";
 import { entriesOf } from "./sensitive-terms-fixtures";
