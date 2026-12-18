@@ -204,15 +204,16 @@ export const viewRowsFor = async <ROW extends { maskOwner?: string; message?: un
 };
 
 /**
- * `texts` as `userId` reads their OWN saved words (the prompt search, which lists only their own chats): a placeholder of a term they
- * hold on this shard reads as the term, any other as the label. Text with no placeholder is returned as it is, and nothing is read.
+ * `texts` as `viewer` reads their OWN saved words (the prompt search, which lists only their own chats): a placeholder of a term they
+ * hold on this shard reads as the term, any other as the label. `viewer` is `null` for an impersonating session, which reads no
+ * person's terms (as `viewRowsFor`): every placeholder reads as the label. Text with no placeholder is returned as it is.
  */
-export const restoreOwnTexts = async (context: Pick<QueryCtx, "db">, userId: string, texts: string[]): Promise<string[]> => {
+export const restoreOwnTexts = async (context: Pick<QueryCtx, "db">, viewer: string | null, texts: string[]): Promise<string[]> => {
     if (texts.every((text) => !text.includes("\u{27E6}"))) {
         return texts;
     }
 
-    const entries = await readViewerEntries(context, userId);
+    const entries = viewer === null ? [] : await readViewerEntries(context, viewer);
 
     return entries === null ? texts : texts.map((text) => viewText(text, entries));
 };

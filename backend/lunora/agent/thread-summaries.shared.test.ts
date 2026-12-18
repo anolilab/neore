@@ -60,6 +60,13 @@ describe(summariseTranscript, () => {
         expect(sharedMask).toHaveBeenCalledWith(ctx, "thread-1", "author");
     });
 
+    it("keeps another person's placeholder in the model's output as it is", async () => {
+        sharedMask.mockResolvedValue({ mask: createSensitiveTermMask([{ id: "0a1b2c3d", term: "Anna Müller" }]), owner: "author" });
+        generateText.mockResolvedValue({ text: "Anna Müller asked about ⟦N99999999⟧.", usage: { inputTokens: 1, outputTokens: 1 } });
+
+        expect(await summariseTranscript(ctx, args)).toBe("⟦N0a1b2c3d⟧ asked about ⟦N99999999⟧.");
+    });
+
     it("keeps the summary as written in a private thread or for an author with no terms", async () => {
         sharedMask.mockResolvedValue(undefined);
 

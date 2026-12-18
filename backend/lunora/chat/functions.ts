@@ -3739,7 +3739,7 @@ export const searchSentPrompts = authQuery
             // A prompt of the caller's own shared chat is stored masked: it lists with their terms put back.
             const texts = await restoreOwnTexts(
                 context,
-                userId,
+                context.user.impersonatedBy ? null : userId,
                 prompts.map((prompt) => prompt.text),
             );
 
@@ -3789,7 +3789,7 @@ export const currentSentPrompt = authQuery
             return null;
         }
 
-        const [text] = await restoreOwnTexts(context, userId, [prompt.typed]);
+        const [text] = await restoreOwnTexts(context, context.user.impersonatedBy ? null : userId, [prompt.typed]);
 
         return { ...(prompt.draftFrom !== undefined && { draftFrom: prompt.draftFrom }), text: text! };
     });

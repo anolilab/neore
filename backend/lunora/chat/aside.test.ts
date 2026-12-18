@@ -765,6 +765,36 @@ describe("addAsideToThread", () => {
         expect(added.message.content).toBe("**Side question**\n\n> What does idempotent mean?\n\nIt means safe to repeat.");
     });
 
+    it("stores the row masked with the owner's terms, naming them, once the chat is shared", async () => {
+        vi.stubEnv("ENCRYPTION_KEY", btoa(String.fromCodePoint(...crypto.getRandomValues(new Uint8Array(32)))));
+        await finishReply();
+
+        const question = "What does Anna Müller mean?";
+        const asked = await ask(question);
+        const { encryptKey } = await import("../lib/encryption");
+
+        // The chat is shared and its owner holds a term, only after the question was answered.
+        await grantRead();
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("aiUserPreferences", {
+                    sensitiveTermsEncrypted: await encryptKey(JSON.stringify([{ id: "0a1b2c3d", term: "Anna Müller" }]), "sensitive-terms"),
+                    userId: OWNER,
+                }),
+        );
+
+        const { messageId } = (await as(OWNER).mutation(
+            addAsideToThread as never,
+            { answer: asked.answer, entryId: lastEntryId(), question, threadId, token: asked.token } as never,
+        )) as { messageId: string };
+        const stored = await rows("messages");
+        const added = stored.find((row) => row._id === messageId);
+
+        expect(JSON.stringify(added.message)).not.toContain("Anna");
+        expect(JSON.stringify(added.message)).toContain("0a1b2c3d");
+        expect(added.maskOwner).toBe(OWNER);
+    });
+
     it("writes the question without hidden characters, whatever the panel sends back", async () => {
         await finishReply();
 

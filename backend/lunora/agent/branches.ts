@@ -733,7 +733,7 @@ export const saveEditedSibling = internalMutation
 /** `saveEditedSibling`'s body, shared with the local-model path (`chat/local-models.ts`). */
 export const saveEditedSiblingHandler = async (
     ctx: MutationContext,
-    args: { fileIds?: Id<"chatFiles">[]; message: Message; originalMessageId: Id<"messages">; userId: string },
+    args: { fileIds?: Id<"chatFiles">[]; maskOwner?: string; message: Message; originalMessageId: Id<"messages">; userId: string },
 ): Promise<Id<"messages">> => {
     const original = await ctx.db.get("messages", args.originalMessageId);
 
@@ -749,6 +749,7 @@ export const saveEditedSiblingHandler = async (
     const parent = await parentOf(ctx, threadId, original);
     const { messages } = await addMessagesHandler(ctx, {
         fromUser: true,
+        ...(args.maskOwner !== undefined && { maskOwner: args.maskOwner }),
         messages: [{ fileIds: args.fileIds, message: args.message, status: "success" }],
         parentMessageId: parent?._id ?? BRANCH_ROOT,
         threadId,

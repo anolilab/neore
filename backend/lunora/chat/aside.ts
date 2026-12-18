@@ -48,6 +48,7 @@ import { resolveLeafRow } from "../agent/branch-rows";
 import { listActivePathPage } from "../agent/branches";
 import { sumMessageCosts } from "../agent/message-cost";
 import { addMessagesHandler, getMaxMessage, listMessagesByThreadIdHandler } from "../agent/messages";
+import { maskRowsOnThisShard } from "./sensitive-terms-store";
 import { isContextResetRow } from "../agent/context-reset-shape";
 import { extractText } from "../agent/shared";
 import { patchThread } from "../agent/table-writes";
@@ -535,9 +536,19 @@ export const addAsideToThread = authMutation
             throw new LunoraError("CONFLICT", "This side question is already in the thread", { data: { code: ASIDE_ALREADY_ADDED_CODE } });
         }
 
+        // The question and its answer hold the owner's terms (the answer was restored for them): kept masked where others can read it.
+        const masked = await maskRowsOnThisShard(ctx, thread, userId, [
+            { message: { content: formatAsideMessage(question, answer), role: "assistant" as const }, status: "success" as const },
+        ]);
+
+        if (!masked) {
+            throw new LunoraError("INTERNAL", "The answer was not added: the chat owner's terms are not on this shard");
+        }
+
         const { messages } = await addMessagesHandler(ctx, {
             agentName: ASIDE_AGENT_NAME,
-            messages: [{ message: { content: formatAsideMessage(question, answer), role: "assistant" }, status: "success" }],
+            ...(masked.maskOwner !== undefined && { maskOwner: masked.maskOwner }),
+            messages: masked.rows,
             overrideOrder: (last?.order ?? -1) + 1,
             ...(leaf && { parentMessageId: leaf._id }),
             threadId,
