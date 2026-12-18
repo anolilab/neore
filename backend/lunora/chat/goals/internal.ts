@@ -31,6 +31,7 @@ import { isAccountDeletionUnderway } from "../../gdpr/deletion-guard";
 import { withoutUndefined } from "../../lib/patch";
 import { MAX_LENGTH } from "../../lib/validators";
 import { chargeRound, loadTaskAccount, taskAccessProblem } from "../../tasks/account";
+import { maskRowsOnThisShard } from "../sensitive-terms-store";
 import { insertPersistentStream } from "../streaming/persistent/library";
 import { recordStartGoal, recordStartRefused, startedGoalOf, vStartClaim } from "../start-claim";
 import {
@@ -419,6 +420,22 @@ export const recordGoalVerdict = internalMutation
             return await end("stopped", "error");
         }
 
+        // The prompt quotes the goal, which holds the owner's words: in a shared thread it is stored masked with their terms. Terms on
+        // another shard cannot be read here, so the goal ends rather than store the text unmasked (before the charge, so no round is paid).
+        const masked = await maskRowsOnThisShard(ctx, thread, goal.userId, [
+            {
+                message: {
+                    content: [{ text: buildGoalContinuationPrompt({ goal: goal.text, reason, taintedBy: args.taintedBy }), type: "text" as const }],
+                    role: "user" as const,
+                },
+                status: "success" as const,
+            },
+        ]);
+
+        if (!masked) {
+            return await end("stopped", "error");
+        }
+
         if (!(await chargeRound(ctx, goal.userId, account))) {
             return await end("stopped", "daily_limit");
         }
@@ -426,15 +443,8 @@ export const recordGoalVerdict = internalMutation
         const saved = await addMessagesHandler(ctx, {
             agentName: GOAL_CONTINUATION_AGENT,
             // Not `fromUser`: nobody typed it, so it must not count as the user's reply to their chat.
-            messages: [
-                {
-                    message: {
-                        content: [{ text: buildGoalContinuationPrompt({ goal: goal.text, reason, taintedBy: args.taintedBy }), type: "text" }],
-                        role: "user",
-                    },
-                    status: "success",
-                },
-            ],
+            ...(masked.maskOwner !== undefined && { maskOwner: masked.maskOwner }),
+            messages: masked.rows,
             threadId: goal.threadId,
             userId: goal.userId,
         });
