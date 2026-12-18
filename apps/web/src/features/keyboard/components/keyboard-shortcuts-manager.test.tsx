@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { activeSendAndNextChord } from "../lib/send-and-next-binding";
 import { KeyboardShortcutsManager, useKeyboardShortcuts } from "./keyboard-shortcuts-manager";
 
 // Mock the UI state hook that provides keyboard shortcuts
@@ -249,6 +250,24 @@ describe("KeyboardShortcutsManager", () => {
 
         expect(onShortcut).toHaveBeenCalledTimes(1);
         expect(onShortcut).toHaveBeenCalledWith("decreaseEffort", expect.anything());
+    });
+
+    it("runs an effort action on a chord the stored send-and-next default also names, since send-and-next stands aside for it", () => {
+        const onShortcut = vi.fn();
+        const shortcuts = { increaseEffort: "ctrl+enter", sendAndNextThread: "ctrl+enter" };
+
+        // The editor's side of the same rule: with an effort action on the chord, the command is unbound.
+        expect(activeSendAndNextChord("ctrl+enter", "enter", shortcuts)).toBeUndefined();
+
+        render(
+            <KeyboardShortcutsManager onShortcut={onShortcut} shortcuts={shortcuts}>
+                <textarea aria-label="composer" />
+            </KeyboardShortcutsManager>,
+        );
+        fireEvent.keyDown(screen.getByLabelText("composer"), { code: "Enter", ctrlKey: true, key: "Enter" });
+
+        expect(onShortcut).toHaveBeenCalledTimes(1);
+        expect(onShortcut).toHaveBeenCalledWith("increaseEffort", expect.anything());
     });
 
     it("leaves a chord another command already has to that command", () => {

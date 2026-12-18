@@ -1,12 +1,22 @@
 // @vitest-environment jsdom
 
-import { hasThreadShardLookupFailed, isThreadShardKnown, noteThreadShard, noteThreadShardLookupFailed } from "@neore/client-runtime";
+import {
+    forgetAllUnlockProofs,
+    forgetUnlockProof,
+    hasThreadShardLookupFailed,
+    isThreadShardKnown,
+    noteThreadShard,
+    noteThreadShardLookupFailed,
+    rememberUnlockProof,
+} from "@neore/client-runtime";
 import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
-import { clearComposerDrafts, clearDraftsForSessionSwitch } from "./composer-drafts";
+import { clearComposerDrafts, clearDraftsForSessionSwitch, peekParkedModelState, saveParkedModelState } from "./composer-drafts";
+import { watchPaneFocus } from "./pane-state";
 import { activeThreadIds } from "./split-layout";
 import {
     evictedBusyThreads,
@@ -18,6 +28,7 @@ import {
     showThreadInSplitView,
     survivingPaneAfterDelete,
     tabRoute,
+    undoShowThreadInSplitView,
     useSplitLayoutStore,
 } from "./split-layout-store";
 import { useRegisterTabRoute } from "./tab-strip-focus";
@@ -287,6 +298,200 @@ describe("a busy tab dropped at the cap", () => {
         expect(toastInfo).toHaveBeenCalledTimes(1);
         expect(String(toastInfo.mock.calls[0]?.[0])).toContain("Chat 0");
         expect(evictedBusyThreads.has("t0")).toBe(true);
+    });
+
+    it("takes the closed-tab notice and mark back when the show is undone, and leaves a layout the person changed since", async () => {
+        // The show reads the saved layout first, so that is done before the layout is set up.
+        await hydrateSplitLayout();
+        fill();
+        useSplitLayoutStore.setState({ isBusyKnown: true, busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])) });
+        evictedBusyThreads.clear();
+        toastDismiss.mockClear();
+
+        const shown = await showThreadInSplitView("new");
+
+        expect(shown?.evicted).toEqual(["t0"]);
+        expect(evictedBusyThreads.has("t0")).toBe(true);
+        expect(undoShowThreadInSplitView(shown!)).toBe(true);
+        expect(useSplitLayoutStore.getState().layout).toBe(shown!.before);
+        expect(evictedBusyThreads.has("t0")).toBe(false);
+        expect(toastDismiss).toHaveBeenCalledWith("tab-evicted-t0");
+
+        // A layout that changed after the show is the person's: nothing is undone.
+        const again = await showThreadInSplitView("new");
+        const theirs = { ...useSplitLayoutStore.getState().layout };
+
+        useSplitLayoutStore.setState({ layout: theirs });
+        expect(undoShowThreadInSplitView(again!)).toBe(false);
+        expect(useSplitLayoutStore.getState().layout).toBe(theirs);
+    });
+
+    it("still returns the record of a show whose layout could not be saved, and clears the notices of an undo that could not be saved", async () => {
+        await hydrateSplitLayout();
+        fill();
+        useSplitLayoutStore.setState({ isBusyKnown: true, busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])) });
+        evictedBusyThreads.clear();
+        toastDismiss.mockClear();
+
+        // A full storage quota: the layout is published, then saving it throws.
+        const quota = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new Error("QuotaExceededError");
+        });
+
+        try {
+            const shown = await showThreadInSplitView("new");
+
+            expect(shown?.evicted).toEqual(["t0"]);
+            expect(useSplitLayoutStore.getState().layout).toBe(shown!.after);
+            expect(undoShowThreadInSplitView(shown!)).toBe(true);
+            expect(useSplitLayoutStore.getState().layout).toBe(shown!.before);
+            expect(evictedBusyThreads.has("t0")).toBe(false);
+            expect(toastDismiss).toHaveBeenCalledWith("tab-evicted-t0");
+        } finally {
+            quota.mockRestore();
+        }
+    });
+
+    describe("the PDF preview of the sending chat when a refused move is undone", () => {
+        const pdf = { filename: "a.pdf", opener: undefined, threadId: "t11", url: "https://files.test/a.pdf" } as never;
+
+        afterEach(() => {
+            forgetAllUnlockProofs();
+            useChatUIStore.getState().closeCanvas();
+        });
+
+        it("comes back when the switch took its chat off screen, whose panel unmounting closed it", async () => {
+            await hydrateSplitLayout();
+            fill();
+            useChatUIStore.setState({ canvasThreadId: null, isCanvasOpen: true, previewFile: pdf });
+
+            // The show adds the destination as a tab of the sending chat's pane: that chat (t11) is hidden.
+            const shown = await showThreadInSplitView("new");
+
+            useChatUIStore.getState().closeCanvas();
+            expect(undoShowThreadInSplitView(shown!)).toBe(true);
+            expect(useChatUIStore.getState().previewFile).toBe(pdf);
+            expect(useChatUIStore.getState().isCanvasOpen).toBe(true);
+        });
+
+        it("stays closed when the person dismissed it while its chat was still on screen", async () => {
+            await hydrateSplitLayout();
+            useSplitLayoutStore.setState({
+                layout: {
+                    focus: 0,
+                    panes: [
+                        { active: 0, tabs: ["t11"] },
+                        { active: 0, tabs: ["other"] },
+                    ],
+                    sizes: {},
+                },
+            });
+            useChatUIStore.setState({ canvasThreadId: null, isCanvasOpen: true, previewFile: pdf });
+
+            // The show only moves focus to the other pane: t11 stays on screen with its panel.
+            const shown = await showThreadInSplitView("other");
+
+            useChatUIStore.getState().closeCanvas();
+            expect(undoShowThreadInSplitView(shown!)).toBe(true);
+            expect(useChatUIStore.getState().isCanvasOpen).toBe(false);
+            expect(useChatUIStore.getState().previewFile).toBeNull();
+        });
+
+        it("stays closed when the chat locked again while the move was pending", async () => {
+            await hydrateSplitLayout();
+            fill();
+            rememberUnlockProof("t11", "proof", Date.now() + 60_000);
+            useChatUIStore.setState({ canvasThreadId: null, isCanvasOpen: true, previewFile: pdf });
+
+            const shown = await showThreadInSplitView("new");
+
+            // The relock closes the panel (`useCanvasPanel`), not the switch.
+            forgetUnlockProof("t11");
+            useChatUIStore.getState().closeCanvas();
+            expect(undoShowThreadInSplitView(shown!)).toBe(true);
+            expect(useChatUIStore.getState().isCanvasOpen).toBe(false);
+        });
+
+        it("does not reopen over a preview the person opened since", async () => {
+            await hydrateSplitLayout();
+            fill();
+            useChatUIStore.setState({ canvasThreadId: null, isCanvasOpen: true, previewFile: pdf });
+
+            const shown = await showThreadInSplitView("new");
+            const theirs = { filename: "b.pdf", opener: undefined, threadId: "new", url: "https://files.test/b.pdf" } as never;
+
+            useChatUIStore.getState().closeCanvas();
+            useChatUIStore.setState({ isCanvasOpen: true, previewFile: theirs });
+            expect(undoShowThreadInSplitView(shown!)).toBe(true);
+            expect(useChatUIStore.getState().previewFile).toBe(theirs);
+        });
+    });
+
+    describe("the open document of a chat the switch took out of the layout", () => {
+        const stopWatchers: (() => void)[] = [];
+
+        afterEach(() => {
+            for (const stop of stopWatchers) {
+                stop();
+            }
+
+            stopWatchers.length = 0;
+
+            useChatUIStore.getState().closeCanvas();
+            useChatUIStore.setState({ activeDocumentId: null });
+        });
+
+        const showWithDocumentOfEvictedTab = async () => {
+            await hydrateSplitLayout();
+            fill();
+            useSplitLayoutStore.setState({ busyThreads: {}, isBusyKnown: true });
+            stopWatchers.push(watchPaneFocus());
+            // The oldest tab (t0) has the document open; the show closes that tab, and its document goes to the focused pane's chat.
+            useChatUIStore.setState({ activeDocumentId: "doc-1", canvasThreadId: "t0", isCanvasOpen: true, previewFile: null });
+
+            return showThreadInSplitView("new");
+        };
+
+        it("goes back to its chat when the move is refused and nothing was opened since", async () => {
+            const shown = await showWithDocumentOfEvictedTab();
+
+            expect(useChatUIStore.getState().canvasThreadId).toBe("new");
+            expect(undoShowThreadInSplitView(shown!)).toBe(true);
+            expect(useChatUIStore.getState().canvasThreadId).toBe("t0");
+        });
+
+        it("stays where it is when the person opened another document there since", async () => {
+            const shown = await showWithDocumentOfEvictedTab();
+
+            useChatUIStore.setState({ activeDocumentId: "doc-2" });
+            expect(undoShowThreadInSplitView(shown!)).toBe(true);
+            // Not handed back to the closed tab: the document is the person's, and the restored layout hands it to the focused chat as any layout does.
+            expect(useChatUIStore.getState().canvasThreadId).not.toBe("t0");
+            expect(useChatUIStore.getState().activeDocumentId).toBe("doc-2");
+        });
+    });
+
+    it("keeps an evicted tab's parked model choices through a refused move, which the layout change would otherwise prune", async () => {
+        await hydrateSplitLayout();
+        fill();
+        // Every tab is idle, so the show closes the oldest one to make room, and its parked model choices go with it.
+        useSplitLayoutStore.setState({ busyThreads: {}, isBusyKnown: true });
+        const stopWatching = watchPaneFocus();
+
+        const choices = { comparisonMode: false, mode: "chat", model: "model-a" } as never;
+
+        saveParkedModelState("t0", choices);
+
+        try {
+            const shown = await showThreadInSplitView("new");
+
+            expect(shown?.evicted).toEqual(["t0"]);
+            expect(peekParkedModelState("t0")).toBeUndefined();
+            expect(undoShowThreadInSplitView(shown!)).toBe(true);
+            expect(peekParkedModelState("t0")).toBe(choices);
+        } finally {
+            stopWatching();
+        }
     });
 
     it("marks the chat as kept before the layout is published, so the subscribers that prune parked state see it", () => {
