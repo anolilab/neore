@@ -165,6 +165,32 @@ const isMessageMediaCleared = (message: Pick<PublicThreadSourceMessage, "metadat
     getMessageFileIds(message).every((fileId) => nsfwStatusByFileId.has(fileId) && !UNCLEARED_NSFW_STATUSES.has(nsfwStatusByFileId.get(fileId) ?? ""));
 
 /**
+ * Whether a message is shown to a non-member at all: a user or an assistant row, and not a goal's instruction row, which holds the
+ * reviewer's note, worded from tool results the projection hides. One rule for the public page, the in-app view and a snapshot.
+ */
+export const isShownMessage = (message: Pick<PublicThreadSourceMessage, "agentName" | "role">): boolean => {
+    if (message.role !== "user" && message.role !== "assistant") {
+        return false;
+    }
+
+    return !(message.role === "user" && message.agentName === GOAL_CONTINUATION_AGENT);
+};
+
+/**
+ * Adds `part` to a message's parts. One chip per consecutive run of the same tool (an agent that calls `web_search` five times in a row
+ * reads as one step to a viewer), unless `mergeToolRuns` is off because each call shows its own details.
+ */
+export const appendPart = <T extends { toolName?: string; type: string }>(parts: T[], part: T, mergeToolRuns = true): void => {
+    const previous = parts.at(-1);
+
+    if (mergeToolRuns && part.type === "tool" && previous?.type === "tool" && previous.toolName === part.toolName) {
+        return;
+    }
+
+    parts.push(part);
+};
+
+/**
  * The allow-listed parts of one message, each with its index in the raw parts,
  * or `undefined` for a role that is never shown. Shared by both projections
  * below, so what a non-member sees is decided here once.
@@ -173,16 +199,11 @@ const projectMessageParts = (
     message: PublicThreadSourceMessage,
     nsfwStatusByFileId: ReadonlyMap<string, string | undefined>,
 ): { index: number; part: PublicThreadPart }[] | undefined => {
-    if (message.role !== "user" && message.role !== "assistant") {
+    if (!isShownMessage(message)) {
         return undefined;
     }
 
-    // A goal's instruction row holds the reviewer's note, worded from tool results the projection hides: not part of what was published.
-    if (message.role === "user" && message.agentName === GOAL_CONTINUATION_AGENT) {
-        return undefined;
-    }
-
-    const { role } = message;
+    const role = message.role as "assistant" | "user";
     const isMediaCleared = isMessageMediaCleared(message, nsfwStatusByFileId);
 
     return [...message.parts.entries()].flatMap(([index, raw]) => {
@@ -215,15 +236,7 @@ export const toPublicThreadMessages = (
         const parts: PublicThreadPart[] = [];
 
         for (const { part } of projected) {
-            // One chip per consecutive run of the same tool — an agent that calls
-            // `web_search` five times in a row reads as one step to a viewer.
-            const previous = parts.at(-1);
-
-            if (part.type === "tool" && previous?.type === "tool" && previous.toolName === part.toolName) {
-                continue;
-            }
-
-            parts.push(part);
+            appendPart(parts, part);
         }
 
         if (parts.length === 0) {

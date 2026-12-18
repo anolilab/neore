@@ -18305,6 +18305,7 @@ msgid "Image and video management with transformations"
 msgstr "Image and video management with transformations"
 
 #: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
 msgid "Image attachment (hidden)"
 msgstr "Image attachment (hidden)"
 
@@ -36697,6 +36698,10 @@ msgstr "The pasted text could not be attached and was not inserted."
 msgid "The PDF could not be downloaded."
 msgstr "The PDF could not be downloaded."
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "The preview could not be loaded. Try again."
+msgstr "The preview could not be loaded. Try again."
+
 #. placeholder {0}: records.length
 #. placeholder {1}: problems.length
 #: ../../packages/ui/src/components/file-renderers/jsonl-viewer.tsx
@@ -38908,6 +38913,7 @@ msgstr "Try adjusting your search terms."
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
+#: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
@@ -42572,6 +42578,10 @@ msgstr "Your skills could not be loaded."
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Your snapshot links"
 msgstr "Your snapshot links"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Your snapshot links could not be loaded."
+msgstr "Your snapshot links could not be loaded."
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"

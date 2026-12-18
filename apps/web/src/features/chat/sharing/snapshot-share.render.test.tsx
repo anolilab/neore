@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => {
     return {
         create: vi.fn(),
+        list: vi.fn(),
         preview: vi.fn(),
         toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
     };
@@ -61,7 +62,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                         listSnapshots: {
                             queryKey: () => ["list"],
                             queryOptions: () => {
-                                return { queryFn: async () => [], queryKey: ["list"] };
+                                return { queryFn: async () => await mocks.list(), queryKey: ["list"] };
                             },
                         },
                         previewSnapshot: {
@@ -94,7 +95,7 @@ const setup = () => {
 
     render(
         <QueryClientProvider client={client}>
-            <SnapshotShare canShare threadId="thread-1" />
+            <SnapshotShare threadId="thread-1" />
         </QueryClientProvider>,
     );
 };
@@ -108,6 +109,8 @@ beforeEach(() => {
     mocks.create.mockReset();
     mocks.preview.mockReset();
     mocks.preview.mockResolvedValue(draftOf());
+    mocks.list.mockReset();
+    mocks.list.mockResolvedValue([]);
     Object.values(mocks.toast).forEach((function_) => function_.mockReset());
 });
 
@@ -176,5 +179,43 @@ describe("SnapshotShare", () => {
             expect(mocks.toast.info).toHaveBeenCalledTimes(2);
         });
         expect(mocks.toast.info).toHaveBeenLastCalledWith("Could not copy automatically. Copy the snapshot link below.");
+    });
+
+    it("says the links could not be loaded, with a retry, rather than showing no links", async () => {
+        mocks.list.mockRejectedValueOnce(new Error("network down"));
+        mocks.list.mockResolvedValue([
+            { audience: "anyone", createdAt: 1, expiresAt: 2, id: "s1", includesToolDetails: false, messageCount: 1, threadId: "t", title: "My chat" },
+        ]);
+        setup();
+
+        await screen.findByText("Your snapshot links could not be loaded.");
+        expect(screen.queryByText("Your snapshot links")).toBeNull();
+
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+        await screen.findByText("My chat");
+        expect(screen.queryByText("Your snapshot links could not be loaded.")).toBeNull();
+    });
+
+    it("says the preview could not be loaded, not that the chat cannot be shared, when the call fails without an answer", async () => {
+        mocks.preview.mockRejectedValueOnce(new Error("network down"));
+        setup();
+        fireEvent.click(screen.getByRole("button", { name: "Share a snapshot link" }));
+
+        await screen.findByText("The preview could not be loaded. Try again.");
+        expect(screen.queryByText("This chat cannot be shared as a snapshot.")).toBeNull();
+
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+        await screen.findByRole("button", { name: "Create link" });
+    });
+
+    it("keeps saying the chat cannot be shared when the backend refused the preview", async () => {
+        mocks.preview.mockRejectedValue(Object.assign(new Error("refused"), { data: { code: "SNAPSHOT_NOT_SHAREABLE" } }));
+        setup();
+        fireEvent.click(screen.getByRole("button", { name: "Share a snapshot link" }));
+
+        await screen.findByText("This chat cannot be shared as a snapshot.");
+        expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     });
 });

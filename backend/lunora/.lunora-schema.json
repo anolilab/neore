@@ -6007,6 +6007,18 @@
     "chatSnapshotBodies": {
       "commitOrdered": false,
       "fields": {
+        "createdBy": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "expiresAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
         "messages": {
           "kind": "array",
           "nullable": false,
@@ -6176,9 +6188,34 @@
               }
             }
           }
+        },
+        "ownerId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "by_createdBy": {
+          "fields": [
+            "createdBy"
+          ],
+          "unique": false
+        },
+        "by_expiresAt": {
+          "fields": [
+            "expiresAt"
+          ],
+          "unique": false
+        },
+        "by_ownerId": {
+          "fields": [
+            "ownerId"
+          ],
+          "unique": false
+        }
+      },
       "memory": false,
       "relations": {},
       "shardMode": "global:d1"

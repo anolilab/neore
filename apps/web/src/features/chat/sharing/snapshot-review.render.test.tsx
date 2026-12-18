@@ -21,26 +21,33 @@ vi.mock("@lingui/react/macro", () => {
 const { default: SnapshotReview } = await import("./snapshot-review");
 
 const PREVIEW_LABEL = /What readers will see/u;
-const USED_TOOL = /Used web_search/u;
+// The tool is named as the reader page names it (`formatToolName`), not by its identifier.
+const USED_TOOL = /Used web search/u;
 
-const draft = (overrides: Partial<Parameters<typeof SnapshotReview>[0]["draft"]> = {}) => {
+type Draft = Parameters<typeof SnapshotReview>[0]["draft"];
+
+const draft = (overrides: Partial<Draft> = {}): Draft => {
     return {
         canUseOrganization: true,
         messages: [
             {
+                createdAt: 1,
+                id: "m0",
                 parts: [
                     { text: "what is the key?", type: "text" },
                     { mediaType: "application/pdf", type: "attachment" },
                 ],
-                role: "user" as const,
+                role: "user",
             },
             {
+                createdAt: 2,
+                id: "m1",
                 parts: [
                     { text: "It is «redacted»", type: "text" },
                     { title: "Docs", type: "source-url", url: "https://example.com/docs" },
                     { input: '{"query":"key"}', output: '{"found":"«redacted»"}', toolName: "web_search", type: "tool" },
                 ],
-                role: "assistant" as const,
+                role: "assistant",
             },
         ],
         ...overrides,

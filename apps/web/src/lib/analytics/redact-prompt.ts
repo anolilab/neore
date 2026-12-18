@@ -85,7 +85,7 @@ const ENCODED_REDIRECT_FRAGMENT = new RegExp(
  * A snapshot link's token is the path's last segment (`/snapshot/<token>`): a bearer credential, as a page's pathname, an autocaptured
  * href and a sign-in page's `redirectTo` (the token's slash encoded, at any depth) all name it.
  */
-const SNAPSHOT_TOKEN = /((?:\/|%(?:25)*2F)snapshot(?:\/|%(?:25)*2F))[\w-]+/giu;
+const SNAPSHOT_TOKEN = /((?:\/|%(?:25)*2F)snapshot(?:\/|%(?:25)*2F))(?:[\w-]|%(?:25)*[\dA-F]{2})+/giu;
 
 /** Each prompt parameter keeps its name; its value is replaced. Every address loses its fragment. */
 const redactString = (value: string): string =>

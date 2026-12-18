@@ -372,6 +372,17 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                 ),
         );
 
+        // The user's snapshot links (owned or made) and the bodies behind them, one batch per round.
+        await drain(
+            "delete-user-snapshots",
+            async (round) =>
+                await context.run(
+                    internal.gdpr.steps.deletion_steps.deleteUserSnapshots,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "delete-user-snapshots", round) },
+                ),
+        );
+
         // The routes go only after the owner-shard sweep above, one batch per step, until none is left.
         await drain(
             "delete-user-shared-pin-routes",

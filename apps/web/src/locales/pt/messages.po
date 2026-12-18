@@ -4523,7 +4523,7 @@ msgstr "Aprovado {0}"
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Approved {approvalSaved}."
-msgstr ""
+msgstr "{approvalSaved} aprovado."
 
 #: src/features/develop/components/inbox-list.tsx
 msgid "Approved and not a draft. Branch protection is not checked."
@@ -18302,6 +18302,7 @@ msgid "Image and video management with transformations"
 msgstr "Gerenciamento de imagens e vídeos com transformações"
 
 #: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
 msgid "Image attachment (hidden)"
 msgstr "Anexo de imagem (oculto)"
 
@@ -36694,6 +36695,10 @@ msgstr "Não foi possível anexar o texto colado e ele não foi inserido."
 msgid "The PDF could not be downloaded."
 msgstr "Não foi possível baixar o PDF."
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "The preview could not be loaded. Try again."
+msgstr "Não foi possível carregar a pré-visualização. Tente novamente."
+
 #. placeholder {0}: records.length
 #. placeholder {1}: problems.length
 #: ../../packages/ui/src/components/file-renderers/jsonl-viewer.tsx
@@ -38905,6 +38910,7 @@ msgstr "Tente ajustar os termos da pesquisa."
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
+#: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
@@ -42569,6 +42575,10 @@ msgstr "Não foi possível carregar suas habilidades."
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Your snapshot links"
 msgstr "Seus links de instantâneo"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Your snapshot links could not be loaded."
+msgstr "Não foi possível carregar os seus links de instantâneo."
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"

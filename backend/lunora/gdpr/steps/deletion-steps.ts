@@ -15,6 +15,7 @@ import {
 } from "../../agent/gdpr";
 import {
     eraseSharedPinRoutesBatch,
+    eraseChatSnapshotsBatch,
     eraseThreadPinsAndTagsBatch,
     erasePersistentStreamsForUser,
     erasePresentationsForUser,
@@ -129,6 +130,12 @@ export const deleteUserPinsAndTags = internalMutation
     .input({ userId: v.string() })
     .output(vBatchResult)
     .mutation(async ({ args: { userId }, ctx: context }) => await eraseThreadPinsAndTagsBatch(context, userId));
+
+/** One batch of the user's snapshot links, and of any body left without its link (`chat/gdpr.ts`), drained by the deletion workflow. */
+export const deleteUserSnapshots = internalMutation
+    .input({ userId: v.string() })
+    .output(vBatchResult)
+    .mutation(async ({ args: { userId }, ctx: context }) => await eraseChatSnapshotsBatch(context, userId));
 
 /** Threads one {@link deleteUserThreadCascade} call visits. */
 export const THREAD_CASCADE_PAGE = 25;

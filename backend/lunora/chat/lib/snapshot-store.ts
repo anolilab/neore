@@ -40,6 +40,13 @@ export const deleteSnapshotRows = async (
 };
 
 /**
+ * The cutoff to stamp on a chat whose sharing ends at `at` (`threads.snapshotsEndedAt`): never earlier than one already stamped, since a
+ * write that ran later can carry an earlier clock reading (a lock stamps a time taken after its passcode hash). The caller stamps this
+ * value AND hands the same one to {@link scheduleEndSnapshotsForThread}.
+ */
+export const snapshotsEndedAtFor = (thread: { snapshotsEndedAt?: number }, at: number): number => Math.max(at, thread.snapshotsEndedAt ?? 0);
+
+/**
  * The links of a chat made at or before `endedAt` (the moment its sharing ended), a page of at most {@link SNAPSHOT_MAX_PER_THREAD}
  * + 1. The cutoff is in the query, not a filter after it: a link made since (the chat was restored or unlocked and shared again)
  * must neither be removed nor fill the page, or "a full page means more" would stop being true.

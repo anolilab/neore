@@ -20,7 +20,7 @@ import { originsOf } from "@neore/ui/hooks/use-fetchable-origins";
 import cn from "@neore/ui/utils/cn";
 import { Link } from "@tanstack/react-router";
 import { Eye, LinkIcon, MessageSquarePlus, Paperclip, Wrench } from "lucide-react";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { useMemo } from "react";
 
 import { SpeakerChip } from "@/features/chat/group/speaker-label";
@@ -67,50 +67,51 @@ const Header: FC = () => {
 };
 
 /** What the page says when there is nothing to show, by the kind of link and whether the load failed. */
-const UnavailableText: FC<{ isSnapshot: boolean; part: "description" | "title"; status: "error" | "unavailable" }> = ({ isSnapshot, part, status }) => {
+const unavailableCopy = (isSnapshot: boolean, status: "error" | "unavailable"): { description: ReactNode; title: ReactNode } => {
     if (status === "error") {
-        return part === "title" ? (
-            <Trans>This conversation could not be loaded</Trans>
-        ) : (
-            <Trans>Something went wrong on our side. Please try again in a moment.</Trans>
-        );
+        return {
+            description: <Trans>Something went wrong on our side. Please try again in a moment.</Trans>,
+            title: <Trans>This conversation could not be loaded</Trans>,
+        };
     }
 
     if (isSnapshot) {
-        return part === "title" ? (
-            <Trans>This snapshot is not available</Trans>
-        ) : (
-            <Trans>The link may be wrong, expired or revoked, or limited to people signed in to an organization. If it is, sign in and open it again.</Trans>
-        );
+        return {
+            description: (
+                <Trans>
+                    The link may be wrong, expired or revoked, or limited to people signed in to an organization. If it is, sign in and open it again.
+                </Trans>
+            ),
+            title: <Trans>This snapshot is not available</Trans>,
+        };
     }
 
-    return part === "title" ? (
-        <Trans>This conversation is not available</Trans>
-    ) : (
-        <Trans>The link may be wrong, or its owner has made the conversation private or deleted it.</Trans>
-    );
+    return {
+        description: <Trans>The link may be wrong, or its owner has made the conversation private or deleted it.</Trans>,
+        title: <Trans>This conversation is not available</Trans>,
+    };
 };
 
-const Unavailable: FC<{ isSnapshot: boolean; status: Exclude<SharedThreadStatus, "ok"> }> = ({ isSnapshot, status }) => (
-    <Empty className="py-24">
-        <EmptyHeader>
-            <EmptyMedia variant="icon">
-                <LinkIcon aria-hidden="true" />
-            </EmptyMedia>
-            <EmptyTitle>
-                <h1>
-                    <UnavailableText isSnapshot={isSnapshot} part="title" status={status} />
-                </h1>
-            </EmptyTitle>
-            <EmptyDescription>
-                <UnavailableText isSnapshot={isSnapshot} part="description" status={status} />
-            </EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>
-            <StartChatLink />
-        </EmptyContent>
-    </Empty>
-);
+const Unavailable: FC<{ isSnapshot: boolean; status: Exclude<SharedThreadStatus, "ok"> }> = ({ isSnapshot, status }) => {
+    const { description, title } = unavailableCopy(isSnapshot, status);
+
+    return (
+        <Empty className="py-24">
+            <EmptyHeader>
+                <EmptyMedia variant="icon">
+                    <LinkIcon aria-hidden="true" />
+                </EmptyMedia>
+                <EmptyTitle>
+                    <h1>{title}</h1>
+                </EmptyTitle>
+                <EmptyDescription>{description}</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+                <StartChatLink />
+            </EmptyContent>
+        </Empty>
+    );
+};
 
 const PlaceholderChips: FC<{ attachments: (string | undefined)[]; tools: string[] }> = ({ attachments, tools }) => {
     const { t } = useLingui();
@@ -172,23 +173,27 @@ const ToolDetails: FC<{ details: ToolDetail[] }> = ({ details }) => {
     );
 };
 
-const SharedThread: FC<{ snapshot?: { expiresAt?: number }; thread: ShownThread; token?: string }> = ({ snapshot, thread, token }) => {
+/** What the page shows a thread as: the live public link, or a snapshot, which always knows when it expires. */
+type ThreadView = { kind: "live" } | { expiresAt: number; kind: "snapshot" };
+
+const SharedThread: FC<{ thread: ShownThread; token?: string; view: ThreadView }> = ({ thread, token, view }) => {
     const { i18n, t } = useLingui();
     const renderables = useMemo(() => thread.messages.map((message) => toPublicThreadRenderable(message)), [thread.messages]);
     const createdAt = new Date(thread.createdAt);
-    const expiresAt = snapshot?.expiresAt === undefined ? undefined : new Date(snapshot.expiresAt);
-    const expires = expiresAt?.toLocaleDateString(i18n.locale, { dateStyle: "medium" });
+    const isSnapshot = view.kind === "snapshot";
+    const expires = isSnapshot ? new Date(view.expiresAt).toLocaleDateString(i18n.locale, { dateStyle: "medium" }) : undefined;
 
     return (
         <>
             <div className="flex flex-col gap-3 border-b pb-6">
                 <Badge className="w-fit" variant="secondary">
                     <Eye aria-hidden="true" />
-                    {snapshot ? <Trans>Read-only snapshot</Trans> : <Trans>Read-only shared conversation</Trans>}
+                    {isSnapshot ? <Trans>Read-only snapshot</Trans> : <Trans>Read-only shared conversation</Trans>}
                 </Badge>
                 <h1 className="text-2xl font-semibold tracking-tight text-balance">{thread.title ?? t`Shared conversation`}</h1>
-                <p className="text-muted-foreground text-sm">
-                    {snapshot ? (
+                {/* The expiry date is formatted in the reader's time zone, which the server's is not: its text may differ on hydration. */}
+                <p className="text-muted-foreground text-sm" suppressHydrationWarning>
+                    {isSnapshot ? (
                         <Trans>
                             Taken{" "}
                             <time dateTime={createdAt.toISOString()} suppressHydrationWarning>
@@ -259,17 +264,30 @@ const SharedThread: FC<{ snapshot?: { expiresAt?: number }; thread: ShownThread;
     );
 };
 
-const SharedThreadPage: FC<SharedThreadPageProps> = ({ snapshot, status, thread, token }) => (
-    <div className="bg-background text-foreground min-h-screen">
-        <Header />
-        <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-8">
-            {status === "ok" && thread ? (
-                <SharedThread snapshot={snapshot} thread={thread} token={token} />
-            ) : (
-                <Unavailable isSnapshot={snapshot !== undefined} status={status === "error" ? "error" : "unavailable"} />
-            )}
-        </main>
-    </div>
-);
+/** The view a page shows its thread in; none for a snapshot that carries no expiry, which the page cannot describe. */
+const viewOf = (snapshot: SharedThreadPageProps["snapshot"]): ThreadView | undefined => {
+    if (snapshot === undefined) {
+        return { kind: "live" };
+    }
+
+    return snapshot.expiresAt === undefined ? undefined : { expiresAt: snapshot.expiresAt, kind: "snapshot" };
+};
+
+const SharedThreadPage: FC<SharedThreadPageProps> = ({ snapshot, status, thread, token }) => {
+    const view = viewOf(snapshot);
+
+    return (
+        <div className="bg-background text-foreground min-h-screen">
+            <Header />
+            <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-8">
+                {status === "ok" && thread && view ? (
+                    <SharedThread thread={thread} token={token} view={view} />
+                ) : (
+                    <Unavailable isSnapshot={snapshot !== undefined} status={status === "error" ? "error" : "unavailable"} />
+                )}
+            </main>
+        </div>
+    );
+};
 
 export default SharedThreadPage;

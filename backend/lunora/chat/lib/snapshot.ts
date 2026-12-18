@@ -10,13 +10,11 @@
  */
 import { sha256Hex } from "../../lib/crypto";
 import { containsSecret, REDACTED, redactSecrets } from "../../lib/secret-redaction";
-import { GOAL_CONTINUATION_AGENT } from "../goals/shared";
+import { STORAGE_REF_PREFIX } from "../../lib/storage-ref";
 import { isAttachedContentText } from "./attached-text";
-import { GENERATION_MARKERS, getToolName, isSafeUrl, optionalString, publicSpeakerName } from "./public-thread";
+import { appendPart, GENERATION_MARKERS, getToolName, isSafeUrl, isShownMessage, optionalString, publicSpeakerName } from "./public-thread";
 import type { PublicThreadSourceMessage } from "./public-thread";
 import type { SnapshotMessage, SnapshotPart } from "./snapshot-validators";
-
-export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The most stored rows of a chat's active path a snapshot reads (a reply that ran tools spans several rows). A longer chat is refused, never cut. */
 export const SNAPSHOT_MAX_ROWS = 300;
@@ -48,6 +46,20 @@ const TOOL_FIELD_ITEMS = 100;
 
 const TRUNCATED = "… [cut]";
 
+/** What stands for a tool result's image, audio or stored file: a snapshot freezes none of them, whatever form the tool gave it. */
+const MEDIA_HIDDEN = "[media hidden]";
+
+/** Fields of the known tool-result shapes that hold media: the browser's screenshot, an MCP resource's blob (`agent/tool-output-media.ts`). */
+const MEDIA_KEYS = new Set(["blob", "screenshot", "screenshotUrl"]);
+
+/** An MCP content item or a code-tool result of one of these types carries its media in `data`, `value` or `url`. */
+const MEDIA_ITEM_TYPES = new Set(["audio", "image"]);
+const MEDIA_ITEM_FIELDS = new Set(["data", "url", "value"]);
+
+const DATA_URL = /^data:/iu;
+
+const isMediaString = (text: string): boolean => text.startsWith(STORAGE_REF_PREFIX) || DATA_URL.test(text);
+
 const encoder = new TextEncoder();
 
 export const utf8Bytes = (text: string): number => encoder.encode(text).length;
@@ -68,10 +80,15 @@ const redactedJson = (value: unknown): string | undefined => {
 
     const clean = (node: unknown, depth: number): unknown => {
         if (typeof node === "string") {
-            return redactSecrets(node);
+            return isMediaString(node) ? MEDIA_HIDDEN : redactSecrets(node);
         }
 
-        if (node === null || typeof node !== "object" || depth > 8) {
+        // A JSON null is an empty value, not a withheld one.
+        if (node === null) {
+            return null;
+        }
+
+        if (typeof node !== "object" || depth > 8) {
             return typeof node === "object" ? REDACTED : node;
         }
 
@@ -79,10 +96,21 @@ const redactedJson = (value: unknown): string | undefined => {
             return keep(node).map((item) => clean(item, depth + 1));
         }
 
+        const { type } = node as Record<string, unknown>;
+        const isMediaItem = typeof type === "string" && MEDIA_ITEM_TYPES.has(type);
+        const hidesMedia = (key: string, item: unknown): boolean =>
+            typeof item === "string" && item.length > 0 && (MEDIA_KEYS.has(key) || (isMediaItem && MEDIA_ITEM_FIELDS.has(key)));
+
         // A key can be a credential too (`{ "<api key>": … }`): it is redacted like a value.
-        return Object.fromEntries(
-            keep(Object.entries(node)).map(([key, item]) => [redactSecrets(key), SECRET_KEY.test(key) ? REDACTED : clean(item, depth + 1)]),
-        );
+        const cleanItem = (key: string, item: unknown): unknown => {
+            if (SECRET_KEY.test(key)) {
+                return REDACTED;
+            }
+
+            return hidesMedia(key, item) ? MEDIA_HIDDEN : clean(item, depth + 1);
+        };
+
+        return Object.fromEntries(keep(Object.entries(node)).map(([key, item]) => [redactSecrets(key), cleanItem(key, item)]));
     };
 
     const text = JSON.stringify(clean(value, 0)) ?? "";
@@ -157,16 +185,11 @@ export const buildSnapshotMessages = (messages: ReadonlyArray<PublicThreadSource
     const result: SnapshotMessage[] = [];
 
     for (const message of messages) {
-        if (message.role !== "user" && message.role !== "assistant") {
+        if (!isShownMessage(message)) {
             continue;
         }
 
-        // A goal's instruction row holds the reviewer's note, worded from tool results the projection hides.
-        if (message.role === "user" && message.agentName === GOAL_CONTINUATION_AGENT) {
-            continue;
-        }
-
-        const { role } = message;
+        const role = message.role as "assistant" | "user";
         const parts: SnapshotPart[] = [];
 
         for (const raw of message.parts) {
@@ -177,13 +200,7 @@ export const buildSnapshotMessages = (messages: ReadonlyArray<PublicThreadSource
             }
 
             // Without details, one chip per run of the same tool, as the live page shows it.
-            const previous = parts.at(-1);
-
-            if (part.type === "tool" && previous?.type === "tool" && previous.toolName === part.toolName && !includeToolDetails) {
-                continue;
-            }
-
-            parts.push(part);
+            appendPart(parts, part, !includeToolDetails);
         }
 
         if (parts.length === 0) {

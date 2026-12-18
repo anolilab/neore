@@ -8,6 +8,8 @@ const PROMPT_WORDS = /secret|more|end/u;
 
 const pageView = (properties: CaptureResult["properties"]): CaptureResult => ({ event: "$pageview", properties, uuid: "event" }) as CaptureResult;
 
+const ENCODED_TOKEN_PARTS = /%61bc|ab%63d|def1234|%2561bc|%252Ddef/u;
+
 describe(redactPromptFromEvent, () => {
     it("removes a prompt link's text from the page URL and keeps the rest of the address", () => {
         const event = redactPromptFromEvent(pageView({ $current_url: "https://app.test/chat?prompt=my+secret+%26+more&model=gpt#top" }));
@@ -43,6 +45,22 @@ describe(redactPromptFromEvent, () => {
         );
 
         expect(JSON.stringify(event)).not.toContain(token);
+        expect(event?.properties.$current_url).toBe("https://app.test/snapshot/redacted");
+        expect(event?.properties.$pathname).toBe("/snapshot/redacted");
+        expect(event?.properties.$referrer).toBe("https://app.test/auth/sign-in?redirectTo=%2Fsnapshot%2Fredacted&x=1");
+    });
+
+    it("removes a snapshot token whose characters are percent-encoded, wholly", () => {
+        const event = redactPromptFromEvent(
+            pageView({
+                $current_url: "https://app.test/snapshot/%61bc%2Ddef1234",
+                $pathname: "/snapshot/ab%63d1234",
+                $referrer: "https://app.test/auth/sign-in?redirectTo=%2Fsnapshot%2F%2561bc%252Ddef&x=1",
+            }),
+        );
+        const text = JSON.stringify(event);
+
+        expect(text).not.toMatch(ENCODED_TOKEN_PARTS);
         expect(event?.properties.$current_url).toBe("https://app.test/snapshot/redacted");
         expect(event?.properties.$pathname).toBe("/snapshot/redacted");
         expect(event?.properties.$referrer).toBe("https://app.test/auth/sign-in?redirectTo=%2Fsnapshot%2Fredacted&x=1");

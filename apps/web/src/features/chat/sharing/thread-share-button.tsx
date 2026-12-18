@@ -414,7 +414,7 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                                 </div>
                             </Field.Root>
                         )}
-                        {actualThreadId && <SnapshotShare canShare={threadAccess.permission === "admin"} key={actualThreadId} threadId={actualThreadId} />}
+                        {actualThreadId && threadAccess.permission === "admin" && <SnapshotShare key={actualThreadId} threadId={actualThreadId} />}
                     </TabsContent>
                     {showGuests && actualThreadId && (
                         <TabsContent className="px-4 py-2" value="guests">

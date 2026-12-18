@@ -105,18 +105,33 @@ export const materializePendingPinRoutesBatch = async (ctx: MutationCtx, userId:
 /**
  * One batch of the snapshot links the user owns or made (`chat/snapshots.ts`), as many as the call's global-statement budget allows; the
  * deletion workflow calls again while rows remain. A link a grantee made on the user's chat is the grantee's as well as the owner's, so
- * it goes with either account.
+ * it goes with either account. Once no link is left, the bodies still named for the user (one whose link was never written) go too.
  */
 export const eraseChatSnapshotsBatch = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
     const owned = await ctx.db.chatSnapshots.findMany({ consistency: "primary", limit: SNAPSHOT_REMOVAL_BATCH, where: { ownerId: userId } });
     const room = SNAPSHOT_REMOVAL_BATCH - owned.page.length;
-    const made =
-        room > 0 ? await ctx.db.chatSnapshots.findMany({ consistency: "primary", limit: room, where: { createdBy: userId } }) : { isDone: false, page: [] };
+    const made = room > 0 ? await ctx.db.chatSnapshots.findMany({ consistency: "primary", limit: room, where: { createdBy: userId } }) : { page: [] };
     const rows = new Map([...owned.page, ...made.page].map((row) => [row._id as string, row]));
 
-    await deleteSnapshotRows(ctx, [...rows.values()]);
+    if (rows.size > 0) {
+        await deleteSnapshotRows(ctx, [...rows.values()]);
 
-    return { hasMore: owned.page.length >= SNAPSHOT_REMOVAL_BATCH || (room > 0 && made.page.length >= room) };
+        // Always another call: the one that finds no link left is the one that looks for bodies.
+        return { hasMore: true };
+    }
+
+    const bodiesOwned = await ctx.db.chatSnapshotBodies.findMany({ consistency: "primary", limit: SNAPSHOT_REMOVAL_BATCH, where: { ownerId: userId } });
+    const bodiesRoom = SNAPSHOT_REMOVAL_BATCH - bodiesOwned.page.length;
+    const bodiesMade =
+        bodiesRoom > 0 ? await ctx.db.chatSnapshotBodies.findMany({ consistency: "primary", limit: bodiesRoom, where: { createdBy: userId } }) : { page: [] };
+
+    const bodies = new Map([...bodiesOwned.page, ...bodiesMade.page].map((row) => [row._id as string, row]));
+
+    for (const body of bodies.values()) {
+        await ctx.db.delete("chatSnapshotBodies", body._id);
+    }
+
+    return { hasMore: bodiesOwned.page.length >= SNAPSHOT_REMOVAL_BATCH || (bodiesRoom > 0 && bodiesMade.page.length >= bodiesRoom) };
 };
 
 /**
@@ -138,9 +153,7 @@ export const eraseThreadPinsAndTagsBatch = async (ctx: MutationCtx, userId: stri
 
     await Promise.all([...pins.map((p) => ctx.db.delete("threadPins", p._id)), ...threadTags.map((tag) => ctx.db.delete("threadTags", tag._id))]);
 
-    const snapshots = await eraseChatSnapshotsBatch(ctx, userId);
-
-    return { hasMore: pins.length >= BATCH || threadTags.length >= BATCH || snapshots.hasMore };
+    return { hasMore: pins.length >= BATCH || threadTags.length >= BATCH };
 };
 
 /**

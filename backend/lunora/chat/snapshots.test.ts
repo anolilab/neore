@@ -9,6 +9,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
+import { ADMIN, asText, createSnapshotKit, IMPERSONATING, LEAKED_KEY, MEMBER, NOW, ORG, OWNER, STRANGER, WRITER } from "../../test/snapshot-test-kit";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 const shard = vi.hoisted(() => {
@@ -70,99 +71,18 @@ const { eraseChatSnapshotsBatch } = await import("./gdpr");
 const { enableThreadLock, removeThreadPasscode } = await import("../agent/thread-lock");
 const { restoreThread, softDeleteThread } = await import("../agent/threads");
 const { hashSnapshotToken, SNAPSHOT_REMOVAL_BATCH } = await import("./lib/snapshot-store");
-const { DAY_MS, SNAPSHOT_MAX_PER_THREAD, SNAPSHOT_MAX_ROWS } = await import("./lib/snapshot");
+const { SNAPSHOT_MAX_PER_THREAD, SNAPSHOT_MAX_ROWS } = await import("./lib/snapshot");
+const { ONE_DAY_MS: DAY_MS } = await import("../lib/constants");
 const { REDACTED } = await import("../lib/secret-redaction");
-
-const OWNER = "user-owner";
-const ADMIN = "user-admin";
-const WRITER = "user-writer";
-const STRANGER = "user-stranger";
-const MEMBER = "user-member";
-const ORG = "org-1";
-const IMPERSONATING = /while impersonating/u;
-// Assembled at run time: a key-shaped literal in the source would trip the secret scanner.
-const LEAKED_KEY = ["sk", "proj", "ab12".repeat(9)].join("-");
-
-/** The pinned clock every test runs at, so expiry is decided by the values here and never by how long a test took. */
-const NOW = Date.UTC(2026, 0, 15, 12);
 
 let harness: ReturnType<typeof lunoraTest>;
 let threadId: string;
 
-const as = (userId: string) => harness.withIdentity({ userId } as never);
-const rows = async (table: string) => await harness.run(async (ctx: any) => await ctx.db.query(table).collect());
-
-const addMessage = async (order: number, role: "assistant" | "tool" | "user", parts: unknown[], extra: Record<string, unknown> = {}) =>
-    await harness.run(async (ctx: any) => {
-        const text = parts.flatMap((part: any) => (part.type === "text" ? [part.text] : [])).join("");
-
-        return await ctx.db.insert("messages", {
-            message: { content: parts, role },
-            order,
-            status: "success",
-            stepOrder: 0,
-            text,
-            threadId,
-            tool: false,
-            userId: role === "user" ? OWNER : undefined,
-            ...extra,
-        });
-    });
-
-const asText = (text: string) => {
-    return { text, type: "text" };
-};
-
-/**
- * A chat with a question and a reply, in the form the rows are stored in: the reply carries a secret, two sources (one with a token
- * in its address), a file, reasoning and a tool call whose input and output hold credentials.
- */
-const seedChat = async () => {
-    await addMessage(0, "user", [
-        asText("what is the key?"),
-        { data: "storage:uploads/u/private.pdf", filename: "private.pdf", mediaType: "application/pdf", type: "file" },
-    ]);
-    await addMessage(1, "assistant", [
-        asText(`It is ${LEAKED_KEY}, as in api_key=${LEAKED_KEY}`),
-        { id: "s1", sourceType: "url", title: "Docs", type: "source", url: "https://example.com/docs" },
-        { id: "s2", sourceType: "url", title: "Leaky", type: "source", url: `https://example.com/?token=${LEAKED_KEY}` },
-        { data: "https://signed.example/img.png?sig=abc", mediaType: "image/png", type: "file" },
-        { text: "hidden", type: "reasoning" },
-        { input: { authorization: "Bearer abc", query: "key" }, toolCallId: "t1", toolName: "webSearch", type: "tool-call" },
-    ]);
-    await addMessage(
-        1,
-        "tool",
-        [{ output: { type: "json", value: { found: `value ${LEAKED_KEY}` } }, toolCallId: "t1", toolName: "webSearch", type: "tool-result" }],
-        { stepOrder: 1, tool: true },
-    );
-};
-
-const draftOf = async (userId = OWNER, includeToolDetails = false) =>
-    (await as(userId).query(snapshots.previewSnapshot as never, { includeToolDetails, threadId } as never)) as {
-        canUseOrganization: boolean;
-        digest: string;
-        messages: { parts: { text?: string; type: string }[] }[];
-    };
-
-const create = async (overrides: Record<string, unknown> = {}, userId = OWNER) => {
-    const draft = await draftOf(userId, (overrides.includeToolDetails as boolean | undefined) ?? false);
-
-    return (await as(userId).mutation(
-        snapshots.createSnapshot as never,
-        { audience: "anyone", days: 7, digest: draft.digest, includeToolDetails: false, threadId, ...overrides } as never,
-    )) as { expiresAt: number; id: string; token: string };
-};
-
-const read = async (token: string, viewer?: string) =>
-    (await (viewer ? as(viewer) : harness).action(async (ctx: any) => await ctx.runAction(snapshots.getSnapshot, { token }))) as null | {
-        audience: string;
-        messages: { parts: { text?: string; type: string }[]; role: string }[];
-        title?: string;
-    };
-
-const addMember = async (userId: string) =>
-    await harness.run(async (ctx: any) => await ctx.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId }));
+const { addMember, addMessage, as, create, draftOf, insertLink, read, rows, seedChat } = createSnapshotKit({
+    harness: () => harness,
+    snapshots,
+    threadId: () => threadId,
+});
 
 beforeAll(async () => {
     registerModule(registry, "chat_snapshots", snapshots);
@@ -446,7 +366,12 @@ describe("expiry, revocation and the one answer", () => {
         await seedChat();
         await harness.run(async (ctx: any) => {
             for (let index = 0; index < 60; index += 1) {
-                const bodyId = await ctx.db.insert("chatSnapshotBodies", { messages: [] });
+                const bodyId = await ctx.db.insert("chatSnapshotBodies", {
+                    createdBy: "body-maker",
+                    expiresAt: NOW + 30 * DAY_MS,
+                    messages: [],
+                    ownerId: "body-owner",
+                });
 
                 await ctx.db.insert("chatSnapshots", {
                     audience: "anyone",
@@ -508,21 +433,6 @@ const endJobs = () =>
     });
 
 const runEndJob = async (args: unknown) => await harness.run(async (ctx: any) => await ctx.runMutation(snapshots.endThreadSnapshots, args));
-
-const insertLink = async (fields: { createdAt: number; createdBy: string; expiresAt?: number; ownerId: string; tokenHash: string }, onThread = threadId) =>
-    await harness.run(async (ctx: any) => {
-        const bodyId = await ctx.db.insert("chatSnapshotBodies", { messages: [] });
-
-        return await ctx.db.insert("chatSnapshots", {
-            audience: "anyone",
-            bodyId,
-            expiresAt: NOW + 30 * DAY_MS,
-            includesToolDetails: false,
-            messageCount: 0,
-            threadId: onThread,
-            ...fields,
-        });
-    });
 
 describe("links ended by a lifecycle change, whatever the job does", () => {
     it("stays dead when the passcode is removed before the removal job has run", async () => {
@@ -728,6 +638,37 @@ describe("the organization audience", () => {
     });
 });
 
+describe("a body whose link was never written", () => {
+    const insertBody = async (fields: { createdBy: string; expiresAt: number; ownerId: string }) =>
+        await harness.run(async (ctx: any) => await ctx.db.insert("chatSnapshotBodies", { messages: [], ...fields }));
+
+    it("is reclaimed by the sweep once its own expiry has passed, and not before", async () => {
+        await insertBody({ createdBy: OWNER, expiresAt: NOW - 1, ownerId: OWNER });
+        await insertBody({ createdBy: OWNER, expiresAt: NOW + DAY_MS, ownerId: OWNER });
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(snapshots.sweepExpiredSnapshots, {}));
+
+        expect(await rows("chatSnapshotBodies")).toHaveLength(1);
+    });
+
+    it("is erased with the account that owns it or made it, and no other body is touched", async () => {
+        await insertBody({ createdBy: OWNER, expiresAt: NOW + DAY_MS, ownerId: OWNER });
+        await insertBody({ createdBy: ADMIN, expiresAt: NOW + DAY_MS, ownerId: OWNER });
+        await insertBody({ createdBy: STRANGER, expiresAt: NOW + DAY_MS, ownerId: STRANGER });
+
+        const first = await harness.run(async (ctx: any) => await eraseChatSnapshotsBatch(ctx, OWNER));
+
+        expect(first).toEqual({ hasMore: false });
+        expect(await rows("chatSnapshotBodies")).toHaveLength(1);
+
+        // The grantee who made one on someone else's chat: found by its maker.
+        await insertBody({ createdBy: ADMIN, expiresAt: NOW + DAY_MS, ownerId: STRANGER });
+        await harness.run(async (ctx: any) => await eraseChatSnapshotsBatch(ctx, ADMIN));
+
+        expect(await rows("chatSnapshotBodies")).toHaveLength(1);
+    });
+});
+
 describe("erasure", () => {
     it("removes the links an account owns or made, both rows, a batch at a time", async () => {
         await seedChat();
@@ -737,7 +678,12 @@ describe("erasure", () => {
 
         for (let index = 0; index < SNAPSHOT_REMOVAL_BATCH + 2; index += 1) {
             await harness.run(async (ctx: any) => {
-                const bodyId = await ctx.db.insert("chatSnapshotBodies", { messages: [] });
+                const bodyId = await ctx.db.insert("chatSnapshotBodies", {
+                    createdBy: "body-maker",
+                    expiresAt: NOW + 30 * DAY_MS,
+                    messages: [],
+                    ownerId: "body-owner",
+                });
 
                 await ctx.db.insert("chatSnapshots", {
                     audience: "anyone",
@@ -761,9 +707,11 @@ describe("erasure", () => {
 
         const second = await harness.run(async (ctx: any) => await eraseChatSnapshotsBatch(ctx, OWNER));
 
-        expect(second).toEqual({ hasMore: false });
+        expect(second).toEqual({ hasMore: true });
         expect(await rows("chatSnapshots")).toHaveLength(0);
         expect(await rows("chatSnapshotBodies")).toHaveLength(0);
+
+        expect(await harness.run(async (ctx: any) => await eraseChatSnapshotsBatch(ctx, OWNER))).toEqual({ hasMore: false });
     });
 
     it("removes a link a grantee made on someone else's chat when the grantee is erased, and leaves the owner's other links", async () => {
@@ -775,7 +723,12 @@ describe("erasure", () => {
                 [ADMIN, "made-by-admin"],
                 [OWNER, "made-by-owner"],
             ]) {
-                const bodyId = await ctx.db.insert("chatSnapshotBodies", { messages: [] });
+                const bodyId = await ctx.db.insert("chatSnapshotBodies", {
+                    createdBy: "body-maker",
+                    expiresAt: NOW + 30 * DAY_MS,
+                    messages: [],
+                    ownerId: "body-owner",
+                });
 
                 await ctx.db.insert("chatSnapshots", { ...base, bodyId, createdBy, tokenHash });
             }
@@ -783,7 +736,9 @@ describe("erasure", () => {
 
         const result = await harness.run(async (ctx: any) => await eraseChatSnapshotsBatch(ctx, ADMIN));
 
-        expect(result).toEqual({ hasMore: false });
+        // The call that deleted links asks for another, which finds none left and looks for bodies.
+        expect(result).toEqual({ hasMore: true });
+        expect(await harness.run(async (ctx: any) => await eraseChatSnapshotsBatch(ctx, ADMIN))).toEqual({ hasMore: false });
         expect((await rows("chatSnapshots")) as { tokenHash: string }[]).toMatchObject([{ tokenHash: "made-by-owner" }]);
         expect(await rows("chatSnapshotBodies")).toHaveLength(1);
     });

@@ -23,13 +23,10 @@ import { isCustomModelId } from "@neore/ai/models";
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
-import { approxRowBytes } from "../admin/shard-footprint-logic";
 import { isHostRunThread } from "../acp/lib/host-thread";
-import type { ByteMeter } from "../agent/branch-rows";
-import { FORK_READ_BYTES, isPathTooLong, LEAF_DESCENT_MAX_STEPS, pathPageBefore, resolveLeafRowBounded, walkPath } from "../agent/branch-rows";
-import { getMaxMessage } from "../agent/messages";
+import { readActivePathBounded } from "../agent/active-path";
 import { insertMessageRow, insertThread } from "../agent/table-writes";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
 import { asTitle } from "../agent/thread-title";
@@ -72,45 +69,6 @@ const vCopySource = v.union(
         reason: v.union(v.literal("empty"), v.literal("not-found"), v.literal("own"), v.literal("too-long"), v.literal("unsupported")),
     }),
 );
-
-/** The thread's active path, newest first, at most `COPY_MAX_ROWS + 1` rows and `FORK_READ_BYTES` of stored bytes; `complete` is false when either stopped it. */
-const readActivePath = async (
-    context: Parameters<typeof getMaxMessage>[0],
-    thread: Doc<"threads">,
-): Promise<{ complete: boolean; rows: Doc<"messages">[] }> => {
-    const meter: ByteMeter = { limit: FORK_READ_BYTES, used: 0 };
-    const limit = COPY_MAX_ROWS + 1;
-    let start: Doc<"messages"> | null;
-
-    // The displayed leaf is found under the same byte budget as the walk: a stored leaf that is gone is not answered by loading every
-    // row of the thread, and a descent that spends the budget is a chat too long to copy, not a thrown transaction limit.
-    try {
-        start = thread.activeLeafMessageId
-            ? await resolveLeafRowBounded(context, thread._id, thread.activeLeafMessageId, LEAF_DESCENT_MAX_STEPS, meter)
-            : await getMaxMessage(context, thread._id);
-    } catch (error) {
-        if (isPathTooLong(error)) {
-            return { complete: false, rows: [] };
-        }
-
-        throw error;
-    }
-
-    if (!start) {
-        return { complete: true, rows: [] };
-    }
-
-    // `walkPath` charges the leaf as its first row, and the descent has already charged it: counted once.
-    if (thread.activeLeafMessageId) {
-        meter.used -= approxRowBytes(start);
-    }
-
-    const { next, rows } = thread.activeLeafMessageId
-        ? await walkPath(context, thread._id, start, { limit, meter })
-        : await pathPageBefore(context, thread._id, start, { limit, meter });
-
-    return { complete: next === null, rows };
-};
 
 /**
  * ON THE OWNER'S SHARD. The caller's access, then the active path as text turns. Every refusal is a value, so the action words it.
@@ -164,7 +122,7 @@ export const readCopySource = internalQuery
         // One read, newest first, counted in stored bytes as well as rows (tool output is read whole though the copy keeps none of it):
         // a chat past either cap is refused, never cut and never left to the transaction's own limit. A branched chat copies the path
         // its owner is looking at.
-        const { complete, rows } = await readActivePath(context, raw);
+        const { complete, rows } = await readActivePathBounded(context, raw._id, raw.activeLeafMessageId, COPY_MAX_ROWS);
 
         if (!complete || rows.length > COPY_MAX_ROWS) {
             return { ok: false as const, reason: "too-long" as const };

@@ -5,23 +5,15 @@ import { LunoraError } from "lunorash/server";
 
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx as QueryContext } from "../../_generated/server";
-import { refuseHostThread } from "../../acp/lib/host-thread";
-import type { ByteMeter } from "../../agent/branch-rows";
-import { FORK_READ_BYTES, isPathTooLong, LEAF_DESCENT_MAX_STEPS, pathPageBefore, resolveLeafRowBounded, walkPath } from "../../agent/branch-rows";
-import { getMaxMessage } from "../../agent/messages";
+import { isHostRunThread } from "../../acp/lib/host-thread";
+import { readActivePathBounded } from "../../agent/active-path";
 import { isOrgMember } from "../../agent/org-share";
 import { checkThreadAccessBatchHandler } from "../../agent/threads";
 import { toUIMessages } from "../../agent/ui-messages";
 import type { MessageDoc } from "../../agent/validators";
 import { isThreadLocked } from "../../lib/thread-lock";
+import { SNAPSHOT_ERROR_CODES } from "./snapshot-error-codes";
 import { buildSnapshotMessages, SNAPSHOT_MAX_BYTES, SNAPSHOT_MAX_MESSAGES, SNAPSHOT_MAX_ROWS, snapshotBytes, snapshotDigest, snapshotTitle } from "./snapshot";
-
-/** What `error.data.code` carries, for the web app to word in the person's language. */
-export const SNAPSHOT_ERROR_CODES = {
-    notShareable: "SNAPSHOT_NOT_SHAREABLE",
-    tooLong: "SNAPSHOT_TOO_LONG",
-    tooMany: "SNAPSHOT_TOO_MANY",
-} as const;
 
 const tooLong = (): LunoraError =>
     new LunoraError("PAYLOAD_TOO_LARGE", "This chat is too long to share as a snapshot.", { data: { code: SNAPSHOT_ERROR_CODES.tooLong } });
@@ -29,37 +21,25 @@ const tooLong = (): LunoraError =>
 export const notShareable = (message: string): LunoraError => new LunoraError("BAD_REQUEST", message, { data: { code: SNAPSHOT_ERROR_CODES.notShareable } });
 
 /**
- * The chat's active path, newest first, at most `SNAPSHOT_MAX_ROWS + 1` rows and `FORK_READ_BYTES` of stored bytes in one transaction
- * (tool output is read whole though a snapshot without tool details keeps none of it): `complete` is false when either ended the read,
- * so a chat past the caps is refused with the typed size error and never left to the transaction's own read limit. A branched chat
- * shares the path its owner is looking at. A leaf that no longer exists is found from the top under the same budget.
+ * Why a chat may not show a snapshot now, or `null`: the one rule a draft refuses by and a read of a link re-checks
+ * (`chat/snapshots.ts#threadStillShareable`), so a new refusal is added once.
  */
-const readActivePath = async (
-    context: QueryContext,
-    threadId: Id<"threads">,
-    activeLeafMessageId: string | undefined,
-): Promise<{ complete: boolean; rows: Doc<"messages">[] }> => {
-    const meter: ByteMeter = { limit: FORK_READ_BYTES, used: 0 };
-    const limit = SNAPSHOT_MAX_ROWS + 1;
-    let start;
-
-    try {
-        start = activeLeafMessageId
-            ? await resolveLeafRowBounded(context, threadId, activeLeafMessageId, LEAF_DESCENT_MAX_STEPS, meter)
-            : await getMaxMessage(context, threadId);
-    } catch (error) {
-        throw isPathTooLong(error) ? tooLong() : error;
+export const snapshotRefusal = (
+    thread: Parameters<typeof isThreadLocked>[0] & Pick<Doc<"threads">, "deleted" | "deletingAt" | "isTemporary" | "runner">,
+): string | null => {
+    if (isThreadLocked(thread)) {
+        return "Unlock and stop locking this chat before you share it.";
     }
 
-    if (!start) {
-        return { complete: true, rows: [] };
+    if (thread.deleted === true || thread.deletingAt !== undefined || thread.isTemporary === true) {
+        return "This chat cannot be shared.";
     }
 
-    const { next, rows } = activeLeafMessageId
-        ? await walkPath(context, threadId, start, { limit, meter })
-        : await pathPageBefore(context, threadId, start, { limit, meter });
+    if (isHostRunThread(thread)) {
+        return "A coding-agent thread runs on your computer and cannot be shared as a snapshot.";
+    }
 
-    return { complete: next === null, rows: rows as Doc<"messages">[] };
+    return null;
 };
 
 /**
@@ -85,15 +65,11 @@ export const buildSnapshotDraft = async (
 
     const { thread } = access;
 
-    if (isThreadLocked(thread)) {
-        throw notShareable("Unlock and stop locking this chat before you share it.");
-    }
+    const refusal = snapshotRefusal(thread);
 
-    if (thread.deleted === true || thread.deletingAt !== undefined || thread.isTemporary === true) {
-        throw notShareable("This chat cannot be shared.");
+    if (refusal !== null) {
+        throw notShareable(refusal);
     }
-
-    refuseHostThread(thread, "shared as a snapshot");
 
     if (thread.userId === undefined) {
         throw new LunoraError("NOT_FOUND", "Chat not found");
@@ -101,7 +77,7 @@ export const buildSnapshotDraft = async (
 
     // One metered read, newest first: a chat past the row or byte cap is refused, never cut. Every stored row of the path counts toward
     // the row cap, a failed or pending one too; only successful rows are shared.
-    const path = await readActivePath(context, args.threadId, thread.activeLeafMessageId);
+    const path = await readActivePathBounded(context, args.threadId, thread.activeLeafMessageId, SNAPSHOT_MAX_ROWS);
 
     if (!path.complete || path.rows.length > SNAPSHOT_MAX_ROWS) {
         throw tooLong();

@@ -2,10 +2,11 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { isRateLimitedError } from "@lunora/react";
+import { SNAPSHOT_ERROR_CODES } from "@neore/backend/chat/snapshot-error-codes";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
@@ -29,13 +30,16 @@ const failureOf = (error: unknown): FailureReason => {
         case "CONFLICT": {
             return "changed";
         }
-        case "SNAPSHOT_NOT_SHAREABLE": {
+        // The caller has no admin access to the chat (or it is gone): as much a refusal as the chat's own state.
+        case "FORBIDDEN":
+        case "NOT_FOUND":
+        case SNAPSHOT_ERROR_CODES.notShareable: {
             return "notShareable";
         }
-        case "SNAPSHOT_TOO_LONG": {
+        case SNAPSHOT_ERROR_CODES.tooLong: {
             return "tooLong";
         }
-        case "SNAPSHOT_TOO_MANY": {
+        case SNAPSHOT_ERROR_CODES.tooMany: {
             return "tooMany";
         }
         default: {
@@ -48,7 +52,7 @@ const failureOf = (error: unknown): FailureReason => {
  * The Public tab's snapshot section: review a frozen, expiring copy of the chat, create its link, and list or revoke every snapshot
  * link the person has made or owns. A link's token is shown once, when it is made (only its hash is kept).
  */
-const SnapshotShare = ({ canShare, threadId }: { canShare: boolean; threadId: string }) => {
+const SnapshotShare = ({ threadId }: { threadId: string }) => {
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
@@ -72,11 +76,15 @@ const SnapshotShare = ({ canShare, threadId }: { canShare: boolean; threadId: st
     const {
         data: draft,
         error: draftError,
+        isPlaceholderData: isDraftStale,
         refetch: refetchDraft,
-    } = useQuery(
-        crpc.chat.snapshots.previewSnapshot.queryOptions(reviewing ? { includeToolDetails, threadId: threadId as never } : skipToken, { live: false }),
-    );
-    const { data: listed } = useQuery(crpc.chat.snapshots.listSnapshots.queryOptions({}));
+    } = useQuery({
+        ...crpc.chat.snapshots.previewSnapshot.queryOptions(reviewing ? { includeToolDetails, threadId: threadId as never } : skipToken, { live: false }),
+        // The review stays up while the other form of it loads (tool details ticked), and cannot be created from until it is the right one.
+        placeholderData: keepPreviousData,
+    });
+    // Not live: a link is written and deleted in a `.global()` table, which re-runs no subscription; the mutations below refetch it.
+    const { data: listed, isError: listFailed, refetch: refetchList } = useQuery(crpc.chat.snapshots.listSnapshots.queryOptions({}, { live: false }));
     const { isPending: creating, mutate: create } = useMutation(
         crpc.chat.snapshots.createSnapshot.mutationOptions({
             onError: (error: unknown) => {
@@ -115,6 +123,8 @@ const SnapshotShare = ({ canShare, threadId }: { canShare: boolean; threadId: st
 
     const handleStart = useCallback(() => {
         setCreated(null);
+        // A review that was refused with tool details on starts again without them, not stuck on the same refusal.
+        setIncludeToolDetails(false);
         setReviewing(true);
     }, []);
     const handleCancel = useCallback(() => {
@@ -136,15 +146,18 @@ const SnapshotShare = ({ canShare, threadId }: { canShare: boolean; threadId: st
         }
     }, [created, t]);
 
-    if (!canShare) {
-        return null;
-    }
-
     const organizationName = organizations?.find((organization) => organization.id === thread?.organizationId)?.name;
-    // A refused preview is a chat that cannot be shared (too long, locked, trashed): "unknown" reads as that too.
+    // A refused preview is a chat that cannot be shared (too long, locked, trashed, or no admin access). Any other failure is the
+    // preview not loading (a network or server error): say that and offer a retry, never "cannot be shared".
     const draftReason = draftError ? failureOf(draftError) : undefined;
-    const shownReason = draftReason === "unknown" ? "notShareable" : draftReason;
-    const draftFailure = shownReason === undefined ? undefined : failures[shownReason];
+    const isDraftLoadFailure = draftReason === "unknown";
+    let draftFailure: string | undefined;
+
+    if (isDraftLoadFailure) {
+        draftFailure = t`The preview could not be loaded. Try again.`;
+    } else if (draftReason !== undefined) {
+        draftFailure = failures[draftReason];
+    }
 
     return (
         <section aria-label={t`Snapshot link`} className="flex flex-col gap-3 border-t pt-3">
@@ -165,16 +178,28 @@ const SnapshotShare = ({ canShare, threadId }: { canShare: boolean; threadId: st
                     <p className="text-destructive text-sm" role="alert">
                         {draftFailure}
                     </p>
-                    <Button onClick={handleCancel} variant="outline">
-                        {t`Cancel`}
-                    </Button>
+                    <div className="flex gap-2">
+                        {isDraftLoadFailure && (
+                            <Button
+                                onClick={() => {
+                                    void refetchDraft();
+                                }}
+                                variant="outline"
+                            >
+                                {t`Try again`}
+                            </Button>
+                        )}
+                        <Button onClick={handleCancel} variant="outline">
+                            {t`Cancel`}
+                        </Button>
+                    </div>
                 </div>
             )}
             {reviewing && !draftFailure && !draft && <p className="text-muted-foreground text-sm">{t`Loading the preview…`}</p>}
             {reviewing && draft && (
                 <SnapshotReview
                     audience={draft.canUseOrganization ? audience : "anyone"}
-                    creating={creating}
+                    creating={creating || isDraftStale}
                     days={days}
                     draft={draft}
                     includeToolDetails={includeToolDetails}
@@ -190,6 +215,22 @@ const SnapshotShare = ({ canShare, threadId }: { canShare: boolean; threadId: st
                 <Button onClick={handleStart} variant="outline">
                     {t`Share a snapshot link`}
                 </Button>
+            )}
+            {listFailed && !listed && (
+                <div className="flex flex-col gap-2">
+                    <p className="text-destructive text-sm" role="alert">
+                        {t`Your snapshot links could not be loaded.`}
+                    </p>
+                    <Button
+                        className="w-fit"
+                        onClick={() => {
+                            void refetchList();
+                        }}
+                        variant="outline"
+                    >
+                        {t`Try again`}
+                    </Button>
+                </div>
             )}
             {listed && listed.length > 0 && (
                 <div className="flex flex-col gap-2">

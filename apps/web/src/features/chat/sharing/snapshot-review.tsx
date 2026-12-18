@@ -2,6 +2,8 @@
 
 import { Field } from "@base-ui/react/field";
 import { useLingui } from "@lingui/react/macro";
+import type { ArgsOf, ReturnOf } from "@lunora/react";
+import type { api } from "@neore/backend/api";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { Label } from "@neore/ui/components/label";
@@ -9,29 +11,22 @@ import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { useCallback, useId } from "react";
 
-export type SnapshotAudience = "anyone" | "organization";
-/** The lifetimes a link may have (`vDays` in `backend/lunora/chat/snapshots.ts`). */
-const SNAPSHOT_DAY_CHOICES = [1, 7, 30] as const;
+import { formatToolName } from "./public-thread-message";
 
-export type SnapshotDays = (typeof SNAPSHOT_DAY_CHOICES)[number];
+type SnapshotDraft = ReturnOf<typeof api.chat.snapshots.previewSnapshot>;
+type CreateArguments = ArgsOf<typeof api.chat.snapshots.createSnapshot>;
 
-interface SnapshotDraftMessage {
-    parts: { input?: string; output?: string; text?: string; title?: string; toolName?: string; type: string; url?: string }[];
-    role: "assistant" | "user";
-    speakerName?: string;
-}
+export type SnapshotAudience = CreateArguments["audience"];
+export type SnapshotDays = CreateArguments["days"];
 
-interface SnapshotDraftView {
-    canUseOrganization: boolean;
-    messages: SnapshotDraftMessage[];
-    title?: string;
-}
+/** The lifetimes a link may have (`vDays` in `backend/lunora/chat/snapshots.ts`); a lifetime the backend drops fails the build here. */
+const SNAPSHOT_DAY_CHOICES = [1, 7, 30] as const satisfies ReadonlyArray<SnapshotDays>;
 
 interface SnapshotReviewProperties {
     audience: SnapshotAudience;
     creating: boolean;
     days: SnapshotDays;
-    draft: SnapshotDraftView;
+    draft: Pick<SnapshotDraft, "canUseOrganization" | "messages" | "title">;
     includeToolDetails: boolean;
     onAudienceChange: (audience: SnapshotAudience) => void;
     onCancel: () => void;
@@ -97,54 +92,54 @@ const SnapshotReview = ({
                         <li className="flex flex-col gap-0.5" key={`${message.role}-${String(index)}`}>
                             <span className="font-medium">{message.speakerName ?? (message.role === "user" ? t`You` : t`Assistant`)}</span>
                             {message.parts.map((part, partIndex) => {
-                                if (part.type === "text") {
-                                    return (
-                                        <span className="break-words whitespace-pre-wrap" key={`p-${String(partIndex)}`}>
-                                            {part.text}
-                                        </span>
-                                    );
+                                switch (part.type) {
+                                    case "attachment": {
+                                        return (
+                                            <span className="text-muted-foreground" key={`p-${String(partIndex)}`}>
+                                                {part.mediaType?.startsWith("image/") ? t`Image attachment (hidden)` : t`Attachment (hidden)`}
+                                            </span>
+                                        );
+                                    }
+                                    case "source-url": {
+                                        return (
+                                            <a
+                                                className="text-muted-foreground break-all underline"
+                                                href={part.url}
+                                                key={`p-${String(partIndex)}`}
+                                                rel="noopener noreferrer"
+                                                target="_blank"
+                                            >
+                                                {part.title ?? part.url}
+                                            </a>
+                                        );
+                                    }
+                                    case "text": {
+                                        return (
+                                            <span className="break-words whitespace-pre-wrap" key={`p-${String(partIndex)}`}>
+                                                {part.text}
+                                            </span>
+                                        );
+                                    }
+                                    case "tool": {
+                                        const toolName = formatToolName(part.toolName);
+
+                                        return (
+                                            <span className="text-muted-foreground flex flex-col gap-1 break-words" key={`p-${String(partIndex)}`}>
+                                                {t`Used ${toolName}`}
+                                                {(part.input !== undefined || part.output !== undefined) && (
+                                                    <details>
+                                                        <summary className="cursor-pointer">{t`Tool details`}</summary>
+                                                        {part.input !== undefined && <pre className="overflow-x-auto whitespace-pre-wrap">{part.input}</pre>}
+                                                        {part.output !== undefined && <pre className="overflow-x-auto whitespace-pre-wrap">{part.output}</pre>}
+                                                    </details>
+                                                )}
+                                            </span>
+                                        );
+                                    }
+                                    default: {
+                                        return null;
+                                    }
                                 }
-
-                                if (part.type === "tool") {
-                                    const toolName = part.toolName ?? "";
-
-                                    return (
-                                        <span className="text-muted-foreground flex flex-col gap-1 break-words" key={`p-${String(partIndex)}`}>
-                                            {t`Used ${toolName}`}
-                                            {(part.input !== undefined || part.output !== undefined) && (
-                                                <details>
-                                                    <summary className="cursor-pointer">{t`Tool details`}</summary>
-                                                    {part.input !== undefined && <pre className="overflow-x-auto whitespace-pre-wrap">{part.input}</pre>}
-                                                    {part.output !== undefined && <pre className="overflow-x-auto whitespace-pre-wrap">{part.output}</pre>}
-                                                </details>
-                                            )}
-                                        </span>
-                                    );
-                                }
-
-                                if (part.type === "attachment") {
-                                    return (
-                                        <span className="text-muted-foreground" key={`p-${String(partIndex)}`}>
-                                            {t`Attachment (hidden)`}
-                                        </span>
-                                    );
-                                }
-
-                                if (part.type === "source-url" && part.url !== undefined) {
-                                    return (
-                                        <a
-                                            className="text-muted-foreground break-all underline"
-                                            href={part.url}
-                                            key={`p-${String(partIndex)}`}
-                                            rel="noopener noreferrer"
-                                            target="_blank"
-                                        >
-                                            {part.title ?? part.url}
-                                        </a>
-                                    );
-                                }
-
-                                return null;
                             })}
                         </li>
                     ))}

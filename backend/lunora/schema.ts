@@ -819,10 +819,21 @@ export const schema = defineSchema({
         .index("by_user_and_status", ["userId", "status"])
         .index("by_user_and_createdAt", ["userId", "createdAt"]),
 
-    /** The frozen messages of one `chatSnapshots` row, read only by id once the row has passed its checks, and deleted with it. */
+    /**
+     * The frozen messages of one `chatSnapshots` row, read only by id once the row has passed its checks, and deleted with it. It
+     * carries its own owner, maker and expiry so a body whose row was never written (the two inserts have no transaction between them,
+     * and a worker can stop between them) is still reached by the expiry sweep and by erasure, which otherwise start from the row.
+     */
     chatSnapshotBodies: defineTable({
+        createdBy: v.string(),
+        expiresAt: v.number(),
         messages: v.array(vSnapshotMessage),
-    }).global(),
+        ownerId: v.string(),
+    })
+        .global()
+        .index("by_createdBy", ["createdBy"])
+        .index("by_expiresAt", ["expiresAt"])
+        .index("by_ownerId", ["ownerId"]),
 
     /**
      * A reviewed, frozen, expiring public copy of a chat's active path (`chat/snapshots.ts`). This row is the metadata the owner's list,
@@ -4575,11 +4586,11 @@ export const schema = defineSchema({
         // Set once the chat has a share card (`agent/share-card.ts`): the gate of the card trigger, and the due time of its pending
         // activity sync (0 = none pending). Written only by the card writers and the trigger's job; never a client field.
         shareCard: v.optional(v.number()),
-        // The newest snooze ordering: an owner's choice time (client clock, capped at the server's) or a wake's server time.
         // When this chat last stopped being shareable (locked, trashed, made temporary): a snapshot link made at or before it is dead
         // for good, whatever state the chat is in now or what the removal job does (`chat/snapshots.ts#threadStillShareable`).
         // Only ever moved forward, by the write that ends sharing; restore and passcode removal never clear it.
         snapshotsEndedAt: v.optional(v.number()),
+        // The newest snooze ordering: an owner's choice time (client clock, capped at the server's) or a wake's server time.
         // A queued snooze or unsnooze chosen before it changes nothing (`agent/table-writes.ts#setThreadSnooze`).
         snoozeChosenAt: v.optional(v.number()),
         // Hidden from the owner's active list until then. Written by `chat/thread-state.ts`, cleared by a wake (`agent/table-writes.ts#patchThread`).
