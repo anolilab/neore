@@ -89,6 +89,7 @@ import {
     verifyAsideAnswer,
 } from "./lib/aside";
 import { chargeDailyLimit } from "./lib/daily-limit";
+import { liveTextVisibleTo } from "./lib/shared-thread-live";
 import getAgent from "./lib/get-agent";
 import { throwUnlessGranted, threadGateOutcome } from "./lib/thread-gate";
 import { isHostRunThread } from "../acp/lib/host-thread";
@@ -239,7 +240,8 @@ export const readAsideSnapshot = internalQuery
         const newestFirst = await readPathRows(ctx, thread, unlockProof);
         const rows = fitAsideRows(newestFirst.slice(0, ASIDE_CONTEXT_ROWS).toReversed());
         const live = await findLiveStream(ctx, threadId, ctx.now);
-        const liveReply = live ? await readLiveReply(ctx, live) : undefined;
+        // The reply being written is its author's alone in a shared thread (`shared-thread-live.ts`).
+        const liveReply = live && (await liveTextVisibleTo(ctx, thread, live.userId, userId, ctx.now)) ? await readLiveReply(ctx, live) : undefined;
 
         return { ...(liveReply !== undefined && { liveReply }), rows, running: live !== undefined };
     });
