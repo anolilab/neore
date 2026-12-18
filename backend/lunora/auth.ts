@@ -65,7 +65,7 @@ import {
     TURNSTILE_SITE_KEY,
 } from "./env";
 import { parseOidcIssuer } from "./lib/env-validation";
-import { handOverGuestMerge } from "./lib/guest-merge-hand-over";
+import { handOverGuestMerge, withRetryRecord } from "./lib/guest-merge-hand-over";
 import { enqueueJob } from "./lib/job-queue";
 import { authLogger } from "./lib/logger";
 import type { ApiKeyAuthApi } from "./public-api/identity";
@@ -399,9 +399,24 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                 // The plugin deletes the guest right after this returns: the one better-auth user delete we let through
                 // (`auth/user-delete-guard.ts`). The allowance is granted AFTER the hand-over, so its clock covers only the gap to
                 // that delete, however long the hand-over takes. A failed hand-over is swallowed here, but then no allowance is granted: the delete that follows is refused and the guest is kept.
-                onLinkAccount: async ({ anonymousUser, newUser }) => {
+                onLinkAccount: async ({ anonymousUser, ctx, newUser }) => {
+                    const guestId = String(anonymousUser.user.id);
+                    const destinationId = String(newUser.user.id);
+                    const adapter = ctx.context.internalAdapter;
+
                     try {
-                        await hooks.onGuestConverted?.(String(anonymousUser.user.id), String(newUser.user.id));
+                        // Retry records first: a hand-over that fails is handed over again at the destination's next sign-in
+                        // (`auth/guest-conversion.ts`), and the cleanup keeps the guest meanwhile (`admin/cleanup.ts`).
+                        await withRetryRecord(
+                            {
+                                create: async (row) => await adapter.createVerificationValue(row),
+                                remove: async (identifier) => await adapter.deleteVerificationByIdentifier(identifier),
+                            },
+                            guestId,
+                            destinationId,
+                            authLogger,
+                            async () => await hooks.onGuestConverted?.(guestId, destinationId),
+                        );
                     } catch (error) {
                         // The account itself is created; losing the guest's history must not fail the sign-up. But the guest is not let go:
                         // the delete that follows is refused (no allowance below), so its rows stay where the merge can still find them.

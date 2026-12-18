@@ -19,6 +19,7 @@ import { cascadeDeleteUserNow } from "../auth/hooks";
 import { deleteEventWebhookHostsOf } from "../auth/gdpr";
 import { callOnShard } from "../lib/cross-shard";
 import { decryptKey, encryptKey } from "../lib/encryption";
+import { guestRetryIdentifier } from "../lib/guest-merge-hand-over";
 import { ROOT_SHARD_KEY } from "../lib/shard-context";
 import { isShardRoutingEnabled } from "../lib/shard-namespace";
 import { MAX_LENGTH } from "../lib/validators";
@@ -325,7 +326,16 @@ export const getEligibleUsers = internalQuery
 export const beginCleanupErasure = internalMutation
     .input({ runId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
     .output(v.object({ deletionBegun: v.boolean(), started: v.boolean() }))
-    .mutation(async ({ args, ctx }) => await beginCleanupLease(ctx, args.userId, args.runId, ctx.now));
+    .mutation(async ({ args, ctx }) => {
+        // A guest whose hand-over failed has a retry record until it lapses or the retry succeeds (`lib/guest-merge-hand-over.ts`): kept.
+        const { page } = await ctx.db.verification.findMany({ consistency: "primary", where: { identifier: guestRetryIdentifier(args.userId) } });
+
+        if (page.some((row) => new Date(row.expiresAt).getTime() > ctx.now)) {
+            return { deletionBegun: false, started: false };
+        }
+
+        return await beginCleanupLease(ctx, args.userId, args.runId, ctx.now);
+    });
 
 /** Records on this run's marker that the pass has begun to delete the guest (`lib/account-moves.ts#markCleanupDeletionBegun`). */
 export const cleanupBeginDeleting = internalMutation

@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { HAND_OVER_RECORD_TRIES, handOverGuestMerge } from "./guest-merge-hand-over";
+import {
+    HAND_OVER_RECORD_TRIES,
+    RETRY_RECORD_TTL_MS,
+    destinationRetryIdentifier,
+    guestRetryIdentifier,
+    handOverGuestMerge,
+    withRetryRecord,
+} from "./guest-merge-hand-over";
 
 describe("handOverGuestMerge", () => {
     it("writes the record, then queues the job", async () => {
@@ -99,5 +106,89 @@ describe("handOverGuestMerge", () => {
         );
 
         expect(mark).not.toHaveBeenCalled();
+    });
+});
+
+describe("withRetryRecord", () => {
+    const fakeStore = () => {
+        const rows = new Map<string, string>();
+
+        return {
+            rows,
+            store: {
+                create: vi.fn(async (row: { expiresAt: Date; identifier: string; value: string }) => {
+                    rows.set(row.identifier, row.value);
+                }),
+                remove: vi.fn(async (identifier: string) => {
+                    rows.delete(identifier);
+                }),
+            },
+        };
+    };
+    const log = { error: vi.fn() };
+
+    it("keeps both retry records and queues nothing when neither the record nor the marker can be written", async () => {
+        const { rows, store } = fakeStore();
+        const queue = vi.fn(async () => {});
+        const markFailure = new Error("marker unavailable");
+
+        await expect(
+            withRetryRecord(
+                store,
+                "guest-1",
+                "user-1",
+                log,
+                async () =>
+                    await handOverGuestMerge(
+                        async () => {
+                            throw new Error("shard unavailable");
+                        },
+                        queue,
+                        async () => {
+                            throw markFailure;
+                        },
+                    ),
+                () => 1000,
+            ),
+        ).rejects.toBe(markFailure);
+        expect(queue).not.toHaveBeenCalled();
+        expect([...rows.keys()].toSorted((a, b) => a.localeCompare(b))).toStrictEqual([destinationRetryIdentifier("user-1"), guestRetryIdentifier("guest-1")]);
+        expect(JSON.parse(rows.get(guestRetryIdentifier("guest-1"))!)).toStrictEqual({ destinationId: "user-1" });
+        expect(store.create.mock.calls[0]![0].expiresAt.getTime()).toBe(1000 + RETRY_RECORD_TTL_MS);
+    });
+
+    it("clears both records when the hand-over succeeds", async () => {
+        const { rows, store } = fakeStore();
+
+        await withRetryRecord(
+            store,
+            "guest-1",
+            "user-1",
+            log,
+            async () =>
+                await handOverGuestMerge(
+                    async () => {},
+                    async () => {},
+                ),
+        );
+
+        expect(rows.size).toBe(0);
+    });
+
+    it("still attempts the hand-over when the records cannot be written, and logs it", async () => {
+        const { store } = fakeStore();
+        const failing = {
+            ...store,
+            create: vi.fn(async () => {
+                throw new Error("verification store down");
+            }),
+        };
+        const handOver = vi.fn(async () => {});
+        const logger = { error: vi.fn() };
+
+        await withRetryRecord(failing, "guest-1", "user-1", logger, handOver);
+
+        expect(handOver).toHaveBeenCalledOnce();
+        expect(logger.error).toHaveBeenCalledOnce();
     });
 });

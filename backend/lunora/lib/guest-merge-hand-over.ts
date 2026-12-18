@@ -39,3 +39,72 @@ export const handOverGuestMerge = async (record: () => Promise<unknown>, queue: 
         throw failure.error;
     }
 };
+
+/** How long a pending retry record waits for the destination's next sign-in; the same as the password path's (`auth/guest-conversion.ts`). */
+export const RETRY_RECORD_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** The only place the retry records' identifiers are built. Both live in better-auth's `verification` store. */
+export const guestRetryIdentifier = (guestId: string): string => `guest-merge-retry:guest:${guestId}`;
+export const destinationRetryIdentifier = (destinationId: string): string => `guest-merge-retry:destination:${destinationId}`;
+
+/** The slice of better-auth's internal adapter the retry records use. `remove` is a no-op for an identifier that is not there. */
+export interface RetryRecordStore {
+    create: (row: { expiresAt: Date; identifier: string; value: string }) => Promise<unknown>;
+    remove: (identifier: string) => Promise<unknown>;
+}
+
+export interface RetryRecordLogger {
+    error: (message: string, error: unknown) => void;
+}
+
+/** The guest id a destination's retry record names, or `undefined` for a value this module did not write. */
+export const parseRetryGuestId = (value: string): string | undefined => {
+    try {
+        const parsed = JSON.parse(value) as { guestId?: unknown } | null;
+
+        return typeof parsed?.guestId === "string" ? parsed.guestId : undefined;
+    } catch {
+        return undefined;
+    }
+};
+
+/** Deletes both records of a pending merge. A failure is logged, not thrown: the expiry bounds a record that stays. */
+export const clearRetryRecord = async (store: RetryRecordStore, guestId: string, destinationId: string, log: RetryRecordLogger): Promise<void> => {
+    for (const identifier of [guestRetryIdentifier(guestId), destinationRetryIdentifier(destinationId)]) {
+        try {
+            await store.remove(identifier);
+        } catch (error) {
+            log.error(`[auth] clearing the retry record ${identifier} failed; it lapses on its own:`, error);
+        }
+    }
+};
+
+/**
+ * Runs a guest's hand-over with its retry records written first: the guest's (read by the admin cleanup, which then keeps the guest) and
+ * the destination's (read at the destination's next sign-in, which hands the guest over again). Both are cleared when the hand-over
+ * succeeds and kept when it throws. A record that cannot be written is logged and the hand-over still runs: that narrows the gap (a hand-over
+ * that then fails too is kept with nothing to retry it) but does not close it.
+ */
+export const withRetryRecord = async (
+    store: RetryRecordStore,
+    guestId: string,
+    destinationId: string,
+    log: RetryRecordLogger,
+    handOver: () => Promise<void>,
+    now: () => number = Date.now,
+): Promise<void> => {
+    const expiresAt = new Date(now() + RETRY_RECORD_TTL_MS);
+
+    try {
+        // Delete first: a second failed conversion into the same destination replaces the record, never stacks one.
+        await store.remove(guestRetryIdentifier(guestId));
+        await store.remove(destinationRetryIdentifier(destinationId));
+        await store.create({ expiresAt, identifier: guestRetryIdentifier(guestId), value: JSON.stringify({ destinationId }) });
+        await store.create({ expiresAt, identifier: destinationRetryIdentifier(destinationId), value: JSON.stringify({ guestId }) });
+    } catch (error) {
+        log.error(`[auth] writing the retry record for guest ${guestId} failed; a failed hand-over will not be retried:`, error);
+    }
+
+    await handOver();
+    await clearRetryRecord(store, guestId, destinationId, log);
+};

@@ -454,6 +454,40 @@ describe("the admin cleanup's erasing marker", () => {
         }
     });
 
+    it("leaves a guest alone while its hand-over retry record has not expired, and erases it once the record has lapsed", async () => {
+        const harness = lunoraTest(schema as never);
+        const now = Date.now();
+
+        try {
+            await harness.run(async (context: any) => {
+                await context.db.insert("verification", {
+                    createdAt: now,
+                    expiresAt: now + 60_000,
+                    identifier: "guest-merge-retry:guest:guest-pending",
+                    updatedAt: now,
+                    value: JSON.stringify({ destinationId: "user-new" }),
+                });
+                await context.db.insert("verification", {
+                    createdAt: now,
+                    expiresAt: now - 60_000,
+                    identifier: "guest-merge-retry:guest:guest-lapsed",
+                    updatedAt: now,
+                    value: JSON.stringify({ destinationId: "user-new" }),
+                });
+            });
+
+            expect(
+                await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId: "guest-pending" })),
+            ).toStrictEqual({ deletionBegun: false, started: false });
+            expect(await markers(harness, "guest-pending")).toStrictEqual([]);
+            expect(
+                await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-b", userId: "guest-lapsed" })),
+            ).toStrictEqual({ deletionBegun: false, started: true });
+        } finally {
+            harness.close();
+        }
+    });
+
     it("leaves a guest alone while a live merge is moving it, and sets no marker", async () => {
         const harness = lunoraTest(schema as never);
 
