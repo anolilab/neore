@@ -4149,6 +4149,10 @@ msgstr "Anonymous users inactive for this many days become eligible for deletion
 msgid "Another action already uses this key combination. Change or clear one of them to save."
 msgstr "Another action already uses this key combination. Change or clear one of them to save."
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Another action uses this key combination, so it does not run the command. Record another key to use it."
+msgstr "Another action uses this key combination, so it does not run the command. Record another key to use it."
+
 #: src/features/settings/components/personalization/memory-import-apps.ts
 msgid "Another assistant"
 msgstr "Another assistant"
@@ -7244,6 +7248,11 @@ msgstr "Cleanup failed"
 msgid "Clear"
 msgstr "Clear"
 
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Clear {0}"
+msgstr "Clear {0}"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-multi-select.tsx
 msgid "Clear all"
@@ -8240,6 +8249,22 @@ msgstr "Complex visual reasoning requiring transparent thinking over visual inpu
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Composer"
 msgstr "Composer"
+
+#: src/features/chat/thread/composer-phone-overflow.tsx
+msgid "Composer options"
+msgstr "Composer options"
+
+#: src/features/chat/thread/composer-phone-overflow.tsx
+msgid "Composer options, the context is filling up"
+msgstr "Composer options, the context is filling up"
+
+#: src/features/chat/thread/composer-phone-overflow.tsx
+msgid "Composer options, the context is full"
+msgstr "Composer options, the context is full"
+
+#: src/features/chat/thread/composer-phone-overflow.tsx
+msgid "Composer options, the context is nearly full"
+msgstr "Composer options, the context is nearly full"
 
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Composer status"
@@ -15409,7 +15434,7 @@ msgstr "Featured image"
 msgid "Features"
 msgstr "Features"
 
-#. placeholder {0}: enabledFeatures.join(", ")
+#. placeholder {0}: shownFeatures.join(", ")
 #: src/features/prompts/components/prompt-form-dialog.tsx
 msgid "Features: {0}"
 msgstr "Features: {0}"
@@ -28748,6 +28773,11 @@ msgstr "Reconnecting…"
 msgid "Record"
 msgstr "Record"
 
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Record {0}"
+msgstr "Record {0}"
+
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Record audio"
 msgstr "Record audio"
@@ -31572,6 +31602,14 @@ msgstr "Send a message to begin"
 msgid "Send a new verification link"
 msgstr "Send a new verification link"
 
+#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+msgid "Send and open next thread"
+msgstr "Send and open next thread"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Send and Open Next Thread"
+msgstr "Send and Open Next Thread"
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Send answer"
 msgstr "Send answer"
@@ -31600,6 +31638,15 @@ msgstr "Send feedback"
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Send from any mode"
 msgstr "Send from any mode"
+
+#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#~ msgid "Send from any mode (in a chat, then open the next thread)"
+#~ msgstr "Send from any mode (in a chat, then open the next thread)"
+
+#. placeholder {0}: labels.sendAndNextThread
+#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+msgid "Send from any mode (in a chat: {0})"
+msgstr "Send from any mode (in a chat: {0})"
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 #: src/features/auth/components/organization/organization-members-card.tsx
@@ -31646,6 +31693,15 @@ msgstr "Send queued message {0} now"
 #: src/features/develop/components/review-thread.tsx
 msgid "Send reply now"
 msgstr "Send reply now"
+
+#. placeholder {0}: defaultShortcut("sendAndNextThread")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#~ msgid "Send the message, then open the next thread in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the thread ({0}). The default key works only while Enter sends; in the other send modes it stays unbound until you record another key."
+#~ msgstr "Send the message, then open the next thread in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the thread ({0}). The default key works only while Enter sends; in the other send modes it stays unbound until you record another key."
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Send the message, then open the next thread in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the thread. It is off until you record a key; Cmd/Ctrl+Enter works for it only while Enter sends."
+msgstr "Send the message, then open the next thread in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the thread. It is off until you record a key; Cmd/Ctrl+Enter works for it only while Enter sends."
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Send the secret as <0>X-Gitlab-Token</0>, in plain text, as GitLab's secret token works. GitLab does not sign the body and sends no timestamp, so the secret is a bearer token: whoever holds it can send any request. Every delivery must also carry <1>X-Gitlab-Event-UUID</1>, which GitLab sends itself. Each accepted delivery is remembered by that UUID and its body, and a resend of it is answered as a duplicate. Requests carrying other signature headers are rejected."
@@ -33750,6 +33806,11 @@ msgstr "Stocks"
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Stop"
 msgstr "Stop"
+
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Stop {0}"
+msgstr "Stop {0}"
 
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
@@ -37213,6 +37274,10 @@ msgstr "This is too short: at least {minLength} characters."
 msgid "This is your organization's URL namespace"
 msgstr "This is your organization's URL namespace"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "This key does not run the command in the current send mode. Record another key to use it."
+msgstr "This key does not run the command in the current send mode. Record another key to use it."
+
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "This link has ended."
 msgstr "This link has ended."
@@ -39518,6 +39583,10 @@ msgstr "Use cases — what Neore does"
 #: src/routes/(public)/use-cases/index.tsx
 msgid "Use cases for Neore: routines, approvals and messaging apps"
 msgstr "Use cases for Neore: routines, approvals and messaging apps"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Use Cmd/Ctrl or Alt with a key that is not a paste, cut or copy key or another action's key"
+msgstr "Use Cmd/Ctrl or Alt with a key that is not a paste, cut or copy key or another action's key"
 
 #: src/features/chat/thread/composer-draw-dialog.tsx
 msgid "Use Drawing"

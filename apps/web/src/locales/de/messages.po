@@ -4150,6 +4150,10 @@ msgstr "Anonyme Benutzer, die so viele Tage inaktiv sind, können gelöscht werd
 msgid "Another action already uses this key combination. Change or clear one of them to save."
 msgstr "Eine andere Aktion verwendet diese Tastenkombination bereits. Ändere oder lösche eine der beiden, um zu speichern."
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Another action uses this key combination, so it does not run the command. Record another key to use it."
+msgstr "Eine andere Aktion verwendet diese Tastenkombination, daher führt sie den Befehl nicht aus. Zeichne eine andere Taste auf, um ihn zu verwenden."
+
 #: src/features/settings/components/personalization/memory-import-apps.ts
 msgid "Another assistant"
 msgstr "Ein anderer Assistent"
@@ -7245,6 +7249,11 @@ msgstr "Bereinigung fehlgeschlagen"
 msgid "Clear"
 msgstr "Löschen"
 
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Clear {0}"
+msgstr "Löschen: {0}"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-multi-select.tsx
 msgid "Clear all"
@@ -8237,6 +8246,22 @@ msgstr "Komplexes visuelles Reasoning, das transparentes Denken über visuelle E
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Composer"
 msgstr "Eingabefeld"
+
+#: src/features/chat/thread/composer-phone-overflow.tsx
+msgid "Composer options"
+msgstr "Optionen des Eingabefelds"
+
+#: src/features/chat/thread/composer-phone-overflow.tsx
+msgid "Composer options, the context is filling up"
+msgstr "Optionen des Eingabefelds, der Kontext füllt sich"
+
+#: src/features/chat/thread/composer-phone-overflow.tsx
+msgid "Composer options, the context is full"
+msgstr "Optionen des Eingabefelds, der Kontext ist voll"
+
+#: src/features/chat/thread/composer-phone-overflow.tsx
+msgid "Composer options, the context is nearly full"
+msgstr "Optionen des Eingabefelds, der Kontext ist fast voll"
 
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Composer status"
@@ -15406,7 +15431,7 @@ msgstr "Beitragsbild"
 msgid "Features"
 msgstr "Funktionen"
 
-#. placeholder {0}: enabledFeatures.join(", ")
+#. placeholder {0}: shownFeatures.join(", ")
 #: src/features/prompts/components/prompt-form-dialog.tsx
 msgid "Features: {0}"
 msgstr "Funktionen: {0}"
@@ -28745,6 +28770,11 @@ msgstr "Verbindung wird wiederhergestellt…"
 msgid "Record"
 msgstr "Aufzeichnen"
 
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Record {0}"
+msgstr "Aufzeichnen: {0}"
+
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Record audio"
 msgstr "Audio aufnehmen"
@@ -31569,6 +31599,14 @@ msgstr "Sende eine Nachricht, um zu beginnen"
 msgid "Send a new verification link"
 msgstr "Neuen Bestätigungslink senden"
 
+#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+msgid "Send and open next thread"
+msgstr "Senden und nächsten Thread öffnen"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Send and Open Next Thread"
+msgstr "Senden und nächsten Thread öffnen"
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Send answer"
 msgstr "Antwort senden"
@@ -31597,6 +31635,15 @@ msgstr "Feedback senden"
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Send from any mode"
 msgstr "Aus jedem Modus senden"
+
+#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#~ msgid "Send from any mode (in a chat, then open the next thread)"
+#~ msgstr "Aus jedem Modus senden (in einem Chat, danach den nächsten Thread öffnen)"
+
+#. placeholder {0}: labels.sendAndNextThread
+#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+msgid "Send from any mode (in a chat: {0})"
+msgstr "Aus jedem Modus senden (in einem Chat: {0})"
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 #: src/features/auth/components/organization/organization-members-card.tsx
@@ -31643,6 +31690,15 @@ msgstr "Nachricht {0} in der Warteschlange jetzt senden"
 #: src/features/develop/components/review-thread.tsx
 msgid "Send reply now"
 msgstr "Antwort jetzt senden"
+
+#. placeholder {0}: defaultShortcut("sendAndNextThread")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#~ msgid "Send the message, then open the next thread in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the thread ({0}). The default key works only while Enter sends; in the other send modes it stays unbound until you record another key."
+#~ msgstr "Die Nachricht senden und dann den nächsten Thread in der Seitenleiste öffnen, nach dem letzten einen neuen Chat. Läuft gerade eine Antwort, wird die Nachricht wie bei normalem Senden eingereiht oder in die Antwort gelenkt, und du bleibst im Thread ({0}). Die Standardtaste gilt nur, solange Enter sendet; in den anderen Sendemodi bleibt sie ungebunden, bis du eine andere Taste aufnimmst."
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Send the message, then open the next thread in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the thread. It is off until you record a key; Cmd/Ctrl+Enter works for it only while Enter sends."
+msgstr "Sendet die Nachricht und öffnet dann den nächsten Thread in der Seitenleiste, nach dem letzten einen neuen Chat. Läuft gerade eine Antwort, wird die Nachricht wie bei einem normalen Senden eingereiht oder gesteuert und du bleibst im Thread. Aus, bis du eine Taste aufzeichnest; Cmd/Strg+Enter funktioniert dafür nur, solange Enter sendet."
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Send the secret as <0>X-Gitlab-Token</0>, in plain text, as GitLab's secret token works. GitLab does not sign the body and sends no timestamp, so the secret is a bearer token: whoever holds it can send any request. Every delivery must also carry <1>X-Gitlab-Event-UUID</1>, which GitLab sends itself. Each accepted delivery is remembered by that UUID and its body, and a resend of it is answered as a duplicate. Requests carrying other signature headers are rejected."
@@ -33747,6 +33803,11 @@ msgstr "Aktien"
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Stop"
 msgstr "Stopp"
+
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Stop {0}"
+msgstr "Aufzeichnung beenden: {0}"
 
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
@@ -37210,6 +37271,10 @@ msgstr "Das ist zu kurz: mindestens {minLength} Zeichen."
 msgid "This is your organization's URL namespace"
 msgstr "Dies ist der URL-Namespace deiner Organisation"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "This key does not run the command in the current send mode. Record another key to use it."
+msgstr "Diese Taste führt den Befehl im aktuellen Sendemodus nicht aus. Zeichne eine andere Taste auf, um ihn zu verwenden."
+
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "This link has ended."
 msgstr "Dieser Link ist nicht mehr gültig."
@@ -39515,6 +39580,10 @@ msgstr "Anwendungsfälle – was Neore kann"
 #: src/routes/(public)/use-cases/index.tsx
 msgid "Use cases for Neore: routines, approvals and messaging apps"
 msgstr "Anwendungsfälle für Neore: Routinen, Genehmigungen und Messaging-Apps"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Use Cmd/Ctrl or Alt with a key that is not a paste, cut or copy key or another action's key"
+msgstr "Verwenden Sie Cmd/Strg oder Alt mit einer Taste, die weder zum Einfügen, Ausschneiden oder Kopieren dient noch zu einer anderen Aktion gehört"
 
 #: src/features/chat/thread/composer-draw-dialog.tsx
 msgid "Use Drawing"

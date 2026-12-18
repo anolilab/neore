@@ -5,6 +5,7 @@ import { ANONYMOUS_FREE_MODEL } from "@neore/ai/constants";
 import { enabledModelOf, resolveRetiredModelId } from "@neore/ai/models";
 import { useUnlockProof } from "@neore/client-runtime";
 import { Switch } from "@neore/ui/components/switch";
+import cn from "@neore/ui/utils/cn";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
 import { useId } from "react";
@@ -108,9 +109,14 @@ const ComposerModelSelector: FC<ComposerModelSelectorProps> = ({ className }) =>
         }
     };
 
+    // The comparison trigger (provider chips and a count) needs the wider narrow-strip cap; only a single model's name is cut to 100px on a phone.
+    const isComparing = !isAnonymous && comparisonMode && selectedModelsForComparison.length >= MIN_COMPARISON_MODELS;
     const baseClassName =
         className ||
-        "bg-transparent hover:bg-surface-row-hover dark:hover:bg-surface-row-hover rounded-lg text-foreground h-7 max-w-[200px] @max-[26rem]/strip:max-w-[160px]";
+        cn(
+            "bg-transparent hover:bg-surface-row-hover dark:hover:bg-surface-row-hover rounded-lg text-foreground h-7 max-w-[200px] @max-[26rem]/strip:max-w-[160px]",
+            !isComparing && "max-sm:@max-[26rem]/strip:max-w-[100px]",
+        );
 
     return (
         <>
@@ -122,18 +128,22 @@ const ComposerModelSelector: FC<ComposerModelSelectorProps> = ({ className }) =>
                 modelId={effectiveModelId}
                 onSelect={handleSelect}
                 onSelectMultiple={handleSelectMultiple}
-                selectedModelIds={
-                    !isAnonymous && comparisonMode && selectedModelsForComparison.length >= MIN_COMPARISON_MODELS ? selectedModelsForComparison : undefined
-                }
+                selectedModelIds={isComparing ? selectedModelsForComparison : undefined}
                 size="sm"
                 variant="ghost"
             />
             {canRouteAuto && (
-                <div aria-labelledby={autoLabelId} className="flex items-center gap-1.5" role="group">
+                <div
+                    aria-labelledby={autoLabelId}
+                    className="flex items-center gap-1.5 max-sm:min-h-11 max-sm:min-w-11 max-sm:justify-center max-sm:px-2.5"
+                    role="group"
+                >
                     <span className="text-muted-foreground text-xs @max-[26rem]/strip:sr-only" id={autoLabelId}>{t`Auto`}</span>
                     <Switch
                         aria-labelledby={autoLabelId}
+                        // The switch is 14px tall; its hit area (an `after:` box) is a 44px square centred on the track on a phone, filling the 44px box the group reserves.
                         checked={autoModel}
+                        className="max-sm:after:inset-auto max-sm:after:top-1/2 max-sm:after:left-1/2 max-sm:after:size-11 max-sm:after:-translate-1/2"
                         disabled={(Boolean(threadId) && isRunning) || autoModelPending}
                         onCheckedChange={(checked) => {
                             setAutoModel(checked).catch((error: unknown) => {
