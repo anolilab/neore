@@ -341,8 +341,8 @@ const Chat = () => {
     // Locked, gone or no longer shared: the saved copy is dropped, and nothing of it stays on screen.
     const showRefused = useCallback(
         (refusedThreadId: string, { isPublished = false }: { isPublished?: boolean } = {}) => {
-            // A refusal read earlier and published then is acted on once: a repeat of it after the chat reopened (the refusal lifted)
-            // clears nothing.
+            // A published refusal already cleared the screen when it arrived. If a later authorized read has reopened the chat since
+            // (the saved copy was still being dropped), this late call must not blank the reopened chat or abort a resend started on it.
             if (isPublished && !returnedPrompts.isRefused(refusedThreadId)) {
                 return;
             }
@@ -778,7 +778,9 @@ const Chat = () => {
     // The error that stops the resend, or undefined to let it go: a chat that is locked or deleted drops the item (a refusal of the chat),
     // while one in the trash, which its owner can undo, or one the person may no longer write to, keeps the prompt with the reason.
     const savedChatStop = async (item: ReturnedPrompt, target: string | undefined): Promise<ChatError | undefined> => {
-        if (target !== undefined || item.clientMessageId === null || item.savedThreadId !== undefined) {
+        // Checked on every resend, linked item or not: a chat that was in the trash or not writable then may be so no longer, and a
+        // link is not proof the chat still takes the send (a later attempt would otherwise be refused, and the item dropped).
+        if (target !== undefined || item.clientMessageId === null) {
             return undefined;
         }
 
@@ -793,8 +795,7 @@ const Chat = () => {
             return undefined;
         }
 
-        // A chat that is trashed or off limits is looked up again on the next resend: it may be restored or granted meanwhile.
-        if (saved.outcome !== "trashed" && saved.outcome !== "denied") {
+        if (item.savedThreadId !== saved.threadId) {
             returnedPrompts.update(item.id, { savedThreadId: saved.threadId });
         }
 

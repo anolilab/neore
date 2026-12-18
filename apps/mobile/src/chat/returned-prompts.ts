@@ -167,7 +167,7 @@ export const createReturnedPrompts = ({ now = Date.now }: { now?: () => number }
         forget: (chat, observedAt = now(), options = {}) => {
             if (options.isGone === true) {
                 gone.add(chat);
-            } else if ((allowedFrom.get(chat) ?? -Infinity) > observedAt) {
+            } else if ((allowedFrom.get(chat) ?? -Infinity) >= observedAt) {
                 return;
             }
 

@@ -458,29 +458,20 @@ export const listStartClaimRoutes = internalQuery
         });
     });
 
-/** The senders whose claims sit on an erased chat owner's shard, from the routes that name it: a page, as their claims go before the routes. */
-export const listStartClaimSendersOfOwner = internalQuery
+/**
+ * The collaborators whose saved send claims sit on an erasing chat owner's shard, a page at a time. Their claims are erased there
+ * before their route goes (`gdpr/steps.ts#eraseStartClaimsOnOwnerShards`), so a collaborator's own later erasure never loses the
+ * way to a claim that outlived the owner: a route is dropped as it is swept, so each call reads the first.
+ */
+export const listStartClaimRoutesToOwner = internalQuery
     .input({ limit: v.number(), ownerId: v.string().max(MAX_LENGTH.id) })
-    .output(v.array(v.string()))
+    .output(v.array(v.object({ ownerId: v.string(), senderId: v.string() })))
     .query(async ({ args: { limit, ownerId }, ctx }) => {
         const { page } = await ctx.db.startClaimRoutes.findMany({ consistency: "primary", limit, where: { ownerId } });
 
-        return [...new Set(page.map((route) => route.userId))];
-    });
-
-/**
- * Removes the routes that point at an erased chat owner's shard, a batch per call: their shard goes with them, and a collaborator's
- * route to it names an account that is gone. Repeated by the erasure while `hasMore`.
- */
-export const dropStartClaimRoutesOfOwner = internalMutation
-    .input({ ownerId: v.string().max(MAX_LENGTH.id) })
-    .output(v.object({ hasMore: v.boolean() }))
-    .mutation(async ({ args: { ownerId }, ctx }) => {
-        const { page } = await ctx.db.startClaimRoutes.findMany({ consistency: "primary", limit: ERASE_CLAIMS_BATCH, where: { ownerId } });
-
-        await Promise.all(page.map((route) => ctx.db.delete("startClaimRoutes", route._id)));
-
-        return { hasMore: page.length === ERASE_CLAIMS_BATCH };
+        return page.map((route) => {
+            return { ownerId: route.ownerId, senderId: route.userId };
+        });
     });
 
 /** Takes the route to an owner shard away once that shard's claims of the sender are gone. */
