@@ -67,8 +67,8 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 const { default: schema } = await import("../schema");
 const snapshots = await import("./snapshots");
 const { eraseChatSnapshotsBatch } = await import("./gdpr");
-const { enableThreadLock } = await import("../agent/thread-lock");
-const { softDeleteThread } = await import("../agent/threads");
+const { enableThreadLock, removeThreadPasscode } = await import("../agent/thread-lock");
+const { restoreThread, softDeleteThread } = await import("../agent/threads");
 const { hashSnapshotToken, SNAPSHOT_REMOVAL_BATCH } = await import("./lib/snapshot-store");
 const { DAY_MS, SNAPSHOT_MAX_PER_THREAD, SNAPSHOT_MAX_ROWS } = await import("./lib/snapshot");
 const { REDACTED } = await import("../lib/secret-redaction");
@@ -496,6 +496,192 @@ describe("expiry, revocation and the one answer", () => {
         await harness.run(async (ctx: any) => await ctx.runMutation(softDeleteThread, { threadId } as never));
 
         expect(await read(token)).toBeNull();
+    });
+});
+
+/** The snapshot removal jobs a lifecycle write scheduled: the ones carrying a cutoff (other jobs of the same write name a user or none). */
+const endJobs = () =>
+    harness.scheduler.list().filter((entry) => {
+        const args = entry.args as { endedAt?: number; threadId?: string } | undefined;
+
+        return args?.threadId === threadId && typeof args.endedAt === "number";
+    });
+
+const runEndJob = async (args: unknown) => await harness.run(async (ctx: any) => await ctx.runMutation(snapshots.endThreadSnapshots, args));
+
+const insertLink = async (fields: { createdAt: number; createdBy: string; expiresAt?: number; ownerId: string; tokenHash: string }, onThread = threadId) =>
+    await harness.run(async (ctx: any) => {
+        const bodyId = await ctx.db.insert("chatSnapshotBodies", { messages: [] });
+
+        return await ctx.db.insert("chatSnapshots", {
+            audience: "anyone",
+            bodyId,
+            expiresAt: NOW + 30 * DAY_MS,
+            includesToolDetails: false,
+            messageCount: 0,
+            threadId: onThread,
+            ...fields,
+        });
+    });
+
+describe("links ended by a lifecycle change, whatever the job does", () => {
+    it("stays dead when the passcode is removed before the removal job has run", async () => {
+        await seedChat();
+        const { token } = await create();
+
+        await as(OWNER).mutation(enableThreadLock as never, { passcode: "correct horse battery", threadId } as never);
+        vi.setSystemTime(NOW + 1000);
+        await as(OWNER).mutation(removeThreadPasscode as never, { passcode: "correct horse battery", threadId } as never);
+
+        // The chat is shareable again and the job has not run: the old link must not open.
+        expect(await read(token)).toBeNull();
+        expect(endJobs()).toHaveLength(1);
+
+        const fresh = await create();
+
+        expect(await read(fresh.token)).not.toBeNull();
+    });
+
+    it("keeps a link made after trash, restore and a new share when the old job runs", async () => {
+        await seedChat();
+        const old = await create();
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(softDeleteThread, { threadId } as never));
+        vi.setSystemTime(NOW + 1000);
+        await harness.run(async (ctx: any) => await ctx.runMutation(restoreThread, { threadId } as never));
+        vi.setSystemTime(NOW + 2000);
+
+        const fresh = await create();
+
+        expect(await read(old.token)).toBeNull();
+        expect(await read(fresh.token)).not.toBeNull();
+
+        const [job] = endJobs();
+
+        expect(job).toBeDefined();
+        await runEndJob(job?.args);
+
+        expect(await read(fresh.token)).not.toBeNull();
+        expect(await rows("chatSnapshots")).toHaveLength(1);
+        expect(await rows("chatSnapshotBodies")).toHaveLength(1);
+    });
+
+    it("carries its cutoff through every page, so a link made meanwhile is not taken by a later page", async () => {
+        await seedChat();
+
+        // More old links than one page removes (expired ones still count as rows until the job takes them).
+        for (let index = 0; index < SNAPSHOT_MAX_PER_THREAD + 2; index += 1) {
+            await insertLink({ createdAt: NOW - 1000, createdBy: OWNER, expiresAt: 1, ownerId: OWNER, tokenHash: `old-${String(index)}` });
+        }
+
+        vi.setSystemTime(NOW + 1000);
+
+        const fresh = await create();
+
+        await runEndJob({ endedAt: NOW, threadId });
+
+        const [next] = endJobs();
+
+        expect(next?.args).toEqual({ endedAt: NOW, threadId });
+        // The page took 11 of the 12 old links: one old and the new one are left.
+        expect(await rows("chatSnapshots")).toHaveLength(2);
+
+        await runEndJob(next?.args);
+
+        expect(await rows("chatSnapshots")).toHaveLength(1);
+        expect(await read(fresh.token)).not.toBeNull();
+    });
+});
+
+describe("the links a person can manage", () => {
+    it("lists every link the caller owns or made, past 50, so each one stays revocable", async () => {
+        const otherChat = (await harness.run(
+            async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Theirs", userId: STRANGER }),
+        )) as string;
+
+        for (let index = 0; index < 25; index += 1) {
+            await insertLink({ createdAt: NOW - index, createdBy: OWNER, ownerId: OWNER, tokenHash: `own-${String(index)}` });
+            await insertLink({ createdAt: NOW - index, createdBy: ADMIN, ownerId: OWNER, tokenHash: `grantee-${String(index)}` });
+            await insertLink({ createdAt: NOW - index, createdBy: OWNER, ownerId: STRANGER, tokenHash: `elsewhere-${String(index)}` }, otherChat);
+        }
+
+        expect(await as(OWNER).query(snapshots.listSnapshots as never, {} as never)).toHaveLength(75);
+    });
+
+    it("refuses a new link once the caller has made 50 live ones, whoever owns the chats", async () => {
+        await seedChat();
+        await harness.run(
+            async (ctx: any) => await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "admin", threadId, userId: ADMIN }),
+        );
+        const otherChat = (await harness.run(
+            async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Theirs", userId: STRANGER }),
+        )) as string;
+
+        for (let index = 0; index < 50; index += 1) {
+            await insertLink({ createdAt: NOW, createdBy: ADMIN, ownerId: STRANGER, tokenHash: `made-${String(index)}` }, otherChat);
+        }
+
+        await expect(create({}, ADMIN)).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
+        expect(await rows("chatSnapshots")).toHaveLength(50);
+        await expect(create({}, OWNER)).resolves.toBeDefined();
+    });
+});
+
+describe("a branched chat", () => {
+    const textsOf = async () => (await draftOf()).messages.flatMap((message) => message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])));
+
+    it("shares the path its owner is looking at, never the sibling reply", async () => {
+        const prompt = await addMessage(0, "user", [asText("question")]);
+        const kept = await addMessage(1, "assistant", [asText("kept reply")], { parentMessageId: prompt });
+
+        vi.setSystemTime(NOW + 1000);
+        await addMessage(1, "assistant", [asText("other reply")], { parentMessageId: prompt });
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { activeLeafMessageId: kept }));
+
+        expect(await textsOf()).toEqual(["question", "kept reply"]);
+    });
+
+    it("finds the displayed leaf when the stored one no longer exists", async () => {
+        const prompt = await addMessage(0, "user", [asText("question")]);
+
+        await addMessage(1, "assistant", [asText("first reply")], { parentMessageId: prompt });
+        vi.setSystemTime(NOW + 1000);
+        await addMessage(1, "assistant", [asText("latest reply")], { parentMessageId: prompt });
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { activeLeafMessageId: "gone-leaf" }));
+
+        expect(await textsOf()).toEqual(["question", "latest reply"]);
+    });
+});
+
+describe("reading a chat whose stored rows are large", () => {
+    const addToolRows = async (count: number) => {
+        await addMessage(0, "user", [asText("question")]);
+
+        for (let step = 1; step <= count; step += 1) {
+            await addMessage(
+                1,
+                "tool",
+                [{ output: { type: "text", value: "x".repeat(1_500_000) }, toolCallId: `call-${String(step)}`, toolName: "fetch", type: "tool-result" }],
+                { stepOrder: step, tool: true },
+            );
+        }
+    };
+
+    it("answers the typed size refusal, not a read of every row, when tool output is large though the text is short", async () => {
+        await addToolRows(25);
+
+        await expect(as(OWNER).query(snapshots.previewSnapshot as never, { includeToolDetails: false, threadId } as never)).rejects.toMatchObject({
+            data: { code: "SNAPSHOT_TOO_LONG" },
+        });
+    });
+
+    it("does the same on a branched chat whose stored leaf is gone", async () => {
+        await addToolRows(25);
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { activeLeafMessageId: "gone-leaf" }));
+
+        await expect(as(OWNER).query(snapshots.previewSnapshot as never, { includeToolDetails: false, threadId } as never)).rejects.toMatchObject({
+            data: { code: "SNAPSHOT_TOO_LONG" },
+        });
     });
 });
 

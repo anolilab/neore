@@ -301,6 +301,33 @@ describe("events tracked before PostHog initialises", () => {
         expect(stored).toContain("invite=redacted&lang=de");
     });
 
+    it("stores no snapshot link's token, from the address, the referrer or a property", async () => {
+        const client = await loadClientModule();
+        const token = "ab12".repeat(16);
+
+        client.setMeasurementConsent(true);
+        const referrer = vi.spyOn(document, "referrer", "get").mockReturnValue(`https://neore.test/auth/sign-in?redirectTo=%2Fsnapshot%2F${token}`);
+
+        globalThis.history.replaceState(null, "", `/snapshot/${token}`);
+        client.queueEvent("snapshot_opened", { link: `/snapshot/${token}` });
+        globalThis.history.replaceState(null, "", "/");
+        referrer.mockRestore();
+
+        const stored = sessionStorage.getItem(client.PENDING_EVENTS_KEY) ?? "";
+
+        expect(stored).not.toContain(token);
+        expect(JSON.parse(stored)).toStrictEqual([
+            expect.objectContaining({
+                properties: expect.objectContaining({
+                    $current_url: `${globalThis.location.origin}/snapshot/redacted`,
+                    $pathname: "/snapshot/redacted",
+                    $referrer: "https://neore.test/auth/sign-in?redirectTo=%2Fsnapshot%2Fredacted",
+                    link: "/snapshot/redacted",
+                }),
+            }),
+        ]);
+    });
+
     it("stores no prompt link's text or fragment, from the address, the referrer or a property", async () => {
         const client = await loadClientModule();
 
@@ -413,6 +440,22 @@ describe("the landing page view", () => {
             },
             { timestamp: new Date("2026-11-12T10:00:01.000Z") },
         ]);
+    });
+
+    it("names no snapshot link's token when the visitor lands on one", async () => {
+        const client = await loadClientModule();
+        const token = "cd34".repeat(16);
+
+        globalThis.history.replaceState(null, "", `/snapshot/${token}`);
+        client.recordLandingPageview();
+        globalThis.history.replaceState(null, "", "/");
+        client.flushPendingCaptures(await client.loadPostHog());
+
+        expect(JSON.stringify(posthog.capture.mock.calls)).not.toContain(token);
+        expect(posthog.capture.mock.calls[0]?.[1]).toMatchObject({
+            $current_url: `${globalThis.location.origin}/snapshot/redacted`,
+            $pathname: "/snapshot/redacted",
+        });
     });
 
     it("is sent cookieless after a refusal, as PostHog's own was, and not when PostHog captures nothing", async () => {

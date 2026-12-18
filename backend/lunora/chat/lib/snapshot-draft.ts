@@ -3,11 +3,12 @@
  */
 import { LunoraError } from "lunorash/server";
 
-import type { Id } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx as QueryContext } from "../../_generated/server";
 import { refuseHostThread } from "../../acp/lib/host-thread";
-import { listActivePathPage } from "../../agent/branches";
-import { listMessagesByThreadIdHandler } from "../../agent/messages";
+import type { ByteMeter } from "../../agent/branch-rows";
+import { FORK_READ_BYTES, isPathTooLong, LEAF_DESCENT_MAX_STEPS, pathPageBefore, resolveLeafRowBounded, walkPath } from "../../agent/branch-rows";
+import { getMaxMessage } from "../../agent/messages";
 import { isOrgMember } from "../../agent/org-share";
 import { checkThreadAccessBatchHandler } from "../../agent/threads";
 import { toUIMessages } from "../../agent/ui-messages";
@@ -26,6 +27,40 @@ const tooLong = (): LunoraError =>
     new LunoraError("PAYLOAD_TOO_LARGE", "This chat is too long to share as a snapshot.", { data: { code: SNAPSHOT_ERROR_CODES.tooLong } });
 
 export const notShareable = (message: string): LunoraError => new LunoraError("BAD_REQUEST", message, { data: { code: SNAPSHOT_ERROR_CODES.notShareable } });
+
+/**
+ * The chat's active path, newest first, at most `SNAPSHOT_MAX_ROWS + 1` rows and `FORK_READ_BYTES` of stored bytes in one transaction
+ * (tool output is read whole though a snapshot without tool details keeps none of it): `complete` is false when either ended the read,
+ * so a chat past the caps is refused with the typed size error and never left to the transaction's own read limit. A branched chat
+ * shares the path its owner is looking at. A leaf that no longer exists is found from the top under the same budget.
+ */
+const readActivePath = async (
+    context: QueryContext,
+    threadId: Id<"threads">,
+    activeLeafMessageId: string | undefined,
+): Promise<{ complete: boolean; rows: Doc<"messages">[] }> => {
+    const meter: ByteMeter = { limit: FORK_READ_BYTES, used: 0 };
+    const limit = SNAPSHOT_MAX_ROWS + 1;
+    let start;
+
+    try {
+        start = activeLeafMessageId
+            ? await resolveLeafRowBounded(context, threadId, activeLeafMessageId, LEAF_DESCENT_MAX_STEPS, meter)
+            : await getMaxMessage(context, threadId);
+    } catch (error) {
+        throw isPathTooLong(error) ? tooLong() : error;
+    }
+
+    if (!start) {
+        return { complete: true, rows: [] };
+    }
+
+    const { next, rows } = activeLeafMessageId
+        ? await walkPath(context, threadId, start, { limit, meter })
+        : await pathPageBefore(context, threadId, start, { limit, meter });
+
+    return { complete: next === null, rows: rows as Doc<"messages">[] };
+};
 
 /**
  * ON THE CHAT'S SHARD, for a caller who may administer it: the chat's active path as snapshot messages, the digest the owner
@@ -64,28 +99,17 @@ export const buildSnapshotDraft = async (
         throw new LunoraError("NOT_FOUND", "Chat not found");
     }
 
-    // One read, newest first: a chat past the cap is refused, never cut. A branched chat shares the path its owner is looking at.
-    const pathPage = await listActivePathPage(
-        context,
-        { _id: args.threadId, activeLeafMessageId: thread.activeLeafMessageId },
-        { cursor: null, numItems: SNAPSHOT_MAX_ROWS + 1 },
-        null,
-        false,
-    );
-    const rows = pathPage
-        ? { ...pathPage, page: pathPage.page.filter((row) => row.status === "success") }
-        : await listMessagesByThreadIdHandler(context, {
-              order: "desc",
-              paginationOpts: { cursor: null, numItems: SNAPSHOT_MAX_ROWS + 1 },
-              statuses: ["success"],
-              threadId: args.threadId,
-          });
+    // One metered read, newest first: a chat past the row or byte cap is refused, never cut. Every stored row of the path counts toward
+    // the row cap, a failed or pending one too; only successful rows are shared.
+    const path = await readActivePath(context, args.threadId, thread.activeLeafMessageId);
 
-    if (!rows.isDone || rows.page.length > SNAPSHOT_MAX_ROWS) {
+    if (!path.complete || path.rows.length > SNAPSHOT_MAX_ROWS) {
         throw tooLong();
     }
 
-    const messages = buildSnapshotMessages(toUIMessages(rows.page as unknown as MessageDoc[]), args.includeToolDetails);
+    const rows = path.rows.filter((row) => row.status === "success");
+
+    const messages = buildSnapshotMessages(toUIMessages(rows as unknown as MessageDoc[]), args.includeToolDetails);
 
     if (messages.length === 0) {
         throw notShareable("This chat has no messages to share.");

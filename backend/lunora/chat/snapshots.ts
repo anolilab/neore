@@ -114,7 +114,9 @@ export const createSnapshot = authMutation
 
         const db = systemDb(context);
         // Unexpired rows only, in the query: expired ones still waiting for the sweep must neither fill the page nor count against the caps.
-        const [ownerRows, threadRows] = await Promise.all([
+        // Three caps: the chat's, its owner's, and the maker's own (an admin grantee's links on other people's chats count against the
+        // other owner's cap, not theirs, so without this a person could hold more links than their list can show and revoke).
+        const [ownerRows, threadRows, madeRows] = await Promise.all([
             db.chatSnapshots.findMany({
                 consistency: "primary",
                 limit: SNAPSHOT_MAX_PER_OWNER,
@@ -125,9 +127,18 @@ export const createSnapshot = authMutation
                 limit: SNAPSHOT_MAX_PER_THREAD,
                 where: { expiresAt: { gt: context.now }, threadId: args.threadId },
             }),
+            db.chatSnapshots.findMany({
+                consistency: "primary",
+                limit: SNAPSHOT_MAX_PER_OWNER,
+                where: { createdBy: userId, expiresAt: { gt: context.now } },
+            }),
         ]);
 
-        if (ownerRows.page.length >= SNAPSHOT_MAX_PER_OWNER || threadRows.page.length >= SNAPSHOT_MAX_PER_THREAD) {
+        if (
+            ownerRows.page.length >= SNAPSHOT_MAX_PER_OWNER ||
+            threadRows.page.length >= SNAPSHOT_MAX_PER_THREAD ||
+            madeRows.page.length >= SNAPSHOT_MAX_PER_OWNER
+        ) {
             throw new LunoraError("BAD_REQUEST", "There are too many snapshot links. Revoke one first.", { data: { code: SNAPSHOT_ERROR_CODES.tooMany } });
         }
 
@@ -159,7 +170,11 @@ export const createSnapshot = authMutation
         return { expiresAt, id: id as string, token };
     });
 
-/** The live links the caller made or owns, newest first, with no token and no content. */
+/**
+ * The live links the caller made or owns, newest first, with no token and no content. Every one: the links a person owns and the
+ * links they made are each capped at {@link SNAPSHOT_MAX_PER_OWNER} (`createSnapshot`), so the union is at most twice that and
+ * nothing a person may revoke is left out.
+ */
 export const listSnapshots = authQuery
     .input({})
     .output(v.array(vSnapshotListed))
@@ -178,7 +193,6 @@ export const listSnapshots = authQuery
 
         return [...byId.values()]
             .toSorted((a, b) => b.createdAt - a.createdAt)
-            .slice(0, SNAPSHOT_MAX_PER_OWNER)
             .map((row) => {
                 return {
                     audience: row.audience,
@@ -268,14 +282,26 @@ export const resolveSnapshot = internalQuery
         };
     });
 
-/** ON THE CHAT'S SHARD: whether the chat is still one a link may show: not locked, trashed, being deleted, gone or temporary. */
+/**
+ * ON THE CHAT'S SHARD: whether a link made at `createdAt` may still show the chat. The chat must be one a link may show (not locked,
+ * trashed, being deleted, gone or temporary), AND the link must have been made after the last time its sharing ended
+ * (`threads.snapshotsEndedAt`, stamped by the lock, trash and make-temporary writes): a chat unlocked or restored since is shareable
+ * again, but the links of the earlier stretch stay dead, whether or not the removal job has run.
+ */
 export const threadStillShareable = internalQuery
-    .input({ threadId: v.id("threads") })
+    .input({ createdAt: v.number(), threadId: v.id("threads") })
     .output(v.boolean())
     .query(async ({ args, ctx: context }) => {
         const thread = await systemDb(context).get("threads", args.threadId);
 
-        return thread !== null && thread.deleted !== true && thread.deletingAt === undefined && thread.isTemporary !== true && !isThreadLocked(thread);
+        return (
+            thread !== null &&
+            thread.deleted !== true &&
+            thread.deletingAt === undefined &&
+            thread.isTemporary !== true &&
+            !isThreadLocked(thread) &&
+            (thread.snapshotsEndedAt === undefined || args.createdAt > thread.snapshotsEndedAt)
+        );
     });
 
 export const readSnapshotBody = internalQuery
@@ -321,7 +347,11 @@ export const getSnapshot = publicAction
         await rateLimitGuard({ ...context, identifier: await shareLinkBucket(token), rateLimitKey: "share/view", user: null } as never);
 
         // The chat lives on its owner's shard: a chat locked, trashed, deleted or made temporary since is no longer shown.
-        const shareable = await callOnShard(internal.chat.snapshots.threadStillShareable, { threadId: found.threadId }, { shardKey: found.ownerId });
+        const shareable = await callOnShard(
+            internal.chat.snapshots.threadStillShareable,
+            { createdAt: found.createdAt, threadId: found.threadId },
+            { shardKey: found.ownerId },
+        );
         const messages = shareable ? await context.runQuery(internal.chat.snapshots.readSnapshotBody, { bodyId: found.bodyId }) : null;
 
         context.log.event("chat.get_snapshot", { found: messages !== null });
@@ -339,18 +369,22 @@ export const getSnapshot = publicAction
         };
     });
 
-/** Ends every snapshot of a chat locked, trashed, deleted or made temporary (`lib/snapshot-store.ts#scheduleEndSnapshotsForThread`). */
+/**
+ * Reclaims the snapshots of a chat whose sharing ended at `endedAt` (locked, trashed, deleted or made temporary): only links made at
+ * or before it, so one made after the chat was restored or unlocked and shared again is never touched, on any page
+ * (`lib/snapshot-store.ts#scheduleEndSnapshotsForThread`).
+ */
 export const endThreadSnapshots = internalMutation
-    .input({ threadId: v.id("threads") })
+    .input({ endedAt: v.number(), threadId: v.id("threads") })
     .output(v.null())
     .mutation(async ({ args, ctx: context }) => {
-        const rows = await snapshotsOfThread(context, args.threadId);
+        const rows = await snapshotsOfThread(context, args.threadId, args.endedAt);
 
         await deleteSnapshotRows(context, rows);
 
-        // A full page may have left more (links made while the chat was being locked): the next page is its own job.
+        // A full page may have left more (expired ones the sweep has not taken): the next page is its own job, with the same cutoff.
         if (rows.length > SNAPSHOT_MAX_PER_THREAD) {
-            await context.scheduler.runAfter(0, internal.chat.snapshots.endThreadSnapshots, { threadId: args.threadId });
+            await context.scheduler.runAfter(0, internal.chat.snapshots.endThreadSnapshots, { endedAt: args.endedAt, threadId: args.threadId });
         }
 
         return null;

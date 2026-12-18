@@ -1,0 +1,180 @@
+// @vitest-environment jsdom
+
+/**
+ * The snapshot section of the share dialog: the audience it shows is the audience it submits, a refused create reads the chat again
+ * (the cached review would hold the digest the server just refused), and a copy the browser refuses is said, not swallowed.
+ */
+import { QueryClient, QueryClientProvider, skipToken } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => {
+    return {
+        create: vi.fn(),
+        preview: vi.fn(),
+        toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
+    };
+});
+
+vi.mock("@lingui/react/macro", () => {
+    return {
+        useLingui: () => {
+            return {
+                i18n: { locale: "en" },
+                t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values),
+            };
+        },
+    };
+});
+
+vi.mock("sonner", () => {
+    return { toast: mocks.toast };
+});
+
+vi.mock("@/features/auth/hooks/use-auth-session", () => {
+    return {
+        useAuthOrganizationList: () => {
+            return { data: [] };
+        },
+    };
+});
+
+vi.mock("@/features/chat/core/context/chat-context-hooks", () => {
+    return {
+        useChatThread: () => {
+            return { thread: undefined };
+        },
+    };
+});
+
+vi.mock("@/lib/lunora/crpc", () => {
+    return {
+        useCRPC: () => {
+            return {
+                chat: {
+                    snapshots: {
+                        createSnapshot: {
+                            mutationOptions: (options: Record<string, unknown>) => {
+                                return { ...options, mutationFn: mocks.create };
+                            },
+                        },
+                        listSnapshots: {
+                            queryKey: () => ["list"],
+                            queryOptions: () => {
+                                return { queryFn: async () => [], queryKey: ["list"] };
+                            },
+                        },
+                        previewSnapshot: {
+                            // As the cRPC shim builds it: the review is kept for good, so only a refetch reads it again.
+                            queryOptions: (args: unknown) =>
+                                args === skipToken
+                                    ? { queryFn: skipToken, queryKey: ["preview", "idle"] }
+                                    : { queryFn: async () => await mocks.preview(args), queryKey: ["preview", args], staleTime: Infinity },
+                        },
+                        revokeSnapshot: {
+                            mutationOptions: (options: Record<string, unknown>) => {
+                                return { ...options, mutationFn: async () => null };
+                            },
+                        },
+                    },
+                },
+            };
+        },
+    };
+});
+
+const { default: SnapshotShare } = await import("./snapshot-share");
+
+const draftOf = (overrides: Record<string, unknown> = {}) => {
+    return { canUseOrganization: true, digest: "digest-1", messages: [{ parts: [{ text: "hello", type: "text" }], role: "user" }], ...overrides };
+};
+
+const setup = () => {
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
+
+    render(
+        <QueryClientProvider client={client}>
+            <SnapshotShare canShare threadId="thread-1" />
+        </QueryClientProvider>,
+    );
+};
+
+const review = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Share a snapshot link" }));
+    await screen.findByRole("button", { name: "Create link" });
+};
+
+beforeEach(() => {
+    mocks.create.mockReset();
+    mocks.preview.mockReset();
+    mocks.preview.mockResolvedValue(draftOf());
+    Object.values(mocks.toast).forEach((function_) => function_.mockReset());
+});
+
+describe("SnapshotShare", () => {
+    it("submits the audience it shows when the organization stops being offered after it was chosen", async () => {
+        // The organization is offered without tool details and not with them: choosing it, then changing the review, withdraws it.
+        mocks.preview.mockImplementation(async (args: { includeToolDetails: boolean }) => draftOf({ canUseOrganization: !args.includeToolDetails }));
+        mocks.create.mockResolvedValue({ expiresAt: 1, id: "s1", token: "tok" });
+        setup();
+        await review();
+
+        fireEvent.click(screen.getAllByRole("radio")[1] as HTMLElement);
+        await waitFor(() => {
+            expect(screen.getAllByRole("radio")[1]?.getAttribute("aria-checked")).toBe("true");
+        });
+        fireEvent.click(screen.getByRole("checkbox", { name: "Include tool details" }));
+
+        await waitFor(() => {
+            expect(screen.getByText("This chat is not in an organization you belong to.")).toBeTruthy();
+        });
+
+        fireEvent.click(screen.getByRole("button", { name: "Create link" }));
+
+        await waitFor(() => {
+            expect(mocks.create).toHaveBeenCalled();
+        });
+        expect(mocks.create.mock.calls[0]?.[0]).toMatchObject({ audience: "anyone", includeToolDetails: true });
+    });
+
+    it("reads the chat again after a refused create, so the next one carries the new digest", async () => {
+        mocks.preview.mockResolvedValueOnce(draftOf({ digest: "stale" })).mockResolvedValue(draftOf({ digest: "fresh" }));
+        mocks.create.mockRejectedValueOnce({ code: "CONFLICT" }).mockResolvedValue({ expiresAt: 1, id: "s1", token: "tok" });
+        setup();
+        await review();
+
+        fireEvent.click(screen.getByRole("button", { name: "Create link" }));
+        await waitFor(() => {
+            expect(mocks.toast.error).toHaveBeenCalledWith("This chat changed since you reviewed it. Review it again.");
+        });
+        await waitFor(() => {
+            expect(mocks.preview).toHaveBeenCalledTimes(2);
+        });
+
+        fireEvent.click(screen.getByRole("button", { name: "Create link" }));
+        await waitFor(() => {
+            expect(mocks.create).toHaveBeenCalledTimes(2);
+        });
+        expect(mocks.create.mock.calls.map(([args]) => (args as { digest: string }).digest)).toEqual(["stale", "fresh"]);
+    });
+
+    it("says so when the browser refuses a manual copy, as it does for the automatic one", async () => {
+        const writeText = vi.fn().mockRejectedValue(new Error("denied"));
+
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+        mocks.create.mockResolvedValue({ expiresAt: 1, id: "s1", token: "tok" });
+        setup();
+        await review();
+
+        fireEvent.click(screen.getByRole("button", { name: "Create link" }));
+        await waitFor(() => {
+            expect(mocks.toast.info).toHaveBeenCalledTimes(1);
+        });
+
+        fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+        await waitFor(() => {
+            expect(mocks.toast.info).toHaveBeenCalledTimes(2);
+        });
+        expect(mocks.toast.info).toHaveBeenLastCalledWith("Could not copy automatically. Copy the snapshot link below.");
+    });
+});

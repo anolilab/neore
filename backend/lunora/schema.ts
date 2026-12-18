@@ -4545,6 +4545,10 @@ export const schema = defineSchema({
         // activity sync (0 = none pending). Written only by the card writers and the trigger's job; never a client field.
         shareCard: v.optional(v.number()),
         // The newest snooze ordering: an owner's choice time (client clock, capped at the server's) or a wake's server time.
+        // When this chat last stopped being shareable (locked, trashed, made temporary): a snapshot link made at or before it is dead
+        // for good, whatever state the chat is in now or what the removal job does (`chat/snapshots.ts#threadStillShareable`).
+        // Only ever moved forward, by the write that ends sharing; restore and passcode removal never clear it.
+        snapshotsEndedAt: v.optional(v.number()),
         // A queued snooze or unsnooze chosen before it changes nothing (`agent/table-writes.ts#setThreadSnooze`).
         snoozeChosenAt: v.optional(v.number()),
         // Hidden from the owner's active list until then. Written by `chat/thread-state.ts`, cleared by a wake (`agent/table-writes.ts#patchThread`).

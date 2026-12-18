@@ -34165,6 +34165,12 @@
           "optional": true,
           "unique": false
         },
+        "snapshotsEndedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "snoozeChosenAt": {
           "kind": "number",
           "nullable": false,

@@ -66,6 +66,8 @@ export const publicThread = (thread: Doc<"threads">): ThreadDoc => {
         "mergeOwed",
         "mergeOwedScan",
         "shareCard",
+        // When sharing last ended: the snapshot read's bookkeeping (`chat/snapshots.ts#threadStillShareable`), no client reads it.
+        "snapshotsEndedAt",
     ]);
 
     // `vThreadDoc` types `projectId` as a plain string, and `Id<"projects">` is a
@@ -792,7 +794,8 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
             return { cursor: messages.continueCursor, isDone: false };
         }
 
-        await scheduleEndSnapshotsForThread(context, args.threadId);
+        // The row is deleted last, so every link made so far ends with it; no stamp is needed on a row that goes.
+        await scheduleEndSnapshotsForThread(context, args.threadId, context.now);
 
         // Steered messages still waiting on a run of this thread have nobody left to take them.
         // Here, after every batched removal (file links, guest links): this page re-runs once per batch.
@@ -1049,9 +1052,12 @@ export const softDeleteThread = internalMutation
             throw new LunoraError("CONFLICT", "A pull request watch is waking this chat. Try again in a moment.");
         }
 
+        // `snapshotsEndedAt` is the durable end of the chat's snapshot links: a restore makes it shareable again but never
+        // revives the links of this stretch (`chat/snapshots.ts#threadStillShareable`), whether or not the job below has run.
         await ctx.db.patch("threads", args.threadId, {
             deleted: true,
             deletedAt: ctx.now,
+            snapshotsEndedAt: ctx.now,
             updatedAt: ctx.now,
         });
 
@@ -1072,8 +1078,8 @@ export const softDeleteThread = internalMutation
         await endHostThread(ctx, oldThread, ctx.now);
         await endActiveGoals(ctx, args.threadId, "user");
         await withdrawGuestLinksForThread(ctx, args.threadId);
-        // Nor does a public snapshot of it.
-        await scheduleEndSnapshotsForThread(ctx, args.threadId);
+        // Nor does a public snapshot of it: the job reclaims the rows of the links the stamp above ended.
+        await scheduleEndSnapshotsForThread(ctx, args.threadId, ctx.now);
         // A deleted chat is no one else's to read, its memories' quotes included.
         await revokeThreadGrants(ctx, args.threadId);
         const newThread = (await ctx.db.get("threads", args.threadId))!;
@@ -1617,14 +1623,19 @@ export const insertTemporaryThread = async (
 
     // Denormalize isTemporary onto thread for efficient filtering
     if (thread) {
-        await ctx.db.patch("threads", args.threadId, { isTemporary: true, ...(args.capOrganizationId && { capOrganizationId: args.capOrganizationId }) });
+        // `snapshotsEndedAt`: a link made before it never serves the chat again, even if the chat is later made permanent.
+        await ctx.db.patch("threads", args.threadId, {
+            isTemporary: true,
+            snapshotsEndedAt: ctx.now,
+            ...(args.capOrganizationId && { capOrganizationId: args.capOrganizationId }),
+        });
         // A temporary chat is shared with no one: its organization share ends with it (`agent/org-share.ts`).
         await revokeOrgShare(ctx, args.threadId);
     }
 
     // A temporary chat takes no guest posts: a link already given out is withdrawn with its notes, as archiving does.
     await withdrawGuestLinksForThread(ctx, args.threadId);
-    await scheduleEndSnapshotsForThread(ctx, args.threadId);
+    await scheduleEndSnapshotsForThread(ctx, args.threadId, ctx.now);
 };
 
 export const getTemporaryThreads = query
