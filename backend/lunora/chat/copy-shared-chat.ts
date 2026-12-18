@@ -23,11 +23,12 @@ import { isCustomModelId } from "@neore/ai/models";
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { isHostRunThread } from "../acp/lib/host-thread";
-import { listActivePathPage } from "../agent/branches";
-import { listMessagesByThreadIdHandler } from "../agent/messages";
+import type { ByteMeter } from "../agent/branch-rows";
+import { FORK_READ_BYTES, pathPageBefore, resolveLeafRow, walkPath } from "../agent/branch-rows";
+import { getMaxMessage } from "../agent/messages";
 import { insertMessageRow, insertThread } from "../agent/table-writes";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
 import { toUIMessages } from "../agent/ui-messages";
@@ -69,6 +70,26 @@ const vCopySource = v.union(
         reason: v.union(v.literal("empty"), v.literal("not-found"), v.literal("own"), v.literal("too-long"), v.literal("unsupported")),
     }),
 );
+
+/** The thread's active path, newest first, at most `COPY_MAX_ROWS + 1` rows and `FORK_READ_BYTES` of stored bytes; `complete` is false when either stopped it. */
+const readActivePath = async (
+    context: Parameters<typeof getMaxMessage>[0],
+    thread: Doc<"threads">,
+): Promise<{ complete: boolean; rows: Doc<"messages">[] }> => {
+    const meter: ByteMeter = { limit: FORK_READ_BYTES, used: 0 };
+    const limit = COPY_MAX_ROWS + 1;
+    const start = thread.activeLeafMessageId ? await resolveLeafRow(context, thread._id, thread.activeLeafMessageId) : await getMaxMessage(context, thread._id);
+
+    if (!start) {
+        return { complete: true, rows: [] };
+    }
+
+    const { next, rows } = thread.activeLeafMessageId
+        ? await walkPath(context, thread._id, start, { limit, meter })
+        : await pathPageBefore(context, thread._id, start, { limit, meter });
+
+    return { complete: next === null, rows };
+};
 
 /**
  * ON THE OWNER'S SHARD. The caller's access, then the active path as text turns. Every refusal is a value, so the action words it.
@@ -117,22 +138,18 @@ export const readCopySource = internalQuery
             return { ok: false as const, reason: "unsupported" as const };
         }
 
-        // One read, newest first: a chat past the cap is refused, never cut. A branched chat copies the path its owner is looking at.
-        const pathPage = await listActivePathPage(context, raw, { cursor: null, numItems: COPY_MAX_ROWS + 1 }, null, false);
-        const rows = pathPage
-            ? { ...pathPage, page: pathPage.page.filter((row) => row.status === "success") }
-            : await listMessagesByThreadIdHandler(context, {
-                  order: "desc",
-                  paginationOpts: { cursor: null, numItems: COPY_MAX_ROWS + 1 },
-                  statuses: ["success"],
-                  threadId: raw._id,
-              });
+        // One read, newest first, counted in stored bytes as well as rows (tool output is read whole though the copy keeps none of it):
+        // a chat past either cap is refused, never cut and never left to the transaction's own limit. A branched chat copies the path
+        // its owner is looking at.
+        const { complete, rows } = await readActivePath(context, raw);
 
-        if (!rows.isDone || rows.page.length > COPY_MAX_ROWS) {
+        if (!complete || rows.length > COPY_MAX_ROWS) {
             return { ok: false as const, reason: "too-long" as const };
         }
 
-        const turns = copyTurnsOf(toPublicThreadMessages(withFilesAsPlaceholders(toUIMessages(rows.page as unknown as MessageDoc[]))));
+        const turns = copyTurnsOf(
+            toPublicThreadMessages(withFilesAsPlaceholders(toUIMessages(rows.filter((row) => row.status === "success") as unknown as MessageDoc[]))),
+        );
 
         if (turns.length === 0) {
             return { ok: false as const, reason: "empty" as const };

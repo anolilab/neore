@@ -90,16 +90,20 @@ afterEach(() => {
 
 describe("CopySharedChatButton", () => {
     it("opens the new chat after one click, and asks for one copy only", async () => {
-        const pending = Promise.withResolvers<{ threadId: string }>();
+        // Still running when the second click lands.
+        backend.copy.mockImplementation(async () => {
+            await new Promise((resolve) => {
+                setTimeout(resolve, 50);
+            });
 
-        backend.copy.mockReturnValue(pending.promise);
+            return { threadId: "mine-1" };
+        });
         render(withClient(<CopySharedChatButton ownerId="someone" threadId="shared-1" />));
 
         const button = await screen.findByRole("button", { name: "Make my own copy" });
 
         fireEvent.click(button);
         fireEvent.click(button);
-        pending.resolve({ threadId: "mine-1" });
 
         await waitFor(() => expect(backend.navigate).toHaveBeenCalledWith({ params: { threadId: "mine-1" }, to: "/chat/$threadId" }));
         expect(backend.copy).toHaveBeenCalledTimes(1);

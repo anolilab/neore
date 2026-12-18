@@ -420,6 +420,27 @@ describe("the public link and files", () => {
         expect(JSON.stringify(source)).not.toContain("cat.png");
     });
 
+    it("answers too-long, never a thrown limit, for a chat whose tool output is large though its text is short", async () => {
+        const threadId = await newThread();
+        const output = "x".repeat(1_500_000);
+
+        await addRow(threadId, 1, 0, "user", "question");
+
+        for (let step = 1; step <= 25; step += 1) {
+            await addRow(threadId, 1, step, "assistant", "", {
+                message: {
+                    content: [{ output: { type: "text", value: output }, toolCallId: `call-${step}`, toolName: "fetch", type: "tool-result" }],
+                    role: "tool",
+                },
+                tool: true,
+            });
+        }
+
+        await grant(threadId, GRANTEE);
+
+        expect(await readSource(threadId, GRANTEE)).toEqual({ ok: false, reason: "too-long" });
+    });
+
     it("counts bytes, not characters: a text of multi-byte characters just under the cap copies whole", async () => {
         const threadId = await newThread();
         const text = "é".repeat(COPY_MAX_BYTES / 2);
