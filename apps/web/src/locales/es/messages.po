@@ -9019,6 +9019,10 @@ msgstr "Último bloque de código copiado"
 msgid "Copied to clipboard"
 msgstr "Copiado al portapapeles"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "Copied to your chats"
+msgstr "Copiado a tus chats"
+
 #: src/components/copy-button.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
 #: src/features/chat/thread/message-item.tsx
@@ -21135,6 +21139,10 @@ msgstr "Establecer como predeterminado"
 msgid "Make longer"
 msgstr "Alargar"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "Make my own copy"
+msgstr "Crear mi propia copia"
+
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Make shorter"
 msgstr "Acortar"
@@ -32386,6 +32394,10 @@ msgstr "Inicia sesión en una cuenta para escribir una guía."
 msgid "Sign in to fork this workflow"
 msgstr "Inicia sesión para bifurcar este flujo de trabajo"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "Sign in to make your own copy"
+msgstr "Inicia sesión para crear tu propia copia"
+
 #: src/features/chat/signed-out/signed-out-chat.tsx
 msgid "Sign in to see your chats."
 msgstr "Inicia sesión para ver tus chats."
@@ -35697,6 +35709,10 @@ msgstr "El agente de chat trabaja la tarea con sus herramientas y, opcionalmente
 msgid "The chat changed before the paste was ready, so it was not inserted."
 msgstr "El chat cambió antes de que el pegado estuviera listo, así que no se insertó."
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "The chat could not be copied"
+msgstr "No se pudo copiar el chat"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
 msgstr "El chat muestra una tarjeta con el nombre de la herramienta, el servidor del que procede y una sección «Mostrar lo que enviará» con la entrada exacta."
@@ -36803,6 +36819,10 @@ msgstr "No se encontró este chat."
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "Este chat ha estado inactivo, así que la caché del modelo ha caducado. Condensa los mensajes antiguos para que la próxima respuesta sea más barata. Tu chat no cambia."
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This chat has no messages to copy."
+msgstr "Este chat no tiene mensajes que copiar."
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat is busy right now. Try again in a moment."
 msgstr "Este chat está ocupado ahora mismo. Inténtalo de nuevo en un momento."
@@ -36823,6 +36843,10 @@ msgstr "Este chat está bloqueado. Desbloquéalo para enviar."
 msgid "This chat is no longer shared with you."
 msgstr "Este chat ya no se comparte contigo."
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This chat is not available to you."
+msgstr "Este chat no está disponible para ti."
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat is not filed under an organization."
 msgstr "Este chat no pertenece a ninguna organización."
@@ -36830,6 +36854,10 @@ msgstr "Este chat no pertenece a ninguna organización."
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat is too long to compact."
 msgstr "Este chat es demasiado largo para compactarlo."
+
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This chat is too long to copy."
+msgstr "Este chat es demasiado largo para copiarlo."
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat was not found."
@@ -37130,9 +37158,17 @@ msgstr "Es demasiado corto: al menos {minLength} caracteres."
 msgid "This is your organization's URL namespace"
 msgstr "Este es el espacio de nombres de URL de tu organización"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This is your own chat. Use Create branch to copy it."
+msgstr "Este es tu propio chat. Usa Crear rama para copiarlo."
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "This key does not run the command in the current send mode. Record another key to use it."
 msgstr "Esta tecla no ejecuta el comando en el modo de envío actual. Graba otra tecla para usarlo."
+
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This kind of chat cannot be copied."
+msgstr "Este tipo de chat no se puede copiar."
 
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "This link has ended."

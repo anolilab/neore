@@ -9019,6 +9019,10 @@ msgstr "最後のコードブロックをコピーしました"
 msgid "Copied to clipboard"
 msgstr "クリップボードにコピーしました"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "Copied to your chats"
+msgstr "自分のチャットにコピーしました"
+
 #: src/components/copy-button.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
 #: src/features/chat/thread/message-item.tsx
@@ -21135,6 +21139,10 @@ msgstr "デフォルトにする"
 msgid "Make longer"
 msgstr "長くする"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "Make my own copy"
+msgstr "自分用にコピーを作成"
+
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Make shorter"
 msgstr "短くする"
@@ -32386,6 +32394,10 @@ msgstr "ガイドを書くには、アカウントにサインインしてくだ
 msgid "Sign in to fork this workflow"
 msgstr "このワークフローをフォークするにはサインインしてください"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "Sign in to make your own copy"
+msgstr "サインインして自分用のコピーを作成"
+
 #: src/features/chat/signed-out/signed-out-chat.tsx
 msgid "Sign in to see your chats."
 msgstr "サインインするとチャットが表示されます。"
@@ -35697,6 +35709,10 @@ msgstr "チャットエージェントがツールを使ってタスクを処理
 msgid "The chat changed before the paste was ready, so it was not inserted."
 msgstr "貼り付けの準備ができる前にチャットが切り替わったため、挿入されませんでした。"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "The chat could not be copied"
+msgstr "チャットをコピーできませんでした"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
 msgstr "チャットには、ツール名、提供元のサーバー、および正確な入力を含む「送信内容を表示」セクションを持つカードが表示されます。"
@@ -36803,6 +36819,10 @@ msgstr "このチャットが見つかりませんでした。"
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "このチャットはしばらく操作されていないため、モデルのキャッシュが期限切れです。古いメッセージを圧縮すると次の返信が安くなります。チャットは変更されません。"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This chat has no messages to copy."
+msgstr "このチャットにはコピーできるメッセージがありません。"
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat is busy right now. Try again in a moment."
 msgstr "このチャットは現在処理中です。しばらくしてからもう一度お試しください。"
@@ -36823,6 +36843,10 @@ msgstr "このチャットはロックされています。送信するにはロ
 msgid "This chat is no longer shared with you."
 msgstr "このチャットはあなたとの共有が終了しました。"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This chat is not available to you."
+msgstr "このチャットは利用できません。"
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat is not filed under an organization."
 msgstr "このチャットはどの組織にも属していません。"
@@ -36830,6 +36854,10 @@ msgstr "このチャットはどの組織にも属していません。"
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat is too long to compact."
 msgstr "このチャットは長すぎて圧縮できません。"
+
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This chat is too long to copy."
+msgstr "このチャットは長すぎてコピーできません。"
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat was not found."
@@ -37130,9 +37158,17 @@ msgstr "短すぎます。{minLength}文字以上にしてください。"
 msgid "This is your organization's URL namespace"
 msgstr "組織の URL 名前空間です"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This is your own chat. Use Create branch to copy it."
+msgstr "これはあなた自身のチャットです。コピーするには「ブランチを作成」を使ってください。"
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "This key does not run the command in the current send mode. Record another key to use it."
 msgstr "このキーは現在の送信モードではコマンドを実行しません。使うには別のキーを記録してください。"
+
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This kind of chat cannot be copied."
+msgstr "この種類のチャットはコピーできません。"
 
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "This link has ended."
