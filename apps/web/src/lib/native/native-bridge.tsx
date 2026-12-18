@@ -7,11 +7,12 @@ import { toast } from "sonner";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { SIGNED_OUT } from "@/features/chat/core/utils/signed-out";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
+import linkTarget from "@/features/notifications/lib/link-target";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
 import { trackEvent } from "@/lib/analytics";
 
 import { getNativeDeviceStatus } from "./device-bridge";
-import { completeNativeSignIn, onNativeCompose, onNativeDraft, onNativeFiles, onNativeMenuCommand, onNativeSignIn } from "./shell-inbox";
+import { completeNativeSignIn, onNativeCompose, onNativeDraft, onNativeFiles, onNativeMenuCommand, onNativeNavigate, onNativeSignIn } from "./shell-inbox";
 
 /** Only the desktop shell ever loads it. */
 const DeviceRelay = lazy(async () => await import("@/features/devices/components/device-relay"));
@@ -51,6 +52,7 @@ const requestAttach = async (files: File[], accountId: string | undefined, curre
  *   as a new chat; files dropped on the dock icon are attached to a new chat;
  * - a system-browser sign-in the shell received is exchanged for a session
  *   cookie on this origin, then the page reloads signed in;
+ * - a clicked system notification opens the in-app path it named (a chat that waits for an answer, for one);
  * - the application menu's New Chat opens the new-chat route (as the `newChat`
  *   shortcut does) and Settings opens the settings modal (as the sidebar's cog does);
  * - on desktop, for a signed-in account and after first paint, the device
@@ -166,6 +168,17 @@ const NativeBridge = (): JSX.Element | null => {
                 }
 
                 void navigate({ search: {}, to: "/chat" });
+            }),
+        [navigate],
+    );
+
+    useEffect(
+        () =>
+            onNativeNavigate((path) => {
+                // A notification the person clicked: the in-app path it named, as the bell's own rows open it.
+                const target = linkTarget(path);
+
+                void navigate({ search: target.search as never, to: target.to as never });
             }),
         [navigate],
     );

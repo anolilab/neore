@@ -5,7 +5,7 @@ import { Button } from "@neore/ui/components/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@neore/ui/components/popover";
 import { ScrollArea } from "@neore/ui/components/scroll-area";
 import cn from "@neore/ui/utils/cn";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { Bell } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -14,7 +14,7 @@ import useAfterFirstPaint from "@/hooks/use-after-first-paint";
 import { notifyNative, setNativeBadge } from "@/lib/native/bridge";
 
 import useNotificationInbox from "../hooks/use-notification-inbox";
-import { findNewArrivals } from "../lib/new-arrivals";
+import { findNewArrivals, nativeAlertOptions, pickAlertArrival } from "../lib/new-arrivals";
 import useNotificationHeadline from "../lib/notification-labels";
 import NotificationList from "./notification-list";
 
@@ -37,6 +37,13 @@ const NotificationBell: FC<{ className?: string }> = ({ className }) => {
     const [open, setOpen] = useState(false);
     const [announcement, setAnnouncement] = useState("");
     const seen = useRef<Set<string> | undefined>(undefined);
+    // Read when an arrival lands, not a dependency of the effect: a navigation must not re-announce anything.
+    const pathname = useRouterState({ select: (state) => state.location.pathname });
+    const pathnameRef = useRef(pathname);
+
+    useEffect(() => {
+        pathnameRef.current = pathname;
+    }, [pathname]);
 
     // Publish only after the first snapshot: before it, `unreadCount` is a placeholder zero that would
     // overwrite a real count. Sign-out clears the badge explicitly. Not on unmount: closing a thread
@@ -56,7 +63,7 @@ const NotificationBell: FC<{ className?: string }> = ({ className }) => {
 
         seen.current = new Set(items.map((item) => item._id));
 
-        const [latest] = arrivals;
+        const latest = pickAlertArrival(arrivals);
 
         if (!latest) {
             return;
@@ -65,7 +72,8 @@ const NotificationBell: FC<{ className?: string }> = ({ className }) => {
         const text = arrivals.length === 1 ? `${headline(latest)}: ${latest.title}` : t`${arrivals.length} new notifications`;
 
         setAnnouncement(text);
-        void notifyNative({ body: latest.title, title: headline(latest) });
+        // The click opens the notification's own link; a chat that waits for an answer is announced even over a focused window.
+        void notifyNative({ body: latest.title, title: headline(latest), ...nativeAlertOptions(latest, pathnameRef.current) });
     }, [headline, items, loaded, t]);
 
     const badge = unreadCount > 99 ? "99+" : String(unreadCount);
