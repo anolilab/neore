@@ -573,11 +573,42 @@ export const deleteRevocationsExportFile = internalAction
             return null;
         }
 
+        // A request started over under the same id is writing the object again: the late cleanup of the run before must not take it.
+        if (request?.userId === userId && (request.status === "pending" || request.status === "processing")) {
+            return null;
+        }
+
         const key = revocationsExportObjectKey(userId, requestId);
 
         if ((await ctx.storage.getMetadata(key)) !== null) {
             await withDependency("file storage", () => ctx.storage.delete(key));
         }
+
+        return null;
+    });
+
+/**
+ * Deletes the removed-hosts file of an expired export and, once storage confirms it (or the object is already absent), clears the
+ * request's reference to it and its expiry. A delete that storage rejects throws and leaves the reference, so the expiry sweep
+ * (`gdpr/request-sweeps.ts`) asks again on its next run. The request is re-read here: only a completed export of the stated age loses its file.
+ */
+export const expireRevocationsExportFile = internalAction
+    .input({ requestId: v.id("gdprRequests") })
+    .output(v.null())
+    .action(async ({ args: { requestId }, ctx }) => {
+        const request = (await ctx.runQuery(internal.gdpr.functions.getRequestById, { requestId })) as Doc<"gdprRequests"> | null;
+
+        if (!request || request.status !== "completed" || request.expiresAt === undefined || request.expiresAt >= Date.now() || !request.revocationsStorageId) {
+            return null;
+        }
+
+        const key = request.revocationsStorageId;
+
+        if ((await ctx.storage.getMetadata(key)) !== null) {
+            await withDependency("file storage", () => ctx.storage.delete(key));
+        }
+
+        await ctx.runMutation(internal.gdpr.functions.clearExpiredRevocationsReference, { requestId, revocationsStorageId: key });
 
         return null;
     });

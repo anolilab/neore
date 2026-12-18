@@ -636,13 +636,24 @@ export const deleteObjectsUnder = async (
  */
 export const deleteBrowserExportPages = internalAction
     // `also`: a second prefix the run is done with (the removed hosts' pages, which outlive one run of the export).
-    .input({ also: v.optional(v.string()), prefix: v.string(), runId: v.optional(v.id("usageExportRuns")) })
+    .input({
+        also: v.optional(v.string()),
+        prefix: v.string(),
+        // The sweep of a dead run also names the request whose removed-host file it may have left (kept when the request completed).
+        revocationsOf: v.optional(v.object({ requestId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })),
+        runId: v.optional(v.id("usageExportRuns")),
+    })
     .output(v.null())
-    .action(async ({ args: { also, prefix, runId }, ctx }) => {
+    .action(async ({ args: { also, prefix, revocationsOf, runId }, ctx }) => {
         await deleteObjectsUnder(ctx.storage, prefix);
 
         if (also !== undefined) {
             await deleteObjectsUnder(ctx.storage, also);
+        }
+
+        // Before the record is released, so a delete that fails is found again by the next sweep.
+        if (revocationsOf !== undefined) {
+            await ctx.runAction(internal.public_api.gdpr.deleteRevocationsExportFile, revocationsOf);
         }
 
         if (runId !== undefined) {

@@ -11,7 +11,7 @@ import { toEpochMs } from "../lib/epoch-ms";
 import { MAX_LENGTH } from "../lib/validators";
 import { EXPORT_EXPIRY_MS } from "./constants";
 import { assertAccountDeletionAllowed } from "./deletion-guard";
-import { withoutUndefined } from "../lib/patch";
+import { patchRow, withoutUndefined } from "../lib/patch";
 import { systemDb } from "../lib/rls/scope";
 import { noteShardActivity } from "../lib/shard-housekeeping";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
@@ -54,7 +54,7 @@ export const getExportStatus = authQuery.query(async ({ ctx }) => {
               errorMessage: request.errorMessage,
               expiresAt: request.expiresAt,
               hasFile: !!request.storageId,
-              hasRevocationsFile: !!request.revocationsStorageId,
+              hasRevocationsFile: !!request.revocationsStorageId && (request.expiresAt === undefined || request.expiresAt > Date.now()),
               progress: request.progress,
               requestedAt: request.requestedAt,
               requestType: request.requestType,
@@ -250,7 +250,7 @@ export const getGdprStatus = authQuery
                       errorMessage: request.errorMessage ?? null,
                       expiresAt: request.expiresAt ?? null,
                       hasFile: !!request.storageId,
-                      hasRevocationsFile: !!request.revocationsStorageId,
+                      hasRevocationsFile: !!request.revocationsStorageId && (request.expiresAt === undefined || request.expiresAt > Date.now()),
                       progress: request.progress ?? null,
                       requestedAt: request.requestedAt,
                       requestType: type,
@@ -480,6 +480,29 @@ export const getExportRequest = internalQuery.input({ userId: v.string() }).quer
             .order("desc")
             .first(),
 );
+
+/**
+ * Drops an expired export's reference to its removed-host file after the object is gone, and the expiry with it once nothing else is
+ * left to delete. Only the reference that was deleted is cleared, on a completed request past its expiry.
+ */
+export const clearExpiredRevocationsReference = internalMutation
+    .input({ requestId: v.id("gdprRequests"), revocationsStorageId: v.string() })
+    .output(v.null())
+    .mutation(async ({ args: { requestId, revocationsStorageId }, ctx: context }) => {
+        const request = await context.db.get("gdprRequests", requestId);
+
+        if (!request || request.status !== "completed" || request.revocationsStorageId !== revocationsStorageId) {
+            return null;
+        }
+
+        if (request.expiresAt === undefined || request.expiresAt >= context.now) {
+            return null;
+        }
+
+        await patchRow(context.db, "gdprRequests", request, { expiresAt: undefined, revocationsStorageId: undefined });
+
+        return null;
+    });
 
 export const getRequestById = internalQuery
     .input({ requestId: v.id("gdprRequests") })

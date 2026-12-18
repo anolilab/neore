@@ -154,4 +154,47 @@ describe("cleanupExpiredExports", () => {
         expect(rows.filter((row) => row.expiresAt === undefined)).toHaveLength(100);
         expect(audit.filter((row: { action: string }) => row.action === "export_expired")).toHaveLength(100);
     });
+
+    describe("the removed-host file", () => {
+        const withFile = { ...exportRow, revocationsStorageId: "exports/user-a/revocations.json" };
+
+        it("keeps the reference and the expiry on the first pass, so the file's delete can be retried", async () => {
+            await harness.run(async (ctx: any) => await ctx.db.insert("gdprRequests", withFile));
+
+            await sweep();
+            await sweep();
+
+            const [request] = await harness.run(async (ctx: any) => await ctx.db.query("gdprRequests").collect());
+            const audit = await harness.run(async (ctx: any) => await ctx.db.query("gdprAuditLog").collect());
+
+            // The file is only confirmed gone by `expireRevocationsExportFile`; until then it stays referenced and in the index.
+            expect(request.revocationsStorageId).toBe(withFile.revocationsStorageId);
+            expect(request.expiresAt).toBeDefined();
+            expect(audit.filter((row: { action: string }) => row.action === "export_expired")).toHaveLength(1);
+        });
+
+        it("gives up after the retry window, clearing the reference and the expiry together", async () => {
+            await harness.run(async (ctx: any) => await ctx.db.insert("gdprRequests", { ...withFile, expiresAt: NOW - 10 * DAY }));
+
+            await sweep();
+
+            const [request] = await harness.run(async (ctx: any) => await ctx.db.query("gdprRequests").collect());
+
+            expect(request.revocationsStorageId).toBeUndefined();
+            expect(request.expiresAt).toBeUndefined();
+        });
+
+        it("does not let a file that keeps failing block another request's expiry", async () => {
+            await harness.run(async (ctx: any) => {
+                await ctx.db.insert("gdprRequests", { ...withFile, expiresAt: NOW - 2 * DAY });
+                await ctx.db.insert("gdprRequests", { ...exportRow, userId: "user-b" });
+            });
+
+            await sweep();
+
+            const rows: any[] = await harness.run(async (ctx: any) => await ctx.db.query("gdprRequests").collect());
+
+            expect(rows.find((row) => row.userId === "user-b").expiresAt).toBeUndefined();
+        });
+    });
 });

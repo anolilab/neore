@@ -17,7 +17,9 @@ import {
     collectEventWebhookRevocationsForExport,
     collectEventWebhooksForExport,
     collectMcpEventsForExport,
+    deleteRevocationsExportFile,
     deleteUserMcpEvents,
+    expireRevocationsExportFile,
     EXPORT_EVENT_BYTES,
     EXPORT_REVOCATION_PAGE,
     MAX_EXPORT_EVENTS,
@@ -724,5 +726,113 @@ describe("the removed-hosts file", () => {
         expect(result.done).toBe(true);
         expect(reads).toStrictEqual([]);
         expect(uploads).toStrictEqual([]);
+    });
+});
+
+type Handler = { handler: (ctx: unknown, args: unknown) => Promise<unknown> };
+
+const NOW_MS = Date.now();
+
+/** A fake action context: the request row the query returns, the objects in storage, and the calls the action made. */
+const revocationsContext = (request: Record<string, unknown> | null, present: boolean, rejectDelete = false) => {
+    const deleted: string[] = [];
+    const cleared: unknown[] = [];
+    const ctx = {
+        runMutation: async (_reference: unknown, args: unknown) => {
+            cleared.push(args);
+
+            return null;
+        },
+        runQuery: async () => request,
+        storage: {
+            delete: async (key: string) => {
+                if (rejectDelete) {
+                    throw new Error("storage unavailable");
+                }
+
+                deleted.push(key);
+            },
+            getMetadata: async () => (present ? { size: 1 } : null),
+        },
+    };
+
+    return { cleared, ctx, deleted };
+};
+
+const expired = { expiresAt: NOW_MS - 1000, revocationsStorageId: "r/key.json", status: "completed", userId: "user" };
+
+describe("expireRevocationsExportFile", () => {
+    it("clears the reference only after storage confirms the delete", async () => {
+        const { cleared, ctx, deleted } = revocationsContext(expired, true);
+
+        await (expireRevocationsExportFile as unknown as Handler).handler(ctx, { requestId: "request-1" });
+
+        expect(deleted).toStrictEqual(["r/key.json"]);
+        expect(cleared).toStrictEqual([{ requestId: "request-1", revocationsStorageId: "r/key.json" }]);
+    });
+
+    it("treats an absent object as deleted", async () => {
+        const { cleared, ctx, deleted } = revocationsContext(expired, false);
+
+        await (expireRevocationsExportFile as unknown as Handler).handler(ctx, { requestId: "request-1" });
+
+        expect(deleted).toStrictEqual([]);
+        expect(cleared).toHaveLength(1);
+    });
+
+    it("keeps the reference when storage rejects the delete, so the next sweep retries", async () => {
+        const { cleared, ctx } = revocationsContext(expired, true, true);
+
+        await expect((expireRevocationsExportFile as unknown as Handler).handler(ctx, { requestId: "request-1" })).rejects.toThrow();
+        expect(cleared).toStrictEqual([]);
+    });
+
+    it("touches nothing for a request that has not expired or is not completed", async () => {
+        for (const request of [{ ...expired, expiresAt: NOW_MS + 100_000 }, { ...expired, status: "processing" }, null]) {
+            const { cleared, ctx, deleted } = revocationsContext(request, true);
+
+            await (expireRevocationsExportFile as unknown as Handler).handler(ctx, { requestId: "request-1" });
+
+            expect(deleted).toStrictEqual([]);
+            expect(cleared).toStrictEqual([]);
+        }
+    });
+});
+
+describe("deleteRevocationsExportFile", () => {
+    const key = revocationsExportObjectKey("user", "request-1");
+
+    it("deletes the derived object of a failed, cancelled or timed-out request", async () => {
+        for (const status of ["failed", "cancelled"]) {
+            const { ctx, deleted } = revocationsContext({ status, userId: "user" }, true);
+
+            await (deleteRevocationsExportFile as unknown as Handler).handler(ctx, { requestId: "request-1", userId: "user" });
+
+            expect(deleted).toStrictEqual([key]);
+        }
+    });
+
+    it("deletes the object of a request that is gone", async () => {
+        const { ctx, deleted } = revocationsContext(null, true);
+
+        await (deleteRevocationsExportFile as unknown as Handler).handler(ctx, { requestId: "request-1", userId: "user" });
+
+        expect(deleted).toStrictEqual([key]);
+    });
+
+    it("keeps the object of a completed request, and of one in flight", async () => {
+        for (const status of ["completed", "processing", "pending"]) {
+            const { ctx, deleted } = revocationsContext({ status, userId: "user" }, true);
+
+            await (deleteRevocationsExportFile as unknown as Handler).handler(ctx, { requestId: "request-1", userId: "user" });
+
+            expect(deleted).toStrictEqual([]);
+        }
+    });
+
+    it("fails when storage rejects the delete", async () => {
+        const { ctx } = revocationsContext({ status: "failed", userId: "user" }, true, true);
+
+        await expect((deleteRevocationsExportFile as unknown as Handler).handler(ctx, { requestId: "request-1", userId: "user" })).rejects.toThrow();
     });
 });
