@@ -5,6 +5,24 @@ import type { ChatMessage, MessagePart } from "@neore/chat-ui/types";
 export type PublicThread = NonNullable<ReturnOf<typeof api.chat.sharing.getPublicThread>>;
 export type PublicThreadMessage = PublicThread["messages"][number];
 
+/** A snapshot link's page (`chat/snapshots.ts#getSnapshot`): frozen messages whose tool calls may carry redacted input and output. */
+export type SnapshotPage = NonNullable<ReturnOf<typeof api.chat.snapshots.getSnapshot>>;
+export type SnapshotMessage = SnapshotPage["messages"][number];
+
+/** What the read-only page draws: a live public thread or a snapshot, which has no `truncated` (it is refused past its cap, never cut). */
+export interface ShownThread {
+    createdAt: number;
+    messages: ReadonlyArray<PublicThreadMessage | SnapshotMessage>;
+    title?: string;
+    truncated?: boolean;
+}
+
+export interface ToolDetail {
+    input?: string;
+    output?: string;
+    toolName: string;
+}
+
 export interface PublicThreadRenderable {
     /** Media types of files the user attached — shown as placeholders, never fetched. */
     attachments: (string | undefined)[];
@@ -12,7 +30,9 @@ export interface PublicThreadRenderable {
     message: ChatMessage;
     /** Group chat: the participant that wrote this reply. Its name only — never its instructions. */
     speakerName?: string;
-    /** Tool names in call order; their inputs and outputs are never sent. */
+    /** The tool calls that carry their redacted input or output: only a snapshot made with tool details has any. */
+    toolDetails: ToolDetail[];
+    /** Tool names in call order; a live public thread never sends their inputs and outputs. */
     tools: string[];
 }
 
@@ -20,8 +40,9 @@ export interface PublicThreadRenderable {
  * Splits a public share message into what the chat-ui renderer can draw and the
  * placeholder-only parts (`tool`, `attachment`) the share page renders itself.
  */
-export const toPublicThreadRenderable = (source: PublicThreadMessage): PublicThreadRenderable => {
+export const toPublicThreadRenderable = (source: PublicThreadMessage | SnapshotMessage): PublicThreadRenderable => {
     const attachments: (string | undefined)[] = [];
+    const toolDetails: ToolDetail[] = [];
     const tools: string[] = [];
     const parts: MessagePart[] = [];
 
@@ -45,6 +66,15 @@ export const toPublicThreadRenderable = (source: PublicThreadMessage): PublicThr
             }
             case "tool": {
                 tools.push(part.toolName);
+
+                // Only a snapshot made with tool details carries these; a live public thread's part is its name alone.
+                const input = "input" in part && typeof part.input === "string" ? part.input : undefined;
+                const output = "output" in part && typeof part.output === "string" ? part.output : undefined;
+
+                if (input !== undefined || output !== undefined) {
+                    toolDetails.push({ ...(input !== undefined && { input }), ...(output !== undefined && { output }), toolName: part.toolName });
+                }
+
                 break;
             }
             default: {
@@ -57,6 +87,7 @@ export const toPublicThreadRenderable = (source: PublicThreadMessage): PublicThr
         attachments,
         message: { _creationTime: source.createdAt, id: source.id, parts, role: source.role, status: "success" },
         ...(source.speakerName && { speakerName: source.speakerName }),
+        toolDetails,
         tools,
     };
 };

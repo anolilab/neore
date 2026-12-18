@@ -1,0 +1,110 @@
+/**
+ * The draft a snapshot is made from (`chat/snapshots.ts`), read on the chat's own shard.
+ */
+import { LunoraError } from "lunorash/server";
+
+import type { Id } from "../../_generated/dataModel";
+import type { QueryCtx as QueryContext } from "../../_generated/server";
+import { refuseHostThread } from "../../acp/lib/host-thread";
+import { listActivePathPage } from "../../agent/branches";
+import { listMessagesByThreadIdHandler } from "../../agent/messages";
+import { isOrgMember } from "../../agent/org-share";
+import { checkThreadAccessBatchHandler } from "../../agent/threads";
+import { toUIMessages } from "../../agent/ui-messages";
+import type { MessageDoc } from "../../agent/validators";
+import { isThreadLocked } from "../../lib/thread-lock";
+import { buildSnapshotMessages, SNAPSHOT_MAX_BYTES, SNAPSHOT_MAX_MESSAGES, SNAPSHOT_MAX_ROWS, snapshotBytes, snapshotDigest, snapshotTitle } from "./snapshot";
+
+/** What `error.data.code` carries, for the web app to word in the person's language. */
+export const SNAPSHOT_ERROR_CODES = {
+    notShareable: "SNAPSHOT_NOT_SHAREABLE",
+    tooLong: "SNAPSHOT_TOO_LONG",
+    tooMany: "SNAPSHOT_TOO_MANY",
+} as const;
+
+const tooLong = (): LunoraError =>
+    new LunoraError("PAYLOAD_TOO_LARGE", "This chat is too long to share as a snapshot.", { data: { code: SNAPSHOT_ERROR_CODES.tooLong } });
+
+export const notShareable = (message: string): LunoraError => new LunoraError("BAD_REQUEST", message, { data: { code: SNAPSHOT_ERROR_CODES.notShareable } });
+
+/**
+ * ON THE CHAT'S SHARD, for a caller who may administer it: the chat's active path as snapshot messages, the digest the owner
+ * reviews and `create` re-checks. Refuses a locked, trashed, deleted, temporary or host-run chat, and one past the caps.
+ */
+export const buildSnapshotDraft = async (
+    context: QueryContext,
+    args: { includeToolDetails: boolean; threadId: Id<"threads">; userId: string },
+): Promise<{
+    canUseOrganization: boolean;
+    digest: string;
+    messages: ReturnType<typeof buildSnapshotMessages>;
+    organizationId?: string;
+    ownerId: string;
+    title?: string;
+}> => {
+    const access = await checkThreadAccessBatchHandler(context, { requiredPermission: "admin", threadId: args.threadId, userId: args.userId });
+
+    if (!access.hasAccess || !access.thread) {
+        throw new LunoraError("FORBIDDEN", "Admin access required to share a snapshot of this chat");
+    }
+
+    const { thread } = access;
+
+    if (isThreadLocked(thread)) {
+        throw notShareable("Unlock and stop locking this chat before you share it.");
+    }
+
+    if (thread.deleted === true || thread.deletingAt !== undefined || thread.isTemporary === true) {
+        throw notShareable("This chat cannot be shared.");
+    }
+
+    refuseHostThread(thread, "shared as a snapshot");
+
+    if (thread.userId === undefined) {
+        throw new LunoraError("NOT_FOUND", "Chat not found");
+    }
+
+    // One read, newest first: a chat past the cap is refused, never cut. A branched chat shares the path its owner is looking at.
+    const pathPage = await listActivePathPage(
+        context,
+        { _id: args.threadId, activeLeafMessageId: thread.activeLeafMessageId },
+        { cursor: null, numItems: SNAPSHOT_MAX_ROWS + 1 },
+        null,
+        false,
+    );
+    const rows = pathPage
+        ? { ...pathPage, page: pathPage.page.filter((row) => row.status === "success") }
+        : await listMessagesByThreadIdHandler(context, {
+              order: "desc",
+              paginationOpts: { cursor: null, numItems: SNAPSHOT_MAX_ROWS + 1 },
+              statuses: ["success"],
+              threadId: args.threadId,
+          });
+
+    if (!rows.isDone || rows.page.length > SNAPSHOT_MAX_ROWS) {
+        throw tooLong();
+    }
+
+    const messages = buildSnapshotMessages(toUIMessages(rows.page as unknown as MessageDoc[]), args.includeToolDetails);
+
+    if (messages.length === 0) {
+        throw notShareable("This chat has no messages to share.");
+    }
+
+    const bytes = snapshotBytes(messages);
+
+    if (messages.length > SNAPSHOT_MAX_MESSAGES || bytes > SNAPSHOT_MAX_BYTES) {
+        throw tooLong();
+    }
+
+    const title = snapshotTitle(thread.title);
+
+    return {
+        canUseOrganization: thread.organizationId !== undefined && (await isOrgMember(context, thread.organizationId, args.userId)),
+        digest: await snapshotDigest(messages, title),
+        messages,
+        ...(thread.organizationId !== undefined && { organizationId: thread.organizationId }),
+        ownerId: thread.userId,
+        ...(title !== undefined && { title }),
+    };
+};

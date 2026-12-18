@@ -1,0 +1,225 @@
+"use client";
+
+import { useLingui } from "@lingui/react/macro";
+import { isRateLimitedError } from "@lunora/react";
+import { Button } from "@neore/ui/components/button";
+import { Input } from "@neore/ui/components/input";
+import { formatDateTime } from "@neore/ui/utils/locale-format";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useState } from "react";
+import { toast } from "sonner";
+
+import { useAuthOrganizationList } from "@/features/auth/hooks/use-auth-session";
+import { useChatThread } from "@/features/chat/core/context/chat-context-hooks";
+import { errorCode } from "@/features/chat/guest-links/error-code";
+import { useCRPC } from "@/lib/lunora/crpc";
+
+import type { SnapshotAudience, SnapshotDays } from "./snapshot-review";
+import SnapshotReview from "./snapshot-review";
+
+type FailureReason = "changed" | "notShareable" | "slowDown" | "tooLong" | "tooMany" | "unknown";
+
+/** The kind of refusal a snapshot call threw, from its stable code: the backend's message is English and is never shown. */
+const failureOf = (error: unknown): FailureReason => {
+    if (isRateLimitedError(error)) {
+        return "slowDown";
+    }
+
+    switch (errorCode(error)) {
+        case "CONFLICT": {
+            return "changed";
+        }
+        case "SNAPSHOT_NOT_SHAREABLE": {
+            return "notShareable";
+        }
+        case "SNAPSHOT_TOO_LONG": {
+            return "tooLong";
+        }
+        case "SNAPSHOT_TOO_MANY": {
+            return "tooMany";
+        }
+        default: {
+            return "unknown";
+        }
+    }
+};
+
+/** The address a snapshot's reader opens. */
+export const snapshotLink = (origin: string, token: string): string => `${origin}/snapshot/${token}`;
+
+/**
+ * The Public tab's snapshot section: review a frozen, expiring copy of the chat, create its link, and list or revoke every snapshot
+ * link the person has made or owns. A link's token is shown once, when it is made (only its hash is kept).
+ */
+const SnapshotShare = ({ canShare, threadId }: { canShare: boolean; threadId: string }) => {
+    const { i18n, t } = useLingui();
+    const crpc = useCRPC();
+    const queryClient = useQueryClient();
+    const { thread } = useChatThread();
+    const { data: organizations } = useAuthOrganizationList();
+    const [reviewing, setReviewing] = useState(false);
+    const [includeToolDetails, setIncludeToolDetails] = useState(false);
+    const [audience, setAudience] = useState<SnapshotAudience>("anyone");
+    const [days, setDays] = useState<SnapshotDays>(7);
+    const [created, setCreated] = useState<string | null>(null);
+
+    const failures: Record<FailureReason, string> = {
+        changed: t`This chat changed since you reviewed it. Review it again.`,
+        notShareable: t`This chat cannot be shared as a snapshot.`,
+        slowDown: t`Too many changes. Try again in a moment.`,
+        tooLong: t`This chat is too long to share as a snapshot.`,
+        tooMany: t`You have too many snapshot links. Revoke one first.`,
+        unknown: t`Failed to create the snapshot link`,
+    };
+
+    const { data: draft, error: draftError } = useQuery(
+        crpc.chat.snapshots.previewSnapshot.queryOptions(reviewing ? { includeToolDetails, threadId: threadId as never } : skipToken, { live: false }),
+    );
+    const { data: listed } = useQuery(crpc.chat.snapshots.listSnapshots.queryOptions({}));
+    const { isPending: creating, mutate: create } = useMutation(
+        crpc.chat.snapshots.createSnapshot.mutationOptions({
+            onError: (error: unknown) => {
+                toast.error(failures[failureOf(error)]);
+            },
+            onSuccess: async (result: { token: string }) => {
+                const link = snapshotLink(globalThis.location.origin, result.token);
+
+                setReviewing(false);
+                setCreated(link);
+
+                try {
+                    await navigator.clipboard.writeText(link);
+                    toast.success(t`Snapshot link copied. It cannot be shown again, so keep it somewhere safe.`);
+                } catch {
+                    toast.info(t`Could not copy automatically. Copy the snapshot link below.`);
+                }
+
+                await queryClient.invalidateQueries({ queryKey: crpc.chat.snapshots.listSnapshots.queryKey({}) });
+            },
+        }),
+    );
+    const { mutate: revoke } = useMutation(
+        crpc.chat.snapshots.revokeSnapshot.mutationOptions({
+            onError: () => {
+                toast.error(t`Failed to revoke the snapshot link`);
+            },
+            onSuccess: async () => {
+                toast.success(t`Snapshot link revoked`);
+                await queryClient.invalidateQueries({ queryKey: crpc.chat.snapshots.listSnapshots.queryKey({}) });
+            },
+        }),
+    );
+
+    const handleStart = useCallback(() => {
+        setCreated(null);
+        setReviewing(true);
+    }, []);
+    const handleCancel = useCallback(() => {
+        setReviewing(false);
+    }, []);
+    const handleCreate = useCallback(() => {
+        if (!draft) {
+            return;
+        }
+
+        create({ audience, days, digest: draft.digest, includeToolDetails, threadId: threadId as never });
+    }, [audience, create, days, draft, includeToolDetails, threadId]);
+    const handleCopyCreated = useCallback(async () => {
+        if (created) {
+            await navigator.clipboard.writeText(created).catch(() => {});
+        }
+    }, [created]);
+
+    if (!canShare) {
+        return null;
+    }
+
+    const organizationName = organizations?.find((organization) => organization.id === thread?.organizationId)?.name;
+    // A refused preview is a chat that cannot be shared (too long, locked, trashed): "unknown" reads as that too.
+    const draftReason = draftError ? failureOf(draftError) : undefined;
+    const shownReason = draftReason === "unknown" ? "notShareable" : draftReason;
+    const draftFailure = shownReason === undefined ? undefined : failures[shownReason];
+
+    return (
+        <section aria-label={t`Snapshot link`} className="flex flex-col gap-3 border-t pt-3">
+            <div>
+                <p className="font-medium">{t`Snapshot link`}</p>
+                <p className="text-muted-foreground text-sm">{t`A frozen copy of this chat that expires. Later messages never appear, and the live chat is not shared.`}</p>
+            </div>
+            {created && (
+                <div className="flex gap-2">
+                    <Input aria-label={t`Snapshot link`} onFocus={(event) => event.currentTarget.select()} readOnly value={created} />
+                    <Button onClick={handleCopyCreated} variant="outline">
+                        {t`Copy`}
+                    </Button>
+                </div>
+            )}
+            {reviewing && draftFailure && (
+                <div className="flex flex-col gap-2">
+                    <p className="text-destructive text-sm" role="alert">
+                        {draftFailure}
+                    </p>
+                    <Button onClick={handleCancel} variant="outline">
+                        {t`Cancel`}
+                    </Button>
+                </div>
+            )}
+            {reviewing && !draftFailure && !draft && <p className="text-muted-foreground text-sm">{t`Loading the preview…`}</p>}
+            {reviewing && draft && (
+                <SnapshotReview
+                    audience={draft.canUseOrganization ? audience : "anyone"}
+                    creating={creating}
+                    days={days}
+                    draft={draft}
+                    includeToolDetails={includeToolDetails}
+                    onAudienceChange={setAudience}
+                    onCancel={handleCancel}
+                    onCreate={handleCreate}
+                    onDaysChange={setDays}
+                    onIncludeToolDetailsChange={setIncludeToolDetails}
+                    organizationName={organizationName}
+                />
+            )}
+            {!reviewing && (
+                <Button onClick={handleStart} variant="outline">
+                    {t`Share a snapshot link`}
+                </Button>
+            )}
+            {listed && listed.length > 0 && (
+                <div className="flex flex-col gap-2">
+                    <p className="text-sm font-medium">{t`Your snapshot links`}</p>
+                    <ul className="flex flex-col gap-2">
+                        {listed.map((snapshot) => {
+                            const expires = formatDateTime(snapshot.expiresAt, i18n.locale);
+                            const title = snapshot.title ?? t`Untitled chat`;
+
+                            return (
+                                <li className="flex items-center justify-between gap-2 rounded-lg border p-3" key={snapshot.id}>
+                                    <div className="min-w-0">
+                                        <p className="truncate text-sm font-medium">{title}</p>
+                                        <p className="text-muted-foreground text-xs">
+                                            {snapshot.audience === "organization" ? t`Organization only` : t`Anyone with the link`} · {t`Expires ${expires}`}
+                                        </p>
+                                    </div>
+                                    <Button
+                                        aria-label={t`Revoke the snapshot link of ${title}`}
+                                        className="text-destructive hover:text-destructive"
+                                        onClick={() => {
+                                            revoke({ snapshotId: snapshot.id as never });
+                                        }}
+                                        size="sm"
+                                        variant="ghost"
+                                    >
+                                        {t`Revoke`}
+                                    </Button>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </div>
+            )}
+        </section>
+    );
+};
+
+export default SnapshotShare;

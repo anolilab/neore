@@ -300,6 +300,8 @@ export const collectConversations = internalAction.input({ userId: v.string() })
             selectedText?: string;
             updatedAt: number;
         }[];
+        /** The thread's snapshot links (`chat/snapshots.ts`): when each was made and lapses, never the content (it is the messages above) or the token's hash. */
+        snapshots: { audience: "anyone" | "organization"; createdAt: number; expiresAt: number; includesToolDetails: boolean; messageCount: number }[];
         thread: {
             _id: string;
             activeLeafMessageId?: string;
@@ -313,6 +315,15 @@ export const collectConversations = internalAction.input({ userId: v.string() })
             userTags: string[];
         };
     }[] = [];
+
+    // The user's snapshot links, one `.global()` read per page by owner (not one per chat), grouped by the chat they are on.
+    const snapshotsByThread = new Map<string, (typeof conversations)[number]["snapshots"]>();
+
+    const ownedSnapshots = await readAllPages(async (cursor) => await context.runQuery(internal.chat.snapshots.listSnapshotsForExport, { cursor, userId }));
+
+    for (const { threadId, ...snapshot } of ownedSnapshots) {
+        snapshotsByThread.set(threadId, [...(snapshotsByThread.get(threadId) ?? []), snapshot]);
+    }
 
     const threadTags = await context.runQuery(internal.gdpr.steps.collectThreadTags, { userId });
     const tagNames = new Map(threadTags.map((tag) => [tag._id, tag.name]));
@@ -334,7 +345,7 @@ export const collectConversations = internalAction.input({ userId: v.string() })
 
         // Process current batch of threads
         for (const listed of threads.page) {
-            let collected: Omit<(typeof conversations)[number], "guestLinks" | "guestNotes" | "pins"> | undefined;
+            let collected: Omit<(typeof conversations)[number], "guestLinks" | "guestNotes" | "pins" | "snapshots"> | undefined;
 
             try {
                 // A locked chat is listed as its stub (no title, no model, no tags). The export
@@ -403,7 +414,7 @@ export const collectConversations = internalAction.input({ userId: v.string() })
                     async (cursor) => await context.runQuery(internal.chat.pins.functions.listPinsForExport, { cursor, threadId, userId }),
                 );
 
-                conversations.push({ ...collected, guestLinks, guestNotes, pins });
+                conversations.push({ ...collected, guestLinks, guestNotes, pins, snapshots: snapshotsByThread.get(threadId) ?? [] });
             }
         }
 

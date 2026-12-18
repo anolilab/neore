@@ -26,7 +26,7 @@ import { useMemo } from "react";
 import { SpeakerChip } from "@/features/chat/group/speaker-label";
 import env from "@/lib/env";
 
-import type { PublicThread } from "./public-thread-message";
+import type { ShownThread, ToolDetail } from "./public-thread-message";
 import { formatToolName, toPublicThreadRenderable } from "./public-thread-message";
 
 /** A shared thread's file parts carry signed URLs on the backend, which its previews may fetch. */
@@ -35,8 +35,10 @@ const FETCHABLE_ORIGINS = originsOf(env.VITE_LUNORA_URL);
 export type SharedThreadStatus = "error" | "ok" | "unavailable";
 
 interface SharedThreadPageProps {
+    /** Set for a snapshot link: when it expires. The page then says it is a frozen snapshot and shows any tool details it holds. */
+    snapshot?: { expiresAt?: number };
     status: SharedThreadStatus;
-    thread: PublicThread | null;
+    thread: ShownThread | null;
 }
 
 const StartChatLink: FC<{ className?: string }> = ({ className }) => (
@@ -61,21 +63,44 @@ const Header: FC = () => {
     );
 };
 
-const Unavailable: FC<{ status: Exclude<SharedThreadStatus, "ok"> }> = ({ status }) => (
+/** What the page says when there is nothing to show, by the kind of link and whether the load failed. */
+const UnavailableText: FC<{ isSnapshot: boolean; part: "description" | "title"; status: "error" | "unavailable" }> = ({ isSnapshot, part, status }) => {
+    if (status === "error") {
+        return part === "title" ? (
+            <Trans>This conversation could not be loaded</Trans>
+        ) : (
+            <Trans>Something went wrong on our side. Please try again in a moment.</Trans>
+        );
+    }
+
+    if (isSnapshot) {
+        return part === "title" ? (
+            <Trans>This snapshot is not available</Trans>
+        ) : (
+            <Trans>The link may be wrong, expired or revoked, or limited to people signed in to an organization. If it is, sign in and open it again.</Trans>
+        );
+    }
+
+    return part === "title" ? (
+        <Trans>This conversation is not available</Trans>
+    ) : (
+        <Trans>The link may be wrong, or its owner has made the conversation private or deleted it.</Trans>
+    );
+};
+
+const Unavailable: FC<{ isSnapshot: boolean; status: Exclude<SharedThreadStatus, "ok"> }> = ({ isSnapshot, status }) => (
     <Empty className="py-24">
         <EmptyHeader>
             <EmptyMedia variant="icon">
                 <LinkIcon aria-hidden="true" />
             </EmptyMedia>
             <EmptyTitle>
-                <h1>{status === "error" ? <Trans>This conversation could not be loaded</Trans> : <Trans>This conversation is not available</Trans>}</h1>
+                <h1>
+                    <UnavailableText isSnapshot={isSnapshot} part="title" status={status} />
+                </h1>
             </EmptyTitle>
             <EmptyDescription>
-                {status === "error" ? (
-                    <Trans>Something went wrong on our side. Please try again in a moment.</Trans>
-                ) : (
-                    <Trans>The link may be wrong, or its owner has made the conversation private or deleted it.</Trans>
-                )}
+                <UnavailableText isSnapshot={isSnapshot} part="description" status={status} />
             </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
@@ -113,27 +138,70 @@ const PlaceholderChips: FC<{ attachments: (string | undefined)[]; tools: string[
     );
 };
 
-const SharedThread: FC<{ thread: PublicThread }> = ({ thread }) => {
+const ToolDetails: FC<{ details: ToolDetail[] }> = ({ details }) => {
+    const { t } = useLingui();
+
+    if (details.length === 0) {
+        return null;
+    }
+
+    return (
+        <details className="bg-muted/40 w-full rounded-md border px-3 py-2 text-sm">
+            <summary className="cursor-pointer font-medium">{t`Tool details`}</summary>
+            <ul className="mt-2 flex flex-col gap-3">
+                {details.map((detail, index) => (
+                    <li className="flex flex-col gap-1" key={`detail-${String(index)}`}>
+                        <span className="font-medium">{formatToolName(detail.toolName)}</span>
+                        {detail.input !== undefined && (
+                            <pre aria-label={t`Input`} className="overflow-x-auto text-xs whitespace-pre-wrap">
+                                {detail.input}
+                            </pre>
+                        )}
+                        {detail.output !== undefined && (
+                            <pre aria-label={t`Output`} className="overflow-x-auto text-xs whitespace-pre-wrap">
+                                {detail.output}
+                            </pre>
+                        )}
+                    </li>
+                ))}
+            </ul>
+        </details>
+    );
+};
+
+const SharedThread: FC<{ snapshot?: { expiresAt?: number }; thread: ShownThread }> = ({ snapshot, thread }) => {
     const { i18n, t } = useLingui();
     const renderables = useMemo(() => thread.messages.map((message) => toPublicThreadRenderable(message)), [thread.messages]);
     const createdAt = new Date(thread.createdAt);
+    const expiresAt = snapshot?.expiresAt === undefined ? undefined : new Date(snapshot.expiresAt);
+    const expires = expiresAt?.toLocaleDateString(i18n.locale, { dateStyle: "medium" });
 
     return (
         <>
             <div className="flex flex-col gap-3 border-b pb-6">
                 <Badge className="w-fit" variant="secondary">
                     <Eye aria-hidden="true" />
-                    <Trans>Read-only shared conversation</Trans>
+                    {snapshot ? <Trans>Read-only snapshot</Trans> : <Trans>Read-only shared conversation</Trans>}
                 </Badge>
                 <h1 className="text-2xl font-semibold tracking-tight text-balance">{thread.title ?? t`Shared conversation`}</h1>
                 <p className="text-muted-foreground text-sm">
-                    <Trans>
-                        Started{" "}
-                        <time dateTime={createdAt.toISOString()} suppressHydrationWarning>
-                            {createdAt.toLocaleDateString(i18n.locale, { dateStyle: "medium" })}
-                        </time>
-                        . Tool details and attachments are hidden on shared conversations.
-                    </Trans>
+                    {snapshot ? (
+                        <Trans>
+                            Taken{" "}
+                            <time dateTime={createdAt.toISOString()} suppressHydrationWarning>
+                                {createdAt.toLocaleDateString(i18n.locale, { dateStyle: "medium" })}
+                            </time>
+                            . Later messages do not appear and attachments are not included. This link expires on {expires}.
+                        </Trans>
+                    ) : (
+                        <Trans>
+                            Started{" "}
+                            <time dateTime={createdAt.toISOString()} suppressHydrationWarning>
+                                {createdAt.toLocaleDateString(i18n.locale, { dateStyle: "medium" })}
+                            </time>
+                            . Tool details and attachments are hidden on shared conversations.
+                        </Trans>
+                    )}
                 </p>
             </div>
 
@@ -149,11 +217,12 @@ const SharedThread: FC<{ thread: PublicThread }> = ({ thread }) => {
                 </p>
             ) : (
                 <ol aria-label={t`Messages`} className="flex flex-col gap-6">
-                    {renderables.map(({ attachments, message, speakerName, tools }) => (
+                    {renderables.map(({ attachments, message, speakerName, toolDetails, tools }) => (
                         <li className={cn("flex flex-col gap-2", message.role === "user" ? "items-end" : "items-start")} key={message.id}>
                             <span className="sr-only">{message.role === "user" ? t`User said:` : t`Assistant replied:`}</span>
                             {speakerName && <SpeakerChip name={speakerName} />}
                             <PlaceholderChips attachments={attachments} tools={tools} />
+                            <ToolDetails details={toolDetails} />
                             {message.parts.length > 0 && (
                                 <div
                                     className={cn(
@@ -184,11 +253,15 @@ const SharedThread: FC<{ thread: PublicThread }> = ({ thread }) => {
     );
 };
 
-const SharedThreadPage: FC<SharedThreadPageProps> = ({ status, thread }) => (
+const SharedThreadPage: FC<SharedThreadPageProps> = ({ snapshot, status, thread }) => (
     <div className="bg-background text-foreground min-h-screen">
         <Header />
         <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-8">
-            {status === "ok" && thread ? <SharedThread thread={thread} /> : <Unavailable status={status === "error" ? "error" : "unavailable"} />}
+            {status === "ok" && thread ? (
+                <SharedThread snapshot={snapshot} thread={thread} />
+            ) : (
+                <Unavailable isSnapshot={snapshot !== undefined} status={status === "error" ? "error" : "unavailable"} />
+            )}
         </main>
     </div>
 );

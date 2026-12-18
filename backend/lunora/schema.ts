@@ -20,6 +20,7 @@ import { threadSearchMessageTriggers, threadSearchTriggers } from "./agent/threa
 import { vGoalRunConfig, vGoalStatus as vThreadGoalStatus, vGoalStopReason, vGoalVerdict, vPinnedGoal } from "./chat/goals/validators";
 import { groupSkillIndexTriggers } from "./chat/group/skill-index";
 import { vGroupChat } from "./chat/group/validators";
+import { vSnapshotMessage } from "./chat/lib/snapshot-validators";
 import { runStreamingAgentFields } from "./chat/lib/streaming-run-args";
 import { vToolRunConfig } from "./chat/lib/tool-run-config";
 import { vCodingAgentAssignment, vCodingAgentId, vCodingAgentRunStatus } from "./coding-agents/validators";
@@ -801,6 +802,39 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_user_and_status", ["userId", "status"])
         .index("by_user_and_createdAt", ["userId", "createdAt"]),
+
+    /** The frozen messages of one `chatSnapshots` row, read only by id once the row has passed its checks, and deleted with it. */
+    chatSnapshotBodies: defineTable({
+        messages: v.array(vSnapshotMessage),
+    }).global(),
+
+    /**
+     * A reviewed, frozen, expiring public copy of a chat's active path (`chat/snapshots.ts`). This row is the metadata the owner's list,
+     * the expiry check and the sweep read; the messages are in `chatSnapshotBodies` behind `bodyId`, so none of those reads pays for a
+     * body. The link's token is never stored, only its SHA-256. `.global()`: an anonymous reader finds the row by the token's hash with
+     * no shard to route to. `ownerId` is the chat's owner, `createdBy` whoever made the link (an admin grantee may); the owner and the
+     * maker can both list and revoke it.
+     */
+    chatSnapshots: defineTable({
+        audience: v.union(v.literal("anyone"), v.literal("organization")),
+        bodyId: v.id("chatSnapshotBodies"),
+        createdAt: v.number(),
+        createdBy: v.string(),
+        expiresAt: v.number(),
+        includesToolDetails: v.boolean(),
+        messageCount: v.number(),
+        organizationId: v.optional(v.string()),
+        ownerId: v.string(),
+        threadId: v.id("threads"),
+        title: v.optional(v.string()),
+        tokenHash: v.string(),
+    })
+        .global()
+        .index("by_tokenHash", ["tokenHash"])
+        .index("by_thread", ["threadId"])
+        .index("by_owner", ["ownerId"])
+        .index("by_createdBy", ["createdBy"])
+        .index("by_expiresAt", ["expiresAt"]),
 
     cleanupConfigs: defineTable({
         batchSize: v.number(),

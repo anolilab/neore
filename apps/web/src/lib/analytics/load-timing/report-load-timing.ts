@@ -55,6 +55,7 @@ export const ROUTE_SECTIONS: ReadonlySet<string> = new Set([
     "pages",
     "prompts",
     "skills",
+    "snapshot",
     "tasks",
     "thread",
     "tutorials",

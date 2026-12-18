@@ -12,6 +12,7 @@ import { ERASE_DRAIN_ROWS, eraseThreadPinsAndRoutesBatch } from "../chat/gdpr";
 import { deleteFollowRowsOfThread } from "../chat/follows/functions";
 import { dropQueuedSteersForThread } from "../chat/lib/steer-cleanup";
 import { revokeGuestLinksForThread, withdrawGuestLinksForThread } from "../chat/lib/guest-link-store";
+import { scheduleEndSnapshotsForThread } from "../chat/lib/snapshot-store";
 import { followupDispatchInFlight } from "./followup-suggestions";
 import { revokeOrgShare, THREAD_ROWS } from "./org-share";
 import { endShareCard } from "./share-card";
@@ -791,6 +792,8 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
             return { cursor: messages.continueCursor, isDone: false };
         }
 
+        await scheduleEndSnapshotsForThread(context, args.threadId);
+
         // Steered messages still waiting on a run of this thread have nobody left to take them.
         // Here, after every batched removal (file links, guest links): this page re-runs once per batch.
         await dropQueuedSteersForThread(context, args.threadId);
@@ -1069,6 +1072,8 @@ export const softDeleteThread = internalMutation
         await endHostThread(ctx, oldThread, ctx.now);
         await endActiveGoals(ctx, args.threadId, "user");
         await withdrawGuestLinksForThread(ctx, args.threadId);
+        // Nor does a public snapshot of it.
+        await scheduleEndSnapshotsForThread(ctx, args.threadId);
         // A deleted chat is no one else's to read, its memories' quotes included.
         await revokeThreadGrants(ctx, args.threadId);
         const newThread = (await ctx.db.get("threads", args.threadId))!;
@@ -1619,6 +1624,7 @@ export const insertTemporaryThread = async (
 
     // A temporary chat takes no guest posts: a link already given out is withdrawn with its notes, as archiving does.
     await withdrawGuestLinksForThread(ctx, args.threadId);
+    await scheduleEndSnapshotsForThread(ctx, args.threadId);
 };
 
 export const getTemporaryThreads = query

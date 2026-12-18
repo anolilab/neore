@@ -1,0 +1,190 @@
+/**
+ * What a reviewed chat snapshot holds and how it is built (`chat/snapshots.ts`).
+ *
+ * The public share page's allow-list (`public-thread.ts`) decides what may leave: text and web sources stay, reasoning and data parts go,
+ * a tool call is its NAME. Three things differ because a snapshot is FROZEN into a row for weeks:
+ *  - a file is never kept, whoever made it: it becomes a placeholder with no URL (a signed URL would expire in the row, and the file
+ *    belongs to its owner's storage);
+ *  - every string is passed through `redactSecrets`, the tool details and source titles and URLs included;
+ *  - a tool call carries its (redacted, bounded) input and output only when the owner asked for tool details.
+ */
+import { GOAL_CONTINUATION_AGENT } from "../goals/shared";
+import { containsSecret, REDACTED, redactSecrets } from "../../lib/secret-redaction";
+import { GENERATION_MARKERS, getToolName, isSafeUrl, optionalString, publicSpeakerName } from "./public-thread";
+import type { PublicThreadSourceMessage } from "./public-thread";
+import type { SnapshotMessage, SnapshotPart } from "./snapshot-validators";
+
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The most stored rows of a chat's active path a snapshot reads (a reply that ran tools spans several rows). A longer chat is refused, never cut. */
+export const SNAPSHOT_MAX_ROWS = 300;
+
+/** The most messages a snapshot shows. */
+export const SNAPSHOT_MAX_MESSAGES = 300;
+
+/**
+ * The most UTF-8 bytes of the stored messages as JSON, tool details included. Well under a row's 2 MB and the 1 MiB RPC body that
+ * carries the preview to the owner; a longer chat is refused, never cut.
+ */
+export const SNAPSHOT_MAX_BYTES = 700_000;
+
+/** The most characters of one tool input or output a snapshot keeps; the rest is cut and says so. */
+export const SNAPSHOT_TOOL_FIELD_CHARS = 4000;
+
+/**
+ * Live (unexpired) snapshots one person owns, and one chat holds. The per-chat cap keeps ending a chat's links in one job under the
+ * Worker's 50 `.global()` statements (a read and, per link, two deletes counted twice each: `backend/AGENTS.md`).
+ */
+export const SNAPSHOT_MAX_PER_OWNER = 50;
+export const SNAPSHOT_MAX_PER_THREAD = 10;
+
+/** Keys whose value is a credential whatever it looks like. */
+const SECRET_KEY = /authori[sz]ation|api[-_]?key|bearer|cookie|passw(?:or)?d|secret|token|credential/iu;
+
+const TRUNCATED = "… [cut]";
+
+const encoder = new TextEncoder();
+
+export const utf8Bytes = (text: string): number => encoder.encode(text).length;
+
+/** `value` with every string redacted and every credential-named key blanked, as JSON text bounded to {@link SNAPSHOT_TOOL_FIELD_CHARS}. */
+const redactedJson = (value: unknown): string | undefined => {
+    if (value === undefined) {
+        return undefined;
+    }
+
+    const clean = (node: unknown, depth: number): unknown => {
+        if (typeof node === "string") {
+            return redactSecrets(node);
+        }
+
+        if (node === null || typeof node !== "object" || depth > 8) {
+            return typeof node === "object" ? REDACTED : node;
+        }
+
+        if (Array.isArray(node)) {
+            return node.slice(0, 100).map((item) => clean(item, depth + 1));
+        }
+
+        return Object.fromEntries(
+            Object.entries(node)
+                .slice(0, 100)
+                .map(([key, item]) => [key, SECRET_KEY.test(key) ? REDACTED : clean(item, depth + 1)]),
+        );
+    };
+
+    const text = JSON.stringify(clean(value, 0)) ?? "";
+
+    return text.length > SNAPSHOT_TOOL_FIELD_CHARS ? `${text.slice(0, SNAPSHOT_TOOL_FIELD_CHARS)}${TRUNCATED}` : text;
+};
+
+const toolDetails = (part: Record<string, unknown>): { input?: string; output?: string } => {
+    const input = redactedJson(part.input);
+    const output = redactedJson(part.output);
+
+    return { ...(input !== undefined && { input }), ...(output !== undefined && { output }) };
+};
+
+const projectPart = (raw: unknown, role: "assistant" | "user", includeToolDetails: boolean): SnapshotPart | undefined => {
+    if (!raw || typeof raw !== "object") {
+        return undefined;
+    }
+
+    const part = raw as Record<string, unknown>;
+
+    switch (part.type) {
+        case "file": {
+            const mediaType = optionalString(part.mediaType);
+
+            return { ...(mediaType !== undefined && { mediaType }), type: "attachment" };
+        }
+        case "source-url": {
+            // A web source is a public page, but its address may carry a token in its query: one that does is not kept.
+            if (!isSafeUrl(part.url) || containsSecret(part.url)) {
+                return undefined;
+            }
+
+            const title = optionalString(part.title);
+
+            return { ...(title !== undefined && { title: redactSecrets(title) }), type: "source-url", url: part.url };
+        }
+        case "text": {
+            const text = typeof part.text === "string" ? part.text : "";
+
+            return text.trim().length === 0 || GENERATION_MARKERS.has(text.trim()) ? undefined : { text: redactSecrets(text), type: "text" };
+        }
+        default: {
+            const toolName = getToolName(part);
+
+            return toolName ? { toolName, type: "tool", ...(includeToolDetails && role === "assistant" && toolDetails(part)) } : undefined;
+        }
+    }
+};
+
+/**
+ * The snapshot's messages from a chat's UI messages (oldest first): role, text, sources, placeholders and tool calls only, with
+ * positional ids and no owner id, key or metadata.
+ */
+export const buildSnapshotMessages = (messages: ReadonlyArray<PublicThreadSourceMessage>, includeToolDetails: boolean): SnapshotMessage[] => {
+    const result: SnapshotMessage[] = [];
+
+    for (const message of messages) {
+        if (message.role !== "user" && message.role !== "assistant") {
+            continue;
+        }
+
+        // A goal's instruction row holds the reviewer's note, worded from tool results the projection hides.
+        if (message.role === "user" && message.agentName === GOAL_CONTINUATION_AGENT) {
+            continue;
+        }
+
+        const { role } = message;
+        const parts: SnapshotPart[] = [];
+
+        for (const raw of message.parts) {
+            const part = projectPart(raw, role, includeToolDetails);
+
+            if (!part) {
+                continue;
+            }
+
+            // Without details, one chip per run of the same tool, as the live page shows it.
+            const previous = parts.at(-1);
+
+            if (part.type === "tool" && previous?.type === "tool" && previous.toolName === part.toolName && !includeToolDetails) {
+                continue;
+            }
+
+            parts.push(part);
+        }
+
+        if (parts.length === 0) {
+            continue;
+        }
+
+        const speakerName = publicSpeakerName(message);
+
+        result.push({
+            createdAt: message._creationTime,
+            id: `m${String(result.length)}`,
+            parts,
+            role,
+            ...(speakerName && { speakerName: redactSecrets(speakerName) }),
+        });
+    }
+
+    return result;
+};
+
+/** The serialized size of the stored messages, which is what the byte cap and the digest are over. */
+export const snapshotBytes = (messages: ReadonlyArray<SnapshotMessage>): number => utf8Bytes(JSON.stringify(messages));
+
+/** SHA-256 of the stored messages, hex: what the owner reviewed is what is stored, or the create refuses. */
+export const snapshotDigest = async (messages: ReadonlyArray<SnapshotMessage>, title: string | undefined): Promise<string> => {
+    const digest = await crypto.subtle.digest("SHA-256", encoder.encode(JSON.stringify({ messages, title: title ?? null })));
+
+    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+};
+
+/** The title as stored: redacted, like every other string of the snapshot. */
+export const snapshotTitle = (title: unknown): string | undefined => (typeof title === "string" && title.length > 0 ? redactSecrets(title) : undefined);

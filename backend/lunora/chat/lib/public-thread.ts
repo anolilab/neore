@@ -36,7 +36,7 @@ import { GOAL_CONTINUATION_AGENT } from "../goals/shared";
 export const MAX_PUBLIC_THREAD_ROWS = 200;
 
 /** Placeholder texts the streaming path writes while media is generating. */
-const GENERATION_MARKERS = new Set(["__AUDIO_GENERATING__", "__IMAGE_GENERATING__", "__VIDEO_GENERATING__"]);
+export const GENERATION_MARKERS = new Set(["__AUDIO_GENERATING__", "__IMAGE_GENERATING__", "__VIDEO_GENERATING__"]);
 
 // "failed" is uncleared too: a check that errored or never ran must not pass a file into a public share.
 /** NSFW states under which a file must not be shown to an anonymous viewer. */
@@ -91,7 +91,7 @@ export const getMessageFileIds = (message: Pick<PublicThreadSourceMessage, "meta
     return Array.isArray(fileIds) ? fileIds.filter((id): id is string => typeof id === "string") : [];
 };
 
-const isSafeUrl = (value: unknown): value is string => {
+export const isSafeUrl = (value: unknown): value is string => {
     if (typeof value !== "string") {
         return false;
     }
@@ -103,10 +103,10 @@ const isSafeUrl = (value: unknown): value is string => {
     }
 };
 
-const optionalString = (value: unknown): string | undefined => (typeof value === "string" && value.length > 0 ? value : undefined);
+export const optionalString = (value: unknown): string | undefined => (typeof value === "string" && value.length > 0 ? value : undefined);
 
 /** `tool-<name>` (static tools) or `dynamic-tool` with a `toolName` (MCP). */
-const getToolName = (part: Record<string, unknown>): string | undefined => {
+export const getToolName = (part: Record<string, unknown>): string | undefined => {
     if (part.type === "dynamic-tool") {
         return optionalString(part.toolName);
     }

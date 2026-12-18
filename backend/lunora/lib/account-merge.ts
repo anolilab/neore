@@ -242,6 +242,8 @@ const derivedOf = (table: string, row: Record<string, unknown>): Record<string, 
 export const GLOBAL_USER_COLUMNS: Readonly<Record<string, ReadonlyArray<string>>> = {
     botOwners: ["ownerId"],
     chatFileAccess: ["userId"],
+    // A link is its chat's: it follows the owner, and the maker (an admin grantee) when that account is the one merged.
+    chatSnapshots: ["ownerId", "createdBy"],
     feedback: ["userId"],
     // Without this a guest's collection stays the guest's: the files that moved
     // point at it, and `requireOwnCollectionId` refuses the new owner.

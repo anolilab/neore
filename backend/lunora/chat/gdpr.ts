@@ -7,6 +7,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { dropGuestLinkRoutes } from "./lib/guest-link-store";
+import { deleteSnapshotRows, SNAPSHOT_REMOVAL_BATCH } from "./lib/snapshot-store";
 import { BATCH, type BatchResult, deleteParentsWithChildren } from "../gdpr/batch";
 
 /**
@@ -102,6 +103,23 @@ export const materializePendingPinRoutesBatch = async (ctx: MutationCtx, userId:
 };
 
 /**
+ * One batch of the snapshot links the user owns or made (`chat/snapshots.ts`), as many as the call's global-statement budget allows; the
+ * deletion workflow calls again while rows remain. A link a grantee made on the user's chat is the grantee's as well as the owner's, so
+ * it goes with either account.
+ */
+export const eraseChatSnapshotsBatch = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
+    const owned = await ctx.db.chatSnapshots.findMany({ consistency: "primary", limit: SNAPSHOT_REMOVAL_BATCH, where: { ownerId: userId } });
+    const room = SNAPSHOT_REMOVAL_BATCH - owned.page.length;
+    const made =
+        room > 0 ? await ctx.db.chatSnapshots.findMany({ consistency: "primary", limit: room, where: { createdBy: userId } }) : { isDone: false, page: [] };
+    const rows = new Map([...owned.page, ...made.page].map((row) => [row._id as string, row]));
+
+    await deleteSnapshotRows(ctx, [...rows.values()]);
+
+    return { hasMore: owned.page.length >= SNAPSHOT_REMOVAL_BATCH || (room > 0 && made.page.length >= room) };
+};
+
+/**
  * One batch of the user's pins and tags (relationships, grants and passcodes are `agent/gdpr.ts`; goals go in batches with the run
  * state, {@link erasePersistentStreamsForUser}). The deletion workflow drains it (`gdpr/steps/deletion-steps.ts`), so no call holds an
  * unbounded set.
@@ -120,7 +138,9 @@ export const eraseThreadPinsAndTagsBatch = async (ctx: MutationCtx, userId: stri
 
     await Promise.all([...pins.map((p) => ctx.db.delete("threadPins", p._id)), ...threadTags.map((tag) => ctx.db.delete("threadTags", tag._id))]);
 
-    return { hasMore: pins.length >= BATCH || threadTags.length >= BATCH };
+    const snapshots = await eraseChatSnapshotsBatch(ctx, userId);
+
+    return { hasMore: pins.length >= BATCH || threadTags.length >= BATCH || snapshots.hasMore };
 };
 
 /**

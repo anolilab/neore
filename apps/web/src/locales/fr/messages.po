@@ -1808,6 +1808,10 @@ msgstr "Pour 20 $/mois, remplacez ChatGPT + Midjourney + Runway et plus encore. 
 msgid "1 {from} in other currencies"
 msgstr "1 {from} dans d’autres devises"
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "1 day"
+msgstr "1 jour"
+
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "1 Day"
 msgstr "1 jour"
@@ -1931,6 +1935,7 @@ msgid "3. Paste its answer"
 msgstr "3. Collez sa réponse"
 
 #: src/features/admin/components/ban-user-dialog.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
 msgid "30 days"
 msgstr "30 jours"
 
@@ -1987,6 +1992,7 @@ msgid "52-week range"
 msgstr "Fourchette sur 52 semaines"
 
 #: src/features/admin/components/ban-user-dialog.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
 msgid "7 days"
 msgstr "7 jours"
 
@@ -2111,6 +2117,7 @@ msgstr "Un commit s'exécute sur cet ordinateur, pas sur un serveur."
 msgid "A commit stages plain paths inside the repository."
 msgstr "Un commit indexe des chemins simples à l'intérieur du dépôt."
 
+#: src/routes/(public)/snapshot/$token.tsx
 #: src/routes/(public)/thread/$token.tsx
 msgid "A conversation shared from Neore Chat."
 msgstr "Une conversation partagée depuis Neore Chat."
@@ -2167,6 +2174,10 @@ msgstr ""
 #: src/features/chat/host/host-send-errors.ts
 msgid "A fork of this chat is still opening. Try again in a moment."
 msgstr "Un fork de ce chat est encore en cours d’ouverture. Réessayez dans un instant."
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "A frozen copy of this chat that expires. Later messages never appear, and the live chat is not shared."
+msgstr "Une copie figée de cette discussion, qui expire. Les messages ultérieurs n'apparaissent jamais et la discussion en direct n'est pas partagée."
 
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "A GitHub link to a skill folder or its SKILL.md, a skills.sh link, or an npx skills add command. Only the SKILL.md is imported; scripts and other files in the skill are not."
@@ -4266,6 +4277,11 @@ msgstr "Toute durée"
 msgid "Anyone with a guest link can leave you a message here. Nothing they write runs until you send it."
 msgstr "Toute personne disposant d’un lien invité peut vous laisser un message ici. Rien de ce qu’elle écrit n’est exécuté tant que vous ne l’envoyez pas."
 
+#: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Anyone with the link"
+msgstr "Toute personne disposant du lien"
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Anyone with the link can read this page. Comments are never shown. Turning it off revokes the link."
 msgstr "Toute personne disposant du lien peut lire cette page. Les commentaires ne sont jamais affichés. La désactivation révoque le lien."
@@ -4831,6 +4847,7 @@ msgid "Assigned to"
 msgstr "Attribuée à"
 
 #: src/features/chat/forward/forward-selection-bar.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
 msgid "Assistant"
 msgstr "Assistant"
 
@@ -4913,6 +4930,7 @@ msgid "Attachment"
 msgstr "Pièce jointe"
 
 #: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
 msgid "Attachment (hidden)"
 msgstr "Pièce jointe (masquée)"
 
@@ -6276,6 +6294,8 @@ msgstr "Canada"
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 #: src/features/chat/pins/pin-item.tsx
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 #: src/features/chat/thread-list/snooze-until-dialog.tsx
 #: src/features/chat/thread/composer-draw-dialog.tsx
@@ -8976,6 +8996,7 @@ msgstr "Données de la conversation"
 msgid "Conversation history"
 msgstr "Historique de la conversation"
 
+#: src/routes/(public)/snapshot/$token.tsx
 #: src/routes/(public)/thread/$token.tsx
 msgid "Conversation not available"
 msgstr "Conversation indisponible"
@@ -9066,6 +9087,7 @@ msgstr "Copié !"
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
 #: src/features/chat/guest-links/guest-link-panel.tsx
+#: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/chat/thread/message-item.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
@@ -9403,6 +9425,10 @@ msgstr "Impossible de confirmer la modification de la fusion automatique. Vérif
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not connect to the server."
 msgstr "Impossible de se connecter au serveur."
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Could not copy automatically. Copy the snapshot link below."
+msgstr "Copie automatique impossible. Copiez le lien de l'instantané ci-dessous."
 
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Could not copy automatically. Invite link: {inviteLink}"
@@ -10083,6 +10109,7 @@ msgstr "Créez des images avec FLUX, Imagen et Stable Diffusion. Générez des v
 msgid "Create Invite"
 msgstr "Créer une invitation"
 
+#: src/features/chat/sharing/snapshot-review.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Create link"
 msgstr "Créer un lien"
@@ -14062,6 +14089,10 @@ msgstr "Expire le"
 msgid "Expires {date}"
 msgstr "Expire le {date}"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Expires {expires}"
+msgstr "Expire le {expires}"
+
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Expires in {remainingTime}"
 msgstr "Expire dans {remainingTime}"
@@ -14440,6 +14471,10 @@ msgstr "Impossible de créer le préréglage"
 msgid "Failed to create tag"
 msgstr "Impossible de créer le tag"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Failed to create the snapshot link"
+msgstr "Impossible de créer le lien de l'instantané"
+
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Failed to create the task"
 msgstr "Impossible de créer la tâche"
@@ -14804,6 +14839,10 @@ msgstr "Échec de la révocation de l’autorisation"
 #: src/features/settings/components/chat/setup-approvals-settings.tsx
 msgid "Failed to revoke the approval"
 msgstr "Impossible de révoquer l'approbation"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Failed to revoke the snapshot link"
+msgstr "Impossible de révoquer le lien de l'instantané"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Failed to rotate the secret"
@@ -18672,6 +18711,10 @@ msgstr "Le modèle de langage à diffusion d’Inception"
 msgid "Include the page you are on"
 msgstr "Inclure la page sur laquelle vous êtes"
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Include tool details"
+msgstr "Inclure les détails des outils"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Includes audio generation"
 msgstr "Inclut la génération audio"
@@ -18737,6 +18780,7 @@ msgstr "inpainting"
 
 #: ../../packages/ui/src/components/ai-elements/context.tsx
 #: src/components/model-picker/model-picker.tsx
+#: src/features/chat/sharing/shared-thread-page.tsx
 #: src/features/devices/components/device-tool-call.tsx
 #: src/features/evals/components/case-fields.tsx
 #: src/features/evals/components/dataset-panel.tsx
@@ -20240,6 +20284,10 @@ msgstr "Liez au plus {MAX_PULL_REQUESTS_PER_ATTACH} pull requests à la fois."
 msgid "Link copied"
 msgstr "Lien copié"
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Link expires in"
+msgstr "Le lien expire dans"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Link preview"
 msgstr "Aperçu de lien"
@@ -20655,6 +20703,10 @@ msgstr "Chargement du guide"
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Loading the linked pull requests…"
 msgstr "Chargement des pull requests liées…"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Loading the preview…"
+msgstr "Chargement de l'aperçu…"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "Loading the sub-agent's requests…"
@@ -21863,6 +21915,10 @@ msgstr "Les messages attendront la fin du tour de l'agent"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Messages will wait for the reply to finish"
 msgstr "Les messages attendront la fin de la réponse"
+
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Messages: {messageCount}"
+msgstr "Messages : {messageCount}"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Messaging apps"
@@ -24980,6 +25036,14 @@ msgstr "Seule une partie de cette période est incluse."
 msgid "Only participants you @mention answer."
 msgstr "Seuls les participants que vous @mentionnez répondent."
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Only people signed in to {organizationName}"
+msgstr "Uniquement les personnes connectées à {organizationName}"
+
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Only people signed in to my organization"
+msgstr "Uniquement les personnes connectées à mon organisation"
+
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "Only PNG, JPEG, WebP or GIF images can be attached, four at most."
 msgstr "Seules les images PNG, JPEG, WebP ou GIF peuvent être jointes, quatre au maximum."
@@ -25931,6 +25995,10 @@ msgstr "Le nom de l’organisation est identique"
 msgid "Organization name updated successfully"
 msgstr "Nom de l’organisation mis à jour avec succès"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Organization only"
+msgstr "Organisation uniquement"
+
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-slug-card.tsx
 msgid "Organization Slug"
@@ -26049,6 +26117,7 @@ msgstr "Outpainting"
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: ../../packages/ui/src/components/ai-elements/context.tsx
 #: src/components/model-picker/model-picker.tsx
+#: src/features/chat/sharing/shared-thread-page.tsx
 #: src/features/devices/components/device-tool-call.tsx
 #: src/features/workflow/components/nodes/output-node.tsx
 #: src/features/workflow/types/index.ts
@@ -28559,6 +28628,10 @@ msgstr "Aperçu en lecture seule - Dupliquez pour modifier"
 msgid "Read-only shared conversation"
 msgstr "Conversation partagée en lecture seule"
 
+#: src/features/chat/sharing/shared-thread-page.tsx
+msgid "Read-only snapshot"
+msgstr "Instantané en lecture seule"
+
 #: src/features/chat/thread/composer-input.tsx
 msgid "Reading \"{attachmentName}\"…"
 msgstr "Lecture de « {attachmentName} »…"
@@ -30071,6 +30144,10 @@ msgstr "Examiner la tâche : {0}"
 msgid "Review the optimized prompt below. You can apply it to update your prompt or reject it to try again."
 msgstr "Examinez le prompt optimisé ci-dessous. Vous pouvez l’appliquer pour mettre à jour votre prompt, ou le refuser pour réessayer."
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Review the snapshot"
+msgstr "Vérifier l'instantané"
+
 #: src/features/develop/components/develop-page.tsx
 msgid "Review what needs you: the description, commits, files, diff and checks of each change, and your own review of it."
 msgstr "Relisez ce qui vous attend : la description, les commits, les fichiers, le diff et les vérifications de chaque modification, ainsi que votre propre revue."
@@ -30089,6 +30166,7 @@ msgstr "Note du vérificateur"
 
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
+#: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 #: src/features/settings/components/chat/setup-approvals-settings.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
@@ -30126,6 +30204,10 @@ msgstr "Révoquez d’abord l’ancien lien invité, puis créez-en un nouveau."
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
 msgid "Revoke the guest link?"
 msgstr "Révoquer le lien invité ?"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Revoke the snapshot link of {title}"
+msgstr "Révoquer le lien de l'instantané de {title}"
 
 #. placeholder {0}: result.revokedCount
 #: src/features/admin/components/user-sessions-dialog.tsx
@@ -32031,6 +32113,10 @@ msgstr "Les shards qui n’ont pas pu être mesurés sont exclus des totaux : {0
 msgid "Share"
 msgstr "Partager"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Share a snapshot link"
+msgstr "Partager un lien d'instantané"
+
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
 msgid "Share of spend"
@@ -32100,6 +32186,10 @@ msgstr "Prompt partagé"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Shared skills"
 msgstr "Compétences partagées"
+
+#: src/routes/(public)/snapshot/$token.tsx
+msgid "Shared snapshot"
+msgstr "Instantané partagé"
 
 #: src/features/marketing/components/landing-page.tsx
 msgid "Shared threads"
@@ -32355,6 +32445,10 @@ msgstr "Affichage des lignes {firstShown} à {lastShown} sur {totalRows}"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Shown to the assistant so it knows when the skill applies."
 msgstr "Montré à l’assistant pour qu’il sache quand la compétence s’applique."
+
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Shows what the tools were asked and what they returned, with secrets hidden."
+msgstr "Affiche ce qui a été demandé aux outils et ce qu'ils ont renvoyé, secrets masqués."
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
@@ -32904,6 +32998,18 @@ msgstr "Composition plus intelligente que o1"
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Smooth transitions"
 msgstr "Transitions fluides"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Snapshot link"
+msgstr "Lien d'instantané"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Snapshot link copied. It cannot be shown again, so keep it somewhere safe."
+msgstr "Lien de l'instantané copié. Il ne pourra plus être affiché, conservez-le en lieu sûr."
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Snapshot link revoked"
+msgstr "Lien d'instantané révoqué"
 
 #: src/features/chat/thread-list/snooze-until-dialog.tsx
 msgid "Snooze"
@@ -34772,6 +34878,11 @@ msgstr "Prenez le contrôle, validez la vérification, puis rendez le navigateur
 msgid "Take turns"
 msgstr "À tour de rôle"
 
+#. placeholder {0}: createdAt.toLocaleDateString(i18n.locale, { dateStyle: "medium" })
+#: src/features/chat/sharing/shared-thread-page.tsx
+msgid "Taken <0>{0}</0>. Later messages do not appear and attachments are not included. This link expires on {expires}."
+msgstr "Pris le <0>{0}</0>. Les messages ultérieurs n'apparaissent pas et les pièces jointes ne sont pas incluses. Ce lien expire le {expires}."
+
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Taking control is not available while impersonating."
 msgstr "La prise de contrôle n'est pas disponible pendant une usurpation d'identité."
@@ -36207,6 +36318,10 @@ msgid "The link could not be copied. Select it and copy it yourself."
 msgstr "Le lien n’a pas pu être copié. Sélectionnez-le et copiez-le vous-même."
 
 #: src/features/chat/sharing/shared-thread-page.tsx
+msgid "The link may be wrong, expired or revoked, or limited to people signed in to an organization. If it is, sign in and open it again."
+msgstr "Le lien est peut-être incorrect, expiré ou révoqué, ou réservé aux personnes connectées à une organisation. Dans ce cas, connectez-vous et ouvrez-le à nouveau."
+
+#: src/features/chat/sharing/shared-thread-page.tsx
 msgid "The link may be wrong, or its owner has made the conversation private or deleted it."
 msgstr "Le lien est peut-être erroné, ou son propriétaire a rendu la conversation privée ou l’a supprimée."
 
@@ -36916,6 +37031,10 @@ msgstr "Ce chat appartient à un worker. Envoyez-lui des messages depuis sa prop
 msgid "This chat cannot be compacted."
 msgstr "Ce chat ne peut pas être compacté."
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "This chat cannot be shared as a snapshot."
+msgstr "Cette discussion ne peut pas être partagée sous forme d'instantané."
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat cannot be shared with your organization."
 msgstr "Cette discussion ne peut pas être partagée avec votre organisation."
@@ -36931,6 +37050,10 @@ msgstr "Ce chat ne peut pas démarrer de nouveau contexte."
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "This chat cannot start a side chat."
 msgstr "Cette conversation ne peut pas démarrer une conversation parallèle."
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "This chat changed since you reviewed it. Review it again."
+msgstr "Cette discussion a changé depuis votre vérification. Vérifiez-la à nouveau."
 
 #: src/features/chat/host/host-send-errors.ts
 msgid "This chat could not be found."
@@ -36964,9 +37087,17 @@ msgstr "Cette discussion n'est plus partagée avec vous."
 msgid "This chat is not filed under an organization."
 msgstr "Cette discussion n'est rattachée à aucune organisation."
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "This chat is not in an organization you belong to."
+msgstr "Cette discussion n'appartient pas à une organisation dont vous faites partie."
+
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat is too long to compact."
 msgstr "Ce chat est trop long pour être compacté."
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "This chat is too long to share as a snapshot."
+msgstr "Cette discussion est trop longue pour être partagée sous forme d'instantané."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "This chat was locked or removed before the computer took the commit."
@@ -37573,6 +37704,10 @@ msgstr "Ce slug est déjà pris"
 msgid "This slug is available"
 msgstr "Ce slug est disponible"
 
+#: src/features/chat/sharing/shared-thread-page.tsx
+msgid "This snapshot is not available"
+msgstr "Cet instantané n'est pas disponible"
+
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This spreadsheet appears to be empty or could not be parsed."
 msgstr "Ce classeur semble vide ou n’a pas pu être analysé."
@@ -38100,6 +38235,7 @@ msgid "Too many attempts. Wait a few seconds, then try again."
 msgstr "Trop de tentatives. Patientez quelques secondes, puis réessayez."
 
 #: src/features/chat/sharing/organization-share.tsx
+#: src/features/chat/sharing/snapshot-share.tsx
 msgid "Too many changes. Try again in a moment."
 msgstr "Trop de modifications. Réessayez dans un instant."
 
@@ -38158,6 +38294,11 @@ msgstr "appel d’outils"
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Tool Calling"
 msgstr "Appel d’outils"
+
+#: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Tool details"
+msgstr "Détails des outils"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Tool output's share of the stored size"
@@ -39132,6 +39273,7 @@ msgstr "Tant qu’une conversation n’est pas appairée, le bot répond seuleme
 msgid "Untitled"
 msgstr "Sans titre"
 
+#: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/home/components/home-page.tsx
 msgid "Untitled chat"
 msgstr "Discussion sans titre"
@@ -39666,6 +39808,10 @@ msgstr "Utilisée"
 #: src/features/chat/sharing/shared-thread-page.tsx
 msgid "Used {0}"
 msgstr "A utilisé {0}"
+
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Used {toolName}"
+msgstr "{toolName} utilisé"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode."
@@ -40844,6 +40990,10 @@ msgstr "Ce qui vous attend, ce qui tourne et où vous en étiez."
 msgid "What Neore does day to day: work that runs on a schedule, approvals before risky actions, and the chat apps you already use."
 msgstr "Ce que fait Neore au quotidien : des tâches qui s’exécutent selon un planning, des approbations avant les actions risquées, et les applications de messagerie que vous utilisez déjà."
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "What readers will see. Secrets are hidden and files are not included."
+msgstr "Ce que verront les lecteurs. Les secrets sont masqués et les fichiers ne sont pas inclus."
+
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "What should change?"
@@ -41078,6 +41228,10 @@ msgstr "Sous quelle identité sont faits les commits d'une pull request"
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Who answers"
 msgstr "Qui répond"
+
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Who can open it"
+msgstr "Qui peut l'ouvrir"
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Whose usage"
@@ -41445,6 +41599,7 @@ msgstr "Hier"
 
 #: src/features/chat/forward/forward-selection-bar.tsx
 #: src/features/chat/pins/pin-item.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
 msgid "You"
 msgstr "Vous"
 
@@ -41633,6 +41788,10 @@ msgstr "Vous êtes revenu à votre compte administrateur"
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "You have sent a lot of feedback recently. Please try again in an hour."
 msgstr "Vous avez envoyé beaucoup d’avis récemment. Réessayez dans une heure."
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "You have too many snapshot links. Revoke one first."
+msgstr "Vous avez trop de liens d'instantané. Révoquez-en un d'abord."
 
 #: src/features/chat/aside/aside-panel.tsx
 #: src/features/chat/compaction/use-compact-thread.ts
@@ -42157,6 +42316,10 @@ msgstr "Votre question annexe"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Your skills could not be loaded."
 msgstr "Impossible de charger vos compétences."
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Your snapshot links"
+msgstr "Vos liens d'instantané"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"

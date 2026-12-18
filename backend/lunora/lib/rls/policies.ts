@@ -486,6 +486,10 @@ export const UNPOLICED_TABLES: Record<string, string> = {
     chatFiles: "content-addressed and SHARED (same bytes, one row) — no owner; access is the `chatFileAccess` grant",
     chatFileThreads:
         "derived index of which of the owner's chats hold a chat file; read only as a yes/no by the lock gate, never returned, written by `changeMessageFiles` and the chat-file backfill (`agent/file-link-backfill.ts`), and deleted directly by `deleteChatFileLinksForThread` (permanent thread delete) and `eraseChatFileThreadsForUser` (account erasure)",
+    chatSnapshotBodies:
+        "the frozen messages of a snapshot link, read by id after `chatSnapshots` passed expiry and audience (`chat/snapshots.ts`); no client reads it",
+    chatSnapshots:
+        "snapshot links: read and written through `systemDb` by the procedures of `chat/snapshots.ts`, which decide on the owner, the maker and the token; the anonymous read finds a row only by the SHA-256 of its token",
     cleanupConfigs: "admin-only configuration",
     cleanupLogs: "admin-only logs",
     connectorDefinitions: "global connector catalog",

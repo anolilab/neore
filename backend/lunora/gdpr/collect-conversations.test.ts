@@ -15,6 +15,7 @@ import { describe, expect, it, vi } from "vitest";
 import { registeredApi } from "../../test/registered-api";
 
 import { listGuestLinksForExport, listGuestNotesForExport } from "../chat/guest-links";
+import { listSnapshotsForExport } from "../chat/snapshots";
 import { listPinsForExport, listSharedPinRoutesForExport } from "../chat/pins/functions";
 import { listMessagesByThreadIdAdmitted } from "../agent/messages";
 import { listThreadSummariesForExport } from "../agent/thread-summaries";
@@ -53,6 +54,23 @@ vi.mock("../lib/cross-shard", () => {
 const THREADS = 3;
 const MESSAGES_PER_THREAD = 12;
 
+const insertSnapshot = async (context: any, threadId: string, ownerId: string, tag: number) => {
+    const bodyId = await context.db.insert("chatSnapshotBodies", { messages: [] });
+
+    await context.db.insert("chatSnapshots", {
+        audience: "anyone",
+        bodyId,
+        createdAt: 3,
+        createdBy: ownerId,
+        expiresAt: 4,
+        includesToolDetails: false,
+        messageCount: tag,
+        ownerId,
+        threadId,
+        tokenHash: `token-hash-${threadId}-${String(tag)}`,
+    });
+};
+
 describe("collectConversations", () => {
     it("exports all messages of all the user's threads, and nobody else's", async () => {
         registry.set("agent_messages:listMessagesByThreadIdAdmitted", listMessagesByThreadIdAdmitted);
@@ -61,6 +79,7 @@ describe("collectConversations", () => {
         registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
         registry.set("chat_guest_links:listGuestNotesForExport", listGuestNotesForExport);
         registry.set("chat_guest_links:listGuestLinksForExport", listGuestLinksForExport);
+        registry.set("chat_snapshots:listSnapshotsForExport", listSnapshotsForExport);
         registry.set("chat_pins_functions:listPinsForExport", listPinsForExport);
 
         const harness = lunoraTest(schema as never);
@@ -98,7 +117,13 @@ describe("collectConversations", () => {
                         });
 
                         await context.db.insert("threadPins", { createdAt: 9, messageRole: "user", threadId, updatedAt: 9, userId: "user-2" });
+                        await insertSnapshot(context, threadId, "user-1", 11);
                     } else if (t === 1) {
+                        // More than one export page of snapshot links, read by owner.
+                        for (let n = 0; n < 51; n += 1) {
+                            await insertSnapshot(context, threadId, "user-1", n);
+                        }
+
                         // A link no guest has written on yet is still the owner's data.
                         await context.db.insert("threadGuestLinks", { createdAt: 5, expiresAt: 6, linkHash: "h1", threadId, userId: "user-1" });
                     }
@@ -120,6 +145,8 @@ describe("collectConversations", () => {
                 }
 
                 const otherThread = await context.db.insert("threads", { status: "active", title: "Not mine", userId: "user-2" });
+
+                await insertSnapshot(context, otherThread, "user-2", 99);
 
                 await context.db.insert("messages", {
                     order: 0,
@@ -167,6 +194,15 @@ describe("collectConversations", () => {
             expect((first as { guestLinks?: unknown[] } | undefined)?.guestLinks).toEqual([{ createdAt: 0, expiresAt: 1 }]);
             expect(exported.find((conversation) => conversation.messages[0]?.text === "t1-m0")).toMatchObject({ guestLinks: [{ createdAt: 5, expiresAt: 6 }] });
 
+            // The snapshot links of each chat go with it, past one page of them, without their token hashes, and never another owner's.
+            expect((first as { snapshots?: unknown[] } | undefined)?.snapshots).toEqual([
+                { audience: "anyone", createdAt: 3, expiresAt: 4, includesToolDetails: false, messageCount: 11 },
+            ]);
+            expect(
+                (exported.find((conversation) => conversation.messages[0]?.text === "t1-m0") as { snapshots?: unknown[] } | undefined)?.snapshots,
+            ).toHaveLength(51);
+            expect(JSON.stringify(exported)).not.toContain("token-hash");
+
             for (const conversation of exported) {
                 // Ascending, complete, in order.
                 expect(conversation.messages.map((message) => message.text?.split("-", 2)[1])).toEqual(
@@ -184,6 +220,7 @@ describe("collectConversations", () => {
         registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
         registry.set("chat_guest_links:listGuestNotesForExport", listGuestNotesForExport);
         registry.set("chat_guest_links:listGuestLinksForExport", listGuestLinksForExport);
+        registry.set("chat_snapshots:listSnapshotsForExport", listSnapshotsForExport);
         registry.set("chat_pins_functions:listPinsForExport", listPinsForExport);
 
         const harness = lunoraTest(schema as never);
@@ -237,6 +274,7 @@ describe("collectConversations", () => {
         registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
         registry.set("chat_guest_links:listGuestNotesForExport", listGuestNotesForExport);
         registry.set("chat_guest_links:listGuestLinksForExport", listGuestLinksForExport);
+        registry.set("chat_snapshots:listSnapshotsForExport", listSnapshotsForExport);
         registry.set("chat_pins_functions:listPinsForExport", listPinsForExport);
 
         const harness = lunoraTest(schema as never);
@@ -457,6 +495,7 @@ describe("collectConversations: a locked chat", () => {
         registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
         registry.set("chat_guest_links:listGuestNotesForExport", listGuestNotesForExport);
         registry.set("chat_guest_links:listGuestLinksForExport", listGuestLinksForExport);
+        registry.set("chat_snapshots:listSnapshotsForExport", listSnapshotsForExport);
         registry.set("chat_pins_functions:listPinsForExport", listPinsForExport);
     };
 
