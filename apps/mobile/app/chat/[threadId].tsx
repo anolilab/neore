@@ -2,6 +2,7 @@ import type { LegendListRef } from "@legendapp/list/react-native";
 import { LegendList } from "@legendapp/list/react-native";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
+import { useRestoredOwnText } from "@neore/client-runtime";
 import { randomUUID } from "expo-crypto";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import type { ComponentRef } from "react";
@@ -155,6 +156,13 @@ const localRow = (id: string, role: string, threadId: string, text: string): Row
     return { createdAt: now, id, role, shareText: text, status: "local", syncedAt: now, text, threadId, updatedAt: now };
 };
 
+/**
+ * The caller's own terms, put back into a collaborator's rows of a shared thread (`restoreOwnText`, on the caller's own shard). Applied
+ * where the rows are shown, so the saved copy and the cache keep the rows as the server sent them, placeholders and all. An action:
+ * never queued offline, so a failed call leaves the placeholders.
+ */
+const restoreOwnTexts = async (texts: string[]): Promise<string[]> => await getClient().action(api.chat.sensitive_terms_store.restoreOwnText, { texts });
+
 const byCreation = (rows: Row[]): Row[] => rows.toSorted((a, b) => a.createdAt - b.createdAt);
 
 /** Marks a row on this screen as finished, so it can be shared before the server's copy replaces it. */
@@ -181,10 +189,7 @@ const newestSyncedAt = (rows: Row[]): number | undefined => {
 };
 
 /** A steer starts a new row. The row before it stays unless it has no text yet: then it is not part of the reply. */
-const withSteeredRow = (rows: Row[], previousId: string, steered: Row): Row[] => [
-    ...rows.filter((row) => row.id !== previousId || row.text !== ""),
-    steered,
-];
+const withSteeredRow = (rows: Row[], previousId: string, steered: Row): Row[] => [...rows.filter((row) => row.id !== previousId || row.text !== ""), steered];
 
 const fetchMessagePage = (threadId: string, cursor: string | null, pageSize: number = HISTORY_PAGE_SIZE) =>
     getClient().query(api.chat.functions.getThreadUIMessages, {
@@ -367,12 +372,7 @@ const Chat = () => {
     // One older page of chat `id` from `cursor`, as the history takes it; `undefined` when it cannot be shown. A chat the
     // server refuses is cleared here, as the newest-page read clears it; other failures go to `onFailure`.
     const readOlderPage = useCallback(
-        async (
-            id: string,
-            cursor: string,
-            onFailure: (message: string) => void,
-            isCurrent?: () => boolean,
-        ): Promise<HistoryPage<Row> | undefined> => {
+        async (id: string, cursor: string, onFailure: (message: string) => void, isCurrent?: () => boolean): Promise<HistoryPage<Row> | undefined> => {
             const result = await readOlderMessages({
                 cache,
                 fetchPage: async () => {
@@ -584,7 +584,10 @@ const Chat = () => {
 
         const showCached = async () => {
             // An unreadable cache is an empty one.
-            const cached = await withCatch(async () => await cache.loadMessages(threadId), (): Row[] => []);
+            const cached = await withCatch(
+                async () => await cache.loadMessages(threadId),
+                (): Row[] => [],
+            );
 
             if (!isCancelled && !hasLiveRows.current && !isRefused.current && cached.length > 0) {
                 writeRows((current) => byCreation(mergeRows(current, cached)));
@@ -1178,20 +1181,17 @@ const Chat = () => {
         updateIsAtEnd();
     };
 
-    const olderHeader
-        = canLoadOlder
-            ? (
-            <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ busy: isLoadingOlder, disabled: isLoadingOlder }}
-                disabled={isLoadingOlder}
-                onPress={loadOlder}
-                style={{ padding: 12 }}
-            >
-                <Text style={{ textAlign: "center" }}>{isLoadingOlder ? "Loading older messages..." : "Load older messages"}</Text>
-            </Pressable>
-            )
-            : undefined;
+    const olderHeader = canLoadOlder ? (
+        <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ busy: isLoadingOlder, disabled: isLoadingOlder }}
+            disabled={isLoadingOlder}
+            onPress={loadOlder}
+            style={{ padding: 12 }}
+        >
+            <Text style={{ textAlign: "center" }}>{isLoadingOlder ? "Loading older messages..." : "Load older messages"}</Text>
+        </Pressable>
+    ) : undefined;
 
     /** Opens the system share sheet. Cancelling resolves normally, so a rejection is a failure to open it. */
     // Stable, so a memoised row is not re-rendered for a new handler.
@@ -1206,6 +1206,7 @@ const Chat = () => {
             AccessibilityInfo.announceForAccessibility(SHARE_FAILED_MESSAGE);
         }
     }, []);
+    const shownRows = useRestoredOwnText(rows, restoreOwnTexts);
     const renderRow = useCallback((info: { item: Row }) => <MessageRowView onShare={shareRow} row={info.item} />, [shareRow]);
 
     // The home indicator's inset, which the open keyboard already covers.
@@ -1233,7 +1234,7 @@ const Chat = () => {
                     style={{ flex: 1 }}
                 >
                     <LegendList
-                        data={rows}
+                        data={shownRows}
                         estimatedItemSize={72}
                         keyExtractor={rowKey}
                         ListHeaderComponent={olderHeader}
@@ -1245,8 +1246,7 @@ const Chat = () => {
                         ref={listRef}
                         renderItem={renderRow}
                     />
-                    {shouldShowScrollToLatest({ isScrolledToEnd: isAtEnd, isStreaming: sending })
-                        ? (
+                    {shouldShowScrollToLatest({ isScrolledToEnd: isAtEnd, isStreaming: sending }) ? (
                         <Pressable
                             accessibilityLabel={scrollToLatestLabel(sending)}
                             accessibilityRole="button"
@@ -1268,11 +1268,9 @@ const Chat = () => {
                         >
                             <Text style={{ fontWeight: "600" }}>{scrollToLatestText(sending)}</Text>
                         </Pressable>
-                        )
-                        : null}
+                    ) : null}
                 </View>
-                {error
-                    ? (
+                {error ? (
                     <Text accessibilityRole="alert" style={{ color: "#b00020", padding: 12 }}>
                         {error}
                     </Text>
