@@ -24,7 +24,7 @@
   checkout, and `npmRebuild: false` keeps electron-builder from rebuilding it for the
   runner's arch alone (node-pty prefers `build/Release` over the right prebuild).
   Nothing about a terminal is stored: scrollback is xterm's buffer in the window
-  (`scrollback.ts`), main and host hold counters and one batch. Quit signals every shell synchronously (`killNow`).
+  (`scrollback.ts`), main and host hold counters and one batch. Quit signals every shell synchronously (`killNow`). OSC 52 (`window/osc52.ts`) is write-only through the same copy channel: the `?` query is dropped unanswered, so a program can never read the clipboard.
 
 - **Registry installs** (`apps/desktop/src/acp/{registry,install}.ts`, `device-core/src/acp_install.rs`):
   the desktop reads the ACP registry (`cdn.agentclientprotocol.com/registry/v1/latest/registry.json`) only when
