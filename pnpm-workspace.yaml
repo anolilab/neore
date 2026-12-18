@@ -696,6 +696,9 @@ overrides:
   # GHSA-wx4j-mvgx-mqwp (SVG escaping). `@vercel/og` 1.0.1 pins satori 0.29.0 exactly;
   # 0.33.5 is the lowest patched release, so the jump stays as small as possible.
   satori@<0.33.5: 0.33.5
+  # GHSA-rfgr-cjwv-66j6 (ReDoS in range parsing), fixed in 7.8.6. Reached through electron-updater and electron-builder (node-gyp, node-abi);
+  # only the vulnerable 7.x range is raised, the 5.x and 6.x copies are untouched.
+  semver@>=7.0.0 <7.8.6: ">=7.8.6 <8.0.0"
   # One copy: @shikijs/cli and the visulima/fumadocs packages each ask for their own exact release, so the tree holds two otherwise.
   shiki: 4.6.1
   # Every tar advisory below 8.0.2 (symlink and PAX bypasses, memory exhaustion on crafted archives) is fixed in tar 8, whose
