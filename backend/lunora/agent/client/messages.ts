@@ -170,7 +170,7 @@ export const saveMessages = async (
     }
 
     // A shared thread's rows are stored masked with their author's terms. Only an action can read another shard's terms, so a
-    // mutation (no `runQuery`) stores its rows as they are.
+    // mutation (no `runAction`) stores its rows as they are.
     const shared = "runAction" in context && args.threadId ? await sharedBatchMaskFor(context, args.threadId as Id<"threads">, args.userId) : undefined;
 
     const result = await context.runMutation(internal.agent.messages.addMessages, {

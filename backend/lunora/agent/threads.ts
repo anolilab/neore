@@ -118,14 +118,6 @@ export const listThreadItem = (thread: Doc<"threads">): ThreadDoc =>
 const getThreadRow = async (ctx: QueryContext, threadId: Id<"threads">) => await ctx.db.get("threads", threadId);
 
 /**
- * Server-side twin of `getThread`: the FULL row, no caller check.
- *
- * For code that has already authorized the thread or acts on its owner's behalf
- * — actions, scheduled jobs, HTTP routes, the agent loop. Those often run with
- * no user identity, where `getThread` answers `null` for a private thread and
- * the redacted shape for a public one.
- */
-/**
  * Whether the thread is shared beyond its owner: a grant still in force, an organization share, or a public link (whose readers
  * are anonymous and never restore a masked row). Writers of a shared thread mask their text with the author's terms before it is
  * stored (`chat/lib/shared-thread-mask.ts`); a private thread keeps its text as it is.
@@ -143,6 +135,14 @@ export const isThreadSharedWithOthers = internalQuery
         return thread.isPublic === true || (await threadSharedWithOthers(ctx, thread, thread.userId ?? "", Date.now()));
     });
 
+/**
+ * Server-side twin of `getThread`: the FULL row, no caller check.
+ *
+ * For code that has already authorized the thread or acts on its owner's behalf
+ * — actions, scheduled jobs, HTTP routes, the agent loop. Those often run with
+ * no user identity, where `getThread` answers `null` for a private thread and
+ * the redacted shape for a public one.
+ */
 export const getThreadInternal = internalQuery
     .input({ threadId: v.id("threads") })
     .output(v.from(v.union(vThreadDocument, v.null())))

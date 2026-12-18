@@ -7,7 +7,6 @@
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
-
 import { readRunPolicy, runSetting } from "../auth/lib/run-settings";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
 import { internalQuery, type QueryCtx } from "../_generated/server";
@@ -157,7 +156,7 @@ export const readStoredTerms = async (encrypted: string): Promise<string[]> => {
  * The viewer's own entries, read on THIS shard: `null` when the viewer has no terms row here. A person's terms live on their own
  * shard, so a collaborator reading a thread owned elsewhere has no row on this shard and gets `null`, not an empty list.
  */
-export const readViewerEntries = async (context: Pick<QueryCtx, "db">, userId: string): Promise<SensitiveTermEntry[] | null> => {
+const readViewerEntries = async (context: Pick<QueryCtx, "db">, userId: string): Promise<SensitiveTermEntry[] | null> => {
     const prefs = await context.db
         .query("aiUserPreferences")
         .withIndex("by_userId", (q) => q.eq("userId", userId))
