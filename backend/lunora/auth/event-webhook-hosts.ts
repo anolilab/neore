@@ -73,8 +73,8 @@ export const listEventWebhookHosts = authQuery
     });
 
 /**
- * Records that the owner removed this host: a merge that resumes after the removal skips an approval older than it instead of copying it
- * back. A later removal renews the time, so an approval made between two removals is skipped as well.
+ * Records that the owner removed this host: a merge into this account does not copy a guest's approval of it, whenever the guest made it.
+ * A later removal renews the time.
  */
 const recordRevocation = async (context: Pick<MutationCtx, "db">, userId: string, host: string, now: number): Promise<void> => {
     const { page } = await context.db.eventWebhookRevocations.findMany({ consistency: "primary", where: { host, userId } });

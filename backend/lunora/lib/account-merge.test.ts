@@ -3479,8 +3479,8 @@ describe("importShardRows for eventWebhookHosts and removals", () => {
         expect(await run(20, 20)).toBe(0);
     });
 
-    it("copies a guest approval made after the account's removal of the host", async () => {
-        expect(await run(30, 20)).toBe(1);
+    it("skips a guest approval made after the account's removal of the host, which only the account's own approval restores", async () => {
+        expect(await run(30, 20)).toBe(0);
     });
 
     it("copies a guest approval when the account never removed the host", async () => {
