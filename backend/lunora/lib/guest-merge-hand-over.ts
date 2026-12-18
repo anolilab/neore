@@ -57,6 +57,14 @@ export interface RetryRecordLogger {
     error: (message: string, error: unknown) => void;
 }
 
+/** A hand-over failed and no retry record was written either: nothing will finish it, so the sign-in must fail and the guest stay. */
+export class UnrecoverableHandOverError extends Error {
+    public constructor(cause: unknown) {
+        super("The guest's hand-over failed and no retry record could be written", { cause });
+        this.name = "UnrecoverableHandOverError";
+    }
+}
+
 /** The guest id a destination's retry record names, or `undefined` for a value this module did not write. */
 export const parseRetryGuestId = (value: string): string | undefined => {
     try {
@@ -83,7 +91,8 @@ export const clearRetryRecord = async (store: RetryRecordStore, guestId: string,
  * Runs a guest's hand-over with its retry records written first: the guest's (read by the admin cleanup, which then keeps the guest) and
  * the destination's (read at the destination's next sign-in, which hands the guest over again). Both are cleared when the hand-over
  * succeeds and kept when it throws. A record that cannot be written is logged and the hand-over still runs: that narrows the gap (a hand-over
- * that then fails too is kept with nothing to retry it) but does not close it.
+ * that then fails too is kept with nothing to retry it) but does not close it: that case throws {@link UnrecoverableHandOverError}, which the
+ * caller lets fail the sign-in. A hand-over that fails with the records written throws its own error.
  */
 export const withRetryRecord = async (
     store: RetryRecordStore,
@@ -95,6 +104,8 @@ export const withRetryRecord = async (
 ): Promise<void> => {
     const expiresAt = new Date(now() + RETRY_RECORD_TTL_MS);
 
+    let recorded = true;
+
     try {
         // Delete first: a second failed conversion into the same destination replaces the record, never stacks one.
         await store.remove(guestRetryIdentifier(guestId));
@@ -102,9 +113,20 @@ export const withRetryRecord = async (
         await store.create({ expiresAt, identifier: guestRetryIdentifier(guestId), value: JSON.stringify({ destinationId }) });
         await store.create({ expiresAt, identifier: destinationRetryIdentifier(destinationId), value: JSON.stringify({ guestId }) });
     } catch (error) {
+        recorded = false;
         log.error(`[auth] writing the retry record for guest ${guestId} failed; a failed hand-over will not be retried:`, error);
     }
 
-    await handOver();
+    try {
+        await handOver();
+    } catch (error) {
+        // Records kept: the destination's next session finishes the hand-over, so the original error stands for the caller to log.
+        if (recorded) {
+            throw error;
+        }
+
+        throw new UnrecoverableHandOverError(error);
+    }
+
     await clearRetryRecord(store, guestId, destinationId, log);
 };

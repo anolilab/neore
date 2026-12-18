@@ -65,7 +65,7 @@ import {
     TURNSTILE_SITE_KEY,
 } from "./env";
 import { parseOidcIssuer } from "./lib/env-validation";
-import { handOverGuestMerge, withRetryRecord } from "./lib/guest-merge-hand-over";
+import { handOverGuestMerge, UnrecoverableHandOverError, withRetryRecord } from "./lib/guest-merge-hand-over";
 import { enqueueJob } from "./lib/job-queue";
 import { authLogger } from "./lib/logger";
 import type { ApiKeyAuthApi } from "./public-api/identity";
@@ -398,7 +398,7 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                 // guest's shard: move them to the new user's (`lib/account-merge.ts`).
                 // The plugin deletes the guest right after this returns: the one better-auth user delete we let through
                 // (`auth/user-delete-guard.ts`). The allowance is granted AFTER the hand-over, so its clock covers only the gap to
-                // that delete, however long the hand-over takes. A failed hand-over is swallowed here, but then no allowance is granted: the delete that follows is refused and the guest is kept.
+                // that delete, however long the hand-over takes. A failed hand-over is swallowed here (the retry record finishes it), unless no retry record could be written either: that throws and fails the sign-in. Either way no allowance is granted, so the guest is kept.
                 onLinkAccount: async ({ anonymousUser, ctx, newUser }) => {
                     const guestId = String(anonymousUser.user.id);
                     const destinationId = String(newUser.user.id);
@@ -421,6 +421,11 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                         // The account itself is created; losing the guest's history must not fail the sign-up. But the guest is not let go:
                         // the delete that follows is refused (no allowance below), so its rows stay where the merge can still find them.
                         authLogger.error(`[auth] queueing the move of guest ${String(anonymousUser.user.id)} failed; the guest is kept:`, error);
+
+                        // No retry record either: nothing would finish the hand-over, so the sign-in fails and the user signs in again.
+                        if (error instanceof UnrecoverableHandOverError) {
+                            throw error;
+                        }
 
                         return;
                     }

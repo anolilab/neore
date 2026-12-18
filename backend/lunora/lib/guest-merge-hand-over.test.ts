@@ -6,6 +6,7 @@ import {
     destinationRetryIdentifier,
     guestRetryIdentifier,
     handOverGuestMerge,
+    UnrecoverableHandOverError,
     withRetryRecord,
 } from "./guest-merge-hand-over";
 
@@ -190,5 +191,37 @@ describe("withRetryRecord", () => {
 
         expect(handOver).toHaveBeenCalledOnce();
         expect(logger.error).toHaveBeenCalledOnce();
+    });
+
+    it("throws UnrecoverableHandOverError when the records cannot be written and the hand-over fails", async () => {
+        const { store } = fakeStore();
+        const failing = {
+            ...store,
+            create: vi.fn(async () => {
+                throw new Error("verification store down");
+            }),
+        };
+        const handOverFailure = new Error("queue down");
+        const logger = { error: vi.fn() };
+
+        const rejection = withRetryRecord(failing, "guest-1", "user-1", logger, async () => {
+            throw handOverFailure;
+        });
+
+        await expect(rejection).rejects.toBeInstanceOf(UnrecoverableHandOverError);
+        await expect(rejection).rejects.toHaveProperty("cause", handOverFailure);
+        expect(logger.error).toHaveBeenCalledOnce();
+    });
+
+    it("rethrows the hand-over's own error and keeps the records when they were written", async () => {
+        const { rows, store } = fakeStore();
+        const handOverFailure = new Error("queue down");
+
+        await expect(
+            withRetryRecord(store, "guest-1", "user-1", log, async () => {
+                throw handOverFailure;
+            }),
+        ).rejects.toBe(handOverFailure);
+        expect(rows.size).toBe(2);
     });
 });
