@@ -6,13 +6,17 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
+import { internal } from "../_generated/internal";
+
 import { readRunPolicy, runSetting } from "../auth/lib/run-settings";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
-import { internalQuery } from "../_generated/server";
-import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { internalQuery, type QueryCtx } from "../_generated/server";
+import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { callOnShard } from "../lib/cross-shard";
 import { decryptKey, encryptKey } from "../lib/encryption";
+import { servesUser } from "../lib/shard-context";
 import { MAX_LENGTH } from "../lib/validators";
-import { assignPlaceholderIds, type SensitiveTermEntry, MAX_SENSITIVE_TERMS, normalizeSensitiveTerms } from "./lib/sensitive-terms";
+import { assignPlaceholderIds, type SensitiveTermEntry, MAX_SENSITIVE_TERMS, normalizeSensitiveTerms, viewMessageRow, viewText } from "./lib/sensitive-terms";
 
 const PROBLEM_MESSAGE = {
     "marker-character": "A sensitive term cannot contain the characters ⟦ or ⟧",
@@ -150,6 +154,45 @@ export const readStoredTerms = async (encrypted: string): Promise<string[]> => {
 };
 
 /**
+ * The viewer's own entries, read on THIS shard: `null` when the viewer has no terms row here. A person's terms live on their own
+ * shard, so a collaborator reading a thread owned elsewhere has no row on this shard and gets `null`, not an empty list.
+ */
+export const readViewerEntries = async (context: Pick<QueryCtx, "db">, userId: string): Promise<SensitiveTermEntry[] | null> => {
+    const prefs = await context.db
+        .query("aiUserPreferences")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .unique();
+
+    return prefs?.sensitiveTermsEncrypted ? await readStoredEntries(prefs.sensitiveTermsEncrypted) : null;
+};
+
+/**
+ * Stored message rows as `viewer` reads them (`viewMessageRow`). A row with no `maskOwner` is returned unchanged and reads nothing.
+ * A row the viewer wrote whose terms are not on this shard is returned as stored: its placeholders reveal nothing, and the viewer's
+ * own terms are put back by `restoreOwnText` (an action that reads their shard). Every other masked row gets the label, unless the
+ * viewer is its owner and holds the terms here. `viewer` is `null` for a reader with no person, or an impersonating session.
+ */
+export const viewRowsFor = async <ROW extends { maskOwner?: string; message?: unknown; reasoning?: string; text?: string }>(
+    context: Pick<QueryCtx, "db">,
+    viewer: string | null,
+    rows: ROW[],
+): Promise<ROW[]> => {
+    if (rows.every((row) => row.maskOwner === undefined)) {
+        return rows;
+    }
+
+    const own = viewer !== null && rows.some((row) => row.maskOwner === viewer) ? await readViewerEntries(context, viewer) : null;
+
+    return rows.flatMap((row) => {
+        if (row.maskOwner !== undefined && row.maskOwner === viewer && own === null) {
+            return [row];
+        }
+
+        return [viewMessageRow(row, viewer ?? "", own ?? [])];
+    });
+};
+
+/**
  * The person's terms with their placeholder ids, decrypted, for a chat run. Fails closed (`readStoredEntries`), so the run
  * stops rather than sending the model the text unmasked.
  */
@@ -186,4 +229,29 @@ export const getSensitiveTerms = authQuery
         const terms = prefs?.sensitiveTermsEncrypted ? await readStoredTerms(prefs.sensitiveTermsEncrypted) : [];
 
         return { terms };
+    });
+
+/** The most texts one restore call takes. A thread page carries at most its own page size of rows, each with three strings. */
+const MAX_RESTORE_TEXTS = 300;
+
+/**
+ * The caller's OWN terms put back into message text the caller already holds: a row a collaborator wrote in a shared thread is
+ * stored masked with that collaborator's placeholders, which the owner's query cannot read (the terms are on the collaborator's
+ * shard). The caller sends the strings of their own rows; only the caller's placeholders are restored, and any other one reads as
+ * the label. So the action reveals nothing the caller does not already hold. An impersonating session reads no person's terms.
+ */
+export const restoreOwnText = authAction
+    .input({ texts: v.array(v.string().max(MAX_LENGTH.text)).max(MAX_RESTORE_TEXTS) })
+    .output(v.array(v.string()))
+    .action(async ({ args: { texts }, ctx: context }) => {
+        if (context.user.impersonatedBy) {
+            return texts.map((text) => viewText(text));
+        }
+
+        const { userId } = context.user;
+        const entries = servesUser(userId)
+            ? await context.runQuery(internal.chat.sensitive_terms_store.getSensitiveTermsQuery, { userId })
+            : await callOnShard(internal.chat.sensitive_terms_store.getSensitiveTermsQuery, { userId }, { shardKey: userId });
+
+        return texts.map((text) => viewText(text, entries));
     });

@@ -8,6 +8,8 @@ import { query } from "../lib/crpc";
 import { assertRunHeld, vRunHold } from "../chat/lib/run-epoch";
 import { withholdPrivateToolResults } from "../chat/lib/private-tool-results";
 import { getAuthUserIdentity } from "../auth";
+import { getSession } from "../auth/session";
+import { viewRowsFor } from "../chat/sensitive-terms-store";
 import { omit } from "../lib/collections";
 
 /**
@@ -180,6 +182,8 @@ const addMessagesArgs = {
     /** A person sent these user messages into the thread: only then do they count as a reply (`threads.lastUserMessageAt`). */
     fromUser: v.optional(v.boolean()),
     hideFromUserIdSearch: v.optional(v.boolean()),
+    /** The person whose sensitive terms masked every row of this batch (`maskStoredRow`): set only by an action that masked it. */
+    maskOwner: v.optional(v.string()),
     messages: v.array(vMessageWithMetadataInternal),
     overrideOrder: v.optional(v.number()),
     /** Explicit branch parent for the first row inserted — see `branch-tree.ts`. */
@@ -359,6 +363,7 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
             tool: isTool(message.message),
             typedText: typedTextColumn(message.message, text),
             userId,
+            ...(args.maskOwner !== undefined && { maskOwner: args.maskOwner }),
             // Not `satisfies Omit<WithoutSystemFields<Doc<"messages">>, …>`.
             //
             // `message.usage` comes from a VALIDATED INPUT, so its optional fields
@@ -1134,6 +1139,11 @@ export const listMessagesByThreadId = query
 
         const messages = await listMessagesByThreadIdHandler(ctx, args);
         const isOwner = access.thread.userId === identity?.userId;
+        // A masked row (`maskOwner`) is restored only for its own author, with that person's terms on this shard. An impersonating
+        // session reads no person's terms (`getSensitiveTerms` refuses it too), so it gets the label.
+        const session = identity ? await getSession(ctx, identity.sessionId) : null;
+        const viewer = identity && !session?.impersonatedBy ? identity.userId : null;
+        const page = await viewRowsFor(ctx, viewer, messages.page as unknown as Doc<"messages">[]);
 
         const shown = (item: Doc<"messages">) => {
             const row = publicMessage(isOwner ? item : withoutSwitchIds(item));
@@ -1141,7 +1151,7 @@ export const listMessagesByThreadId = query
             return access.via === "organization" ? orgReaderMessageRow(row) : row;
         };
 
-        return { ...messages, page: (messages.page as unknown as Doc<"messages">[]).map((item) => shown(item)) };
+        return { ...messages, page: page.map((item) => shown(item)) };
     });
 
 /**

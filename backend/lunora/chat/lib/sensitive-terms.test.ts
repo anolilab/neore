@@ -4,6 +4,8 @@ import {
     assignPlaceholderIds,
     createSensitiveTermMask,
     HIDDEN_TERM_LABEL,
+    maskStoredRow,
+    maskStoredText,
     MAX_SENSITIVE_TERMS,
     newPlaceholderId,
     normalizeSensitiveTerms,
@@ -357,5 +359,74 @@ describe(viewMessageRow, () => {
 
     it("keeps the other fields of the row", () => {
         expect(viewMessageRow(row, "owner", entries)._id).toBe("message-1");
+    });
+});
+
+describe(maskStoredText, () => {
+    const mask = createSensitiveTermMask(entriesOf(["Anna Müller"]));
+    const id = (term: string) => ph(term, ["Anna Müller"]);
+
+    it("masks a term in plain text", () => {
+        expect(maskStoredText(mask, "Write to Anna Müller today")).toBe(`Write to ${id("Anna Müller")} today`);
+    });
+
+    it("is idempotent: a second pass changes nothing, so stored text is masked once", () => {
+        const once = maskStoredText(mask, "Anna Müller and ⟦ raw");
+        const twice = maskStoredText(mask, once);
+
+        expect(twice).toBe(once);
+        expect(once).not.toContain("Anna Müller");
+    });
+
+    it("keeps a placeholder the text already holds as it is", () => {
+        const text = `Call ${id("Anna Müller")}`;
+
+        expect(maskStoredText(mask, text)).toBe(text);
+    });
+
+    it("escapes a raw marker character in plain text, as the mask does", () => {
+        expect(maskStoredText(mask, "a ⟦ b")).toBe(mask.mask("a ⟦ b"));
+    });
+});
+
+describe(maskStoredRow, () => {
+    const mask = createSensitiveTermMask(entriesOf(["Anna Müller"]));
+
+    it("masks the text fields, stamps the owner, and leaves tool inputs and structure alone", () => {
+        const row = {
+            _id: "m1",
+            message: {
+                content: [
+                    { text: "Hi Anna Müller", type: "text" },
+                    { input: { to: ph("Anna Müller", ["Anna Müller"]) }, toolCallId: "c1", toolName: "send", type: "tool-call" },
+                    { output: { type: "text", value: "Anna Müller ok" }, toolCallId: "c1", toolName: "send", type: "tool-result" },
+                ],
+                role: "assistant",
+            },
+            reasoning: "about Anna Müller",
+            text: "Hi Anna Müller",
+            typedText: "Anna Müller",
+        };
+
+        const stored = maskStoredRow(row, mask);
+        const parts = (stored.message as { content: unknown[] }).content;
+        const masked = ph("Anna Müller", ["Anna Müller"]);
+
+        expect(stored.text).not.toContain("Anna Müller");
+        expect(stored.reasoning).not.toContain("Anna Müller");
+        expect(stored.typedText).not.toContain("Anna Müller");
+        expect(parts).toEqual([
+            { text: `Hi ${masked}`, type: "text" },
+            row.message.content[1],
+            { output: { type: "text", value: `${masked} ok` }, toolCallId: "c1", toolName: "send", type: "tool-result" },
+        ]);
+        expect((stored.message as { role: string }).role).toBe("assistant");
+    });
+
+    it("does not turn a structural value into a placeholder when a term spells it", () => {
+        const textMask = createSensitiveTermMask(entriesOf(["text"]));
+        const stored = maskStoredRow({ _id: "m2", message: { content: [{ text: "some text", type: "text" }], role: "assistant" } }, textMask);
+
+        expect(stored.message).toEqual({ content: [{ text: `some ${ph("text", ["text"])}`, type: "text" }], role: "assistant" });
     });
 });

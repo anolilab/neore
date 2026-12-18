@@ -443,3 +443,60 @@ export const createSensitiveTermMask = (entries: ReadonlyArray<SensitiveTermEntr
         },
     };
 };
+
+/**
+ * Message text as it is STORED in a shared thread. A stored string may already hold placeholders (a tool input the model wrote,
+ * a row masked once before), so a placeholder token and an escape are kept as they are and only the plain text between them is
+ * masked. A second pass therefore changes nothing: the mask is idempotent, where `mask` on masked text would escape the placeholders.
+ */
+export const maskStoredText = (mask: SensitiveTermMask, text: string): string => {
+    let masked = "";
+    let last = 0;
+
+    for (const match of text.matchAll(MARKER)) {
+        masked += mask.mask(text.slice(last, match.index));
+        masked += match[0];
+        last = match.index + match[0].length;
+    }
+
+    return masked + mask.mask(text.slice(last));
+};
+
+/** The keys of a stored message that hold what a person or a model said or read. Tool inputs (`input`) hold placeholders only and are left alone. */
+const STORED_TEXT_KEYS: ReadonlySet<string> = new Set(["content", "reasoning", "text", "value"]);
+
+/** A stored value with every text string masked (`maskStoredText`); other keys and values are kept as they are. */
+const maskStoredValue = (value: unknown, mask: SensitiveTermMask): unknown => {
+    if (Array.isArray(value)) {
+        return value.map((item) => maskStoredValue(item, mask));
+    }
+
+    if (value !== null && typeof value === "object") {
+        return Object.fromEntries(
+            Object.entries(value).map(([key, item]) => [
+                key,
+                typeof item === "string" && STORED_TEXT_KEYS.has(key) ? maskStoredText(mask, item) : maskStoredValue(item, mask),
+            ]),
+        );
+    }
+
+    return value;
+};
+
+/**
+ * A message row to store in a shared thread, masked with its author's terms. Only the text fields (`text`, `reasoning`,
+ * `typedText`, and the text, reasoning and tool output strings of `message`) are masked; the batch that carries the row stamps
+ * `maskOwner`.
+ */
+export const maskStoredRow = <ROW extends { message?: unknown; reasoning?: string; text?: string; typedText?: string }>(
+    row: ROW,
+    mask: SensitiveTermMask,
+): ROW => {
+    return {
+        ...row,
+        ...(row.text !== undefined && { text: maskStoredText(mask, row.text) }),
+        ...(row.reasoning !== undefined && { reasoning: maskStoredText(mask, row.reasoning) }),
+        ...(row.typedText !== undefined && { typedText: maskStoredText(mask, row.typedText) }),
+        ...(row.message !== undefined && { message: maskStoredValue(row.message, mask) }),
+    };
+};

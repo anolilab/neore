@@ -61,12 +61,14 @@ const USER = "user-terms";
 const HEX_ID = /^[0-9a-f]{8}$/u;
 
 let setSensitiveTerms: unknown;
+let viewRowsFor: typeof import("./sensitive-terms-store").viewRowsFor;
 
 beforeAll(async () => {
     const store = await import("./sensitive-terms-store");
 
     registerModule(registry, "chat_sensitive_terms_store", store);
     setSensitiveTerms = store.setSensitiveTerms;
+    ({ viewRowsFor } = store);
 });
 
 let harness: ReturnType<typeof lunoraTest>;
@@ -148,5 +150,58 @@ describe("setSensitiveTerms on the storage engine", () => {
 
         // The editor started from another spelling of the term: its base is stale.
         await expect(save(["Anna Müller"], ["anna müller"])).rejects.toMatchObject({ code: "CONFLICT" });
+    });
+});
+
+describe("viewRowsFor on the storage engine", () => {
+    /** A masked row as the writer stores it: the placeholders stand where the terms were, with `maskOwner` naming the author. */
+    const maskedRow = (id: string, maskOwner: string, text: string) => {
+        return { _id: id, maskOwner, message: undefined, reasoning: undefined, text };
+    };
+
+    it("restores the author's own masked rows from the author's terms on this shard", async () => {
+        await save(["Anna Müller"]);
+        const [anna] = await storedEntries();
+        const row = maskedRow("m1", USER, `Write to ⟦N${anna?.id}⟧ today`);
+
+        const viewed = await harness.run(async (ctx: any) => (await viewRowsFor(ctx, USER, [row])) as { text: string }[]);
+
+        expect(viewed[0]?.text).toBe("Write to Anna Müller today");
+    });
+
+    it("shows the label, never the author's terms, to any other viewer", async () => {
+        await save(["Anna Müller"]);
+        const [anna] = await storedEntries();
+        const row = maskedRow("m1", USER, `Write to ⟦N${anna?.id}⟧ today`);
+
+        const viewed = await harness.run(async (ctx: any) => (await viewRowsFor(ctx, "someone-else", [row])) as { text: string }[]);
+        const anonymous = await harness.run(async (ctx: any) => (await viewRowsFor(ctx, null, [row])) as { text: string }[]);
+
+        expect(viewed[0]?.text).toBe("Write to [sensitive term] today");
+        expect(anonymous[0]?.text).toBe("Write to [sensitive term] today");
+    });
+
+    it("gives the owner the label for a row a collaborator masked, since the collaborator's terms are not on this shard", async () => {
+        const row = maskedRow("m2", "collaborator", "Call ⟦N0badc0de⟧");
+
+        const viewed = await harness.run(async (ctx: any) => (await viewRowsFor(ctx, USER, [row])) as { text: string }[]);
+
+        expect(viewed[0]?.text).toBe("Call [sensitive term]");
+    });
+
+    it("returns a collaborator's own row as stored when their terms are not on this shard, for restoreOwnText to put back", async () => {
+        const row = maskedRow("m4", "collaborator", "Call ⟦N0badc0de⟧");
+
+        const viewed = await harness.run(async (ctx: any) => (await viewRowsFor(ctx, "collaborator", [row])) as { text: string }[]);
+
+        expect(viewed[0]?.text).toBe("Call ⟦N0badc0de⟧");
+    });
+
+    it("returns a row with no maskOwner unchanged and reads no terms for it", async () => {
+        const plain = { _id: "m3", text: "plain ⟦N0badc0de⟧ text" };
+
+        const viewed = await harness.run(async (ctx: any) => await viewRowsFor(ctx, USER, [plain]));
+
+        expect(viewed[0]).toBe(plain);
     });
 });
