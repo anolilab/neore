@@ -609,6 +609,46 @@ describe("the admin cleanup's erasing marker", () => {
         }
     });
 
+    it("does not confirm a candidate a merge reclaimed after the read, and does not bring the row back", async () => {
+        const harness = lunoraTest(schema as never);
+        const start = 1_800_000_000_000;
+
+        vi.useFakeTimers({ now: start, toFake: ["Date"] });
+
+        try {
+            await harness.run(async (context: any) => await insertCleanupMarker(context, "user-reclaimed", "run-a", start));
+
+            vi.setSystemTime(start + CLEANUP_ADMISSION_MS + 1000);
+
+            // The merge's reclaim lands after the confirmation's read, before its write.
+            const confirmed = await harness.run(async (context: any) => {
+                const racing = {
+                    db: Object.create(context.db, {
+                        accountMoves: {
+                            value: {
+                                findMany: async (query: unknown) => {
+                                    const read = await context.db.accountMoves.findMany(query);
+
+                                    await reclaimStaleCleanupCandidates(context, "user-reclaimed", Date.now());
+
+                                    return read;
+                                },
+                            },
+                        },
+                    }),
+                };
+
+                return await confirmCleanupMarker(racing, "user-reclaimed", "run-a", Date.now());
+            });
+
+            expect(confirmed).toBe(false);
+            expect(await markers(harness, "user-reclaimed")).toStrictEqual([]);
+        } finally {
+            vi.useRealTimers();
+            harness.close();
+        }
+    });
+
     it("lets only one next pass take on a marker the last pass kept, and a merge still stops for it meanwhile", async () => {
         const harness = lunoraTest(schema as never);
 

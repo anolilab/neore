@@ -333,9 +333,11 @@ export const confirmCleanupMarker = async (context: Pick<MutationCtx, "db">, use
     }
 
     // Admitted: from here the marker is an erasure, which a merge stops for instead of waiting out (`erasureStateOf`).
-    await context.db.patch("accountMoves", own._id, { admittedAt: now });
+    // Conditional on the candidate as read: a merge that reclaimed it meanwhile leaves nothing to confirm, and a heartbeat that renewed it
+    // changes its `createdAt`; either way the run does not proceed (a renewed candidate is reclaimed later like any other).
+    const admitted = await context.db.patchIf("accountMoves", own._id, { patch: { admittedAt: now }, where: { admittedAt: null, createdAt: own.createdAt } });
 
-    return true;
+    return admitted.applied;
 };
 
 /**
