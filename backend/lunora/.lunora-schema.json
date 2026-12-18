@@ -143,10 +143,28 @@
     "accountMoves": {
       "commitOrdered": false,
       "fields": {
+        "admittedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "cleanupKey": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "createdAt": {
           "kind": "number",
           "nullable": false,
           "optional": false,
+          "unique": false
+        },
+        "deletionBegunAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
           "unique": false
         },
         "kind": {
@@ -178,6 +196,12 @@
             }
           ]
         },
+        "leaseId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "userId": {
           "kind": "string",
           "nullable": false,
@@ -186,6 +210,18 @@
         }
       },
       "indexes": {
+        "by_cleanup_key": {
+          "fields": [
+            "cleanupKey"
+          ],
+          "unique": true
+        },
+        "by_kind": {
+          "fields": [
+            "kind"
+          ],
+          "unique": false
+        },
         "by_user": {
           "fields": [
             "userId"
@@ -10137,6 +10173,56 @@
         }
       },
       "indexes": {
+        "by_userId_createdAt": {
+          "fields": [
+            "userId",
+            "createdAt"
+          ],
+          "unique": false
+        },
+        "by_userId_host": {
+          "fields": [
+            "userId",
+            "host"
+          ],
+          "unique": false
+        },
+        "by_userId_host_createdAt": {
+          "fields": [
+            "userId",
+            "host",
+            "createdAt"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "shardBy:userId"
+    },
+    "eventWebhookRevocations": {
+      "commitOrdered": false,
+      "fields": {
+        "createdAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "host": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
         "by_userId_host": {
           "fields": [
             "userId",
@@ -11176,6 +11262,12 @@
           "kind": "number",
           "nullable": false,
           "optional": false,
+          "unique": false
+        },
+        "revocationsStorageId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
           "unique": false
         },
         "status": {

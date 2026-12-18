@@ -26,6 +26,7 @@ import { useMemo } from "react";
 import { SpeakerChip } from "@/features/chat/group/speaker-label";
 import env from "@/lib/env";
 
+import { CopyPublicChatButton } from "./copy-shared-chat-button";
 import type { ShownThread, ToolDetail } from "./public-thread-message";
 import { formatToolName, toPublicThreadRenderable } from "./public-thread-message";
 
@@ -39,6 +40,8 @@ interface SharedThreadPageProps {
     snapshot?: { expiresAt?: number };
     status: SharedThreadStatus;
     thread: ShownThread | null;
+    /** The link's token, which names the chat when a signed-in viewer makes their own copy. */
+    token?: string;
 }
 
 const StartChatLink: FC<{ className?: string }> = ({ className }) => (
@@ -169,7 +172,7 @@ const ToolDetails: FC<{ details: ToolDetail[] }> = ({ details }) => {
     );
 };
 
-const SharedThread: FC<{ snapshot?: { expiresAt?: number }; thread: ShownThread }> = ({ snapshot, thread }) => {
+const SharedThread: FC<{ snapshot?: { expiresAt?: number }; thread: ShownThread; token?: string }> = ({ snapshot, thread, token }) => {
     const { i18n, t } = useLingui();
     const renderables = useMemo(() => thread.messages.map((message) => toPublicThreadRenderable(message)), [thread.messages]);
     const createdAt = new Date(thread.createdAt);
@@ -247,18 +250,21 @@ const SharedThread: FC<{ snapshot?: { expiresAt?: number }; thread: ShownThread 
                 <p className="text-muted-foreground max-w-md text-sm">
                     <Trans>Start a conversation of your own with the latest AI models.</Trans>
                 </p>
-                <StartChatLink />
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                    <StartChatLink />
+                    {token && <CopyPublicChatButton token={token} />}
+                </div>
             </aside>
         </>
     );
 };
 
-const SharedThreadPage: FC<SharedThreadPageProps> = ({ snapshot, status, thread }) => (
+const SharedThreadPage: FC<SharedThreadPageProps> = ({ snapshot, status, thread, token }) => (
     <div className="bg-background text-foreground min-h-screen">
         <Header />
         <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-8">
             {status === "ok" && thread ? (
-                <SharedThread snapshot={snapshot} thread={thread} />
+                <SharedThread snapshot={snapshot} thread={thread} token={token} />
             ) : (
                 <Unavailable isSnapshot={snapshot !== undefined} status={status === "error" ? "error" : "unavailable"} />
             )}

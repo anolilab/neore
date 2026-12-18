@@ -15,6 +15,7 @@ import { beginTitleSave, queueTitleWrite, settleTitleSave, titleOnScreen, useTit
 import { useThreadActions } from "@/features/chat/core/stores/thread-store-hooks";
 import GroupParticipantBar from "@/features/chat/group/group-participant-bar";
 import ThreadImagesButton from "@/features/chat/image-gallery/thread-images-button";
+import CopySharedChatButton from "@/features/chat/sharing/copy-shared-chat-button";
 import ThreadShareButton from "@/features/chat/sharing/thread-share-button";
 import { useThreadContextShown } from "@/features/chat/sidebar/use-thread-context-shown";
 import ThreadPullRequests from "@/features/develop/components/thread-pull-requests";
@@ -145,6 +146,7 @@ const ChatSiteHeader: FC<{ threadId?: string }> = ({ threadId }) => {
                     {/* In the header, never the overflow menu: its hourglass is the warning that a chat is auto-deleted, and one place
                         for it means changing the mode never moves the control the user is working. */}
                     <TemporaryChatDropdown threadId={actualThreadId} />
+                    <CopySharedChatButton ownerId={threadData?.userId} threadId={actualThreadId} />
                     <ThreadShareButton threadId={actualThreadId} />
                     <SidebarTrigger className="text-muted-foreground hover:text-foreground" icon={<PanelRightIcon />} name="right" />
                 </>

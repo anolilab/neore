@@ -182,12 +182,28 @@ export const schema = defineSchema({
      * for a user, that user cannot add pins (`lib/account-moves.ts`). Global, so every shard reads it; written before the move starts.
      */
     accountMoves: defineTable({
+        // When a cleanup's erasing marker was confirmed (`lib/account-moves.ts#confirmCleanupMarker`): from then on it is an erasure a merge
+        // stops for. Unset while the marker is only a candidate, which a merge waits out.
+        admittedAt: v.optional(v.number()),
+        // Set to the account's id on the admin cleanup's erasing marker, and unique: a second cleanup's insert for the same account is
+        // refused by the database, which is the one exclusive admission a global table gives (its statements share no transaction).
+        cleanupKey: v.optional(v.string()),
         createdAt: v.number(),
+        // When the cleanup pass that holds this erasing marker began to delete the guest (`lib/account-moves.ts#markCleanupDeletionBegun`). Set on
+        // the row, so it outlasts a pass that defers, a lost reply and a takeover: a marker with it set is only ever kept or taken on by the
+        // next pass, never released, so no merge copies a partly erased guest.
+        deletionBegunAt: v.optional(v.number()),
         kind: v.union(v.literal("erasing"), v.literal("importing"), v.literal("merging")),
+        // The run that set an erasing marker for the admin cleanup (`admin/cleanup.ts`); absent on the account deletion's marker. A run
+        // releases only the marker that names it, and the orphan sweep (`lib/account-moves-sweep.ts`) touches only markers that carry it.
+        leaseId: v.optional(v.string()),
         userId: v.string(),
     })
         .global()
-        .index("by_user", ["userId"]),
+        .index("by_user", ["userId"])
+        // The orphan sweep pages the erasing markers (`lib/account-moves-sweep.ts`): a kind index reads them alone, never the other kinds.
+        .index("by_kind", ["kind"])
+        .index("by_cleanup_key", ["cleanupKey"], { unique: true }),
 
     // One coding-agent session on a paired device (`acp/`): the thread it runs
     // in, which agent and folder (labels only; paths never leave the desktop) and
@@ -1496,6 +1512,19 @@ export const schema = defineSchema({
         userId: v.string(),
     })
         .shardBy("userId")
+        .index("by_userId_createdAt", ["userId", "createdAt"])
+        .index("by_userId_host", ["userId", "host"])
+        // The removal of a host reads its rows newest first (`auth/event-webhook-hosts.ts`).
+        .index("by_userId_host_createdAt", ["userId", "host", "createdAt"]),
+
+    // A host the owner removed: a merge that resumes after the removal skips it rather than copy the approval back. Cleared when the owner
+    // approves the host again (`auth/event-webhook-hosts.ts`).
+    eventWebhookRevocations: defineTable({
+        createdAt: v.number(),
+        host: v.string(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
         .index("by_userId_host", ["userId", "host"]),
 
     // An Events webhook subscription (`public-api/event-webhooks.ts`): one row per subscription key. The secret is encrypted
@@ -1697,6 +1726,8 @@ export const schema = defineSchema({
         progress: v.optional(v.number()),
         requestedAt: v.number(),
         requestType: v.union(v.literal("export"), v.literal("deletion"), v.literal("access")),
+        // An export's second file, the removed callback hosts (`public-api/gdpr.ts`); expires and is erased with `storageId`.
+        revocationsStorageId: v.optional(v.string()),
         status: v.union(v.literal("pending"), v.literal("processing"), v.literal("completed"), v.literal("failed"), v.literal("cancelled")),
         storageId: v.optional(v.string()),
         userEmail: v.string(),

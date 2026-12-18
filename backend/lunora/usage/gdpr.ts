@@ -396,7 +396,14 @@ export const sweepUsageExportPieces = internalMutation
                         ctx.scheduler,
                         0,
                         internal.browser.gdpr.deleteBrowserExportPages,
-                        { prefix: browserExportPrefix(run.userId, run.requestId), runId: run._id },
+                        {
+                            // The removed hosts' pages sit under a prefix of the request's own (`gdpr/workflows/export-workflow.ts`): a dead run leaves them too.
+                            also: browserExportPrefix(run.userId, `revocations-${run.requestId.split(":", 1)[0]}`),
+                            prefix: browserExportPrefix(run.userId, run.requestId),
+                            // The removed-host file a dead run may have written before its key was recorded; kept when the request completed.
+                            revocationsOf: { requestId: run.requestId.split(":", 1)[0] as string, userId: run.userId },
+                            runId: run._id,
+                        },
                         run.userId,
                         RECORD_RETRY,
                     );

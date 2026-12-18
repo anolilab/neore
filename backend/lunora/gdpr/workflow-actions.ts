@@ -3,27 +3,55 @@ import { v } from "lunorash/server";
 import { internalAction } from "../_generated/server";
 import { withDependency } from "../lib/dependency";
 
+/**
+ * Cloudflare's answer to a `create` whose id is already taken (`instance.already_exists`, `AlreadyExists`, "already exists"): the instance
+ * exists, which is what the caller asked for.
+ */
+export const INSTANCE_EXISTS = /already[ _.-]?exist/iu;
+
 export const startExportWorkflow = internalAction
     .input({
+        // For a run that starts its own successor (the removed hosts' pages passed one run's steps): a stable id, so a redelivered start
+        // finds the instance, and where the walk goes on.
+        instanceId: v.optional(v.string().max(100)),
         requestId: v.id("gdprRequests"),
+        resume: v.optional(v.object({ cursor: v.optional(v.string()), nextPage: v.number() })),
         userEmail: v.string(),
         userId: v.string(),
     })
-    .action(async ({ args, ctx: context }) => {
+    .action(async ({ args: { instanceId, ...params }, ctx: context }) => {
         // `create` starts a durable instance and resolves once it is ACCEPTED, not
         // once it completes — the same contract the earlier export component had.
-        await withDependency("workflow engine", () => context.workflows.get("dataExportWorkflow").create({ params: args }));
+        try {
+            await withDependency("workflow engine", () =>
+                context.workflows.get("dataExportWorkflow").create({ ...(instanceId !== undefined && { id: instanceId }), params }),
+            );
+        } catch (error) {
+            if (instanceId === undefined || !INSTANCE_EXISTS.test(String(error instanceof Error ? `${error.message} ${String(error.cause ?? "")}` : error))) {
+                throw error;
+            }
+        }
     });
 
 export const startDeletionWorkflow = internalAction
     .input({
+        // A stable id, for a run that starts its own successor: a redelivered start finds the instance and creates no second one.
+        instanceId: v.optional(v.string().max(100)),
         requestId: v.id("gdprRequests"),
         userEmail: v.string(),
         userId: v.string(),
     })
     .output(v.null())
-    .action(async ({ args, ctx: context }) => {
-        await withDependency("workflow engine", () => context.workflows.get("accountDeletionWorkflow").create({ params: args }));
+    .action(async ({ args: { instanceId, ...params }, ctx: context }) => {
+        try {
+            await withDependency("workflow engine", () =>
+                context.workflows.get("accountDeletionWorkflow").create({ ...(instanceId !== undefined && { id: instanceId }), params }),
+            );
+        } catch (error) {
+            if (instanceId === undefined || !INSTANCE_EXISTS.test(String(error instanceof Error ? `${error.message} ${String(error.cause ?? "")}` : error))) {
+                throw error;
+            }
+        }
 
         // Declared `.output(v.null())`; return it rather than falling off the
         // end, which yields `undefined` and does not match the contract.

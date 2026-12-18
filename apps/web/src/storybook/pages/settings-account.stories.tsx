@@ -18,6 +18,7 @@ import {
 } from "@/storybook/fixtures/account";
 import { apiKeyHandlers } from "@/storybook/fixtures/api-keys";
 import { chatFixtures } from "@/storybook/fixtures/chat";
+import { eventWebhookHostsFixtures } from "@/storybook/fixtures/event-webhook-hosts";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
@@ -116,6 +117,16 @@ export const Security: Story = {
 
 export const ApiKeys: Story = {
     args: openAt("auth-api-keys"),
+    parameters: {
+        msw: {
+            handlers: {
+                apiKeys: apiKeyHandlers(),
+                gateway: gatewayModelsHandler(),
+                authLists: authListHandlers(),
+                lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures(), ...eventWebhookHostsFixtures()),
+            },
+        },
+    },
     play: async () => {
         await settingsDialog();
     },

@@ -303,6 +303,9 @@ export const RATE_LIMIT_CONFIGS = {
     "follows/update:premium": Ratelimit.fixedWindow(100, MINUTE),
     // General rate limits
     free: Ratelimit.tokenBucket(40, 10 * SECOND, 40),
+    // Links to an export's second file: apart from `gdpr/request`, so a download never spends the export's or the deletion's quota.
+    "gdpr/download:free": Ratelimit.fixedWindow(20, HOUR),
+    "gdpr/download:premium": Ratelimit.fixedWindow(40, HOUR),
     // GDPR limits
     "gdpr/request:free": Ratelimit.fixedWindow(3, HOUR),
     "gdpr/request:premium": Ratelimit.fixedWindow(5, HOUR),
