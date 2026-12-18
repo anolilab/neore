@@ -12,7 +12,6 @@
 import { v } from "lunorash/server";
 
 import { listActivePathPage } from "../agent/branches";
-import type { Doc } from "../_generated/dataModel";
 import { viewRowsFor } from "./sensitive-terms-store";
 import { listMessagesByThreadIdHandler } from "../agent/client";
 import { extractText } from "../agent/shared";
@@ -120,9 +119,9 @@ export const getThreadPromptOutline = liteAuthQuery
 
             // A prompt masked in a shared thread reads as its author's own text to them, and as the label to anyone else; a
             // collaborator's own prompt keeps its placeholders here.
-            const viewed = await viewRowsFor(context, context.user.impersonatedBy ? null : context.user.userId, page.rows as unknown as Doc<"messages">[]);
+            const viewed = await viewRowsFor(context, context.user.impersonatedBy ? null : context.user.userId, page.rows);
 
-            for (const row of viewed as unknown as typeof page.rows) {
+            for (const row of viewed) {
                 if (isUserPromptRow(row)) {
                     newestFirst.push({ id: row._id, text: outlineText(promptText(row)) });
                 }

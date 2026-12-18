@@ -47,7 +47,7 @@ import z from "zod/v4";
 
 import { api } from "../_generated/api";
 import { internal } from "../_generated/internal";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Id } from "../_generated/dataModel";
 import type { ActionCtx as ActionContext, QueryCtx as QueryContext } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 // Types from their declaring modules rather than the `agent/client` barrel —
@@ -1092,7 +1092,7 @@ export const getThreadUIMessages = liteAuthQuery
         // with `restoreOwnText`, since their terms are on their own shard.
         const rawMessages = {
             ...listedMessages,
-            page: await viewRowsFor(context, context.user.impersonatedBy ? null : userId, listedMessages.page as Doc<"messages">[]),
+            page: await viewRowsFor(context, context.user.impersonatedBy ? null : userId, listedMessages.page),
         };
 
         // Transform to UIMessages (same as listUIMessages but without runQuery overhead)
