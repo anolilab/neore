@@ -69,7 +69,11 @@ const SnapshotShare = ({ canShare, threadId }: { canShare: boolean; threadId: st
         unknown: t`Failed to create the snapshot link`,
     };
 
-    const { data: draft, error: draftError } = useQuery(
+    const {
+        data: draft,
+        error: draftError,
+        refetch: refetchDraft,
+    } = useQuery(
         crpc.chat.snapshots.previewSnapshot.queryOptions(reviewing ? { includeToolDetails, threadId: threadId as never } : skipToken, { live: false }),
     );
     const { data: listed } = useQuery(crpc.chat.snapshots.listSnapshots.queryOptions({}));
@@ -77,6 +81,8 @@ const SnapshotShare = ({ canShare, threadId }: { canShare: boolean; threadId: st
         crpc.chat.snapshots.createSnapshot.mutationOptions({
             onError: (error: unknown) => {
                 toast.error(failures[failureOf(error)]);
+                // The cached review holds the digest the server just refused: read the chat as it is now.
+                void refetchDraft();
             },
             onSuccess: async (result: { token: string }) => {
                 const link = `${globalThis.location.origin}/snapshot/${result.token}`;
@@ -119,13 +125,16 @@ const SnapshotShare = ({ canShare, threadId }: { canShare: boolean; threadId: st
             return;
         }
 
-        create({ audience, days, digest: draft.digest, includeToolDetails, threadId: threadId as never });
+        // The audience the review shows: an organization the chat no longer offers is "anyone", as displayed.
+        create({ audience: draft.canUseOrganization ? audience : "anyone", days, digest: draft.digest, includeToolDetails, threadId: threadId as never });
     }, [audience, create, days, draft, includeToolDetails, threadId]);
     const handleCopyCreated = useCallback(async () => {
         if (created) {
-            await navigator.clipboard.writeText(created).catch(() => {});
+            await navigator.clipboard.writeText(created).catch(() => {
+                toast.info(t`Could not copy automatically. Copy the snapshot link below.`);
+            });
         }
-    }, [created]);
+    }, [created, t]);
 
     if (!canShare) {
         return null;

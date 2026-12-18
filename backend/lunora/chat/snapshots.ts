@@ -34,11 +34,11 @@ import {
     SNAPSHOT_TOKEN_MAX_LENGTH,
     snapshotsOfThread,
 } from "./lib/snapshot-store";
-import { vSnapshotMessage } from "./lib/snapshot-validators";
+import { vAudience, vSnapshotMessage } from "./lib/snapshot-validators";
 
 /** What an owner's list shows of a link: never the token (only its hash is kept, so a link cannot be shown again) and never the content. */
 const vSnapshotListed = v.object({
-    audience: v.union(v.literal("anyone"), v.literal("organization")),
+    audience: vAudience,
     createdAt: v.number(),
     expiresAt: v.number(),
     id: v.string(),
@@ -49,8 +49,6 @@ const vSnapshotListed = v.object({
 });
 
 const SNAPSHOT_EXPORT_PAGE = 50;
-
-const vAudience = v.union(v.literal("anyone"), v.literal("organization"));
 
 const vDays = v.union(v.literal(1), v.literal(7), v.literal(30));
 
@@ -247,11 +245,14 @@ export const resolveSnapshot = internalQuery
             return null;
         }
 
+        // As a chat shared with its organization: the reader AND the chat's owner are both still members, read now. An owner who left
+        // takes the link with them.
         if (
             row.audience === "organization" &&
             (args.viewerId === undefined ||
                 row.organizationId === undefined ||
-                !(await isOrgMember(context, row.organizationId, args.viewerId, { primary: true })))
+                !(await isOrgMember(context, row.organizationId, args.viewerId, { primary: true })) ||
+                !(await isOrgMember(context, row.organizationId, row.ownerId, { primary: true })))
         ) {
             return null;
         }

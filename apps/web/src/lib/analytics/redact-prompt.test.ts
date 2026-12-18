@@ -31,6 +31,23 @@ describe(redactPromptFromEvent, () => {
         expect(event?.properties.$current_url).toBe("https://app.test/guest");
     });
 
+    it("removes a snapshot link's token from the page path, an autocaptured href and a sign-in return address", () => {
+        const token = "ab12".repeat(16);
+        const event = redactPromptFromEvent(
+            pageView({
+                $current_url: `https://app.test/snapshot/${token}`,
+                $elements_chain: `a:href="/snapshot/${token}"nth-child="1"`,
+                $pathname: `/snapshot/${token}`,
+                $referrer: `https://app.test/auth/sign-in?redirectTo=%2Fsnapshot%2F${token}&x=1`,
+            }),
+        );
+
+        expect(JSON.stringify(event)).not.toContain(token);
+        expect(event?.properties.$current_url).toBe("https://app.test/snapshot/redacted");
+        expect(event?.properties.$pathname).toBe("/snapshot/redacted");
+        expect(event?.properties.$referrer).toBe("https://app.test/auth/sign-in?redirectTo=%2Fsnapshot%2Fredacted&x=1");
+    });
+
     it("drops the fragment of a guest link written relative, as an autocaptured href is", () => {
         const event = redactPromptFromEvent(pageView({ $elements_chain: `a:href="/guest#${"cd".repeat(32)}"nth-child="1"` }));
 

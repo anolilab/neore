@@ -140,6 +140,7 @@ const seedChat = async () => {
 
 const draftOf = async (userId = OWNER, includeToolDetails = false) =>
     (await as(userId).query(snapshots.previewSnapshot as never, { includeToolDetails, threadId } as never)) as {
+        canUseOrganization: boolean;
         digest: string;
         messages: { parts: { text?: string; type: string }[] }[];
     };
@@ -190,14 +191,16 @@ describe("making a snapshot", () => {
             await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "write", threadId, userId: WRITER });
         });
 
+        // The right digest, so only the access check can refuse the create.
+        const { digest } = await draftOf();
+
         for (const userId of [WRITER, STRANGER]) {
-            await expect(as(userId).query(snapshots.previewSnapshot as never, { includeToolDetails: false, threadId } as never)).rejects.toBeDefined();
+            await expect(as(userId).query(snapshots.previewSnapshot as never, { includeToolDetails: false, threadId } as never)).rejects.toMatchObject({
+                code: "FORBIDDEN",
+            });
             await expect(
-                as(userId).mutation(
-                    snapshots.createSnapshot as never,
-                    { audience: "anyone", days: 7, digest: "x", includeToolDetails: false, threadId } as never,
-                ),
-            ).rejects.toBeDefined();
+                as(userId).mutation(snapshots.createSnapshot as never, { audience: "anyone", days: 7, digest, includeToolDetails: false, threadId } as never),
+            ).rejects.toMatchObject({ code: "FORBIDDEN" });
         }
 
         expect(await rows("chatSnapshots")).toHaveLength(0);
@@ -220,12 +223,15 @@ describe("making a snapshot", () => {
         ["host-run", { runner: "host" }],
     ])("is refused on a %s chat", async (_label, patch) => {
         await seedChat();
+        // Reviewed while the chat was still shareable, so only the state check can refuse the create.
+        const { digest } = await draftOf();
+
         await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, patch));
 
         await expect(as(OWNER).query(snapshots.previewSnapshot as never, { includeToolDetails: false, threadId } as never)).rejects.toBeDefined();
         await expect(
-            as(OWNER).mutation(snapshots.createSnapshot as never, { audience: "anyone", days: 7, digest: "x", includeToolDetails: false, threadId } as never),
-        ).rejects.toBeDefined();
+            as(OWNER).mutation(snapshots.createSnapshot as never, { audience: "anyone", days: 7, digest, includeToolDetails: false, threadId } as never),
+        ).rejects.not.toMatchObject({ code: "CONFLICT" });
         expect(await rows("chatSnapshots")).toHaveLength(0);
     });
 
@@ -312,6 +318,48 @@ describe("what a reader gets", () => {
         expect(everything).not.toContain("signed.example");
         expect(everything).not.toContain("private.pdf");
         expect(page.messages[0]?.parts).toContainEqual({ mediaType: "application/pdf", type: "attachment" });
+    });
+
+    it("never freezes the text of an attached document or page: it is a placeholder, and what the person typed stays", async () => {
+        await addMessage(0, "user", [
+            asText("summarise these"),
+            asText("[Document: contract.pdf]\n\nSECRET-CLAUSE the whole contract"),
+            asText("[Attached Document]\n\nUNNAMED-BODY"),
+            { providerOptions: { neore: { pageContext: { url: "https://example.com" } } }, text: "marked page body PAGE-BODY", type: "text" },
+        ]);
+        await addMessage(1, "assistant", [asText("[Document: x] is how a reply may open a line")]);
+
+        const draft = await draftOf();
+        const text = JSON.stringify(draft);
+
+        expect(text).not.toContain("SECRET-CLAUSE");
+        expect(text).not.toContain("UNNAMED-BODY");
+        expect(text).not.toContain("PAGE-BODY");
+        expect(text).not.toContain("contract.pdf");
+        expect(draft.messages[0]?.parts.map((part) => part.type)).toEqual(["text", "attachment", "attachment", "attachment"]);
+        expect(draft.messages[0]?.parts[0]?.text).toBe("summarise these");
+        // Only a user's message carries attached text: a reply that happens to open a line with the label is its own text.
+        expect(draft.messages[1]?.parts[0]?.text).toContain("is how a reply");
+
+        const { token } = await create();
+
+        expect(JSON.stringify(await read(token))).not.toContain("SECRET-CLAUSE");
+    });
+
+    it("redacts a credential used as a key in tool details, and marks a result cut for having too many items", async () => {
+        await addMessage(0, "user", [asText("go")]);
+        await addMessage(1, "assistant", [{ input: { [LEAKED_KEY]: "value", query: "q" }, toolCallId: "t1", toolName: "lookup", type: "tool-call" }]);
+        await addMessage(
+            1,
+            "tool",
+            [{ output: { type: "json", value: Array.from({ length: 101 }, (_, index) => index) }, toolCallId: "t1", toolName: "lookup", type: "tool-result" }],
+            { stepOrder: 1, tool: true },
+        );
+
+        const text = JSON.stringify(await draftOf(OWNER, true));
+
+        expect(text).not.toContain(LEAKED_KEY);
+        expect(text).toContain("[cut]");
     });
 
     it("is redacted: secrets in text, titles and addresses, no reasoning, and tool output only when asked", async () => {
@@ -429,7 +477,8 @@ describe("expiry, revocation and the one answer", () => {
 
         expect(await read(locked.token)).toBeNull();
 
-        const job = harness.scheduler.list().find((entry) => "threadId" in entry.args && Object.keys(entry.args).length === 1);
+        // The lock also schedules the file-link backfill for the same chat; the harness leaves the snapshot job's own path empty (a mocked reference).
+        const job = harness.scheduler.list().find((entry) => entry.functionPath === "");
 
         expect(job).toBeDefined();
         await harness.run(async (ctx: any) => await ctx.runMutation(snapshots.endThreadSnapshots, job?.args));
@@ -464,6 +513,33 @@ describe("the organization audience", () => {
         expect((await read(token, MEMBER))?.audience).toBe("organization");
         expect((await read(token, OWNER))?.audience).toBe("organization");
     });
+
+    it("is not offered to a member grantee when the chat's owner is not a member: the link would never open", async () => {
+        await seedChat();
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("threads", threadId, { organizationId: ORG });
+            await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "admin", threadId, userId: ADMIN });
+        });
+        await addMember(ADMIN);
+
+        expect(await draftOf(ADMIN)).toMatchObject({ canUseOrganization: false });
+    });
+
+    it("stops serving the members once the chat's owner has left the organization", async () => {
+        await seedChat();
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { organizationId: ORG }));
+        const ownerMembership = await addMember(OWNER);
+
+        await addMember(MEMBER);
+
+        const { token } = await create({ audience: "organization" });
+
+        expect((await read(token, MEMBER))?.audience).toBe("organization");
+
+        await harness.run(async (ctx: any) => await ctx.db.delete("member", ownerMembership));
+
+        expect(await read(token, MEMBER)).toBeNull();
+    });
 });
 
 describe("erasure", () => {
@@ -480,7 +556,6 @@ describe("erasure", () => {
                 await ctx.db.insert("chatSnapshots", {
                     audience: "anyone",
                     bodyId,
-                    bytes: 2,
                     createdAt: NOW,
                     createdBy: index === 0 ? ADMIN : OWNER,
                     expiresAt: NOW + DAY_MS,
@@ -503,5 +578,27 @@ describe("erasure", () => {
         expect(second).toEqual({ hasMore: false });
         expect(await rows("chatSnapshots")).toHaveLength(0);
         expect(await rows("chatSnapshotBodies")).toHaveLength(0);
+    });
+
+    it("removes a link a grantee made on someone else's chat when the grantee is erased, and leaves the owner's other links", async () => {
+        await seedChat();
+        const base = { audience: "anyone", createdAt: NOW, expiresAt: NOW + DAY_MS, includesToolDetails: false, messageCount: 0, ownerId: OWNER, threadId };
+
+        await harness.run(async (ctx: any) => {
+            for (const [createdBy, tokenHash] of [
+                [ADMIN, "made-by-admin"],
+                [OWNER, "made-by-owner"],
+            ]) {
+                const bodyId = await ctx.db.insert("chatSnapshotBodies", { messages: [] });
+
+                await ctx.db.insert("chatSnapshots", { ...base, bodyId, createdBy, tokenHash });
+            }
+        });
+
+        const result = await harness.run(async (ctx: any) => await eraseChatSnapshotsBatch(ctx, ADMIN));
+
+        expect(result).toEqual({ hasMore: false });
+        expect((await rows("chatSnapshots")) as { tokenHash: string }[]).toMatchObject([{ tokenHash: "made-by-owner" }]);
+        expect(await rows("chatSnapshotBodies")).toHaveLength(1);
     });
 });

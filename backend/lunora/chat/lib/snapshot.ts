@@ -8,8 +8,10 @@
  *  - every string is passed through `redactSecrets`, the tool details and source titles and URLs included;
  *  - a tool call carries its (redacted, bounded) input and output only when the owner asked for tool details.
  */
-import { GOAL_CONTINUATION_AGENT } from "../goals/shared";
+import { sha256Hex } from "../../lib/crypto";
 import { containsSecret, REDACTED, redactSecrets } from "../../lib/secret-redaction";
+import { GOAL_CONTINUATION_AGENT } from "../goals/shared";
+import { isAttachedContentText } from "./attached-text";
 import { GENERATION_MARKERS, getToolName, isSafeUrl, optionalString, publicSpeakerName } from "./public-thread";
 import type { PublicThreadSourceMessage } from "./public-thread";
 import type { SnapshotMessage, SnapshotPart } from "./snapshot-validators";
@@ -41,6 +43,9 @@ export const SNAPSHOT_MAX_PER_THREAD = 10;
 /** Keys whose value is a credential whatever it looks like. */
 const SECRET_KEY = /authori[sz]ation|api[-_]?key|bearer|cookie|passw(?:or)?d|secret|token|credential/iu;
 
+/** The most array items or object keys of a tool input or output a snapshot keeps. */
+const TOOL_FIELD_ITEMS = 100;
+
 const TRUNCATED = "… [cut]";
 
 const encoder = new TextEncoder();
@@ -53,6 +58,14 @@ const redactedJson = (value: unknown): string | undefined => {
         return undefined;
     }
 
+    // Set when an array or object had more than TOOL_FIELD_ITEMS entries: the text can then be short and still be incomplete.
+    let isCutByCount = false;
+    const keep = <T>(items: T[]): T[] => {
+        isCutByCount ||= items.length > TOOL_FIELD_ITEMS;
+
+        return items.slice(0, TOOL_FIELD_ITEMS);
+    };
+
     const clean = (node: unknown, depth: number): unknown => {
         if (typeof node === "string") {
             return redactSecrets(node);
@@ -63,19 +76,25 @@ const redactedJson = (value: unknown): string | undefined => {
         }
 
         if (Array.isArray(node)) {
-            return node.slice(0, 100).map((item) => clean(item, depth + 1));
+            return keep(node).map((item) => clean(item, depth + 1));
         }
 
+        // A key can be a credential too (`{ "<api key>": … }`): it is redacted like a value.
         return Object.fromEntries(
-            Object.entries(node)
-                .slice(0, 100)
-                .map(([key, item]) => [key, SECRET_KEY.test(key) ? REDACTED : clean(item, depth + 1)]),
+            keep(Object.entries(node)).map(([key, item]) => [redactSecrets(key), SECRET_KEY.test(key) ? REDACTED : clean(item, depth + 1)]),
         );
     };
 
     const text = JSON.stringify(clean(value, 0)) ?? "";
 
-    return text.length > SNAPSHOT_TOOL_FIELD_CHARS ? `${text.slice(0, SNAPSHOT_TOOL_FIELD_CHARS)}${TRUNCATED}` : text;
+    return isCutByCount || text.length > SNAPSHOT_TOOL_FIELD_CHARS ? `${text.slice(0, SNAPSHOT_TOOL_FIELD_CHARS)}${TRUNCATED}` : text;
+};
+
+/** A captured page's text part carries its marker as the UI part's `providerMetadata` (`createUserUIMessage`). */
+const hasPageContextMarker = (part: Record<string, unknown>): boolean => {
+    const metadata = part.providerMetadata as { neore?: { pageContext?: unknown } } | undefined;
+
+    return Boolean(metadata?.neore?.pageContext);
 };
 
 const toolDetails = (part: Record<string, unknown>): { input?: string; output?: string } => {
@@ -111,7 +130,16 @@ const projectPart = (raw: unknown, role: "assistant" | "user", includeToolDetail
         case "text": {
             const text = typeof part.text === "string" ? part.text : "";
 
-            return text.trim().length === 0 || GENERATION_MARKERS.has(text.trim()) ? undefined : { text: redactSecrets(text), type: "text" };
+            if (text.trim().length === 0 || GENERATION_MARKERS.has(text.trim())) {
+                return undefined;
+            }
+
+            // A document's extracted text and a captured page ride in the user's message as plain text: a file is never frozen, whatever form it takes.
+            if (role === "user" && (isAttachedContentText(text) || hasPageContextMarker(part))) {
+                return { type: "attachment" };
+            }
+
+            return { text: redactSecrets(text), type: "text" };
         }
         default: {
             const toolName = getToolName(part);
@@ -180,11 +208,8 @@ export const buildSnapshotMessages = (messages: ReadonlyArray<PublicThreadSource
 export const snapshotBytes = (messages: ReadonlyArray<SnapshotMessage>): number => utf8Bytes(JSON.stringify(messages));
 
 /** SHA-256 of the stored messages, hex: what the owner reviewed is what is stored, or the create refuses. */
-export const snapshotDigest = async (messages: ReadonlyArray<SnapshotMessage>, title: string | undefined): Promise<string> => {
-    const digest = await crypto.subtle.digest("SHA-256", encoder.encode(JSON.stringify({ messages, title: title ?? null })));
-
-    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-};
+export const snapshotDigest = async (messages: ReadonlyArray<SnapshotMessage>, title: string | undefined): Promise<string> =>
+    await sha256Hex(JSON.stringify({ messages, title: title ?? null }));
 
 /** The title as stored: redacted, like every other string of the snapshot. */
 export const snapshotTitle = (title: unknown): string | undefined => (typeof title === "string" && title.length > 0 ? redactSecrets(title) : undefined);

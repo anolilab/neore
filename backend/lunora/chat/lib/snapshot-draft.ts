@@ -100,7 +100,11 @@ export const buildSnapshotDraft = async (
     const title = snapshotTitle(thread.title);
 
     return {
-        canUseOrganization: thread.organizationId !== undefined && (await isOrgMember(context, thread.organizationId, args.userId)),
+        // Both must be members: a read needs the chat's owner to still be one (`chat/snapshots.ts#resolveSnapshot`), or the link never opens.
+        canUseOrganization:
+            thread.organizationId !== undefined &&
+            (await isOrgMember(context, thread.organizationId, args.userId)) &&
+            (await isOrgMember(context, thread.organizationId, thread.userId)),
         digest: await snapshotDigest(messages, title),
         messages,
         ...(thread.organizationId !== undefined && { organizationId: thread.organizationId }),

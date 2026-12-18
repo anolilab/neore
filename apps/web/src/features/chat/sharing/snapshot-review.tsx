@@ -10,19 +10,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useCallback, useId } from "react";
 
 export type SnapshotAudience = "anyone" | "organization";
-/** The lifetimes a link may have (`chat/lib/snapshot.ts#SNAPSHOT_DAYS`). */
+/** The lifetimes a link may have (`vDays` in `backend/lunora/chat/snapshots.ts`). */
 const SNAPSHOT_DAY_CHOICES = [1, 7, 30] as const;
 
 export type SnapshotDays = (typeof SNAPSHOT_DAY_CHOICES)[number];
 
 interface SnapshotDraftMessage {
-    parts: { input?: string; output?: string; text?: string; toolName?: string; type: string }[];
+    parts: { input?: string; output?: string; text?: string; title?: string; toolName?: string; type: string; url?: string }[];
     role: "assistant" | "user";
+    speakerName?: string;
 }
 
 interface SnapshotDraftView {
     canUseOrganization: boolean;
     messages: SnapshotDraftMessage[];
+    title?: string;
 }
 
 interface SnapshotReviewProperties {
@@ -84,6 +86,7 @@ const SnapshotReview = ({
 
     return (
         <section aria-label={t`Review the snapshot`} className="flex flex-col gap-3">
+            {draft.title !== undefined && <p className="text-sm font-semibold break-words">{draft.title}</p>}
             <p className="text-sm font-medium">{t`Messages: ${messageCount}`}</p>
             <div className="flex flex-col gap-1">
                 <p className="text-muted-foreground text-xs" id={previewId}>
@@ -92,7 +95,7 @@ const SnapshotReview = ({
                 <ol aria-labelledby={previewId} className="bg-muted/40 flex max-h-80 flex-col gap-2 overflow-y-auto rounded-md border p-2 text-xs">
                     {draft.messages.map((message, index) => (
                         <li className="flex flex-col gap-0.5" key={`${message.role}-${String(index)}`}>
-                            <span className="font-medium">{message.role === "user" ? t`You` : t`Assistant`}</span>
+                            <span className="font-medium">{message.speakerName ?? (message.role === "user" ? t`You` : t`Assistant`)}</span>
                             {message.parts.map((part, partIndex) => {
                                 if (part.type === "text") {
                                     return (
@@ -124,6 +127,20 @@ const SnapshotReview = ({
                                         <span className="text-muted-foreground" key={`p-${String(partIndex)}`}>
                                             {t`Attachment (hidden)`}
                                         </span>
+                                    );
+                                }
+
+                                if (part.type === "source-url" && part.url !== undefined) {
+                                    return (
+                                        <a
+                                            className="text-muted-foreground break-all underline"
+                                            href={part.url}
+                                            key={`p-${String(partIndex)}`}
+                                            rel="noopener noreferrer"
+                                            target="_blank"
+                                        >
+                                            {part.title ?? part.url}
+                                        </a>
                                     );
                                 }
 

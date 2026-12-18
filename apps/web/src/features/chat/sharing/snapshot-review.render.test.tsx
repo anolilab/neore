@@ -37,6 +37,7 @@ const draft = (overrides: Partial<Parameters<typeof SnapshotReview>[0]["draft"]>
             {
                 parts: [
                     { text: "It is «redacted»", type: "text" },
+                    { title: "Docs", type: "source-url", url: "https://example.com/docs" },
                     { input: '{"query":"key"}', output: '{"found":"«redacted»"}', toolName: "web_search", type: "tool" },
                 ],
                 role: "assistant" as const,
@@ -71,9 +72,23 @@ describe("SnapshotReview", () => {
         expect(within(preview).getByText("what is the key?")).toBeTruthy();
         expect(within(preview).getByText("Attachment (hidden)")).toBeTruthy();
         expect(within(preview).getByText("It is «redacted»")).toBeTruthy();
+        // The web sources a reader sees are part of what is reviewed.
+        expect(within(preview).getByRole("link", { name: "Docs" }).getAttribute("href")).toBe("https://example.com/docs");
         expect(within(preview).getByText(USED_TOOL)).toBeTruthy();
         expect(within(preview).getByText("Tool details")).toBeTruthy();
         expect(within(preview).getByText('{"found":"«redacted»"}')).toBeTruthy();
+    });
+
+    it("shows the title and a group chat's speaker, which a reader sees too", () => {
+        const base = draft();
+
+        setup({
+            draft: { ...base, messages: [{ ...base.messages[1]!, speakerName: "Ada" }], title: "Keys" },
+        });
+
+        expect(screen.getByText("Keys")).toBeTruthy();
+        expect(screen.getByText("Ada")).toBeTruthy();
+        expect(screen.queryByText("Assistant")).toBeNull();
     });
 
     it("sends the tool-details choice and the two actions up", () => {

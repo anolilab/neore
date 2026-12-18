@@ -8,6 +8,9 @@
 import { v } from "lunorash/server";
 import type { Infer } from "lunorash/server";
 
+/** Who may read a link: anyone holding it, or only signed-in members of the chat's organization. */
+export const vAudience = v.union(v.literal("anyone"), v.literal("organization"));
+
 export const vSnapshotPart = v.union(
     v.object({ text: v.string(), type: v.literal("text") }),
     v.object({ title: v.optional(v.string()), type: v.literal("source-url"), url: v.string() }),

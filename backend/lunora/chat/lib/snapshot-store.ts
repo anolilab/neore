@@ -8,7 +8,7 @@
 import type { Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
-import { sha256Hex } from "../../lib/crypto";
+import { bytesToHex, sha256Hex } from "../../lib/crypto";
 import { systemDb } from "../../lib/rls/scope";
 import { currentShard, ROOT_SHARD_KEY } from "../../lib/shard-context";
 import { runAfterOnShard } from "../../lib/shard-scheduler";
@@ -23,7 +23,7 @@ export const SNAPSHOT_TOKEN_MAX_LENGTH = 128;
 export const hashSnapshotToken = async (token: string): Promise<string> => await sha256Hex(token);
 
 /** 256 random bits as hex: unguessable, and URL-safe without encoding. */
-export const newSnapshotToken = (): string => [...crypto.getRandomValues(new Uint8Array(32))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+export const newSnapshotToken = (): string => bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
 
 /** Each row's body, then the row, one at a time (a body with no row is unreachable, a row with no body reads as not found). */
 export const deleteSnapshotRows = async (
