@@ -21,6 +21,7 @@ import {
     EXPORT_EVENT_BYTES,
     EXPORT_REVOCATION_PAGE,
     MAX_EXPORT_EVENTS,
+    stopIfRunStopped,
 } from "./gdpr";
 
 const BATCH = 200;
@@ -631,6 +632,39 @@ describe("the removed-hosts file", () => {
 
         expect(result.done).toBe(true);
         expect(JSON.parse(new TextDecoder().decode(whole))).toStrictEqual({ eventWebhookRevocations: [{ host: "a.example.com", revokedAt: 1 }] });
+    });
+
+    it("keeps the published file when a retried append reaches the guard after the request completed, and deletes it for a cancelled one", async () => {
+        const key = revocationsExportObjectKey("user-1", "request-1");
+        const run = async (status: string): Promise<{ deleted: string[]; error: unknown }> => {
+            const deleted: string[] = [];
+            const ctx = {
+                runQuery: async (_reference: unknown, args: { requestId?: string }) => (args.requestId === undefined ? true : { status, userId: "user-1" }),
+                storage: {
+                    delete: async (object: string) => {
+                        deleted.push(object);
+                    },
+                },
+            };
+            let error: unknown;
+
+            try {
+                await stopIfRunStopped(ctx as never, key, "request-1:instance-2", "user-1", true);
+            } catch (error_) {
+                error = error_;
+            }
+
+            return { deleted, error };
+        };
+
+        const completed = await run("completed");
+
+        expect(completed.deleted).toStrictEqual([]);
+        expect(completed.error).toBeDefined();
+
+        const cancelled = await run("cancelled");
+
+        expect(cancelled.deleted).toStrictEqual([key]);
     });
 
     it("names the file the same in the export and in its object, and keeps that name under the user's prefix", () => {

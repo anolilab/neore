@@ -354,18 +354,31 @@ export const collectEventWebhookRevocationsForExport = internalQuery
         };
     });
 
-/** Stops an export step once its run has stopped: the object it writes under `key` is deleted, and the step fails. */
-const stopIfRunStopped = async (
+/**
+ * Stops an export step once its run has stopped: the object it writes under `key` is deleted, and the step fails. With `isFinalObject`, a
+ * request that has completed keeps `key`: it is the published download, and a second workflow instance of the same request (a retried
+ * start) must not delete it.
+ */
+export const stopIfRunStopped = async (
     ctx: { runQuery: (reference: never, args: never) => Promise<unknown>; storage: { delete: (key: string) => Promise<void> } },
     key: string,
     runKey: string,
     userId: string,
+    isFinalObject = false,
 ): Promise<void> => {
-    if ((await (ctx.runQuery as (reference: unknown, args: unknown) => Promise<unknown>)(internal.usage.gdpr.exportRunStopped, { runKey, userId })) !== true) {
+    const runQuery = ctx.runQuery as (reference: unknown, args: unknown) => Promise<unknown>;
+
+    if ((await runQuery(internal.usage.gdpr.exportRunStopped, { runKey, userId })) !== true) {
         return;
     }
 
-    await withDependency("file storage", () => ctx.storage.delete(key));
+    const request = isFinalObject
+        ? ((await runQuery(internal.gdpr.functions.getRequestById, { requestId: runKey.split(":", 1)[0] })) as Doc<"gdprRequests"> | null)
+        : null;
+
+    if (request?.userId !== userId || request.status !== "completed") {
+        await withDependency("file storage", () => ctx.storage.delete(key));
+    }
 
     throw new LunoraError("CONFLICT", "The export has stopped: its request ended or the account's deletion is underway");
 };
@@ -450,7 +463,7 @@ export const appendRevocationsExportFile = internalAction
 
         const key = revocationsExportObjectKey(userId, requestId);
 
-        await stopIfRunStopped(ctx, key, runKey, userId);
+        await stopIfRunStopped(ctx, key, runKey, userId, true);
 
         const carryKey = (page: number): string => `${prefix}revocations-carry-${String(page)}.bin`;
         // The id of an upload this step opened, kept for the failure path: a step that throws returns nothing, so the failure is returned.
@@ -520,7 +533,7 @@ export const appendRevocationsExportFile = internalAction
         }
 
         if (result.done) {
-            await stopIfRunStopped(ctx, key, runKey, userId);
+            await stopIfRunStopped(ctx, key, runKey, userId, true);
         }
 
         return { ...(result.done && { key }), nextPage: result.nextPage, state: result.state };
