@@ -24,7 +24,7 @@ import {
 
 /** Object keys the purges were scheduled for, and the shards the scheduler was asked to run a tick on, captured in place of the scheduler. */
 const scheduled = vi.hoisted(() => {
-    return { keys: [] as string[], prefixes: [] as string[], runIds: [] as string[], shards: [] as string[] };
+    return { keys: [] as string[], prefixes: [] as string[], revocations: [] as unknown[], runIds: [] as string[], shards: [] as string[] };
 });
 
 vi.mock("../lib/shard-scheduler", async (importOriginal) => {
@@ -37,6 +37,10 @@ vi.mock("../lib/shard-scheduler", async (importOriginal) => {
 
             if (typeof args["prefix"] === "string") {
                 scheduled.prefixes.push(args["prefix"]);
+            }
+
+            if (args["revocationsOf"] !== undefined) {
+                scheduled.revocations.push(args["revocationsOf"]);
             }
 
             if (typeof args["prefix"] === "string" && typeof args["runId"] === "string") {
@@ -129,6 +133,7 @@ beforeEach(() => {
     harness = lunoraTest(schema as never);
     scheduled.keys = [];
     scheduled.prefixes = [];
+    scheduled.revocations = [];
     scheduled.runIds = [];
     scheduled.shards = [];
 });
@@ -409,9 +414,10 @@ describe("the sweep and the clear", () => {
             return { key: `${request}:1`, request };
         });
 
-        // Still processing: the pages may yet be read, so they stay.
+        // Still processing: the pages may yet be read, so they stay, and so does the removed-host file.
         await harness.run(async (ctx: any) => await ctx.runMutation(sweepUsageExportPieces, {}));
         expect(scheduled.prefixes).toStrictEqual([]);
+        expect(scheduled.revocations).toStrictEqual([]);
 
         // The request timed out, as one whose workflow was killed does, and the run is due again.
         await harness.run(async (ctx: any) => {
@@ -423,6 +429,8 @@ describe("the sweep and the clear", () => {
         await harness.run(async (ctx: any) => await ctx.runMutation(sweepUsageExportPieces, {}));
 
         expect(scheduled.prefixes).toStrictEqual([browserExportPrefix(A, runKey.key)]);
+        // The removed-host file of the request is named for deletion only once the run is dead (the action keeps a completed request's).
+        expect(scheduled.revocations).toStrictEqual([{ requestId: runKey.request, userId: A }]);
         // The record stays until the deletion reports the pages gone.
         expect(await countOf("usageExportRuns", A)).toBe(1);
 

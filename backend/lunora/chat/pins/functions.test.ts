@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Id } from "../../_generated/dataModel";
 import { resolveThreadReadAccess } from "../../agent/thread-read-access";
 import { BATCH } from "../../gdpr/batch";
-import { beginAccountMove, endAccountMove, fencePinsOnShard, unfencePinsOnShard } from "../../lib/account-moves";
+import { beginAccountMove, CLEANUP_ADMISSION_MS, endAccountMove, fencePinsOnShard, insertCleanupMarker, unfencePinsOnShard } from "../../lib/account-moves";
 import { sweepRoutePage } from "../../gdpr/owner-sweep";
 import { accountDeletionWorkflowConfig } from "../../gdpr/workflows/deletion-workflow";
 import schema from "../../schema";
@@ -478,6 +478,37 @@ describe("a collaborator's pins on the owner's shard", () => {
         });
 
         expect(owners).toStrictEqual(["user-new"]);
+    });
+
+    it("defers, moving no pin, for a young unconfirmed cleanup candidate, and moves them once the candidate has expired", async () => {
+        await harness.run(async (context: any) => {
+            await context.db.insert("threadPins", { createdAt: 1, messageRole: "assistant", threadId, updatedAt: 1, userId: "user-guest" });
+            await insertCleanupMarker(context, "user-new", "run-a", Date.now());
+        });
+
+        const reassign = async () =>
+            await harness.run(async (context: any) => await context.runMutation(reassignUserPinsOnThread, { from: "user-guest", threadId, to: "user-new" }));
+        const owners = async () =>
+            await harness.run(async (context: any) => {
+                const rows = await context.db.query("threadPins").collect();
+
+                return rows.map((row: { userId: string }) => row.userId) as unknown[];
+            });
+
+        expect(await reassign()).toStrictEqual({ deferred: true, hasMore: false });
+        expect(await owners()).toStrictEqual(["user-guest"]);
+
+        // The candidate is never confirmed and ages past its admission: it is reclaimed, and the move goes on.
+        await harness.run(async (context: any) => {
+            const { page } = await context.db.accountMoves.findMany({ where: { userId: "user-new" } });
+
+            for (const row of page) {
+                await context.db.patch("accountMoves", row._id, { createdAt: Date.now() - 10 * CLEANUP_ADMISSION_MS });
+            }
+        });
+
+        expect(await reassign()).toStrictEqual({ hasMore: false });
+        expect(await owners()).toStrictEqual(["user-new"]);
     });
 
     it.each(["user-guest", "user-new"])("moves no pin once an erasure of %s has begun, and says so", async (erased) => {

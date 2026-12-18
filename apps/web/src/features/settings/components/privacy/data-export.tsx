@@ -6,13 +6,15 @@ import { Button } from "@neore/ui/components/button";
 import { CardContent } from "@neore/ui/components/card";
 import { Progress, ProgressValue } from "@neore/ui/components/progress";
 import { formatDate } from "@neore/ui/utils/locale-format";
-import { useMutation } from "@tanstack/react-query";
+import { onlineManager, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import SettingsCard from "@/components/settings/settings-card";
 import { useImpersonationState } from "@/features/admin/hooks/use-is-impersonating";
+import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import { authClient } from "@/lib/auth/client";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 
 /** Mirrors the `export` half of `gdpr_functions.getGdprStatus` — those fields are nullable. */
@@ -22,6 +24,8 @@ interface ExportStatus {
     errorMessage?: string | null;
     expiresAt?: number | null;
     hasFile?: boolean;
+    /** Whether the export has its second file, the removed callback hosts. Absent for an export made before that file existed. */
+    hasRevocationsFile?: boolean;
     progress?: number | null;
     status: string;
 }
@@ -34,12 +38,27 @@ interface DataExportProps {
 const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
+    const queryClient = useQueryClient();
     const requestExportMutation = useMutation(crpc.gdpr.functions.requestDataExport.mutationOptions());
     const cancelExportMutation = useMutation(crpc.gdpr.functions.cancelStuckExport.mutationOptions());
-    const { mutateAsync: getDownloadUrl } = useMutation(useLunoraActionOptions(api.gdpr.functions.getExportDownloadUrl));
+    // A link is asked for now or not at all: `networkMode: "always"` keeps TanStack from pausing the request while offline, and the handler
+    // refuses before sending it, so a link is never fetched later for a click the owner has forgotten.
+    const { mutateAsync: getDownloadUrl } = useMutation({ ...useLunoraActionOptions(api.gdpr.functions.getExportDownloadUrl), networkMode: "always" });
+    const { mutateAsync: getRevocationsDownloadUrl } = useMutation({
+        ...useLunoraActionOptions(api.gdpr.functions.getExportRevocationsDownloadUrl),
+        networkMode: "always",
+    });
+    const { data: session } = useAuthSession();
+    const userId = session?.user.id;
+
+    const downloadRef = useRef<HTMLButtonElement>(null);
+    const revocationsRef = useRef<HTMLButtonElement>(null);
     const [isRequesting, setIsRequesting] = useState(false);
     const [isDownloading, setIsDownloading] = useState(false);
+    const [isDownloadingRevocations, setIsDownloadingRevocations] = useState(false);
     const [isCancelling, setIsCancelling] = useState(false);
+    // The link of the file that was asked for, kept on screen: a browser that blocks the new tab gives the page no sign of it.
+    const [readyLink, setReadyLink] = useState<{ account: string; url: string } | null>(null);
     // The server refuses to start or download an export for an admin acting as the owner.
     const impersonation = useImpersonationState();
     const canExport = impersonation === "self";
@@ -56,20 +75,134 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
         }
     };
 
-    const handleDownload = async () => {
+    /** The signed-in account right now, read from the session itself: a component's own state stops tracking it once the tab unmounts. */
+    const signedInUser = async (): Promise<string | undefined> => {
         try {
-            setIsDownloading(true);
-            const result = await getDownloadUrl({});
+            // A read with its own query skips the shared and cookie caches, which can predate an account switch.
+            const { data } = await authClient.getSession({ query: { disableCookieCache: true } });
+
+            // An admin acting as the owner is refused, as the server refuses their changes: no account counts as signed in.
+            return data?.session?.impersonatedBy ? undefined : data?.user.id;
+        } catch {
+            return undefined;
+        }
+    };
+
+    /**
+     * Asks for a link and opens it, only while online and only for the account the download was requested for: the request names that
+     * account, so the server refuses an export that is not its, and the signed-in account is read again just before the file opens.
+     */
+    const download = async (
+        fetchUrl: (askedFor: string) => Promise<{ url?: string | null } | undefined>,
+        failure: string,
+        button: HTMLButtonElement | null,
+    ) => {
+        setReadyLink(null);
+
+        if (!onlineManager.isOnline()) {
+            toast.error(t`You are offline. Try again when the connection returns.`);
+
+            return;
+        }
+
+        const askedFor = await signedInUser();
+
+        if (askedFor === undefined || askedFor !== userId) {
+            toast.error(failure);
+
+            return;
+        }
+
+        try {
+            const result = await fetchUrl(askedFor);
+
+            if ((await signedInUser()) !== askedFor) {
+                toast.error(failure);
+
+                return;
+            }
 
             if (result?.url) {
+                // With `noopener` the call returns null even when the tab opens, so it says nothing about a blocked popup: the link stays.
                 window.open(result.url, "_blank", "noopener,noreferrer");
-                toast.success(t`Download started`);
+                setReadyLink({ account: askedFor, url: result.url });
+            } else {
+                // The file is gone (the export expired): say so, and read the status again so the button for it goes away.
+                toast.error(t`This download is no longer available.`);
+                await queryClient.invalidateQueries({ queryKey: crpc.gdpr.functions.getGdprStatus.queryKey({}) });
             }
         } catch (error: any) {
-            toast.error(error?.message || t`Failed to download export`);
+            toast.error(error?.message || failure);
         } finally {
-            setIsDownloading(false);
+            // The button that was pressed keeps focus through the request; if focus fell to the page anyway, it comes back.
+            if (document.activeElement === null || document.activeElement === document.body) {
+                button?.focus();
+            }
         }
+    };
+
+    // The signed URL is never in the page: the fallback is a button, and the account is read fresh, not from the cached hook, both while
+    // the button is shown and when it is pressed.
+    useEffect(() => {
+        if (readyLink === null) {
+            return undefined;
+        }
+
+        let cancelled = false;
+        const check = async () => {
+            const account = await signedInUser();
+
+            if (!cancelled && account !== readyLink.account) {
+                setReadyLink(null);
+            }
+        };
+
+        void check();
+
+        return () => {
+            cancelled = true;
+        };
+        // `signedInUser` only reads the session; the link and the cached account are what should trigger a new check.
+    }, [readyLink, userId]);
+
+    const openReadyLink = async () => {
+        if (readyLink === null) {
+            return;
+        }
+
+        // Opened now, inside the press: the session read below takes long enough for the browser to stop counting this as a user action.
+        // The blank tab is given the URL only once the read has passed, and is closed if it has not.
+        const tab = window.open("about:blank", "_blank");
+
+        if (tab) {
+            tab.opener = null;
+        }
+
+        if ((await signedInUser()) !== readyLink.account) {
+            tab?.close();
+            setReadyLink(null);
+            toast.error(t`This download is no longer available.`);
+
+            return;
+        }
+
+        if (tab) {
+            tab.location.href = readyLink.url;
+        } else {
+            window.open(readyLink.url, "_blank", "noopener,noreferrer");
+        }
+    };
+
+    const handleDownload = async () => {
+        setIsDownloading(true);
+        await download((account) => getDownloadUrl({ expectedUserId: account }), t`Failed to download export`, downloadRef.current);
+        setIsDownloading(false);
+    };
+
+    const handleDownloadRevocations = async () => {
+        setIsDownloadingRevocations(true);
+        await download((account) => getRevocationsDownloadUrl({ expectedUserId: account }), t`Failed to download removed hosts`, revocationsRef.current);
+        setIsDownloadingRevocations(false);
     };
 
     const handleCancel = async () => {
@@ -90,6 +223,7 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
     const isCancelled = exportStatus?.status === "cancelled";
     const hasFile = exportStatus?.hasFile ?? false;
     const canDownload = canExport && isCompleted && hasFile;
+    const canDownloadRevocations = canDownload && (exportStatus?.hasRevocationsFile ?? false);
     const canRequestExport = canExport && !isLoading && !isProcessing && !isCompleted;
     const progress = exportStatus?.progress ?? 0;
 
@@ -146,7 +280,7 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
                     </div>
                 )}
 
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                     {canRequestExport && (
                         <Button disabled={isRequesting || isLoading} onClick={handleRequestExport}>
                             {isRequesting ? t`Requesting...` : t`Request Data Export`}
@@ -154,8 +288,20 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
                     )}
 
                     {canDownload && (
-                        <Button disabled={isDownloading} onClick={handleDownload} variant="default">
+                        <Button disabled={isDownloading} focusableWhenDisabled onClick={handleDownload} ref={downloadRef} variant="default">
                             {isDownloading ? t`Preparing...` : t`Download Export`}
+                        </Button>
+                    )}
+
+                    {canDownloadRevocations && (
+                        <Button
+                            disabled={isDownloadingRevocations}
+                            focusableWhenDisabled
+                            onClick={handleDownloadRevocations}
+                            ref={revocationsRef}
+                            variant="outline"
+                        >
+                            {isDownloadingRevocations ? t`Preparing...` : t`Download Removed Hosts`}
                         </Button>
                     )}
 
@@ -165,6 +311,15 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
                         </Button>
                     )}
                 </div>
+
+                {readyLink && readyLink.account === userId ? (
+                    <p className="text-sm" role="status">
+                        {t`Your download is ready. If it did not open, use this link:`}{" "}
+                        <Button onClick={openReadyLink} size="sm" variant="link">
+                            {t`Open the download`}
+                        </Button>
+                    </p>
+                ) : null}
 
                 {impersonation === "impersonating" && (
                     <p className="text-muted-foreground text-sm" role="status">{t`A data export can't be requested or downloaded while impersonating.`}</p>

@@ -41,6 +41,15 @@ const user = (persona: SignedIn) => {
     };
 };
 
+/**
+ * A bearer shaped like the real one: its payload's `sub` is the persona's account, which the card checks before it reads that account's
+ * hosts (`features/auth/components/settings/event-webhook`). The mock backend does not verify it.
+ */
+const storybookToken = (userId: string, persona: Persona): string =>
+    `storybook.${btoa(JSON.stringify({ sub: userId }))
+        .replaceAll("+", "-")
+        .replaceAll("/", "_")}.${persona}`;
+
 export const sessionFor = (persona: Persona) => {
     if (persona === "signed-out") {
         return null;
@@ -54,7 +63,7 @@ export const sessionFor = (persona: Persona) => {
             expiresAt: EXPIRES_AT,
             activeOrganizationId: persona === "org-member" ? ORGANIZATION.id : null,
             id: `session_${persona}`,
-            token: `storybook-${persona}`,
+            token: storybookToken(sessionUser.id, persona),
             updatedAt: CREATED_AT,
             userId: sessionUser.id,
         },

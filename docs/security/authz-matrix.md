@@ -173,6 +173,7 @@ for a schema table that is neither policed nor listed:
 | `admin_audit_log.getAuditLogEntry` | query | adminQuery | auditLog | admin role | ok |
 | `admin_audit_log.getAuditLogs` | query | adminQuery | auditLog | admin role | ok |
 | `admin_audit_log.getAuditLogStats` | query | adminQuery | — | admin role | ok |
+| `admin_cleanup.clearCleanupMarker` | mutation | adminMutation | accountMoves | admin role | ok |
 | `admin_cleanup.executeCleanup` | action | adminAction | — | admin role | ok |
 | `admin_cleanup.getCleanupConfig` | query | adminQuery | cleanupConfigs | admin role | ok |
 | `admin_cleanup.getShardFootprint` | action | adminAction | — | admin role; reads each shard through internal `measureShardPage` and returns counts only: totals, a breakdown by thread group and age band, and the largest thread and shard sizes as bare numbers (no thread id or shard key) | ok |
@@ -511,6 +512,7 @@ for a schema table that is neither policed nor listed:
 | `gdpr_functions.getDataAccessSummary` | query | authQuery | gdprRequests | caller-scoped (ctx.user) | ok |
 | `gdpr_functions.getDeletionStatus` | query | authQuery | gdprRequests | caller-scoped (ctx.user) | ok |
 | `gdpr_functions.getExportDownloadUrl` | action | authAction + RL | — | caller-scoped (ctx.user); FORBIDDEN while impersonating (the export holds the whole account), checked before the rate limit so a refused call spends none of the owner's quota | **fixed** — an impersonating admin could download the owner's export |
+| `gdpr_functions.getExportRevocationsDownloadUrl` | action | authAction + RL | — | caller-scoped (ctx.user); FORBIDDEN while impersonating (the export holds the whole account), checked before the rate limit so a refused call spends none of the owner's quota | **fixed** — an impersonating admin could download the owner's export |
 | `gdpr_functions.getExportStatus` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `gdpr_functions.getGdprStatus` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `gdpr_functions.requestAccountDeletion` | mutation | authMutation + RL | gdprAuditLog, gdprRequests | identity (self-resolved) | ok |

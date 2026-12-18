@@ -8,10 +8,11 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
-import type { QueryCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
-import { hasAccountMove, isErasing } from "../lib/account-moves";
+import { MAX_LENGTH } from "../lib/validators";
+import { hasAccountMove, isAccountImporting, isErasing } from "../lib/account-moves";
 import { onOwnShard } from "../lib/own-shard";
 import { endSubscriptionsOfHost } from "../public-api/event-webhook-end";
 import { MAX_APPROVED_HOSTS, MAX_LISTED_APPROVED_HOSTS, normalizeApprovedHost } from "../public-api/events-webhook";
@@ -32,36 +33,90 @@ export const hostApproved = internalQuery
         return { approved: await isHostApproved(ctx, args.userId, args.host) };
     });
 
+/**
+ * One page of the owner's approval rows, oldest first. A merge can leave more rows than one page holds, so the caller reads on from
+ * `continueCursor` until `isDone`: every approved host is listed, and so can be removed.
+ */
 export const listEventWebhookHosts = authQuery
-    .input({})
-    .output(v.object({ hosts: v.array(v.object({ createdAt: v.number(), host: v.string() })) }))
-    .query(async ({ ctx }) => {
+    .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), userId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.object({
+            continueCursor: v.optional(v.union(v.string(), v.null())),
+            hosts: v.array(v.object({ createdAt: v.number(), host: v.string() })),
+            isDone: v.boolean(),
+        }),
+    )
+    .query(async ({ args, ctx }) => {
         // Off the owner's shard the rows are not there, so an empty list would read as "no hosts": refuse instead, as add and remove do.
         if (!onOwnShard(ctx.user.userId)) {
             throw new LunoraError("FORBIDDEN", "Callback hosts are listed on your own account only.");
         }
 
-        const { page } = await ctx.db.eventWebhookHosts.findMany({ limit: MAX_LISTED_APPROVED_HOSTS, where: { userId: ctx.user.userId } });
+        if (args.userId !== ctx.user.userId) {
+            throw new LunoraError("FORBIDDEN", "Callback hosts are listed for the signed-in account only.");
+        }
+
+        const { continueCursor, isDone, page } = await ctx.db.eventWebhookHosts.findMany({
+            cursor: args.cursor ?? null,
+            limit: MAX_LISTED_APPROVED_HOSTS,
+            orderBy: [{ createdAt: "asc" }],
+            where: { userId: ctx.user.userId },
+        });
 
         return {
+            continueCursor,
             hosts: page.map((row) => {
                 return { createdAt: row.createdAt, host: row.host };
             }),
+            isDone,
         };
     });
+
+/**
+ * Records that the owner removed this host: a merge into this account does not copy a guest's approval of it, whenever the guest made it.
+ * A later removal renews the time.
+ */
+const recordRevocation = async (context: Pick<MutationCtx, "db">, userId: string, host: string, now: number): Promise<void> => {
+    const { page } = await context.db.eventWebhookRevocations.findMany({ consistency: "primary", where: { host, userId } });
+
+    if (page.length === 0) {
+        await context.db.insert("eventWebhookRevocations", { createdAt: now, host, userId });
+
+        return;
+    }
+
+    for (const row of page) {
+        if (row.createdAt < now) {
+            await context.db.patch("eventWebhookRevocations", row._id, { createdAt: now });
+        }
+    }
+};
+
+/** Approving a host again takes precedence over its removal: the revocation goes, so a merge may copy the approval back. */
+const clearRevocation = async (context: Pick<MutationCtx, "db">, userId: string, host: string): Promise<void> => {
+    const { page } = await context.db.eventWebhookRevocations.findMany({ consistency: "primary", where: { host, userId } });
+
+    for (const row of page) {
+        await context.db.delete("eventWebhookRevocations", row._id);
+    }
+};
 
 /**
  * Approves a host. Idempotent: an approved host is answered as it is. The shard's input gate serializes the check and the
  * insert, so two adds of one host cannot both insert.
  */
 export const addEventWebhookHost = authMutation
-    .input({ host: v.string().max(253) })
+    .input({ host: v.string().max(253), userId: v.string().max(MAX_LENGTH.id) })
     .use(rateLimit("eventWebhookHosts/update"))
     .output(v.object({ host: v.string() }))
     .mutation(async ({ args, ctx: context }) => {
         // An admin acting as the owner must not change the list that authorizes where events are sent.
         if (context.user.impersonatedBy) {
             throw new LunoraError("FORBIDDEN", "Callback hosts cannot be approved while impersonating");
+        }
+
+        if (args.userId !== context.user.userId) {
+            throw new LunoraError("FORBIDDEN", "Callback hosts are saved for the signed-in account only.");
         }
 
         if (!onOwnShard(context.user.userId)) {
@@ -71,20 +126,28 @@ export const addEventWebhookHost = authMutation
         const host = normalizeApprovedHost(args.host);
 
         if (host === null) {
-            throw new LunoraError("INVALID_INPUT", "Enter a host name such as hooks.example.com, without a scheme, port or path.");
+            throw new LunoraError("INVALID_INPUT", "Enter a host name such as hooks.example.com, without a scheme, port or path.", {
+                data: { code: "INVALID_HOST" },
+            });
         }
 
         const { userId } = context.user;
 
-        // The erasure's host step runs once, before auth records go: a host approved after it would survive the erasure.
+        // The erasing marker refuses a new approval, so the erasure's host drain finishes instead of racing a host approved meanwhile.
         if (await isErasing(context, userId)) {
-            throw new LunoraError("FORBIDDEN", "This account is being deleted, so no callback host can be approved.");
+            throw new LunoraError("FORBIDDEN", "This account is being deleted, so no callback host can be approved.", {
+                data: { code: "ACCOUNT_DELETING" },
+            });
         }
 
         // A merge clears this account's host rows once it has copied them, so an approval made meanwhile would not last.
         if (await hasAccountMove(context, userId, "merging")) {
-            throw new LunoraError("FORBIDDEN", "This account is being merged, so no callback host can be approved.");
+            throw new LunoraError("FORBIDDEN", "This account is being merged, so no callback host can be approved.", {
+                data: { code: "ACCOUNT_MERGING" },
+            });
         }
+
+        await clearRevocation(context, userId, host);
 
         if (await isHostApproved(context, userId, host)) {
             return { host };
@@ -94,7 +157,9 @@ export const addEventWebhookHost = authMutation
         const { page } = await context.db.eventWebhookHosts.findMany({ limit: MAX_LISTED_APPROVED_HOSTS, where: { userId } });
 
         if (new Set(page.map((row) => row.host)).size >= MAX_APPROVED_HOSTS) {
-            throw new LunoraError("INVALID_INPUT", `An account can approve up to ${String(MAX_APPROVED_HOSTS)} hosts.`);
+            throw new LunoraError("INVALID_INPUT", `An account can approve up to ${String(MAX_APPROVED_HOSTS)} hosts.`, {
+                data: { code: "HOST_LIMIT" },
+            });
         }
 
         await context.db.insert("eventWebhookHosts", { createdAt: context.now, host, userId });
@@ -109,17 +174,31 @@ export const addEventWebhookHost = authMutation
  * holds as a backstop.
  */
 export const removeEventWebhookHost = authMutation
-    .input({ host: v.string().max(253) })
+    .input({ approvedAt: v.optional(v.number()), host: v.string().max(253), userId: v.string().max(MAX_LENGTH.id) })
     .use(rateLimit("eventWebhookHosts/update"))
-    .output(v.object({ removed: v.boolean() }))
+    .output(v.object({ approvedAt: v.optional(v.number()), removed: v.boolean() }))
     .mutation(async ({ args, ctx: context }) => {
         if (context.user.impersonatedBy) {
             throw new LunoraError("FORBIDDEN", "Callback hosts cannot be removed while impersonating");
         }
 
-        // A merge copies this account's approvals to the new account, so a removal made meanwhile would be undone by that copy.
-        if (await hasAccountMove(context, context.user.userId, "merging")) {
-            throw new LunoraError("FORBIDDEN", "Callback hosts cannot be removed while the account is being merged.");
+        if (args.userId !== context.user.userId) {
+            throw new LunoraError("FORBIDDEN", "Callback hosts are removed for the signed-in account only.");
+        }
+
+        // An erasure has begun: a revocation written now would outlive the settings purge.
+        if (await isErasing(context, context.user.userId)) {
+            throw new LunoraError("FORBIDDEN", "This account is being deleted, so no callback host can be removed.", {
+                data: { code: "ACCOUNT_DELETING" },
+            });
+        }
+
+        // A merge copies this account's approvals to the new account, and a merge into this account copies approvals in: a removal made
+        // meanwhile would be undone by either copy.
+        if ((await hasAccountMove(context, context.user.userId, "merging")) || (await isAccountImporting(context, context.user.userId, context.now))) {
+            throw new LunoraError("FORBIDDEN", "Callback hosts cannot be removed while the account is being merged.", {
+                data: { code: "ACCOUNT_MERGING" },
+            });
         }
 
         if (!onOwnShard(context.user.userId)) {
@@ -133,22 +212,49 @@ export const removeEventWebhookHost = authMutation
         }
 
         // Every row of the host: a merge can leave one host in two rows, and removing only one would leave it approved.
-        // From the primary: a duplicate row a replica has not seen would stay, and the host would still be approved.
-        const { page } = await context.db.eventWebhookHosts.findMany({
-            consistency: "primary",
-            limit: MAX_LISTED_APPROVED_HOSTS,
-            where: { host, userId: context.user.userId },
-        });
+        // From the primary: a duplicate row a replica has not seen would stay, and the host would still be approved. A merge can leave
+        // more rows than one page holds, so read again from the start until none is left: deleted rows drop out of the next read.
+        // Newest first, so the first row read is the newest approval, and every row is read once: the page that answers the stale check
+        // is the first page that is deleted.
+        let removed = false;
 
-        for (const row of page) {
-            await context.db.delete("eventWebhookHosts", row._id);
+        for (let first = true; ; first = false) {
+            const { isDone, page } = await context.db.eventWebhookHosts.findMany({
+                consistency: "primary",
+                limit: MAX_LISTED_APPROVED_HOSTS,
+                orderBy: [{ createdAt: "desc" }],
+                where: { host, userId: context.user.userId },
+            });
+
+            // The owner saw the approval made at `approvedAt`: one added after it (the host was removed and approved again elsewhere) is
+            // not theirs to confirm, so nothing is removed. The newest time is reported so the owner can confirm once more with it.
+            const newest = page[0]?.createdAt;
+
+            if (first && args.approvedAt !== undefined && newest !== undefined && newest > args.approvedAt) {
+                context.log.event("eventWebhookHosts.remove", { removed: false });
+
+                return { approvedAt: newest, removed: false };
+            }
+
+            for (const row of page) {
+                await context.db.delete("eventWebhookHosts", row._id);
+            }
+
+            removed ||= page.length > 0;
+
+            if (isDone || page.length === 0) {
+                break;
+            }
         }
 
-        if (page.length > 0) {
+        if (removed) {
+            // A revocation is written only for a host that was approved: only then is there an approval a merge that resumes or runs later
+            // could copy back, and it skips the host instead. A removal that found the host absent writes none.
+            await recordRevocation(context, context.user.userId, host, context.now);
             await endSubscriptionsOfHost(context, context.user.userId, host, context.now);
         }
 
-        context.log.event("eventWebhookHosts.remove", { removed: page.length > 0 });
+        context.log.event("eventWebhookHosts.remove", { removed });
 
-        return { removed: page.length > 0 };
+        return { removed };
     });

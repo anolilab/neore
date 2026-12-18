@@ -72,7 +72,6 @@ export const deleteUserSettings = internalMutation
     .output(v.null())
     .mutation(async ({ args: { userId }, ctx: context }) => {
         await deleteUserSettingRows(context, userId);
-        await deleteEventWebhookHostsOf(context, userId);
 
         // The usage page's per-day rollup goes in its own batched step
         // (`residual-deletion-steps.ts#deleteUserUsageDaily`): a year of it is
@@ -83,6 +82,12 @@ export const deleteUserSettings = internalMutation
 
         return null;
     });
+
+/** One batch of the user's approved callback hosts and revocations (`auth/gdpr.ts`), drained by the deletion workflow. */
+export const deleteUserEventWebhookHosts = internalMutation
+    .input({ userId: v.string() })
+    .output(vBatchResult)
+    .mutation(async ({ args: { userId }, ctx: context }) => await deleteEventWebhookHostsOf(context, userId));
 
 // --- Thread-dependent deletions (MUST run before thread deletion) ---
 
