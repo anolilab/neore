@@ -14,7 +14,8 @@ import { setShardRoute } from "../lib/shard-routes";
 import schema from "../schema";
 import { setThreadOrgShare } from "./sharing";
 import { COPY_FILE_PLACEHOLDER, COPY_MAX_BYTES, COPY_MAX_ROWS } from "./lib/shared-chat-copy";
-import { COPY_REFUSAL_CODES, copySharedChat, readCopySource, saveCopy } from "./copy-shared-chat";
+import { copySharedChat, readCopySource, saveCopy } from "./copy-shared-chat";
+import { COPY_REFUSAL_CODES } from "./lib/shared-chat-copy-codes";
 
 // The harness gives a trigger no scheduler (`share-card-triggers.harness.ts`).
 vi.mock("../agent/share-card-triggers", async (importOriginal) => {
@@ -351,26 +352,6 @@ describe("the new chat", () => {
         expect(links).toHaveLength(0);
     });
 
-    it("is a frozen copy: a message sent in the original afterwards is not in it, and the original is untouched", async () => {
-        const threadId = await newThread();
-
-        await addRow(threadId, 1, 0, "user", "question");
-        await addRow(threadId, 1, 1, "assistant", "answer");
-        await grant(threadId, GRANTEE);
-
-        const source = await readSource(threadId, GRANTEE);
-
-        await addRow(threadId, 2, 0, "user", "asked after the click");
-
-        const copy = await save(threadId, GRANTEE, source.turns);
-
-        const copied = await rowsOf(copy.threadId);
-        const original = await rowsOf(threadId);
-
-        expect(copied.map((row) => row.text)).toEqual(["question", "answer"]);
-        expect(original.map((row) => row.text)).toEqual(["question", "answer", "asked after the click"]);
-    });
-
     it("answers a double click with the first copy, and makes a new one once that copy is in the trash", async () => {
         const threadId = await newThread();
 
@@ -475,6 +456,31 @@ describe("copySharedChat", () => {
         expect(stored).not.toHaveProperty("projectId");
         expect(await textsOf(first.threadId)).toEqual(["question", "answer"]);
         expect(await textsOf(threadId)).toEqual(["question", "answer"]);
+    });
+
+    it("is a frozen copy: a message sent in the original between the read and the save is not in it, and the original is untouched", async () => {
+        const threadId = await newThread();
+
+        await addRow(threadId, 1, 0, "user", "question");
+        await addRow(threadId, 1, 1, "assistant", "answer");
+        await grant(threadId, GRANTEE);
+
+        const hopped = hop.run;
+
+        hop.run = async (reference, args) => {
+            const result = await hopped(reference, args);
+
+            if ((reference as { __lunoraRef?: string }).__lunoraRef === "chat_copy_shared_chat:readCopySource") {
+                await addRow(threadId, 2, 0, "user", "asked after the click");
+            }
+
+            return result;
+        };
+
+        const copy = await copyAs(GRANTEE, { threadId });
+
+        expect(await textsOf(copy.threadId)).toEqual(["question", "answer"]);
+        expect(await textsOf(threadId)).toEqual(["question", "answer", "asked after the click"]);
     });
 
     it("copies a public chat by its token for a signed-in viewer", async () => {

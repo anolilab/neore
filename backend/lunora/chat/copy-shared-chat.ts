@@ -32,7 +32,7 @@ import { insertMessageRow, insertThread } from "../agent/table-writes";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
 import { toUIMessages } from "../agent/ui-messages";
 import type { MessageDoc } from "../agent/validators";
-import { claimFence, claimRow, recordClaimResult, releaseClaim } from "../lib/claim-once";
+import { claimRow, putClaimResult, releaseClaim } from "../lib/claim-once";
 import { callOnShard } from "../lib/cross-shard";
 import { authAction, rateLimit } from "../lib/crpc";
 import { withNotTypedMarks } from "../lib/not-typed-text";
@@ -40,6 +40,8 @@ import { systemDb } from "../lib/rls/scope";
 import { MAX_LENGTH } from "../lib/validators";
 import { guestTextPart } from "./lib/attached-text";
 import { toPublicThreadMessages } from "./lib/public-thread";
+import type { CopyRefusalReason } from "./lib/shared-chat-copy-codes";
+import { COPY_REFUSAL_CODES } from "./lib/shared-chat-copy-codes";
 import { COPY_MAX_BYTES, COPY_MAX_ROWS, copyBytes, copyTurnsOf, withFilesAsPlaceholders } from "./lib/shared-chat-copy";
 
 const COPY_CLAIM_SCOPE = "shared-chat-copy";
@@ -178,14 +180,9 @@ export const saveCopy = internalMutation
             }
         }
 
-        // The first copy went to the trash inside the window: this click makes a fresh one.
+        // No live claim holds a copy, or the first copy went to the trash inside the window: this click makes a fresh one. The claim
+        // is written with its result once the chat exists, in this same transaction, so no half-made copy is ever visible.
         await releaseClaim(context, COPY_CLAIM_SCOPE, key);
-
-        const claimedAt = await claimFence(context, COPY_CLAIM_SCOPE, key, { ttlMs: COPY_CLAIM_TTL_MS, userId: args.userId });
-
-        if (claimedAt === null) {
-            throw new LunoraError("CONFLICT", "A copy of this chat is already being made. Try again in a moment.");
-        }
 
         const { now } = context;
         const threadId = await insertThread(context.db, {
@@ -228,30 +225,21 @@ export const saveCopy = internalMutation
             });
         }
 
-        await recordClaimResult(context, COPY_CLAIM_SCOPE, key, claimedAt, threadId);
+        await putClaimResult(context, COPY_CLAIM_SCOPE, key, { claimedAt: now, result: threadId, ttlMs: COPY_CLAIM_TTL_MS, userId: args.userId });
 
         return { reused: false, threadId };
     });
 
-/** What a refusal carries in `error.data.code`, for the web app to word in the person's language. */
-export const COPY_REFUSAL_CODES = {
-    empty: "SHARED_CHAT_COPY_EMPTY",
-    "not-found": "SHARED_CHAT_COPY_NOT_FOUND",
-    own: "SHARED_CHAT_COPY_OWN",
-    "too-long": "SHARED_CHAT_COPY_TOO_LONG",
-    unsupported: "SHARED_CHAT_COPY_UNSUPPORTED",
-} as const;
-
 /** English words for each refusal, for a client that does not translate them (the CLI, a log). */
-const REFUSAL_MESSAGES = {
+const REFUSAL_MESSAGES: Record<CopyRefusalReason, string> = {
     empty: "This chat has no messages to copy.",
     "not-found": "This chat is not available to you.",
     own: "This is your own chat. Use Create branch to copy it.",
     "too-long": "This chat is too long to copy.",
     unsupported: "This kind of chat cannot be copied.",
-} as const;
+};
 
-const refuse = (reason: keyof typeof REFUSAL_MESSAGES): never => {
+const refuse = (reason: CopyRefusalReason): never => {
     throw new LunoraError(reason === "not-found" ? "NOT_FOUND" : "BAD_REQUEST", REFUSAL_MESSAGES[reason], { data: { code: COPY_REFUSAL_CODES[reason] } });
 };
 

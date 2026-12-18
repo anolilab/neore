@@ -2,24 +2,19 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
+import { COPY_REFUSAL_CODES } from "@neore/backend/chat/shared-chat-copy-codes";
 import type { Id } from "@neore/backend/dataModel";
 import { Button, buttonVariants } from "@neore/ui/components/button";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { Copy, LogIn } from "lucide-react";
 import type { FC } from "react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import { errorCode } from "@/features/chat/guest-links/error-code";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
-
-/** The code the backend puts in `error.data.code` when it refuses a copy (`chat/copy-shared-chat.ts#COPY_REFUSAL_CODES`). */
-const refusalCodeOf = (error: unknown): string | undefined => {
-    const { data } = (typeof error === "object" && error !== null ? error : {}) as { data?: { code?: unknown } };
-
-    return typeof data?.code === "string" ? data.code : undefined;
-};
 
 /** Runs one copy and opens the new chat; every refusal is worded for the person, in their language. */
 const useCopyChat = () => {
@@ -29,21 +24,21 @@ const useCopyChat = () => {
     const [isCopying, setIsCopying] = useState(false);
 
     const wording = (error: unknown): string => {
-        switch (refusalCodeOf(error)) {
-            case "SHARED_CHAT_COPY_EMPTY": {
+        switch (errorCode(error)) {
+            case COPY_REFUSAL_CODES.empty: {
                 return t`This chat has no messages to copy.`;
             }
-            case "SHARED_CHAT_COPY_NOT_FOUND": {
-                return t`This chat is not available to you.`;
-            }
-            case "SHARED_CHAT_COPY_OWN": {
+            case COPY_REFUSAL_CODES.own: {
                 return t`This is your own chat. Use Create branch to copy it.`;
             }
-            case "SHARED_CHAT_COPY_TOO_LONG": {
-                return t`This chat is too long to copy.`;
-            }
-            case "SHARED_CHAT_COPY_UNSUPPORTED": {
+            case COPY_REFUSAL_CODES.unsupported: {
                 return t`This kind of chat cannot be copied.`;
+            }
+            case COPY_REFUSAL_CODES["not-found"]: {
+                return t`This chat is not available to you.`;
+            }
+            case COPY_REFUSAL_CODES["too-long"]: {
+                return t`This chat is too long to copy.`;
             }
             default: {
                 return t`The chat could not be copied`;
@@ -81,18 +76,20 @@ const CopySharedChatButton: FC<{ ownerId?: string; threadId?: string }> = ({ own
     const userId = session?.user?.id;
     // Only a chat another person owns is asked about: a person's own chats cost no extra read.
     const isOthers = threadId !== undefined && ownerId !== undefined && userId !== undefined && ownerId !== userId;
+    // The header names the chat by a plain string; it is a thread id once the chat is another person's and loaded.
+    const sharedThreadId = isOthers ? (threadId as Id<"threads">) : undefined;
     const { data: access } = useQuery(
-        crpc.chat.sharing.getMyThreadAccess.queryOptions(isOthers ? { threadId: threadId as never } : skipToken, { live: false }),
+        crpc.chat.sharing.getMyThreadAccess.queryOptions(sharedThreadId === undefined ? skipToken : { threadId: sharedThreadId }, { live: false }),
     );
 
-    if (!isOthers || !access || access.via === "owner") {
+    if (sharedThreadId === undefined || !access) {
         return null;
     }
 
     const label = t`Make my own copy`;
 
     const handleCopy = () => {
-        copy({ threadId: threadId as Id<"threads"> }).catch(() => {});
+        copy({ threadId: sharedThreadId }).catch(() => {});
     };
 
     return (
@@ -111,10 +108,10 @@ export const CopyPublicChatButton: FC<{ token: string }> = ({ token }) => {
 
     if (!session?.user) {
         return (
-            <Link className={buttonVariants({ size: "sm", variant: "outline" })} to="/auth/sign-in">
+            <a className={buttonVariants({ size: "sm", variant: "outline" })} href={`/auth/sign-in?redirectTo=${encodeURIComponent(`/thread/${token}`)}`}>
                 <LogIn aria-hidden="true" className="size-4" />
                 {t`Sign in to make your own copy`}
-            </Link>
+            </a>
         );
     }
 

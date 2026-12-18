@@ -90,9 +90,16 @@ afterEach(() => {
 
 describe("CopySharedChatButton", () => {
     it("opens the new chat after one click, and asks for one copy only", async () => {
+        const pending = Promise.withResolvers<{ threadId: string }>();
+
+        backend.copy.mockReturnValue(pending.promise);
         render(withClient(<CopySharedChatButton ownerId="someone" threadId="shared-1" />));
 
-        fireEvent.click(await screen.findByRole("button", { name: "Make my own copy" }));
+        const button = await screen.findByRole("button", { name: "Make my own copy" });
+
+        fireEvent.click(button);
+        fireEvent.click(button);
+        pending.resolve({ threadId: "mine-1" });
 
         await waitFor(() => expect(backend.navigate).toHaveBeenCalledWith({ params: { threadId: "mine-1" }, to: "/chat/$threadId" }));
         expect(backend.copy).toHaveBeenCalledTimes(1);
@@ -148,7 +155,10 @@ describe("CopyPublicChatButton", () => {
 
         render(withClient(<CopyPublicChatButton token="tok-1" />));
 
-        expect(screen.getByRole("link", { name: "Sign in to make your own copy" })).toHaveProperty("href", expect.stringContaining("/auth/sign-in"));
+        expect(screen.getByRole("link", { name: "Sign in to make your own copy" })).toHaveProperty(
+            "href",
+            expect.stringContaining("/auth/sign-in?redirectTo=%2Fthread%2Ftok-1"),
+        );
         expect(screen.queryByRole("button")).toBeNull();
     });
 });

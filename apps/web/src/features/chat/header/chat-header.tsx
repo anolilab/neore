@@ -146,7 +146,7 @@ const ChatSiteHeader: FC<{ threadId?: string }> = ({ threadId }) => {
                     {/* In the header, never the overflow menu: its hourglass is the warning that a chat is auto-deleted, and one place
                         for it means changing the mode never moves the control the user is working. */}
                     <TemporaryChatDropdown threadId={actualThreadId} />
-                    <CopySharedChatButton ownerId={(threadData as { userId?: string } | undefined)?.userId} threadId={actualThreadId} />
+                    <CopySharedChatButton ownerId={threadData?.userId} threadId={actualThreadId} />
                     <ThreadShareButton threadId={actualThreadId} />
                     <SidebarTrigger className="text-muted-foreground hover:text-foreground" icon={<PanelRightIcon />} name="right" />
                 </>
