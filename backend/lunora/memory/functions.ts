@@ -39,6 +39,7 @@ import { logRedaction, redactMemoryText } from "./redact";
 import { digestAfterRemoval, localDayOf, recentlyRestored } from "./reflection-logic";
 import {
     byNewest,
+    CANDIDATE_WINDOW_SIZE,
     isUsableOn,
     KEYWORD_LOOKUP_LIMIT,
     keywordLookupOf,
@@ -69,7 +70,7 @@ import { requestedChatRefusal } from "../chat/lib/private-chat";
 import { policyOrganizationOf, readRunSetting } from "../auth/lib/run-settings";
 import { claimFence, claimRow, putClaimResult } from "../lib/claim-once";
 import { dropRememberDispatch, takeRememberDispatch } from "./remember-dispatch";
-import { alignVectorScope } from "./vector-scope";
+import { alignVectorScope, isMemoryVectorScopeVerified, memoryVectorScopeDoneAt, readMemoryVectorRow } from "./vector-scope";
 
 /**
  * Whether the user turned memory on. OPT-IN: absent means off. Memory extraction reads every
@@ -2839,6 +2840,52 @@ export const isMemoryEnabled = internalQuery
     .query(async ({ args: { organizationId, policyUserId, threadId, userId }, ctx }) =>
         readMemoryEnabled(ctx, userId, { organizationId, policyUserId, threadId }),
     );
+
+/**
+ * The gate of a retrieval, and beside it whether the vector query may filter on `memory_scope`: this shard's key walk finished
+ * finished and `vector-scope-verify.ts` has read every memory vector back from the index with its key (re-upserting what the
+ * index lacked), so a vector whose index upsert failed is not filtered out. Elapsed time alone proves neither. Both in the one
+ * round trip the gate already makes; the markers are read only for a user with memory on.
+ */
+export const getMemoryRetrievalGate = internalQuery
+    .input({
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        policyUserId: v.optional(v.string().max(MAX_LENGTH.id)),
+        threadId: v.optional(v.id("threads")),
+        userId: v.string(),
+    })
+    .output(v.object({ enabled: v.boolean(), scopeFilter: v.boolean() }))
+    .query(async ({ args: { organizationId, policyUserId, threadId, userId }, ctx }) => {
+        const enabled = await readMemoryEnabled(ctx, userId, { organizationId, policyUserId, threadId });
+        const scopeFilter = enabled && (await memoryVectorScopeDoneAt(ctx, userId)) !== null && (await isMemoryVectorScopeVerified(ctx, userId));
+
+        return { enabled, scopeFilter };
+    });
+
+/** A retrieval merges at most a bot's window and the user-wide one. */
+const MAX_WINDOW_VECTORS = CANDIDATE_WINDOW_SIZE * 2;
+
+/**
+ * How many of these vector rows were created more than `olderThanMs` ago: old enough to be searchable. The age is the vector's
+ * own (a re-embed links a new row; a reconfirmation leaves the old one), and a row that is not there is not counted. For the
+ * empty-filter diagnostic, which passes the merged windows' ids (at most {@link MAX_WINDOW_VECTORS}).
+ */
+export const countOlderMemoryVectors = internalQuery
+    .input({ embeddingIds: v.array(v.string().max(MAX_LENGTH.id)), olderThanMs: v.number() })
+    .output(v.number())
+    .query(async ({ args, ctx }) => {
+        let count = 0;
+
+        for (const id of args.embeddingIds.slice(0, MAX_WINDOW_VECTORS)) {
+            const row = await readMemoryVectorRow(ctx.db, id);
+
+            if (row !== null && ctx.now - row._creationTime > args.olderThanMs) {
+                count += 1;
+            }
+        }
+
+        return count;
+    });
 
 /**
  * Whether a thread is a temporary chat. Temporary chats are meant to leave no

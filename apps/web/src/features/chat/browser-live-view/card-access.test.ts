@@ -163,13 +163,13 @@ const rows: Row[] = [
         name: "on a tie within the ask's read, every answer must say the caller may answer",
     },
     {
-        // qodo: the live query's refetch hands back its last push (a denial) after a one-shot read saw the renewal.
+        // Review finding: the live query's refetch hands back its last push (a denial) after a one-shot read saw the renewal.
         expected: { hidden: undefined, mayAnswer: true },
         input: { ask: [denied(20), ask(31, true, 100)], memory: { end: 20 }, status: [denied(20), reads(30, 100)] },
         name: "a replayed denial from before a renewal does not hide it again after a refocus",
     },
     {
-        // qodo: a one-shot read sent before the browser opened answers after the push that it did.
+        // Review finding: a one-shot read sent before the browser opened answers after the push that it did.
         expected: { hidden: undefined, mayAnswer: true },
         input: { ask: [ask(11, true)], memory: { end: 7 }, status: [reads(10), denied(5)] },
         name: "a delayed older answer of a read, a denial too, does not decide over its newer one",

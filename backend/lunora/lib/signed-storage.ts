@@ -69,7 +69,9 @@ const verify = async (request: Request, options: SignedStorageOptions): Promise<
 const forbidden = (): Response => new Response("Forbidden", { status: 403 });
 
 /** Response headers for a stored object: sandboxed, never sniffed, inline only for passive types. */
-export const downloadHeaders = (contentType: string, size: number | undefined): Headers => {
+const SAFE_FILE_NAME = /^[\w.-]{1,200}$/u;
+
+export const downloadHeaders = (contentType: string, size: number | undefined, key?: string): Headers => {
     const headers = new Headers({
         "Cache-Control": "private, max-age=300",
         "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'",
@@ -78,7 +80,10 @@ export const downloadHeaders = (contentType: string, size: number | undefined): 
     });
 
     if (!INLINE_SAFE_TYPE.test(contentType)) {
-        headers.set("Content-Disposition", "attachment");
+        // Saved under the object's own name when that is plain, so a file the app names (an export's) keeps its name.
+        const name = key?.split("/").at(-1);
+
+        headers.set("Content-Disposition", name !== undefined && SAFE_FILE_NAME.test(name) ? `attachment; filename="${name}"` : "attachment");
     }
 
     if (size !== undefined) {
@@ -209,7 +214,7 @@ export const handleSignedGet = async (context: HttpActionCtx, request: Request, 
             return new Response("Not found", { status: 404 });
         }
 
-        const headers = downloadHeaders(object.httpMetadata?.contentType ?? "application/octet-stream", object.size);
+        const headers = downloadHeaders(object.httpMetadata?.contentType ?? "application/octet-stream", object.size, key);
 
         headers.set("Accept-Ranges", "bytes");
 
@@ -240,7 +245,7 @@ export const handleSignedGet = async (context: HttpActionCtx, request: Request, 
         return unsatisfiable({ size: object.size });
     }
 
-    const headers = downloadHeaders(object.httpMetadata?.contentType ?? "application/octet-stream", undefined);
+    const headers = downloadHeaders(object.httpMetadata?.contentType ?? "application/octet-stream", undefined, key);
 
     headers.set("Accept-Ranges", "bytes");
     setPartialHeaders(headers, range, object.size);
@@ -263,7 +268,7 @@ const headObject = async (storage: NonNullable<HttpActionCtx["storage"]>, key: s
         return unsatisfiable(metadata);
     }
 
-    const headers = downloadHeaders(metadata.contentType ?? "application/octet-stream", metadata.size);
+    const headers = downloadHeaders(metadata.contentType ?? "application/octet-stream", metadata.size, key);
 
     headers.set("Accept-Ranges", "bytes");
 

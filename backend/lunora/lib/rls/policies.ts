@@ -195,6 +195,7 @@ const OWNER_TABLES = [
     "evalResults",
     "evalRuns",
     "eventWebhookHosts",
+    "eventWebhookRevocations",
     "eventWebhookDeliveries",
     "eventWebhookSubscriptions",
     "eventWebhookVerifications",

@@ -5,19 +5,28 @@
  * (step "collect-event-webhooks"). The log holds the owner's run and approval events; the subscriptions hold their callback URLs and
  * encrypted secrets, which the export leaves out. All are erased in batches, and the workflow calls again while `hasMore` says so.
  */
-import { v } from "lunorash/server";
+import { LunoraError, v } from "lunorash/server";
 
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { internalMutation, internalQuery } from "../_generated/server";
+import { internal } from "../_generated/internal";
+import { internalAction, internalMutation, internalQuery } from "../_generated/server";
+import { browserExportUserPrefix } from "../browser/export-pages";
+import { withDependency } from "../lib/dependency";
+import { MAX_LENGTH } from "../lib/validators";
 import { endSubscription } from "./event-webhook-end";
+import { assembleRevocationsStep, completeUploadOnce, REVOCATION_PART_BYTES, revocationsExportObjectKey, revocationsExportPageKey } from "./export-pages";
 import { MAX_SUBSCRIPTIONS } from "./events-webhook";
+import { readStoredObject, readStoredText } from "../lib/storage-read";
 
 /** Host rows read per page of the account export. */
 const EXPORT_HOST_PAGE = 100;
 
 /** The most host rows one export reads: a named ceiling, past which the export says it stopped (`hostsTruncated`). */
 const MAX_EXPORT_HOSTS = 5000;
+
+/** Revocation rows one export step reads. The export workflow calls again from the cursor until the last page. */
+export const EXPORT_REVOCATION_PAGE = 500;
 
 const BATCH = 200;
 
@@ -319,6 +328,289 @@ export const collectEventWebhooksForExport = internalQuery
             }),
             verificationsTruncated: verifications.truncated,
         };
+    });
+
+/**
+ * One page of the hosts the owner removed, with the time of each removal, for the account export. A removed host stays on the server as its
+ * hostname and removal time, so the export carries them too. Revocations are rate-limited, not capped, so the export workflow reads every
+ * page from `cursor` until it is `null`, one workflow step per page (`gdpr/workflows/export-workflow.ts`).
+ */
+export const collectEventWebhookRevocationsForExport = internalQuery
+    .input({ cursor: v.optional(v.string()), userId: v.string() })
+    .output(v.object({ cursor: v.union(v.string(), v.null()), revocations: v.array(v.object({ host: v.string(), revokedAt: v.number() })) }))
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const result = await ctx.db.eventWebhookRevocations.findMany({
+            consistency: "primary",
+            cursor: cursor ?? null,
+            limit: EXPORT_REVOCATION_PAGE,
+            where: { userId },
+        });
+
+        return {
+            cursor: result.isDone ? null : (result.continueCursor ?? null),
+            revocations: result.page.map((row) => {
+                return { host: row.host, revokedAt: row.createdAt };
+            }),
+        };
+    });
+
+/**
+ * Stops an export step once its run has stopped: the object it writes under `key` is deleted, and the step fails. With `isFinalObject`, a
+ * request that has completed keeps `key`: it is the published download, and a second workflow instance of the same request (a retried
+ * start) must not delete it.
+ */
+export const stopIfRunStopped = async (
+    ctx: { runQuery: (reference: never, args: never) => Promise<unknown>; storage: { delete: (key: string) => Promise<void> } },
+    key: string,
+    runKey: string,
+    userId: string,
+    isFinalObject = false,
+): Promise<void> => {
+    const runQuery = ctx.runQuery as (reference: unknown, args: unknown) => Promise<unknown>;
+
+    if ((await runQuery(internal.usage.gdpr.exportRunStopped, { runKey, userId })) !== true) {
+        return;
+    }
+
+    const request = isFinalObject
+        ? ((await runQuery(internal.gdpr.functions.getRequestById, { requestId: runKey.split(":", 1)[0] })) as Doc<"gdprRequests"> | null)
+        : null;
+
+    if (request?.userId !== userId || request.status !== "completed") {
+        await withDependency("file storage", () => ctx.storage.delete(key));
+    }
+
+    throw new LunoraError("CONFLICT", "The export has stopped: its request ended or the account's deletion is underway");
+};
+
+/** The most a stored removed-host page can be: {@link EXPORT_REVOCATION_PAGE} rows of a host name (253 characters at most) and a time. */
+const REVOCATION_PAGE_MAX_BYTES = 512 * 1024;
+
+/**
+ * One page of the removed hosts ({@link collectEventWebhookRevocationsForExport}), read in this action's own query and stored at `key`
+ * (`export-pages.ts#revocationsExportPageKey`); only its `next` cursor goes back to the workflow. Nothing is stored once the run has
+ * stopped (`usage/gdpr.ts#exportRunStopped`), and a page whose write ends after it stopped is deleted again.
+ */
+export const storeEventWebhookRevocationsExportPage = internalAction
+    .input({
+        cursor: v.optional(v.string()),
+        key: v.string(),
+        runKey: v.string().max(MAX_LENGTH.key),
+        userId: v.string().max(MAX_LENGTH.id),
+    })
+    .output(v.object({ next: v.optional(v.string()) }))
+    .action(async ({ args: { cursor, key, runKey, userId }, ctx }) => {
+        // Only ever under the user's own export prefix: a key anywhere else would write another account's object.
+        if (!key.startsWith(browserExportUserPrefix(userId))) {
+            throw new LunoraError("FORBIDDEN", "A removed-host page belongs under the user's own export prefix");
+        }
+
+        await stopIfRunStopped(ctx, key, runKey, userId);
+
+        const page = (await ctx.runQuery(internal.public_api.gdpr.collectEventWebhookRevocationsForExport, {
+            ...(cursor !== undefined && { cursor }),
+            userId,
+        })) as { cursor: string | null; revocations: { host: string; revokedAt: number }[] };
+        const blob = new Blob([JSON.stringify({ revocations: page.revocations })], { type: "application/json" });
+
+        await withDependency("file storage", () =>
+            ctx.storage.store(key, blob, { allowedContentTypes: ["application/json"], contentType: "application/json", maxSize: REVOCATION_PAGE_MAX_BYTES }),
+        );
+
+        await stopIfRunStopped(ctx, key, runKey, userId);
+
+        return page.cursor === null ? {} : { next: page.cursor };
+    });
+
+/**
+ * One step of writing the removed callback hosts as a file of their own (`export-pages.ts#assembleRevocationsStep`): up to
+ * {@link REVOCATION_PAGES_PER_STEP} of the `pages` stored pages are read and uploaded in parts of exactly 5 MiB, and the workflow calls
+ * again from `nextPage` until `key` comes back. The upload's id and parts travel in `state`, which the workflow keeps between steps, so a
+ * retry resumes the same upload. One step reads few pages, so no invocation's limits depend on how large the history is. Nothing is
+ * written once the run has stopped, and a file whose write ends after it stopped is deleted again.
+ */
+export const appendRevocationsExportFile = internalAction
+    .input({
+        fromPage: v.number(),
+        pages: v.number(),
+        prefix: v.string().max(MAX_LENGTH.key),
+        requestId: v.string().max(MAX_LENGTH.id),
+        runKey: v.string().max(MAX_LENGTH.key),
+        state: v.object({
+            parts: v.array(v.object({ etag: v.string(), partNumber: v.number() })),
+            uploadId: v.optional(v.string()),
+            written: v.number(),
+        }),
+        userId: v.string().max(MAX_LENGTH.id),
+    })
+    .output(
+        v.object({
+            // The step failed after it may have opened the upload: the state names it, so the workflow can abort it.
+            failed: v.optional(v.boolean()),
+            key: v.optional(v.string()),
+            nextPage: v.number(),
+            state: v.object({
+                parts: v.array(v.object({ etag: v.string(), partNumber: v.number() })),
+                uploadId: v.optional(v.string()),
+                written: v.number(),
+            }),
+        }),
+    )
+    .action(async ({ args: { fromPage, pages, prefix, requestId, runKey, state, userId }, ctx }) => {
+        if (!prefix.startsWith(browserExportUserPrefix(userId))) {
+            throw new LunoraError("FORBIDDEN", "The removed-host pages belong under the user's own export prefix");
+        }
+
+        const key = revocationsExportObjectKey(userId, requestId);
+
+        await stopIfRunStopped(ctx, key, runKey, userId, true);
+
+        const carryKey = (page: number): string => `${prefix}revocations-carry-${String(page)}.bin`;
+        // The id of an upload this step opened, kept for the failure path: a step that throws returns nothing, so the failure is returned.
+        let opened: string | undefined;
+        let result: Awaited<ReturnType<typeof assembleRevocationsStep>>;
+
+        try {
+            result = await assembleRevocationsStep(
+                {
+                    alreadyComplete: async () => (await ctx.storage.getMetadata(key)) !== null,
+                    complete: async (uploadId, parts) => {
+                        await completeUploadOnce(
+                            async () => {
+                                await withDependency("file storage", () => ctx.storage.resumeMultipartUpload(key, uploadId).complete(parts));
+                            },
+                            async () => (await ctx.storage.getMetadata(key)) !== null,
+                        );
+                    },
+                    readCarry: async (page) => {
+                        const carry = await readStoredObject(ctx.storage, carryKey(page), { maxBytes: REVOCATION_PART_BYTES * 2 });
+
+                        return new Uint8Array(carry.bytes);
+                    },
+                    readPage: async (page) =>
+                        await readStoredText(ctx.storage, revocationsExportPageKey(prefix, page), { maxBytes: REVOCATION_PAGE_MAX_BYTES }),
+                    storeWhole: async (bytes) => {
+                        await withDependency("file storage", () =>
+                            ctx.storage.store(key, new Blob([bytes as unknown as ArrayBuffer], { type: "application/json" }), {
+                                allowedContentTypes: ["application/json"],
+                                contentType: "application/json",
+                            }),
+                        );
+                    },
+                    uploadPart: async (uploadId, partNumber, bytes) => {
+                        const upload =
+                            uploadId === undefined
+                                ? await withDependency("file storage", () => ctx.storage.createMultipartUpload(key, { contentType: "application/json" }))
+                                : ctx.storage.resumeMultipartUpload(key, uploadId);
+
+                        // Kept before the part is written: a part that fails still leaves the upload open.
+                        opened = upload.uploadId;
+
+                        const part = await withDependency("file storage", () => upload.uploadPart(partNumber, bytes));
+
+                        return { etag: part.etag, partNumber: part.partNumber, uploadId: upload.uploadId };
+                    },
+                    writeCarry: async (page, bytes) => {
+                        await withDependency("file storage", () =>
+                            ctx.storage.store(carryKey(page), new Blob([bytes as unknown as ArrayBuffer], { type: "application/octet-stream" }), {
+                                allowedContentTypes: ["application/octet-stream"],
+                                contentType: "application/octet-stream",
+                                maxSize: REVOCATION_PART_BYTES * 2,
+                            }),
+                        );
+                    },
+                },
+                { fromPage, pages, state },
+            );
+        } catch (error) {
+            console.error("The removed-host file's step failed:", error);
+
+            return {
+                failed: true,
+                nextPage: fromPage,
+                state: { ...state, ...((opened ?? state.uploadId) !== undefined && { uploadId: opened ?? state.uploadId }) },
+            };
+        }
+
+        if (result.done) {
+            await stopIfRunStopped(ctx, key, runKey, userId, true);
+        }
+
+        return { ...(result.done && { key }), nextPage: result.nextPage, state: result.state };
+    });
+
+/**
+ * Aborts the removed-hosts upload of a failed export (`upload` is the id its steps kept): unfinished parts hold removed-host data. An
+ * abort that fails is surfaced with the id, and nothing is deleted behind it.
+ */
+export const abortRevocationsExportUpload = internalAction
+    .input({ requestId: v.string().max(MAX_LENGTH.id), uploadId: v.string(), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .action(async ({ args: { requestId, uploadId, userId }, ctx }) => {
+        try {
+            await ctx.storage.resumeMultipartUpload(revocationsExportObjectKey(userId, requestId), uploadId).abort();
+        } catch (error) {
+            throw new LunoraError("INTERNAL_SERVER_ERROR", `The removed-host upload ${uploadId} could not be aborted`, { cause: error });
+        }
+
+        return null;
+    });
+
+/**
+ * Deletes the removed-hosts file of a failed or cancelled export (the object is derived from the user and request, as the file's steps
+ * derive it), unless the request has completed: the file is then its published download, and a second workflow instance of the same
+ * request (a retried start) must not take it away.
+ */
+export const deleteRevocationsExportFile = internalAction
+    .input({ requestId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .action(async ({ args: { requestId, userId }, ctx }) => {
+        const request = (await ctx.runQuery(internal.gdpr.functions.getRequestById, {
+            requestId: requestId as Doc<"gdprRequests">["_id"],
+        })) as Doc<"gdprRequests"> | null;
+
+        if (request?.userId === userId && request.status === "completed") {
+            return null;
+        }
+
+        // A request started over under the same id is writing the object again: the late cleanup of the run before must not take it.
+        if (request?.userId === userId && (request.status === "pending" || request.status === "processing")) {
+            return null;
+        }
+
+        const key = revocationsExportObjectKey(userId, requestId);
+
+        if ((await ctx.storage.getMetadata(key)) !== null) {
+            await withDependency("file storage", () => ctx.storage.delete(key));
+        }
+
+        return null;
+    });
+
+/**
+ * Deletes the removed-hosts file of an expired export and, once storage confirms it (or the object is already absent), clears the
+ * request's reference to it and its expiry. A delete that storage rejects throws and leaves the reference, so the expiry sweep
+ * (`gdpr/request-sweeps.ts`) asks again on its next run. The request is re-read here: only a completed export of the stated age loses its file.
+ */
+export const expireRevocationsExportFile = internalAction
+    .input({ requestId: v.id("gdprRequests") })
+    .output(v.null())
+    .action(async ({ args: { requestId }, ctx }) => {
+        const request = (await ctx.runQuery(internal.gdpr.functions.getRequestById, { requestId })) as Doc<"gdprRequests"> | null;
+
+        if (!request || request.status !== "completed" || request.expiresAt === undefined || request.expiresAt >= Date.now() || !request.revocationsStorageId) {
+            return null;
+        }
+
+        const key = request.revocationsStorageId;
+
+        if ((await ctx.storage.getMetadata(key)) !== null) {
+            await withDependency("file storage", () => ctx.storage.delete(key));
+        }
+
+        await ctx.runMutation(internal.gdpr.functions.clearExpiredRevocationsReference, { requestId, revocationsStorageId: key });
+
+        return null;
     });
 
 /**

@@ -8,6 +8,7 @@
  */
 import { v } from "lunorash/server";
 
+import { internal } from "../_generated/internal";
 import { internalMutation } from "../_generated/server";
 import { cronsLogger } from "../lib/logger";
 import { patchRow } from "../lib/patch";
@@ -23,6 +24,15 @@ const EXPIRED_EXPORT_BATCH_SIZE = 100;
  * until the next slot.
  */
 const EXPIRED_EXPORT_READ_BUDGET = 1000;
+
+/**
+ * How long past its expiry a removed-host file's delete is retried. The sweep runs every six hours, so this is about twelve tries; a
+ * file that still cannot be deleted then is logged and its reference dropped, so one permanently failing object cannot hold its row
+ * (and its place in the sweep) for good.
+ */
+const REVOCATIONS_DELETE_GIVE_UP_MS = 3 * 24 * 60 * 60 * 1000;
+
+const EXPIRED_MESSAGE = "Export expired and has been deleted";
 
 export const cleanupExpiredExports = internalMutation
     .input({})
@@ -51,9 +61,11 @@ export const cleanupExpiredExports = internalMutation
                     break;
                 }
 
-                if (request.storageId) {
+                const stored = [request.storageId].filter((id): id is string => typeof id === "string" && id !== "");
+
+                if (stored.length > 0) {
                     try {
-                        await scheduleObjectDeletion(context, [request.storageId as string]);
+                        await scheduleObjectDeletion(context, stored);
                     } catch (error) {
                         // Keep the row as it is, so a later run retries the deletion. Clearing
                         // `storageId` here would orphan the stored file, and moving `expiresAt`
@@ -64,23 +76,62 @@ export const cleanupExpiredExports = internalMutation
                     }
                 }
 
+                // The removed-host file's reference is cleared by its own delete, once storage has confirmed it (`public_api/gdpr.ts#expireRevocationsExportFile`).
+                // Until then the row keeps the reference and its place in the index, and each run asks again.
+                if (typeof request.revocationsStorageId === "string" && request.revocationsStorageId !== "") {
+                    const expiredFor = now - (request.expiresAt ?? now);
+
+                    if (expiredFor <= REVOCATIONS_DELETE_GIVE_UP_MS) {
+                        try {
+                            await context.scheduler.runAfter(0, internal.public_api.gdpr.expireRevocationsExportFile, { requestId: request._id });
+                        } catch (error) {
+                            cronsLogger.error(`Failed to schedule the removed-host file's delete for request ${request._id}:`, error);
+                        }
+
+                        // The main file is gone and the row says so; the audit row is written once, on the first pass.
+                        if (request.errorMessage !== EXPIRED_MESSAGE) {
+                            await patchRow(context.db, "gdprRequests", request, {
+                                downloadUrl: undefined,
+                                errorMessage: EXPIRED_MESSAGE,
+                                storageId: undefined,
+                            });
+                            await context.db.insert("gdprAuditLog", {
+                                action: "export_expired",
+                                details: JSON.stringify({ requestId: request._id }),
+                                performedBy: "system",
+                                timestamp: now,
+                                userId: request.userId,
+                            });
+                        }
+
+                        continue;
+                    }
+
+                    cronsLogger.error(`The removed-host file of request ${request._id} could not be deleted within the retry window; giving up`);
+                }
+
+                const alreadyAudited = request.errorMessage === EXPIRED_MESSAGE;
+
                 // `undefined` removes the field: `expiresAt` is what puts a row in the
                 // index, so removing it is what makes this sweep terminal.
                 await patchRow(context.db, "gdprRequests", request, {
                     downloadUrl: undefined,
-                    errorMessage: "Export expired and has been deleted",
+                    errorMessage: EXPIRED_MESSAGE,
                     expiresAt: undefined,
+                    revocationsStorageId: undefined,
                     status: "completed",
                     storageId: undefined,
                 });
 
-                await context.db.insert("gdprAuditLog", {
-                    action: "export_expired",
-                    details: JSON.stringify({ requestId: request._id }),
-                    performedBy: "system",
-                    timestamp: now,
-                    userId: request.userId,
-                });
+                if (!alreadyAudited) {
+                    await context.db.insert("gdprAuditLog", {
+                        action: "export_expired",
+                        details: JSON.stringify({ requestId: request._id }),
+                        performedBy: "system",
+                        timestamp: now,
+                        userId: request.userId,
+                    });
+                }
 
                 handled += 1;
             }

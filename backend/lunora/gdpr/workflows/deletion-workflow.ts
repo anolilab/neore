@@ -39,6 +39,18 @@ const MAX_USAGE_PURGE_ROUNDS = 120;
 /** Upper bound on batches per drained step — a guard against a row that never stops matching. */
 const MAX_DRAIN_ROUNDS = 10_000;
 
+/**
+ * Workflow steps the account's callback hosts and revocations may take, one batch of 100 of each per step: 10,000 of each. A step is
+ * one of the run's 1,024 (the lowest limit, a Free plan's), and the rest of the erasure takes well under 200.
+ */
+const MAX_HOST_ERASURE_STEPS = 100;
+
+/**
+ * Workflow steps the leftover browser export pages may take, one batch of 300 objects each: 30,000 objects. Each batch is a step of
+ * its own because its storage calls count against the Free plan's 50 subrequests; past the ceiling a successor run takes the rest.
+ */
+const MAX_BROWSER_PAGE_STEPS = 100;
+
 /** Minute-long waits for in-flight pin writes before the erasure gives up (a lease runs out within one minute). */
 const PIN_WRITE_WAIT_ROUNDS = 10;
 
@@ -74,6 +86,28 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
 
                 throw new Error(`${name}: still had rows after ${String(MAX_DRAIN_ROUNDS)} batches`);
             });
+        };
+
+        // The successor is started by a step this run waits on, so the run ends only once the next one is accepted. Its id comes from
+        // this instance's, so a retried step or a redelivered start finds the same instance instead of making a second.
+        const continueInNewRun = async (): Promise<void> => {
+            const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(context.event.instanceId));
+            const suffix = [...new Uint8Array(digest).slice(0, 6)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+            await context.step.do(
+                "continue-erasure-in-new-run",
+                async () =>
+                    await context.run(
+                        internal.gdpr.workflow_actions.startDeletionWorkflow,
+                        {
+                            instanceId: `deletion-${String(args.requestId)}-${suffix}`.slice(0, 100),
+                            requestId: args.requestId,
+                            userEmail: args.userEmail,
+                            userId: args.userId,
+                        },
+                        { dedupId: stepDedupId(scope, "continue-erasure-in-new-run") },
+                    ),
+            );
         };
 
         // A re-run may start over a `failed` request, never over one that already ended: a completed
@@ -904,16 +938,31 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
         // Writes made while the export was live are removed as well.
         await eraseUsage("delete-user-usage-daily-after-purge");
 
-        // Browser pages an export run stored and never cleaned up, killed before its ending (`browser/export-pages.ts`).
-        await context.step.do(
-            "delete-user-browser-export-pages",
-            async () =>
-                await context.run(
-                    internal.browser.gdpr.deleteUserBrowserExportPages,
-                    { userId: args.userId },
-                    { dedupId: stepDedupId(scope, "delete-user-browser-export-pages") },
-                ),
-        );
+        // Browser pages an export run stored and never cleaned up, killed before its ending (`browser/export-pages.ts`): a bounded batch a
+        // step, so a long list of leftovers does not hold the erasure up in one invocation.
+        // Each batch lists and deletes up to 300 objects, many storage subrequests, so a batch is a step of its own (a drain would put them all
+        // in one step) and, past the ceiling, a successor run finishes the rest. Only one of the two loops can start a successor.
+        for (let round = 0; ; round += 1) {
+            if (round >= MAX_BROWSER_PAGE_STEPS) {
+                await continueInNewRun();
+
+                return;
+            }
+
+            const { hasMore } = (await context.step.do(
+                `delete-user-browser-export-pages-${String(round)}`,
+                async () =>
+                    await context.run(
+                        internal.browser.gdpr.deleteUserBrowserExportPages,
+                        { userId: args.userId },
+                        { dedupId: stepDedupId(scope, "delete-user-browser-export-pages", round) },
+                    ),
+            )) as { hasMore: boolean };
+
+            if (!hasMore) {
+                break;
+            }
+        }
 
         await context.step.do(
             "delete-user-settings",
@@ -926,6 +975,32 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                     { dedupId: stepDedupId(scope, "delete-user-settings") },
                 ),
         );
+
+        // The erasing marker set earlier refuses a new approval, so this ends. One workflow step per batch, not one long drain: a failed
+        // batch is retried alone, and the rows an earlier batch erased stay erased. Past the step ceiling this run starts a successor for
+        // the rest of the erasure and ends: the auth records are deleted only once every host row is gone, by the run that finishes it.
+        for (let round = 0; ; round += 1) {
+            if (round >= MAX_HOST_ERASURE_STEPS) {
+                await continueInNewRun();
+
+                return;
+            }
+
+            const name = `delete-user-event-webhook-hosts-${String(round)}`;
+            const { hasMore } = (await context.step.do(
+                name,
+                async () =>
+                    await context.run(
+                        internal.gdpr.steps.deletion_steps.deleteUserEventWebhookHosts,
+                        { userId: args.userId },
+                        { dedupId: stepDedupId(scope, "delete-user-event-webhook-hosts", round) },
+                    ),
+            )) as { hasMore: boolean };
+
+            if (!hasMore) {
+                break;
+            }
+        }
 
         // --- Phase 4: Delete auth records (must be last) ---
 

@@ -32,6 +32,8 @@ const SYSTEM_DB_IMPORTERS = [
     "pages/access.ts",
     // Bearer tokens: the token is the capability.
     "chat/sharing.ts",
+    // A public chat named by its token, found on the owner's shard, then decided by `resolveThreadReadAccess` like any other read.
+    "chat/copy-shared-chat.ts",
     "pages/sharing.ts",
     // Child row by id → its parent's key → decide on the parent.
     "chat/streaming/index.ts",

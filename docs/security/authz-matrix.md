@@ -173,6 +173,7 @@ for a schema table that is neither policed nor listed:
 | `admin_audit_log.getAuditLogEntry` | query | adminQuery | auditLog | admin role | ok |
 | `admin_audit_log.getAuditLogs` | query | adminQuery | auditLog | admin role | ok |
 | `admin_audit_log.getAuditLogStats` | query | adminQuery | — | admin role | ok |
+| `admin_cleanup.clearCleanupMarker` | mutation | adminMutation | accountMoves | admin role | ok |
 | `admin_cleanup.executeCleanup` | action | adminAction | — | admin role | ok |
 | `admin_cleanup.getCleanupConfig` | query | adminQuery | cleanupConfigs | admin role | ok |
 | `admin_cleanup.getShardFootprint` | action | adminAction | — | admin role; reads each shard through internal `measureShardPage` and returns counts only: totals, a breakdown by thread group and age band, and the largest thread and shard sizes as bare numbers (no thread id or shard key) | ok |
@@ -314,6 +315,7 @@ for a schema table that is neither policed nor listed:
 | `chat_composite.getThreadWithData` | query | liteAuthQuery | threads | thread access (owner/grant, or an organization share (read only)) | ok |
 | `chat_rate_limit_retry.retryRateLimitedRun` | mutation | authMutation + RL | persistentStreams | thread access (owner/grant, write), as `abortThreadStream`; resumes only a stream of that thread that is paused on a rate limit | ok |
 | `chat_resume.latestResumableThread` | query | liteAuthQuery | — | caller-scoped (ctx.user), reads only the caller's own threads | ok |
+| `chat_copy_shared_chat.copySharedChat` | action | authAction + RL | threads, messages (owner shard, read); threads, messages, idempotencyClaims (caller's shard, write) | thread access (`resolveThreadReadAccess` on the owner's shard: grant, organization share or public chat, named by id or by the public link token; locked, deleted, temporary and host chats refused; the owner is sent to Create branch); the new chat is stamped with `ctx.user`; refused while impersonating; copies text turns only (public-share allow-list), never a file, tool output or owner setting | ok |
 | `chat_custom_providers.deleteCustomProvider` | mutation | authMutation + RL | — | caller-scoped (ctx.user) | ok |
 | `chat_custom_providers.listCustomProviders` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `chat_custom_providers.probeCustomProvider` | action | authAction + RL | — | caller-scoped (ctx.user) | ok |
@@ -512,6 +514,7 @@ for a schema table that is neither policed nor listed:
 | `gdpr_functions.getDataAccessSummary` | query | authQuery | gdprRequests | caller-scoped (ctx.user) | ok |
 | `gdpr_functions.getDeletionStatus` | query | authQuery | gdprRequests | caller-scoped (ctx.user) | ok |
 | `gdpr_functions.getExportDownloadUrl` | action | authAction + RL | — | caller-scoped (ctx.user); FORBIDDEN while impersonating (the export holds the whole account), checked before the rate limit so a refused call spends none of the owner's quota | **fixed** — an impersonating admin could download the owner's export |
+| `gdpr_functions.getExportRevocationsDownloadUrl` | action | authAction + RL | — | caller-scoped (ctx.user); FORBIDDEN while impersonating (the export holds the whole account), checked before the rate limit so a refused call spends none of the owner's quota | **fixed** — an impersonating admin could download the owner's export |
 | `gdpr_functions.getExportStatus` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `gdpr_functions.getGdprStatus` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `gdpr_functions.requestAccountDeletion` | mutation | authMutation + RL | gdprAuditLog, gdprRequests | identity (self-resolved) | ok |

@@ -319,7 +319,7 @@ describe("a refused send", () => {
         expect(types(step)).toEqual(["send-refused"]);
     });
 
-    // Qodo: "A refused queued message is re-sent while the stream is re-read".
+    // Review finding: "A refused queued message is re-sent while the stream is re-read".
     it("is not posted again when refused as a running turn: it waits for that turn's end, without a pause", () => {
         const step = run(
             [
@@ -387,7 +387,7 @@ describe("interrupt and send", () => {
         expect(canSendQueueHead(step.state, headX)).toBe(true);
     });
 
-    // Qodo: "Interrupting text can go out before the stop is confirmed".
+    // Review finding: "Interrupting text can go out before the stop is confirmed".
     it("does not send the interrupting message when the turn's end arrives before the stop's answer", () => {
         const ended = run([interrupt(), observed(undefined, ["stream-1", "stopped"])], RUNNING).state;
 
@@ -406,13 +406,13 @@ describe("interrupt and send", () => {
         expect(failed.effects).toEqual([{ itemId: "x", type: "stop-failed" }]);
     });
 
-    // Qodo: "Interrupt and send can pause the queued messages behind it".
+    // Review finding: "Interrupt and send can pause the queued messages behind it".
     it("does not take its own stop for a stop from elsewhere, whatever order the answer and the end arrive in", () => {
         expect(effectTypes([interrupt(), observed(undefined, ["stream-1", "stopped"]), confirmed], RUNNING)).toEqual(["pause", "resume"]);
         expect(effectTypes([interrupt(), confirmed, observed(undefined, ["stream-1", "stopped"])], RUNNING)).toEqual(["pause", "resume"]);
     });
 
-    // Qodo: "Externally stopped turns send queued text".
+    // Review finding: "Externally stopped turns send queued text".
     it("pauses the queue for a later turn stopped from elsewhere after the interrupting message went out", () => {
         const sent = run(
             [
@@ -434,7 +434,7 @@ describe("interrupt and send", () => {
         expect(canSendQueueHead(step.state, { ...gates, headId: "y", paused: true })).toBe(false);
     });
 
-    // Qodo: "Earlier failures hold later follow-ups".
+    // Review finding: "Earlier failures hold later follow-ups".
     it("lets the messages behind it go when the turn it stopped finished, even though an earlier turn failed", () => {
         const afterFailure = run([observed(undefined, ["stream-0", "failed"]), observed("stream-1")]).state;
         const step = run([interrupt(), confirmed, observed(undefined, ["stream-1", "stopped"])], afterFailure);
@@ -442,7 +442,7 @@ describe("interrupt and send", () => {
         expect(types(step)).toEqual(["pause", "resume"]);
     });
 
-    // Qodo: "A failed reply can release the held queue".
+    // Review finding: "A failed reply can release the held queue".
     it("keeps the messages behind it held when the turn failed while the stop was in flight and the stop then found no turn", () => {
         const step = run(
             [interrupt(), observed(undefined, ["stream-1", "failed"]), { outcome: { cancelled: false, reason: "no_turn" }, type: "stop-answered" }],
