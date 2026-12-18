@@ -71,6 +71,7 @@ import { gatewayFetch } from "../lib/services";
 import { isThreadLocked } from "../lib/thread-lock";
 import { getUtilityModel } from "../lib/utility-model";
 import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
+import { sharedBatchMaskFor } from "../chat/lib/shared-thread-mask";
 import { MAX_LENGTH } from "../lib/validators";
 import { getThreadRow, resolveLeafRow, walkPath } from "./branch-rows";
 import { resetForTip } from "./context-reset";
@@ -624,7 +625,12 @@ export const summariseTranscript = async (
 
     ctx.log.event(SUMMARY_EVENT, { inputTokens: result.usage.inputTokens, outputTokens: result.usage.outputTokens });
 
-    return clampSummary(result.text);
+    // The call's model restores the person's terms in what it wrote. In a thread others can read, their runs read this summary and mask
+    // it with their own terms only, so it is kept masked with the author's, never dropped: a title that holds a term is (`createThread`).
+    const shared = await sharedBatchMaskFor(ctx, args.threadId, args.userId);
+    const summary = clampSummary(result.text);
+
+    return shared ? shared.mask.mask(summary) : summary;
 };
 
 /** Scheduled by `afterRun`; see the module comment. Never throws: a failed summary changes nothing. */

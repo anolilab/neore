@@ -1301,12 +1301,20 @@ export const readMessagesByIds = async (
  * A client-reachable read never comes here.
  */
 export const listMessagesByThreadIdAdmitted = internalQuery
-    .input(listMessagesByThreadIdArgs)
+    .input({
+        ...listMessagesByThreadIdArgs,
+        /**
+         * The person the rows are read for, as `listMessagesByThreadId` reads them (`viewRowsFor`): a shared thread's masked row is
+         * restored for its own author and labelled for anyone else. Absent, rows come as stored, which is what the model's reads want.
+         */
+        viewer: v.optional(v.string().max(MAX_LENGTH.id)),
+    })
     .output(v.from(vPaginationResult(vMessageDocument)))
-    .query(async ({ args, ctx }) => {
+    .query(async ({ args: { viewer, ...args }, ctx }) => {
         const messages = await listMessagesPage(ctx, args);
+        const rows = messages.page as unknown as Doc<"messages">[];
 
-        return { ...messages, page: (messages.page as unknown as Doc<"messages">[]).map((item) => publicMessage(item)) };
+        return { ...messages, page: (viewer === undefined ? rows : await viewRowsFor(ctx, viewer, rows)).map((item) => publicMessage(item)) };
     });
 
 /**

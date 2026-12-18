@@ -204,6 +204,20 @@ export const viewRowsFor = async <ROW extends { maskOwner?: string; message?: un
 };
 
 /**
+ * `texts` as `userId` reads their OWN saved words (the prompt search, which lists only their own chats): a placeholder of a term they
+ * hold on this shard reads as the term, any other as the label. Text with no placeholder is returned as it is, and nothing is read.
+ */
+export const restoreOwnTexts = async (context: Pick<QueryCtx, "db">, userId: string, texts: string[]): Promise<string[]> => {
+    if (texts.every((text) => !text.includes("\u{27E6}"))) {
+        return texts;
+    }
+
+    const entries = await readViewerEntries(context, userId);
+
+    return entries === null ? texts : texts.map((text) => viewText(text, entries));
+};
+
+/**
  * Rows a MUTATION saves into `thread` on behalf of `authorId`, masked as an action's writers mask theirs (`shared-thread-mask.ts`):
  * what a stream's deltas hold is the author's text with the terms restored. A private thread, or an author known to hold no terms,
  * keeps the rows as they are. `null` means the rows cannot be kept: the thread is shared and the author's terms live on another

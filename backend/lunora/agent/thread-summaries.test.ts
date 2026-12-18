@@ -156,6 +156,7 @@ const threadRow = async () =>
 beforeAll(async () => {
     registerModule(registry, "chat_sensitive_terms_store", await import("../chat/sensitive-terms-store"));
     registerModule(registry, "agent_thread_summaries", await import("./thread-summaries"));
+    registerModule(registry, "agent_threads", await import("./threads"));
 });
 
 beforeEach(() => {

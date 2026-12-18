@@ -54,7 +54,7 @@ import { internalAction, internalMutation, internalQuery } from "../_generated/s
 // see the note in `chat/composite.ts` (since fixed; kept because it decouples
 // generated output from the barrel's re-exports).
 import type { MessageDoc, ThreadDoc } from "../agent/validators";
-import { viewRowsFor } from "./sensitive-terms-store";
+import { restoreOwnTexts, viewRowsFor } from "./sensitive-terms-store";
 import type { UIMessage } from "../agent/ui-messages";
 import { docsToModelMessages, listMessagesByThreadIdHandler, storeFile, toUIMessages } from "../agent/client";
 import { autoRepairJsonMiddleware } from "../agent/client/middleware";
@@ -3736,7 +3736,19 @@ export const searchSentPrompts = authQuery
 
             context.log.event("chat.search_sent_prompts", { listed: prompts.length, truncated: filled || cut, widened });
 
-            return { prompts, truncated: filled || cut };
+            // A prompt of the caller's own shared chat is stored masked: it lists with their terms put back.
+            const texts = await restoreOwnTexts(
+                context,
+                userId,
+                prompts.map((prompt) => prompt.text),
+            );
+
+            return {
+                prompts: prompts.map((prompt, index) => {
+                    return { ...prompt, text: texts[index]! };
+                }),
+                truncated: filled || cut,
+            };
         } catch (error) {
             // After a deploy that adds `typed_text_search`, Lunora refuses the index until its backfill covers the existing
             // messages. That is "not ready yet", not a failure and not "no match": the composer says so and the person retries.
@@ -3773,7 +3785,13 @@ export const currentSentPrompt = authQuery
 
         context.log.event("chat.current_sent_prompt", { available });
 
-        return available ? { ...(prompt.draftFrom !== undefined && { draftFrom: prompt.draftFrom }), text: prompt.typed } : null;
+        if (!available) {
+            return null;
+        }
+
+        const [text] = await restoreOwnTexts(context, userId, [prompt.typed]);
+
+        return { ...(prompt.draftFrom !== undefined && { draftFrom: prompt.draftFrom }), text: text! };
     });
 
 /**
