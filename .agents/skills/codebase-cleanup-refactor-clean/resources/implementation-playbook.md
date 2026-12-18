@@ -555,11 +555,6 @@ jobs:
         with:
           review_type: 'comprehensive'
           focus: 'security,performance,maintainability'
-
-      # Codium AI PR-Agent
-      - uses: codiumai/pr-agent@v1
-        with:
-          commands: '/review --pr_reviewer.num_code_suggestions=5'
 ```
 
 **Static Analysis Toolchain**
