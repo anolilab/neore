@@ -262,6 +262,42 @@ describe("account deletion workflow: order", () => {
         expect(indexOfStep("delete-user-event-webhook-hosts-0")).toBeGreaterThan(indexOfStep("delete-user-settings"));
     });
 
+    it("drains the leftover browser export pages a batch per workflow step, before the settings and the auth records", async () => {
+        const ref = "browser_gdpr:deleteUserBrowserExportPages";
+
+        answer = (reference, round) => {
+            return { cursor: null, hasMore: reference === ref && round < 3 };
+        };
+        await execute();
+
+        const batches = runs().filter((entry) => entry.ref === ref);
+        const names = stepNames().filter((name) => name.startsWith("delete-user-browser-export-pages-"));
+
+        expect(batches).toHaveLength(3);
+        expect(names).toStrictEqual(["delete-user-browser-export-pages-0", "delete-user-browser-export-pages-1", "delete-user-browser-export-pages-2"]);
+        expect(new Set(batches.map((entry) => entry.dedupId)).size).toBe(3);
+        expect(indexOfStep("delete-user-browser-export-pages-2")).toBeLessThan(indexOfStep("delete-user-settings"));
+        expect(indexOfStep("delete-user-settings")).toBeLessThan(indexOfStep("delete-auth-records"));
+        expect(completionIndex()).toBeGreaterThan(-1);
+    });
+
+    it("starts a successor run past the browser page step ceiling, and does not delete the account in this one", async () => {
+        const ref = "browser_gdpr:deleteUserBrowserExportPages";
+
+        answer = (reference) => {
+            return { cursor: null, hasMore: reference === ref };
+        };
+
+        await expect(execute()).resolves.toBeUndefined();
+
+        expect(runs().filter((entry) => entry.ref === ref)).toHaveLength(100);
+        expect(runs().filter((entry) => entry.ref === "gdpr_workflow_actions:startDeletionWorkflow")).toHaveLength(1);
+        expect(stepNames()).toContain("continue-erasure-in-new-run");
+        expect(stepNames()).not.toContain("delete-user-settings");
+        expect(stepNames()).not.toContain("delete-auth-records");
+        expect(completionIndex()).toBe(-1);
+    });
+
     it("starts a successor run past the host step ceiling, and does not delete the auth records in this one", async () => {
         const ref = "gdpr_steps_deletion_steps:deleteUserEventWebhookHosts";
 
