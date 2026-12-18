@@ -9045,6 +9045,10 @@ msgstr "已复制最后一个代码块"
 msgid "Copied to clipboard"
 msgstr "已复制到剪贴板"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "Copied to your chats"
+msgstr "已复制到你的聊天"
+
 #: src/components/copy-button.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
 #: src/features/chat/thread/message-item.tsx
@@ -21136,6 +21140,10 @@ msgstr "设为默认"
 msgid "Make longer"
 msgstr "加长"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "Make my own copy"
+msgstr "创建我自己的副本"
+
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Make shorter"
 msgstr "缩短"
@@ -32398,6 +32406,10 @@ msgstr "请登录账号以撰写指南。"
 msgid "Sign in to fork this workflow"
 msgstr "登录以复刻此工作流"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "Sign in to make your own copy"
+msgstr "登录以创建你自己的副本"
+
 #: src/features/chat/signed-out/signed-out-chat.tsx
 msgid "Sign in to see your chats."
 msgstr "登录以查看你的对话。"
@@ -35745,6 +35757,10 @@ msgstr "聊天智能体使用其工具处理任务，并可选择遵循某个技
 msgid "The chat changed before the paste was ready, so it was not inserted."
 msgstr "粘贴内容准备好之前聊天已切换，因此未插入。"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "The chat could not be copied"
+msgstr "无法复制该聊天"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
 msgstr "聊天中会显示一张卡片，包含工具名称、来源服务器，以及一个“显示将发送的内容”部分，其中列出确切的输入。"
@@ -36895,6 +36911,10 @@ msgstr "找不到此聊天。"
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "此聊天已闲置，模型缓存已过期。精简较早的消息可使下一次回复更便宜。聊天内容未改动。"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This chat has no messages to copy."
+msgstr "此聊天没有可复制的消息。"
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat is busy right now. Try again in a moment."
 msgstr "此聊天当前正忙，请稍后重试。"
@@ -36915,6 +36935,10 @@ msgstr "此聊天已锁定。请解锁后再发送。"
 msgid "This chat is no longer shared with you."
 msgstr "此聊天已不再与你共享。"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This chat is not available to you."
+msgstr "此聊天对你不可用。"
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat is not filed under an organization."
 msgstr "此聊天不属于任何组织。"
@@ -36922,6 +36946,10 @@ msgstr "此聊天不属于任何组织。"
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat is too long to compact."
 msgstr "此聊天过长，无法压缩。"
+
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This chat is too long to copy."
+msgstr "此聊天太长，无法复制。"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "This chat was locked or removed before the computer took the commit."
@@ -37225,6 +37253,14 @@ msgstr "太短了：至少 {minLength} 个字符。"
 #: src/features/auth/components/organization/organization-slug-card.tsx
 msgid "This is your organization's URL namespace"
 msgstr "这是你的组织的 URL 命名空间"
+
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This is your own chat. Use Create branch to copy it."
+msgstr "这是你自己的聊天。请使用“创建分支”来复制。"
+
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This kind of chat cannot be copied."
+msgstr "无法复制此类聊天。"
 
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "This link has ended."

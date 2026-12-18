@@ -33,6 +33,7 @@ const AUDITED: Record<string, { links: boolean; reason: string }> = {
     },
     "agent/table-writes.ts": { links: false, reason: "defines insertMessageRow and patchMessage; callers are audited here" },
     "chat-import/steps.ts": { links: false, reason: "imported conversations carry no attachments" },
+    "chat/copy-shared-chat.ts": { links: false, reason: "a copy of a shared chat holds text turns only; no row carries fileIds" },
     "messenger/functions.ts": {
         links: true,
         reason: "saveMessengerMessage and completeMessengerMessage call changeMessageFiles; the insert at 661 carries no attachments",

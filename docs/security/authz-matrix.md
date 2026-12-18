@@ -314,6 +314,7 @@ for a schema table that is neither policed nor listed:
 | `chat_composite.getThreadWithData` | query | liteAuthQuery | threads | thread access (owner/grant, or an organization share (read only)) | ok |
 | `chat_rate_limit_retry.retryRateLimitedRun` | mutation | authMutation + RL | persistentStreams | thread access (owner/grant, write), as `abortThreadStream`; resumes only a stream of that thread that is paused on a rate limit | ok |
 | `chat_resume.latestResumableThread` | query | liteAuthQuery | — | caller-scoped (ctx.user), reads only the caller's own threads | ok |
+| `chat_copy_shared_chat.copySharedChat` | action | authAction + RL | threads, messages (owner shard, read); threads, messages, idempotencyClaims (caller's shard, write) | thread access (`resolveThreadReadAccess` on the owner's shard: grant, organization share or public chat, named by id or by the public link token; locked, deleted, temporary and host chats refused; the owner is sent to Create branch); the new chat is stamped with `ctx.user`; refused while impersonating; copies text turns only (public-share allow-list), never a file, tool output or owner setting | ok |
 | `chat_custom_providers.deleteCustomProvider` | mutation | authMutation + RL | — | caller-scoped (ctx.user) | ok |
 | `chat_custom_providers.listCustomProviders` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `chat_custom_providers.probeCustomProvider` | action | authAction + RL | — | caller-scoped (ctx.user) | ok |

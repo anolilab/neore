@@ -9048,6 +9048,10 @@ msgstr "Copied the last code block"
 msgid "Copied to clipboard"
 msgstr "Copied to clipboard"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "Copied to your chats"
+msgstr "Copied to your chats"
+
 #: src/components/copy-button.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
 #: src/features/chat/thread/message-item.tsx
@@ -21139,6 +21143,10 @@ msgstr "Make default"
 msgid "Make longer"
 msgstr "Make longer"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "Make my own copy"
+msgstr "Make my own copy"
+
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Make shorter"
 msgstr "Make shorter"
@@ -32401,6 +32409,10 @@ msgstr "Sign in to an account to write a guide."
 msgid "Sign in to fork this workflow"
 msgstr "Sign in to fork this workflow"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "Sign in to make your own copy"
+msgstr "Sign in to make your own copy"
+
 #: src/features/chat/signed-out/signed-out-chat.tsx
 msgid "Sign in to see your chats."
 msgstr "Sign in to see your chats."
@@ -35748,6 +35760,10 @@ msgstr "The chat agent works the task with its tools, optionally following a ski
 msgid "The chat changed before the paste was ready, so it was not inserted."
 msgstr "The chat changed before the paste was ready, so it was not inserted."
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "The chat could not be copied"
+msgstr "The chat could not be copied"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
 msgstr "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
@@ -36898,6 +36914,10 @@ msgstr "This chat could not be found."
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This chat has no messages to copy."
+msgstr "This chat has no messages to copy."
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat is busy right now. Try again in a moment."
 msgstr "This chat is busy right now. Try again in a moment."
@@ -36918,6 +36938,10 @@ msgstr "This chat is locked. Unlock it to send."
 msgid "This chat is no longer shared with you."
 msgstr "This chat is no longer shared with you."
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This chat is not available to you."
+msgstr "This chat is not available to you."
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat is not filed under an organization."
 msgstr "This chat is not filed under an organization."
@@ -36925,6 +36949,10 @@ msgstr "This chat is not filed under an organization."
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat is too long to compact."
 msgstr "This chat is too long to compact."
+
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This chat is too long to copy."
+msgstr "This chat is too long to copy."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "This chat was locked or removed before the computer took the commit."
@@ -37228,6 +37256,14 @@ msgstr "This is too short: at least {minLength} characters."
 #: src/features/auth/components/organization/organization-slug-card.tsx
 msgid "This is your organization's URL namespace"
 msgstr "This is your organization's URL namespace"
+
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This is your own chat. Use Create branch to copy it."
+msgstr "This is your own chat. Use Create branch to copy it."
+
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This kind of chat cannot be copied."
+msgstr "This kind of chat cannot be copied."
 
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "This link has ended."
