@@ -9,6 +9,7 @@ import schema from "../../schema";
 import { insertBatch } from "./index";
 
 const NEEDS_SCOPE = /memory_scope/;
+const BUCKET = /^(?:\d|1[0-5])$/;
 const VECTOR = Array.from({ length: 1024 }, (_, index) => (index === 0 ? 1 : 0));
 
 let harness: ReturnType<typeof lunoraTest>;
@@ -33,6 +34,7 @@ describe("insertBatch", () => {
 
         expect(rows).toHaveLength(1);
         expect(rows[0]).toMatchObject({ _id: id, memory_scope: "b:bot1", model_table_userId: "m|memories|u" });
+        expect(rows[0]?.memory_bucket).toMatch(BUCKET);
     });
 
     it("refuses a memory vector without a scope key, and stores none of its batch", async () => {
@@ -56,5 +58,6 @@ describe("insertBatch", () => {
         const [row] = await stored();
 
         expect(row?.memory_scope).toBeUndefined();
+        expect(row?.memory_bucket).toBeUndefined();
     });
 });

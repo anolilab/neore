@@ -52,6 +52,11 @@ describe("supportsReasoningEffort", () => {
         expect(supportsReasoningEffort(models, "effort-only")).toBe(true);
     });
 
+    it("gives a saved retired id the capabilities of the model that now runs it", () => {
+        expect(supportsReasoningEffort([{ filterCapabilities: ["reasoning"], id: "cf-qwen3.8-27b" }], "cf-kimi-k2.5")).toBe(true);
+        expect(supportsReasoningEffort([{ filterCapabilities: ["text"], id: "cf-qwen3.8-27b" }], "cf-kimi-k2.5")).toBe(false);
+    });
+
     it("refuses a model without either, an unknown model and no model", () => {
         expect(supportsReasoningEffort(models, "plain")).toBe(false);
         expect(supportsReasoningEffort(models, "no-capabilities")).toBe(false);

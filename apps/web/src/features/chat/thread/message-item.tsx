@@ -39,6 +39,7 @@ import type { FC, ReactNode } from "react";
 import { memo, useCallback, useState } from "react";
 import { toast } from "sonner";
 
+import { findModelById } from "@/components/model-picker/utilities";
 import { useChatActions, useChatThreadIdentity } from "@/features/chat/core/context/chat-context";
 import { useThreadManager } from "@/features/chat/core/hooks/use-thread-manager";
 import { isValidThreadId } from "@/features/chat/core/hooks/use-validated-thread";
@@ -282,7 +283,7 @@ const DefaultActionBar: FC<ActionBarProps> = memo(({ isCopied, isHovered, isStre
         return null;
     }
 
-    const isTextModel = (models.find((m) => m.id === currentModel)?.mode ?? "text") === "text";
+    const isTextModel = (findModelById(models, currentModel)?.mode ?? "text") === "text";
 
     // Compute mode-specific models from hook data
     const imageModel = models.find((m) => m.enabled && m.mode === "image");

@@ -8,10 +8,12 @@ import {
     admitPinWriteAs,
     hasAccountMove,
     isAccountMoving,
+    erasureStateOf,
     isErasing,
     otherPinWritesInFlight,
     pinWritesInFlightUntil,
     PIN_WRITE_LEASE_MS,
+    reclaimStaleCleanupCandidates,
     refusesPinWrite,
     releasePinWrite,
 } from "../../lib/account-moves";
@@ -701,10 +703,22 @@ export const eraseUserPinsOnThread = internalMutation
  */
 export const reassignUserPinsOnThread = internalMutation
     .input({ from: v.string().max(MAX_LENGTH.id), threadId: v.id("threads"), to: v.string().max(MAX_LENGTH.id) })
-    .output(v.object({ erasing: v.optional(v.boolean()), hasMore: v.boolean() }))
+    .output(v.object({ deferred: v.optional(v.boolean()), erasing: v.optional(v.boolean()), hasMore: v.boolean() }))
     .mutation(async ({ args, ctx: context }) => {
-        if ((await isErasing(context, args.from)) || (await isErasing(context, args.to))) {
+        // A cleanup candidate never confirmed and gone stale is a dead run's: removed, so it is neither an erasure nor a wait.
+        await reclaimStaleCleanupCandidates(context, args.from, context.now);
+        await reclaimStaleCleanupCandidates(context, args.to, context.now);
+
+        const states = new Set([await erasureStateOf(context, args.from, context.now), await erasureStateOf(context, args.to, context.now)]);
+
+        // Only an erasure stops the merge. A young unconfirmed candidate is the merge's own marker making the cleanup take it back: the
+        // merge waits and calls again, keeping its progress.
+        if (states.has("erasing")) {
             return { erasing: true, hasMore: false };
+        }
+
+        if (states.has("admitting")) {
+            return { deferred: true, hasMore: false };
         }
 
         // One batch per call; the caller repeats it while `hasMore`. A pin the new account already has for the same document is dropped

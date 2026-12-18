@@ -40,7 +40,8 @@ const PinnedGoal: FC<PinnedGoalProps> = ({ disabled, threadId }) => {
     const isOwner = access?.isOwner === true;
     const { data: pinned } = useQuery(crpc.chat.goals.functions.getPinnedGoal.queryOptions(isOwner ? { threadId: threadId as never, unlockProof } : skipToken));
 
-    // The live query has caught up with the server: its own value supersedes what this tab saved.
+    // The live query has caught up with the server: its own value supersedes what this tab saved. This runs on mount too, so an override
+    // never outlives the control: one left behind while the control was absent could hide a change another device made since.
     useEffect(() => {
         setPinOverride(threadId, undefined);
     }, [pinned, threadId]);

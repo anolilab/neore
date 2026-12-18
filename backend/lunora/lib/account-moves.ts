@@ -14,6 +14,7 @@ import { v } from "lunorash/server";
 
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
+import { isUniqueViolation } from "./error-helpers";
 import { MAX_LENGTH } from "./validators";
 
 /**
@@ -80,6 +81,13 @@ export const isAccountMerging = async (context: Pick<QueryCtx, "db">, userId: st
     return page.some((row) => row.kind === "merging" && isLiveMarker(row, now));
 };
 
+/** Whether an incoming merge is importing into the account right now: a live `importing` marker. */
+export const isAccountImporting = async (context: Pick<QueryCtx, "db">, userId: string, now: number): Promise<boolean> => {
+    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+
+    return page.some((row) => row.kind === "importing" && isLiveMarker(row, now));
+};
+
 /**
  * Marks the account as moving for one operation. Idempotent for that operation: a retry or a redelivery keeps its one marker, renewed, so a
  * move that runs over several jobs (a guest merge marks again at each run) stays live past {@link MERGE_MARKER_MAX_AGE_MS}. Another
@@ -88,7 +96,9 @@ export const isAccountMerging = async (context: Pick<QueryCtx, "db">, userId: st
 export const beginAccountMove = async (context: Pick<MutationCtx, "db">, userId: string, kind: AccountMoveKind, now: number): Promise<void> => {
     const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
 
-    const marker = page.find((row) => row.kind === kind);
+    // An erasure of the account is its own marker, never a cleanup's (the one that carries a `cleanupKey`): the cleanup releases or loses its
+    // own, and that must not lift the fence of an account deletion that began meanwhile.
+    const marker = page.find((row) => row.kind === kind && (kind !== "erasing" || row.cleanupKey === undefined || row.cleanupKey === null));
 
     if (marker === undefined) {
         await context.db.insert("accountMoves", { createdAt: now, kind, userId });
@@ -204,25 +214,190 @@ export const pinWritesInFlightUntil = async (context: Pick<QueryCtx, "db">, user
 };
 
 /**
+ * Takes the erasing marker for one admin cleanup run, naming the run (`leaseId`). Refused (`false`) while a live merge is moving the
+ * account, and while any erasing marker exists, live or left by a crashed run or by the account deletion: no run takes another's over.
+ * A crashed run's marker is cleared by an admin (`admin/cleanup.ts#clearCleanupMarker`), or by the sweep once its user is gone.
+ */
+export const beginCleanupLease = async (
+    context: Pick<MutationCtx, "db">,
+    userId: string,
+    runId: string,
+    now: number,
+): Promise<{ deletionBegun: boolean; started: boolean }> => {
+    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+
+    if (page.some((row) => (row.kind === "merging" || row.kind === "importing") && isLiveMarker(row, now))) {
+        return { deletionBegun: false, started: false };
+    }
+
+    const erasing = page.filter((row) => row.kind === "erasing");
+
+    if (erasing.length > 0) {
+        // A marker an earlier pass kept because it had begun to delete the guest (`keepCleanupMarker`) is taken on by this pass, in one
+        // conditional write that also tells what the row says: whether deletion has begun is read from that same write, not from a read
+        // before it, so a marker that changed in between cannot give a wrong answer. Of two passes only one gets it.
+        const kept = erasing.find((row) => row.leaseId === RESUMABLE_RUN && typeof row.cleanupKey === "string");
+
+        if (erasing.length === 1 && kept !== undefined) {
+            const taken = await context.db.patchIf("accountMoves", kept._id, { patch: { createdAt: now, leaseId: runId }, where: { leaseId: RESUMABLE_RUN } });
+
+            return { deletionBegun: taken.applied && typeof taken.doc?.["deletionBegunAt"] === "number", started: taken.applied };
+        }
+
+        return { deletionBegun: false, started: false };
+    }
+
+    const started = (await insertCleanupMarker(context, userId, runId, now)) && (await confirmCleanupMarker(context, userId, runId, now));
+
+    return { deletionBegun: false, started };
+};
+
+/** The run id of a cleanup marker an earlier pass kept on purpose, for the next pass to take on. */
+export const RESUMABLE_RUN = "resumable";
+
+/**
+ * Records on this run's own marker that the pass has begun to delete the guest. From then on the marker is never released, only kept
+ * (`keepCleanupMarker`, and `endAccountMove`'s release of an unfinished run). `false` when the run holds no marker.
+ */
+export const markCleanupDeletionBegun = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<boolean> => {
+    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+    const own = page.find((row) => row.kind === "erasing" && row.leaseId === runId);
+
+    if (own === undefined) {
+        return false;
+    }
+
+    const marked = await context.db.patchIf("accountMoves", own._id, { patch: { createdAt: now, deletionBegunAt: now }, where: { leaseId: runId } });
+
+    return marked.applied;
+};
+
+/**
+ * Keeps this run's marker when the pass ends with the guest only partly deleted: it stays an erasure (a merge stops for it, so none copies a
+ * partial guest) and the next pass takes it on (`beginCleanupLease`). Only a marker that names this run is changed.
+ */
+export const keepCleanupMarker = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<boolean> => {
+    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+    const own = page.find((row) => row.kind === "erasing" && row.leaseId === runId);
+
+    if (own === undefined) {
+        return false;
+    }
+
+    const kept = await context.db.patchIf("accountMoves", own._id, { patch: { createdAt: now, leaseId: RESUMABLE_RUN }, where: { leaseId: runId } });
+
+    return kept.applied;
+};
+
+/**
+ * The marker insert of {@link beginCleanupLease}, exclusive: the marker carries `cleanupKey`, the account's id, under a unique index
+ * (`by_cleanup_key`), so of two cleanups that both read no marker the database refuses the second insert, and that run does not
+ * proceed. Lunora runs a mutation's `.global()` statements without a transaction, so a read followed by an insert is not exclusive on its own.
+ */
+export const insertCleanupMarker = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<boolean> => {
+    try {
+        await context.db.insert("accountMoves", { cleanupKey: userId, createdAt: now, kind: "erasing", leaseId: runId, userId });
+    } catch (error) {
+        // Only the unique index's refusal means another cleanup holds the account; a database failure is not that, and surfaces.
+        if (!isUniqueViolation(error)) {
+            throw error;
+        }
+
+        return false;
+    }
+
+    return true;
+};
+
+/**
+ * Checked after the insert: a merge or import that marked the guest between the read and the insert, or an account deletion's marker
+ * (which carries no key), makes this cleanup remove its own marker and refuse. A merge that marks the guest after this check finds the
+ * erasing marker and stops, as it always has.
+ */
+export const confirmCleanupMarker = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<boolean> => {
+    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+    const own = page.find((row) => row.kind === "erasing" && row.leaseId === runId);
+
+    if (own === undefined) {
+        return false;
+    }
+
+    const blocked = page.some(
+        (row) => ((row.kind === "merging" || row.kind === "importing") && isLiveMarker(row, now)) || (row.kind === "erasing" && row._id !== own._id),
+    );
+
+    if (blocked) {
+        await context.db.delete("accountMoves", own._id);
+
+        return false;
+    }
+
+    // Admitted: from here the marker is an erasure, which a merge stops for instead of waiting out (`erasureStateOf`).
+    // Conditional on the candidate as read: a merge that reclaimed it meanwhile leaves nothing to confirm, and a heartbeat that renewed it
+    // changes its `createdAt`; either way the run does not proceed (a renewed candidate is reclaimed later like any other).
+    const admitted = await context.db.patchIf("accountMoves", own._id, { patch: { admittedAt: now }, where: { admittedAt: null, createdAt: own.createdAt } });
+
+    return admitted.applied;
+};
+
+/**
+ * Refreshes the time of a cleanup run's own erasing marker, so the orphan sweep (`lib/account-moves-sweep.ts`) measures its grace from the
+ * run's last sign of life, not from the run's start. `false` when the run holds no marker.
+ */
+export const heartbeatCleanupMarker = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<boolean> => {
+    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+    const own = page.find((row) => row.kind === "erasing" && row.leaseId === runId);
+
+    if (own === undefined) {
+        return false;
+    }
+
+    await context.db.patch("accountMoves", own._id, { createdAt: now });
+
+    return true;
+};
+
+/**
  * Removes the operation's marker once its move is finished. The leases go with the last marker: while another move is still running
  * its fence holds. Both name the account, so they must not outlive the moves.
  */
-export const endAccountMove = async (context: Pick<MutationCtx, "db">, userId: string, kind: AccountMoveKind): Promise<void> => {
+export const endAccountMove = async (
+    context: Pick<MutationCtx, "db">,
+    userId: string,
+    kind: AccountMoveKind,
+    ownOnly = false,
+    leaseId?: string,
+    finished = false,
+): Promise<void> => {
     const { page: moves } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+    const endsAccount = kind === "erasing" && !ownOnly;
 
     for (const row of moves) {
-        // An erasure ends the account, so every marker of it goes, a stale merge's too. A merge ends only its own.
-        if (kind === "erasing" || row.kind === kind) {
-            await context.db.delete("accountMoves", row._id);
+        // An erasure that finished ends the account, so every marker of it goes, a stale merge's too. A merge, or an erasure that is
+        // given up on (`ownOnly`, the account stays), ends only its own. A cleanup's erasing marker is its own only while it holds the
+        // lease it took: a run that lost it to a later one releases nothing.
+        if (!(endsAccount || (row.kind === kind && (leaseId === undefined || row.leaseId === leaseId)))) {
+            continue;
         }
+
+        // A cleanup run's marker that says deletion has begun is released only by a run that finished the guest: for one that did not
+        // (it deferred, or its reply was lost and it thinks it failed) the marker is kept for the next pass instead.
+        if (!endsAccount && !finished && leaseId !== undefined && row.kind === "erasing" && typeof row.deletionBegunAt === "number") {
+            await context.db.patchIf("accountMoves", row._id, { patch: { leaseId: RESUMABLE_RUN }, where: { leaseId } });
+
+            continue;
+        }
+
+        await context.db.delete("accountMoves", row._id);
     }
 
-    // An importing marker is the destination's: its leases are the destination's own pin writes, still in flight, so they stay.
-    if (kind === "importing") {
+    // An importing marker is the destination's: its leases are the destination's own pin writes, still in flight, so they stay. A cleanup
+    // run's release (it names its run) never waited for the leases, so the ones left may be live: admissions reclaim the expired ones.
+    if (kind === "importing" || leaseId !== undefined) {
         return;
     }
 
-    if (kind !== "erasing" && moves.some((row) => row.kind !== kind)) {
+    if (!endsAccount && moves.some((row) => row.kind !== kind)) {
         return;
     }
 
@@ -259,14 +434,24 @@ export const reclaimPinWriteLeasesFor = internalMutation
 
 /** Removes the operation's marker, from a workflow or a job once its pins are moved or erased. Idempotent. */
 export const endAccountMoveFor = internalMutation
-    .input({ kind: v.union(v.literal("erasing"), v.literal("importing"), v.literal("merging")), userId: v.string().max(MAX_LENGTH.id) })
+    .input({
+        // The run finished the guest (its record is gone): its marker goes even when it says deletion has begun.
+        finished: v.optional(v.boolean()),
+        kind: v.union(v.literal("erasing"), v.literal("importing"), v.literal("merging")),
+        // An erasure given up on releases only its own marker: the account stays, so another move's marker must too.
+        ownOnly: v.optional(v.boolean()),
+        // An admin cleanup run releases only the erasing marker it holds the lease of (`beginCleanupLease`).
+        runId: v.optional(v.string().max(MAX_LENGTH.id)),
+        userId: v.string().max(MAX_LENGTH.id),
+    })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        await endAccountMove(ctx, args.userId, args.kind);
+        await endAccountMove(ctx, args.userId, args.kind, args.ownOnly === true, args.runId, args.finished === true);
 
         // An erasure also lifts the fence on the account's own shard. The owner shards' fences are lifted by the erasure's release step
         // (`gdpr/steps.ts#releasePinFences`), once both owner sweeps have run.
-        if (args.kind === "erasing") {
+        // A cleanup run's release (it names its run) never fenced the shard, and must not lift the fence of an account deletion that began.
+        if (args.kind === "erasing" && args.runId === undefined) {
             await unfencePinsOnShard(ctx, args.userId);
         }
 
@@ -298,6 +483,70 @@ export const hasAccountMove = async (context: Pick<QueryCtx, "db">, userId: stri
     const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
 
     return page.some((row) => row.kind === kind);
+};
+
+/**
+ * How long a cleanup's marker may be only a candidate, and how long a merge that meets one waits before it looks again.
+ */
+export const CLEANUP_ADMISSION_MS = 60 * 1000;
+
+/**
+ * How recently a cleanup run must have shown a sign of life (`heartbeatCleanupMarker` renews the marker's `createdAt`) for its marker to
+ * count as a live cleanup, which an admin may not clear (`admin/cleanup.ts#clearCleanupMarker`). Past this the run is taken for dead.
+ */
+export const CLEANUP_LIVE_MS = 5 * 60 * 1000;
+
+/**
+ * Removes the account's cleanup candidates that were never confirmed and are older than {@link CLEANUP_ADMISSION_MS}: the run died between
+ * its insert and its confirmation (a run goes on only after it, so none of its work was done). Taken in a write that applies only while the
+ * candidate is still unconfirmed, so a confirmation that lands meanwhile wins and the marker stays an erasure. A merge reclaims before it
+ * reads the state, so a dead candidate neither holds it for ever nor stops it.
+ */
+export const reclaimStaleCleanupCandidates = async (context: Pick<MutationCtx, "db">, userId: string, now: number): Promise<void> => {
+    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+
+    for (const row of page) {
+        const stale =
+            row.kind === "erasing" &&
+            typeof row.cleanupKey === "string" &&
+            (row.admittedAt === undefined || row.admittedAt === null) &&
+            now - row.createdAt >= CLEANUP_ADMISSION_MS;
+
+        if (!stale) {
+            continue;
+        }
+
+        const taken = await context.db.patchIf("accountMoves", row._id, {
+            patch: { leaseId: "reclaimed" },
+            where: { admittedAt: null, createdAt: row.createdAt },
+        });
+
+        if (taken.applied) {
+            await context.db.delete("accountMoves", row._id);
+        }
+    }
+};
+
+/**
+ * What a merge sees of the account's erasing markers: `none`; `admitting`, when every one is a cleanup's candidate, not yet confirmed (`confirmCleanupMarker`) and younger than
+ * {@link CLEANUP_ADMISSION_MS}: the merge's own marker makes the cleanup take it back, so the merge should wait, not stop; or `erasing`, which has
+ * priority over the merge: an account deletion's marker, or a cleanup's that was confirmed (or never was, and is old).
+ */
+export const erasureStateOf = async (context: Pick<QueryCtx, "db">, userId: string, now: number): Promise<"admitting" | "erasing" | "none"> => {
+    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+    const erasing = page.filter((row) => row.kind === "erasing");
+
+    if (erasing.length === 0) {
+        return "none";
+    }
+
+    // Only a cleanup marker that has not been confirmed, and only for a short while (a run that died between its insert and its
+    // confirmation leaves one that must not hold a merge for ever): a confirmed one is an erasure.
+    const admitting = erasing.every(
+        (row) => typeof row.cleanupKey === "string" && (row.admittedAt === undefined || row.admittedAt === null) && now - row.createdAt < CLEANUP_ADMISSION_MS,
+    );
+
+    return admitting ? "admitting" : "erasing";
 };
 
 /** Whether an erasure of the account is active. A guest merge checks it before it moves a pin: an erasure removes those pins. */

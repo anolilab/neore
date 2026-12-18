@@ -43,17 +43,25 @@ const isProvisioned = async (exec: SqlExec, fingerprint: string): Promise<boolea
 
 /**
  * Columns an earlier build's table lacks. The sweep creates a missing table with every column but never adds one to a table that exists,
- * so a store provisioned before a column was added gets it here. The marker is written after this, so a failed step is retried.
+ * so a store provisioned before a column was added gets it here, before the sweep. The marker is written after both, so a failed step is retried.
  */
 const DUPLICATE_COLUMN = /duplicate column name/iu;
 
-const COLUMNS_ADDED_SINCE: ReadonlyArray<{ column: string; table: string; type: string }> = [{ column: "writerId", table: "pinWriteLeases", type: "TEXT" }];
+const COLUMNS_ADDED_SINCE: ReadonlyArray<{ column: string; table: string; type: string }> = [
+    { column: "writerId", table: "pinWriteLeases", type: "TEXT" },
+    // The admin cleanup's erasing marker (`lib/account-moves.ts`): the run that set it, and the unique key that admits one run per account.
+    { column: "leaseId", table: "accountMoves", type: "TEXT" },
+    { column: "cleanupKey", table: "accountMoves", type: "TEXT" },
+    { column: "admittedAt", table: "accountMoves", type: "REAL" },
+    { column: "deletionBegunAt", table: "accountMoves", type: "REAL" },
+];
 
 const addMissingColumns = async (exec: SqlExec): Promise<void> => {
     for (const { column, table, type } of COLUMNS_ADDED_SINCE) {
         const columns = await exec.all(`PRAGMA table_info("${table}")`, []);
 
-        if (columns.some((row) => (row as { name?: unknown }).name === column)) {
+        // A table that does not exist yet is created whole by the sweep, with every column.
+        if (columns.length === 0 || columns.some((row) => (row as { name?: unknown }).name === column)) {
             continue;
         }
 
@@ -81,8 +89,9 @@ const provision = async (exec: SqlExec): Promise<void> => {
         return;
     }
 
-    await runD1GlobalTableMigrations(exec, schemaLike);
+    // Before the sweep: it also creates each table's indexes, and an index on a column the table lacks (`accountMoves.cleanupKey`) fails.
     await addMissingColumns(exec);
+    await runD1GlobalTableMigrations(exec, schemaLike);
 
     // Recorded only after the sweep succeeded, so a failed one is retried by
     // the next isolate. Two isolates racing both sweep (idempotent) and both

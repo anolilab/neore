@@ -84,7 +84,26 @@ export const Thread: Story = {
         await expect(await canvas.findByRole("textbox", { name: "Message" }, PAGE_WAIT)).toBeInTheDocument();
         // The composer's controls had no accessible name before these stories (#548).
         await expect(await canvas.findAllByRole("button", { name: "Model: Claude Sonnet 4.5" }, PAGE_WAIT)).not.toHaveLength(0);
-        await expect(await canvas.findAllByRole("combobox", { name: "Response language: English (US)" }, PAGE_WAIT)).not.toHaveLength(0);
+        // On a phone the language selector sits in the "Composer options" popup, which renders outside the canvas.
+        // The layout follows the viewport (below 40rem), not whatever rendered: a phone must offer the popup, a wider screen must not.
+        const isPhone = globalThis.matchMedia("(width < 40rem)").matches;
+
+        if (isPhone) {
+            const options = await canvas.findByRole("button", { name: "Composer options" }, PAGE_WAIT);
+
+            // Only in the popup: the toolbar itself must not also carry the selector.
+            await expect(canvas.queryByRole("combobox", { name: /^Response language:/ })).not.toBeInTheDocument();
+            await userEvent.click(options);
+
+            const dialog = await within(document.body).findByRole("dialog", { name: "Composer options" });
+
+            // The popup fades in: wait for it, so the visibility check does not race its zero-opacity first frame.
+            await animationsEnded(dialog);
+            await expect(await within(dialog).findByRole("combobox", { name: "Response language: English (US)" })).toBeVisible();
+        } else {
+            await expect(canvas.queryByRole("button", { name: "Composer options" })).not.toBeInTheDocument();
+            await expect(await canvas.findAllByRole("combobox", { name: "Response language: English (US)" }, PAGE_WAIT)).not.toHaveLength(0);
+        }
     },
 };
 
@@ -367,7 +386,12 @@ export const HeaderOverflowOpen: Story = {
     play: async ({ canvas }) => {
         await settle(canvas);
         await expect(canvas.queryByRole("button", { name: "Link pull request" })).not.toBeInTheDocument();
-        await userEvent.click(await canvas.findByRole("button", { name: "More actions" }, PAGE_WAIT));
+
+        const moreActions = await canvas.findByRole("button", { name: "More actions" }, PAGE_WAIT);
+
+        // On a phone a long title shortens (its text truncates); it must not push the trigger past the screen's edge.
+        await expect(moreActions.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth);
+        await userEvent.click(moreActions);
 
         const menu = within(document.body);
 

@@ -506,6 +506,11 @@ const THREAD_VECTOR_METADATA = { dimensions: 1024, indexType: "boolean", propert
 // and a once-per-shard sweep backfills older vectors after this index exists.
 const MEMORY_VECTOR_METADATA = { dimensions: 1024, indexType: "string", propertyName: "memory_scope" } as const;
 
+// Their probe bucket too (`agent/vector/memory-bucket.ts`): the read-back adds it to its filtered query so identical
+// embeddings split into a few per query. Vectorize indexes it only for vectors written after this index exists, and the deploy
+// creates it before the backend that writes it is updated; the read-back's pass rewrites older vectors once.
+const MEMORY_BUCKET_METADATA = { dimensions: 1024, indexType: "string", propertyName: "memory_bucket" } as const;
+
 /**
  * The backend's jobs queue and its DLQ (`backend/lunora/queues.ts`).
  *
@@ -943,7 +948,7 @@ export default Alchemy.Stack(
                 });
             }
 
-            for (const metadata of [THREAD_VECTOR_METADATA, MEMORY_VECTOR_METADATA]) {
+            for (const metadata of [THREAD_VECTOR_METADATA, MEMORY_VECTOR_METADATA, MEMORY_BUCKET_METADATA]) {
                 if (dimensions === metadata.dimensions) {
                     yield* Cloudflare.Vectorize.MetadataIndex(`neore-embeddings-${dimensions}-${metadata.propertyName}`, {
                         indexName: vectorIndex.indexName,

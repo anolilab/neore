@@ -1,7 +1,7 @@
 import type { GatewayModel } from "@neore/ai/models";
 import { describe, expect, it } from "vitest";
 
-import validatePromptSettings from "./prompt-validation";
+import validatePromptSettings, { mergePromptSettings, promptEffortApplies, promptFeaturesToApply } from "./prompt-validation";
 
 const mockModels: GatewayModel[] = [
     {
@@ -36,6 +36,18 @@ describe("validatePromptSettings", () => {
             const result = validatePromptSettings("gpt-4", undefined, undefined, mockModels);
 
             expect(result.isValid).toBe(true);
+        });
+
+        it("accepts a saved retired id when the model that now runs it is available, whatever settings were saved with it", () => {
+            // The replacement advertises vision only: the effort and feature saved with the old model are not checked against it.
+            const models = [{ filterCapabilities: ["vision"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" } as unknown as GatewayModel];
+
+            expect(validatePromptSettings("cf-kimi-k2.5", undefined, undefined, models).isValid).toBe(true);
+            expect(validatePromptSettings("cf-kimi-k2.5", 2, ["code"], models).isValid).toBe(true);
+            // A retired id whose replacement is not offered is still reported unavailable.
+            expect(validatePromptSettings("cf-kimi-k2.5", undefined, undefined, mockModels).errors.model).toContain("no longer available");
+            // A current model is still checked strictly.
+            expect(validatePromptSettings("cf-qwen3.8-27b", 2, undefined, models).errors.reasoningEffort).toContain("does not support reasoning effort");
         });
 
         it("should return error for non-existent model", () => {
@@ -120,6 +132,90 @@ describe("validatePromptSettings", () => {
             expect(result.isValid).toBe(false);
             expect(result.errors.reasoningEffort).toBeDefined();
             expect(result.errors.enabledFeatures).toBeDefined();
+        });
+    });
+});
+
+describe("promptEffortApplies", () => {
+    const qwen = { filterCapabilities: ["vision"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" } as unknown as GatewayModel;
+    const reasoner = { filterCapabilities: ["reasoning"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" } as unknown as GatewayModel;
+
+    it("is false for a retired model whose replacement does not take an effort, and true where it does", () => {
+        expect(promptEffortApplies("cf-kimi-k2.5", 2, [qwen])).toBe(false);
+        expect(promptEffortApplies("cf-kimi-k2.5", 2, [reasoner])).toBe(true);
+    });
+
+    it("is true for a current model, an unknown one and no model, and false for no effort", () => {
+        expect(promptEffortApplies("cf-qwen3.8-27b", 2, [qwen])).toBe(true);
+        expect(promptEffortApplies("gone", 2, [qwen])).toBe(true);
+        expect(promptEffortApplies(undefined, 2, [qwen])).toBe(true);
+        expect(promptEffortApplies("cf-kimi-k2.5", undefined, [qwen])).toBe(false);
+    });
+});
+
+describe("promptFeaturesToApply", () => {
+    const model = { filterCapabilities: ["vision", "code"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" } as unknown as GatewayModel;
+
+    it("cuts a retired model's saved list to what its replacement has, without duplicates", () => {
+        expect(promptFeaturesToApply("cf-kimi-k2.5", ["code", "code", "search", "vision"], [model])).toEqual(["code", "vision"]);
+        const long = Array.from({ length: 150 }, (_, index) => `feature-${index}`);
+
+        expect(promptFeaturesToApply("cf-kimi-k2.5", long, [model])).toEqual([]);
+    });
+
+    it("cuts the capability markers a retired model's replacement does not advertise", () => {
+        expect(promptFeaturesToApply("cf-kimi-k2.5", ["reasoning", "fast", "effort_control", "code"], [model])).toEqual(["code"]);
+    });
+
+    it("passes the list on as saved for a current model, an unknown one, no model and no list", () => {
+        expect(promptFeaturesToApply("cf-qwen3.8-27b", ["search", "search"], [model])).toEqual(["search", "search"]);
+        expect(promptFeaturesToApply("gone", ["search"], [model])).toEqual(["search"]);
+        expect(promptFeaturesToApply(undefined, ["search"], [model])).toEqual(["search"]);
+        expect(promptFeaturesToApply("cf-kimi-k2.5", undefined, [model])).toBeUndefined();
+    });
+});
+
+describe("mergePromptSettings", () => {
+    const draft = { autoModel: true, isTempChat: true, projectId: "p1", retentionHours: 24 };
+
+    it("writes the prompt's settings and keeps the draft's temporary-chat, retention and project choices", () => {
+        expect(mergePromptSettings(draft, { enabledFeatures: ["code"], model: undefined, reasoningEffort: 2 })).toEqual({
+            autoModel: true,
+            enabledFeatures: ["code"],
+            isTempChat: true,
+            projectId: "p1",
+            reasoningEffort: 2,
+            retentionHours: 24,
+        });
+    });
+
+    it("turns Auto off for a prompt that names only a model, and leaves the draft's effort and features", () => {
+        const withSettings = { ...draft, enabledFeatures: ["code"], reasoningEffort: 3 };
+
+        expect(mergePromptSettings(withSettings, { enabledFeatures: undefined, model: "gpt-4", reasoningEffort: undefined })).toEqual({
+            ...withSettings,
+            autoModel: false,
+        });
+    });
+
+    it("keeps the draft's features for a prompt with only an effort, and its effort for one with only features", () => {
+        const withSettings = { enabledFeatures: ["code"], reasoningEffort: 3 };
+
+        expect(mergePromptSettings(withSettings, { enabledFeatures: undefined, model: undefined, reasoningEffort: 0 })).toEqual({
+            enabledFeatures: ["code"],
+            reasoningEffort: 0,
+        });
+        expect(mergePromptSettings(withSettings, { enabledFeatures: [], model: undefined, reasoningEffort: undefined })).toEqual({
+            enabledFeatures: [],
+            reasoningEffort: 3,
+        });
+    });
+
+    it("works on a draft with no settings yet", () => {
+        expect(mergePromptSettings(undefined, { enabledFeatures: undefined, model: undefined, reasoningEffort: 1 })).toEqual({
+            autoModel: undefined,
+            enabledFeatures: undefined,
+            reasoningEffort: 1,
         });
     });
 });

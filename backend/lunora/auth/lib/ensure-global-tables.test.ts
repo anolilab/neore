@@ -194,3 +194,25 @@ describe("the writerId column on pinWriteLeases", () => {
         expect(database.statements.at(-1)).toMatch(INSERT_MARKER);
     });
 });
+
+describe("the cleanup columns on accountMoves", () => {
+    beforeEach(() => {
+        migrate.mockReset();
+        migrate.mockImplementation(async () => {});
+        resetEnsureGlobalTablesForTests();
+    });
+
+    it("are added to a table an earlier build created, before the sweep creates its indexes", async () => {
+        const database = fakeDatabase({ columns: { accountMoves: ["createdAt", "kind", "userId"], pinWriteLeases: ["expiresAt", "userId", "writerId"] } });
+        let columnsAtSweep: string[] = [];
+
+        migrate.mockImplementation(async () => {
+            columnsAtSweep = [...(database.tables.get("accountMoves") ?? [])];
+        });
+
+        await ensureGlobalTables(database.exec);
+
+        expect(columnsAtSweep).toEqual(expect.arrayContaining(["admittedAt", "cleanupKey", "deletionBegunAt", "leaseId"]));
+        expect(database.statements.filter((sql) => sql.startsWith("ALTER TABLE"))).toHaveLength(4);
+    });
+});

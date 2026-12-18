@@ -8,9 +8,10 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import { getSession } from "../auth/session";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { toEpochMs } from "../lib/epoch-ms";
+import { MAX_LENGTH } from "../lib/validators";
 import { EXPORT_EXPIRY_MS } from "./constants";
 import { assertAccountDeletionAllowed } from "./deletion-guard";
-import { withoutUndefined } from "../lib/patch";
+import { patchRow, withoutUndefined } from "../lib/patch";
 import { systemDb } from "../lib/rls/scope";
 import { noteShardActivity } from "../lib/shard-housekeeping";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
@@ -53,6 +54,7 @@ export const getExportStatus = authQuery.query(async ({ ctx }) => {
               errorMessage: request.errorMessage,
               expiresAt: request.expiresAt,
               hasFile: !!request.storageId,
+              hasRevocationsFile: !!request.revocationsStorageId && (request.expiresAt === undefined || request.expiresAt > Date.now()),
               progress: request.progress,
               requestedAt: request.requestedAt,
               requestType: request.requestType,
@@ -203,6 +205,8 @@ const vGdprRequestSummary = <T extends "deletion" | "export">(requestType: T) =>
         errorMessage: v.union(v.string(), v.null()),
         expiresAt: v.union(v.number(), v.null()),
         hasFile: v.boolean(),
+        // The export's second file, the removed callback hosts (`getExportRevocationsDownloadUrl`).
+        hasRevocationsFile: v.boolean(),
         progress: v.union(v.number(), v.null()),
         requestedAt: v.number(),
         requestType: v.literal(requestType),
@@ -246,6 +250,7 @@ export const getGdprStatus = authQuery
                       errorMessage: request.errorMessage ?? null,
                       expiresAt: request.expiresAt ?? null,
                       hasFile: !!request.storageId,
+                      hasRevocationsFile: !!request.revocationsStorageId && (request.expiresAt === undefined || request.expiresAt > Date.now()),
                       progress: request.progress ?? null,
                       requestedAt: request.requestedAt,
                       requestType: type,
@@ -358,12 +363,25 @@ export const requestAccountDeletion = authMutation.use(rateLimit("gdpr/request")
     return { requestId };
 });
 
+/**
+ * The page asked for the download on behalf of one account (`expectedUserId`); a session that has since become another account's must not
+ * be handed that account's export under the first one's page. Refused when the two differ; an absent id asks nothing.
+ */
+const refuseOtherAccount = (userId: string, expectedUserId: string | undefined): void => {
+    if (expectedUserId !== undefined && expectedUserId !== userId) {
+        throw new LunoraError("FORBIDDEN", "This export belongs to another account than the one that asked for it");
+    }
+};
+
 export const getExportDownloadUrl = authAction
     .use(refuseImpersonation("A data export cannot be downloaded"))
     .use(rateLimit("gdpr/request"))
+    .input({ expectedUserId: v.optional(v.string().max(MAX_LENGTH.id)) })
     .output(v.object({ expiresAt: v.union(v.number(), v.null()), url: v.string() }))
-    .action(async ({ ctx }) => {
+    .action(async ({ args: { expectedUserId }, ctx }) => {
         const { userId } = ctx.user;
+
+        refuseOtherAccount(userId, expectedUserId);
 
         const request = await ctx.runQuery(internal.gdpr.functions.getExportRequest, { userId });
 
@@ -405,6 +423,55 @@ export const getExportDownloadUrl = authAction
         return { expiresAt: request.expiresAt ?? null, url };
     });
 
+/**
+ * A link to the export's second file, the removed callback hosts, under the same rules as the main file's (`getExportDownloadUrl`): the
+ * export is completed and has not expired, and the link is short-lived. Its own rate bucket: a download must not spend the quota of the
+ * export request or the account deletion (`gdpr/request`). `null` when the export has no such file (one made before it).
+ */
+export const getExportRevocationsDownloadUrl = authAction
+    .use(refuseImpersonation("A data export cannot be downloaded"))
+    .use(rateLimit("gdpr/download"))
+    .input({ expectedUserId: v.optional(v.string().max(MAX_LENGTH.id)) })
+    .output(v.object({ expiresAt: v.union(v.number(), v.null()), url: v.union(v.string(), v.null()) }))
+    .action(async ({ args: { expectedUserId }, ctx }) => {
+        const { userId } = ctx.user;
+
+        refuseOtherAccount(userId, expectedUserId);
+        const request = await ctx.runQuery(internal.gdpr.functions.getExportRequest, { userId });
+
+        if (!request || request.status !== "completed") {
+            throw new LunoraError("NOT_FOUND", "No finished export found");
+        }
+
+        if (!request.revocationsStorageId) {
+            return { expiresAt: request.expiresAt ?? null, url: null };
+        }
+
+        const secondsLeft = request.expiresAt ? Math.floor((request.expiresAt - Date.now()) / 1000) : Infinity;
+
+        if (secondsLeft < 1) {
+            throw new LunoraError("BAD_REQUEST", "Export has expired");
+        }
+
+        const { revocationsStorageId } = request;
+        const url = await withDependency("file storage", () => signedReadUrl(ctx.storage, String(revocationsStorageId), Math.min(3600, secondsLeft)));
+
+        if (!url) {
+            throw new LunoraError("INTERNAL_SERVER_ERROR", "Failed to generate download URL. Please try again.");
+        }
+
+        await ctx.runMutation(internal.gdpr.functions.logAudit, {
+            action: "export_revocations_downloaded",
+            details: JSON.stringify({ requestId: request._id }),
+            performedBy: userId,
+            userId,
+        });
+
+        ctx.log.event("gdpr.get_export_revocations_download_url", { hasExpiry: Boolean(request.expiresAt) });
+
+        return { expiresAt: request.expiresAt ?? null, url };
+    });
+
 export const getExportRequest = internalQuery.input({ userId: v.string() }).query(
     async ({ args: { userId }, ctx: context }) =>
         await context.db
@@ -413,6 +480,29 @@ export const getExportRequest = internalQuery.input({ userId: v.string() }).quer
             .order("desc")
             .first(),
 );
+
+/**
+ * Drops an expired export's reference to its removed-host file after the object is gone, and the expiry with it once nothing else is
+ * left to delete. Only the reference that was deleted is cleared, on a completed request past its expiry.
+ */
+export const clearExpiredRevocationsReference = internalMutation
+    .input({ requestId: v.id("gdprRequests"), revocationsStorageId: v.string() })
+    .output(v.null())
+    .mutation(async ({ args: { requestId, revocationsStorageId }, ctx: context }) => {
+        const request = await context.db.get("gdprRequests", requestId);
+
+        if (!request || request.status !== "completed" || request.revocationsStorageId !== revocationsStorageId) {
+            return null;
+        }
+
+        if (request.expiresAt === undefined || request.expiresAt >= context.now) {
+            return null;
+        }
+
+        await patchRow(context.db, "gdprRequests", request, { expiresAt: undefined, revocationsStorageId: undefined });
+
+        return null;
+    });
 
 export const getRequestById = internalQuery
     .input({ requestId: v.id("gdprRequests") })
@@ -477,6 +567,8 @@ export const updateRequestProgress = internalMutation
         fromStatus: v.optional(v.array(vRequestStatus)),
         progress: v.optional(v.number()),
         requestId: v.id("gdprRequests"),
+        // The export's second file, the removed callback hosts.
+        revocationsStorageId: v.optional(v.id("_storage")),
         status: v.optional(vRequestStatus),
         storageId: v.optional(v.id("_storage")),
     })
@@ -493,8 +585,12 @@ export const updateRequestProgress = internalMutation
         if (fromStatus !== undefined && (current === null || !fromStatus.includes(current.status))) {
             // A refused write that names a stored file would orphan it once the request is cancelled or failed, so that file is deleted. A
             // completed request holds its file: a refused write there names the file it keeps, and nothing is deleted.
-            if (updates.storageId !== undefined && current?.status !== "completed") {
-                await scheduleObjectDeletion(context, [updates.storageId]);
+            if (current?.status !== "completed") {
+                const refused = [updates.storageId, updates.revocationsStorageId].filter((id) => id !== undefined);
+
+                if (refused.length > 0) {
+                    await scheduleObjectDeletion(context, refused);
+                }
             }
 
             return false;
@@ -510,12 +606,18 @@ export const updateRequestProgress = internalMutation
             patch.currentStep = updates.currentStep;
         }
 
-        if (updates.progress !== undefined) {
+        // A request in flight never goes back: a successor run of the workflow starts from the top and writes the early steps' values again,
+        // and the percentage the owner sees must not fall. A request that was failed and is started over (`status` not `processing`) restarts.
+        if (updates.progress !== undefined && !(current?.status === "processing" && (current.progress ?? 0) > updates.progress)) {
             patch.progress = updates.progress;
         }
 
         if (updates.storageId !== undefined) {
             patch.storageId = updates.storageId;
+        }
+
+        if (updates.revocationsStorageId !== undefined) {
+            patch.revocationsStorageId = updates.revocationsStorageId;
         }
 
         if (updates.downloadUrl !== undefined) {

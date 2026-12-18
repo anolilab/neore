@@ -25,6 +25,7 @@ import { onUserShard } from "../../lib/workflow-shard";
 import { stepDedupId } from "./dedup-id";
 import type { BrowserExportCursor } from "../../browser/gdpr";
 import { browserExportPageKey, browserExportPrefix, storeAllBrowserPages } from "../../browser/export-pages";
+import { type RevocationResume, revocationsExportObjectKey, revocationsExportPageKey, storeRevocationPages } from "../../public-api/export-pages";
 import { GrantRevisionsExportError, grantRevisionsExportPageKey, storeAllGrantRevisionPages } from "../../agent/export-pages";
 import { learnedSkillsExportKey } from "../../skills/gdpr";
 import { collectAllCodingAgentRuns } from "../../coding-agents/export-pages";
@@ -34,6 +35,8 @@ import { clearUsagePieces, collectUsageExport, UsageExportError, type UsageExpor
 
 export interface ExportParams {
     requestId: Id<"gdprRequests">;
+    /** Set on a successor run: where the removed hosts' pages go on (the first run stored the pages before it). */
+    resume?: RevocationResume;
     userEmail: string;
     userId: string;
 }
@@ -74,6 +77,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
             currentStep?: string;
             errorMessage?: string;
             progress?: number;
+            revocationsStorageId?: Id<"_storage">;
             status?: "cancelled" | "completed" | "failed" | "pending" | "processing";
             storageId?: Id<"_storage">;
         }): Promise<boolean> =>
@@ -104,6 +108,39 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
             );
         };
 
+        const deleteRevocationsObject = async (): Promise<void> => {
+            // An upload still open holds parts of the file: it is aborted (an abort that fails fails this step, which is retried).
+            if (revocationsUploadId !== undefined && revocationsKey === undefined) {
+                const uploadId = revocationsUploadId;
+
+                await context.step.do(
+                    "abort-revocations-upload",
+                    async () =>
+                        await context.run(
+                            internal.public_api.gdpr.abortRevocationsExportUpload,
+                            { requestId, uploadId, userId },
+                            { dedupId: stepDedupId(scope, "abort-revocations-upload") },
+                        ),
+                );
+            }
+
+            if ((revocationsKey ?? revocationsPlannedKey) === undefined) {
+                return;
+            }
+
+            // Both keys name the request's final object, so the delete is refused once the request has completed: a duplicate run's
+            // failure must not take the published file away.
+            await context.step.do(
+                "delete-revocations-file",
+                async () =>
+                    await context.run(
+                        internal.public_api.gdpr.deleteRevocationsExportFile,
+                        { requestId, userId },
+                        { dedupId: stepDedupId(scope, "delete-revocations-file") },
+                    ),
+            );
+        };
+
         // Set when the run's browser pages could not be deleted: the run's record then stays, with its pieces, so the sweep removes the
         // pages through it (`usage/gdpr.ts`), as account erasure does under the user's prefix.
         let browserPagesLeft = false;
@@ -117,7 +154,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                     async () =>
                         await context.run(
                             internal.browser.gdpr.deleteBrowserExportPages,
-                            { prefix: browserPrefix },
+                            { also: browserExportPrefix(userId, `revocations-${requestId}`), prefix: browserPrefix },
                             { dedupId: stepDedupId(scope, "delete-browser-pages") },
                         ),
                 );
@@ -140,6 +177,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
 
             // Refused once the export was cancelled: nothing is announced, and the usage is cleared all the same.
             if (failed === false) {
+                await deleteRevocationsObject();
                 await deleteUsageObject();
                 await clearRunPieces();
 
@@ -166,11 +204,18 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
 
             // A failed export keeps nothing: its usage object and its pieces hold the user's usage, and no file was stored from them.
             // The object goes first, so a failed clear cannot leave it behind.
+            await deleteRevocationsObject();
             await deleteUsageObject();
             await clearRunPieces();
         };
 
         let storageId: Id<"_storage"> | undefined;
+        // The removed-hosts file the run wrote, deleted again if the export does not complete.
+        let revocationsKey: string | undefined;
+        // The file's key, known before assembly starts: a step that stores the object and then fails leaves it, and the failure path deletes it.
+        let revocationsPlannedKey: string | undefined;
+        // The id of the removed-hosts upload while it is open: a failed export aborts it.
+        let revocationsUploadId: string | undefined;
         // The usage JSON the usage action stored for this run, deleted if the export fails.
         let usageKey: string | undefined;
 
@@ -226,6 +271,54 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
         try {
             // The collect steps run inside the try, so one that fails for good fails the export as generation does, and the request
             // does not stay `processing` until the sweep.
+            // The run's record comes first, before any page is stored, so a run killed at any point leaves pages the sweep finds
+            // (`usage/gdpr.ts`).
+            await context.step.do(
+                "open-export-run",
+                async () =>
+                    await context.run(internal.usage.gdpr.openUsageExportRun, { requestId: scope, userId }, { dedupId: stepDedupId(scope, "open-export-run") }),
+            );
+
+            // The removed callback hosts (`public-api/gdpr.ts`) come first: a page per step, stored under a prefix of the request's own (not this
+            // run's), so a successor run reads them. Past this run's page steps the walk is handed on: the successor starts at the next page and
+            // goes through the rest of the export, and this run ends before it has created anything else. No page is repeated, and the file is
+            // assembled once, from all the pages, below.
+            const revocationPrefix = browserExportPrefix(userId, `revocations-${requestId}`);
+            const walked = await storeRevocationPages(
+                async (cursor, page) =>
+                    (await context.step.do(
+                        `collect-event-webhook-revocations-${String(page)}`,
+                        async () =>
+                            await context.run(
+                                internal.public_api.gdpr.storeEventWebhookRevocationsExportPage,
+                                { ...(cursor !== undefined && { cursor }), key: revocationsExportPageKey(revocationPrefix, page), runKey: scope, userId },
+                                { dedupId: stepDedupId(scope, "collect-event-webhook-revocations", page) },
+                            ),
+                    )) as { next?: string },
+                { resume: context.params.resume },
+            );
+
+            if ("resume" in walked) {
+                // The successor is started by a step this run waits on, with an id drawn from this instance's: a retried step or a redelivered
+                // start finds the same instance instead of making a second.
+                const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(context.event.instanceId));
+                const suffix = [...new Uint8Array(digest).slice(0, 6)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+                await context.step.do(
+                    "continue-export-in-new-run",
+                    async () =>
+                        await context.run(
+                            internal.gdpr.workflow_actions.startExportWorkflow,
+                            { instanceId: `export-${String(requestId)}-${suffix}`.slice(0, 100), requestId, resume: walked.resume, userEmail, userId },
+                            { dedupId: stepDedupId(scope, "continue-export-in-new-run") },
+                        ),
+                );
+
+                return;
+            }
+
+            const eventWebhookRevocationPages = walked.pages;
+
             const profile = await context.step.do(
                 "collect-profile",
                 async () => await context.run(internal.gdpr.steps.collectProfile, { userId }, { dedupId: stepDedupId(scope, "collect-profile") }),
@@ -392,12 +485,6 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
             // object under the run's prefix. Only the page count reaches the export file's action, which reads the pages itself, so no
             // dispatch body (Lunora's 1 MiB) or step result carries the whole history. Inside the try, so a page that fails for good
             // fails the export, and the pages already stored are deleted.
-            // The run's record comes first, so a run killed before its cleanup leaves pages the sweep finds (`usage/gdpr.ts`).
-            await context.step.do(
-                "open-export-run",
-                async () =>
-                    await context.run(internal.usage.gdpr.openUsageExportRun, { requestId: scope, userId }, { dedupId: stepDedupId(scope, "open-export-run") }),
-            );
             const { cut: browserCut, pages: browserPages } = await storeAllBrowserPages(async (cursor, page) => {
                 const name = `collect-browser-${String(page)}`;
 
@@ -428,6 +515,36 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                         ),
                 )) as { next?: string };
             });
+
+            // The pages become a file of their own, written a page at a time from the stored ones (`public-api/gdpr.ts`): the main export only
+            // names it, so no step, call body or JSON value carries the rows.
+            revocationsPlannedKey = revocationsExportObjectKey(userId, requestId);
+
+            let assembly: { parts: { etag: string; partNumber: number }[]; uploadId?: string; written: number } = { parts: [], written: 0 };
+
+            for (let fromPage = 0; revocationsKey === undefined;) {
+                const from = fromPage;
+                const step = (await context.step.do(
+                    `assemble-event-webhook-revocations-${String(from)}`,
+                    async () =>
+                        await context.run(
+                            internal.public_api.gdpr.appendRevocationsExportFile,
+                            { fromPage: from, pages: eventWebhookRevocationPages, prefix: revocationPrefix, requestId, runKey: scope, state: assembly, userId },
+                            { dedupId: stepDedupId(scope, "assemble-event-webhook-revocations", from) },
+                        ),
+                )) as { failed?: boolean; key?: string; nextPage: number; state: typeof assembly };
+
+                assembly = step.state;
+                revocationsUploadId = assembly.uploadId;
+
+                // The step failed and said which upload it opened: the failure path aborts it, so no unfinished parts are left behind.
+                if (step.failed === true) {
+                    throw new Error("The removed-host file could not be assembled");
+                }
+
+                revocationsKey = step.key;
+                fromPage = step.nextPage;
+            }
 
             // The user's task suggestions, every status: a page per step, each stored under the run's prefix as the browser pages are
             // (`tasks/export-pages.ts`), so no step result or dispatch body carries the history. Held to its share of the file: past it
@@ -542,10 +659,11 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
 
         // The file's record comes first: once the file is stored, a failure in the cleanup below cannot leave it without its record. A
         // refused write here is left to the completion, which a cancelled export refuses too: the refusal deletes the stored file.
-        await progress({ currentStep: "sending_notification", progress: 90, storageId });
+        await progress({ currentStep: "sending_notification", progress: 90, revocationsStorageId: revocationsKey as Id<"_storage"> | undefined, storageId });
 
         // Refused once the export was cancelled: nothing is announced, and the usage is cleared as a failed export's is.
-        if ((await progress({ progress: 100, status: "completed", storageId })) === false) {
+        if ((await progress({ progress: 100, revocationsStorageId: revocationsKey as Id<"_storage"> | undefined, status: "completed", storageId })) === false) {
+            await deleteRevocationsObject();
             await deleteUsageObject();
             await clearRunPieces();
 

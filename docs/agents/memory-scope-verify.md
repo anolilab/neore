@@ -6,11 +6,11 @@ Why: a vector the scope walk patched is upserted to the index after the commit, 
 
 How (`backend/lunora/memory/vector-scope-verify.ts`, state in `vector-scope.ts`):
 
-- The walk's end arms an action. It pages through the user's vector rows by cursor, asks Vectorize `getByIds` for each vector id,
+- The walk's end arms an action. It pages through the user's memory vectors (`embeddings_1024.by_userId`), asks Vectorize `getByIds` for each vector id,
   and for the ones of a batch the index lacks or holds with another key calls one internal mutation on the user's shard
   (`requeueMemoryVectorsStep`). The mutation re-reads the row and its memory in its own transaction and queues the index write
   after that commit (`ctx.vectors.upsert`), the way a memory's own delete queues its index delete. A vector whose memory is gone
-  or unlinked, or of an account being erased, is not written. The mutation costs the run one call per batch plus one per queued write.
+  or unlinked, or of an account being erased, is not written. The mutation costs the run one call per batch plus one per queued write (two for a row it also patches).
 - What the tests prove: the repair writes nothing for a row that is already gone when the mutation runs, nothing for an unlinked
   vector or an account being erased, and a queued write that the index drops is found by the next read-back pass, which does not
   record the shard verified until the vector is in the index. What is assumed, not proven: that queued writes of one shard reach
@@ -28,7 +28,15 @@ How (`backend/lunora/memory/vector-scope-verify.ts`, state in `vector-scope.ts`)
   scope and its owning user); one the query does not return is queued for the index again. A full answer (100 hits) that lacks the vector proves nothing, since identical embeddings tie and a rewrite leaves the tie, so only a short answer counts as missing. **Cost: one query per vector** on every pass, a
   `getByIds` per batch of 5 on top. A run (40 calls) therefore reads back about 25 vectors, so a shard of 1000 vectors takes
   about 40 runs per pass, and a re-check repeats that weekly. A run starts a batch only with 14 calls of its budget left and saves
-  its place inside the page (the page's cursor and how many of its vectors are done), so no vector is skipped or probed twice.
+  its place inside the page (the page's cursor and the last vector handled, by creation time and id), so no vector is skipped or
+  probed twice and a deleted row cannot shift the place.
+- Probe bucket: every memory vector carries `memory_bucket` (one of 16 values, random at insert, stored on the row and written to
+  the index as metadata, with its own metadata index declared in `alchemy.run.ts`). The probe adds it to its filter, so 120
+  identical embeddings split to about 8 per query and a short answer proves a vector missing. A vector written before the field has
+  none: the scan forces it, and the repair mutation gives it a bucket in the same transaction as its queued write, so no vector is
+  written outside the commit order. A write the index drops is found by the next pass, as for any other repair. Order the deploy
+  relies on: the metadata index is created in the deploy before the backend that writes the field is updated (Vectorize indexes a
+  property only for vectors written after its index exists); no operator step beyond the deploy.
 - A repair also corrects a guest-merged memory's stored `model_table_userId` (the merge re-points only a column equal to the raw
   guest id, so the composite `model|table|<owner>` key can still name the guest): the scan flags such a row, and the repair
   mutation patches it to the receiving account's key in the same transaction as the index write, so the row and the index agree.

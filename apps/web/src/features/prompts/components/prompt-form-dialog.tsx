@@ -13,11 +13,12 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 
+import { findModelById } from "@/components/model-picker/utilities";
 import { EFFORT_LABEL_MESSAGES, ReasoningEffortSelector } from "@/features/chat/model-settings/reasoning-effort-selector";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useAction } from "@/lib/lunora/crpc";
 
-import validatePromptSettings from "../lib/prompt-validation";
+import validatePromptSettings, { promptEffortApplies, promptFeaturesToApply } from "../lib/prompt-validation";
 import type { PromptVariable } from "../lib/prompt-variables";
 import { syncVariablesWithContent } from "../lib/prompt-variables";
 import PromptModelSelector from "./prompt-model-selector";
@@ -364,7 +365,7 @@ const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDi
 
                                     <form.Subscribe selector={(state) => state.values.model}>
                                         {(model) => {
-                                            const selectedModel = models.find((m) => m.id === model);
+                                            const selectedModel = findModelById(models, model);
 
                                             if (!selectedModel) {
                                                 return null;
@@ -398,11 +399,16 @@ const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDi
                                     }}
                                 >
                                     {({ enabledFeatures, model, reasoningEffort }) => {
-                                        const selectedModel = models.find((m) => m.id === model);
+                                        const selectedModel = findModelById(models, model);
 
                                         if (!model && reasoningEffort === undefined && enabledFeatures.length === 0) {
                                             return null;
                                         }
+
+                                        // A saved effort the replacement of a retired model cannot take is not promised here.
+                                        const effortApplies = promptEffortApplies(model, reasoningEffort, models);
+                                        // The features follow the same cut and de-duplication as applying the prompt.
+                                        const shownFeatures = promptFeaturesToApply(model, enabledFeatures, models) ?? [];
 
                                         const effortMessage = reasoningEffort === undefined ? undefined : EFFORT_LABEL_MESSAGES[reasoningEffort];
                                         const effortLabel = effortMessage ? i18n._(effortMessage) : t`Custom`;
@@ -412,8 +418,8 @@ const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDi
                                                 <p className="font-medium">{t`This prompt will configure:`}</p>
                                                 <ul className="mt-1 list-disc space-y-1 pl-5">
                                                     {model && <li>{t`Model: ${selectedModel?.name || model}`}</li>}
-                                                    {reasoningEffort !== undefined && <li>{t`Reasoning: ${effortLabel}`}</li>}
-                                                    {enabledFeatures.length > 0 && <li>{t`Features: ${enabledFeatures.join(", ")}`}</li>}
+                                                    {reasoningEffort !== undefined && effortApplies && <li>{t`Reasoning: ${effortLabel}`}</li>}
+                                                    {shownFeatures.length > 0 && <li>{t`Features: ${shownFeatures.join(", ")}`}</li>}
                                                 </ul>
                                             </div>
                                         );

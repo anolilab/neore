@@ -26,6 +26,7 @@ import { useMemo } from "react";
 import { SpeakerChip } from "@/features/chat/group/speaker-label";
 import env from "@/lib/env";
 
+import { CopyPublicChatButton } from "./copy-shared-chat-button";
 import type { PublicThread } from "./public-thread-message";
 import { formatToolName, toPublicThreadRenderable } from "./public-thread-message";
 
@@ -37,6 +38,8 @@ export type SharedThreadStatus = "error" | "ok" | "unavailable";
 interface SharedThreadPageProps {
     status: SharedThreadStatus;
     thread: PublicThread | null;
+    /** The link's token, which names the chat when a signed-in viewer makes their own copy. */
+    token?: string;
 }
 
 const StartChatLink: FC<{ className?: string }> = ({ className }) => (
@@ -113,7 +116,7 @@ const PlaceholderChips: FC<{ attachments: (string | undefined)[]; tools: string[
     );
 };
 
-const SharedThread: FC<{ thread: PublicThread }> = ({ thread }) => {
+const SharedThread: FC<{ thread: PublicThread; token?: string }> = ({ thread, token }) => {
     const { i18n, t } = useLingui();
     const renderables = useMemo(() => thread.messages.map((message) => toPublicThreadRenderable(message)), [thread.messages]);
     const createdAt = new Date(thread.createdAt);
@@ -178,17 +181,20 @@ const SharedThread: FC<{ thread: PublicThread }> = ({ thread }) => {
                 <p className="text-muted-foreground max-w-md text-sm">
                     <Trans>Start a conversation of your own with the latest AI models.</Trans>
                 </p>
-                <StartChatLink />
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                    <StartChatLink />
+                    {token && <CopyPublicChatButton token={token} />}
+                </div>
             </aside>
         </>
     );
 };
 
-const SharedThreadPage: FC<SharedThreadPageProps> = ({ status, thread }) => (
+const SharedThreadPage: FC<SharedThreadPageProps> = ({ status, thread, token }) => (
     <div className="bg-background text-foreground min-h-screen">
         <Header />
         <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-8">
-            {status === "ok" && thread ? <SharedThread thread={thread} /> : <Unavailable status={status === "error" ? "error" : "unavailable"} />}
+            {status === "ok" && thread ? <SharedThread thread={thread} token={token} /> : <Unavailable status={status === "error" ? "error" : "unavailable"} />}
         </main>
     </div>
 );

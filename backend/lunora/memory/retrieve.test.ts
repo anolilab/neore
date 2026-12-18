@@ -590,6 +590,27 @@ describe("scope filter in the index", () => {
         expect(lastMetadataFilter()).toEqual({ memory_scope: { $in: ["b:bot-a", "u"] } });
     });
 
+    it("asks again without the filter when the verification is dropped while the filtered query is in flight", async () => {
+        await seed([{ embeddingId: "emb-trip", memory: "went to the coast in May", type: "activity" }]);
+        await markScopeWalkDone();
+        searchVectors.mockImplementation(async (_context: unknown, _vector: unknown, args: { metadataFilter?: unknown }) => {
+            // An account merge restarts the walk: its claims are removed.
+            await harness.run(async (ctx: any) => {
+                const claims = await ctx.db.query("idempotencyClaims").collect();
+
+                for (const claim of claims) {
+                    await ctx.db.delete("idempotencyClaims", claim._id);
+                }
+            });
+
+            return args.metadataFilter === undefined ? [{ _id: "emb-trip", _score: 0.9 }] : [];
+        });
+
+        expect(await retrieve()).toEqual(["went to the coast in May"]);
+        expect(searchVectors).toHaveBeenCalledTimes(2);
+        expect(lastMetadataFilter()).toBeUndefined();
+    });
+
     it("sends no filter until the walk is done", async () => {
         await seed([{ embeddingId: "emb-trip", memory: "went to the coast in May", type: "activity" }]);
         hits(["emb-trip", 0.9]);

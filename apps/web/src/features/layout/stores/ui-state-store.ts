@@ -76,6 +76,12 @@ export type KeyboardShortcuts = {
     nextItem: string;
     openModelPicker: string;
     prevItem: string;
+
+    /**
+     * Sends the composer's message, then opens the next thread in the sidebar's order (`composer.sendAndNextThread`). Absent in
+     * settings saved before it existed, and unbound by default: it runs only on a key the person records (`send-and-next-binding.ts`).
+     */
+    sendAndNextThread?: string;
     sidebarLeft: string;
     sidebarRight: string;
 };
@@ -132,6 +138,9 @@ export const defaultKeyboardShortcuts: KeyboardShortcuts = {
     nextItem: "arrowdown",
     openModelPicker: `${platformModifier}+shift+m`,
     prevItem: "arrowup",
+    // Unbound until the person records a key (Settings > Keyboard): Cmd/Ctrl+Enter already sends and stays, and a new default must not move
+    // everyone who sends that way off their thread.
+    sendAndNextThread: "",
     sidebarLeft: `${platformModifier}+b`,
     sidebarRight: `${platformModifier}+shift+b`,
 };
@@ -216,10 +225,12 @@ export const mergeKeyboardShortcuts = (saved: Partial<KeyboardShortcuts> | undef
     // A binding on F6 or Shift+F6 is cleared: those keys move focus, and a saved action on them would run as well.
     const merged = withoutFocusAreaKeys({ ...defaultKeyboardShortcuts, ...saved });
 
-    // The thread actions are newer than many saved sets. A saved binding already on one of their default chords would make both
-    // fire, so the new action stays unbound there; a binding the user saved for it is theirs and stays.
+    // The thread actions are newer than many saved sets. A saved binding already on one of their default chords would make both fire, so the
+    // new action stays unbound there; a binding the user saved for it is theirs and stays. Send and Next Thread has no default chord, so
+    // a saved set without it keeps what its owner has: Cmd/Ctrl+Enter still sends and stays in the thread.
     for (const key of ["archiveThread", "deleteThread"] as const) {
-        const takenBySaved = Object.values(saved ?? {}).includes(defaultKeyboardShortcuts[key]);
+        const defaultChord = defaultKeyboardShortcuts[key];
+        const takenBySaved = Object.values(saved ?? {}).some((chord) => typeof chord === "string" && chord === defaultChord);
 
         if (saved?.[key] === undefined && takenBySaved) {
             merged[key] = "";

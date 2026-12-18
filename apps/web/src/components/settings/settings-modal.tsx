@@ -9,12 +9,14 @@ import MOBILE_BREAKPOINT_QUERY from "@neore/ui/utils/breakpoints";
 import cn from "@neore/ui/utils/cn";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { AlertTriangle, ArrowLeft, Lock, RefreshCw, Settings } from "lucide-react";
+import { ArrowLeft, Lock, Settings } from "lucide-react";
 import type { FC, ReactNode } from "react";
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { createElement, lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { ErrorBoundary } from "@/components/error-boundary";
+import retryableLazy from "@/components/settings/retryable-lazy";
 import { SettingsSearchField, SettingsSearchResults, useSettingsSearch } from "@/components/settings/settings-search";
+import SettingsTabError from "@/components/settings/settings-tab-error";
 import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import useInviteOnly from "@/features/auth/hooks/use-invite-only";
 import { hasNoAccount } from "@/features/auth/lib/account-state";
@@ -26,13 +28,13 @@ import type { SettingsTab } from "@/features/settings/lib/settings-navigation";
 import { isSettingsTab, resolveSettingsNavigation, SETTINGS_NAVIGATION } from "@/features/settings/lib/settings-navigation";
 import { useSettingsRequest } from "@/features/settings/lib/settings-request";
 import type { SettingsSearchEntry } from "@/features/settings/lib/settings-search";
-import { ErrorUtilities } from "@/lib/errors";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 // Lazy load settings components
 const AccountSettingsCards = lazy(() => import("@/features/auth/components/settings/account-settings-cards"));
 const SecuritySettingsCards = lazy(() => import("@/features/auth/components/settings/security-settings-cards"));
 const APIKeysCard = lazy(() => import("@/features/auth/components/settings/api-key/api-keys-card"));
+const eventWebhookHostsCardFor = retryableLazy(() => import("@/features/auth/components/settings/event-webhook/event-webhook-hosts-card"));
 const OrganizationsCard = lazy(() => import("@/features/auth/components/organization/organizations-card"));
 const OrganizationSettingsCards = lazy(() => import("@/features/auth/components/organization/organization-settings-cards"));
 const OrganizationMembersCard = lazy(() => import("@/features/auth/components/organization/organization-members-card"));
@@ -62,19 +64,22 @@ const ConnectorsPage = lazy(() => import("@/features/settings/connectors/connect
 const MessengerPage = lazy(() => import("@/features/settings/connectors/messenger/messenger-page"));
 
 // Per-tab preload map — each nav item hover triggers only its own chunk.
-const preloadTab: Record<string, () => void> = {
+const preloadTab: Record<string, () => Promise<unknown>> = {
     "app-customization": () => import("@/features/settings/components/account/account-settings"),
     "app-keyboard": () => import("@/features/settings/components/keyboard/keyboard-shortcuts-settings"),
     "auth-account": () => import("@/features/auth/components/settings/account-settings-cards"),
-    "auth-api-keys": () => import("@/features/auth/components/settings/api-key/api-keys-card"),
-    "auth-billing": () => {
-        import("@/features/auth/components/organization/billing-settings-card");
-        import("@/features/billing/components/personal-plan-card");
-    },
-    "auth-members": () => {
-        import("@/features/auth/components/organization/organization-members-card");
-        import("@/features/auth/components/organization/organization-invitations-card");
-    },
+    "auth-api-keys": () =>
+        Promise.all([
+            import("@/features/auth/components/settings/api-key/api-keys-card"),
+            import("@/features/auth/components/settings/event-webhook/event-webhook-hosts-card"),
+        ]),
+    "auth-billing": () =>
+        Promise.all([import("@/features/auth/components/organization/billing-settings-card"), import("@/features/billing/components/personal-plan-card")]),
+    "auth-members": () =>
+        Promise.all([
+            import("@/features/auth/components/organization/organization-members-card"),
+            import("@/features/auth/components/organization/organization-invitations-card"),
+        ]),
     "auth-organization": () => import("@/features/auth/components/organization/organization-settings-cards"),
     "auth-organizations": () => import("@/features/auth/components/organization/organizations-card"),
     "auth-security": () => import("@/features/auth/components/settings/security-settings-cards"),
@@ -102,9 +107,15 @@ const preloadTab: Record<string, () => void> = {
 // Preload all tab chunks in parallel so switching tabs is instant.
 // Call on settings button hover so chunks are ready before the modal opens.
 // Vite deduplicates — safe to call multiple times.
+// A chunk that fails to preload is only a missed head start: opening the tab loads it again and shows its own error, so the failure
+// is not left as an unhandled rejection for the global handler to report.
+const preload = (load: (() => Promise<unknown>) | undefined) => {
+    load?.().catch(() => {});
+};
+
 export const preloadSettingsTabs = () => {
     for (const load of Object.values(preloadTab)) {
-        load();
+        preload(load);
     }
 };
 
@@ -117,21 +128,34 @@ const SettingsLoadingFallback: FC = () => (
     </div>
 );
 
-const SettingsTabError: FC<{ error: Error; onRetry: () => void }> = ({ error, onRetry }) => {
-    const { i18n, t } = useLingui();
-    const userMessage = ErrorUtilities.getUserMessage(error, i18n);
+// Its own boundary and Suspense: a failed load of this card must leave the API keys card beside it usable.
+const EventWebhookHostsSection: FC = () => {
+    const { t } = useLingui();
+    const [retryKey, setRetryKey] = useState(0);
+    const sectionRef = useRef<HTMLDivElement>(null);
+
+    // The Try Again button unmounts with the failed card: focus goes to the section it was in, which is now loading or loaded.
+    useEffect(() => {
+        if (retryKey > 0) {
+            sectionRef.current?.focus();
+        }
+    }, [retryKey]);
+    // React keeps a rejected lazy component rejected: each retry gets a new one, so its import runs again.
 
     return (
-        <div className="flex h-64 flex-col items-center justify-center gap-4 p-6 text-center">
-            <AlertTriangle className="text-destructive h-8 w-8" />
-            <div>
-                <p className="font-medium">{t`Something went wrong`}</p>
-                <p className="text-muted-foreground mt-1 text-sm">{userMessage}</p>
-            </div>
-            <Button onClick={onRetry} size="sm" variant="outline">
-                <RefreshCw className="mr-2 h-4 w-4" />
-                {t`Try Again`}
-            </Button>
+        <div className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-2" ref={sectionRef} tabIndex={-1}>
+            <ErrorBoundary fallback={(error) => <SettingsTabError error={error} onRetry={() => setRetryKey((k) => k + 1)} />} key={retryKey} showToast={false}>
+                <Suspense
+                    fallback={
+                        <div role="status">
+                            <span className="sr-only">{t`Loading webhook hosts…`}</span>
+                            <SettingsLoadingFallback />
+                        </div>
+                    }
+                >
+                    {createElement(eventWebhookHostsCardFor(retryKey))}
+                </Suspense>
+            </ErrorBoundary>
         </div>
     );
 };
@@ -476,7 +500,7 @@ export const SettingsModal: FC = () => {
             return;
         }
 
-        preloadTab[tab]?.();
+        preload(preloadTab[tab]);
         prefetchTabData(tab);
     };
 
@@ -521,7 +545,12 @@ export const SettingsModal: FC = () => {
                 return <AccountSettingsCards />;
             }
             case "auth-api-keys": {
-                return <APIKeysCard />;
+                return (
+                    <div className="space-y-6">
+                        <APIKeysCard />
+                        <EventWebhookHostsSection />
+                    </div>
+                );
             }
             case "auth-billing": {
                 return (
@@ -686,7 +715,7 @@ export const SettingsModal: FC = () => {
                                                             return;
                                                         }
 
-                                                        preloadTab[item.tab]?.();
+                                                        preload(preloadTab[item.tab]);
                                                         prefetchTabData(item.tab);
                                                     }}
                                                     type="button"

@@ -28,6 +28,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import * as z from "zod";
 
+import { findModelById } from "@/components/model-picker/utilities";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import { ReasoningEffortSelector } from "@/features/chat/model-settings/reasoning-effort-selector";
 import ProjectKnowledgeCollections from "@/features/knowledge/components/project-knowledge-collections";
@@ -427,7 +428,7 @@ const ProjectFormDialog = ({ editingProject, onClose, open }: ProjectFormDialogP
 
                                     <form.Subscribe selector={(state) => state.values.defaultModel}>
                                         {(defaultModel) => {
-                                            const selectedModel = models.find((m) => m.id === defaultModel);
+                                            const selectedModel = findModelById(models, defaultModel);
 
                                             if (!selectedModel) {
                                                 return null;

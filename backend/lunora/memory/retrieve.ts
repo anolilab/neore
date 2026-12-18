@@ -281,16 +281,35 @@ export const retrieveRelevantMemories = internalAction
                     // crowd the chat's own out of the fetch. Until then, the unfiltered query and `topScopedHits` below.
                     const scopeKeys = gate.scopeFilter ? scopesOf(scope).flatMap((pair) => memoryScopeKey(pair) ?? []) : [];
 
-                    const filtering = scopeKeys.length > 0;
+                    let filtering = scopeKeys.length > 0;
 
-                    const vectorResults = await searchVectors(ctx, queryVector, {
-                        dimension: dimension as VectorDimension,
-                        limit: VECTOR_FETCH_K,
-                        ...(filtering && { metadataFilter: { memory_scope: { $in: scopeKeys } } }),
-                        model: MEMORY_EMBEDDING_MODEL_NAME,
-                        searchAllMessagesForUserId: args.userId,
-                        table: "memories",
-                    });
+                    const search = async (filtered: boolean) =>
+                        await searchVectors(ctx, queryVector, {
+                            dimension: dimension as VectorDimension,
+                            limit: VECTOR_FETCH_K,
+                            ...(filtered && { metadataFilter: { memory_scope: { $in: scopeKeys } } }),
+                            model: MEMORY_EMBEDDING_MODEL_NAME,
+                            searchAllMessagesForUserId: args.userId,
+                            table: "memories",
+                        });
+
+                    let vectorResults = await search(filtering);
+
+                    // The gate was read before the candidates were loaded and the query embedded: a guest merge since then has
+                    // reset the verification, so memories it imported may not be keyed in the index yet and a full filtered cut could
+                    // crowd out their keyword matches. Asked again, and the unfiltered query used when the marker is gone.
+                    if (filtering) {
+                        const current = await ctx.runQuery(internal.memory.functions.getMemoryRetrievalGate, {
+                            ...(args.organizationId && { organizationId: args.organizationId }),
+                            ...(args.threadId && { threadId: args.threadId }),
+                            userId: args.userId,
+                        });
+
+                        if (!current.scopeFilter) {
+                            filtering = false;
+                            vectorResults = await search(false);
+                        }
+                    }
 
                     // Only a search that answered counts as filtered: a throw leaves the keyword fallback's log unfiltered.
                     scopeFiltered = filtering;

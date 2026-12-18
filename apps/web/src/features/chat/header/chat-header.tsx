@@ -15,6 +15,7 @@ import { beginTitleSave, queueTitleWrite, settleTitleSave, titleOnScreen, useTit
 import { useThreadActions } from "@/features/chat/core/stores/thread-store-hooks";
 import GroupParticipantBar from "@/features/chat/group/group-participant-bar";
 import ThreadImagesButton from "@/features/chat/image-gallery/thread-images-button";
+import CopySharedChatButton from "@/features/chat/sharing/copy-shared-chat-button";
 import ThreadShareButton from "@/features/chat/sharing/thread-share-button";
 import { useThreadContextShown } from "@/features/chat/sidebar/use-thread-context-shown";
 import ThreadPullRequests from "@/features/develop/components/thread-pull-requests";
@@ -145,6 +146,7 @@ const ChatSiteHeader: FC<{ threadId?: string }> = ({ threadId }) => {
                     {/* In the header, never the overflow menu: its hourglass is the warning that a chat is auto-deleted, and one place
                         for it means changing the mode never moves the control the user is working. */}
                     <TemporaryChatDropdown threadId={actualThreadId} />
+                    <CopySharedChatButton ownerId={threadData?.userId} threadId={actualThreadId} />
                     <ThreadShareButton threadId={actualThreadId} />
                     <SidebarTrigger className="text-muted-foreground hover:text-foreground" icon={<PanelRightIcon />} name="right" />
                 </>
@@ -160,16 +162,17 @@ const ChatSiteHeader: FC<{ threadId?: string }> = ({ threadId }) => {
             trigger={<SidebarTrigger className="ml-2" name="left" />}
             workspaceSwitch
         >
-            <div className="flex items-center gap-2">
+            {/* `min-w-0` down to the title, so a long one shortens (its text already truncates) instead of pushing the header's actions off a phone. */}
+            <div className="flex min-w-0 items-center gap-2">
                 <InlineEdit
-                    className="border-none px-0 py-0 text-sm font-medium hover:bg-transparent"
+                    className="min-w-0 border-none px-0 py-0 text-sm font-medium hover:bg-transparent"
                     defaultValue={isValid ? undefined : title}
                     disabled={isValid ? !model : false}
                     onSave={isValid && model ? handleSave : undefined}
                     renderInput={(props) => (
                         <input
                             {...props}
-                            className="focus-visible:ring-ring/50 h-7 min-w-[200px] border-none bg-transparent py-0 text-sm leading-tight font-medium shadow-none focus:outline-none focus-visible:ring-1"
+                            className="focus-visible:ring-ring/50 h-7 w-[200px] min-w-0 shrink border-none bg-transparent py-0 text-sm leading-tight font-medium shadow-none focus:outline-none focus-visible:ring-1"
                         />
                     )}
                     // The title is prose: the desktop shell turns spellcheck off page-wide.

@@ -23,8 +23,9 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { ActionCtx, MutationCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
-import { setMemoryVectorOwnerKey } from "../agent/table-writes";
+import { setMemoryVectorBucket, setMemoryVectorOwnerKey } from "../agent/table-writes";
 import { vectorFilterKey } from "../agent/vector/index";
+import { newMemoryBucket } from "../agent/vector/memory-bucket";
 import { getVectorIndexName, vVectorId } from "../agent/vector/tables";
 import { encodeVector } from "../embed";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
@@ -48,7 +49,8 @@ export const RUN_CALL_BUDGET = 40;
 
 /**
  * Vectors one batch reads back and probes. A batch costs a `getByIds`, a filtered query per vector (the probe), and, for what it
- * repairs, a read of their values, an upsert each and a check: at most {@link BATCH_CALLS}. A run starts a batch only with that
+ * repairs, the requeue mutation and the write it queues for each (a second one for a row the mutation also patches, which has no
+ * probe to pay for): at most {@link BATCH_CALLS}. A run starts a batch only with that
  * much of its budget left, so a batch is never cut short, and the position within a page is saved at a batch boundary.
  */
 export const PROBE_BATCH = 5;
@@ -73,6 +75,8 @@ const vEntry = v.object({
     archived: v.optional(v.boolean()),
     /** The row's creation time: with the id, its place in the page's order. */
     at: v.number(),
+    /** The probe bucket the row stores (`agent/vector/memory-bucket.ts`); absent on a vector written before it existed. */
+    bucket: v.optional(v.string()),
     /** Upserted again whatever the index answers (the one-time backfill of vectors written before the metadata index). */
     force: v.boolean(),
     key: v.string(),
@@ -86,6 +90,7 @@ const vEntry = v.object({
 type Entry = {
     archived?: boolean;
     at: number;
+    bucket?: string;
     force: boolean;
     key: string;
     model_table_threadId?: string;
@@ -159,8 +164,13 @@ export const memoryVectorEntriesPage = internalQuery
             entries.push({
                 ...(row.archived !== undefined && { archived: row.archived }),
                 at: row._creationTime,
-                // Also a row whose stored owner key is not the owner's (a merged guest's): the repair corrects it with the write.
-                force: (walk !== null && row._creationTime < walk.claimedAt) || row.model_table_userId !== vectorFilterKey(row.model, "memories", args.userId),
+                ...(row.memory_bucket !== undefined && { bucket: row.memory_bucket }),
+                // Also a row with no probe bucket (written before the field) and one whose stored owner key is not the owner's (a
+                // merged guest's): the repair gives or corrects it in the same transaction as the write.
+                force:
+                    (walk !== null && row._creationTime < walk.claimedAt) ||
+                    row.memory_bucket === undefined ||
+                    row.model_table_userId !== vectorFilterKey(row.model, "memories", args.userId),
                 key,
                 ...(row.model_table_threadId !== undefined && { model_table_threadId: row.model_table_threadId }),
                 // From the memory's current owner, not the stored column: a merged guest's vector can still name the guest there.
@@ -174,9 +184,10 @@ export const memoryVectorEntriesPage = internalQuery
     });
 
 /** The columns the schema's `.vectorize(...)` on `embeddings_1024` lists, as its sync writes them. */
-const indexMetadata = (row: Doc<"embeddings_1024">, key: string, userId: string): Record<string, unknown> => {
+const indexMetadata = (row: Doc<"embeddings_1024">, key: string, userId: string, bucket: string): Record<string, unknown> => {
     return {
         ...(row.archived !== undefined && { archived: row.archived }),
+        memory_bucket: bucket,
         memory_scope: key,
         ...(row.model_table_threadId !== undefined && { model_table_threadId: row.model_table_threadId }),
         // From the memory's current owner, not the stored column: a merged guest's vector can still name the guest there.
@@ -188,8 +199,9 @@ const indexMetadata = (row: Doc<"embeddings_1024">, key: string, userId: string)
  * Writes the index copy of each of `ids` again, in the shard's own transaction: the row is read, checked and queued for the index
  * (`ctx.vectors.upsert`, which runs after this commit) in one step, so the write is ordered with a memory's own delete, whose
  * index delete is queued the same way. A vector whose memory is gone, or no longer points to it, or is being erased, is not
- * written. Whatever the queued write does is read back by the next pass, since a failed after-commit write is not reported here.
- * The ids written.
+ * written. A row with no probe bucket (written before the field) is given one, and a merged guest's owner key is corrected, in that
+ * same transaction, so the row and the index agree and no vector is written outside this order. Whatever the queued write does is
+ * read back by the next pass, since a failed after-commit write is not reported here. The ids written.
  */
 export const requeueMemoryVectors = async (ctx: MutationCtx, userId: string, ids: ReadonlyArray<string>): Promise<string[]> => {
     if (await isAccountDeletionUnderway(ctx, userId)) {
@@ -224,11 +236,18 @@ export const requeueMemoryVectors = async (ctx: MutationCtx, userId: string, ids
             await setMemoryVectorOwnerKey(ctx.db, row._id, ownerKey);
         }
 
+        let bucket = row.memory_bucket;
+
+        if (bucket === undefined) {
+            bucket = newMemoryBucket();
+            await setMemoryVectorBucket(ctx.db, row._id, bucket);
+        }
+
         await ctx.vectors.upsert(INDEX_NAME as Parameters<typeof ctx.vectors.upsert>[0], {
             embed: () => row.vector,
             id,
             input: encodeVector(row.vector),
-            metadata: indexMetadata(row, key, userId),
+            metadata: indexMetadata(row, key, userId, bucket),
         });
         written.push(id);
     }
@@ -337,7 +356,11 @@ const repairBatch = async (ctx: ActionCtx, entries: Entry[], budget: Budget): Pr
             const metadata = held.get(entry.vectorId);
 
             // Both keys the filtered query matches on: the scope and the owning user (a merged guest's vector can still name the guest).
-            if (metadata?.memory_scope !== entry.key || (entry.model_table_userId !== undefined && metadata.model_table_userId !== entry.model_table_userId)) {
+            if (
+                metadata?.memory_scope !== entry.key ||
+                metadata.memory_bucket !== entry.bucket ||
+                (entry.model_table_userId !== undefined && metadata.model_table_userId !== entry.model_table_userId)
+            ) {
                 missing.push(entry);
 
                 continue;
@@ -349,6 +372,8 @@ const repairBatch = async (ctx: ActionCtx, entries: Entry[], budget: Budget): Pr
             const found = await ctx.vectors.query(INDEX_NAME as Parameters<typeof ctx.vectors.query>[0], {
                 filter: {
                     memory_scope: { $in: [entry.key] },
+                    // The bucket splits identical embeddings into a few per query, so a short answer proves a vector missing.
+                    ...(entry.bucket !== undefined && { memory_bucket: entry.bucket }),
                     ...(entry.model_table_userId !== undefined && { model_table_userId: entry.model_table_userId }),
                 },
                 topK: PROBE_TOP_K,
@@ -368,8 +393,9 @@ const repairBatch = async (ctx: ActionCtx, entries: Entry[], budget: Budget): Pr
     }
 
     // One mutation for the batch: the rows are re-read and queued for the index in the shard's own transaction. It costs a call, and
-    // one more for each write it queues.
-    spend(budget, 1 + missing.length);
+    // one more for each write it queues, and another for a forced row, which the mutation may also patch (a bucket, an owner key) and
+    // so queue the patch's own write. A forced row skipped the probe, so a batch still fits {@link BATCH_CALLS}.
+    spend(budget, 1 + missing.length + missing.filter((entry) => entry.force).length);
 
     const written = await ctx.runMutation(internal.memory.vector_scope_verify.requeueMemoryVectorsStep, {
         ids: missing.map((entry) => entry.vectorId as Id<"embeddings_1024">),
