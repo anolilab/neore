@@ -38,16 +38,23 @@ export const FOCUS_FRAMES = 60;
 /** The composer's input: the chat editor, or a worker's textarea (which has no textbox role). */
 export const COMPOSER_INPUT = '[role="textbox"], textarea[data-focus-area="composer"]';
 
+/** Only a chat's composer, by the focus area every one carries: not another editor on the page, such as the canvas beside the chat. */
+export const COMPOSER_ONLY = '[data-focus-area="composer"]';
+
 /**
  * Moves focus into a pane's composer once it has mounted (it loads lazily). `onSettled` runs once: with `true` when the composer has taken
  * focus, with `false` when it did not mount within `FOCUS_FRAMES` frames. Returns a function that stops the retries.
+ * Focus is taken only from `startedFrom` (where it was when the request began, by default now) or from the page: once the person has moved
+ * it elsewhere, the composer leaves it there.
  */
-export const focusComposerWhenMounted = (pane: { current: HTMLElement | null }, onSettled: (focused: boolean) => void): (() => void) => {
+export const focusComposerWhenMounted = (
+    pane: { current: HTMLElement | null },
+    onSettled: (focused: boolean) => void,
+    startedFrom: Element | null = document.activeElement,
+    selector: string = COMPOSER_INPUT,
+): (() => void) => {
     let frame = 0;
     let frames = 0;
-    // Focus is taken only from where it was when the request began, or from the page: once the person has moved it elsewhere, the composer
-    // leaves it there.
-    const startedFrom = document.activeElement;
     const focusEditor = () => {
         const current = document.activeElement;
 
@@ -57,7 +64,7 @@ export const focusComposerWhenMounted = (pane: { current: HTMLElement | null }, 
             return;
         }
 
-        const editor = pane.current?.querySelector<HTMLElement>(COMPOSER_INPUT);
+        const editor = pane.current?.querySelector<HTMLElement>(selector);
 
         if (editor) {
             editor.focus();
