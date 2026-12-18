@@ -605,9 +605,9 @@ describe("account deletion workflow: usage exports", () => {
         const purges = runs().filter((entry) => isPurge(entry.ref));
 
         expect(purges.map((entry) => entry.args["force"])).toStrictEqual([false, false, false]);
-        // The usage-export waits, plus the grace waits every deletion takes before its routes are drained (pins, and saved send claims).
+        // The usage-export waits, plus the grace waits every deletion takes before its routes are drained (pins and saved send claims share it).
         expect(sleeps.filter((duration) => duration === "1 minute")).toHaveLength(2);
-        expect(sleeps.filter((duration) => duration === "2 minutes")).toHaveLength(2);
+        expect(sleeps.filter((duration) => duration === "2 minutes")).toHaveLength(1);
         expect(completionIndex()).toBeGreaterThan(-1);
         // Completion is recorded only after the final purge, so the request is never complete while a purge is still pending.
         const lastPurgeAt = trace.findLastIndex((entry) => entry.kind === "run" && isPurge(entry.ref));
@@ -654,7 +654,7 @@ describe("account deletion workflow: usage exports", () => {
         expect(purges).toHaveLength(121);
         expect(purges.at(-1)?.args["force"]).toBe(true);
         expect(sleeps.filter((duration) => duration === "1 minute")).toHaveLength(120);
-        expect(sleeps.filter((duration) => duration === "2 minutes")).toHaveLength(2);
+        expect(sleeps.filter((duration) => duration === "2 minutes")).toHaveLength(1);
         expect(completionIndex()).toBeGreaterThan(-1);
     });
 });
@@ -670,13 +670,13 @@ describe("account deletion workflow: the owner-shard sweep", () => {
         expect(sleeps).toContain("2 minutes");
     });
 
-    it("marks the account erasing, sweeps its saved send claims, waits the grace, and only then sweeps them again, before the user's own rows go", async () => {
+    it("marks the account erasing, sweeps its saved send claims, waits the one grace the pins wait too, and only then sweeps them again, before the user's own rows go", async () => {
         await execute();
 
         const names = stepNames();
         const marker = names.indexOf("begin-account-erasure");
         const first = names.indexOf("erase-start-claims-on-owner-shards");
-        const grace = names.indexOf("erase-start-claims-grace");
+        const grace = names.indexOf("erase-pins-grace");
         const again = names.indexOf("erase-start-claims-on-owner-shards-again");
         const own = names.indexOf("delete-user-integrations");
 

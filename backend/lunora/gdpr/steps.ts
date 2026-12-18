@@ -539,7 +539,27 @@ export const eraseStartClaimsOnOwnerShards = internalAction
     .input({ userId: v.string() })
     .output(v.object({ hasMore: v.boolean() }))
     .action(async ({ args: { userId }, ctx: context }) => {
-        // Routes that point at this account's own shard go too: the shard is going, and they would name an account that is gone.
+        // The claims collaborators made on this account's own shard are erased first, while the routes that name them are still there;
+        // then the routes go too: the account is going, and they would name one that is gone.
+        const senders = await context.runQuery(internal.chat.start_claim.listStartClaimSendersOfOwner, {
+            limit: SWEEP_CLAIM_OWNERS_PER_ACTION,
+            ownerId: userId,
+        });
+
+        for (const senderId of senders) {
+            let more = true;
+
+            while (more) {
+                const batch = await callOnShard(internal.chat.start_claim.eraseStartClaimsOfUser, { userId: senderId }, { shardKey: userId });
+
+                more = batch.hasMore;
+            }
+
+            // This sender's route goes once its claims have, so a full page does not come back on the next call.
+
+            await context.runMutation(internal.chat.start_claim.dropStartClaimRoute, { ownerId: userId, userId: senderId });
+        }
+
         const owned = await context.runMutation(internal.chat.start_claim.dropStartClaimRoutesOfOwner, { ownerId: userId });
         const owners = await context.runQuery(internal.chat.start_claim.listStartClaimRoutes, { limit: SWEEP_CLAIM_OWNERS_PER_ACTION, userId });
         const { unfinished } = await sweepClaimOwners(
@@ -554,7 +574,10 @@ export const eraseStartClaimsOnOwnerShards = internalAction
             { budget: SWEEP_CALL_BUDGET - 1 },
         );
 
-        return { hasMore: owned.hasMore || unfinished !== null || owners.length === SWEEP_CLAIM_OWNERS_PER_ACTION };
+        return {
+            hasMore:
+                senders.length === SWEEP_CLAIM_OWNERS_PER_ACTION || owned.hasMore || unfinished !== null || owners.length === SWEEP_CLAIM_OWNERS_PER_ACTION,
+        };
     });
 
 /**

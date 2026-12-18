@@ -25,6 +25,7 @@ import {
     CHAT_START_SCOPE,
     chatStartFingerprint,
     claimChatStart,
+    recordStartSaved,
     recordStartTitlesScheduled,
     releaseChatStart,
     saveStartPrompt,
@@ -34,6 +35,7 @@ import {
     dropStartClaimRoutesOfOwner,
     eraseStartClaimsOfUser,
     listStartClaimRoutes,
+    listStartClaimSendersOfOwner,
 } from "./start-claim";
 import { createStreamWithMessage } from "./streaming";
 
@@ -1208,6 +1210,38 @@ describe("/chat/start with clientMessageId", () => {
         expect(await countRows("startClaimRoutes")).toBe(0);
     });
 
+    it("erases the collaborators' claims on an erased owner's shard before the routes that locate them go", async () => {
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId, userId: "collaborator" }),
+        );
+        state.userId = "collaborator";
+        await send({ clientMessageId: "theirs-on-an-owner", threadId });
+        state.userId = OWNER;
+
+        const claimsOf = async (userId: string) =>
+            await run(
+                async (ctx) =>
+                    (await ctx.db.query("idempotencyClaims").collect()).filter(
+                        (claim: { scope: string; userId?: string }) => claim.scope === CHAT_START_SCOPE && claim.userId === userId,
+                    ).length,
+            );
+
+        // The owner is erased: the senders their routes name are read first, their claims go, and only then the routes.
+        const senders = await run(async (ctx) => await ctx.runQuery(listStartClaimSendersOfOwner, { limit: 10, ownerId: OWNER }));
+
+        expect(senders).toStrictEqual(["collaborator"]);
+
+        for (const senderId of senders) {
+            await run(async (ctx) => await ctx.runMutation(eraseStartClaimsOfUser, { userId: senderId }));
+        }
+
+        await run(async (ctx) => await ctx.runMutation(dropStartClaimRoutesOfOwner, { ownerId: OWNER }));
+
+        expect(await claimsOf("collaborator")).toBe(0);
+        expect(await countRows("startClaimRoutes")).toBe(0);
+    });
+
     it("removes the routes that point at an erased owner's shard, and no other", async () => {
         await run(async (ctx) => {
             await ctx.db.insert("startClaimRoutes", { accountId: "c1", createdAt: 1, ownerId: "erased-owner", userId: "c1" });
@@ -1233,6 +1267,35 @@ describe("/chat/start with clientMessageId", () => {
 
         await run(async (ctx) => await ctx.db.patch("threads", found.threadId, { deletingAt: Date.now() }));
         expect((await lookup()).outcome).toBe("gone");
+    });
+
+    it("records nothing, and extends no claim, for a send that lands after its chat was deleted", async () => {
+        const other = await run(async (ctx) => await ctx.db.insert("threads", { model: MODEL, status: "active", title: "Doomed", userId: OWNER }));
+        const fingerprint = await chatStartFingerprint({ contentType: "text", prompt: "late", threadId: other });
+        const claimed = await run(
+            async (ctx) => await ctx.runMutation(claimChatStart, { clientMessageId: "after-delete", fingerprint, streams: true, userId: OWNER }),
+        );
+
+        expect(claimed.outcome).toBe("claimed");
+
+        const before = await run(async (ctx) =>
+            (await ctx.db.query("idempotencyClaims").collect()).find((claim: { key: string }) => claim.key === `${OWNER}:after-delete`),
+        );
+
+        // The chat is deleted for good before the send reaches its save.
+        await run(async (ctx) => await ctx.db.patch("threads", other, { deletingAt: Date.now() }));
+
+        await expect(
+            run(async (ctx) => await recordStartSaved({ db: ctx.db, now: Date.now() }, claimed.claim, { messageId: "m1", model: MODEL, threadId: other })),
+        ).rejects.toThrow();
+
+        const after = await run(async (ctx) =>
+            (await ctx.db.query("idempotencyClaims").collect()).find((claim: { key: string }) => claim.key === `${OWNER}:after-delete`),
+        );
+
+        expect(after.expiresAt).toBe(before.expiresAt);
+        expect(after.result).not.toContain("m1");
+        expect(after.threadId).toBeUndefined();
     });
 
     it("does not relink a legacy claim of an account that was erased before the backfill reached it, and removes the claim", async () => {

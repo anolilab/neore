@@ -716,6 +716,18 @@ describe("the chat screen's composer", () => {
         expect(harness.startedIds).toHaveLength(0);
         expect(mounted.container?.textContent).toContain("Trashed chat prompt");
         expect(returnedPrompts.isRefused("t8")).toBe(false);
+
+        // A second Resend asks again, so a chat still in the trash is not sent to, and the prompt is still there.
+        harness.holdStart = false;
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+        });
+        await vi.waitFor(() => {
+            expect(mounted.container?.textContent).toContain("in the trash");
+        });
+
+        expect(harness.startedIds).toHaveLength(0);
+        expect(mounted.container?.textContent).toContain("Trashed chat prompt");
     });
 
     it("lists a new chat left with a failed prompt, and reopens it with that prompt", async () => {
@@ -1109,16 +1121,27 @@ describe("the chat screen's composer", () => {
             await forgetStarted;
         });
 
-        // The refusal is public. While the saved copy is still being dropped, a read succeeds (the lock was lifted) and a prompt is queued.
+        // The refusal is public. While the saved copy is still being dropped, the lock is lifted, a read succeeds and shows the chat, and a
+        // prompt is queued.
+        harness.newestPageGate = undefined;
         act(() => {
             returnedPrompts.allow("t1", Date.now() + 1);
             returnedPrompts.add("t1", { clientMessageId: "kept", prompt: "Queued after it reopened", reason: "x" });
+        });
+        stable.offline.refreshTick = 1;
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await vi.waitFor(() => {
+            expect(mounted.container?.textContent).toContain("An earlier answer");
         });
         await act(async () => {
             releaseForget?.();
         });
 
         expect(returnedPrompts.list("t1").map((item) => item.prompt)).toStrictEqual(["Queued after it reopened"]);
+        // The late repeat of the old refusal does not blank the chat that reopened since.
+        expect(mounted.container?.textContent).toContain("An earlier answer");
     });
 
     it("treats a start the server refuses for the chat like a refused read: no item is kept or given back", async () => {

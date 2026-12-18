@@ -458,6 +458,16 @@ export const listStartClaimRoutes = internalQuery
         });
     });
 
+/** The senders whose claims sit on an erased chat owner's shard, from the routes that name it: a page, as their claims go before the routes. */
+export const listStartClaimSendersOfOwner = internalQuery
+    .input({ limit: v.number(), ownerId: v.string().max(MAX_LENGTH.id) })
+    .output(v.array(v.string()))
+    .query(async ({ args: { limit, ownerId }, ctx }) => {
+        const { page } = await ctx.db.startClaimRoutes.findMany({ consistency: "primary", limit, where: { ownerId } });
+
+        return [...new Set(page.map((route) => route.userId))];
+    });
+
 /**
  * Removes the routes that point at an erased chat owner's shard, a batch per call: their shard goes with them, and a collaborator's
  * route to it names an account that is gone. Repeated by the erasure while `hasMore`.
@@ -641,7 +651,7 @@ export const recordStartSaved = async (
     const { existing, record } = await heldClaim(ctx, claim);
 
     // The marker is read from a global table and the writes below go to this shard and another table: the platform has no fence across them,
-    // so a send whose read precedes an erasure can commit after its second sweep (`docs/agents/lunora-upstream.md`).
+    // so a send whose read precedes an erasure can commit after its second sweep (anolilab/lunora#1883, `docs/agents/lunora-upstream.md`).
     // An account being erased saves nothing new: the erasure's sweep of its claims has read their routes already, or is about to, and a
     // route or claim written after it would outlive the account. The same marker the pin writes check in their own transaction.
     // A finished erasure has no marker left, so the account's absence says it: its user row is gone.
@@ -657,9 +667,16 @@ export const recordStartSaved = async (
 
     // A collaborator's claim sits on the owner's shard, out of reach of their own account erasure: the route recorded here is how the
     // erasure finds it (`eraseStartClaimsOfUser`). The owner's own claims are erased with their shard.
-    const thread = await ctx.db.get("threads", saved.threadId as Id<"threads">);
+    // Read past row-level security, as the lookup is: a collaborator's guarded read of a shared chat would find nothing.
+    const thread = await systemDb(ctx).get("threads", saved.threadId as Id<"threads">);
 
-    if (thread?.userId !== undefined && existing.userId !== undefined && thread.userId !== existing.userId) {
+    // A chat deleted, being deleted or in the trash, or gone, takes no record: a send landing after the delete would leave its ids for a
+    // year. The send is refused as a resend of a tombstoned claim is (`gone`).
+    if (thread === null || thread.deleted === true || thread.deletingAt !== undefined) {
+        throw new LunoraError("NOT_FOUND", "Thread not found");
+    }
+
+    if (thread.userId !== undefined && existing.userId !== undefined && thread.userId !== existing.userId) {
         await ensureStartClaimRoute(ctx, thread.userId, existing.userId);
     }
 

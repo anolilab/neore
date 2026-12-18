@@ -276,6 +276,19 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
         // The pins this user made on other owners' threads are removed from those owners' shards first: their routes are the only way to find them.
         const firstOwners = await sweepOwnerShards("erase-pins-on-owner-shards");
 
+        // A collaborator's saved send claims sit on the chat owners' shards, out of reach of the delete of the user's own rows
+        // (`chat/start-claim.ts`). They are swept now and again after the grace below, which the pins wait for too: a send admitted just
+        // before the erasure marker and saved after this read is found by the second sweep, and no wait is added.
+        await drain(
+            "erase-start-claims-on-owner-shards",
+            async (round) =>
+                await context.run(
+                    internal.gdpr.steps.eraseStartClaimsOnOwnerShards,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "erase-start-claims-on-owner-shards", round) },
+                ),
+        );
+
         // Owner shards named by a route are fenced before their sweep. A pin write on a fenced shard is refused in its own transaction, and a
         // write that committed before its fence is swept. So a pin on a known owner shard cannot outlive the erasure. The grace sweep still
         // runs: it picks up a pin on a shard whose route was written after the first route read. That gap has no fence, so it stays a timing
@@ -295,6 +308,16 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
         );
 
         const secondOwners = await sweepOwnerShards("erase-pins-on-owner-shards-again");
+
+        await drain(
+            "erase-start-claims-on-owner-shards-again",
+            async (round) =>
+                await context.run(
+                    internal.gdpr.steps.eraseStartClaimsOnOwnerShards,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "erase-start-claims-on-owner-shards-again", round) },
+                ),
+        );
 
         // The owner shards are lifted now, from every owner both passes fenced, and before the routes go: the owners live only in those
         // routes, so a fresh instance that restarts after the drain could not find them. Once lifted, a pin write of the account is still
@@ -553,28 +576,6 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                     internal.gdpr.steps.deletion_steps.deleteUserProjectImages,
                     { userId: args.userId },
                     { dedupId: stepDedupId(scope, "release-user-project-images", round) },
-                ),
-        );
-        // A collaborator's saved send claims sit on the chat owners' shards, out of reach of the delete below (`chat/start-claim.ts`).
-        await drain(
-            "erase-start-claims-on-owner-shards",
-            async (round) =>
-                await context.run(
-                    internal.gdpr.steps.eraseStartClaimsOnOwnerShards,
-                    { userId: args.userId },
-                    { dedupId: stepDedupId(scope, "erase-start-claims-on-owner-shards", round) },
-                ),
-        );
-        // A send admitted just before the erasure marker can save after the sweep above read the routes: the grace passes, and a second
-        // sweep takes what that send recorded (`chat/start-claim.ts`, the marker is checked when the claim is saved).
-        await context.step.sleep("erase-start-claims-grace", "2 minutes");
-        await drain(
-            "erase-start-claims-on-owner-shards-again",
-            async (round) =>
-                await context.run(
-                    internal.gdpr.steps.eraseStartClaimsOnOwnerShards,
-                    { userId: args.userId },
-                    { dedupId: stepDedupId(scope, "erase-start-claims-on-owner-shards-again", round) },
                 ),
         );
         await drain(

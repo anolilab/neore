@@ -341,6 +341,12 @@ const Chat = () => {
     // Locked, gone or no longer shared: the saved copy is dropped, and nothing of it stays on screen.
     const showRefused = useCallback(
         (refusedThreadId: string, { isPublished = false }: { isPublished?: boolean } = {}) => {
+            // A refusal read earlier and published then is acted on once: a repeat of it after the chat reopened (the refusal lifted)
+            // clears nothing.
+            if (isPublished && !returnedPrompts.isRefused(refusedThreadId)) {
+                return;
+            }
+
             clearRefusedScreen();
 
             // Its returned prompts may be saved messages of it: none stays to read or resend. Once per refusal: a read's refusal was
@@ -787,7 +793,10 @@ const Chat = () => {
             return undefined;
         }
 
-        returnedPrompts.update(item.id, { savedThreadId: saved.threadId });
+        // A chat that is trashed or off limits is looked up again on the next resend: it may be restored or granted meanwhile.
+        if (saved.outcome !== "trashed" && saved.outcome !== "denied") {
+            returnedPrompts.update(item.id, { savedThreadId: saved.threadId });
+        }
 
         if (saved.outcome === "ok") {
             return undefined;
