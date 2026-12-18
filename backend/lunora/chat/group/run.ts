@@ -450,6 +450,7 @@ const runSpeaker = async (
                 stop: stopping,
                 streamId: turn.streamId,
                 threadId: turn.threadId,
+                userId: turn.userId,
             });
 
             await markSpeaker([...stoppedIds, ...(result.savedMessages ?? []).map((m) => m._id as string)]);

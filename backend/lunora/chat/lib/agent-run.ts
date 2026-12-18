@@ -43,6 +43,7 @@ import { DEFAULT_USAGE_LIMIT_PREFERENCES, type UsageLimitPreferences, usageLimit
 import { gatewayFetch } from "../../lib/services";
 import getAgent from "./get-agent";
 import type { AutoApprovals } from "./low-risk-approval";
+import { sharedBatchMaskFor } from "./shared-thread-mask";
 import { systemContextKinds } from "./system-context-kinds";
 import { injectsUntrustedContext } from "./low-risk-approval";
 import { isRunReplaced } from "./run-epoch";
@@ -1704,7 +1705,7 @@ export const finishRun = async (
  * Returns the ids of the rows this saved (none when no text was owed).
  */
 export const endStoppedRun = async (
-    ctx: Pick<ActionCtx, "runMutation">,
+    ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
     error: unknown,
     args: {
         agentName?: string;
@@ -1718,6 +1719,8 @@ export const endStoppedRun = async (
         stop: AbortController;
         streamId: string;
         threadId: string;
+        /** The person whose run this is: in a shared thread the owed text is stored masked with their terms. */
+        userId: string;
     },
 ): Promise<string[]> => {
     if (!isStreamWriteRefused(error)) {
@@ -1729,13 +1732,18 @@ export const endStoppedRun = async (
         throw originalWriteError(error);
     }
 
+    // What the run wrote is its author's text with the terms restored; in a shared thread the owed text is stored masked.
+    const shared = await sharedBatchMaskFor(ctx, args.threadId as Id<"threads">, args.userId);
+    const maskText = (text: string) => (shared ? shared.mask.mask(text) : text);
+
     const stopped = await ctx
         .runMutation(internal.chat.streaming.persistent.library.finishStoppedReply, {
             ...(args.agentName !== undefined && { agentName: args.agentName }),
             continuation: args.continuation,
+            ...(shared && { maskOwner: shared.owner }),
             order: args.order,
-            pendingReasoning: error.pending.reasoning,
-            pendingText: error.pending.text,
+            pendingReasoning: maskText(error.pending.reasoning),
+            pendingText: maskText(error.pending.text),
             promptMessageId: args.promptMessageId,
             streamId: args.streamId as Id<"persistentStreams">,
         })
@@ -2240,6 +2248,7 @@ export const resumeApprovedRun = async (
                 stop: stopping,
                 streamId,
                 threadId,
+                userId,
             });
 
             // The steps that finished before the stop are a reply like any other on the usage page; nothing is mined for memory.

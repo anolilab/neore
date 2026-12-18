@@ -536,6 +536,8 @@ export const finishStoppedReply = internalMutation
         agentName: v.optional(v.string().max(MAX_LENGTH.short)),
         /** A continuation's rows take their own order and branch from the tool result (`promptMessageId`). */
         continuation: v.boolean(),
+        /** The person whose terms masked `pendingText` and `pendingReasoning` (a shared thread's, `endStoppedRun`); stamped on the saved row. */
+        maskOwner: v.optional(v.string().max(MAX_LENGTH.id)),
         order: v.number(),
         pendingReasoning: v.string().max(MAX_LENGTH.document),
         pendingText: v.string().max(MAX_LENGTH.document),
@@ -602,6 +604,7 @@ export const finishStoppedReply = internalMutation
             const saved = await addMessagesHandler(ctx, {
                 agentName: args.agentName,
                 failPendingSteps: false,
+                ...(args.maskOwner !== undefined && { maskOwner: args.maskOwner }),
                 messages: [{ message: { content, role: "assistant" }, status: "success" }],
                 pendingMessageId: pending?._id,
                 threadId,

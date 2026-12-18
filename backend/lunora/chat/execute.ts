@@ -907,6 +907,7 @@ export const runStreamingAgent = internalAction
                         stop: stopping,
                         streamId,
                         threadId,
+                        userId,
                     });
 
                     // The steps that finished before the stop are a reply like any other on the usage page; nothing is mined for memory.

@@ -9,7 +9,7 @@ import { assertRunHeld, vRunHold } from "../chat/lib/run-epoch";
 import { withholdPrivateToolResults } from "../chat/lib/private-tool-results";
 import { getAuthUserIdentity } from "../auth";
 import { getSession } from "../auth/session";
-import { viewRowsFor } from "../chat/sensitive-terms-store";
+import { maskRowsOnThisShard, viewRowsFor } from "../chat/sensitive-terms-store";
 import { omit } from "../lib/collections";
 
 /**
@@ -603,17 +603,28 @@ export const finalizeMessage = internalMutation
             const messages = await getStreamingMessagesWithMetadata(ctx, message, result);
 
             if (messages.length > 0) {
-                await addMessagesHandler(ctx, {
-                    agentName: message.agentName ?? undefined,
-                    embeddings: undefined,
-                    failPendingSteps: false,
-                    messages,
-                    pendingMessageId: messageId,
-                    threadId: message.threadId,
-                    userId: message.userId ?? undefined,
-                });
+                // The deltas hold the author's text with their terms restored: in a shared thread it is stored masked, or not at all.
+                const thread = await ctx.db.get("threads", message.threadId);
+                const author = message.userId ?? thread?.userId;
+                const masked = thread && author ? await maskRowsOnThisShard(ctx, thread, author, messages) : { rows: messages };
 
-                return null;
+                if (masked) {
+                    await addMessagesHandler(ctx, {
+                        agentName: message.agentName ?? undefined,
+                        embeddings: undefined,
+                        failPendingSteps: false,
+                        ...(masked.maskOwner !== undefined && { maskOwner: masked.maskOwner }),
+                        messages: masked.rows,
+                        pendingMessageId: messageId,
+                        threadId: message.threadId,
+                        userId: message.userId ?? undefined,
+                    });
+
+                    return null;
+                }
+
+                // The text cannot be kept unmasked: the reply ends as failed, as one with no text does.
+                result = { error: "The reply was not finished when its run ended.", status: "failed" };
             }
         }
 

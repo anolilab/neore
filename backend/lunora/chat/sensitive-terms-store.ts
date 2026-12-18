@@ -7,6 +7,7 @@
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
+import type { Doc } from "../_generated/dataModel";
 import { readRunPolicy, runSetting } from "../auth/lib/run-settings";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
 import { internalQuery, type QueryCtx } from "../_generated/server";
@@ -14,8 +15,19 @@ import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { callOnShard } from "../lib/cross-shard";
 import { decryptKey, encryptKey } from "../lib/encryption";
 import { servesUser } from "../lib/shard-context";
+import { threadSharedWithOthers } from "../agent/live-grant";
+import { systemDb } from "../lib/rls/scope";
 import { MAX_LENGTH } from "../lib/validators";
-import { assignPlaceholderIds, type SensitiveTermEntry, MAX_SENSITIVE_TERMS, normalizeSensitiveTerms, viewMessageRow, viewText } from "./lib/sensitive-terms";
+import {
+    assignPlaceholderIds,
+    createSensitiveTermMask,
+    maskStoredRow,
+    type SensitiveTermEntry,
+    MAX_SENSITIVE_TERMS,
+    normalizeSensitiveTerms,
+    viewMessageRow,
+    viewText,
+} from "./lib/sensitive-terms";
 
 const PROBLEM_MESSAGE = {
     "marker-character": "A sensitive term cannot contain the characters ⟦ or ⟧",
@@ -189,6 +201,40 @@ export const viewRowsFor = async <ROW extends { maskOwner?: string; message?: un
 
         return [viewMessageRow(row, viewer ?? "", own ?? [])];
     });
+};
+
+/**
+ * Rows a MUTATION saves into `thread` on behalf of `authorId`, masked as an action's writers mask theirs (`shared-thread-mask.ts`):
+ * what a stream's deltas hold is the author's text with the terms restored. A private thread, or an author known to hold no terms,
+ * keeps the rows as they are. `null` means the rows cannot be kept: the thread is shared and the author's terms live on another
+ * shard, which a mutation cannot read, so the caller drops the text rather than store it unmasked. The grants and the preferences
+ * are read as the system, since row-level security hides another person's row and a hidden row must not read as "no terms".
+ */
+export const maskRowsOnThisShard = async <ROW extends { message?: unknown; reasoning?: string; text?: string; typedText?: string }>(
+    context: Pick<QueryCtx, "db">,
+    thread: Pick<Doc<"threads">, "_id" | "isPublic" | "orgSharedWith" | "userId">,
+    authorId: string,
+    rows: ROW[],
+): Promise<{ maskOwner?: string; rows: ROW[] } | null> => {
+    const db = systemDb(context);
+
+    if (thread.isPublic !== true && !(await threadSharedWithOthers({ db }, thread, thread.userId ?? "", Date.now()))) {
+        return { rows };
+    }
+
+    if (!servesUser(authorId)) {
+        return null;
+    }
+
+    const prefs = await db.aiUserPreferences.findFirst({ where: { userId: authorId } });
+
+    if (!prefs?.sensitiveTermsEncrypted) {
+        return { rows };
+    }
+
+    const mask = createSensitiveTermMask(await readStoredEntries(prefs.sensitiveTermsEncrypted));
+
+    return { maskOwner: authorId, rows: rows.map((row) => maskStoredRow(row, mask)) };
 };
 
 /**

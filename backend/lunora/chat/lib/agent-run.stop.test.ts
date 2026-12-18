@@ -11,6 +11,13 @@ import { endStoppedRun, finishRun, resumeApprovedRun } from "./agent-run";
 import { buildAgentTools } from "./agent-tools";
 import getAgent from "./get-agent";
 import { pipeToPersistentChunks, streamWriteRefused } from "./persist-stream";
+import { sharedBatchMaskFor } from "./shared-thread-mask";
+import { createSensitiveTermMask } from "./sensitive-terms";
+
+// A private thread by default: the owed text is stored as it is. A shared thread's case sets the mask it needs.
+vi.mock("./shared-thread-mask", () => {
+    return { maskContentParts: vi.fn(), sharedBatchMaskFor: vi.fn(async () => undefined) };
+});
 
 // The continuation builds its agent and tools here; the test drives the stream it gets back.
 vi.mock("./get-agent", () => {
@@ -68,6 +75,7 @@ const STOP_ARGS = {
     stop: new AbortController(),
     streamId: "stream-1",
     threadId: "thread-1",
+    userId: "user-1",
 };
 
 describe("a stop during a long tool step", () => {
@@ -117,6 +125,25 @@ describe(endStoppedRun, () => {
         ]);
         expect(mutations[0]?.args).toMatchObject({ continuation: false, order: 1, pendingText: "Hello.", promptMessageId: "prompt-1" });
         expect(stop.signal.aborted).toBe(true);
+    });
+
+    it("saves the owed text masked with the author's terms in a shared thread, naming the author", async () => {
+        const { ctx, mutations } = stoppedCtx(true);
+        const mask = createSensitiveTermMask([{ id: "0a1b2c3d", term: "Anna Müller" }]);
+
+        vi.mocked(sharedBatchMaskFor).mockResolvedValueOnce({ mask, owner: "user-1" });
+
+        await endStoppedRun(ctx as never, streamWriteRefused({ reasoning: "thinking of Anna Müller", text: "Hello Anna Müller." }, conflict()), {
+            ...STOP_ARGS,
+            stop: new AbortController(),
+        });
+
+        const owed = mutations[0]?.args as { maskOwner?: string; pendingReasoning: string; pendingText: string };
+
+        expect(owed.maskOwner).toBe("user-1");
+        expect(owed.pendingText).not.toContain("Anna");
+        expect(owed.pendingReasoning).not.toContain("Anna");
+        expect(owed.pendingText).toContain("0a1b2c3d");
     });
 
     it("returns the row it saved, and drains the aborted result only after the abort", async () => {
