@@ -2267,6 +2267,10 @@ export const schema = defineSchema({
         // Whether the run that wrote this row ran on the device, stamped when the run finishes (`agent/followup-suggestions.ts`).
         // Unset on rows from before the stamp, which fall back to the endpoint's current type.
         localRun: v.optional(v.boolean()),
+        // In a shared thread, the person whose sensitive terms the row's text was masked with (`chat/lib/sensitive-terms.ts`): the row
+        // holds placeholders, and only that person's own reads restore them. Server-only (`SERVER_ONLY_MESSAGE_COLUMNS`); unset on a private
+        // thread's rows and on every row written before the field.
+        maskOwner: v.optional(v.string()),
         message: v.optional(v.any()),
         model: v.optional(v.string()),
         order: v.number(),
@@ -2313,10 +2317,6 @@ export const schema = defineSchema({
                 ttftMs: v.optional(v.number()),
             }),
         ),
-        // In a shared thread, the person whose sensitive terms the row's text was masked with (`chat/lib/sensitive-terms.ts`): the row
-        // holds placeholders, and only that person's own reads restore them. Server-only (`SERVER_ONLY_MESSAGE_COLUMNS`); unset on a private
-        // thread's rows and on every row written before the field.
-        maskOwner: v.optional(v.string()),
         userId: v.optional(v.string()),
         warnings: v.optional(v.any()),
     })
