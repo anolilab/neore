@@ -45,7 +45,12 @@ export const RETRY_RECORD_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** The only place the retry records' identifiers are built. Both live in better-auth's `verification` store. */
 export const guestRetryIdentifier = (guestId: string): string => `guest-merge-retry:guest:${guestId}`;
-export const destinationRetryIdentifier = (destinationId: string): string => `guest-merge-retry:destination:${destinationId}`;
+/** The prefix every pending guest's row of one destination starts with (listed with `starts_with`). The trailing colon keeps one destination's prefix from matching another's. */
+export const destinationRetryPrefix = (destinationId: string): string => `guest-merge-retry:destination:${destinationId}:`;
+/** The first string after every identifier that starts with the prefix: the prefix's last ':' becomes ';'. Lets the prefix be a range scan on the identifier index. */
+export const destinationRetryUpperBound = (destinationId: string): string => `${destinationRetryPrefix(destinationId).slice(0, -1)};`;
+/** One row per (destination, guest), so a second guest converting into the same destination never replaces the first's. */
+export const destinationRetryIdentifier = (destinationId: string, guestId: string): string => `${destinationRetryPrefix(destinationId)}${guestId}`;
 
 /** The slice of better-auth's internal adapter the retry records use. `remove` is a no-op for an identifier that is not there. */
 export interface RetryRecordStore {
@@ -76,9 +81,9 @@ export const parseRetryGuestId = (value: string): string | undefined => {
     }
 };
 
-/** Deletes both records of a pending merge. A failure is logged, not thrown: the expiry bounds a record that stays. */
+/** Deletes both records of one guest's pending merge, and no other guest's. A failure is logged, not thrown: the expiry bounds a record that stays. */
 export const clearRetryRecord = async (store: RetryRecordStore, guestId: string, destinationId: string, log: RetryRecordLogger): Promise<void> => {
-    for (const identifier of [guestRetryIdentifier(guestId), destinationRetryIdentifier(destinationId)]) {
+    for (const identifier of [guestRetryIdentifier(guestId), destinationRetryIdentifier(destinationId, guestId)]) {
         try {
             await store.remove(identifier);
         } catch (error) {
@@ -107,11 +112,12 @@ export const withRetryRecord = async (
     let recorded = true;
 
     try {
-        // Delete first: a second failed conversion into the same destination replaces the record, never stacks one.
+        // Delete this guest's own rows first: a repeat conversion of the same guest replaces its record, never stacks one.
+        // Other guests' rows of the same destination are left alone.
         await store.remove(guestRetryIdentifier(guestId));
-        await store.remove(destinationRetryIdentifier(destinationId));
+        await store.remove(destinationRetryIdentifier(destinationId, guestId));
         await store.create({ expiresAt, identifier: guestRetryIdentifier(guestId), value: JSON.stringify({ destinationId }) });
-        await store.create({ expiresAt, identifier: destinationRetryIdentifier(destinationId), value: JSON.stringify({ guestId }) });
+        await store.create({ expiresAt, identifier: destinationRetryIdentifier(destinationId, guestId), value: JSON.stringify({ guestId }) });
     } catch (error) {
         recorded = false;
         log.error(`[auth] writing the retry record for guest ${guestId} failed; a failed hand-over will not be retried:`, error);

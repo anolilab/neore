@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+    clearRetryRecord,
     HAND_OVER_RECORD_TRIES,
     RETRY_RECORD_TTL_MS,
     destinationRetryIdentifier,
@@ -153,7 +154,10 @@ describe("withRetryRecord", () => {
             ),
         ).rejects.toBe(markFailure);
         expect(queue).not.toHaveBeenCalled();
-        expect([...rows.keys()].toSorted((a, b) => a.localeCompare(b))).toStrictEqual([destinationRetryIdentifier("user-1"), guestRetryIdentifier("guest-1")]);
+        expect([...rows.keys()].toSorted((a, b) => a.localeCompare(b))).toStrictEqual([
+            destinationRetryIdentifier("user-1", "guest-1"),
+            guestRetryIdentifier("guest-1"),
+        ]);
         expect(JSON.parse(rows.get(guestRetryIdentifier("guest-1"))!)).toStrictEqual({ destinationId: "user-1" });
         expect(store.create.mock.calls[0]![0].expiresAt.getTime()).toBe(1000 + RETRY_RECORD_TTL_MS);
     });
@@ -223,5 +227,39 @@ describe("withRetryRecord", () => {
             }),
         ).rejects.toBe(handOverFailure);
         expect(rows.size).toBe(2);
+    });
+
+    it("keeps the first guest's records when a second guest converts into the same destination and succeeds", async () => {
+        const { rows, store } = fakeStore();
+
+        await expect(
+            withRetryRecord(store, "guest-1", "user-1", log, async () => {
+                throw new Error("queue down");
+            }),
+        ).rejects.toThrow("queue down");
+        await withRetryRecord(store, "guest-2", "user-1", log, async () => {});
+
+        expect([...rows.keys()].toSorted((a, b) => a.localeCompare(b))).toStrictEqual([
+            destinationRetryIdentifier("user-1", "guest-1"),
+            guestRetryIdentifier("guest-1"),
+        ]);
+    });
+
+    it("keeps both guests' records when both fail, and clearing one leaves the other", async () => {
+        const { rows, store } = fakeStore();
+        const fail = async () => {
+            throw new Error("queue down");
+        };
+
+        await expect(withRetryRecord(store, "guest-1", "user-1", log, fail)).rejects.toThrow();
+        await expect(withRetryRecord(store, "guest-2", "user-1", log, fail)).rejects.toThrow();
+        expect(rows.size).toBe(4);
+
+        await clearRetryRecord(store, "guest-1", "user-1", log);
+
+        expect([...rows.keys()].toSorted((a, b) => a.localeCompare(b))).toStrictEqual([
+            destinationRetryIdentifier("user-1", "guest-2"),
+            guestRetryIdentifier("guest-2"),
+        ]);
     });
 });

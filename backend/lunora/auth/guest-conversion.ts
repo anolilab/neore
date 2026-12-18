@@ -24,7 +24,7 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 
-import { clearRetryRecord, destinationRetryIdentifier, parseRetryGuestId } from "../lib/guest-merge-hand-over";
+import { clearRetryRecord, destinationRetryPrefix, destinationRetryUpperBound, parseRetryGuestId } from "../lib/guest-merge-hand-over";
 import { sha256Hex, timingSafeEqual } from "../lib/crypto";
 import { authLogger } from "../lib/logger";
 
@@ -178,16 +178,44 @@ export const retryHandOver = async (ctx: HandOverContext, onGuestConverted: (gue
         create: async () => {},
         remove: async (identifier: string) => await adapter.deleteVerificationByIdentifier(identifier),
     };
-    const pending = await adapter.findVerificationValue(destinationRetryIdentifier(userId));
+    // One row per pending guest of this destination; each is handled on its own, so one failure or malformed row stops no other.
+    const rows = await ctx.context.adapter.findMany<{ expiresAt: Date | string; identifier: string; value: string }>({
+        model: "verification",
+        // A range on the identifier index, equal to the prefix match: every identifier from the prefix up to its upper bound.
+        where: [
+            { field: "identifier", operator: "gte", value: destinationRetryPrefix(userId) },
+            { field: "identifier", operator: "lt", value: destinationRetryUpperBound(userId) },
+        ],
+    });
 
-    if (!pending || pending.expiresAt.getTime() < Date.now()) {
+    for (const row of rows) {
+        try {
+            await retryOne(ctx, onGuestConverted, store, userId, row);
+        } catch (error) {
+            authLogger.error(`[auth] retrying the hand-over of ${row.identifier} to ${userId} failed; the record is kept:`, error);
+        }
+    }
+};
+
+const retryOne = async (
+    ctx: HandOverContext,
+    onGuestConverted: (guestId: string, userId: string) => Promise<void>,
+    store: { create: () => Promise<void>; remove: (identifier: string) => Promise<unknown> },
+    userId: string,
+    row: { expiresAt: Date | string; identifier: string; value: string },
+): Promise<void> => {
+    if (new Date(row.expiresAt).getTime() < Date.now()) {
+        // Past its hand-over window: drop it here, since a prefix listing does not trigger the verification cleanup.
+        await store.remove(row.identifier);
+
         return;
     }
 
-    const guestId = parseRetryGuestId(pending.value);
+    const adapter = ctx.context.internalAdapter;
+    const guestId = parseRetryGuestId(row.value);
 
     if (guestId === undefined) {
-        await adapter.deleteVerificationByIdentifier(destinationRetryIdentifier(userId));
+        await store.remove(row.identifier);
 
         return;
     }
