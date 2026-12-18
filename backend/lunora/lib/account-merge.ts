@@ -3506,7 +3506,7 @@ const STEPS: Readonly<Record<MergePhase, (context: MergeContext, state: MergeSta
         }
 
         state.calls -= 1;
-        const { erasing, hasMore }: { erasing?: boolean; hasMore: boolean } = await call(
+        const { deferred, erasing, hasMore }: { deferred?: boolean; erasing?: boolean; hasMore: boolean } = await call(
             references.reassignPins,
             { from, threadId: route.threadId, to },
             route.ownerId,
@@ -3514,6 +3514,13 @@ const STEPS: Readonly<Record<MergePhase, (context: MergeContext, state: MergeSta
 
         if (erasing === true) {
             return await stopKeepingGuest(context, state);
+        }
+
+        // A cleanup candidate within its admission: the merge waits and calls again, with its progress.
+        if (deferred === true) {
+            state.deferMs = PLUGIN_BUSY_RECHECK_MS;
+
+            return false;
         }
 
         if (!hasMore) {
@@ -3632,7 +3639,7 @@ const STEPS: Readonly<Record<MergePhase, (context: MergeContext, state: MergeSta
         }
 
         state.calls -= 1;
-        const { erasing, hasMore }: { erasing?: boolean; hasMore: boolean } = await call(
+        const { deferred, erasing, hasMore }: { deferred?: boolean; erasing?: boolean; hasMore: boolean } = await call(
             references.reassignPins,
             { from, threadId: route.threadId, to },
             route.ownerId,
@@ -3640,6 +3647,13 @@ const STEPS: Readonly<Record<MergePhase, (context: MergeContext, state: MergeSta
 
         if (erasing === true) {
             return await stopKeepingGuest(context, state);
+        }
+
+        // A cleanup candidate within its admission: the merge waits and calls again, with its progress.
+        if (deferred === true) {
+            state.deferMs = PLUGIN_BUSY_RECHECK_MS;
+
+            return false;
         }
 
         if (!hasMore && route.ownerId !== from && route.ownerId !== to) {

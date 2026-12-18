@@ -278,6 +278,7 @@ const fakeShards = (
     let followsLeft = follows;
     /** Owner shards whose pin move finds an erasure of either account begun. */
     const erasingAt = new Set<string>();
+    const deferringAt = new Set<string>();
     /** Owner shards whose own merge's clear has moved their pins away (`pinsLeftShard`). */
     const pinsLeft = new Set<string>();
     /** Of those, the ones whose merge stopped before re-pointing their routes (`abandonPinsLeft`). */
@@ -462,6 +463,11 @@ const fakeShards = (
                     return { erasing: true, hasMore: false } as never;
                 }
 
+                // An owner shard that sees a young unconfirmed cleanup candidate defers and moves nothing.
+                if (deferringAt.has(shardKey)) {
+                    return { deferred: true, hasMore: false } as never;
+                }
+
                 // One pin per call, so a thread with several takes several steps.
                 const pin = pinRows.find((each) => each.ownerId === shardKey && each.threadId === args.threadId && each.userId === args.from);
 
@@ -501,6 +507,7 @@ const fakeShards = (
         abandoned,
         call,
         calls,
+        deferringAt,
         deletedGuests,
         erasingAt,
         followPageCalls: () => followPageCalls,
@@ -1182,6 +1189,42 @@ describe("mergeGuestInto", () => {
         // Nothing moved past the erasure: the pin and its route still name the guest.
         expect(pinRows[0]!.userId).toBe("guest");
         expect(routes[0]!.userId).toBe("guest");
+    });
+
+    it("waits and keeps the guest and its progress when an owner shard sees a young cleanup candidate as the pins step moves its pins", async () => {
+        const { call, deferringAt, deletedGuests, keptGuests, pinRows } = fakeShards({ guest: { threads: [{ _id: "t1", userId: "guest" }] } }, 2, {
+            pins: [{ ownerId: "owner-a", threadId: "shared-1", userId: "guest" }],
+        });
+
+        deferringAt.add("owner-a");
+
+        let resume: MergeProgress | undefined;
+        const results: Awaited<ReturnType<typeof mergeGuestInto>>[] = [];
+
+        do {
+            results.push(await mergeGuestInto(call, REFERENCES, "guest", "user", resume === undefined ? {} : { resume }));
+            resume = results.at(-1)!.next ?? undefined;
+        } while (resume !== undefined && results.at(-1)!.delayMs === undefined && results.length < 50);
+
+        const last = results.at(-1)!;
+
+        expect(last).toMatchObject({ delayMs: 60_000, next: expect.objectContaining({ phase: "pins" }) });
+        expect(last).not.toMatchObject({ stopped: true });
+        expect(keptGuests).toStrictEqual([]);
+        expect(deletedGuests).toStrictEqual([]);
+        expect(pinRows[0]!.userId).toBe("guest");
+
+        // The candidate goes (reclaimed or taken back): the same progress moves on and the pin moves.
+        deferringAt.clear();
+        resume = last.next ?? undefined;
+
+        do {
+            results.push(await mergeGuestInto(call, REFERENCES, "guest", "user", resume === undefined ? {} : { resume }));
+            resume = results.at(-1)!.next ?? undefined;
+        } while (resume !== undefined && results.length < 100);
+
+        expect(results.at(-1)).toMatchObject({ next: null });
+        expect(pinRows[0]!.userId).toBe("user");
     });
 
     it("copies no row while contributor entries are left to hand over: the next run goes on handing them over", async () => {
