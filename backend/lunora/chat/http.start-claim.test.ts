@@ -31,7 +31,7 @@ import {
     savedStartOf,
     backfillStartClaimRoutesPage,
     dropStartClaimRoute,
-    dropStartClaimRoutesOfOwner,
+    listStartClaimRoutesToOwner,
     eraseStartClaimsOfUser,
     listStartClaimRoutes,
 } from "./start-claim";
@@ -1208,17 +1208,16 @@ describe("/chat/start with clientMessageId", () => {
         expect(await countRows("startClaimRoutes")).toBe(0);
     });
 
-    it("removes the routes that point at an erased owner's shard, and no other", async () => {
+    it("lists the collaborators routed to an erasing owner's shard, and no other, so their claims go before their routes", async () => {
         await run(async (ctx) => {
             await ctx.db.insert("startClaimRoutes", { accountId: "c1", createdAt: 1, ownerId: "erased-owner", userId: "c1" });
             await ctx.db.insert("startClaimRoutes", { accountId: "c2", createdAt: 1, ownerId: "other-owner", userId: "c2" });
         });
 
-        expect((await run(async (ctx) => await ctx.runMutation(dropStartClaimRoutesOfOwner, { ownerId: "erased-owner" }))).hasMore).toBe(false);
+        const listed = await run(async (ctx) => await ctx.runQuery(listStartClaimRoutesToOwner, { limit: 10, ownerId: "erased-owner" }));
 
-        const left = await run(async (ctx) => await ctx.db.query("startClaimRoutes").collect());
-
-        expect(left.map((route: { ownerId: string }) => route.ownerId)).toStrictEqual(["other-owner"]);
+        expect(listed).toStrictEqual([{ ownerId: "erased-owner", senderId: "c1" }]);
+        expect(await countRows("startClaimRoutes")).toBe(2);
     });
 
     it("tells a trashed chat from a deleted one in the saved-start lookup, which the owner can undo", async () => {

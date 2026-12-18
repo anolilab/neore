@@ -109,13 +109,13 @@ describe(createReturnedPrompts, () => {
     });
 
     it("remembers a refused chat until it is allowed again", () => {
-        const store = createReturnedPrompts();
+        const store = createReturnedPrompts({ now: () => 1000 });
 
         store.add("t1", { clientMessageId: "a", prompt: "first", reason: "x" });
         store.forget("t1");
         expect(store.isRefused("t1")).toBe(true);
 
-        store.allow("t1", Date.now() + 1);
+        store.allow("t1", 1001);
         expect(store.isRefused("t1")).toBe(false);
 
         store.forget("t1");
@@ -135,6 +135,17 @@ describe(createReturnedPrompts, () => {
 
         store.allow("t1", 1001);
         expect(store.isRefused("t1")).toBe(false);
+    });
+
+    it("keeps a chat open when a read of it began in the same millisecond as the refusal it is ordered against", () => {
+        const store = createReturnedPrompts({ now: () => 1000 });
+
+        store.allow("t1", 1000);
+        store.add("t1", { clientMessageId: "a", prompt: "queued", reason: "x" });
+        store.forget("t1", 1000);
+
+        expect(store.isRefused("t1")).toBe(false);
+        expect(store.list("t1").map((item) => item.prompt)).toStrictEqual(["queued"]);
     });
 
     it("drops an item the server saved into a refused chat, wherever it is shown, and takes nothing into a refused chat", () => {
@@ -166,12 +177,12 @@ describe(createReturnedPrompts, () => {
     });
 
     it("keeps a deleted chat refused whatever a later read answers, and lets a read reopen one that was only locked", () => {
-        const store = createReturnedPrompts();
+        const store = createReturnedPrompts({ now: () => 1000 });
 
         store.forget("locked");
         store.forget("deleted", undefined, { isGone: true });
 
-        const later = Date.now() + 1000;
+        const later = 2000;
 
         store.allow("locked", later);
         store.allow("deleted", later);

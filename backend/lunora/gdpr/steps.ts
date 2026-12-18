@@ -19,6 +19,7 @@ import {
 } from "../agent/export-pages";
 import { USAGE_EXPORT_BYTES } from "../usage/gdpr";
 import { callOnShard } from "../lib/cross-shard";
+import type { ClaimRoute } from "./owner-sweep";
 import { SWEEP_CALL_BUDGET, SWEEP_ROUTES_PER_ACTION, sweepClaimOwners, sweepRoutePage } from "./owner-sweep";
 import { collectOrganizationReplyPages } from "../usage/organization";
 import { collectAcpSessionPages } from "../acp/gdpr";
@@ -539,22 +540,27 @@ export const eraseStartClaimsOnOwnerShards = internalAction
     .input({ userId: v.string() })
     .output(v.object({ hasMore: v.boolean() }))
     .action(async ({ args: { userId }, ctx: context }) => {
-        // Routes that point at this account's own shard go too: the shard is going, and they would name an account that is gone.
-        const owned = await context.runMutation(internal.chat.start_claim.dropStartClaimRoutesOfOwner, { ownerId: userId });
-        const owners = await context.runQuery(internal.chat.start_claim.listStartClaimRoutes, { limit: SWEEP_CLAIM_OWNERS_PER_ACTION, userId });
-        const { unfinished } = await sweepClaimOwners(
-            owners,
-            {
-                dropRoute: async ({ ownerId, senderId }) => {
-                    await context.runMutation(internal.chat.start_claim.dropStartClaimRoute, { ownerId, userId: senderId });
-                },
-                eraseBatch: async ({ ownerId, senderId }) =>
-                    await callOnShard(internal.chat.start_claim.eraseStartClaimsOfUser, { userId: senderId }, { shardKey: ownerId }),
+        // The collaborators' claims on this account's own shard go first, each with its route: a route dropped before its claims would leave
+        // the collaborator's later erasure no way to find them. The routes that remain name a shard that is going.
+        const owned = await context.runQuery(internal.chat.start_claim.listStartClaimRoutesToOwner, { limit: SWEEP_CLAIM_OWNERS_PER_ACTION, ownerId: userId });
+        const calls = {
+            dropRoute: async ({ ownerId, senderId }: ClaimRoute) => {
+                await context.runMutation(internal.chat.start_claim.dropStartClaimRoute, { ownerId, userId: senderId });
             },
-            { budget: SWEEP_CALL_BUDGET - 1 },
-        );
+            eraseBatch: async ({ ownerId, senderId }: ClaimRoute) =>
+                await callOnShard(internal.chat.start_claim.eraseStartClaimsOfUser, { userId: senderId }, { shardKey: ownerId }),
+        };
+        const ownedSweep = await sweepClaimOwners(owned, calls, { budget: SWEEP_CALL_BUDGET - 1 });
+        const owners = await context.runQuery(internal.chat.start_claim.listStartClaimRoutes, { limit: SWEEP_CLAIM_OWNERS_PER_ACTION, userId });
+        const { unfinished } = await sweepClaimOwners(owners, calls, { budget: SWEEP_CALL_BUDGET - 1 - ownedSweep.shardCalls });
 
-        return { hasMore: owned.hasMore || unfinished !== null || owners.length === SWEEP_CLAIM_OWNERS_PER_ACTION };
+        return {
+            hasMore:
+                ownedSweep.unfinished !== null ||
+                owned.length === SWEEP_CLAIM_OWNERS_PER_ACTION ||
+                unfinished !== null ||
+                owners.length === SWEEP_CLAIM_OWNERS_PER_ACTION,
+        };
     });
 
 /**
