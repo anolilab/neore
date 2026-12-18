@@ -115,7 +115,7 @@ beforeEach(() => {
 });
 
 describe("SnapshotShare", () => {
-    it("submits the audience it shows when the organization stops being offered after it was chosen", async () => {
+    it("holds Create, and never widens to everyone, when the organization stops being offered after it was chosen", async () => {
         // The organization is offered without tool details and not with them: choosing it, then changing the review, withdraws it.
         mocks.preview.mockImplementation(async (args: { includeToolDetails: boolean }) => draftOf({ canUseOrganization: !args.includeToolDetails }));
         mocks.create.mockResolvedValue({ expiresAt: 1, id: "s1", token: "tok" });
@@ -132,6 +132,17 @@ describe("SnapshotShare", () => {
             expect(screen.getByText("This chat is not in an organization you belong to.")).toBeTruthy();
         });
 
+        const createButton = screen.getByRole("button", { name: "Create link" });
+
+        expect((createButton as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.click(createButton);
+        expect(mocks.create).not.toHaveBeenCalled();
+
+        // Choosing everyone is the person's own act, and then it goes.
+        fireEvent.click(screen.getAllByRole("radio")[0] as HTMLElement);
+        await waitFor(() => {
+            expect((screen.getByRole("button", { name: "Create link" }) as HTMLButtonElement).disabled).toBe(false);
+        });
         fireEvent.click(screen.getByRole("button", { name: "Create link" }));
 
         await waitFor(() => {

@@ -483,6 +483,7 @@ export const listSnapshotsForExport = internalQuery
                     includesToolDetails: v.boolean(),
                     messageCount: v.number(),
                     threadId: v.string(),
+                    title: v.optional(v.string()),
                 }),
             ),
         }),
@@ -508,6 +509,7 @@ export const listSnapshotsForExport = internalQuery
                     includesToolDetails: row.includesToolDetails,
                     messageCount: row.messageCount,
                     threadId: row.threadId as string,
+                    ...(row.title !== undefined && { title: row.title }),
                 };
             }),
         };

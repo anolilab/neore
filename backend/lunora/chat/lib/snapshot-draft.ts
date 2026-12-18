@@ -57,7 +57,7 @@ export const buildSnapshotDraft = async (
     ownerId: string;
     title?: string;
 }> => {
-    const access = await checkThreadAccessBatchHandler(context, { requiredPermission: "admin", threadId: args.threadId, userId: args.userId });
+    const access = await checkThreadAccessBatchHandler(context, { primary: true, requiredPermission: "admin", threadId: args.threadId, userId: args.userId });
 
     if (!access.hasAccess || !access.thread) {
         throw new LunoraError("FORBIDDEN", "Admin access required to share a snapshot of this chat");

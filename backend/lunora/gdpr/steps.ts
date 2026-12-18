@@ -318,6 +318,7 @@ export const collectConversations = internalAction.input({ userId: v.string() })
             includesToolDetails: boolean;
             messageCount: number;
             messages?: unknown[];
+            title?: string;
         }[];
         thread: {
             _id: string;

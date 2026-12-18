@@ -250,17 +250,20 @@ describe("collectConversations", () => {
                         messageCount: 1,
                         ownerId: "user-b",
                         threadId,
+                        title: "Title as frozen",
                         tokenHash: `token-hash-${String(n)}`,
                     });
                 }
             });
 
             const exported = (await harness.action(async (context: any) => await context.runAction(collectConversations, { userId: "user-b" }))) as {
-                snapshots: { contentOmitted?: boolean; messages?: unknown[] }[];
+                snapshots: { contentOmitted?: boolean; messages?: unknown[]; title?: string }[];
             }[];
             const snapshots = exported[0]?.snapshots ?? [];
 
             expect(snapshots).toHaveLength(9);
+            // The title the link froze, which is not the chat's current one.
+            expect(snapshots.every((snapshot) => snapshot.title === "Title as frozen")).toBe(true);
             expect(snapshots.filter((snapshot) => snapshot.messages !== undefined)).toHaveLength(8);
             expect(snapshots.filter((snapshot) => snapshot.contentOmitted === true && snapshot.messages === undefined)).toHaveLength(1);
             expect(JSON.stringify(exported)).not.toContain("token-hash");

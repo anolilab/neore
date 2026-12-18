@@ -59,6 +59,8 @@ const SnapshotReview = ({
     const toolDetailsId = useId();
     const daysItems = { "1": t`1 day`, "30": t`30 days`, "7": t`7 days` };
     const messageCount = draft.messages.length;
+    // The organization was chosen and the chat no longer offers it: the person picks again, nothing is widened for them.
+    const isAudienceUnavailable = audience === "organization" && !draft.canUseOrganization;
 
     const handleAudience = useCallback(
         (value: unknown) => {
@@ -187,7 +189,7 @@ const SnapshotReview = ({
                 </Select>
             </Field.Root>
             <div className="flex gap-2">
-                <Button className="flex-1" disabled={creating} onClick={onCreate}>
+                <Button className="flex-1" disabled={creating || isAudienceUnavailable} onClick={onCreate}>
                     {t`Create link`}
                 </Button>
                 <Button disabled={creating} onClick={onCancel} variant="outline">

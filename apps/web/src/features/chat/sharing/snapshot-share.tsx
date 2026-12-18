@@ -135,8 +135,12 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
             return;
         }
 
-        // The audience the review shows: an organization the chat no longer offers is "anyone", as displayed.
-        create({ audience: draft.canUseOrganization ? audience : "anyone", days, digest: draft.digest, includeToolDetails, threadId: threadId as never });
+        // An organization the chat no longer offers is never widened to "anyone" for the person: the review holds Create until they choose.
+        if (audience === "organization" && !draft.canUseOrganization) {
+            return;
+        }
+
+        create({ audience, days, digest: draft.digest, includeToolDetails, threadId: threadId as never });
     }, [audience, create, days, draft, includeToolDetails, threadId]);
     const handleCopyCreated = useCallback(async () => {
         if (created) {
@@ -198,7 +202,7 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
             {reviewing && !draftFailure && !draft && <p className="text-muted-foreground text-sm">{t`Loading the preview…`}</p>}
             {reviewing && draft && (
                 <SnapshotReview
-                    audience={draft.canUseOrganization ? audience : "anyone"}
+                    audience={audience}
                     creating={creating || isDraftStale}
                     days={days}
                     draft={draft}
