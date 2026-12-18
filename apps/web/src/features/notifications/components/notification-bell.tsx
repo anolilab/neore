@@ -72,7 +72,6 @@ const NotificationBell: FC<{ className?: string }> = ({ className }) => {
         const text = arrivals.length === 1 ? `${headline(latest)}: ${latest.title}` : t`${arrivals.length} new notifications`;
 
         setAnnouncement(text);
-        // The click opens the notification's own link; a chat that waits for an answer is announced even over a focused window.
         void notifyNative({ body: latest.title, title: headline(latest), ...nativeAlertOptions(latest, pathnameRef.current) });
     }, [headline, items, loaded, t]);
 

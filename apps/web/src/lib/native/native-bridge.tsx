@@ -175,7 +175,6 @@ const NativeBridge = (): JSX.Element | null => {
     useEffect(
         () =>
             onNativeNavigate((path) => {
-                // A notification the person clicked: the in-app path it named, as the bell's own rows open it.
                 const target = linkTarget(path);
 
                 void navigate({ search: target.search as never, to: target.to as never });
