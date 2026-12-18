@@ -54,6 +54,12 @@ const SYSTEM_DB_IMPORTERS = [
     "chat/group/functions.ts",
     // The caller's own grants on the chats of their own list page (`by_owner`), for the sidebar's participant faces: a name and picture, never an e-mail.
     "chat/lib/thread-participants.ts",
+    // A shared thread's grants and the named author's own preferences, which RLS hides from the reader: only a yes/no (is this live text
+    // visible to the viewer) leaves, never a grant row or a term.
+    "chat/lib/shared-thread-live.ts",
+    // The same two reads for one named author, to mask the rows they save; a hidden row must not read as "no terms". The terms are decrypted
+    // and applied here, never returned.
+    "chat/sensitive-terms-store.ts",
     // Decisions only: a lock check drops rows the caller already passed RLS for; the proof check reads a passcode row to verify it.
     "agent/messages.ts",
     "agent/org-share-read.ts",
