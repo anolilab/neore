@@ -9,8 +9,11 @@ import type { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { harnessWithSqlite } from "../../test/better-auth-dates";
+import { resolveLeafRow } from "../agent/branch-rows";
 import { insertThread } from "../agent/table-writes";
+import { resolveThreadReadAccess } from "../agent/thread-read-access";
 import { setShardRoute } from "../lib/shard-routes";
+import { MAX_LENGTH } from "../lib/validators";
 import schema from "../schema";
 import { setThreadOrgShare } from "./sharing";
 import { COPY_FILE_PLACEHOLDER, COPY_MAX_BYTES, COPY_MAX_ROWS } from "./lib/shared-chat-copy";
@@ -22,6 +25,20 @@ vi.mock("../agent/share-card-triggers", async (importOriginal) => {
     const { withoutScheduler } = await import("../agent/share-card-triggers.harness");
 
     return withoutScheduler(await importOriginal());
+});
+
+// Wraps the unbounded leaf read so a test can see whether the copy calls it; it still answers as before.
+vi.mock("../agent/branch-rows", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../agent/branch-rows")>();
+
+    return { ...original, resolveLeafRow: vi.fn(original.resolveLeafRow) };
+});
+
+// Wraps the access decision so a test can read how it was called; it still answers as before.
+vi.mock("../agent/thread-read-access", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../agent/thread-read-access")>();
+
+    return { ...original, resolveThreadReadAccess: vi.fn(original.resolveThreadReadAccess) };
 });
 
 const { hop, session, sessionFrom } = vi.hoisted(() => {
@@ -225,6 +242,21 @@ describe("who may copy", () => {
         await run(async (ctx) => await ctx.db.patch("threads", locked, { lockedAt: NOW }));
 
         expect(await readSource(locked, GRANTEE)).toEqual({ ok: false, reason: "not-found" });
+    });
+
+    it("reads the grant from the primary: this read authorises a write into the caller's account", async () => {
+        const threadId = await newThread();
+
+        await addRow(threadId, 1, 0, "user", "question");
+        await grant(threadId, GRANTEE);
+        vi.mocked(resolveThreadReadAccess).mockClear();
+
+        await readSource(threadId, GRANTEE);
+
+        expect(resolveThreadReadAccess).toHaveBeenCalledTimes(1);
+        const [call] = vi.mocked(resolveThreadReadAccess).mock.calls;
+
+        expect(call?.[4]).toEqual({ primary: true });
     });
 
     it("sends the owner to Create branch instead", async () => {
@@ -439,6 +471,85 @@ describe("the public link and files", () => {
         await grant(threadId, GRANTEE);
 
         expect(await readSource(threadId, GRANTEE)).toEqual({ ok: false, reason: "too-long" });
+    });
+
+    it("answers too-long, not a read of every row, when the stored leaf is gone and the rows are large", async () => {
+        const threadId = await newThread();
+        const output = "x".repeat(1_500_000);
+
+        await addRow(threadId, 1, 0, "user", "question");
+
+        for (let step = 1; step <= 25; step += 1) {
+            await addRow(threadId, 1, step, "assistant", "", {
+                message: {
+                    content: [{ output: { type: "text", value: output }, toolCallId: `call-${step}`, toolName: "fetch", type: "tool-result" }],
+                    role: "tool",
+                },
+                tool: true,
+            });
+        }
+
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { activeLeafMessageId: "gone-leaf" }));
+        await grant(threadId, GRANTEE);
+
+        // `resolveLeafRow` falls back to loading every row of the thread: the copy reads the leaf under its byte budget instead.
+        vi.mocked(resolveLeafRow).mockClear();
+
+        expect(await readSource(threadId, GRANTEE)).toEqual({ ok: false, reason: "too-long" });
+        expect(resolveLeafRow).not.toHaveBeenCalled();
+    });
+
+    it("finds the displayed leaf under the byte budget when the stored leaf is gone or behind later replies", async () => {
+        const threadId = await newThread();
+        const prompt = await addRow(threadId, 1, 0, "user", "question");
+
+        vi.setSystemTime(NOW + 1000);
+
+        const first = await addRow(threadId, 1, 1, "assistant", "first reply");
+
+        vi.setSystemTime(NOW + 2000);
+        await addRow(threadId, 2, 0, "user", "follow-up", { parentMessageId: first });
+        await grant(threadId, GRANTEE);
+
+        const expected = ["question", "first reply", "follow-up"];
+        const texts = async () => {
+            const source = await readSource(threadId, GRANTEE);
+
+            return (source.turns as { text: string }[]).map((turn) => turn.text);
+        };
+
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { activeLeafMessageId: "gone-leaf" }));
+        expect(await texts()).toEqual(expected);
+
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { activeLeafMessageId: prompt }));
+        expect(await texts()).toEqual(expected);
+    });
+
+    it("caps a stored title the copy would be refused for, on code points, so a surrogate pair is not split", async () => {
+        const long = await newThread({ title: `  ${"t".repeat(MAX_LENGTH.long + 50)}` });
+        const pairs = await newThread({ title: `a${"😀".repeat(MAX_LENGTH.long / 2)}` });
+
+        for (const threadId of [long, pairs]) {
+            await addRow(threadId, 1, 0, "user", "question");
+            await grant(threadId, GRANTEE);
+        }
+
+        const longSource = await readSource(long, GRANTEE);
+
+        expect(longSource.title).toBe("t".repeat(MAX_LENGTH.long));
+
+        const pairSource = await readSource(pairs, GRANTEE);
+
+        expect(pairSource.title.length).toBeLessThanOrEqual(MAX_LENGTH.long);
+        expect(pairSource.title.isWellFormed()).toBe(true);
+        expect(pairSource.title).toBe(`a${"😀".repeat(MAX_LENGTH.long / 2 - 1)}`);
+
+        // The capped title is accepted by the save, which refuses anything longer.
+        for (const source of [longSource, pairSource]) {
+            const copy = await save(source.threadId, GRANTEE, source.turns, { title: source.title });
+
+            expect(copy.reused).toBe(false);
+        }
     });
 
     it("counts bytes, not characters: a text of multi-byte characters just under the cap copies whole", async () => {

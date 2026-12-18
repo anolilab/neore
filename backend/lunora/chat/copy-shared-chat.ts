@@ -25,12 +25,14 @@ import { LunoraError, v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { approxRowBytes } from "../admin/shard-footprint-logic";
 import { isHostRunThread } from "../acp/lib/host-thread";
 import type { ByteMeter } from "../agent/branch-rows";
-import { FORK_READ_BYTES, pathPageBefore, resolveLeafRow, walkPath } from "../agent/branch-rows";
+import { FORK_READ_BYTES, isPathTooLong, LEAF_DESCENT_MAX_STEPS, pathPageBefore, resolveLeafRowBounded, walkPath } from "../agent/branch-rows";
 import { getMaxMessage } from "../agent/messages";
 import { insertMessageRow, insertThread } from "../agent/table-writes";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
+import { asTitle } from "../agent/thread-title";
 import { toUIMessages } from "../agent/ui-messages";
 import type { MessageDoc } from "../agent/validators";
 import { claimRow, putClaimResult, releaseClaim } from "../lib/claim-once";
@@ -78,10 +80,29 @@ const readActivePath = async (
 ): Promise<{ complete: boolean; rows: Doc<"messages">[] }> => {
     const meter: ByteMeter = { limit: FORK_READ_BYTES, used: 0 };
     const limit = COPY_MAX_ROWS + 1;
-    const start = thread.activeLeafMessageId ? await resolveLeafRow(context, thread._id, thread.activeLeafMessageId) : await getMaxMessage(context, thread._id);
+    let start: Doc<"messages"> | null;
+
+    // The displayed leaf is found under the same byte budget as the walk: a stored leaf that is gone is not answered by loading every
+    // row of the thread, and a descent that spends the budget is a chat too long to copy, not a thrown transaction limit.
+    try {
+        start = thread.activeLeafMessageId
+            ? await resolveLeafRowBounded(context, thread._id, thread.activeLeafMessageId, LEAF_DESCENT_MAX_STEPS, meter)
+            : await getMaxMessage(context, thread._id);
+    } catch (error) {
+        if (isPathTooLong(error)) {
+            return { complete: false, rows: [] };
+        }
+
+        throw error;
+    }
 
     if (!start) {
         return { complete: true, rows: [] };
+    }
+
+    // `walkPath` charges the leaf as its first row, and the descent has already charged it: counted once.
+    if (thread.activeLeafMessageId) {
+        meter.used -= approxRowBytes(start);
     }
 
     const { next, rows } = thread.activeLeafMessageId
@@ -113,7 +134,9 @@ export const readCopySource = internalQuery
             return { ok: false as const, reason: "not-found" as const };
         }
 
-        const access = await resolveThreadReadAccess(context, named, args.callerId);
+        // From the primary: this read authorises a write into the caller's account, so a grant the owner has removed must not be seen
+        // from a replica that still holds it.
+        const access = await resolveThreadReadAccess(context, named, args.callerId, undefined, { primary: true });
 
         // Not found, a locked chat (owner only), and a chat that is no longer shared: one answer, no oracle.
         if (access === null || access.kind === "locked") {
@@ -166,7 +189,8 @@ export const readCopySource = internalQuery
             // The sharer's own endpoint is theirs: the copy runs on the caller's default instead.
             ...(raw.model !== undefined && !isCustomModelId(raw.model) && { model: raw.model }),
             threadId: raw._id,
-            ...(raw.title && { title: raw.title }),
+            // An imported chat can store a title past what `saveCopy` takes: cut on code points, never through a surrogate pair.
+            ...(raw.title && { title: asTitle(raw.title) }),
             turns,
         };
     });
