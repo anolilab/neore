@@ -124,15 +124,20 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                 );
             }
 
-            const key = revocationsKey ?? revocationsPlannedKey;
-
-            if (key === undefined) {
+            if ((revocationsKey ?? revocationsPlannedKey) === undefined) {
                 return;
             }
 
+            // Both keys name the request's final object, so the delete is refused once the request has completed: a duplicate run's
+            // failure must not take the published file away.
             await context.step.do(
                 "delete-revocations-file",
-                async () => await context.run(internal.gdpr.steps.deleteUsageJson, { key }, { dedupId: stepDedupId(scope, "delete-revocations-file") }),
+                async () =>
+                    await context.run(
+                        internal.public_api.gdpr.deleteRevocationsExportFile,
+                        { requestId, userId },
+                        { dedupId: stepDedupId(scope, "delete-revocations-file") },
+                    ),
             );
         };
 

@@ -557,6 +557,32 @@ export const abortRevocationsExportUpload = internalAction
     });
 
 /**
+ * Deletes the removed-hosts file of a failed or cancelled export (the object is derived from the user and request, as the file's steps
+ * derive it), unless the request has completed: the file is then its published download, and a second workflow instance of the same
+ * request (a retried start) must not take it away.
+ */
+export const deleteRevocationsExportFile = internalAction
+    .input({ requestId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .action(async ({ args: { requestId, userId }, ctx }) => {
+        const request = (await ctx.runQuery(internal.gdpr.functions.getRequestById, {
+            requestId: requestId as Doc<"gdprRequests">["_id"],
+        })) as Doc<"gdprRequests"> | null;
+
+        if (request?.userId === userId && request.status === "completed") {
+            return null;
+        }
+
+        const key = revocationsExportObjectKey(userId, requestId);
+
+        if ((await ctx.storage.getMetadata(key)) !== null) {
+            await withDependency("file storage", () => ctx.storage.delete(key));
+        }
+
+        return null;
+    });
+
+/**
  * Erases the account's Events webhook subscriptions, with their callback URLs and secrets, and its verification records (the
  * admin cleanup, `auth/hooks.ts`).
  */

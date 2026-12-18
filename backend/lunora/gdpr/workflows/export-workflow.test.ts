@@ -240,6 +240,26 @@ describe("data export workflow: a failed assembly step", () => {
     });
 });
 
+describe("data export workflow: a duplicate run of a completed request", () => {
+    it("never deletes the final removed-hosts file by key when its assembly step is refused with CONFLICT", async () => {
+        stubs["public_api_gdpr:appendRevocationsExportFile"] = () => {
+            throw new LunoraError("CONFLICT", "The export has stopped");
+        };
+        // A completed request refuses the failed write, as `updateRequestProgress` does.
+        stubs["gdpr_functions:updateRequestProgress"] = () => false;
+
+        await execute();
+
+        const deleted = ran("public_api_gdpr:deleteRevocationsExportFile");
+
+        // The delete goes through the guard, which keeps the file of a completed request; the planned key is never deleted directly.
+        expect(deleted).toHaveLength(1);
+        expect(deleted[0]?.args).toStrictEqual({ requestId: "request-1", userId: "user-1" });
+        expect(ran("gdpr_steps:deleteUsageJson").every((call) => call.args["key"] === RUN_USAGE_KEY)).toBe(true);
+        expect(ran("gdpr_steps:generateExportFile")).toHaveLength(0);
+    });
+});
+
 describe("data export workflow: failure", () => {
     it("marks the request failed with a generic message and notifies the user when generation throws", async () => {
         generate = () => {
