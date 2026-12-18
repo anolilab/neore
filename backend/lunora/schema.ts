@@ -1174,6 +1174,7 @@ export const schema = defineSchema({
 
     embeddings_128: defineTable({
         archived: v.optional(v.boolean()),
+        memory_bucket: v.optional(v.string()),
         memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
@@ -1198,6 +1199,7 @@ export const schema = defineSchema({
 
     embeddings_256: defineTable({
         archived: v.optional(v.boolean()),
+        memory_bucket: v.optional(v.string()),
         memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
@@ -1222,6 +1224,7 @@ export const schema = defineSchema({
 
     embeddings_512: defineTable({
         archived: v.optional(v.boolean()),
+        memory_bucket: v.optional(v.string()),
         memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
@@ -1246,6 +1249,7 @@ export const schema = defineSchema({
 
     embeddings_768: defineTable({
         archived: v.optional(v.boolean()),
+        memory_bucket: v.optional(v.string()),
         memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
@@ -1271,6 +1275,7 @@ export const schema = defineSchema({
     embeddings_1024: defineTable({
         // Thread title/summary vectors only (`agent/thread-search.ts`): whether the thread is archived, for a filter on it.
         archived: v.optional(v.boolean()),
+        memory_bucket: v.optional(v.string()),
         memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
@@ -1291,12 +1296,13 @@ export const schema = defineSchema({
             index: "embeddings-1024",
             // `archived` only here: thread vectors live in this table alone (bge-m3, `agent/thread-search-plan.ts`).
             // `memory_scope` only here too: memory vectors are bge-m3 (`memory/dedup.ts`), so they live in this table alone.
-            metadata: ["model_table_userId", "model_table_threadId", "archived", "memory_scope"],
+            metadata: ["model_table_userId", "model_table_threadId", "archived", "memory_scope", "memory_bucket"],
             metric: "cosine",
         }),
 
     embeddings_1408: defineTable({
         archived: v.optional(v.boolean()),
+        memory_bucket: v.optional(v.string()),
         memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
@@ -1321,6 +1327,7 @@ export const schema = defineSchema({
 
     embeddings_1536: defineTable({
         archived: v.optional(v.boolean()),
+        memory_bucket: v.optional(v.string()),
         memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
