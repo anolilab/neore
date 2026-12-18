@@ -44,9 +44,6 @@ const failureOf = (error: unknown): FailureReason => {
     }
 };
 
-/** The address a snapshot's reader opens. */
-export const snapshotLink = (origin: string, token: string): string => `${origin}/snapshot/${token}`;
-
 /**
  * The Public tab's snapshot section: review a frozen, expiring copy of the chat, create its link, and list or revoke every snapshot
  * link the person has made or owns. A link's token is shown once, when it is made (only its hash is kept).
@@ -82,7 +79,7 @@ const SnapshotShare = ({ canShare, threadId }: { canShare: boolean; threadId: st
                 toast.error(failures[failureOf(error)]);
             },
             onSuccess: async (result: { token: string }) => {
-                const link = snapshotLink(globalThis.location.origin, result.token);
+                const link = `${globalThis.location.origin}/snapshot/${result.token}`;
 
                 setReviewing(false);
                 setCreated(link);

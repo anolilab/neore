@@ -6,7 +6,7 @@ export type PublicThread = NonNullable<ReturnOf<typeof api.chat.sharing.getPubli
 export type PublicThreadMessage = PublicThread["messages"][number];
 
 /** A snapshot link's page (`chat/snapshots.ts#getSnapshot`): frozen messages whose tool calls may carry redacted input and output. */
-export type SnapshotPage = NonNullable<ReturnOf<typeof api.chat.snapshots.getSnapshot>>;
+type SnapshotPage = NonNullable<ReturnOf<typeof api.chat.snapshots.getSnapshot>>;
 export type SnapshotMessage = SnapshotPage["messages"][number];
 
 /** What the read-only page draws: a live public thread or a snapshot, which has no `truncated` (it is refused past its cap, never cut). */

@@ -11,15 +11,16 @@ import { useCallback, useId } from "react";
 
 export type SnapshotAudience = "anyone" | "organization";
 /** The lifetimes a link may have (`chat/lib/snapshot.ts#SNAPSHOT_DAYS`). */
-export const SNAPSHOT_DAY_CHOICES = [1, 7, 30] as const;
+const SNAPSHOT_DAY_CHOICES = [1, 7, 30] as const;
+
 export type SnapshotDays = (typeof SNAPSHOT_DAY_CHOICES)[number];
 
-export interface SnapshotDraftMessage {
+interface SnapshotDraftMessage {
     parts: { input?: string; output?: string; text?: string; toolName?: string; type: string }[];
     role: "assistant" | "user";
 }
 
-export interface SnapshotDraftView {
+interface SnapshotDraftView {
     canUseOrganization: boolean;
     messages: SnapshotDraftMessage[];
 }
