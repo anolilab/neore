@@ -4,7 +4,7 @@ import { orgReaderRowsBeforeUi, orgReaderUiMessage } from "../agent/org-reader-p
 import { LunoraError, v } from "lunorash/server";
 import { api } from "../_generated/api";
 
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 
 /**
  * Composite Query Endpoints
@@ -35,6 +35,7 @@ import { getThreadListDataBatchHandler, readThreadRelationship, threadForViewer 
 import { liteAuthQuery } from "../lib/crpc";
 import { systemDb } from "../lib/rls/scope";
 import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
+import { viewRowsFor } from "./sensitive-terms-store";
 import { readChildThreads } from "./lib/child-threads";
 import { readThreadParticipants, type ThreadParticipants } from "./lib/thread-participants";
 import { loadNsfwStatuses, type RedactedUIMessage, redactUIMessagesForPublicViewer } from "./lib/public-thread";
@@ -116,7 +117,7 @@ export const getThreadWithData = liteAuthQuery
         const none = { page: [] };
 
         // All data fetches in parallel — zero runQuery overhead
-        const [rawMessages, usageMessages, cachedRows] = await Promise.all([
+        const [listedMessages, usageMessages, cachedRows] = await Promise.all([
             listMessagesByThreadIdHandler(context, {
                 order: "desc" as const,
                 paginationOpts: {
@@ -145,6 +146,14 @@ export const getThreadWithData = liteAuthQuery
             // Inline getCachedFollowupSuggestions: the thread's stored replies, newest picked below (one row per reply).
             organization ? none : context.db.followupSuggestions.findMany({ limit: FOLLOWUP_CACHE_ROWS, where: { threadId } }),
         ]);
+
+        // A row masked in a shared thread is restored for its own author, and read as the label by anyone else (`viewRowsFor`); a
+        // collaborator's own row is returned as stored, for the web to restore with `restoreOwnText`. An impersonating session reads
+        // no person's terms.
+        const rawMessages = {
+            ...listedMessages,
+            page: await viewRowsFor(context, context.user.impersonatedBy ? null : userId, listedMessages.page as Doc<"messages">[]),
+        };
 
         // `Doc<"messages">[]` vs the parameter's wire shape: `toUIMessages`
         // is typed against rows whose branded ids have been widened to

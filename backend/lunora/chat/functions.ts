@@ -47,13 +47,14 @@ import z from "zod/v4";
 
 import { api } from "../_generated/api";
 import { internal } from "../_generated/internal";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { ActionCtx as ActionContext, QueryCtx as QueryContext } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 // Types from their declaring modules rather than the `agent/client` barrel —
 // see the note in `chat/composite.ts` (since fixed; kept because it decouples
 // generated output from the barrel's re-exports).
 import type { MessageDoc, ThreadDoc } from "../agent/validators";
+import { viewRowsFor } from "./sensitive-terms-store";
 import type { UIMessage } from "../agent/ui-messages";
 import { docsToModelMessages, listMessagesByThreadIdHandler, storeFile, toUIMessages } from "../agent/client";
 import { autoRepairJsonMiddleware } from "../agent/client/middleware";
@@ -1077,7 +1078,7 @@ export const getThreadUIMessages = liteAuthQuery
         );
 
         // Fetch messages directly (bypasses all runQuery validator overhead)
-        const rawMessages = pathPage
+        const listedMessages = pathPage
             ? { continueCursor: pathPage.continueCursor, isDone: pathPage.isDone, page: pathPage.page }
             : await listMessagesByThreadIdHandler(context, {
                   order: "desc" as const,
@@ -1086,6 +1087,13 @@ export const getThreadUIMessages = liteAuthQuery
                   threadId: threadId as Id<"threads">,
                   unlockProof,
               });
+        // A row masked in a shared thread (`maskOwner`) is restored for its own author, and read as the label by anyone else. An
+        // impersonating session reads no person's terms. A collaborator's own row is returned as stored: the web restores it
+        // with `restoreOwnText`, since their terms are on their own shard.
+        const rawMessages = {
+            ...listedMessages,
+            page: await viewRowsFor(context, context.user.impersonatedBy ? null : userId, listedMessages.page as Doc<"messages">[]),
+        };
 
         // Transform to UIMessages (same as listUIMessages but without runQuery overhead)
         // `listMessagesByThreadIdHandler` returns raw `Doc<"messages">` rows, whose

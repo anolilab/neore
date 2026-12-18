@@ -5,10 +5,11 @@ import { v } from "lunorash/server";
 
 import { refuseHostThread } from "../acp/lib/host-thread";
 import { internal } from "../_generated/internal";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
 import { listActivePathPage } from "../agent/branches";
 import { throwThreadPurged } from "../agent/grant-revision";
+import { viewRowsFor } from "./sensitive-terms-store";
 import { listMessagesByThreadIdHandler } from "../agent/messages";
 import {
     getThreadInvitesWithAccessCheckHandler,
@@ -918,7 +919,10 @@ export const readPublicThread = internalQuery
               });
         // Same re-brand as `getThreadUIMessages`: raw rows whose JSON columns the
         // generated model types as `unknown`, identical at runtime to `MessageDoc`.
-        const uiMessages = toUIMessages(await signDocsForDisplay(context, rows.page as unknown as MessageDoc[]));
+        // A row masked in a shared thread (`maskOwner`) shows as the label here: a public viewer is nobody's author, so no term is
+        // restored and none reaches the page.
+        const viewedRows = await viewRowsFor(context, null, rows.page as unknown as Doc<"messages">[]);
+        const uiMessages = toUIMessages(await signDocsForDisplay(context, viewedRows as unknown as MessageDoc[]));
 
         const nsfwStatusByFileId = await loadNsfwStatuses(context, uiMessages);
 

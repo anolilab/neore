@@ -23,6 +23,7 @@ import { useUIMessages } from "@/lib/agent";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { DEFAULT_PAGINATION_OPTS } from "../constants/query-options";
+import useRestoredOwnText from "./use-restored-own-text";
 
 interface UseHydratedMessagesOptions {
     initialNumItems?: number;
@@ -151,7 +152,10 @@ const useHydratedMessages = ({ initialNumItems: initialNumberItems = 20, threadI
         };
     }, [lunoraHasData, lunoraMessages, lunoraStatus, hasCachedData, cachedData, loadMore]);
 
-    return result;
+    // A collaborator's own rows in a shared thread keep their placeholders until their terms are put back (`restoreOwnText`).
+    const messages = useRestoredOwnText(result.messages);
+
+    return useMemo(() => (messages === result.messages ? result : { ...result, messages }), [result, messages]);
 };
 
 export default useHydratedMessages;
