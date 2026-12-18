@@ -11,6 +11,7 @@ import type { Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { changeMessageFiles } from "../agent/files";
 import { messengerTextPart } from "../chat/lib/attached-text";
+import { maskRowsOnThisShard } from "../chat/sensitive-terms-store";
 import { insertMessageRow, insertThread, patchMessage, patchThread } from "../agent/table-writes";
 import { AI_DISCLOSURE_CLAIM_TTL_MS, claimOnce, hasClaim, MESSENGER_CLAIM_TTL_MS } from "../lib/claim-once";
 import { timingSafeEqual } from "../lib/crypto";
@@ -527,6 +528,32 @@ const vStoredMediaPart = v.union(
 );
 
 /**
+ * A messenger row's content as it is stored in `threadId`: the thread owner's sensitive terms are masked when the thread is shared
+ * (`maskRowsOnThisShard`), and `maskOwner` names whose terms they were. A bot's thread lives on its owner's shard, so the terms are
+ * always readable here; a thread that is not there keeps the row as it is, and the insert or patch that follows finds the same gap.
+ */
+const maskedForThread = async <ROW extends { message?: unknown; text?: string }>(
+    ctx: Parameters<typeof maskRowsOnThisShard>[0],
+    threadId: Id<"threads">,
+    ownerId: string,
+    row: ROW,
+): Promise<ROW & { maskOwner?: string }> => {
+    const thread = await ctx.db.get("threads", threadId);
+
+    if (!thread) {
+        return row;
+    }
+
+    const masked = await maskRowsOnThisShard(ctx, thread, ownerId, [row]);
+
+    if (!masked) {
+        throw new LunoraError("INTERNAL", "The message was not saved: the thread's owner is not served on this shard.");
+    }
+
+    return { ...masked.rows[0]!, ...(masked.maskOwner !== undefined && { maskOwner: masked.maskOwner }) };
+};
+
+/**
  * Save a sender's message, in the webhook — so every message takes its place
  * in the thread in ARRIVAL order. A media message is saved `pending` there
  * (its caption only) and completed by the reply action once its attachments
@@ -556,20 +583,23 @@ export const saveMessengerMessage = internalMutation
 
         const order = lastMessage ? (lastMessage.order ?? 0) + 1 : 0;
         const attached = fileIds && fileIds.length > 0 ? fileIds : undefined;
-        const messageId = await insertMessageRow(ctx.db, {
-            ...(attached && { fileIds: attached }),
-            message: {
-                content: [...(text ? [messengerTextPart(text)] : []), ...(parts ?? [])],
-                role: "user",
-            },
-            order,
-            status: pending ? "pending" : "completed",
-            stepOrder: 0,
-            text,
-            threadId,
-            tool: false,
-            userId,
-        });
+        const messageId = await insertMessageRow(
+            ctx.db,
+            await maskedForThread(ctx, threadId, userId, {
+                ...(attached && { fileIds: attached }),
+                message: {
+                    content: [...(text ? [messengerTextPart(text)] : []), ...(parts ?? [])],
+                    role: "user" as const,
+                },
+                order,
+                status: pending ? ("pending" as const) : ("completed" as const),
+                stepOrder: 0,
+                text,
+                threadId,
+                tool: false,
+                userId,
+            }),
+        );
 
         if (attached) {
             await changeMessageFiles(ctx, threadId, [], attached);
@@ -603,12 +633,16 @@ export const completeMessengerMessage = internalMutation
 
         const attached = fileIds && fileIds.length > 0 ? fileIds : undefined;
 
-        await patchMessage(ctx.db, messageId, {
-            ...(attached && { fileIds: attached }),
-            message: { content: [...(text ? [messengerTextPart(text)] : []), ...(parts ?? [])], role: "user" },
-            status: "completed",
-            text,
-        });
+        await patchMessage(
+            ctx.db,
+            messageId,
+            await maskedForThread(ctx, row.threadId, row.userId ?? "", {
+                ...(attached && { fileIds: attached }),
+                message: { content: [...(text ? [messengerTextPart(text)] : []), ...(parts ?? [])], role: "user" as const },
+                status: "completed" as const,
+                text,
+            }),
+        );
 
         if (attached) {
             await changeMessageFiles(ctx, row.threadId, (row.fileIds ?? []) as Id<"chatFiles">[], attached);
@@ -720,19 +754,22 @@ export const saveMessengerNotice = internalMutation
             .order("desc")
             .first();
 
-        await insertMessageRow(ctx.db, {
-            message: {
-                content: [{ text, type: "text" }],
-                role: "assistant",
-            },
-            order: lastMessage ? (lastMessage.order ?? 0) + 1 : 0,
-            status: "completed",
-            stepOrder: 0,
-            text,
-            threadId,
-            tool: false,
-            userId,
-        });
+        await insertMessageRow(
+            ctx.db,
+            await maskedForThread(ctx, threadId, userId, {
+                message: {
+                    content: [{ text, type: "text" as const }],
+                    role: "assistant" as const,
+                },
+                order: lastMessage ? (lastMessage.order ?? 0) + 1 : 0,
+                status: "completed" as const,
+                stepOrder: 0,
+                text,
+                threadId,
+                tool: false,
+                userId,
+            }),
+        );
 
         return null;
     });
