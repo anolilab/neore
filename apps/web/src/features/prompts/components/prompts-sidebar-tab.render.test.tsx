@@ -5,29 +5,33 @@
  * are icons only, and its search box has only a placeholder. Each needs a name.
  */
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const harness = vi.hoisted(() => {
-    const prompts = Array.from({ length: 13 }, (_, index) => {
-        return {
-            _id: `p${index}`,
-            content: "body",
-            isFavorite: index === 0,
-            name: `Prompt ${String(index).padStart(2, "0")}`,
-        };
-    });
+    const listOfThirteen = () =>
+        Array.from(
+            { length: 13 },
+            (_, index) =>
+                ({
+                    _id: `p${index}`,
+                    content: "body",
+                    isFavorite: index === 0,
+                    name: `Prompt ${String(index).padStart(2, "0")}`,
+                }) as Record<string, unknown>,
+        );
+    const state = { models: [] as { filterCapabilities: string[]; id: string; name: string }[], prompts: listOfThirteen() };
     const noop = async () => {};
     const actions = new Map<string, () => Promise<unknown>>([
         [
             "getPromptCount",
             async () => {
-                return { canCreate: true, count: 13, isPremium: true, limit: null };
+                return { canCreate: true, count: state.prompts.length, isPremium: true, limit: null };
             },
         ],
-        ["getPrompts", async () => prompts],
+        ["getPrompts", async () => state.prompts],
     ]);
 
-    return { actions, noop };
+    return { actions, listOfThirteen, noop, setComposerText: vi.fn(), setPendingSettings: vi.fn(), setSelectedModel: vi.fn(), state };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -122,15 +126,23 @@ vi.mock("@/features/billing/hooks/use-checkout", () => {
 });
 
 vi.mock("@/features/chat/core/stores/chat-ui-store", () => {
-    return { useChatUIStore: () => () => {} };
+    return { useChatUIStore: (select: (state: unknown) => unknown) => select({ setComposerText: harness.setComposerText }) };
 });
 
 vi.mock("@/features/chat/core/stores/model-store", () => {
-    return { useModelStore: () => () => {} };
+    return {
+        useModelStore: (select: (state: unknown) => unknown) =>
+            select({ setPendingSettings: harness.setPendingSettings, setSelectedModel: harness.setSelectedModel }),
+    };
 });
 
+vi.mock("@/features/chat/core/utils/draft-origin", () => {
+    return { markComposerDraft: () => {}, noteSavedPrompt: () => {} };
+});
+
+// The replacement that runs the retired `cf-kimi-k2.5`, with the one feature the saved prompt below asks for.
 vi.mock("@/hooks/use-feature-flagged-models", () => {
-    return { default: () => [] };
+    return { default: () => harness.state.models };
 });
 
 // Base UI's scroll viewport needs a real ResizeObserver, which jsdom lacks.
@@ -147,7 +159,29 @@ vi.mock("./prompt-form-dialog", () => {
 });
 
 vi.mock("./variable-fill-dialog", () => {
-    return { default: () => null };
+    return {
+        default: ({
+            onCancel,
+            onUse,
+            onUseAnyway,
+        }: {
+            onCancel: () => void;
+            onUse: (content: string, values: Record<string, string>) => void;
+            onUseAnyway: (content: string) => void;
+        }) => (
+            <div>
+                <button onClick={onCancel} type="button">
+                    Cancel fill
+                </button>
+                <button onClick={() => onUse("Hello Ada", { name: "Ada" })} type="button">
+                    Use filled
+                </button>
+                <button onClick={() => onUseAnyway("Hello {{name}}")} type="button">
+                    Use anyway
+                </button>
+            </div>
+        ),
+    };
 });
 
 const { default: PromptsSidebarTab } = await import("./prompts-sidebar-tab");
@@ -174,4 +208,104 @@ describe("PromptsSidebarTab", () => {
 
         expect(screen.getByRole("button", { name: "Clear search" })).toBeTruthy();
     });
+});
+
+describe("PromptsSidebarTab variables dialog", () => {
+    // A saved prompt on the retired model, with variables to fill and settings of its own.
+    const greeting = {
+        _id: "g1",
+        content: "Hello {{name}}",
+        enabledFeatures: ["web_search"],
+        isFavorite: false,
+        model: "cf-kimi-k2.5",
+        name: "Greeting",
+        reasoningEffort: 2,
+    };
+    // What a new chat holds before a prompt is applied: distinct from anything the prompt sets.
+    const draft = { autoModel: true, enabledFeatures: ["code"], isTempChat: true, reasoningEffort: 4 };
+
+    const openFillDialog = async (prompt: Record<string, unknown> = greeting, threadId?: string) => {
+        harness.state.prompts = [prompt];
+
+        const view = render(<PromptsSidebarTab threadId={threadId} />);
+
+        fireEvent.click(await screen.findByText("Greeting"));
+
+        return view;
+    };
+
+    const appliedTo = (previous: unknown) => (harness.setPendingSettings.mock.calls[0]?.[0] as (previous: unknown) => unknown)(previous);
+
+    beforeEach(() => {
+        harness.state.prompts = harness.listOfThirteen();
+        // The replacement that runs the retired `cf-kimi-k2.5`, with the one feature the saved prompt asks for.
+        harness.state.models = [{ filterCapabilities: ["web_search"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" }];
+        vi.clearAllMocks();
+    });
+
+    it("leaves the chat's model and pending settings alone while the dialog is open and when it is cancelled", async () => {
+        await openFillDialog();
+
+        expect(harness.setSelectedModel).not.toHaveBeenCalled();
+        expect(harness.setPendingSettings).not.toHaveBeenCalled();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Cancel fill" }));
+
+        expect(harness.setSelectedModel).not.toHaveBeenCalled();
+        expect(harness.setPendingSettings).not.toHaveBeenCalled();
+        expect(harness.setComposerText).not.toHaveBeenCalled();
+    });
+
+    it("turns Auto off for a prompt that names only a model, and leaves the draft's other settings", async () => {
+        await openFillDialog({ ...greeting, enabledFeatures: undefined, reasoningEffort: undefined });
+        fireEvent.click(await screen.findByRole("button", { name: "Use filled" }));
+
+        expect(appliedTo(draft)).toEqual({ ...draft, autoModel: false });
+    });
+
+    it("drops the dialog when the sidebar moves to another chat, and does not bring it back on returning to the first", async () => {
+        const view = await openFillDialog(greeting, "thread-a");
+
+        expect(await screen.findByRole("button", { name: "Use filled" })).toBeTruthy();
+
+        view.rerender(<PromptsSidebarTab threadId="thread-b" />);
+
+        expect(screen.queryByRole("button", { name: "Use filled" })).toBeNull();
+
+        view.rerender(<PromptsSidebarTab threadId="thread-a" />);
+
+        expect(screen.queryByRole("button", { name: "Use filled" })).toBeNull();
+        expect(harness.setSelectedModel).not.toHaveBeenCalled();
+        expect(harness.setPendingSettings).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["Use filled", "Hello Ada", { autoModel: false, enabledFeatures: ["web_search"], isTempChat: true, reasoningEffort: 2 }],
+        ["Use anyway", "Hello {{name}}", { autoModel: false, enabledFeatures: ["web_search"], isTempChat: true, reasoningEffort: 2 }],
+    ])(
+        "%s checks the prompt against the models available then, keeps the same dialog open for a retry, and applies the model and settings once the model is back",
+        async (button, text, settings) => {
+            const view = await openFillDialog();
+            const { models } = harness.state;
+            const dialogButton = await screen.findByRole("button", { name: button });
+
+            harness.state.models = [];
+            view.rerender(<PromptsSidebarTab />);
+            fireEvent.click(dialogButton);
+
+            expect(harness.setSelectedModel).not.toHaveBeenCalled();
+            expect(harness.setPendingSettings).not.toHaveBeenCalled();
+            expect(harness.setComposerText).not.toHaveBeenCalled();
+            // The very same dialog, not a fresh one: what was typed in it is still there.
+            expect(screen.getByRole("button", { name: button })).toBe(dialogButton);
+
+            harness.state.models = models;
+            view.rerender(<PromptsSidebarTab />);
+            fireEvent.click(screen.getByRole("button", { name: button }));
+
+            expect(harness.setSelectedModel).toHaveBeenCalledWith("cf-kimi-k2.5", undefined);
+            expect(harness.setComposerText).toHaveBeenCalledWith(text);
+            expect(appliedTo(draft)).toEqual(settings);
+        },
+    );
 });

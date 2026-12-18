@@ -1,3 +1,5 @@
+import { resolveRetiredModelId } from "@neore/ai/models";
+
 /**
  * The reasoning-effort stops the `ReasoningEffortSelector` slider offers (0 to 100 in steps of 25),
  * and the stepping the composer's effort shortcuts do over them.
@@ -37,7 +39,9 @@ export const supportsReasoningEffort = (
     models: ReadonlyArray<{ filterCapabilities?: ReadonlyArray<string>; id: string }>,
     modelId: string | undefined,
 ): boolean => {
-    const capabilities = models.find((candidate) => candidate.id === modelId)?.filterCapabilities;
+    // A saved retired id has the capabilities of the model that now runs it.
+    const runningId = modelId === undefined ? undefined : resolveRetiredModelId(modelId);
+    const capabilities = (models.find((candidate) => candidate.id === runningId) ?? models.find((candidate) => candidate.id === modelId))?.filterCapabilities;
 
     return capabilities?.includes("reasoning") === true || capabilities?.includes("effort_control") === true;
 };

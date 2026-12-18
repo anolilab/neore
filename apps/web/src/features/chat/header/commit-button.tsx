@@ -24,7 +24,7 @@ const CommitButton: FC<{ threadId: string }> = ({ threadId }) => {
     return (
         <Button
             aria-label={t`Commit and open a pull request`}
-            className="text-muted-foreground h-7 gap-1 px-2 text-xs"
+            className="text-muted-foreground h-7 shrink-0 gap-1 px-2 text-xs"
             onClick={() => {
                 prefillComposer(threadId, buildCommitPrompt(i18n));
             }}
@@ -32,7 +32,10 @@ const CommitButton: FC<{ threadId: string }> = ({ threadId }) => {
             variant="ghost"
         >
             <GitCommitHorizontal aria-hidden className="size-3.5" />
-            <Trans>Commit</Trans>
+            {/* The icon alone on a phone, where the label left the title no room; the button's name stays in `aria-label`. */}
+            <span className="max-sm:sr-only">
+                <Trans>Commit</Trans>
+            </span>
         </Button>
     );
 };

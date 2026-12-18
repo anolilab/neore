@@ -26,7 +26,7 @@ import { markComposerDraft, noteSavedPrompt } from "@/features/chat/core/utils/d
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 
-import validatePromptSettings from "../lib/prompt-validation";
+import validatePromptSettings, { mergePromptSettings, promptFeaturesToApply } from "../lib/prompt-validation";
 import {
     extractVariables,
     fillsAnyOf,
@@ -53,7 +53,18 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
     const [isDialogOpen, setIsDialogOpen] = useState(false);
     const [editingPrompt, setEditingPrompt] = useState<SavedPrompt | null>(null);
     const [copiedId, setCopiedId] = useState<string | null>(null);
-    const [fillDialogPrompt, setFillDialogPrompt] = useState<SavedPrompt | null>(null);
+    // The variables dialog belongs to the chat it opened in: once the sidebar shows another chat, it is gone and cannot apply to it.
+    const [fillDialog, setFillDialog] = useState<{ prompt: SavedPrompt; threadId: string | undefined } | null>(null);
+    const fillDialogPrompt = fillDialog && fillDialog.threadId === threadId ? fillDialog.prompt : null;
+    // Moving to another chat discards the dialog, so coming back to the first one does not bring it back.
+    const [fillDialogThreadId, setFillDialogThreadId] = useState(threadId);
+
+    if (fillDialogThreadId !== threadId) {
+        setFillDialogThreadId(threadId);
+        setFillDialog(null);
+    }
+
+    const setFillDialogPrompt = useCallback((prompt: SavedPrompt | null) => setFillDialog(prompt ? { prompt, threadId } : null), [threadId]);
     const [collapsedGroups, setCollapsedGroups] = useState<Set<"favorites" | "all">>(() => new Set());
     const [searchQuery, setSearchQuery] = useState("");
     const [currentPage, setCurrentPage] = useState(1);
@@ -190,20 +201,9 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
         [variableValues],
     );
 
-    const handleUse = useCallback(
+    // The prompt's model and settings go onto the chat only once its text is inserted, so a cancelled variables dialog leaves the chat as it was.
+    const applyPromptSettings = useCallback(
         (prompt: SavedPrompt) => {
-            // Validate prompt settings before using
-            const validationResult = validatePromptSettings(prompt.model ?? undefined, prompt.reasoningEffort ?? undefined, prompt.enabledFeatures, models);
-
-            if (!validationResult.isValid) {
-                const errorMessages = Object.values(validationResult.errors).filter(Boolean).flat().join(", ");
-
-                toast.error(t`Cannot use prompt: ${errorMessages}`);
-
-                return;
-            }
-
-            // Apply model settings if configured
             if (prompt.model) {
                 // Get current thread ID if available
                 const currentThreadId = threadId || undefined;
@@ -212,22 +212,53 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
             }
 
             // Apply reasoning effort and features via pendingSettings (for new threads) or thread update
-            if (prompt.reasoningEffort !== undefined || prompt.enabledFeatures) {
-                setPendingSettings({
-                    enabledFeatures: prompt.enabledFeatures,
-                    reasoningEffort: prompt.reasoningEffort ?? undefined,
-                });
+            const enabledFeatures = promptFeaturesToApply(prompt.model ?? undefined, prompt.enabledFeatures, models);
+
+            if (prompt.model || prompt.reasoningEffort !== undefined || enabledFeatures) {
+                setPendingSettings((previous) =>
+                    mergePromptSettings(previous, { enabledFeatures, model: prompt.model ?? undefined, reasoningEffort: prompt.reasoningEffort ?? undefined }),
+                );
+            }
+        },
+        [models, setPendingSettings, setSelectedModel, threadId],
+    );
+
+    // Whether the prompt's settings fit the models available now; says why not when they do not. Checked again on confirming the variables
+    // dialog, since the model list can change while it is open.
+    const canUsePrompt = useCallback(
+        (prompt: SavedPrompt) => {
+            const validationResult = validatePromptSettings(prompt.model ?? undefined, prompt.reasoningEffort ?? undefined, prompt.enabledFeatures, models);
+
+            if (validationResult.isValid) {
+                return true;
+            }
+
+            const errorMessages = Object.values(validationResult.errors).filter(Boolean).flat().join(", ");
+
+            toast.error(t`Cannot use prompt: ${errorMessages}`);
+
+            return false;
+        },
+        [models, t],
+    );
+
+    const handleUse = useCallback(
+        (prompt: SavedPrompt) => {
+            if (!canUsePrompt(prompt)) {
+                return;
             }
 
             // Check for missing variables
             const missing = getMissingVariables(prompt);
 
             if (missing.length > 0) {
-                // Show fill dialog
+                // Show fill dialog: its confirm paths apply the settings, cancelling does not
                 setFillDialogPrompt(prompt);
 
                 return;
             }
+
+            applyPromptSettings(prompt);
 
             // No missing variables, use directly
             let { content } = prompt;
@@ -253,17 +284,23 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
             // Record usage
             recordUsage({ promptId: prompt._id });
         },
-        [setComposerText, t, variableValues, getMissingVariables, models, recordUsage, threadId, setSelectedModel, setPendingSettings, noteFilledPrompt],
+        [setComposerText, t, variableValues, getMissingVariables, canUsePrompt, recordUsage, applyPromptSettings, noteFilledPrompt, setFillDialogPrompt],
     );
 
     const handleFillDialogUse = useCallback(
         (content: string, newValues: Record<string, string>) => {
+            // Nothing is applied and the dialog stays open, so what was typed in it is there for a retry.
+            if (fillDialogPrompt && !canUsePrompt(fillDialogPrompt)) {
+                return;
+            }
+
             // Use the content with filled variables
             // Note: newValues could be saved to thread variables in the future
             setComposerText(content);
 
             // The dialog fills in what it shows (`variableValues`), except where the person typed a value into it.
             if (fillDialogPrompt) {
+                applyPromptSettings(fillDialogPrompt);
                 noteFilledPrompt(fillDialogPrompt, variableValues, newValues);
             }
 
@@ -276,15 +313,21 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
 
             setFillDialogPrompt(null);
         },
-        [setComposerText, t, fillDialogPrompt, recordUsage, noteFilledPrompt, variableValues],
+        [setComposerText, t, fillDialogPrompt, recordUsage, noteFilledPrompt, variableValues, applyPromptSettings, canUsePrompt, setFillDialogPrompt],
     );
 
     const handleFillDialogUseAnyway = useCallback(
         (content: string) => {
+            // Nothing is applied and the dialog stays open, so what was typed in it is there for a retry.
+            if (fillDialogPrompt && !canUsePrompt(fillDialogPrompt)) {
+                return;
+            }
+
             setComposerText(content);
 
             // The dialog fills in what it shows (`variableValues`) beside what was typed into it.
             if (fillDialogPrompt) {
+                applyPromptSettings(fillDialogPrompt);
                 noteFilledPrompt(fillDialogPrompt, variableValues);
             }
 
@@ -297,12 +340,12 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
 
             setFillDialogPrompt(null);
         },
-        [setComposerText, t, fillDialogPrompt, recordUsage, noteFilledPrompt, variableValues],
+        [setComposerText, t, fillDialogPrompt, recordUsage, noteFilledPrompt, variableValues, applyPromptSettings, canUsePrompt, setFillDialogPrompt],
     );
 
     const handleFillDialogCancel = useCallback(() => {
         setFillDialogPrompt(null);
-    }, []);
+    }, [setFillDialogPrompt]);
 
     const handleEdit = useCallback((prompt: SavedPrompt) => {
         setEditingPrompt(prompt);
