@@ -2083,34 +2083,6 @@ msgstr "Un agent de code a besoin d’un dépôt sur lequel travailler"
 msgid "A coding-agent chat runs on your computer and cannot be shared."
 msgstr "Une discussion d'agent de code s'exécute sur votre ordinateur et ne peut pas être partagée."
 
-#: src/features/chat/header/commit-reasons.ts
-msgid "A commit has a message."
-msgstr "Un commit a besoin d'un message."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "A commit message is plain text."
-msgstr "Un message de commit est du texte brut."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "A commit names a folder."
-msgstr "Un commit indique un dossier."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "A commit names the files it stages."
-msgstr "Un commit indique les fichiers qu'il indexe."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "A commit names too many files."
-msgstr "Un commit indique trop de fichiers."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "A commit runs on this computer, not on a server."
-msgstr "Un commit s'exécute sur cet ordinateur, pas sur un serveur."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "A commit stages plain paths inside the repository."
-msgstr "Un commit indexe des chemins simples à l'intérieur du dépôt."
-
 #: src/routes/(public)/thread/$token.tsx
 msgid "A conversation shared from Neore Chat."
 msgstr "Une conversation partagée depuis Neore Chat."
@@ -2147,10 +2119,6 @@ msgstr "Quelques questions d’abord"
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A file applied when files match needs at least one pattern."
 msgstr "Un fichier appliqué quand des fichiers correspondent nécessite au moins un motif."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "A file of this chat is staged in part, and staging it again would replace what was staged."
-msgstr "Un fichier de ce chat est indexé en partie ; l'indexer à nouveau remplacerait ce qui l'était."
 
 #: src/features/auth/components/device-code-parts.tsx
 msgid "A file only its owner can read (no keychain available)"
@@ -2192,9 +2160,9 @@ msgstr "Le message d’un invité n’est envoyé que via un modèle hébergé. 
 msgid "A guide for this {requestNoun} is already being written."
 msgstr "Un guide pour ce(tte) {requestNoun} est déjà en cours de rédaction."
 
-#: src/features/chat/header/commit-reasons.ts
-msgid "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer."
-msgstr "Un hook a modifié le contenu du commit, il n'a donc pas été poussé ; le commit reste sur cet ordinateur."
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "A host name can contain only letters, digits, dots and hyphens."
+msgstr "Un nom d'hôte ne peut contenir que des lettres, des chiffres, des points et des tirets."
 
 #: src/features/evals/components/case-fields.tsx
 msgid "A JSON Schema the answer must satisfy"
@@ -2323,10 +2291,6 @@ msgstr "Un projet que vous ne pouvez pas voir"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A public http or https address. The first check only records how the page looks. Only the first 1 MiB of a page is read."
 msgstr "Une adresse http ou https publique. La première vérification enregistre seulement l’apparence de la page. Seul le premier 1 Mio d’une page est lu."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "A pull request needs a title."
-msgstr "Une pull request a besoin d'un titre."
 
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A question is waiting for you"
@@ -3912,6 +3876,10 @@ msgstr "Régions autorisées"
 msgid "Allowed tools"
 msgstr "Outils autorisés"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "allowlist"
+msgstr "liste d'autorisation"
+
 #: src/features/workflow/components/nodes/audio-node.tsx
 msgid "Alloy (Neutral)"
 msgstr "Alloy (neutre)"
@@ -4421,10 +4389,6 @@ msgstr "approbation"
 msgid "Approval"
 msgstr "Approbation"
 
-#: src/features/settings/components/chat/setup-approvals-settings.tsx
-msgid "Approval revoked"
-msgstr "Approbation révoquée"
-
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Approvals"
 msgstr "Approbations"
@@ -4449,19 +4413,27 @@ msgstr "Approuver"
 msgid "Approve {tool} once"
 msgstr "Approuver {tool} une fois"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Approve a callback host"
+msgstr "Approuver un hôte de rappel"
+
 #: src/features/auth/components/device-approval.tsx
 #: src/features/auth/components/device-code-parts.tsx
 #: src/routes/auth/device.tsx
 msgid "Approve a code"
 msgstr "Approuver un code"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Approve host"
+msgstr "Approuver l'hôte"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Approve runs the call once and the reply continues from its result. Deny sends a denial back to the model, which carries on without that tool."
 msgstr "Approuver exécute l’appel une seule fois, et la réponse reprend à partir de son résultat. Refuser renvoie un refus au modèle, qui continue sans cet outil."
 
-#: src/features/coding-agents/components/setup-approval-button.tsx
-msgid "Approve setup"
-msgstr "Approuver la configuration"
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Approve the callback hosts that Events webhooks may send to."
+msgstr "Approuvez les hôtes de rappel vers lesquels les webhooks d'événements peuvent envoyer."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Approve the request in the desktop app on {name}."
@@ -4471,10 +4443,31 @@ msgstr "Approuvez la demande dans l’application de bureau sur {name}."
 msgid "Approved"
 msgstr "Approuvé"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Approved {0}."
+msgstr "{0} approuvé."
+
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Download Removed Hosts"
+msgstr "Télécharger les hôtes supprimés"
+
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Failed to download removed hosts"
+msgstr "Échec du téléchargement des hôtes supprimés"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Load more hosts to see it in the list."
+msgstr "Chargez d'autres hôtes pour le voir dans la liste."
+
 #: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Approved — running tool"
 msgstr "Approuvé — exécution de l’outil"
+
+#. placeholder {0}: new Date(row.createdAt).toLocaleDateString(i18n.locale)
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Approved {0}"
+msgstr "Approuvé le {0}"
 
 #: src/features/develop/components/inbox-list.tsx
 msgid "Approved and not a draft. Branch protection is not checked."
@@ -4484,11 +4477,16 @@ msgstr "Approuvé et pas un brouillon. La protection de branche n’est pas vér
 msgid "Approved automatically — low risk"
 msgstr "Approuvé automatiquement — risque faible"
 
-#: src/features/settings/components/chat/setup-approvals-settings.tsx
-msgid "Approved repository setups"
-msgstr "Configurations de dépôt approuvées"
+#: src/features/settings/lib/settings-keywords.ts
+msgid "approved hosts"
+msgstr "hôtes approuvés"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Approved hosts"
+msgstr "Hôtes approuvés"
 
 #: src/features/auth/components/device-approval.tsx
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Approving…"
 msgstr "Approbation…"
 
@@ -4789,10 +4787,6 @@ msgstr "Posez une question sans interrompre la réponse. La question et la répo
 #: src/features/chat/host/host-clone.tsx
 msgid "Ask the agent to work in it"
 msgstr "Demander à l'agent d'y travailler"
-
-#: src/features/chat/header/direct-commit.tsx
-msgid "Ask the agent to write the text"
-msgstr "Demander à l'agent d'écrire le texte"
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Ask your other assistant to list what it remembers, paste its answer, and choose which facts to keep. The pasted text is only read as a list of facts."
@@ -6186,6 +6180,14 @@ msgstr "Entrée en cache"
 msgid "call me"
 msgstr "m’appeler"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "callback hosts"
+msgstr "hôtes de rappel"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Callback hosts can't be changed while impersonating."
+msgstr "Les hôtes de rappel ne peuvent pas être modifiés pendant une usurpation d'identité."
+
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Cambodia"
 msgstr "Cambodge"
@@ -6259,6 +6261,7 @@ msgstr "Canada"
 #: src/features/auth/components/organization/update-member-role-dialog.tsx
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
 #: src/features/auth/components/settings/api-key/api-key-delete-dialog.tsx
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
 #: src/features/auth/components/team/add-team-member-dialog.tsx
 #: src/features/auth/components/team/create-team-dialog.tsx
@@ -7448,7 +7451,6 @@ msgstr "Votre ordinateur clone le dépôt. Cela peut prendre une minute."
 #: src/features/admin/components/user-sessions-dialog.tsx
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/canvas/pdf-preview-panel.tsx
-#: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-clone.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
@@ -7931,46 +7933,13 @@ msgstr "Projets commerciaux exigeant la meilleure qualité d’image possible de
 msgid "Commit"
 msgstr "Commiter"
 
-#: src/features/coding-agents/components/setup-approval-button.tsx
-msgid "Commit {shortId} approved. Start a new run to use it; this run has already started without setup."
-msgstr "Commit {shortId} approuvé. Lancez une nouvelle exécution pour l'utiliser ; celle-ci a déjà démarré sans configuration."
-
 #: src/features/chat/header/commit-button.tsx
-#: src/features/chat/header/direct-commit.tsx
 msgid "Commit and open a pull request"
 msgstr "Commiter et ouvrir une pull request"
-
-#: src/features/chat/header/direct-commit.tsx
-msgid "Commit and open a pull request directly"
-msgstr "Faire un commit et ouvrir une pull request directement"
-
-#: src/features/chat/header/direct-commit.tsx
-msgid "Commit and push"
-msgstr "Commit et push"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Commit as me"
 msgstr "Commiter en mon nom"
-
-#: src/features/chat/header/use-host-commit.ts
-msgid "Commit did not finish"
-msgstr "Le commit n'a pas abouti"
-
-#: src/features/chat/header/use-host-commit.ts
-msgid "Commit finished"
-msgstr "Commit terminé"
-
-#: src/features/chat/header/direct-commit.tsx
-msgid "Commit message"
-msgstr "Message du commit"
-
-#: src/features/chat/header/direct-commit.tsx
-msgid "Commit more changes"
-msgstr "Commiter d'autres modifications"
-
-#: src/features/chat/header/use-host-commit.ts
-msgid "Commit outcome not known"
-msgstr "Résultat du commit inconnu"
 
 #: src/features/chat/header/commit-prompt.ts
 msgid "Commit the changes you made in this chat and push them. Work through these steps and stop at the first one that fails or that you cannot do with certainty.\n"
@@ -7999,10 +7968,6 @@ msgstr "Commits"
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Commits are made under your name and email, with Neore Agent listed as co-author. Off keeps the agent as the author, and so does an account without a name or a verified email."
 msgstr "Les commits sont faits sous votre nom et votre adresse e-mail, avec Neore Agent indiqué comme co-auteur. Désactivé, l'agent reste l'auteur, tout comme pour un compte sans nom ou sans e-mail vérifié."
-
-#: src/features/chat/header/direct-commit.tsx
-msgid "Committing and pushing…"
-msgstr "Commit et push en cours…"
 
 #: src/features/settings/connectors/connector-category.ts
 #: src/features/skills/components/skill-form-dialog.tsx
@@ -8407,6 +8372,10 @@ msgstr "Confirmer le mot de passe"
 msgid "Confirm password is required"
 msgstr "La confirmation du mot de passe est obligatoire"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Confirm removal of {0}"
+msgstr "Confirmer la suppression de {0}"
+
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 msgid "Confirm your password"
 msgstr "Confirmez votre mot de passe"
@@ -8498,10 +8467,6 @@ msgstr "Connecter Feishu / Lark"
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Connect GitHub in Settings → Connectors to import from a repository."
 msgstr "Connectez GitHub dans Paramètres → Connecteurs pour importer depuis un dépôt."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "Connect GitHub in Settings to open the pull request. The branch is pushed."
-msgstr "Connecte GitHub dans les réglages pour ouvrir la pull request. La branche est poussée."
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Connect Gmail in Connectors first"
@@ -9304,9 +9269,9 @@ msgstr "Impossible de répondre. Veuillez réessayer."
 msgid "Could not apply the changes"
 msgstr "Impossible d’appliquer les modifications"
 
-#: src/features/coding-agents/components/setup-approval-button.tsx
-msgid "Could not approve the setup script."
-msgstr "Impossible d'approuver le script de configuration."
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Could not approve the host. Try again."
+msgstr "Impossible d'approuver l'hôte. Réessayez."
 
 #. placeholder {0}: failed.join(", ")
 #: src/features/chat/thread/use-ask-user-attachments.ts
@@ -9507,6 +9472,10 @@ msgstr "Impossible de lier. Réessayez."
 msgid "Could not load API keys. Try again later."
 msgstr "Impossible de charger les clés API. Réessayez plus tard."
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Could not load approved hosts. Try again later."
+msgstr "Impossible de charger les hôtes approuvés. Réessayez plus tard."
+
 #: src/features/canvas/canvas-panel.tsx
 msgid "Could not load image"
 msgstr "Impossible de charger l’image"
@@ -9666,7 +9635,6 @@ msgstr "Impossible de télécharger {0} : {1}"
 msgid "Could not reach the server to start generating. Check your connection and try again."
 msgstr "Impossible de joindre le serveur pour lancer la génération. Vérifiez votre connexion et réessayez."
 
-#: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-send-errors.ts
 msgid "Could not reach the server. Try again."
 msgstr "Impossible de joindre le serveur. Réessayez."
@@ -9715,6 +9683,10 @@ msgstr "Impossible d’actualiser ce(tte) {requestNoun} depuis {0}. Ce que vous 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not remove the device."
 msgstr "Impossible de supprimer l'appareil."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Could not remove the host. Try again."
+msgstr "Impossible de supprimer l'hôte. Réessayez."
 
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Could not remove the participant"
@@ -12055,7 +12027,6 @@ msgid "download"
 msgstr "télécharger"
 
 #: ../../packages/ui/src/components/file-renderers/generic-file-card.tsx
-#: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: ../../packages/ui/src/components/media-preview-dialog.tsx
 #: ../../packages/ui/src/components/save-file-button.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
@@ -12081,7 +12052,6 @@ msgstr "Télécharger {displayName}"
 
 #: ../../packages/ui/src/components/file-renderers/docx-preview.tsx
 #: ../../packages/ui/src/components/file-renderers/epub-preview.tsx
-#: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: ../../packages/ui/src/components/save-file-button.tsx
 msgid "Download {filename}"
 msgstr "Télécharger {filename}"
@@ -13230,6 +13200,14 @@ msgstr "entrée"
 msgid "Enter a different code"
 msgstr "Saisir un autre code"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Enter a host name, not an IP address."
+msgstr "Saisissez un nom d'hôte, pas une adresse IP."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Enter a host name."
+msgstr "Saisissez un nom d'hôte."
+
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "Enter a model name such as llama3.2 or qwen3:8b"
 msgstr "Saisissez un nom de modèle, par ex. llama3.2 ou qwen3:8b"
@@ -13238,13 +13216,13 @@ msgstr "Saisissez un nom de modèle, par ex. llama3.2 ou qwen3:8b"
 msgid "Enter a name for your API key"
 msgstr "Saisissez un nom pour votre clé API"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Enter a public host name such as hooks.example.com."
+msgstr "Saisissez un nom d'hôte public, par exemple hooks.example.com."
+
 #: src/features/admin/components/ban-user-dialog.tsx
 msgid "Enter a reason for the ban..."
 msgstr "Saisissez un motif de bannissement..."
-
-#: src/features/chat/header/direct-commit.tsx
-msgid "Enter a title for the pull request."
-msgstr "Saisis un titre pour la pull request."
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "Enter a title to save."
@@ -13338,6 +13316,18 @@ msgstr "Saisissez le code affiché par `neore login --device` ou `neore-host pai
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Enter the endpoint URL first"
 msgstr "Saisissez d’abord l’URL du point de terminaison"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Enter the host name only, without a path or @."
+msgstr "Saisissez uniquement le nom d'hôte, sans chemin ni @."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Enter the host name only, without a port."
+msgstr "Saisissez uniquement le nom d'hôte, sans port."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Enter the host name only, without https://."
+msgstr "Saisissez uniquement le nom d'hôte, sans https://."
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
 msgid "Enter the logins of the people {hostLabel} should ask to review this {requestNoun}. Reviewers already requested stay requested."
@@ -13674,6 +13664,23 @@ msgstr "Événement"
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Event ends on"
 msgstr "L’événement se termine le"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Event webhook hosts"
+msgstr "Hôtes des webhooks d'événements"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "events"
+msgstr "événements"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+#~ msgid "Events to this host will stop."
+#~ msgstr "Les événements vers cet hôte vont s'arrêter."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Events to {0} will stop. Its subscriptions are deleted, and approving the host again does not restore them."
+msgstr "Les événements vers {0} seront arrêtés. Ses abonnements sont supprimés, et réapprouver l'hôte ne les rétablit pas."
 
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Every {weekday} at {time} UTC"
@@ -14805,10 +14812,6 @@ msgstr "Impossible de révoquer les sessions"
 msgid "Failed to revoke the allow"
 msgstr "Échec de la révocation de l’autorisation"
 
-#: src/features/settings/components/chat/setup-approvals-settings.tsx
-msgid "Failed to revoke the approval"
-msgstr "Impossible de révoquer l'approbation"
-
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Failed to rotate the secret"
 msgstr "Échec du renouvellement du secret"
@@ -15586,11 +15589,6 @@ msgstr "Impossible de joindre des fichiers dans un chat verrouillé."
 #: src/features/chat/thread/host-changes.tsx
 msgid "Files changed by this turn"
 msgstr "Fichiers modifiés par ce tour"
-
-#. placeholder {0}: paths.length
-#: src/features/chat/header/direct-commit.tsx
-msgid "Files changed in this chat: {0}"
-msgstr "Fichiers modifiés dans ce chat : {0}"
 
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "Files dropped before the account changed were not attached. Drop them again."
@@ -16771,32 +16769,12 @@ msgstr "texte fantôme"
 msgid "GIF image"
 msgstr "Image GIF"
 
-#: src/features/chat/header/commit-reasons.ts
-msgid "Git could not make the commit (a hook or signing may have refused it)."
-msgstr "Git n'a pas pu créer le commit (un hook ou la signature l'a peut-être refusé)."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "Git could not stage this chat's files."
-msgstr "Git n'a pas pu indexer les fichiers de ce chat."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "Git did not finish in time."
-msgstr "Git n'a pas terminé à temps."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "Git is not installed on this computer."
-msgstr "Git n'est pas installé sur cet ordinateur."
-
 #: src/features/appearance/components/appearance-controls.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 #: src/features/skills/components/skill-item.tsx
 msgid "GitHub"
 msgstr "GitHub"
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "GitHub could not be reached to open the pull request. The branch is pushed."
-msgstr "GitHub n'a pas pu être joint pour ouvrir la pull request. La branche est poussée."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "GitHub did not answer. Try again in a moment."
@@ -16805,10 +16783,6 @@ msgstr "GitHub n’a pas répondu. Réessayez dans un instant."
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "GitHub is limiting requests. Try again in a few minutes."
 msgstr "GitHub limite les requêtes. Réessayez dans quelques minutes."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "GitHub needs to be connected again to open the pull request. The branch is pushed."
-msgstr "GitHub doit être reconnecté pour ouvrir la pull request. La branche est poussée."
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "GitHub-style (X-Hub-Signature-256)"
@@ -20406,6 +20380,10 @@ msgstr "Charger plus de commits"
 msgid "Load more files"
 msgstr "Charger plus de fichiers"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Load more hosts"
+msgstr "Charger plus d'hôtes"
+
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
 msgid "Load new prompt"
 msgstr "Charger le nouveau prompt"
@@ -20440,6 +20418,10 @@ msgstr ""
 #: src/features/auth/components/settings/api-key/api-keys-card.tsx
 msgid "Loading API keys…"
 msgstr "Chargement des clés API…"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Loading approved hosts…"
+msgstr "Chargement des hôtes approuvés…"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Loading canvas editor..."
@@ -20539,6 +20521,10 @@ msgstr "Chargement des connexions de messagerie..."
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Loading models…"
 msgstr "Chargement des modèles…"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Loading more hosts…"
+msgstr "Chargement d'hôtes supplémentaires…"
 
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
@@ -20688,6 +20674,10 @@ msgstr "Chargement des déclencheurs..."
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Loading usage…"
 msgstr "Chargement de l'utilisation…"
+
+#: src/components/settings/settings-modal.tsx
+msgid "Loading webhook hosts…"
+msgstr "Chargement des hôtes de webhook…"
 
 #: src/routes/(chat)/workflow/$workflowId.tsx
 #: src/routes/(chat)/workflow/shared/$token.tsx
@@ -23725,10 +23715,6 @@ msgstr "Aucun retour pour l’instant"
 msgid "No fields found."
 msgstr "Aucun champ trouvé."
 
-#: src/features/chat/header/direct-commit.tsx
-msgid "No file was changed in this chat."
-msgstr "Aucun fichier n'a été modifié dans ce chat."
-
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "No files here yet."
 msgstr "Aucun fichier ici pour l’instant."
@@ -23765,6 +23751,10 @@ msgstr "Aucun historique pour l’instant"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "No home project"
 msgstr "Aucun projet principal"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "No hosts approved yet. Events are not sent to a callback until its host is approved."
+msgstr "Aucun hôte approuvé pour l'instant. Les événements ne sont pas envoyés à un rappel tant que son hôte n'est pas approuvé."
 
 #: ../../packages/ui/src/components/icon-picker.tsx
 msgid "No icon found"
@@ -24042,10 +24032,6 @@ msgstr "Aucun serveur MCP distant ne correspond à votre recherche."
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
 msgid "No replies recorded for this period."
 msgstr "Aucune réponse enregistrée pour cette période."
-
-#: src/features/settings/components/chat/setup-approvals-settings.tsx
-msgid "No repository setups are approved."
-msgstr "Aucune configuration de dépôt n'est approuvée."
 
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No resolved comments."
@@ -24328,10 +24314,6 @@ msgstr "Aucune (tâche de premier niveau)"
 msgid "None active"
 msgstr "Aucun actif"
 
-#: src/features/chat/header/commit-reasons.ts
-msgid "None of this chat's files has a change to commit."
-msgstr "Aucun fichier de ce chat n'a de modification à commiter."
-
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #~ msgid "None running"
 #~ msgstr "Aucun en cours"
@@ -24367,10 +24349,6 @@ msgstr "Norvégien (Norvège)"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Not approved"
 msgstr "Non approuvé"
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "Not approved on this computer."
-msgstr "Non approuvé sur cet ordinateur."
 
 #: src/features/chat/thread/sandbox-files.tsx
 msgid "Not attached:"
@@ -24747,10 +24725,6 @@ msgstr "Plus anciennes"
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "Older messages are condensed for the model. Your chat is unchanged."
 msgstr "Les anciens messages sont condensés pour le modèle. Votre chat est inchangé."
-
-#: src/features/chat/header/direct-commit.tsx
-msgid "Older messages are not loaded, so the files their turns changed are not listed."
-msgstr "Les anciens messages ne sont pas chargés, donc les fichiers que leurs tours ont modifiés ne sont pas listés."
 
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "Older messages were summarised"
@@ -25138,6 +25112,10 @@ msgctxt "stock opening price"
 msgid "Open"
 msgstr "Ouverture"
 
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Open the download"
+msgstr "Ouvrir le téléchargement"
+
 #: ../../packages/chat-ui/src/chat/gallery-image.tsx
 msgid "Open {alt} in the image gallery"
 msgstr "Ouvrir {alt} dans la galerie d’images"
@@ -25379,10 +25357,6 @@ msgstr "Ouvrez l’onglet Developer et démarrez le serveur."
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the model picker in the composer ({0})"
 msgstr "Ouvrir le sélecteur de modèle dans la zone de saisie ({0})"
-
-#: src/features/chat/header/direct-commit.tsx
-msgid "Open the pull request"
-msgstr "Ouvrir la pull request"
 
 #. placeholder {0}: link.repository
 #. placeholder {1}: link.number
@@ -25708,7 +25682,6 @@ msgstr "Ouverture d’une pull request — la progression s’affiche dans le jo
 msgid "Opening a thread…"
 msgstr "Ouverture d’un fil…"
 
-#: src/features/chat/header/direct-commit.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "Opening pull request…"
 msgstr "Ouverture de la pull request…"
@@ -26008,10 +25981,6 @@ msgstr "Autres conversations"
 #: src/features/evals/components/case-fields.tsx
 msgid "Other file names"
 msgstr "Autres noms de fichiers"
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "Other files are already staged in this repository."
-msgstr "D'autres fichiers sont déjà indexés dans ce dépôt."
 
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Other image models"
@@ -28149,10 +28118,6 @@ msgstr "Télécharger"
 msgid "pull request"
 msgstr "pull request"
 
-#: src/features/chat/header/direct-commit.tsx
-msgid "Pull request description"
-msgstr "Description de la pull request"
-
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Pull request merged"
 msgstr "Pull request fusionnée"
@@ -28164,10 +28129,6 @@ msgstr "Pull request ouverte"
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Pull request settings updated"
 msgstr "Paramètres des pull requests mis à jour"
-
-#: src/features/chat/header/direct-commit.tsx
-msgid "Pull request title"
-msgstr "Titre de la pull request"
 
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/code/components/code-shell.tsx
@@ -28222,12 +28183,6 @@ msgstr "Les notifications push sont activées pour ce navigateur"
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Push notifications on this browser"
 msgstr "Notifications push sur ce navigateur"
-
-#. placeholder {0}: state.commit.branch
-#. placeholder {1}: state.commit.sha.slice(0, 8)
-#: src/features/chat/header/direct-commit.tsx
-msgid "Pushed {0} as {1}."
-msgstr "{0} poussée au commit {1}."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Put several agents with their own roles in one thread. A review panel can check a change from security and performance angles, and a debate can argue both sides before a synthesis."
@@ -29121,6 +29076,10 @@ msgstr "Recharger la page"
 msgid "Reload preview"
 msgstr "Recharger l’aperçu"
 
+#: src/components/settings/settings-tab-error.tsx
+msgid "Reload the page"
+msgstr "Recharger la page"
+
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "Reload their version"
 msgstr "Recharger sa version"
@@ -29139,6 +29098,7 @@ msgstr ""
 
 #: ../../packages/ui/src/components/ai-elements/attachments.tsx
 #: ../../packages/ui/src/components/combobox.tsx
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/chat/thread/composer-input.tsx
@@ -29165,6 +29125,7 @@ msgstr "Supprimer « {0} » ?"
 #. placeholder {0}: file.name
 #. placeholder {0}: participant.name
 #. placeholder {0}: provider.name
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/thread/ask-user-prompt.tsx
 #: src/features/prompts/components/thread-variables-config.tsx
@@ -29410,6 +29371,10 @@ msgstr "Serveur supprimé"
 msgid "Removed:"
 msgstr "Retiré :"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Removing the host…"
+msgstr "Suppression de l'hôte…"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Rename"
 msgstr "Renommer"
@@ -29573,10 +29538,6 @@ msgstr "Dépôt"
 #: src/features/chat/host/host-clone.tsx
 msgid "Repository address"
 msgstr "Adresse du dépôt"
-
-#: src/features/settings/components/chat/setup-approvals-settings.tsx
-msgid "Repository setups you approved a coding agent to run. Revoking applies to runs that start later, not to one already running."
-msgstr "Configurations de dépôt que vous avez approuvées pour un agent de code. La révocation s'applique aux exécutions qui démarrent plus tard, pas à une exécution en cours."
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Repository to watch"
@@ -30098,7 +30059,6 @@ msgstr "Note du vérificateur"
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
 #: src/features/pages/components/page-share-dialog.tsx
-#: src/features/settings/components/chat/setup-approvals-settings.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Revoke"
 msgstr "Révoquer"
@@ -30106,10 +30066,6 @@ msgstr "Révoquer"
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "Revoke All Sessions"
 msgstr "Révoquer toutes les sessions"
-
-#: src/features/settings/components/chat/setup-approvals-settings.tsx
-msgid "Revoke approval for {label} at {shortId}"
-msgstr "Révoquer l'approbation de {label} à {shortId}"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Revoke link"
@@ -31981,10 +31937,6 @@ msgstr "Résultats de la recherche dans les paramètres"
 msgid "Settings:"
 msgstr "Paramètres :"
 
-#: src/features/coding-agents/components/setup-approval-button.tsx
-msgid "Setup approved — start a new run to use it"
-msgstr "Configuration approuvée — lancez une nouvelle exécution pour l'utiliser"
-
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Setup guide: Ollama and LM Studio"
 msgstr "Guide de configuration : Ollama et LM Studio"
@@ -31992,10 +31944,6 @@ msgstr "Guide de configuration : Ollama et LM Studio"
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 msgid "Setup required"
 msgstr "Configuration requise"
-
-#: src/features/coding-agents/components/setup-approval-button.tsx
-msgid "Setup was skipped: commit {shortId} is not approved to run its setup script."
-msgstr "Configuration ignorée : le commit {shortId} n'est pas approuvé pour exécuter son script de configuration."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Several agents in one chat"
@@ -33805,7 +33753,6 @@ msgstr "Bourse"
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/group/group-participant-bar.tsx
-#: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
@@ -35352,21 +35299,9 @@ msgstr "Cette commande rendrait le message trop long pour être envoyé."
 msgid "That comment is already gone."
 msgstr "Ce commentaire n’existe plus."
 
-#: src/features/chat/header/commit-reasons.ts
-msgid "That commit is not one a pull request can be opened for from here."
-msgstr "Une pull request ne peut pas être ouverte d'ici pour ce commit."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "That commit message is too long."
-msgstr "Ce message de commit est trop long."
-
 #: src/features/develop/components/guide-tab.tsx
 msgid "That computer is busy. Try again in a moment."
 msgstr "Cet ordinateur est occupé. Réessayez dans un instant."
-
-#: src/features/chat/header/direct-commit.tsx
-msgid "That computer is no longer paired."
-msgstr "Cet ordinateur n'est plus associé."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "That computer is not online."
@@ -35375,10 +35310,6 @@ msgstr "Cet ordinateur n’est pas en ligne."
 #: src/features/develop/components/guide-tab.tsx
 msgid "That computer may only be used in some projects, and none of them lists this repository. Add the repository to one of them, or change where the computer is offered in its settings."
 msgstr "Cet ordinateur ne peut être utilisé que dans certains projets, et aucun ne contient ce dépôt. Ajoutez le dépôt à l’un d’eux ou modifiez dans ses réglages où l’ordinateur est proposé."
-
-#: src/features/chat/header/direct-commit.tsx
-msgid "That computer may only be used in some projects, and this chat is not in one of them. Change this in the computer's settings."
-msgstr "Cet ordinateur ne peut servir que dans certains projets, et cette discussion n'est dans aucun d'eux. Modifiez cela dans les réglages de l'ordinateur."
 
 #: src/features/auth/components/device-approval.tsx
 msgid "That did not go through. Try again."
@@ -35400,10 +35331,6 @@ msgstr "Ce dossier est déjà partagé avec ce serveur."
 msgid "That folder is not offered for this repository on that computer."
 msgstr "Ce dossier n’est pas proposé pour ce dépôt sur cet ordinateur."
 
-#: src/features/chat/header/commit-reasons.ts
-msgid "That folder is not the top of a git repository."
-msgstr "Ce dossier n'est pas la racine d'un dépôt git."
-
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "That folder is the server's home folder or a folder above it. Choose a folder inside it."
 msgstr "Ce dossier est le dossier personnel du serveur ou un dossier parent de celui-ci. Choisissez un dossier à l’intérieur."
@@ -35415,10 +35342,6 @@ msgstr "Ce dossier est introuvable."
 #: src/features/chat/core/context/chat-context.tsx
 msgid "That guest link has ended."
 msgstr "Ce lien invité a expiré."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "That host's pull requests cannot be opened from here. The branch is pushed."
-msgstr "Les pull requests de cet hébergeur ne peuvent pas être ouvertes d'ici. La branche est poussée."
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "That is not a repository address."
@@ -35486,10 +35409,6 @@ msgstr "Les dépôts de ce projet n'ont pas pu être lus : la tâche s'ouvre don
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "That prompt is no longer available. Pick another."
 msgstr "Ce prompt n'est plus disponible. Choisissez-en un autre."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "That repository's address could not be read here. The branch is pushed."
-msgstr "L'adresse de ce dépôt n'a pas pu être lue ici. La branche est poussée."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "That request is no longer waiting."
@@ -35670,17 +35589,9 @@ msgstr "L’IA perdra l’accès à {0}, et le jeton d’accès sera révoqué a
 msgid "The AI will start learning fresh from your next conversation."
 msgstr "L’IA recommencera à apprendre à partir de votre prochaine conversation."
 
-#: src/features/chat/header/commit-reasons.ts
-msgid "The app on that computer is out of date; update it, then try again."
-msgstr "L'application de cet ordinateur est obsolète ; mets-la à jour, puis réessaie."
-
 #: src/features/chat/host/host-options.tsx
 msgid "the app restarted before the agent answered, so the change may or may not have been made"
 msgstr "l'application a redémarré avant la réponse de l'agent, on ne sait donc pas si le changement a été effectué"
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "The app restarted before the commit finished, so the commit or the push may or may not have been made."
-msgstr "L'application a redémarré avant la fin du commit ; le commit ou le push a peut-être été fait, ou non."
 
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "The archive contains an unsafe file path."
@@ -35729,10 +35640,6 @@ msgstr "Les compétences et le projet principal du bot ont été enregistrés"
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "The bot's tools were saved"
 msgstr "Les outils du bot ont été enregistrés"
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "The branch name is not one this app can report."
-msgstr "Le nom de la branche n'est pas un nom que cette application peut signaler."
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "The browser cannot be taken over right now. Ask the agent to look at the page again if it is still needed."
@@ -35855,26 +35762,6 @@ msgstr "La ligne de commande de l’ordinateur ci-dessous sera connectée en tan
 msgid "The command line was not signed in. You can close this tab."
 msgstr "La ligne de commande n’a pas été connectée. Vous pouvez fermer cet onglet."
 
-#: src/features/chat/header/direct-commit.tsx
-msgid "The commit could not be made."
-msgstr "Le commit n'a pas pu être créé."
-
-#: src/features/chat/header/direct-commit.tsx
-msgid "The commit could not be started."
-msgstr "Le commit n'a pas pu être lancé."
-
-#: src/features/chat/header/direct-commit.tsx
-msgid "The commit message is over 4096 bytes or holds a character the computer refuses. Shorten it."
-msgstr "Le message de commit dépasse 4096 octets ou contient un caractère que l'ordinateur refuse. Raccourcis-le."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "The commit was cancelled."
-msgstr "Le commit a été annulé."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "The commit was made here, but the push was refused or failed, and nothing was forced."
-msgstr "Le commit a été fait ici, mais le push a été refusé ou a échoué, et rien n'a été forcé."
-
 #: src/features/evals/components/model-comparison.tsx
 msgid "The comparison could not be loaded."
 msgstr "Impossible de charger la comparaison."
@@ -35882,18 +35769,6 @@ msgstr "Impossible de charger la comparaison."
 #: src/features/chat/thread/composer-input.tsx
 msgid "The composer was locked before the paste was ready, so it was not inserted."
 msgstr "La zone de saisie a été verrouillée avant que le collage soit prêt, il n’a donc pas été inséré."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "The computer could not commit and push."
-msgstr "L'ordinateur n'a pas pu commiter et pousser."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "The computer did not answer."
-msgstr "L'ordinateur n'a pas répondu."
-
-#: src/features/chat/header/direct-commit.tsx
-msgid "The computer did not answer. Check the repository there before trying again."
-msgstr "L'ordinateur n'a pas répondu. Vérifiez le dépôt sur place avant de réessayer."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
@@ -36038,10 +35913,6 @@ msgstr "Le fichier n’a pas été importé :"
 msgid "The files arrived while the account changed, so they were not attached. Drop them again."
 msgstr "Les fichiers sont arrivés pendant le changement de compte, ils n’ont donc pas été joints. Déposez-les à nouveau."
 
-#: src/features/chat/header/direct-commit.tsx
-msgid "The files below are committed on the computer this chat runs on and the branch is pushed. Nothing else is staged. Read the text first."
-msgstr "Les fichiers ci-dessous sont commités sur l'ordinateur où ce chat s'exécute, puis la branche est poussée. Rien d'autre n'est indexé. Lisez d'abord le texte."
-
 #: src/features/projects/components/project-rule-files.tsx
 msgid "The files could not be read."
 msgstr "Les fichiers n'ont pas pu être lus."
@@ -36157,6 +36028,14 @@ msgstr "L’hébergeur liste au plus {commitLimit, plural, one {# commit} other 
 #: src/features/develop/components/files-tab.tsx
 msgid "The host lists at most {fileLimit, plural, one {# file} other {# files}} for one change. {leftOut, plural, one {# more is not shown here.} other {# more are not shown here.}}"
 msgstr "L’hébergeur liste au plus {fileLimit, plural, one {# fichier} other {# fichiers}} pour une modification. {leftOut, plural, one {# de plus n’est pas affiché ici.} other {# de plus ne sont pas affichés ici.}}"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "The host name is too long."
+msgstr "Le nom d'hôte est trop long."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "The host name only, such as hooks.example.com. HTTPS on the standard port."
+msgstr "Le nom d'hôte seul, par exemple hooks.example.com. HTTPS sur le port standard."
 
 #: src/features/develop/components/files-tab.tsx
 msgid "The host sent no diff for this file (binary, or too large for it)."
@@ -36298,10 +36177,6 @@ msgstr "Le registre MCP est indisponible pour le moment. Affichage des serveurs 
 msgid "The message could not be sent. Check your connection and try again."
 msgstr "Le message n’a pas pu être envoyé. Vérifiez votre connexion et réessayez."
 
-#: src/features/chat/header/direct-commit.tsx
-msgid "The message or the file names are not ones the computer will take."
-msgstr "Le message ou les noms de fichiers ne sont pas de ceux que l'ordinateur accepte."
-
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "The mode each new chat with this bot starts in. You can still change it per chat. Scheduled runs use it only when it asks more."
 msgstr "Le mode dans lequel démarre chaque nouvelle discussion avec ce bot. Vous pouvez toujours le modifier par discussion. Les exécutions planifiées ne l'utilisent que s'il demande davantage de confirmations."
@@ -36401,10 +36276,6 @@ msgstr "La page que vous avez ouverte est encore en cours de chargement."
 msgid "The page, every sub-page, its comments and its version history are deleted. This cannot be undone."
 msgstr "La page, toutes ses sous-pages, ses commentaires et son historique des versions sont supprimés. Cette action est irréversible."
 
-#: src/features/chat/header/commit-reasons.ts
-msgid "The pairing changed before the commit started, so it was not made."
-msgstr "L'appairage a changé avant le début du commit, qui n'a donc pas été fait."
-
 #: src/features/chat/thread/composer-input.tsx
 msgid "The pasted text could not be attached and was not inserted."
 msgstr "Le texte collé n’a pas pu être joint et n’a pas été inséré."
@@ -36451,10 +36322,6 @@ msgstr "Impossible de charger les relevés du cache des fournisseurs."
 msgid "The provider cache readings could not be refreshed. The figures below are from {0}."
 msgstr "Impossible d’actualiser les relevés du cache des fournisseurs. Les chiffres ci-dessous datent du {0}."
 
-#: src/features/chat/header/direct-commit.tsx
-msgid "The pull request could not be opened."
-msgstr "La pull request n'a pas pu être ouverte."
-
 #: src/features/chat/host/host-composer.tsx
 msgid "The queue is paused. Send next to go on with the queued messages."
 msgstr "La file est en pause. Choisissez « Envoyer ensuite » pour reprendre les messages en file."
@@ -36495,22 +36362,6 @@ msgstr "La réponse s'est arrêtée, mais l'arrêt n'a pas atteint l'ordinateur 
 msgid "The repository could not be read."
 msgstr "Le dépôt n’a pas pu être lu."
 
-#: src/features/chat/header/commit-reasons.ts
-msgid "The repository does not say which branch is its default, so this app cannot tell."
-msgstr "Le dépôt n'indique pas quelle est sa branche par défaut, cette application ne peut donc pas le savoir."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "The repository has no commits yet."
-msgstr "Le dépôt n'a pas encore de commits."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "The repository has no origin to push to."
-msgstr "Le dépôt n'a pas d'origin vers lequel pousser."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "The repository is on no branch; check out a branch first."
-msgstr "Le dépôt n'est sur aucune branche ; commence par extraire une branche."
-
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The repository or its branch was not found."
 msgstr "Le dépôt ou sa branche est introuvable."
@@ -36518,10 +36369,6 @@ msgstr "Le dépôt ou sa branche est introuvable."
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The repository's listing took too long to read. Try again; if it keeps happening, give the project the repository's current address, or add the file directly with Import files."
 msgstr "La liste du dépôt a mis trop de temps à être lue. Réessayez ; si cela se reproduit, indiquez au projet l’adresse actuelle du dépôt, ou ajoutez le fichier directement avec Importer des fichiers."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "The repository's origin is not an https address this app will push to."
-msgstr "L'origin du dépôt n'est pas une adresse https vers laquelle cette application pousse."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "The request could not be sent."
@@ -36840,6 +36687,10 @@ msgstr "Réflexion..."
 msgid "Thinking…"
 msgstr "Réflexion…"
 
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "This download is no longer available."
+msgstr "Ce téléchargement n'est plus disponible."
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "This {requestNoun} is still a draft."
 msgstr "Ce(tte) {requestNoun} est encore un brouillon."
@@ -36851,6 +36702,22 @@ msgstr "Ce(tte) {requestNoun} ne sera plus fusionné(e) automatiquement."
 #: src/features/auth/components/device-approval.tsx
 msgid "This account already has the maximum number of paired devices. Remove one in Settings, then run `neore-host pair` again."
 msgstr "Ce compte a déjà le nombre maximal d’appareils appairés. Supprimez-en un dans les paramètres, puis relancez `neore-host pair`."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "This account has reached its limit of approved hosts. Remove one to approve another."
+msgstr "Ce compte a atteint sa limite d'hôtes approuvés. Retirez-en un pour en approuver un autre."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "This account is being deleted, so its hosts can't be changed."
+msgstr "Ce compte est en cours de suppression : ses hôtes ne peuvent pas être modifiés."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+#~ msgid "This account is being deleted, so no host can be approved."
+#~ msgstr "Ce compte est en cours de suppression : aucun hôte ne peut être approuvé."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "This account is being merged, so its hosts can't be changed right now."
+msgstr "Ce compte est en cours de fusion : ses hôtes ne peuvent pas être modifiés pour le moment."
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "This account is not connected any more. Reconnect it in Connectors, or pick another account, before changing what this trigger watches."
@@ -36879,10 +36746,6 @@ msgstr "Les outils de ce bot ont été modifiés ailleurs. Fermez cette boîte d
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "This bot's tools were changed elsewhere. They are shown as saved now; make your change again."
 msgstr "Les outils de ce bot ont été modifiés ailleurs. Ils sont maintenant affichés tels qu'enregistrés ; refaites votre modification."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "This branch has commits that are not on a remote yet, and only a commit from this chat is pushed here."
-msgstr "Cette branche a des commits qui ne sont pas encore sur un dépôt distant, et seul un commit de ce chat est poussé ici."
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "This branch has conflicts with its base branch."
@@ -36995,10 +36858,6 @@ msgstr "Ce chat est trop long pour être compacté."
 #: src/features/chat/sharing/copy-shared-chat-button.tsx
 msgid "This chat is too long to copy."
 msgstr "Cette conversation est trop longue pour être copiée."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "This chat was locked or removed before the computer took the commit."
-msgstr "Ce chat a été verrouillé ou supprimé avant que l'ordinateur ne prenne le commit."
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat was not found."
@@ -37247,9 +37106,13 @@ msgstr "Cet hôte est utilisé par une règle Match dans ~/.ssh/config, que Neor
 msgid "This host uses {key} in ~/.ssh/config, which Neore does not support."
 msgstr "Cet hôte utilise {key} dans ~/.ssh/config, ce que Neore ne prend pas en charge."
 
-#: src/features/chat/header/direct-commit.tsx
-msgid "This host's pull requests cannot be opened from here. The branch is pushed."
-msgstr "Les pull requests de cet hôte ne peuvent pas être ouvertes d'ici. La branche est poussée."
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "This host was approved again since you opened this prompt. Confirm to remove that approval."
+msgstr "Cet hôte a été approuvé à nouveau depuis l'ouverture de cette invite. Confirmez pour supprimer cette approbation."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "This host was already absent, so nothing was removed."
+msgstr "Cet hôte était déjà absent, donc rien n'a été supprimé."
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "This image has been flagged for review"
@@ -37282,10 +37145,6 @@ msgstr "Ce texte dépasse {maxPasteChars} caractères. Collez-le par parties et 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This is not a valid branch name."
 msgstr "Ce nom de branche n'est pas valide."
-
-#: src/features/chat/header/commit-reasons.ts
-msgid "This is the default branch; start a branch for this work first."
-msgstr "C'est la branche par défaut ; commence par créer une branche pour ce travail."
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "This is too long: up to {valueMax} characters."
@@ -37512,10 +37371,6 @@ msgstr "Cette URL de dépôt est trop longue."
 msgid "This repository was not found."
 msgstr "Ce dépôt est introuvable."
 
-#: src/features/chat/header/commit-reasons.ts
-msgid "This repository's own git settings are not ones this app will run git under."
-msgstr "Les réglages git propres à ce dépôt ne sont pas ceux sous lesquels cette application exécute git."
-
 #: src/features/chat/host/host-composer.tsx
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
 msgstr "Cette demande était trop longue pour être affichée en entier. Vous pouvez la refuser ici ; pour l’autoriser, répondez sur votre ordinateur."
@@ -37568,14 +37423,6 @@ msgstr "Cette session est terminée. Démarrez-en une nouvelle depuis l’applic
 #: src/features/chat/host/host-options.tsx
 msgid "this session is not open"
 msgstr "cette session n’est pas ouverte"
-
-#: src/features/chat/host/host-composer.tsx
-msgid "This session was given content from outside your own words. You can decline this request here; to allow it, answer on your computer."
-msgstr "Cette session a reçu du contenu extérieur à vos propres mots. Vous pouvez refuser cette demande ici ; pour l’autoriser, répondez sur votre ordinateur."
-
-#: src/features/chat/host/host-composer.tsx
-msgid "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
-msgstr "Cette session a été reprise d’une session précédente ; ce qu’elle sait déjà n’est donc pas connu ici. Vous pouvez refuser cette demande ici ; pour l’autoriser, répondez sur votre ordinateur."
 
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This sheet appears to be empty."
@@ -38135,6 +37982,10 @@ msgstr "Trop long pour être vérifié comme JSON"
 msgid "Too many attempts. Wait a few seconds, then try again."
 msgstr "Trop de tentatives. Patientez quelques secondes, puis réessayez."
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Too many changes in a short time. Try again shortly."
+msgstr "Trop de modifications en peu de temps. Réessayez dans un instant."
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Too many changes. Try again in a moment."
 msgstr "Trop de modifications. Réessayez dans un instant."
@@ -38154,10 +38005,6 @@ msgstr "Trop de messages. Veuillez réessayer plus tard."
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "Too many new contexts in a short while. Try again in a minute."
 msgstr "Trop de nouveaux contextes en peu de temps. Réessayez dans une minute."
-
-#: src/features/chat/header/direct-commit.tsx
-msgid "Too many pull requests were opened lately. The branch is pushed; try again in a while."
-msgstr "Trop de pull requests ont été ouvertes récemment. La branche est poussée ; réessaie dans un moment."
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Too many requests right now. Try again in a moment."
@@ -38562,10 +38409,10 @@ msgstr "Essayez d’ajuster vos termes de recherche."
 #: src/components/error-component.tsx
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 #: src/features/auth/components/device-approval.tsx
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 #: src/features/chat/guest-links/guest-page.tsx
-#: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
@@ -39662,10 +39509,6 @@ msgstr "Utiliser le prompt"
 msgid "Use selected"
 msgstr "Utiliser la sélection"
 
-#: src/features/chat/header/direct-commit.tsx
-msgid "Use the agent's text"
-msgstr "Utiliser le texte de l'agent"
-
 #: src/features/marketing/components/tutorials-page.tsx
 msgid "Use the AI memory system to remember preferences, facts, and context across conversations."
 msgstr "Utilisez le système de mémoire de l’IA pour retenir vos préférences, des faits et du contexte d’une conversation à l’autre."
@@ -40323,10 +40166,6 @@ msgstr "Voir les sessions"
 msgid "View steps"
 msgstr "Voir les étapes"
 
-#: src/features/chat/header/direct-commit.tsx
-msgid "View the pull request"
-msgstr "Voir la pull request"
-
 #: src/features/develop/components/files-tab.tsx
 msgid "Viewed"
 msgstr "Vu"
@@ -40690,6 +40529,10 @@ msgstr "Recherche web intégrée pour l’actualité"
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Web search via Parallel's search API"
 msgstr "Recherche web via l’API de recherche de Parallel"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "webhook"
+msgstr "webhook"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/trigger-type-picker.tsx
@@ -41329,20 +41172,6 @@ msgstr "Rédiger le guide"
 msgid "Write the task for the agent before you start the fix."
 msgstr "Rédigez la tâche pour l'agent avant de lancer la correction."
 
-#: src/features/chat/header/commit-draft.ts
-msgid "Write the text for a commit and a pull request for the changes you made in this chat. Do not run git, do not commit and do not push: I will do that after I have read your text.\n"
-"Reply with ONE fenced json block and nothing after it, in exactly this shape:\n"
-"```json\n"
-"{ \"commit\": \"...\", \"title\": \"...\", \"body\": \"...\" }\n"
-"```\n"
-"\"commit\" is the commit message: a short subject in the imperative, a blank line, then why the change was made. \"title\" is a short pull request title. \"body\" is the pull request description in Markdown: what changed, why, and how it was tested. Describe only the changes this chat made."
-msgstr "Écris le texte d'un commit et d'une pull request pour les changements que tu as faits dans ce chat. N'exécute pas git, ne fais pas de commit et ne pousse rien : je le ferai après avoir lu ton texte.\n"
-"Réponds avec UN seul bloc json et rien après, exactement sous cette forme :\n"
-"```json\n"
-"{ \"commit\": \"...\", \"title\": \"...\", \"body\": \"...\" }\n"
-"```\n"
-"\"commit\" est le message du commit : un sujet court à l'impératif, une ligne vide, puis pourquoi le changement a été fait. \"title\" est un titre court pour la pull request. \"body\" est la description de la pull request en Markdown : ce qui a changé, pourquoi, et comment cela a été testé. Décris uniquement les changements faits dans ce chat."
-
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 msgid "Write, or type '/' for commands…"
 msgstr "Écrivez, ou tapez « / » pour les commandes…"
@@ -41534,6 +41363,10 @@ msgstr "Vous n'êtes pas membre de l'organisation de cette discussion."
 msgid "You are not watching any repository."
 msgstr "Vous ne surveillez aucun dépôt."
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "You are offline. More hosts load when the connection returns."
+msgstr "Vous êtes hors ligne. D'autres hôtes se chargeront au retour de la connexion."
+
 #: src/features/connection/components/offline-screen.tsx
 msgid "You are offline. Neore will reconnect when the network is back."
 msgstr "Vous êtes hors ligne. Neore se reconnectera dès que le réseau sera de retour."
@@ -41543,6 +41376,10 @@ msgstr "Vous êtes hors ligne. Neore se reconnectera dès que le réseau sera de
 #: src/features/tasks/components/draft-task-dialog.tsx
 msgid "You are offline. Reconnect and try again."
 msgstr "Vous êtes hors ligne. Reconnectez-vous et réessayez."
+
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "You are offline. Try again when the connection returns."
+msgstr "Vous êtes hors ligne. Réessayez au retour de la connexion."
 
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx
@@ -41763,6 +41600,10 @@ msgstr "Vous avez atteint la limite de débit. Veuillez réessayer dans {minutes
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "You've successfully joined the thread. Redirecting..."
 msgstr "Vous avez rejoint la conversation. Redirection..."
+
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Your download is ready. If it did not open, use this link:"
+msgstr "Votre téléchargement est prêt. S'il ne s'est pas ouvert, utilisez ce lien :"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Your {hostLabel} sign-in has expired. Connect it again."

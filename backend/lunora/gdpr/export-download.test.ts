@@ -9,7 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
-import { getExportDownloadUrl, requestDataExport } from "./functions";
+import { getExportDownloadUrl, getExportRevocationsDownloadUrl, requestDataExport } from "./functions";
 import { exportFailureMessage } from "./workflows/export-workflow";
 
 const { rateLimitGuard, registry, sessionFrom, signedReadUrl, state } = vi.hoisted(() => {
@@ -179,5 +179,29 @@ describe("exportFailureMessage", () => {
     it("hides anything else behind a generic message", () => {
         expect(exportFailureMessage(new LunoraError("SERVICE_UNAVAILABLE", "r2 down"))).toBe("Failed to generate export file");
         expect(exportFailureMessage(new Error("secret detail"))).toBe("Failed to generate export file");
+    });
+});
+
+describe("the download for the account that asked", () => {
+    it("refuses both downloads when the session is another account's than the page's, and signs no link", async () => {
+        await insertCompletedExport();
+
+        const as = harness.withIdentity({ userId: USER } as never);
+
+        await expect(as.action(getExportDownloadUrl as never, { expectedUserId: "someone-else" } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
+        await expect(as.action(getExportRevocationsDownloadUrl as never, { expectedUserId: "someone-else" } as never)).rejects.toMatchObject({
+            code: "FORBIDDEN",
+        });
+        expect(signedReadUrl).not.toHaveBeenCalled();
+    });
+
+    it("serves the download when the account is the one that asked", async () => {
+        await insertCompletedExport();
+
+        const result = (await harness.withIdentity({ userId: USER } as never).action(getExportDownloadUrl as never, { expectedUserId: USER } as never)) as {
+            url: string;
+        };
+
+        expect(result.url).toContain(KEY);
     });
 });

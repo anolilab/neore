@@ -596,21 +596,36 @@ export const storeBrowserExportPage = internalAction
         return next === undefined ? { bytes } : { bytes, next };
     });
 
-/** Deletes every object under `prefix`, a listing at a time; none left is not an error. */
+/** Objects one call of the account erasure's browser-page deletion removes at most. */
+const USER_PAGES_DELETED_PER_CALL = 300;
+
+/**
+ * Deletes the objects under `prefix`, a listing at a time; none left is not an error. With `limit`, at most about that many go in one call
+ * and the result says whether more may remain, so a prefix of any size is emptied by repeating the call (one step each) rather than in one
+ * invocation.
+ */
 export const deleteObjectsUnder = async (
     storage: {
         delete: (key: string) => Promise<unknown>;
         list: (prefix: string, options: { limit: number }) => Promise<{ objects: { key: string }[]; truncated?: boolean }>;
     },
     prefix: string,
-): Promise<void> => {
+    limit: number = Infinity,
+): Promise<boolean> => {
+    let deleted = 0;
+
     for (;;) {
         const listing = await storage.list(prefix, { limit: 100 });
 
         await Promise.all(listing.objects.map(async (object) => await storage.delete(object.key)));
+        deleted += listing.objects.length;
 
         if (!listing.truncated) {
-            return;
+            return false;
+        }
+
+        if (deleted >= limit) {
+            return true;
         }
     }
 };
@@ -620,10 +635,26 @@ export const deleteObjectsUnder = async (
  * passes the run's record (`runId`), released only once the pages are gone (`usage/gdpr.ts#releaseBrowserPages`).
  */
 export const deleteBrowserExportPages = internalAction
-    .input({ prefix: v.string(), runId: v.optional(v.id("usageExportRuns")) })
+    // `also`: a second prefix the run is done with (the removed hosts' pages, which outlive one run of the export).
+    .input({
+        also: v.optional(v.string()),
+        prefix: v.string(),
+        // The sweep of a dead run also names the request whose removed-host file it may have left (kept when the request completed).
+        revocationsOf: v.optional(v.object({ requestId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })),
+        runId: v.optional(v.id("usageExportRuns")),
+    })
     .output(v.null())
-    .action(async ({ args: { prefix, runId }, ctx }) => {
+    .action(async ({ args: { also, prefix, revocationsOf, runId }, ctx }) => {
         await deleteObjectsUnder(ctx.storage, prefix);
+
+        if (also !== undefined) {
+            await deleteObjectsUnder(ctx.storage, also);
+        }
+
+        // Before the record is released, so a delete that fails is found again by the next sweep.
+        if (revocationsOf !== undefined) {
+            await ctx.runAction(internal.public_api.gdpr.deleteRevocationsExportFile, revocationsOf);
+        }
 
         if (runId !== undefined) {
             await ctx.runMutation(internal.usage.gdpr.releaseBrowserPages, { runId });
@@ -638,9 +669,8 @@ export const deleteBrowserExportPages = internalAction
  */
 export const deleteUserBrowserExportPages = internalAction
     .input({ userId: v.string().max(MAX_LENGTH.id) })
-    .output(v.null())
+    .output(v.object({ hasMore: v.boolean() }))
     .action(async ({ args: { userId }, ctx }) => {
-        await deleteObjectsUnder(ctx.storage, browserExportUserPrefix(userId));
-
-        return null;
+        // A bounded batch a call: the deletion workflow repeats it, a step each, so leftovers of any number never stall one invocation.
+        return { hasMore: await deleteObjectsUnder(ctx.storage, browserExportUserPrefix(userId), USER_PAGES_DELETED_PER_CALL) };
     });

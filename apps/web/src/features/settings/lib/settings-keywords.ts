@@ -50,7 +50,12 @@ export const SETTINGS_KEYWORDS: Record<SettingsTab, ReadonlyArray<SettingsKeywor
         { keywords: [msg`hotkey`, msg`shortcut`, msg`toggle`], label: msg`Sidebar Right`, section: msg`Keyboard Shortcuts` },
     ],
     "auth-account": [],
-    "auth-api-keys": [],
+    "auth-api-keys": [
+        {
+            keywords: [msg`webhook`, msg`callback hosts`, msg`approved hosts`, msg`events`, msg`allowlist`],
+            label: msg`Event webhook hosts`,
+        },
+    ],
     "auth-billing": [],
     "auth-members": [],
     "auth-organization": [],
