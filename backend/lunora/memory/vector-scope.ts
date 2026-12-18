@@ -272,6 +272,8 @@ const scheduleVerify = async (
             userId,
         },
         userId,
+        // A transient index or shard failure retries this run (the token still matches) instead of waiting out the lease.
+        SYNC_RETRY,
     );
 };
 

@@ -330,11 +330,14 @@ const spend = (budget: Budget, calls = 1): boolean => {
  * One batch: the entries the index lacks or holds with another key are found by `getByIds`; those it returns are then probed with
  * the filtered query retrieval uses (the scope and the owning user), since `getByIds` also answers for a vector the metadata index
  * does not cover, which the filter never finds. Whatever fails either is upserted again. The forced ones skip both. How many were
- * upserted. The caller has checked the batch fits the run's budget ({@link BATCH_CALLS}).
+ * upserted, plus those given a bucket (their write is queued by the patch and read back by the next pass). The caller has checked the batch fits the run's budget ({@link BATCH_CALLS}).
  */
 const repairBatch = async (ctx: ActionCtx, userId: string, entries: Entry[], budget: Budget): Promise<number> => {
-    // A vector with no probe bucket (written before the field) is given one and written again with it: its pass is not clean.
+    // A vector with no probe bucket (written before the field) is given one. The patch queues its own index write, so the vector is
+    // not upserted here as well: it is left for the next pass, which reads it back (a failed write is repaired then), and this one is
+    // not clean. A forced vector is upserted below anyway.
     const unbucketed = entries.filter((entry) => entry.bucket === undefined);
+    const deferred = new Set<Entry>();
 
     if (unbucketed.length > 0) {
         spend(budget);
@@ -349,13 +352,16 @@ const repairBatch = async (ctx: ActionCtx, userId: string, entries: Entry[], bud
 
             if (bucket !== undefined) {
                 entry.bucket = bucket;
-                entry.force = true;
+
+                if (!entry.force) {
+                    deferred.add(entry);
+                }
             }
         }
     }
 
     const missing: Entry[] = entries.filter((entry) => entry.force);
-    const toRead = entries.filter((entry) => !entry.force);
+    const toRead = entries.filter((entry) => !entry.force && !deferred.has(entry));
 
     if (toRead.length > 0) {
         spend(budget);
@@ -403,7 +409,7 @@ const repairBatch = async (ctx: ActionCtx, userId: string, entries: Entry[], bud
     }
 
     if (missing.length === 0) {
-        return 0;
+        return deferred.size;
     }
 
     spend(budget);
@@ -457,7 +463,7 @@ const repairBatch = async (ctx: ActionCtx, userId: string, entries: Entry[], bud
         }
     }
 
-    return upserted.length;
+    return upserted.length + deferred.size;
 };
 
 /** Hits a probe asks for (the most Vectorize returns without values): duplicates of the same text rank beside the vector itself. */

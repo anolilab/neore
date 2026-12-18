@@ -14,11 +14,11 @@ import { omit } from "../../lib/collections";
 const embeddings = {
     // Set on thread title/summary vectors only (`agent/thread-search.ts`): a Vectorize metadata field on `embeddings_1024`.
     archived: v.optional(v.boolean()),
-    // Set on memory vectors only: the memory's scope (`u`, `b:<botId>` or `p:<projectId>`), a Vectorize metadata field on
-    // `embeddings_1024`, so a memory search filters scope before its top-K cut.
     // Set on memory vectors only: one of `MEMORY_BUCKETS` values, a Vectorize metadata field on `embeddings_1024` that narrows the
     // read-back's probe to a few vectors (`memory/vector-scope-verify.ts`): identical embeddings tie, and a probe cannot tell them apart.
     memory_bucket: v.optional(v.string()),
+    // Set on memory vectors only: the memory's scope (`u`, `b:<botId>` or `p:<projectId>`), a Vectorize metadata field on
+    // `embeddings_1024`, so a memory search filters scope before its top-K cut.
     memory_scope: v.optional(v.string()),
     model: v.string(),
     // `model|table|threadId` / `model|table|userId`: ONE string each, because a

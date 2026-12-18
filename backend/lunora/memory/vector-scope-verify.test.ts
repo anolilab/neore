@@ -428,67 +428,74 @@ describe("a late walk whose index upsert failed", () => {
         expect(new Set(index.upserts.map((upsert) => upsert.id))).toEqual(new Set(ids));
     });
 
-    it("reaches verified when more vectors tie than the probe keeps: an id left out of a full answer is not read as missing", async () => {
-        // Near-duplicates: far more vectors of one owner and scope than the probe's top-K, all in the index.
-        const total = 120;
+    it("reads a full answer of tied vectors as proof of nothing, and repairs only the one the metadata index does not cover", async () => {
+        // Identical embeddings: 101 covered ones in one bucket (more than the probe's top-K, so its answer is full and an id left out
+        // proves nothing) and the one the index does not cover, alone in another bucket (a short answer without it proves it missing).
+        const covered = 101;
         const { claimedAt, ids } = await run(async (ctx) => {
             const seeded: string[] = [];
 
-            for (let n = 0; n < total; n += 1) {
-                seeded.push(await seedMemory(ctx));
-            }
-
-            return { claimedAt: await claimWalkDone(ctx), ids: seeded };
-        });
-        const index = fakeIndex(Object.fromEntries(ids.map((id) => [id, "u"])));
-
-        expect(await verify(index, claimedAt)).toMatchObject({ read: total, repaired: 0, verified: true });
-        expect(index.upserts).toEqual([]);
-        expect(await filterOn()).toBe(true);
-    });
-
-    it("detects the one of 120 identical vectors the metadata index does not cover and repairs only it", async () => {
-        const total = 120;
-        const { claimedAt, ids } = await run(async (ctx) => {
-            const seeded: string[] = [];
-
-            for (let n = 0; n < total; n += 1) {
+            for (let n = 0; n <= covered; n += 1) {
                 const id = await seedMemory(ctx);
 
-                // Spread over the buckets as the writers do: about 8 per bucket.
-                await ctx.db.patch("embeddings_1024", id, { memory_bucket: String(n % 16) });
+                await ctx.db.patch("embeddings_1024", id, { memory_bucket: n === covered ? "1" : "0" });
                 seeded.push(id);
             }
 
             return { claimedAt: await claimWalkDone(ctx), ids: seeded };
         });
-        const target = ids[100] as string;
-        const buckets = Object.fromEntries(ids.map((id, n) => [id, String(n % 16)]));
-        // Identical embeddings: without the bucket, the probe's answer (100 of 120) would be full and prove nothing.
+        const target = ids[covered] as string;
+        const buckets = Object.fromEntries(ids.map((id) => [id, id === target ? "1" : "0"]));
         const index = fakeIndex(Object.fromEntries(ids.map((id) => [id, "u"])), { buckets, uncovered: [target] });
 
-        expect(await verify(index, claimedAt)).toMatchObject({ read: total, repaired: 1, verified: false });
+        expect(await verify(index, claimedAt)).toMatchObject({ read: covered + 1, repaired: 1, verified: false });
         expect(index.upserts.map((upsert) => upsert.id)).toEqual([target]);
-        expect(index.upserts[0]?.metadata).toMatchObject({ memory_bucket: String(100 % 16) });
+        expect(index.upserts[0]?.metadata).toMatchObject({ memory_bucket: "1" });
 
         // Once written the vector is covered: the next pass is clean and the shard verified.
         expect(await verify(index, claimedAt)).toMatchObject({ repaired: 0, verified: true });
+        expect(await filterOn()).toBe(true);
     });
 
-    it("gives a vector written before the bucket field one, writes it again with it, and verifies the shard only then", async () => {
+    it("gives a vector written before the bucket field one without a second write, and verifies the shard once the index holds it", async () => {
         const { claimedAt, vectorId } = await run(async (ctx) => {
             // No bucket: the row of a vector written before the field existed.
             const seeded = await seedMemory(ctx, {}, OWNER, { memory_bucket: undefined });
 
             return { claimedAt: await claimWalkDone(ctx), vectorId: seeded };
         });
-        const index = fakeIndex({ [vectorId]: "u" });
+        const buckets: Record<string, string> = {};
+        const index = fakeIndex({ [vectorId]: "u" }, { buckets });
 
+        // The patch queued the write itself: this pass upserts nothing and is not clean.
         expect(await verify(index, claimedAt)).toMatchObject({ repaired: 1, verified: false });
+        expect(index.upserts).toEqual([]);
 
         const row = await run(async (ctx) => await ctx.db.get("embeddings_1024", vectorId));
 
         expect(row.memory_bucket).toMatch(BUCKET);
+
+        // The queued write landed: the next pass reads it back clean.
+        buckets[vectorId] = row.memory_bucket as string;
+        expect(await verify(index, claimedAt)).toMatchObject({ repaired: 0, verified: true });
+        expect(index.upserts).toEqual([]);
+    });
+
+    it("repairs a bucket write the index never applied in the next pass, and verifies the shard after it", async () => {
+        const { claimedAt, vectorId } = await run(async (ctx) => {
+            const seeded = await seedMemory(ctx, {}, OWNER, { memory_bucket: undefined });
+
+            return { claimedAt: await claimWalkDone(ctx), vectorId: seeded };
+        });
+        // The index holds the vector under a bucket the row will not draw, as if the queued write never landed.
+        const index = fakeIndex({ [vectorId]: "u" }, { buckets: { [vectorId]: "none" } });
+
+        expect(await verify(index, claimedAt)).toMatchObject({ repaired: 1, verified: false });
+        expect(index.upserts).toEqual([]);
+        expect(await verify(index, claimedAt)).toMatchObject({ repaired: 1, verified: false });
+
+        const row = await run(async (ctx) => await ctx.db.get("embeddings_1024", vectorId));
+
         expect(index.upserts[0]?.metadata).toMatchObject({ memory_bucket: row.memory_bucket });
         expect(await verify(index, claimedAt)).toMatchObject({ repaired: 0, verified: true });
     });

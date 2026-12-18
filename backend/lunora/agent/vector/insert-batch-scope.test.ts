@@ -34,20 +34,7 @@ describe("insertBatch", () => {
 
         expect(rows).toHaveLength(1);
         expect(rows[0]).toMatchObject({ _id: id, memory_scope: "b:bot1", model_table_userId: "m|memories|u" });
-    });
-
-    it("gives a memory vector a probe bucket and no other table's vector one", async () => {
-        await insert([
-            { memory_scope: "u", model: "m", table: "memories", userId: "u", vector: VECTOR },
-            { model: "m", table: "threadTitle", threadId: "t", userId: "u", vector: VECTOR },
-        ]);
-
-        const rows = await stored();
-        const memory = rows.find((row: { table: string }) => row.table === "memories");
-        const other = rows.find((row: { table: string }) => row.table === "threadTitle");
-
-        expect(memory?.memory_bucket).toMatch(BUCKET);
-        expect(other?.memory_bucket).toBeUndefined();
+        expect(rows[0]?.memory_bucket).toMatch(BUCKET);
     });
 
     it("refuses a memory vector without a scope key, and stores none of its batch", async () => {
@@ -71,5 +58,6 @@ describe("insertBatch", () => {
         const [row] = await stored();
 
         expect(row?.memory_scope).toBeUndefined();
+        expect(row?.memory_bucket).toBeUndefined();
     });
 });
