@@ -120,6 +120,16 @@ describe("eraseGuest", () => {
         expect(calls).not.toContain(DELETE_THREAD);
     });
 
+    it("deletes threads in a fresh pass for a guest whose threads fill the budget to the last call", async () => {
+        // 600 - 5 base = 595 left, one host batch: a full pass for 292 threads would need 596 (the deletion-start call included).
+        const store = storeOf(292);
+
+        expect(await eraseGuest("user-1" as never, { calls: 600 })).toBe("kept");
+        expect(calls).toContain(BEGIN_DELETING);
+        expect(calls.filter((reference) => reference === DELETE_THREAD)).toHaveLength(292);
+        expect(store.threads).toHaveLength(0);
+    });
+
     it("keeps them too when a thread is refused", async () => {
         storeOf(1);
         responses.set(DELETE_THREAD, () => {
@@ -128,6 +138,82 @@ describe("eraseGuest", () => {
 
         await expect(eraseGuest("user-1" as never, { calls: 600 })).rejects.toMatchObject({ code: "CONFLICT" });
         expect(calls).not.toContain(HOSTS);
+    });
+
+    it("reads the threads again with fewer rows when a page passes the read limit, and still deletes them in that pass", async () => {
+        const store = storeOf(40);
+        const limits: number[] = [];
+        const page = responses.get(THREADS) as (args: Record<string, unknown>) => unknown;
+        const budget = { calls: 600 };
+
+        responses.set(THREADS, (args) => {
+            limits.push(Number(args["limit"]));
+
+            // Pages over 20 rows hold chats too large to read in one transaction.
+            if (Number(args["limit"]) > 20) {
+                throw Object.assign(new Error("this transaction read 40000000 bytes, over the 33554432-byte limit"), { code: "TRANSACTION_LIMIT_EXCEEDED" });
+            }
+
+            return page(args);
+        });
+
+        expect(await eraseGuest("user-1" as never, budget)).toBe("kept");
+        // 297 rows (the budget after the base, halved) fail, then 148, 74, 37 fail... until a page of 20 or fewer goes through.
+        expect(limits.slice(0, 4)).toStrictEqual([297, 148, 74, 37]);
+        expect(limits.at(-1)).toBeLessThanOrEqual(20);
+        expect(calls.filter((reference) => reference === DELETE_THREAD).length).toBeGreaterThan(0);
+        expect(store.threads.length).toBeLessThan(40);
+        // The page that went through was not the last, so the guest stays for the next pass.
+        expect(calls).not.toContain(RECORD);
+    });
+
+    it("charges each read that is tried again to the budget", async () => {
+        storeOf(2);
+
+        const plain = { calls: 600 };
+
+        await eraseGuest("user-1" as never, plain);
+        calls.length = 0;
+        storeOf(2);
+
+        const budget = { calls: 600 };
+        let failures = 2;
+        const page = responses.get(THREADS) as (args: Record<string, unknown>) => unknown;
+
+        responses.set(THREADS, (args) => {
+            if (failures > 0) {
+                failures -= 1;
+
+                throw Object.assign(new Error("over the limit"), { code: "TRANSACTION_LIMIT_EXCEEDED" });
+            }
+
+            return page(args);
+        });
+
+        expect(await eraseGuest("user-1" as never, budget)).toBe("deleted");
+        expect(calls.filter((reference) => reference === THREADS)).toHaveLength(4);
+        // The two reads that were tried again cost a call each, over a pass that read once.
+        expect(budget.calls).toBe(plain.calls - 2);
+    });
+
+    it("throws a read error that is not the read limit, and one that stays over the limit with a single row", async () => {
+        responses.set(THREADS, () => {
+            throw Object.assign(new Error("the shard is down"), { code: "INTERNAL" });
+        });
+
+        await expect(eraseGuest("user-1" as never, { calls: 600 })).rejects.toMatchObject({ code: "INTERNAL" });
+        expect(calls.filter((reference) => reference === THREADS)).toHaveLength(1);
+        expect(calls).not.toContain(DELETE_THREAD);
+
+        calls.length = 0;
+        responses.set(THREADS, () => {
+            throw Object.assign(new Error("over the limit"), { code: "TRANSACTION_LIMIT_EXCEEDED" });
+        });
+
+        await expect(eraseGuest("user-1" as never, { calls: 600 })).rejects.toMatchObject({ code: "TRANSACTION_LIMIT_EXCEEDED" });
+        // 297 rows, halved down to one: 297, 148, 74, 37, 18, 9, 4, 2, 1.
+        expect(calls.filter((reference) => reference === THREADS)).toHaveLength(9);
+        expect(calls).not.toContain(DELETE_THREAD);
     });
 
     it("erases a guest with more threads than one pass can take over several passes, and the approvals stay until the threads are gone", async () => {

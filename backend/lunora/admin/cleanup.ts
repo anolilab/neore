@@ -511,6 +511,39 @@ const reserveCalls = (budget: CleanupBudget, calls: number): boolean => {
     return true;
 };
 
+/** The error Lunora throws when one transaction reads past its limit (`maxReadBytes`, 32 MiB): the shard call keeps its `code`. */
+const isTransactionLimit = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === "TRANSACTION_LIMIT_EXCEEDED";
+
+/**
+ * The account's first threads, `limit` at most. Lunora charges the stored documents of a page before `select` trims them, so a page of very
+ * large chats can pass the read limit: the read is then tried again with half the rows (one at least), each try a call of the budget, and
+ * `isDone` is the answer of the read that went through. Any other error, and a read of one row that still fails, are thrown as they are.
+ */
+const readUserThreads = async (
+    userId: string,
+    limit: number,
+    budget: CleanupBudget,
+    onUserShard: { shardKey: string },
+): Promise<{ isDone: boolean; threads: { _id: string }[] }> => {
+    let rows = limit;
+
+    for (;;) {
+        try {
+            return await callOnShard(internal.admin.cleanup.getUserThreads, { limit: rows, userId }, onUserShard);
+        } catch (error) {
+            if (!isTransactionLimit(error) || rows <= 1) {
+                throw error;
+            }
+
+            if (!reserveCalls(budget, 1)) {
+                throw new AccountKept("the action's call budget is spent");
+            }
+
+            rows = Math.max(1, Math.floor(rows / 2));
+        }
+    }
+};
+
 /**
  * How many of a guest's `threadCount` threads one pass deletes with `callsLeft` calls in the budget (a guard and a delete each), and whether
  * that is all of them (`truncated`: the read came back full, so it may not be) with `reserved` calls (the host batches) and the tail's (`GUEST_TAIL_CALLS`) still to spare: only then does the pass go
@@ -518,7 +551,8 @@ const reserveCalls = (budget: CleanupBudget, calls: number): boolean => {
  * more threads than one pass holds still moves on every pass, and one with none to spare for the hosts is not held back by them.
  */
 export const planThreadBatch = (threadCount: number, callsLeft: number, reserved = 0, truncated = false): { batch: number; complete: boolean } => {
-    const room = Math.max(0, Math.floor((callsLeft - reserved - GUEST_TAIL_CALLS) / 2));
+    // A pass that finishes spends the deletion-start call too (`eraseGuest` reserves it with the threads), so it is counted here.
+    const room = Math.max(0, Math.floor((callsLeft - reserved - GUEST_TAIL_CALLS - 1) / 2));
 
     // A read that came back full may have left threads behind: it is never the whole set, whatever the budget says afterwards.
     if (!truncated && threadCount <= room) {
@@ -569,7 +603,7 @@ export const eraseGuest = async (id: Id<"user">, budget: CleanupBudget): Promise
         // Read no more than this pass can take. The read's own done flag says whether threads are left, whatever the shared budget has become
         // since (other guests spend it meanwhile): a page that is not the last keeps the guest for the next pass.
         const readLimit = Math.max(1, Math.min(MAX_THREADS_READ, Math.floor(budget.calls / 2)));
-        const { isDone, threads } = await callOnShard(internal.admin.cleanup.getUserThreads, { limit: readLimit, userId }, onUserShard);
+        const { isDone, threads } = await readUserThreads(userId, readLimit, budget, onUserShard);
         const truncated = !isDone;
 
         // How many host batches the approvals and revocations take, and how many threads this pass can take with the budget that is left. The approvals and the revocation history go only at

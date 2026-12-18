@@ -96,7 +96,7 @@ describe("clearCleanupMarker", () => {
 describe("planThreadBatch", () => {
     it("takes every thread in one pass when they fit with the tail, so a guest with a few hundred threads is erased", () => {
         expect(planThreadBatch(0, 600)).toStrictEqual({ batch: 0, complete: true });
-        expect(planThreadBatch(295, 600)).toStrictEqual({ batch: 295, complete: true });
+        expect(planThreadBatch(294, 600)).toStrictEqual({ batch: 294, complete: true });
     });
 
     it("takes a batch within the budget and keeps the guest when more are left, and so goes on over several passes", () => {
