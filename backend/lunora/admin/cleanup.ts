@@ -422,7 +422,8 @@ export const cleanupDeleteUserRecord = internalMutation
  * Clears the cleanup run's erasing marker of one named account, and nothing else: another kind of marker, the account deletion's erasing
  * marker, or another account's, stays. For a cleanup run that crashed and left the account refused to every later run
  * (`lib/account-moves.ts#beginCleanupLease`). A marker whose run showed a sign of life within {@link CLEANUP_LIVE_MS} is left (`live`): that
- * run is still working, and clearing its marker would let it and another run act on the account together.
+ * run is still working, and clearing its marker would let it and another run act on the account together. A marker with `deletionBegunAt`
+ * set is left too, however old: it records that the guest's data is partly erased, and without it a later merge would copy what is left.
  */
 /** The run id a cleared marker carries for the instant between its conditional take and its delete: no run has it. */
 const CLEARED_RUN = "cleared-by-admin";
@@ -442,7 +443,9 @@ export const clearCleanupMarker = adminMutation
                 continue;
             }
 
-            if (ctx.now - row.createdAt < CLEANUP_LIVE_MS) {
+            // A marker whose run had begun to delete the guest is the only record that the guest's data is partly gone, which a later merge
+            // reads to refuse copying the rest: it is counted with the refused (`live`) and kept, for the next cleanup pass to take on.
+            if (typeof row.deletionBegunAt === "number" || ctx.now - row.createdAt < CLEANUP_LIVE_MS) {
                 live += 1;
 
                 continue;

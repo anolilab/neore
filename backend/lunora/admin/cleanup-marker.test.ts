@@ -91,6 +91,20 @@ describe("clearCleanupMarker", () => {
         });
         expect(await kindsOf("user-live")).toStrictEqual(["erasing"]);
     });
+
+    it("keeps a marker whose deletion had begun, however old, and still clears one whose deletion never began", async () => {
+        await harness.run(async (context: any) => {
+            await context.db.insert("accountMoves", { createdAt: 1, deletionBegunAt: 2, kind: "erasing", leaseId: "resumable", userId: "user-partial" });
+            await context.db.insert("accountMoves", { createdAt: 1, kind: "erasing", leaseId: "run-crashed", userId: "user-fresh" });
+        });
+
+        const admin = harness.withIdentity({ userId: "admin-1" } as never);
+
+        expect(await admin.mutation(clearCleanupMarker as never, { userId: "user-partial" } as never)).toStrictEqual({ cleared: 0, live: 1 });
+        expect(await kindsOf("user-partial")).toStrictEqual(["erasing"]);
+        expect(await admin.mutation(clearCleanupMarker as never, { userId: "user-fresh" } as never)).toStrictEqual({ cleared: 1, live: 0 });
+        expect(await kindsOf("user-fresh")).toStrictEqual([]);
+    });
 });
 
 describe("planThreadBatch", () => {
