@@ -10,13 +10,14 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { BrowserWindowConstructorOptions, IpcMainInvokeEvent, WebContents, WebPreferences } from "electron";
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, screen, session, shell, systemPreferences, Tray } from "electron";
+import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, screen, session, shell, systemPreferences, Tray } from "electron";
 
 import type { MenuCommand } from "./app-menu.js";
 import { buildAppMenuTemplate } from "./app-menu.js";
 import { accentHex, APPEARANCE_FILE, PAGE_IS_DARK_SCRIPT, pageThemeChangeScript, readAppearance, SHOW_FALLBACK_MS, supportsVibrancy, windowBackground, writeAppearance } from "./appearance.js";
 import { createSetBadgeHandler } from "./badge.js";
 import { CAPABILITIES_ARG, CHANNEL, SITE_ORIGIN_ARG } from "./channels.js";
+import { buildContextMenuTemplate } from "./context-menu.js";
 import { registerDeviceIpc } from "./device/index.js";
 import type { Dictation, DictationProbe } from "./dictation/index.js";
 import { createDictation } from "./dictation/index.js";
@@ -539,6 +540,24 @@ const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void):
         }
     });
     contents.on("will-attach-webview", (event) => event.preventDefault());
+
+    // Only the site gets the menu: a local page (recovery) has no fields or links to act on.
+    contents.on("context-menu", (_event, params) => {
+        if (!isTrustedUrl(origin, contents.getURL())) {
+            return;
+        }
+
+        const template = buildContextMenuTemplate(params, {
+            addToDictionary: (word) => contents.session.addWordToSpellCheckerDictionary(word),
+            copyText: (text) => clipboard.writeText(text),
+            openLink: (url) => openWebLinkExternally(URL.parse(url) ?? undefined),
+            replaceMisspelling: (word) => contents.replaceMisspelling(word),
+        });
+
+        if (template.length > 0) {
+            Menu.buildFromTemplate(template).popup({ window: win });
+        }
+    });
 
     // Each committed document has to subscribe to menu commands again (an in-page route change is not a `did-navigate`).
     // From the start of a cross-document navigation the departing page gets nothing: it may unload before it acts.

@@ -89,7 +89,7 @@
   Vibrancy needs a fully transparent `backgroundColor`. The live accent event is `accent-color-changed` on Windows and
   Linux; macOS needs `subscribeNotification("AppleColorPreferencesChangedNotification")`. The pre-paint fill follows
   `<userData>/appearance.json`. Menu commands wait for the page's `menu-commands-ready` (per document); 2 s after a load
-  without it, New Chat opens a NEW site window and the rest is dropped. ⌘N is `registerAccelerator: false`: the site binds it.
+  without it, New Chat opens a NEW site window and the rest is dropped. ⌘N is `registerAccelerator: false`: the site binds it. The right-click menu (`context-menu.ts`, set in `guardSiteWindow`) is for site windows on the site's origin only, and Electron shows no menu of its own: edit items, spelling and web links (http/https, through `openWebLinkExternally`) come from here; a page that cancels `contextmenu` for its own menu never reaches it.
 
 - **A prompt typed on this computer, and a file-event hook's** (`acp/manager.ts#sendLocal`, `acp/hooks/runner.ts`): asks the backend
   about a fork of the chat (`POST /hosts/fork-hold`, also for a session whose open is not answered yet) and reserves the session as taking a

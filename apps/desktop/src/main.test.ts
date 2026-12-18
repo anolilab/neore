@@ -56,6 +56,7 @@ interface Fake {
     accentColor: string;
     appHandlers: Map<string, (...args: unknown[]) => void>;
     applicationMenu?: { template: { label?: string; role?: string; submenu?: { click?: () => void; label?: string }[] }[] };
+    copied: string[];
     focusedWindow: FakeWindow | null;
     ipc: Map<string, (event: unknown, payload?: unknown) => unknown>;
     /** What a window's `loadURL` rejects with, while set. */
@@ -70,6 +71,8 @@ interface Fake {
     payloads: { channel: string; payload: unknown; window: number }[];
     permissionCheck?: (wc: unknown, permission: string, requestingOrigin: string, details?: unknown) => boolean;
     permissionRequest?: (wc: unknown, permission: string, callback: (isAllowed: boolean) => void, details: { mediaTypes?: string[]; requestingUrl: string }) => void;
+    /** The templates of the context menus popped up, and the text copied to the clipboard. */
+    popped: { click?: () => void; label?: string; role?: string }[][];
     shortcuts: Map<string, () => void>;
     /** `nativeTheme.shouldUseDarkColors`. */
     systemDark: boolean;
@@ -88,6 +91,7 @@ vi.mock("electron", () => {
         accentChangedListeners: [],
         accentColor: "0a84ffff",
         appHandlers: new Map(),
+        copied: [],
         focusedWindow: null,
         ipc: new Map(),
         macNotifications: [],
@@ -96,6 +100,7 @@ vi.mock("electron", () => {
         opened: [],
         pageDark: true,
         payloads: [],
+        popped: [],
         shortcuts: new Map(),
         systemDark: true,
         themeListeners: [],
@@ -251,6 +256,11 @@ vi.mock("electron", () => {
             setAsDefaultProtocolClient: () => true,
         },
         BrowserWindow: FakeBrowserWindow,
+        clipboard: {
+            writeText: (text: string) => {
+                fakeElectron.copied.push(text);
+            },
+        },
         fakeElectron,
         globalShortcut: {
             register: (accelerator: string, listener: () => void) => {
@@ -264,8 +274,13 @@ vi.mock("electron", () => {
             on: (channel: string, listener: (event: unknown, payload?: unknown) => unknown) => fakeElectron.ipc.set(channel, listener),
         },
         Menu: {
-            buildFromTemplate: (template: unknown) => {
-                return { template };
+            buildFromTemplate: (template: Fake["popped"][number]) => {
+                return {
+                    popup: () => {
+                        fakeElectron.popped.push(template);
+                    },
+                    template,
+                };
             },
             setApplicationMenu: (menu: Fake["applicationMenu"]) => {
                 fakeElectron.applicationMenu = menu;
@@ -1125,6 +1140,51 @@ describe("look and application menu", () => {
             { channel: "neore:menu-command", payload: "new-chat", window: win.id },
             { channel: "neore:menu-command", payload: "settings", window: win.id },
         ]);
+    });
+
+    describe("right-click menu", () => {
+        const rightClick = (win: FakeWindow, over: object) =>
+            (guardOf(win, "context-menu") as unknown as (event: object, params: object) => void)(
+                { preventDefault: () => {} },
+                {
+                    dictionarySuggestions: [],
+                    editFlags: { canCopy: true, canCut: true, canPaste: true, canRedo: false, canSelectAll: true, canUndo: true },
+                    isEditable: false,
+                    linkURL: "",
+                    misspelledWord: "",
+                    selectionText: "",
+                    ...over,
+                },
+            );
+
+        it("pops a menu up on the site: a link opens in the system browser and its address is copied", () => {
+            const win = onSite();
+
+            fake().popped.length = 0;
+            fake().opened.length = 0;
+            fake().copied.length = 0;
+            rightClick(win, { linkURL: "https://example.org/x" });
+            expect(fake().popped).toHaveLength(1);
+
+            const [menu] = fake().popped;
+
+            menu.find((item) => item.label === "Copy Link Address")?.click?.();
+            menu.find((item) => item.label === "Open Link in Browser")?.click?.();
+            expect(fake().copied).toStrictEqual(["https://example.org/x"]);
+            expect(fake().opened).toStrictEqual(["https://example.org/x"]);
+        });
+
+        it("pops nothing up when there is nothing to act on, and nothing on a local page", () => {
+            const win = onSite();
+
+            fake().popped.length = 0;
+            rightClick(win, {});
+            expect(fake().popped).toStrictEqual([]);
+
+            navigate(win, "file:///recovery.html");
+            rightClick(win, { isEditable: true });
+            expect(fake().popped).toStrictEqual([]);
+        });
     });
 
     it("sends the commands held during a link click the shell cancelled to the page that stayed, once", () => {
