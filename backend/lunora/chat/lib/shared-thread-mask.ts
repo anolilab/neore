@@ -41,3 +41,7 @@ export const sharedBatchMaskFor = async (
 
     return mask ? { mask, owner } : undefined;
 };
+
+/** A prompt's content parts with each text part masked (`mask`); media and other parts are kept as they are. */
+export const maskContentParts = <PART extends { text?: unknown; type?: unknown }>(mask: SensitiveTermMask, parts: PART[]): PART[] =>
+    parts.map((part) => (part.type === "text" && typeof part.text === "string" ? { ...part, text: mask.mask(part.text) } : part));

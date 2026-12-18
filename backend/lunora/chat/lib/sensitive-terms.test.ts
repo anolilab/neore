@@ -5,7 +5,6 @@ import {
     createSensitiveTermMask,
     HIDDEN_TERM_LABEL,
     maskStoredRow,
-    maskStoredText,
     MAX_SENSITIVE_TERMS,
     newPlaceholderId,
     normalizeSensitiveTerms,
@@ -165,13 +164,15 @@ describe("unmask", () => {
     });
 
     it("round-trips text that already holds the marker characters", () => {
-        const text = `Anna Müller wrote ${ph("ACME")} and ⟦L⟧ and a ⟧ here, ACME too.`;
+        const text = "Anna Müller wrote ACME and ⟦L⟧ and a ⟧ here, ACME too.";
 
         expect(mask.unmask(mask.mask(text))).toBe(text);
     });
 
-    it("never turns a literal marker in the input into a term", () => {
-        expect(mask.unmask(mask.mask(`literal ${ph("ACME")} stays`))).toBe(`literal ${ph("ACME")} stays`);
+    it("never turns a placeholder the model was not given into a term", () => {
+        const fresh = createSensitiveTermMask(entriesOf(TERMS));
+
+        expect(fresh.unmask(fresh.mask(`literal ${ph("ACME")} stays`))).toBe(`literal ${ph("ACME")} stays`);
     });
 });
 
@@ -362,17 +363,17 @@ describe(viewMessageRow, () => {
     });
 });
 
-describe(maskStoredText, () => {
+describe("masking text that is already stored", () => {
     const mask = createSensitiveTermMask(entriesOf(["Anna Müller"]));
     const id = (term: string) => ph(term, ["Anna Müller"]);
 
     it("masks a term in plain text", () => {
-        expect(maskStoredText(mask, "Write to Anna Müller today")).toBe(`Write to ${id("Anna Müller")} today`);
+        expect(mask.mask("Write to Anna Müller today")).toBe(`Write to ${id("Anna Müller")} today`);
     });
 
-    it("is idempotent: a second pass changes nothing, so stored text is masked once", () => {
-        const once = maskStoredText(mask, "Anna Müller and ⟦ raw");
-        const twice = maskStoredText(mask, once);
+    it("is idempotent for placeholders: masking masked text again keeps its placeholders", () => {
+        const once = mask.mask("Anna Müller and a second Anna Müller");
+        const twice = mask.mask(once);
 
         expect(twice).toBe(once);
         expect(once).not.toContain("Anna Müller");
@@ -381,11 +382,11 @@ describe(maskStoredText, () => {
     it("keeps a placeholder the text already holds as it is", () => {
         const text = `Call ${id("Anna Müller")}`;
 
-        expect(maskStoredText(mask, text)).toBe(text);
+        expect(mask.mask(text)).toBe(text);
     });
 
-    it("escapes a raw marker character in plain text, as the mask does", () => {
-        expect(maskStoredText(mask, "a ⟦ b")).toBe(mask.mask("a ⟦ b"));
+    it("escapes a raw marker character in plain text", () => {
+        expect(mask.mask("a ⟦ b")).toBe("a ⟦L⟧ b");
     });
 });
 

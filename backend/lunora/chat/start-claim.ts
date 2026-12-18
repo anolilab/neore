@@ -741,6 +741,8 @@ export const saveStartPrompt = internalMutation
     .input({
         claim: vStartClaim,
         fileIds: v.optional(v.array(v.string().max(MAX_LENGTH.id))),
+        /** The person whose terms masked `messageContent` in a shared thread (the action masks it before the save). */
+        maskOwner: v.optional(v.string().max(MAX_LENGTH.id)),
         messageContent: v.array(v.record(v.string(), v.any())),
         model: v.string().max(MAX_LENGTH.short),
         parentId: v.optional(v.string().max(MAX_LENGTH.id)),
@@ -749,7 +751,7 @@ export const saveStartPrompt = internalMutation
         userId: v.string().max(MAX_LENGTH.id),
     })
     .output(v.object({ messageId: v.string() }))
-    .mutation(async ({ args: { claim, fileIds, messageContent, model, parentId, threadId, userId }, ctx }) => {
+    .mutation(async ({ args: { claim, fileIds, maskOwner, messageContent, model, parentId, threadId, userId }, ctx }) => {
         await assertStartClaimHeld(ctx, claim);
 
         const messageId = await savePromptInTransaction(ctx, {
@@ -757,6 +759,7 @@ export const saveStartPrompt = internalMutation
             content: messageContent as unknown as Parameters<typeof savePromptInTransaction>[1]["content"],
             ...(fileIds && fileIds.length > 0 && { fileIds }),
             fromUser: true,
+            ...(maskOwner !== undefined && { maskOwner }),
             model,
             ...(parentId !== undefined && { parentId }),
             threadId,

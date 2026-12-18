@@ -634,7 +634,8 @@ export const finalizeMessage = internalMutation
 export const updateMessage = internalMutation
     .input({
         messageId: v.id("messages"),
-        patch: v.object({ ...vMessagePatchFields }),
+        // Set by an action that masked the new `message` in a shared thread (`updateMessageFor`).
+        patch: v.object({ ...vMessagePatchFields, maskOwner: v.optional(v.string()) }),
     })
     .output(v.from(vMessageDocument))
     .mutation(async ({ args, ctx }) => {

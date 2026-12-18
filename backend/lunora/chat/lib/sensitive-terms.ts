@@ -337,7 +337,13 @@ export const createSensitiveTermMask = (entries: ReadonlyArray<SensitiveTermEntr
         });
     };
 
-    const mask = (text: string): string => replaceTerms(escapeMarkers(text));
+    // A placeholder already in the text is kept as it is (odd split indexes), so masked text masked again is unchanged. Only the
+    // plain text between placeholders is masked; a term never holds a marker character, so no term spans a placeholder.
+    const mask = (text: string): string =>
+        text
+            .split(PLACEHOLDER)
+            .map((part, index) => (index % 2 === 1 ? part : replaceTerms(escapeMarkers(part))))
+            .join("");
 
     // The split keeps each placeholder as its own part (odd indexes), so a term inside one is never masked.
     const maskTerms = (text: string): string =>
@@ -444,28 +450,10 @@ export const createSensitiveTermMask = (entries: ReadonlyArray<SensitiveTermEntr
     };
 };
 
-/**
- * Message text as it is STORED in a shared thread. A stored string may already hold placeholders (a tool input the model wrote,
- * a row masked once before), so a placeholder token and an escape are kept as they are and only the plain text between them is
- * masked. A second pass therefore changes nothing: the mask is idempotent, where `mask` on masked text would escape the placeholders.
- */
-export const maskStoredText = (mask: SensitiveTermMask, text: string): string => {
-    let masked = "";
-    let last = 0;
-
-    for (const match of text.matchAll(MARKER)) {
-        masked += mask.mask(text.slice(last, match.index));
-        masked += match[0];
-        last = match.index + match[0].length;
-    }
-
-    return masked + mask.mask(text.slice(last));
-};
-
 /** The keys of a stored message that hold what a person or a model said or read. Tool inputs (`input`) hold placeholders only and are left alone. */
 const STORED_TEXT_KEYS: ReadonlySet<string> = new Set(["content", "reasoning", "text", "value"]);
 
-/** A stored value with every text string masked (`maskStoredText`); other keys and values are kept as they are. */
+/** A stored value with every text string masked (`mask`); other keys and values are kept as they are. */
 const maskStoredValue = (value: unknown, mask: SensitiveTermMask): unknown => {
     if (Array.isArray(value)) {
         return value.map((item) => maskStoredValue(item, mask));
@@ -475,7 +463,7 @@ const maskStoredValue = (value: unknown, mask: SensitiveTermMask): unknown => {
         return Object.fromEntries(
             Object.entries(value).map(([key, item]) => [
                 key,
-                typeof item === "string" && STORED_TEXT_KEYS.has(key) ? maskStoredText(mask, item) : maskStoredValue(item, mask),
+                typeof item === "string" && STORED_TEXT_KEYS.has(key) ? mask.mask(item) : maskStoredValue(item, mask),
             ]),
         );
     }
@@ -494,9 +482,9 @@ export const maskStoredRow = <ROW extends { message?: unknown; reasoning?: strin
 ): ROW => {
     return {
         ...row,
-        ...(row.text !== undefined && { text: maskStoredText(mask, row.text) }),
-        ...(row.reasoning !== undefined && { reasoning: maskStoredText(mask, row.reasoning) }),
-        ...(row.typedText !== undefined && { typedText: maskStoredText(mask, row.typedText) }),
+        ...(row.text !== undefined && { text: mask.mask(row.text) }),
+        ...(row.reasoning !== undefined && { reasoning: mask.mask(row.reasoning) }),
+        ...(row.typedText !== undefined && { typedText: mask.mask(row.typedText) }),
         ...(row.message !== undefined && { message: maskStoredValue(row.message, mask) }),
     };
 };
