@@ -2,6 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
+import type { Id } from "@neore/backend/dataModel";
 import { Button, buttonVariants } from "@neore/ui/components/button";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -20,13 +21,11 @@ const refusalCodeOf = (error: unknown): string | undefined => {
     return typeof data?.code === "string" ? data.code : undefined;
 };
 
-type CopyChat = (input: { publicAccessToken?: string; threadId?: string }) => Promise<{ threadId: string }>;
-
 /** Runs one copy and opens the new chat; every refusal is worded for the person, in their language. */
 const useCopyChat = () => {
     const { t } = useLingui();
     const navigate = useNavigate();
-    const copySharedChat = useAction(api.chat.copy_shared_chat.copySharedChat) as CopyChat;
+    const copySharedChat = useAction(api.chat.copy_shared_chat.copySharedChat);
     const [isCopying, setIsCopying] = useState(false);
 
     const wording = (error: unknown): string => {
@@ -52,7 +51,7 @@ const useCopyChat = () => {
         }
     };
 
-    const copy = async (input: Parameters<CopyChat>[0]) => {
+    const copy = async (input: { publicAccessToken?: string; threadId?: Id<"threads"> }) => {
         setIsCopying(true);
 
         try {
@@ -93,7 +92,7 @@ const CopySharedChatButton: FC<{ ownerId?: string; threadId?: string }> = ({ own
     const label = t`Make my own copy`;
 
     const handleCopy = () => {
-        copy({ threadId }).catch(() => {});
+        copy({ threadId: threadId as Id<"threads"> }).catch(() => {});
     };
 
     return (
