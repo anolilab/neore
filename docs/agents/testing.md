@@ -1,7 +1,7 @@
 # TESTING — WHAT TO TEST AND HOW
 
 Rules for agents writing tests and for review bots reviewing them. Change this file and the bot instructions in
-`.pr_agent.toml` and `.coderabbit.yaml` together.
+`.coderabbit.yaml` together.
 
 ## What to test
 
