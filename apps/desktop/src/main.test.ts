@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { APPEARANCE_FILE, SHOW_FALLBACK_MS } from "./appearance.js";
 import { CAPABILITIES_ARG } from "./channels.js";
@@ -1143,12 +1143,20 @@ describe("look and application menu", () => {
     });
 
     describe("right-click menu", () => {
-        const rightClick = (win: FakeWindow, over: object) =>
+        beforeEach(() => {
+            fake().popped.length = 0;
+            fake().opened.length = 0;
+            fake().copied.length = 0;
+        });
+
+        const rightClick = (win: FakeWindow, over: object, frameUrl: string | null = `${SITE}/chat`) =>
             (guardOf(win, "context-menu") as unknown as (event: object, params: object) => void)(
                 { preventDefault: () => {} },
                 {
                     dictionarySuggestions: [],
-                    editFlags: { canCopy: true, canCut: true, canPaste: true, canRedo: false, canSelectAll: true, canUndo: true },
+                    editFlags: { canCopy: true, canCut: true, canDelete: true, canEditRichly: true, canPaste: true, canRedo: false, canSelectAll: true, canUndo: true },
+                    frame: frameUrl === null ? null : { url: frameUrl },
+                    frameURL: "",
                     isEditable: false,
                     linkURL: "",
                     misspelledWord: "",
@@ -1160,9 +1168,6 @@ describe("look and application menu", () => {
         it("pops a menu up on the site: a link opens in the system browser and its address is copied", () => {
             const win = onSite();
 
-            fake().popped.length = 0;
-            fake().opened.length = 0;
-            fake().copied.length = 0;
             rightClick(win, { linkURL: "https://example.org/x" });
             expect(fake().popped).toHaveLength(1);
 
@@ -1177,9 +1182,6 @@ describe("look and application menu", () => {
         it("hands a mailto: link to the system's mail app, and a page cannot reach that path", () => {
             const win = onSite();
 
-            fake().popped.length = 0;
-            fake().opened.length = 0;
-            fake().copied.length = 0;
             rightClick(win, { linkURL: "mailto:a@example.org?subject=Hi" });
 
             const [menu] = fake().popped;
@@ -1195,10 +1197,35 @@ describe("look and application menu", () => {
             expect(fake().opened).toStrictEqual([]);
         });
 
+        it.each([
+            ["a sandboxed preview of the site", `${SITE}/artifact-preview#abc`, ""],
+            ["a srcdoc frame", "about:srcdoc", ""],
+            ["a frame with no URL", "", ""],
+            ["a frame that is gone, with no URL either", null, ""],
+            ["a frame of another origin", "https://example.org/embed", ""],
+        ])("lets a link in %s be copied but never opens it", (_name, frameUrl, frameURL) => {
+            const win = onSite();
+
+            for (const linkURL of ["https://example.org/x", "mailto:a@example.org"]) {
+                fake().popped.length = 0;
+                rightClick(win, { frameURL, linkURL }, frameUrl);
+
+                const [menu] = fake().popped;
+
+                expect(menu.map((item) => item.label)).toStrictEqual([linkURL.startsWith("mailto") ? "Copy Email Address" : "Copy Link Address"]);
+            }
+        });
+
+        it("falls back to the frame's URL when the frame object is gone", () => {
+            const win = onSite();
+
+            rightClick(win, { frameURL: `${SITE}/chat`, linkURL: "https://example.org/x" }, null);
+            expect(fake().popped[0].map((item) => item.label)).toStrictEqual(["Open Link in Browser", "Copy Link Address"]);
+        });
+
         it("pops nothing up when there is nothing to act on, and nothing on a local page", () => {
             const win = onSite();
 
-            fake().popped.length = 0;
             rightClick(win, {});
             expect(fake().popped).toStrictEqual([]);
 

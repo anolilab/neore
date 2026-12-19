@@ -6,15 +6,18 @@
  */
 import type { ContextMenuParams, MenuItemConstructorOptions } from "electron";
 
-export type ContextMenuInput = Pick<ContextMenuParams, "dictionarySuggestions" | "editFlags" | "isEditable" | "linkURL" | "misspelledWord" | "selectionText">;
+export type ContextMenuInput = Pick<ContextMenuParams, "dictionarySuggestions" | "editFlags" | "isEditable" | "linkURL" | "misspelledWord" | "selectionText"> & {
+    /** False when the click was in a frame the site does not own (a sandboxed preview): its links may be copied, never handed to the OS. */
+    canOpenLinks: boolean;
+};
 
 export interface ContextMenuActions {
     addToDictionary: (word: string) => void;
     copyText: (text: string) => void;
-    /** Hands a URL to the system browser; the caller applies the shell's own web-link policy. */
-    openLink: (url: string) => void;
-    /** Hands a `mailto:` URL to the system's mail app; the caller accepts that scheme and nothing else. */
-    openMail: (url: string) => void;
+    /** Hands an http(s) URL to the system browser; the opener checks the scheme again. */
+    openLink: (url: URL) => void;
+    /** Hands a `mailto:` URL to the system's mail app; the opener checks the scheme again. */
+    openMail: (url: URL) => void;
     replaceMisspelling: (word: string) => void;
 }
 
@@ -23,10 +26,10 @@ const MAX_SUGGESTIONS = 5;
 const separator: MenuItemConstructorOptions = { type: "separator" };
 
 /** A link the menu may open or copy: web links only, never `javascript:`, `file:` or a custom scheme. */
-const webLink = (raw: string): string | undefined => {
+const webLink = (raw: string): URL | undefined => {
     const url = URL.parse(raw);
 
-    return url?.protocol === "http:" || url?.protocol === "https:" ? url.href : undefined;
+    return url?.protocol === "http:" || url?.protocol === "https:" ? url : undefined;
 };
 
 const spellingItems = ({ dictionarySuggestions, misspelledWord }: ContextMenuInput, actions: ContextMenuActions): MenuItemConstructorOptions[] => {
@@ -46,7 +49,7 @@ const spellingItems = ({ dictionarySuggestions, misspelledWord }: ContextMenuInp
 };
 
 /** The recipients of a `mailto:` link (what comes before any `?subject=…`), or undefined for any other link. */
-const mailAddress = (raw: string): { address: string; href: string } | undefined => {
+const mailAddress = (raw: string): { address: string; url: URL } | undefined => {
     const url = URL.parse(raw);
 
     if (url?.protocol !== "mailto:" || url.pathname === "") {
@@ -54,19 +57,19 @@ const mailAddress = (raw: string): { address: string; href: string } | undefined
     }
 
     try {
-        return { address: decodeURIComponent(url.pathname), href: url.href };
+        return { address: decodeURIComponent(url.pathname), url };
     } catch {
-        return { address: url.pathname, href: url.href };
+        return { address: url.pathname, url };
     }
 };
 
-const linkItems = (linkURL: string, actions: ContextMenuActions): MenuItemConstructorOptions[] => {
-    const href = webLink(linkURL);
+const linkItems = ({ canOpenLinks, linkURL }: ContextMenuInput, actions: ContextMenuActions): MenuItemConstructorOptions[] => {
+    const link = webLink(linkURL);
 
-    if (href !== undefined) {
+    if (link !== undefined) {
         return [
-            { click: () => actions.openLink(href), label: "Open Link in Browser" },
-            { click: () => actions.copyText(href), label: "Copy Link Address" },
+            ...(canOpenLinks ? [{ click: () => actions.openLink(link), label: "Open Link in Browser" }] : []),
+            { click: () => actions.copyText(link.href), label: "Copy Link Address" },
         ];
     }
 
@@ -75,7 +78,7 @@ const linkItems = (linkURL: string, actions: ContextMenuActions): MenuItemConstr
     return mail === undefined
         ? []
         : [
-              { click: () => actions.openMail(mail.href), label: "Open in Mail App" },
+              ...(canOpenLinks ? [{ click: () => actions.openMail(mail.url), label: "Open in Mail App" }] : []),
               { click: () => actions.copyText(mail.address), label: "Copy Email Address" },
           ];
 };
@@ -98,7 +101,7 @@ const editItems = ({ editFlags, isEditable, selectionText }: ContextMenuInput): 
 
 /** The items for what was right-clicked, in sections; an empty list means there is nothing to show. */
 export const buildContextMenuTemplate = (input: ContextMenuInput, actions: ContextMenuActions): MenuItemConstructorOptions[] => {
-    const sections = [input.isEditable ? spellingItems(input, actions) : [], linkItems(input.linkURL, actions), editItems(input)].filter((section) => section.length > 0);
+    const sections = [input.isEditable ? spellingItems(input, actions) : [], linkItems(input, actions), editItems(input)].filter((section) => section.length > 0);
 
     return sections.flatMap((section, index) => (index === 0 ? section : [separator, ...section]));
 };

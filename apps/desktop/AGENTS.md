@@ -86,10 +86,10 @@
   `bringForward`, which applies the saved maximized state. A window closed before its reveal stays hidden until
   `bringForward`. An unrequested reveal (main window at launch) uses `showInactive`; a window the user opened is shown with
   `focusOnReveal`. A failed load reveals at the recovery page's `did-finish-load` (`ready-to-show` fires once).
-  Vibrancy needs a fully transparent `backgroundColor`. The live accent event is `accent-color-changed` on Windows and
-  Linux; macOS needs `subscribeNotification("AppleColorPreferencesChangedNotification")`. The pre-paint fill follows
-  `<userData>/appearance.json`. Menu commands wait for the page's `menu-commands-ready` (per document); 2 s after a load
-  without it, New Chat opens a NEW site window and the rest is dropped. ⌘N is `registerAccelerator: false`: the site binds it. The right-click menu (`context-menu.ts`, set in `guardSiteWindow`) is for site windows on the site's origin only, and Electron shows no menu of its own: edit items, spelling and web links (http/https, through `openWebLinkExternally`) come from here; a page that cancels `contextmenu` for its own menu never reaches it.
+  Vibrancy needs a fully transparent `backgroundColor`. The live accent event is `accent-color-changed` on Windows and Linux; macOS needs `subscribeNotification("AppleColorPreferencesChangedNotification")`.
+  The pre-paint fill follows `<userData>/appearance.json`. Menu commands wait for the page's `menu-commands-ready` (per document); 2 s after a load without it, New Chat opens a NEW site window and the rest is dropped. ⌘N is `registerAccelerator: false`: the site binds it.
+
+- **Right-click menu** (`context-menu.ts`, set in `guardSiteWindow`): Electron shows none of its own. Shown only while the window shows the site; edit items and spelling always, and the open actions (`openWebLinkExternally` for http(s), `openMailLinkExternally` for `mailto:`, reachable from a menu click only) only when the CLICKED frame is trusted (`isTrustedUrl` on `params.frame.url`): a link in a sandboxed preview (`about:srcdoc`, `/artifact-preview`) can be copied, not opened. Both openers keep their own scheme check.
 
 - **A prompt typed on this computer, and a file-event hook's** (`acp/manager.ts#sendLocal`, `acp/hooks/runner.ts`): asks the backend
   about a fork of the chat (`POST /hosts/fork-hold`, also for a session whose open is not answered yet) and reserves the session as taking a

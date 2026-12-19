@@ -548,17 +548,20 @@ const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void):
     });
     contents.on("will-attach-webview", (event) => event.preventDefault());
 
-    // Only the site gets the menu: a local page (recovery) has no fields or links to act on.
+    // Only the site gets the menu: a local page (recovery) has no fields or links to act on. A link in a frame the site
+    // does not own (the sandboxed previews of model-written HTML) can be copied but not handed to the OS: the frame is
+    // judged by its own URL, so an `about:srcdoc` or empty URL is refused.
     contents.on("context-menu", (_event, params) => {
-        if (!isTrustedUrl(origin, contents.getURL())) {
+        if (!isShowingSite(win)) {
             return;
         }
 
-        const template = buildContextMenuTemplate(params, {
+        const canOpenLinks = isTrustedUrl(origin, params.frame?.url ?? params.frameURL);
+        const template = buildContextMenuTemplate({ ...params, canOpenLinks }, {
             addToDictionary: (word) => contents.session.addWordToSpellCheckerDictionary(word),
             copyText: (text) => clipboard.writeText(text),
-            openLink: (url) => openWebLinkExternally(URL.parse(url) ?? undefined),
-            openMail: (url) => openMailLinkExternally(URL.parse(url) ?? undefined),
+            openLink: openWebLinkExternally,
+            openMail: openMailLinkExternally,
             replaceMisspelling: (word) => contents.replaceMisspelling(word),
         });
 
