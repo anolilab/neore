@@ -4809,6 +4809,10 @@ export const schema = defineSchema({
         pauseId: v.optional(v.string()),
         // When the one reminder push for this pending request went out (`lib/approval-reminder.ts`). Absent until it does.
         reminderSentAt: v.optional(v.number()),
+        // The reply the request belongs to: `config.replyKey`, else the stream that answered it (`replyKeyOfStream` resolves the
+        // same). Indexed so a stop that names a reply reads only that reply's pending requests. Absent on rows written before it
+        // existed (`backfill-approval-reply-key`); `discardPausedThreadSecrets` still reads those through the pending index.
+        replyKey: v.optional(v.string()),
         resolvedAt: v.optional(v.number()),
         resolvedBy: v.optional(v.string()),
         // Whether the request is a `requestSecret` card (false: a plain approval or a question). Absent on rows written before it
@@ -4822,6 +4826,10 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_approvalId", ["approvalId"])
         .index("by_threadId", ["threadId"])
+        // The reply a stream belongs to (`replyKeyOfStream`): one stream's snapshots, not the thread's whole history.
+        .index("by_threadId_streamId", ["threadId", "streamId"])
+        // A named stop's pending requests of one reply (`discardPausedThreadSecrets`).
+        .index("by_threadId_status_replyKey", ["threadId", "status", "replyKey"])
         // Auto-archive's "does this thread still wait on a person" (`agent/auto-archive.ts`).
         .index("by_threadId_status_createdAt", ["threadId", "status", "createdAt"])
         .index("by_status_createdAt", ["status", "createdAt"])
