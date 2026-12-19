@@ -5,21 +5,24 @@
  * carries the host's reason and an answer that never came is `unconfirmed`, never retried here.
  *
  * Whether a write may run at all is the permission layer's call (`chat/lib/tool-permissions.ts`): reply and re-run
- * ask by default, merge asks every time.
+ * ask by default (so does an edit of the title or description), merge asks every time.
  */
 import { internal } from "../_generated/internal";
 import type { ActionCtx } from "../_generated/server";
 import type { GithubTokenOutcome } from "../connectors/lib/github-token";
 import { resolveGithubToken } from "../connectors/lib/github-token";
+import { fingerprint } from "../lib/fingerprint";
 import { isHostCapabilityAvailable } from "./capabilities";
 import { LOG_EXCERPT_MAX_CHARS } from "./check-log";
 import { DEVELOP_DRIVER } from "./develop-driver";
 import type { HostDriver } from "./driver";
+import { DESCRIPTION_CHANGED_REASON } from "./drivers/github";
+import { HostApiError } from "./origin-fetch";
 import { requireAddress } from "./pr-threads";
 import type { ReadFailure } from "./read-host";
 import { readFromHost } from "./read-host";
-import type { CheckLog, CheckRun, CursorPage, MergeMethod, PullRequestRef, ReviewThread } from "./types";
-import { MERGE_METHODS } from "./types";
+import type { CheckLog, CheckRun, CursorPage, MergeMethod, PullRequestDetail, PullRequestEdit, PullRequestRef, ReviewThread } from "./types";
+import { MERGE_METHODS, PULL_REQUEST_TITLE_MAX_CHARS } from "./types";
 import type { WriteOutcome } from "./write-host";
 import { writeToHost } from "./write-host";
 
@@ -173,6 +176,20 @@ const target = async (
 const cap = (text: string, max: number): { text: string; truncated: boolean } =>
     text.length > max ? { text: text.slice(0, max), truncated: true } : { text, truncated: false };
 
+/** The description as an agent reads it: cut at {@link AGENT_PR_BODY_MAX_CHARS}, or already cut by the host. */
+const agentBody = (detail: PullRequestDetail): { text: string; truncated: boolean } => {
+    const body = cap(detail.body, AGENT_PR_BODY_MAX_CHARS);
+
+    return { text: body.text, truncated: body.truncated || detail.bodyTruncated };
+};
+
+/**
+ * A short token for the description as an agent reads it ({@link fingerprint}). A read hands it over and a description
+ * edit must send it back, so an edit proposed on a description that someone changed during the approval wait is refused
+ * instead of overwriting their text.
+ */
+export const descriptionRevisionOf = fingerprint;
+
 /** The one marker every capped part of an answer carries: `truncated, N more`, or nothing when nothing was left out. */
 export const truncatedMarker = (more: number): { truncated?: string } => (more > 0 ? { truncated: `truncated, ${String(more)} more` } : {});
 
@@ -204,7 +221,7 @@ export const readPullRequestForAgent = async (dependencies: PullRequestAgentDepe
             driver.listReviews(request, ref),
             readThreadsWithin(async (after) => await driver.listThreads(request, ref, after), from),
         ]);
-        const body = cap(detail.body, AGENT_PR_BODY_MAX_CHARS);
+        const body = agentBody(detail);
         const shownReviews = reviews.items.slice(0, AGENT_MAX_REVIEWS);
 
         return {
@@ -212,7 +229,8 @@ export const readPullRequestForAgent = async (dependencies: PullRequestAgentDepe
                 authorLogin: detail.authorLogin,
                 baseBranch: detail.baseBranch,
                 body: body.text,
-                bodyTruncated: body.truncated || detail.bodyTruncated,
+                bodyTruncated: body.truncated,
+                descriptionRevision: descriptionRevisionOf(body.text),
                 draft: detail.draft,
                 headBranch: detail.headBranch,
                 headSha: detail.headSha,
@@ -622,6 +640,107 @@ const rerunGroups = async <T extends { id: string }>(
     });
 
     return read.status === "ok" ? read.exact : new Map();
+};
+
+/**
+ * Changes the title and/or description of the linked pull request, through the driver's own edit (the one the Develop
+ * panel uses). Refused before the host is asked: no field named, a title that is only spaces or longer than the host
+ * allows once trimmed. A description is never rewritten from a partial read: the agent reads at most
+ * {@link AGENT_PR_BODY_MAX_CHARS} of it, so a longer current one is refused here rather than overwritten. The text read
+ * for that check is the driver's `bodyAtRead`, so a description changed between this read and the write is refused too.
+ * A description edit also carries the `descriptionRevision` the agent's own read returned: when the description now
+ * differs from what that read showed (changed while the person was deciding), it is refused, `description_changed`.
+ */
+export const editForAgent = async (
+    dependencies: PullRequestAgentDependencies,
+    wanted: WantedPullRequest,
+    edit: PullRequestEdit,
+    descriptionRevision?: string,
+): Promise<
+    | AgentWriteOutcome<object>
+    | { status: "description_changed" | "description_too_long" | "empty_edit" | "empty_title" | "revision_missing" | "title_too_long" }
+> => {
+    const picked = await target(dependencies, wanted);
+
+    if (picked.status !== "ok") {
+        return picked;
+    }
+
+    // Sent trimmed, as the Develop edit sends it.
+    const title = edit.title?.trim();
+
+    if (title === undefined && edit.body === undefined) {
+        return { status: "empty_edit" };
+    }
+
+    if (title === "") {
+        return { status: "empty_title" };
+    }
+
+    if (title !== undefined && title.length > PULL_REQUEST_TITLE_MAX_CHARS) {
+        return { status: "title_too_long" };
+    }
+
+    if (edit.body !== undefined && (descriptionRevision === undefined || descriptionRevision === "")) {
+        return { status: "revision_missing" };
+    }
+
+    const { driver } = dependencies;
+
+    if (!isHostCapabilityAvailable(driver.view.capabilities, "pullRequest.edit")) {
+        return { status: "unsupported" };
+    }
+
+    const token = await dependencies.token();
+
+    let bodyAtRead: string | undefined;
+
+    if (edit.body !== undefined) {
+        const current = await readFromHost(driver, token, async (request) => agentBody(await driver.getPullRequest(request, picked.ref)));
+
+        if (current.status !== "ok") {
+            return current;
+        }
+
+        if (current.truncated) {
+            return { status: "description_too_long" };
+        }
+
+        if (descriptionRevisionOf(current.text) !== descriptionRevision) {
+            return { status: "description_changed" };
+        }
+
+        bodyAtRead = current.text;
+    }
+
+    // Whether the mutation was about to be sent: a failure before that (the driver's own reads) wrote nothing.
+    let sent = false;
+    const written = await writeToHost(driver, token, async (request) => {
+        sent = false;
+
+        await driver.editPullRequest(
+            request,
+            picked.ref,
+            { ...(edit.body !== undefined && { body: edit.body, bodyAtRead }), ...(title !== undefined && { title }) },
+            async () => {
+                // The driver compared the description before its node lookup: read it once more here, right before the mutation,
+                // so only the mutation's own round trip stays open.
+                if (bodyAtRead !== undefined) {
+                    const latest = await driver.getPullRequest(request, picked.ref).then(agentBody);
+
+                    if (latest.truncated || latest.text !== bodyAtRead) {
+                        throw new HostApiError("The description changed since it was read", 409, false, { detail: DESCRIPTION_CHANGED_REASON });
+                    }
+                }
+
+                sent = true;
+            },
+        );
+
+        return {};
+    });
+
+    return !sent && written.status === "unconfirmed" ? { status: "host_error" } : written;
 };
 
 /** The method a merge uses: the one asked for when the repository allows it, else squash, else the first it allows. */

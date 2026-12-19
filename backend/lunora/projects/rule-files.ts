@@ -7,6 +7,7 @@
  */
 import { LunoraError } from "lunorash/server";
 
+import { fingerprint } from "../lib/fingerprint";
 import {
     MAX_RULE_FILE_LENGTH,
     MAX_RULE_FILES,
@@ -338,17 +339,6 @@ export const selectRuleFiles = (
     }
 
     return { files: selected, instructions, matchingCut: budget.steps <= 0, omitted: applicable.length - selected.length - instructions.length, truncated };
-};
-
-/** FNV-1a over `text`, with its length; not a security measure. */
-const fingerprint = (text: string): string => {
-    let hash = 0x81_1c_9d_c5;
-
-    for (let index = 0; index < text.length; index += 1) {
-        hash = Math.imul(hash ^ (text.codePointAt(index) ?? 0), 0x01_00_01_93) >>> 0;
-    }
-
-    return `${text.length.toString(36)}-${hash.toString(36)}`;
 };
 
 /**

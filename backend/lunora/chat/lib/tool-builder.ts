@@ -30,6 +30,7 @@ import {
     deepResearchTool,
     delegateToCodingAgentTool,
     delegateToSubAgentTool,
+    editPullRequestTool,
     fileOperationsTool,
     findPlaceTool,
     flightTrackerTool,
@@ -160,6 +161,7 @@ export const PULL_REQUEST_TOOLS: ReadonlyArray<string> = [
     ToolName.ReadFailingChecks,
     ToolName.ReplyToReviewComment,
     ToolName.RerunFailedChecks,
+    ToolName.EditPullRequest,
     ToolName.MergePullRequest,
     ToolName.WatchPullRequest,
     ToolName.UnwatchPullRequest,
@@ -385,6 +387,7 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
     [ToolName.DelegateToCodingAgent]: delegateToCodingAgentTool,
     // Sub-agent Delegation
     [ToolName.DelegateToSubAgent]: delegateToSubAgentTool,
+    [ToolName.EditPullRequest]: editPullRequestTool,
     [ToolName.FileOperations]: fileOperationsTool,
     // Location Tools
     [ToolName.FindPlace]: findPlaceTool,
@@ -527,6 +530,7 @@ const TOOLS_BY_CATEGORY = {
         ToolName.ReadFailingChecks,
         ToolName.ReplyToReviewComment,
         ToolName.RerunFailedChecks,
+        ToolName.EditPullRequest,
         ToolName.MergePullRequest,
         ToolName.WatchPullRequest,
         ToolName.UnwatchPullRequest,

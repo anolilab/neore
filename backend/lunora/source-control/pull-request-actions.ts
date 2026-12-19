@@ -15,6 +15,7 @@ import { DEVELOP_DRIVER } from "./develop-driver";
 import { requireComparison, requireSameComparison } from "./files-read";
 import { DESCRIPTION_CHANGED_REASON } from "./drivers/github";
 import { HostApiError } from "./origin-fetch";
+import { PULL_REQUEST_BODY_MAX_CHARS, PULL_REQUEST_TITLE_MAX_CHARS } from "./types";
 import { vWriteFailed } from "./validators";
 import { writeToHost } from "./write-host";
 
@@ -27,15 +28,17 @@ const vRef = {
 };
 
 /**
- * A title the host accepts is at most 256 characters once trimmed (it is sent trimmed), so a longer one is refused here,
+ * A title the host accepts is at most {@link PULL_REQUEST_TITLE_MAX_CHARS} characters once trimmed (it is sent trimmed), so a longer one is refused here,
  * before any token is read or host call is made. The untrimmed input is bounded too.
  */
 const vTitle = v
     .string()
     .max(MAX_LENGTH.short)
-    .check((value) => value.trim().length <= 256, { message: "A title is at most 256 characters" });
-// GitHub's limit on a description (65,536 characters); the host refuses a longer one, so the check is here too.
-const vBody = v.string().max(65_536);
+    .check((value) => value.trim().length <= PULL_REQUEST_TITLE_MAX_CHARS, {
+        message: `A title is at most ${String(PULL_REQUEST_TITLE_MAX_CHARS)} characters`,
+    });
+// GitHub's limit on a description; the host refuses a longer one, so the check is here too.
+const vBody = v.string().max(PULL_REQUEST_BODY_MAX_CHARS);
 
 const normalizeLineEndings = (text: string): string => text.replaceAll("\r\n", "\n");
 
