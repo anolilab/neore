@@ -108,7 +108,7 @@ const _doStreamText = async <TOOLS extends ToolSet, OUTPUT extends Output<any, a
               throw error;
           })
         : undefined;
-    const modelInputFilter = sensitiveMask ? createModelInputFilter(sensitiveMask) : undefined;
+    const modelInputFilter = sensitiveMask ? createModelInputFilter(sensitiveMask, { adoptStored: true }) : undefined;
     const callerTransforms = transformList(streamTextArgs.experimental_transform);
     const experimentalTransform = sensitiveMask ? [createUnmaskTransform<TOOLS>(sensitiveMask), ...callerTransforms] : streamTextArgs.experimental_transform;
 

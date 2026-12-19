@@ -184,3 +184,67 @@ describe("the term-only mask", () => {
         expect(digits.maskTerms(`${P} and N0`)).toBe(`${P} and ${placeholderFor(entriesOf(["N0"]), "N0")}`);
     });
 });
+
+describe("a placeholder stored in a shared thread, read back by its own author's run", () => {
+    // A shared thread stores the author's rows masked, so the run reads `⟦N…⟧` it did not write itself.
+    const STORED = "Earlier I asked about ⟦N00000001⟧.";
+    const FOREIGN = "⟦N0badf00d⟧";
+
+    const echoed = async (fresh: ReturnType<typeof createSensitiveTermMask>, text: string): Promise<string> => {
+        const transform = createUnmaskTransform(fresh)({ stopStream: () => {}, tools: {} });
+        const reader = new ReadableStream<TextStreamPart<ToolSet>>({
+            start(controller) {
+                controller.enqueue({ id: "t", type: "text-start" });
+                controller.enqueue({ id: "t", text, type: "text-delta" });
+                controller.enqueue({ id: "t", type: "text-end" });
+                controller.close();
+            },
+        })
+            .pipeThrough(transform)
+            .getReader();
+        let out = "";
+
+        for (let next = await reader.read(); !next.done; next = await reader.read()) {
+            if (next.value.type === "text-delta") {
+                out += next.value.text;
+            }
+        }
+
+        return out;
+    };
+
+    it("is restored in the reply when the run's filter adopts its own stored placeholders", async () => {
+        const fresh = createSensitiveTermMask(entriesOf(TERMS));
+
+        createModelInputFilter(fresh, { adoptStored: true })({ instructions: undefined, messages: [{ content: STORED, role: "user" }] });
+
+        expect(await echoed(fresh, `You asked about ${P}`)).toBe("You asked about Anna Müller");
+    });
+
+    it("is restored when it sits in a tool call's input or a tool result", async () => {
+        const fresh = createSensitiveTermMask(entriesOf(TERMS));
+
+        createModelInputFilter(fresh, { adoptStored: true })({
+            instructions: undefined,
+            messages: [{ content: [{ input: { q: "⟦N00000001⟧" }, toolCallId: "c", toolName: "t", type: "tool-call" }], role: "assistant" }],
+        });
+
+        expect(await echoed(fresh, P)).toBe("Anna Müller");
+    });
+
+    it("stays a placeholder for a call that does not adopt, such as a utility call, so a title or category never holds the term", async () => {
+        const fresh = createSensitiveTermMask(entriesOf(TERMS));
+
+        createModelInputFilter(fresh)({ instructions: undefined, messages: [{ content: STORED, role: "user" }] });
+
+        expect(await echoed(fresh, `You asked about ${P}`)).toBe(`You asked about ${P}`);
+    });
+
+    it("never restores another person's placeholder, and one the run's input never held stays a placeholder", async () => {
+        const fresh = createSensitiveTermMask(entriesOf(TERMS));
+
+        createModelInputFilter(fresh, { adoptStored: true })({ instructions: undefined, messages: [{ content: `${FOREIGN} wrote this`, role: "user" }] });
+
+        expect(await echoed(fresh, `${FOREIGN} and ${P}`)).toBe(`${FOREIGN} and ${P}`);
+    });
+});

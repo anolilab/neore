@@ -95,6 +95,12 @@ export const jsonStringContent: TermEncoder = (term) => JSON.stringify(term).sli
 
 export interface SensitiveTermMask {
     /**
+     * Counts the placeholders of this mask's own terms found in `text` as issued, so the model's echo of one is restored. For text the
+     * mask did not write itself: a shared thread stores its author's rows masked, and the run that reads them back must still be able
+     * to put the author's terms into the author's own reply. Another person's placeholders are not this mask's and stay as they are.
+     */
+    adopt: (text: string) => void;
+    /**
      * A cut position for `text` at or past `limit` that no saved spelling straddles: a term that begins before `limit` and
      * ends after it is read whole, and a surrogate pair is kept together. Cut the raw text here, then mask it.
      */
@@ -302,6 +308,16 @@ export const createSensitiveTermMask = (entries: ReadonlyArray<SensitiveTermEntr
     // The placeholders this mask has written into the model's input. Only these are restored: a placeholder the model invents is no term the model was given.
     const issued = new Set<number>();
 
+    const adopt = (text: string): void => {
+        for (const [, id] of text.matchAll(MARKER)) {
+            const position = id === undefined ? undefined : indexById.get(id);
+
+            if (position !== undefined) {
+                issued.add(position);
+            }
+        }
+    };
+
     const restore = (text: string, encode: TermEncoder = (term) => term): string =>
         text.replaceAll(MARKER, (marker: string, id: string | undefined, escaped: string | undefined) => {
             if (id !== undefined) {
@@ -414,6 +430,7 @@ export const createSensitiveTermMask = (entries: ReadonlyArray<SensitiveTermEntr
     };
 
     return {
+        adopt,
         cutAt,
         mask,
         maskTerms,

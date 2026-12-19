@@ -33,6 +33,7 @@ vi.mock("../lib/audit-triggers", async (importOriginal) => {
 
 const { listGuestLinksForExport, listGuestNotesForExport } = await import("../chat/guest-links");
 const { listPinsForExport } = await import("../chat/pins/functions");
+const { listSnapshotsForExport } = await import("../chat/snapshots");
 const { listMessagesByThreadIdAdmitted } = await import("../agent/messages");
 const { listThreadSummariesForExport } = await import("../agent/thread-summaries");
 const { listThreadsByUserIdInternal } = await import("../agent/threads");
@@ -55,6 +56,7 @@ describe("collectConversations: a shared thread's masked rows", () => {
         registry.set("chat_guest_links:listGuestNotesForExport", listGuestNotesForExport);
         registry.set("chat_guest_links:listGuestLinksForExport", listGuestLinksForExport);
         registry.set("chat_pins_functions:listPinsForExport", listPinsForExport);
+        registry.set("chat_snapshots:listSnapshotsForExport", listSnapshotsForExport);
         registry.set("chat_sensitive_terms_store:getSensitiveTermsQuery", getSensitiveTermsQuery);
 
         const masked = createSensitiveTermMask([ENTRY]).mask("Write to Anna Müller");

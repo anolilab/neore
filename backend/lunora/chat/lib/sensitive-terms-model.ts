@@ -127,7 +127,27 @@ const maskMessage = (mask: SensitiveTermMask, message: ModelMessage): ModelMessa
  * step, so a message this filter produced comes back to it, and a second pass would escape the placeholders it wrote.
  * Messages the model produced since are new objects, so they are masked on their first step. The filter is created per run.
  */
-export const createModelInputFilter = (mask: SensitiveTermMask): ((input: ModelInput) => ModelInput) => {
+export const createModelInputFilter = (
+    inner: SensitiveTermMask,
+    { adoptStored = false }: { adoptStored?: boolean } = {},
+): ((input: ModelInput) => ModelInput) => {
+    // Only the agent loop turns this on: its reply is read by the person whose terms these are (`shared-thread-live.ts`), so their
+    // own stored placeholders the model echoes may be restored there. A utility call's output goes elsewhere and keeps them as they are.
+    const mask: SensitiveTermMask = adoptStored
+        ? {
+              ...inner,
+              mask: (text) => {
+                  inner.adopt(text);
+
+                  return inner.mask(text);
+              },
+              maskTerms: (text) => {
+                  inner.adopt(text);
+
+                  return inner.maskTerms(text);
+              },
+          }
+        : inner;
     const produced = new WeakSet<object>();
     const producedText = new Set<string>();
 

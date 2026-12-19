@@ -9,7 +9,7 @@ import { assertRunHeld, vRunHold } from "../chat/lib/run-epoch";
 import { withholdPrivateToolResults } from "../chat/lib/private-tool-results";
 import { getAuthUserIdentity } from "../auth";
 import { getSession } from "../auth/session";
-import { maskRowsOnThisShard, viewRowsFor } from "../chat/sensitive-terms-store";
+import { labelOthersRows, maskRowsOnThisShard, viewRowsFor } from "../chat/sensitive-terms-store";
 import { omit } from "../lib/collections";
 
 /**
@@ -1175,12 +1175,17 @@ export const listMessagesByThreadId = query
  * page — which is how GDPR exports shipped without a single message.
  */
 export const listMessagesByThreadIdInternal = internalQuery
-    .input(listMessagesByThreadIdArgs)
+    .input({
+        ...listMessagesByThreadIdArgs,
+        /** The person whose run's model reads these rows: another person's masked row reads the label (`labelOthersRows`). */
+        forRunOf: v.optional(v.string().max(MAX_LENGTH.id)),
+    })
     .output(v.from(vPaginationResult(vMessageDocument)))
-    .query(async ({ args, ctx }) => {
+    .query(async ({ args: { forRunOf, ...args }, ctx }) => {
         const messages = await listMessagesByThreadIdHandler(ctx, args);
+        const rows = messages.page as unknown as Doc<"messages">[];
 
-        return { ...messages, page: (messages.page as unknown as Doc<"messages">[]).map((item) => publicMessage(item)) };
+        return { ...messages, page: (forRunOf === undefined ? rows : labelOthersRows(rows, forRunOf)).map((item) => publicMessage(item)) };
     });
 
 /**
@@ -1303,6 +1308,8 @@ export const readMessagesByIds = async (
 export const listMessagesByThreadIdAdmitted = internalQuery
     .input({
         ...listMessagesByThreadIdArgs,
+        /** The person whose run's model reads these rows: another person's masked row reads the label (`labelOthersRows`). */
+        forRunOf: v.optional(v.string().max(MAX_LENGTH.id)),
         /**
          * The person the rows are read for, as `listMessagesByThreadId` reads them (`viewRowsFor`): a shared thread's masked row is
          * restored for its own author and labelled for anyone else. Absent, rows come as stored, which is what the model's reads want.
@@ -1310,11 +1317,12 @@ export const listMessagesByThreadIdAdmitted = internalQuery
         viewer: v.optional(v.string().max(MAX_LENGTH.id)),
     })
     .output(v.from(vPaginationResult(vMessageDocument)))
-    .query(async ({ args: { viewer, ...args }, ctx }) => {
+    .query(async ({ args: { forRunOf, viewer, ...args }, ctx }) => {
         const messages = await listMessagesPage(ctx, args);
         const rows = messages.page as unknown as Doc<"messages">[];
+        const viewed = viewer === undefined ? rows : await viewRowsFor(ctx, viewer, rows);
 
-        return { ...messages, page: (viewer === undefined ? rows : await viewRowsFor(ctx, viewer, rows)).map((item) => publicMessage(item)) };
+        return { ...messages, page: (forRunOf === undefined ? viewed : labelOthersRows(viewed, forRunOf)).map((item) => publicMessage(item)) };
     });
 
 /**

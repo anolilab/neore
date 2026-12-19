@@ -204,6 +204,17 @@ export const viewRowsFor = async <ROW extends { maskOwner?: string; message?: un
 };
 
 /**
+ * Stored rows as the MODEL of `runUser`'s run reads them: another person's masked row shows the label, never an opaque placeholder
+ * the model cannot read and could echo back. The run user's own rows, and rows of a private thread (no `maskOwner`), stay exactly as
+ * stored: the run's own mask carries its own placeholders (`createModelInputFilter`) and a private thread must not change. No terms
+ * are read, so it needs nothing from this shard; `runUser` is `undefined` for a run with no person, whose every masked row reads the label.
+ */
+export const labelOthersRows = <ROW extends { maskOwner?: string; message?: unknown; reasoning?: string; text?: string }>(
+    rows: ROW[],
+    runUser: string | undefined,
+): ROW[] => rows.map((row) => (row.maskOwner !== undefined && row.maskOwner !== runUser ? viewMessageRow(row, runUser ?? "", []) : row));
+
+/**
  * `texts` as `viewer` reads their OWN saved words (the prompt search, which lists only their own chats): a placeholder of a term they
  * hold on this shard reads as the term, any other as the label. `viewer` is `null` for an impersonating session, which reads no
  * person's terms (as `viewRowsFor`): every placeholder reads as the label. Text with no placeholder is returned as it is.
