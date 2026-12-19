@@ -229,6 +229,11 @@ const AnalyticsProvider: FC<PropsWithChildren> = ({ children }) => {
 
         setIdentityExpected(true);
 
+        // The page's options are read now, with the page it is: the chunk below can take a while, and a viewer who leaves a snapshot link
+        // (or a sign-in page that returns to one) meanwhile would otherwise start PostHog on the next page with the defaults, saving the
+        // referrer and campaign parameters of a page load that began on the link, which is what these options exist to keep out.
+        const pageOptions = posthogOptionsForPath(globalThis.location.pathname, globalThis.location.search);
+
         // Initialize PostHog with cookieless mode for GDPR compliance
         // PostHog will operate in cookieless mode until consent is granted
         const start = async (): Promise<void> => {
@@ -249,7 +254,7 @@ const AnalyticsProvider: FC<PropsWithChildren> = ({ children }) => {
                               }
                             : undefined,
                     ...POSTHOG_OPTIONS,
-                    ...posthogOptionsForPath(globalThis.location.pathname, globalThis.location.search),
+                    ...pageOptions,
                     loaded: onPostHogLoaded,
                 });
             }
