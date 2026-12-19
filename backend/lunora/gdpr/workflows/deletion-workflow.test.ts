@@ -14,6 +14,7 @@ import { SWEEP_STEP_MS } from "../owner-sweep";
 import { accountDeletionWorkflowConfig } from "./deletion-workflow";
 
 const USER = "user-1";
+const SNAPSHOT_WAIT_ERROR = /snapshot-creates-in-flight/u;
 const DELETION_INSTANCE_ID = /^deletion-request-1-[0-9a-f]{12}$/u;
 const PARAMS = { requestId: "request-1", userEmail: "user@example.com", userId: USER };
 
@@ -295,7 +296,7 @@ describe("account deletion workflow: order", () => {
         answer = (ref) =>
             ref === "gdpr_steps_deletion_steps:snapshotCreatesInFlight" ? { until: Date.now() + 60_000 } : { cursor: null, hasMore: false, owners: [] };
 
-        await expect(execute()).rejects.toThrow(/snapshot-creates-in-flight/u);
+        await expect(execute()).rejects.toThrow(SNAPSHOT_WAIT_ERROR);
         expect(stepNames()).not.toContain("delete-user-snapshots-final");
         expect(completionIndex()).toBe(-1);
     });
