@@ -1121,7 +1121,11 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
 
         // The snapshot links once more, while the erasing marker still stands: a create that began before the marker, and wrote its rows
         // after the first drain above, is taken here (a create that starts after the marker refuses, and one that looks again after its
-        // inserts backs them out: `chat/snapshots.ts#createSnapshot`). Only a create still running when this ends could leave rows.
+        // inserts backs them out: `chat/snapshots.ts#createSnapshot`). The rows of a snapshot are `.global()` writes with no transaction
+        // across them, so this cannot fence a create: it can only run late enough that none is left. Every create admitted before the
+        // marker was admitted before `erase-pins-grace` too, so one that writes after a scan of this drain, and then dies before its look,
+        // has been running since before the marker, the grace and every step between. Such rows (a place, a body or a link) are reached
+        // by the expiry sweep (`sweepExpiredSnapshots`, by `expiresAt` whoever owns them) at the latest, 30 days after they were made.
         await drain(
             "delete-user-snapshots-final",
             async (round) =>

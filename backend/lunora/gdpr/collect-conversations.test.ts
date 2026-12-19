@@ -15,13 +15,13 @@ import { describe, expect, it, vi } from "vitest";
 import { registeredApi } from "../../test/registered-api";
 
 import { listGuestLinksForExport, listGuestNotesForExport } from "../chat/guest-links";
-import { listMadeSnapshotsForExport, listSnapshotsForExport, readSnapshotBody } from "../chat/snapshots";
+import { listMadeSnapshotsForExport, listSnapshotsForExport, listSnapshotSlotsForExport, readSnapshotBody } from "../chat/snapshots";
 import { listPinsForExport, listSharedPinRoutesForExport } from "../chat/pins/functions";
 import { listMessagesByThreadIdAdmitted } from "../agent/messages";
 import { listThreadSummariesForExport } from "../agent/thread-summaries";
 import { getThreadInternal, listThreadsByUserIdInternal } from "../agent/threads";
 import schema from "../schema";
-import { collectConversations, collectMadeSnapshots, collectSharedPins, collectThreadTags } from "./steps";
+import { collectConversations, collectMadeSnapshots, collectSharedPins, collectSnapshotPlaces, collectThreadTags } from "./steps";
 
 /**
  * The harness's `ctx.runQuery` takes the REGISTERED procedure object, not a
@@ -612,6 +612,39 @@ describe("collectConversations: a locked chat", () => {
             }[];
 
             expect(conversations.map((conversation) => conversation.thread.title)).toEqual(["Mine"]);
+        } finally {
+            harness.close();
+        }
+    });
+});
+
+describe("collectSnapshotPlaces", () => {
+    it("exports the places a person holds, a claim that never became a link included, with no link, token or content", async () => {
+        registry.set("chat_snapshots:listSnapshotSlotsForExport", listSnapshotSlotsForExport);
+
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                // 50 places of the maker's: none has a link, as after creates that stopped between the claim and the insert.
+                for (let slot = 0; slot < 50; slot += 1) {
+                    await context.db.insert("chatSnapshotSlots", { claimedAt: 5, createdBy: "user-maker", expiresAt: 9, slot });
+                }
+
+                // Another maker's place is not this person's data.
+                await context.db.insert("chatSnapshotSlots", { claimedAt: 5, createdBy: "user-other", expiresAt: 9, slot: 0 });
+            });
+
+            const places = (await harness.action(async (context: any) => await context.runAction(collectSnapshotPlaces, { userId: "user-maker" }))) as Record<
+                string,
+                unknown
+            >[];
+
+            expect(places).toHaveLength(50);
+            expect(new Set(places.map((row) => row.slot)).size).toBe(50);
+            expect(places.every((row) => row.claimedAt === 5 && row.expiresAt === 9)).toBe(true);
+            expect(Object.keys(places[0] ?? {}).toSorted((a, b) => a.localeCompare(b))).toEqual(["claimedAt", "expiresAt", "id", "slot"]);
+            expect(JSON.stringify(places)).not.toContain("user-other");
         } finally {
             harness.close();
         }

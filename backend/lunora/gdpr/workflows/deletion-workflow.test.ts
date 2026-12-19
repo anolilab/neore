@@ -250,6 +250,10 @@ describe("account deletion workflow: order", () => {
         before("delete-auth-records", "delete-user-snapshots-final");
         before("delete-user-snapshots-final", "purge-user-document-history");
         before("delete-user-snapshots-final", "end-account-erasure");
+        // The bound on a create admitted before the marker: the final drain runs after the marker AND the two-minute grace, so a create
+        // still alive at the drain has outlived both (and every step between them), which no create invocation does.
+        before("begin-account-erasure", "erase-pins-grace");
+        before("erase-pins-grace", "delete-user-snapshots-final");
     });
 
     it("erases the callback hosts a batch per workflow step, before the auth records, each batch with its own dispatch id", async () => {
