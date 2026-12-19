@@ -2286,6 +2286,111 @@ describe("reassignGlobalRows", () => {
         }
     });
 
+    it("re-points a snapshot body whose link was never written, so the new account's erasure and sweep reach it", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                const expiresAt = Date.UTC(2030, 0, 1);
+
+                // The guest's own chat and own link: no row of a link names it, only its owner and maker do.
+                await context.db.insert("chatSnapshotBodies", { createdBy: "guest", expiresAt, messages: [], ownerId: "guest" });
+                // Made by an admin grantee on the guest's chat, and made by the guest on a chat that is another account's.
+                await context.db.insert("chatSnapshotBodies", { createdBy: "grantee", expiresAt, messages: [], ownerId: "guest" });
+                await context.db.insert("chatSnapshotBodies", { createdBy: "guest", expiresAt, messages: [], ownerId: "elsewhere" });
+                await context.db.insert("chatSnapshotBodies", { createdBy: "other", expiresAt, messages: [], ownerId: "other" });
+            });
+
+            for (let call = 0; call < 5; call += 1) {
+                const { done } = (await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows))) as { done: boolean };
+
+                if (done) {
+                    break;
+                }
+            }
+
+            const bodies = (await harness.run(async (context: any) => await context.db.chatSnapshotBodies.findMany({}))) as {
+                page: { createdBy: string; ownerId: string }[];
+            };
+
+            expect(bodies.page.map((body) => [body.createdBy, body.ownerId]).toSorted((a, b) => String(a).localeCompare(String(b)))).toStrictEqual([
+                ["grantee", "user"],
+                ["other", "other"],
+                ["user", "elsewhere"],
+                ["user", "user"],
+            ]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("moves the guest's snapshot bodies a few per call, each read charged whole, until all are the new account's", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < 10; index += 1) {
+                    await context.db.insert("chatSnapshotBodies", { createdBy: "guest", expiresAt: 1, messages: [], ownerId: "guest" });
+                }
+            });
+
+            const first = await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows));
+
+            expect(first).toStrictEqual({ done: false, reassigned: 8 });
+            expect(await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows))).toMatchObject({ done: true, reassigned: 2 });
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("moves a snapshot link the guest both owns and made in one write, to the new account in both columns", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                const bodyId = await context.db.insert("chatSnapshotBodies", { createdBy: "elsewhere", expiresAt: 2, messages: [], ownerId: "elsewhere" });
+
+                await context.db.insert("chatSnapshots", {
+                    audience: "anyone",
+                    bodyId,
+                    createdAt: 1,
+                    createdBy: "guest",
+                    expiresAt: 2,
+                    includesToolDetails: false,
+                    messageCount: 0,
+                    ownerId: "guest",
+                    threadId: "thread-1",
+                    tokenHash: "hash",
+                });
+                await context.db.insert("chatSnapshots", {
+                    audience: "anyone",
+                    bodyId,
+                    createdAt: 1,
+                    createdBy: "grantee",
+                    expiresAt: 2,
+                    includesToolDetails: false,
+                    messageCount: 0,
+                    ownerId: "guest",
+                    threadId: "thread-1",
+                    tokenHash: "other-hash",
+                });
+            });
+
+            expect(await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows))).toMatchObject({ done: true, reassigned: 2 });
+
+            const links = (await harness.run(async (context: any) => await context.db.chatSnapshots.findMany({}))) as {
+                page: { createdBy: string; ownerId: string }[];
+            };
+
+            expect(links.page.map((link) => [link.createdBy, link.ownerId]).toSorted((a, b) => String(a).localeCompare(String(b)))).toStrictEqual([
+                ["grantee", "user"],
+                ["user", "user"],
+            ]);
+        } finally {
+            harness.close();
+        }
+    });
+
     it("re-points the account a guest's saved send claims belong to when the guest merges, so the account's erasure finds them", async () => {
         const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
 

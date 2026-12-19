@@ -267,6 +267,11 @@ const derivedOf = (table: string, row: Record<string, unknown>): Record<string, 
 export const GLOBAL_USER_COLUMNS: Readonly<Record<string, ReadonlyArray<string>>> = {
     botOwners: ["ownerId"],
     chatFileAccess: ["userId"],
+    // A body is its link's, and follows it: `ownerId` and `createdBy` of the body name the same two accounts as the link's. Moved on its own
+    // for a body whose link was never written (a create that stopped between its inserts), which no link re-points: left with the guest's
+    // id it would be reached by neither the new account's erasure nor its sweep until its expiry. A body holds up to `SNAPSHOT_MAX_BYTES`
+    // of messages, charged whole by every read: a few a call (`REASSIGN_BATCH_BY_TABLE`).
+    chatSnapshotBodies: ["ownerId", "createdBy"],
     // A link is its chat's: it follows the owner, and the maker (an admin grantee) when that account is the one merged.
     chatSnapshots: ["ownerId", "createdBy"],
     feedback: ["userId"],
@@ -314,8 +319,8 @@ export const GLOBAL_USER_TABLES_NOT_REASSIGNED: Readonly<Record<string, string>>
     account: "better-auth links the anonymous user itself",
     accountMoves:
         "the move marker of the account being merged or erased: it refuses pin writes from that account and names no content, and that account ends with the move, so nothing re-points it",
-    chatSnapshotBodies:
-        "carries its owner and maker only so a body whose link was never written is erased with them and swept at its own expiry (`chat/snapshots.ts`): the links, which are re-pointed, are what a merged account sees, and the rest lapses within 30 days",
+    chatSnapshotSlots:
+        "one place of a maker's cap, holding no content: a merged guest's links keep the places they were made under (a link frees its own, by id), so the guest's places lapse with those links within 30 days, and the new account's places are its own to claim",
     deviceCode: "a guest cannot approve a code, and a pending one lapses in 30 minutes",
     documentHistory: "an audit trail records who acted; it is not re-attributed",
     member: "a guest joins no organization",
@@ -2439,9 +2444,9 @@ const REASSIGN_BATCH = 200;
 
 /**
  * Fewer rows per call for a table whose rows are large: each read row is charged whole against the call's read limit,
- * and a rule-file row may hold up to `MAX_RULE_FILES_BYTES`.
+ * a rule-file row may hold up to `MAX_RULE_FILES_BYTES`, and a snapshot body up to `SNAPSHOT_MAX_BYTES` of messages.
  */
-const REASSIGN_BATCH_BY_TABLE: Readonly<Record<string, number>> = { projectRuleFiles: 8 };
+const REASSIGN_BATCH_BY_TABLE: Readonly<Record<string, number>> = { chatSnapshotBodies: 8, projectRuleFiles: 8 };
 
 /** Installs one `mergePluginInstallsPage` call moves: each costs a read, and a patch that reads before it writes (3 D1 queries). */
 const PLUGIN_MERGE_INSTALLS = 6;
@@ -2756,7 +2761,7 @@ export const reassignGlobalRows = internalMutation
         const facades = ctx.db as unknown as Record<
             string,
             {
-                findMany: (options: { consistency: "primary"; limit: number; where: Record<string, string> }) => Promise<{ page: Record<string, unknown>[] }>;
+                findMany: (options: { consistency: "primary"; limit: number; where: Record<string, unknown> }) => Promise<{ page: Record<string, unknown>[] }>;
             }
         >;
         // The guest's grant revisions first: the new account may hold a count for the same thread, which a re-point would
@@ -2810,41 +2815,52 @@ export const reassignGlobalRows = internalMutation
                 continue;
             }
 
-            for (const column of columns) {
-                const room = Math.min(REASSIGN_BATCH - reassigned, REASSIGN_BATCH_BY_TABLE[table] ?? REASSIGN_BATCH);
+            if (columns.length === 0) {
+                continue;
+            }
 
-                if (room <= 0) {
-                    // Primary reads: a patch moves its row out of the filter, so the next call starts where this one stopped.
-                    return { done: false, reassigned };
-                }
+            const room = Math.min(REASSIGN_BATCH - reassigned, REASSIGN_BATCH_BY_TABLE[table] ?? REASSIGN_BATCH);
 
-                const { page } = await facades[table]!.findMany({ consistency: "primary", limit: room + 1, where: { [column]: args.from } });
+            if (room <= 0) {
+                // Primary reads: a patch moves its row out of the filter, so the next call starts where this one stopped.
+                return { done: false, reassigned };
+            }
 
-                for (const row of page.slice(0, room)) {
-                    // The new account may already be a contributor under the organization: its one entry is kept, and the guest's copy goes,
-                    // so the member's ledger is never summed twice. So does an entry the hand-over marked to go, whatever the new account
-                    // now has: moved, it would bring the new account's own closed weeks into the guest's cohort.
-                    if (table === "usageOrganizationContributors") {
-                        const kept = await ctx.db.usageOrganizationContributors.findFirst({
-                            consistency: "primary",
-                            where: { organizationId: String(row.organizationId), userId: args.to },
-                        });
+            // One read a table, whatever its number of user columns: a row naming the guest in two of them (a link the guest owns and
+            // made) is found once and moved in one write. A read per column was one query more for each, and the call's reads and writes
+            // are bounded by an invocation's 50 D1 queries.
+            const named = columns.map((column) => {
+                return { [column]: args.from };
+            });
+            const where = named.length === 1 ? named[0]! : { OR: named };
+            const { page } = await facades[table]!.findMany({ consistency: "primary", limit: room + 1, where });
 
-                        if (kept || typeof row.mergedFrom === "string") {
-                            await ctx.db.delete(table as never, row._id as never);
-                            reassigned += 1;
+            for (const row of page.slice(0, room)) {
+                // The new account may already be a contributor under the organization: its one entry is kept, and the guest's copy goes,
+                // so the member's ledger is never summed twice. So does an entry the hand-over marked to go, whatever the new account
+                // now has: moved, it would bring the new account's own closed weeks into the guest's cohort.
+                if (table === "usageOrganizationContributors") {
+                    const kept = await ctx.db.usageOrganizationContributors.findFirst({
+                        consistency: "primary",
+                        where: { organizationId: String(row.organizationId), userId: args.to },
+                    });
 
-                            continue;
-                        }
+                    if (kept || typeof row.mergedFrom === "string") {
+                        await ctx.db.delete(table as never, row._id as never);
+                        reassigned += 1;
+
+                        continue;
                     }
-
-                    await ctx.db.patch(table as never, row._id as never, { [column]: args.to } as never);
-                    reassigned += 1;
                 }
 
-                if (page.length > room) {
-                    return { done: false, reassigned };
-                }
+                const moved = Object.fromEntries(columns.filter((column) => row[column] === args.from).map((column) => [column, args.to]));
+
+                await ctx.db.patch(table as never, row._id as never, moved as never);
+                reassigned += 1;
+            }
+
+            if (page.length > room) {
+                return { done: false, reassigned };
             }
         }
 
