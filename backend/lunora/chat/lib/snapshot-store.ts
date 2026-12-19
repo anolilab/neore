@@ -36,9 +36,16 @@ export const hashSnapshotToken = async (token: string): Promise<string> => await
 export const newSnapshotToken = (): string => bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
 
 /**
- * Each row's body, then the row, then its place, one at a time (a body with no row is unreachable, a row with no body reads as not
- * found, and the place is freed last: a link that stays because a delete failed still holds the place that counts it). A place already
- * gone (a create took it once its link had lapsed) is a delete of nothing.
+ * Each row's body, then its place, then the row, one at a time. The `.global()` deletes are not one transaction, so the order decides
+ * what a failure part-way leaves, and the row goes LAST because it is the only record of the other two (the body's id, the place's id):
+ * whatever stops the removal leaves a row that a revoke, the sweep, the end of the chat's sharing or an erasure still finds and runs
+ * again, never a place or a body that nothing names.
+ *
+ * - After the body: the row reads as not found (no content), keeps its place and is retried whole.
+ * - After the place: the row holds none of the maker's places any more, so the cap counts it against the range (`snapshot-slots.ts`), and
+ *   a deleted place's id is never given to another link, so nothing else can claim that place by mistake. A retry finds the row.
+ *
+ * A body or a place already gone (a create took the place once its link had lapsed; a retry) is a delete of nothing.
  */
 export const deleteSnapshotRows = async (
     ctx: Pick<MutationCtx, "db">,
@@ -48,11 +55,12 @@ export const deleteSnapshotRows = async (
 
     for (const row of rows) {
         await db.delete("chatSnapshotBodies", row.bodyId);
-        await db.delete("chatSnapshots", row._id);
 
         if (row.slotId !== undefined) {
             await db.delete("chatSnapshotSlots", row.slotId);
         }
+
+        await db.delete("chatSnapshots", row._id);
     }
 };
 

@@ -28,7 +28,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { SNAPSHOT_MAX_PER_OWNER, SNAPSHOT_MAX_PER_THREAD } from "./lib/snapshot";
 import { buildSnapshotDraft, makerMayStillShare, notShareable, snapshotRefusal } from "./lib/snapshot-draft";
 import { SNAPSHOT_ERROR_CODES } from "./lib/snapshot-error-codes";
-import { claimMakerSlot } from "./lib/snapshot-slots";
+import { claimMakerSlot, makerIsOverCap } from "./lib/snapshot-slots";
 import {
     deleteSnapshotRows,
     hashSnapshotToken,
@@ -66,6 +66,10 @@ const vDays = v.union(v.literal(1), v.literal(7), v.literal(30));
 
 const tooMany = (): LunoraError =>
     new LunoraError("BAD_REQUEST", "There are too many snapshot links. Revoke one first.", { data: { code: SNAPSHOT_ERROR_CODES.tooMany } });
+
+/** A create that lost its race for a place to other creates of the same maker, more often than its few rounds allow, with places still free. */
+const busy = (): LunoraError =>
+    new LunoraError("CONFLICT", "Other snapshot links were being made at the same time. Try again.", { data: { code: SNAPSHOT_ERROR_CODES.busy } });
 
 /** What a create has written so far, each row once it is in. */
 interface CreatedRows {
@@ -207,8 +211,12 @@ export const createSnapshot = authMutation
         try {
             const claim = await claimMakerSlot(context, userId, expiresAt);
 
-            if (claim === null) {
+            if (claim.kind === "full") {
                 throw tooMany();
+            }
+
+            if (claim.kind === "busy") {
+                throw busy();
             }
 
             made.slotId = claim.id;
@@ -236,6 +244,12 @@ export const createSnapshot = authMutation
             // rows out, answering that admin access is required whichever it was) or ran before the mark, so before the drain, which then
             // takes the rows. The erasure drains once more at its end for a create that was in between. An organization link is asked the
             // same for the maker's membership: it is what let them offer that audience.
+            // The cap is asked again at commitment, for the links that take no place: a guest merge that landed after this create read the
+            // maker's links adds some, and the create must not leave the maker over the cap because the merge came in between.
+            if (await makerIsOverCap(context, userId)) {
+                throw tooMany();
+            }
+
             const organizationId = args.audience === "organization" ? draft.organizationId : undefined;
 
             if (
@@ -587,6 +601,39 @@ export const listMadeSnapshotsForExport = internalQuery
                         threadId: row.threadId as string,
                     };
                 }),
+        };
+    });
+
+/**
+ * One page of the places the user holds in their cap of snapshot links (`chatSnapshotSlots`), for the data export
+ * (`gdpr/steps.ts#collectSnapshotPlaces`): the place's number, when it was claimed and when it lapses. A place a create claimed and then
+ * never used has no link to be exported with, so this is where the maker's export holds it. Never a token, a hash, the chat or any
+ * content; a place is the maker's wherever the link it was claimed for lives.
+ */
+export const listSnapshotSlotsForExport = internalQuery
+    .input({ cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()), userId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.object({
+            continueCursor: v.union(v.string(), v.null()),
+            isDone: v.boolean(),
+            page: v.array(v.object({ claimedAt: v.number(), expiresAt: v.number(), id: v.string(), slot: v.number() })),
+        }),
+    )
+    .query(async ({ args, ctx: context }) => {
+        const result = await systemDb(context).chatSnapshotSlots.findMany({
+            consistency: "primary",
+            cursor: args.cursor,
+            limit: SNAPSHOT_EXPORT_PAGE,
+            orderBy: [{ _id: "asc" }],
+            where: { createdBy: args.userId },
+        });
+
+        return {
+            continueCursor: result.continueCursor,
+            isDone: result.isDone,
+            page: result.page.map((row) => {
+                return { claimedAt: row.claimedAt, expiresAt: row.expiresAt, id: row._id as string, slot: row.slot };
+            }),
         };
     });
 

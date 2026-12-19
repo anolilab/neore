@@ -85,6 +85,8 @@ const race = vi.hoisted(() => {
         beforeFirstInsert: undefined as ((db: any) => Promise<unknown>) | undefined,
         clashSlotInserts: 0,
         deletes: [] as string[],
+        /** A table whose next delete throws, as a `.global()` write that fails part-way through a removal does. */
+        failDeleteOf: undefined as string | undefined,
     };
 });
 
@@ -104,6 +106,12 @@ vi.mock("../lib/rls/scope", async (importOriginal) => {
                         return async (...writeArguments: unknown[]) => {
                             if (property === "delete") {
                                 race.deletes.push(String(writeArguments[0]));
+
+                                if (race.failDeleteOf === writeArguments[0]) {
+                                    race.failDeleteOf = undefined;
+
+                                    throw new Error("the delete failed");
+                                }
                             } else {
                                 // The first write of a create, run after it was authorised: what an account's erasure does in that window.
                                 const hook = race.beforeFirstInsert;
@@ -132,8 +140,8 @@ vi.mock("../lib/rls/scope", async (importOriginal) => {
     };
 });
 
-/** What the create deletes to take back its three rows, in the order that leaves nothing unreachable (`snapshots.ts#backOutCreate`). */
-const BACKED_OUT = ["chatSnapshotBodies", "chatSnapshots", "chatSnapshotSlots"];
+/** What the create deletes to take back its three rows, in the order that leaves nothing unreachable (`snapshot-store.ts#deleteSnapshotRows`): the link last. */
+const BACKED_OUT = ["chatSnapshotBodies", "chatSnapshotSlots", "chatSnapshots"];
 
 const { default: schema } = await import("../schema");
 const snapshots = await import("./snapshots");
@@ -167,6 +175,7 @@ beforeEach(async () => {
 afterEach(() => {
     session.failing = false;
     race.clashSlotInserts = 0;
+    race.failDeleteOf = undefined;
     race.beforeFirstInsert = undefined;
     race.deletes.length = 0;
     limiter.calls.length = 0;
@@ -383,6 +392,91 @@ describe("the maker's cap across shards", () => {
 
         await expect(createAsAdmin()).resolves.toMatchObject({ token: expect.any(String) });
         expect(await rows("chatSnapshotSlots")).toHaveLength(50);
+    });
+
+    it("keeps a link that a failed removal could not free the place of, so a retry finds it and frees the place", async () => {
+        await seedChat();
+        await grantAdminWithLinks(50);
+
+        const [first] = (await rows("chatSnapshots")) as { _id: string; bodyId: string; slotId: string }[];
+        const { deleteSnapshotRows } = await import("./lib/snapshot-store");
+
+        // The `.global()` deletes are not one transaction, and the harness rolls back a mutation that throws, so the removal runs inside a
+        // `run` that catches the failure: what it had written before the throw is what a deployed one leaves behind.
+        race.failDeleteOf = "chatSnapshotSlots";
+        await harness.run(async (ctx: any) => {
+            await expect(deleteSnapshotRows(ctx, [first as never])).rejects.toThrow("the delete failed");
+        });
+
+        // The content is gone, the place still counts, and the link is still there to be revoked again.
+        expect(((await rows("chatSnapshots")) as { _id: string }[]).some((row) => row._id === first!._id)).toBe(true);
+        expect(((await rows("chatSnapshotSlots")) as { _id: string }[]).some((row) => row._id === first!.slotId)).toBe(true);
+
+        await expect(as(ADMIN).mutation(snapshots.revokeSnapshot as never, { snapshotId: first!._id } as never)).resolves.toBeNull();
+
+        expect(((await rows("chatSnapshots")) as { _id: string }[]).some((row) => row._id === first!._id)).toBe(false);
+        expect(((await rows("chatSnapshotSlots")) as { _id: string }[]).some((row) => row._id === first!.slotId)).toBe(false);
+        await expect(createAsAdmin()).resolves.toMatchObject({ token: expect.any(String) });
+    });
+
+    it("counts a link whose place a failed removal already freed, so the maker does not exceed the cap while it waits for the retry", async () => {
+        await seedChat();
+        await grantAdminWithLinks(49);
+
+        const [first] = (await rows("chatSnapshots")) as { _id: string; bodyId: string; slotId: string }[];
+
+        // The link's place and body are gone and the link is not: it holds no place, and is counted against the range.
+        await harness.run(async (ctx: any) => {
+            await ctx.db.delete("chatSnapshotBodies", first!.bodyId);
+            await ctx.db.delete("chatSnapshotSlots", first!.slotId);
+        });
+
+        // 49 links, one of them holding no place: one more fits, taking the freed place's number, and then the cap is held at 50.
+        await expect(createAsAdmin()).resolves.toMatchObject({ token: expect.any(String) });
+        await expect(createAsAdmin()).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
+        expect(await madeByAdmin()).toHaveLength(50);
+    });
+
+    it("answers a create that lost its race for a place three times, with places still free, as busy and not as a full cap", async () => {
+        await seedChat();
+        await grantAdminWithLinks(10);
+
+        // Each round another create takes the very place this one is about to insert; 40 are free throughout.
+        race.clashSlotInserts = 3;
+
+        await expect(createAsAdmin()).rejects.toMatchObject({ code: "CONFLICT", data: { code: "SNAPSHOT_BUSY" } });
+        expect(await madeByAdmin()).toHaveLength(10);
+        // Nothing stood in its way once the race was over: the retry succeeds without a revoke.
+        await expect(createAsAdmin()).resolves.toMatchObject({ token: expect.any(String) });
+    });
+
+    it("takes back a create that a guest merge pushed over the cap between its claim and its insert", async () => {
+        await seedChat();
+        await grantAdminWithLinks(40);
+
+        // After the create read the maker's 40 links and chose place 40, a merge moves ten links that hold none of the maker's places.
+        race.beforeFirstInsert = async (db) => {
+            for (let index = 0; index < 10; index += 1) {
+                const bodyId = await db.insert("chatSnapshotBodies", { createdBy: ADMIN, expiresAt: NOW + 30 * DAY_MS, messages: [], ownerId: STRANGER });
+
+                await db.insert("chatSnapshots", {
+                    audience: "anyone",
+                    bodyId,
+                    createdAt: NOW,
+                    createdBy: ADMIN,
+                    expiresAt: NOW + 30 * DAY_MS,
+                    includesToolDetails: false,
+                    messageCount: 0,
+                    ownerId: STRANGER,
+                    threadId,
+                    tokenHash: `merged-late-${String(index)}`,
+                });
+            }
+        };
+
+        await expect(createAsAdmin()).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
+        // The create took back its own three rows (the harness then rolls the refused mutation back whole, merge and all).
+        expect(race.deletes).toEqual(BACKED_OUT);
     });
 
     it("counts a link made before places existed against the cap, and leaves the places above it", async () => {

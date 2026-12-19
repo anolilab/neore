@@ -7,8 +7,11 @@
  * in: at most {@link SNAPSHOT_MAX_PER_MAKER} places exist for a maker, so at most that many links hold one.
  *
  * The place is claimed FIRST, before the body and the link, and freed by every way a link ends (`snapshot-store.ts#deleteSnapshotRows`:
- * revoke, sweep, the end of a chat's sharing, erasure) because the link names it (`slotId`). A place a create claimed and then never
- * used (it stopped before its link) lapses with the expiry it named, 30 days at most: the cap errs low by that place, never high.
+ * revoke, sweep, the end of a chat's sharing, erasure) because the link names it (`slotId`), and freed BEFORE the link goes, so the link
+ * is the record that a release is still owed: a removal that stops after the place is gone leaves a link that counts against the range
+ * (it holds no place any more, and a deleted place's id is never given to another link) and that a retry finds by its row. A place a
+ * create claimed and then never used (it stopped before its link) lapses with the expiry it named, 30 days at most: the cap errs low by
+ * that place, never high.
  *
  * A link that holds none of the maker's own places is counted here and the range of places is the cap less those links: a link made
  * before places existed (no `slotId`), and a link a guest merge moved to the maker, which keeps the place it was made under (the
@@ -30,14 +33,16 @@ import { SNAPSHOT_MAX_PER_MAKER } from "./snapshot";
 const SLOT_CLAIM_ROUNDS = 3;
 
 /**
- * Claims the lowest free place in the maker's range, or answers `null` when there is none (the maker is at the cap). A place whose link
- * has lapsed is free: its row is deleted here (one) and taken, so a create never waits for the sweep. `expiresAt` is the link's.
+ * What a claim came to: a place, no room (the maker is at the cap: a real refusal), or `busy`, the rounds used up on creates that took
+ * the place first while some were still free (nothing is full, and a retry can succeed).
  */
-export const claimMakerSlot = async (
-    ctx: Pick<MutationCtx, "db" | "now">,
-    makerId: string,
-    expiresAt: number,
-): Promise<{ id: Id<"chatSnapshotSlots">; slot: number } | null> => {
+export type SlotClaim = { id: Id<"chatSnapshotSlots">; kind: "claimed"; slot: number } | { kind: "busy" } | { kind: "full" };
+
+/**
+ * Claims the lowest free place in the maker's range. A place whose link has lapsed is free: its row is deleted here (one) and taken, so a
+ * create never waits for the sweep. `expiresAt` is the link's.
+ */
+export const claimMakerSlot = async (ctx: Pick<MutationCtx, "db" | "now">, makerId: string, expiresAt: number): Promise<SlotClaim> => {
     const db = systemDb(ctx);
     // The maker's live links, read once: a page as long as the cap is a maker at it, whatever their places say.
     const live = await db.chatSnapshots.findMany({
@@ -47,7 +52,7 @@ export const claimMakerSlot = async (
     });
 
     if (live.page.length >= SNAPSHOT_MAX_PER_MAKER) {
-        return null;
+        return { kind: "full" };
     }
 
     for (let round = 0; round < SLOT_CLAIM_ROUNDS; round += 1) {
@@ -59,7 +64,7 @@ export const claimMakerSlot = async (
 
         // A place held above the range (a merge shrank it after the place was claimed): no free place below is safe to hand out.
         if (page.some((row) => row.slot >= range && row.expiresAt > ctx.now)) {
-            return null;
+            return { kind: "full" };
         }
 
         const held = new Map(page.map((row) => [row.slot, row]));
@@ -83,7 +88,7 @@ export const claimMakerSlot = async (
         }
 
         if (slot === -1) {
-            return null;
+            return { kind: "full" };
         }
 
         if (lapsed !== undefined) {
@@ -93,7 +98,7 @@ export const claimMakerSlot = async (
         try {
             const id = await db.insert("chatSnapshotSlots", { claimedAt: ctx.now, createdBy: makerId, expiresAt, slot });
 
-            return { id, slot };
+            return { id, kind: "claimed", slot };
         } catch (error) {
             if (!isUniqueViolation(error)) {
                 throw error;
@@ -101,5 +106,24 @@ export const claimMakerSlot = async (
         }
     }
 
-    return null;
+    // Every round lost its place to another create, each of which took one: room was left at each look, so this is contention, not the cap.
+    return { kind: "busy" };
+};
+
+/**
+ * Whether the maker holds more live links than the cap, read once the create's own link is in. The places hold the cap against other
+ * creates, but a guest merge adds links that take no place, and one that lands between a create's claim and its insert leaves the create
+ * past the range it was given. Counting again at commitment is the same decision every claim makes (the live links against the cap), so
+ * the create that tips it over takes its rows back. A merge that lands after this look is the same as one after the create, which
+ * leaves the account over the cap exactly as a merge always does and is cured by revoking (an unplaced link still counts in the range).
+ * One read, a page of `cap + 1`.
+ */
+export const makerIsOverCap = async (ctx: Pick<MutationCtx, "db" | "now">, makerId: string): Promise<boolean> => {
+    const { page } = await systemDb(ctx).chatSnapshots.findMany({
+        consistency: "primary",
+        limit: SNAPSHOT_MAX_PER_MAKER + 1,
+        where: { createdBy: makerId, expiresAt: { gt: ctx.now } },
+    });
+
+    return page.length > SNAPSHOT_MAX_PER_MAKER;
 };
