@@ -13,6 +13,8 @@ export const CHANNEL = {
     menuCommandsReady: "neore:menu-commands-ready",
     /** The page's last `onMenuCommand` subscriber unsubscribed: its window's commands are held again. */
     menuCommandsUnready: "neore:menu-commands-unready",
+    /** A clicked notification named an in-app path: the page then calls `takePendingNavigate`. */
+    navigate: "neore:navigate",
     notify: "neore:notify",
     /** Opens one page in its own window; the site passes the page id, the shell builds the URL. */
     openPageWindow: "neore:open-page-window",
@@ -29,6 +31,7 @@ export const CHANNEL = {
     takePendingCompose: "neore:take-pending-compose",
     takePendingDraft: "neore:take-pending-draft",
     takePendingFiles: "neore:take-pending-files",
+    takePendingNavigate: "neore:take-pending-navigate",
     takePendingSignIn: "neore:take-pending-sign-in",
 } as const;
 

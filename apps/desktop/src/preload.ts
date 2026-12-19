@@ -88,7 +88,13 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
         getSystemAccentColor: capabilities.includes("system-accent")
             ? (): Promise<string | null> => ipcRenderer.invoke(CHANNEL.getSystemAccentColor)
             : undefined,
-        notify: (title: string, body?: string) => ipcRenderer.invoke(CHANNEL.notify, { body, title }),
+
+        /**
+         * `options.path` is an in-app path to open when the notification is clicked, `tag` makes a repeat of it a no-op, and
+         * `alwaysShow` shows it while the window has focus. The main process checks all three. An older shell ignores them.
+         */
+        notify: (title: string, body?: string, options?: { alwaysShow?: boolean; path?: string; tag?: string }) =>
+            ipcRenderer.invoke(CHANNEL.notify, { alwaysShow: options?.alwaysShow, body, path: options?.path, tag: options?.tag, title }),
         onCompose: (handler: () => void): () => void => listen(CHANNEL.compose, () => handler()),
         /** A deep link's text for the composer, which is not sent. Pair with `takePendingDraft`. */
         onDraft: (handler: () => void): () => void => listen(CHANNEL.draft, () => handler()),
@@ -99,6 +105,9 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
          * the last unsubscribe that it stopped.
          */
         onMenuCommand: capabilities.includes("menu-commands") ? subscribeToMenuCommands : undefined,
+
+        /** A clicked notification named an in-app path. Pair with `takePendingNavigate`. */
+        onNavigate: (handler: () => void): () => void => listen(CHANNEL.navigate, () => handler()),
         onSignIn: (handler: () => void): () => void => listen(CHANNEL.signIn, () => handler()),
         /** The system accent colour changed. Exposed only with the `system-accent` capability. */
         onSystemAccentColor: capabilities.includes("system-accent")
@@ -114,6 +123,7 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
         takePendingCompose: (): Promise<string | undefined> => ipcRenderer.invoke(CHANNEL.takePendingCompose),
         takePendingDraft: (): Promise<string | undefined> => ipcRenderer.invoke(CHANNEL.takePendingDraft),
         takePendingFiles: (): Promise<{ data: Uint8Array; name: string }[]> => ipcRenderer.invoke(CHANNEL.takePendingFiles),
+        takePendingNavigate: (): Promise<string | undefined> => ipcRenderer.invoke(CHANNEL.takePendingNavigate),
         takePendingSignIn: (): Promise<{ code: string; codeVerifier: string; redirectUri: string } | undefined> =>
             ipcRenderer.invoke(CHANNEL.takePendingSignIn),
     });

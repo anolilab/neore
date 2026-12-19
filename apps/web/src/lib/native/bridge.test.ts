@@ -112,6 +112,14 @@ describe("inside the desktop shell", () => {
         expect(native.notify).toHaveBeenNthCalledWith(2, "Only a title", undefined);
     });
 
+    it("hands the click path, tag and alwaysShow to the shell, and only then", async () => {
+        const native = installNative();
+
+        await notifyNative({ alwaysShow: true, body: "Chat", path: "/chat/abc", tag: "n1", title: "A question is waiting for you" });
+
+        expect(native.notify).toHaveBeenCalledExactlyOnceWith("A question is waiting for you", "Chat", { alwaysShow: true, path: "/chat/abc", tag: "n1" });
+    });
+
     it("swallows a rejected notify", async () => {
         installNative({
             notify: vi.fn(async () => {
