@@ -4,6 +4,7 @@
  * A PDF and a tool's image in a reply can be saved from the message itself, for the same URL the message renders from.
  * Where that URL is not one to link to (no URL, an unsafe scheme, an origin the page may not fetch), no save control shows.
  */
+import { ImageOpenContext } from "@neore/chat-ui/chat/image-open-context";
 import MessageContentUI from "@neore/chat-ui/chat/message-content";
 import PdfPart from "@neore/chat-ui/chat/pdf-part";
 import type { ChatMessage } from "@neore/chat-ui/types";
@@ -101,10 +102,36 @@ describe("a tool's image in a reply", () => {
         expect(link.getAttribute("download")).toBe("screenshot");
     });
 
+    it("keeps the save link beside the gallery button, not inside it", () => {
+        render(
+            <ImageOpenContext value={() => undefined}>
+                <MessageContentUI message={screenshot} />
+            </ImageOpenContext>,
+        );
+
+        const link = screen.getByRole("link", { name: "Download image" });
+
+        expect(screen.getByRole("button", { name: "Open Pricing in the image gallery" }).contains(link)).toBe(false);
+    });
+
     it("links a code run's image the same way", () => {
         render(<MessageContentUI message={codeRun} />);
 
         expect(screen.getByRole("link", { name: "Download image" }).getAttribute("download")).toBe("code-output");
+    });
+
+    it("shows an SVG result without a save control, since an SVG opened on its own can run script", () => {
+        render(
+            <MessageContentUI
+                message={toolReply({
+                    output: { results: [{ format: "svg+xml", type: "image", value: "PHN2Zy8+" }], success: true },
+                    type: "tool-codeExecution",
+                })}
+            />,
+        );
+
+        expect(screen.getByRole("img", { name: "Code output" })).toBeTruthy();
+        expect(screen.queryByRole("link", { name: DOWNLOAD_LINK })).toBeNull();
     });
 
     it("shows no image and no save control for a result with nothing to show (a reader whose stored image is out of reach)", () => {

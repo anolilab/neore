@@ -105,6 +105,16 @@ describe(saveFromUrl, () => {
         expect(onFailure).not.toHaveBeenCalled();
     });
 
+    it("saves a data URL through the link itself, named from its type, without a fetch", async () => {
+        const fetchMock = vi.fn();
+
+        vi.stubGlobal("fetch", fetchMock);
+        await saveFromUrl("data:image/png;base64,iVBORw0KGgo=", undefined, "screenshot");
+
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(clickedLinks()).toEqual([{ download: "screenshot.png", href: "data:image/png;base64,iVBORw0KGgo=", target: "" }]);
+    });
+
     it("names a nameless file from its type", async () => {
         vi.stubGlobal("fetch", answer("png", "image/png"));
         await saveFromUrl("https://api.test/agent-files/abc?sig=1", undefined, "image");
