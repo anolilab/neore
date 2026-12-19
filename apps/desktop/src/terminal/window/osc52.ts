@@ -22,7 +22,8 @@ const decodeUtf8 = (base64: string): string | undefined => {
         const binary = atob(base64);
         const bytes = Uint8Array.from(binary, (character) => character.codePointAt(0) ?? 0);
 
-        return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        // ignoreBOM keeps a leading U+FEFF as text the program sent, instead of dropping it.
+        return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
     } catch {
         // Not base64 after all, or not UTF-8: nothing is copied and the program is not told.
         return undefined;

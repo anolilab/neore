@@ -70,6 +70,11 @@ describe("parseOsc52", () => {
         expect(parseOsc52(`c;${encode(text)}`, MAX)).toStrictEqual({ kind: "copy", text });
     });
 
+    it("keeps a leading U+FEFF, and a payload of only U+FEFF is not empty", () => {
+        expect(parseOsc52(`c;${encode("\u{FEFF}hello")}`, MAX)).toStrictEqual({ kind: "copy", text: "\u{FEFF}hello" });
+        expect(parseOsc52(`c;${encode("\u{FEFF}")}`, MAX)).toStrictEqual({ kind: "copy", text: "\u{FEFF}" });
+    });
+
     it("copies text exactly at the limit and refuses one character over, without a partial copy", () => {
         const exact = "a".repeat(MAX);
         const over = "a".repeat(MAX + 1);
