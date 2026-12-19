@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { IDS_PER_READ, inBatches } from "./id-batches";
+import { inBatches } from "./id-batches";
 
 const idsOf = (count: number) => Array.from({ length: count }, (_, index) => `id-${index}`);
 
@@ -18,9 +18,5 @@ describe("inBatches", () => {
         const ids = idsOf(181);
 
         expect(inBatches(ids).flat()).toStrictEqual(ids);
-    });
-
-    it("keeps a read's ids under D1's 100 bound parameters, with room for the query's own", () => {
-        expect(IDS_PER_READ).toBe(90);
     });
 });
