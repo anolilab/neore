@@ -15,6 +15,8 @@ import { isHostCapabilityAvailable } from "./capabilities";
 import { LOG_EXCERPT_MAX_CHARS } from "./check-log";
 import { DEVELOP_DRIVER } from "./develop-driver";
 import type { HostDriver } from "./driver";
+import { DESCRIPTION_CHANGED_REASON } from "./drivers/github";
+import { HostApiError } from "./origin-fetch";
 import { requireAddress } from "./pr-threads";
 import type { ReadFailure } from "./read-host";
 import { readFromHost } from "./read-host";
@@ -698,6 +700,16 @@ export const editForAgent = async (
             picked.ref,
             { ...(edit.body !== undefined && { body: edit.body, bodyAtRead }), ...(title !== undefined && { title }) },
             async () => {
+                // The driver compared the description before its node lookup: read it once more here, right before the mutation,
+                // so only the mutation's own round trip stays open.
+                if (bodyAtRead !== undefined) {
+                    const latest = await driver.getPullRequest(request, picked.ref).then(agentBody);
+
+                    if (latest.truncated || latest.text !== bodyAtRead) {
+                        throw new HostApiError("The description changed since it was read", 409, false, { detail: DESCRIPTION_CHANGED_REASON });
+                    }
+                }
+
                 sent = true;
             },
         );

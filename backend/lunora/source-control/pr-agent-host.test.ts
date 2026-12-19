@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LOG_EXCERPT_MAX_CHARS } from "./check-log";
-import { githubDriver } from "./drivers/github";
+import { DESCRIPTION_CHANGED_REASON, githubDriver } from "./drivers/github";
 import { HostApiError } from "./origin-fetch";
 import type { LinkedPullRequest, PullRequestAgentDependencies } from "./pr-agent-host";
 import {
@@ -757,7 +757,19 @@ describe("editing a linked pull request", () => {
             { body: "New body", bodyAtRead: "Adds sum()", title: "New title" },
             expect.any(Function),
         );
-        expect(seen.map((call) => `${call.method} ${call.url}`)).toStrictEqual([`GET ${API}/pulls/7`]);
+        // One read to build the edit, one more right before the mutation.
+        expect(seen.map((call) => `${call.method} ${call.url}`)).toStrictEqual([`GET ${API}/pulls/7`, `GET ${API}/pulls/7`]);
+    });
+
+    it("refuses a description another editor changed after the driver's own comparison, right before the mutation", async () => {
+        const bodies = ["Adds sum()", "Adds sum() and diff()"];
+
+        stubHost({ [`GET ${API}/pulls/7`]: () => Response.json({ ...pull, body: bodies.shift() ?? "" }) });
+
+        const { dependencies: agent, edit } = editing();
+
+        await expect(editForAgent(agent, {}, { body: "New body" })).resolves.toMatchObject({ reason: DESCRIPTION_CHANGED_REASON, status: "rejected" });
+        expect(edit).toHaveBeenCalledTimes(1);
     });
 
     it("sends only the field it was given, and reads nothing when only the title changes", async () => {
