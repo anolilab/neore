@@ -2523,6 +2523,125 @@ describe("reassignGlobalRows", () => {
             }
         });
 
+        /** `db` whose first write of the given table throws, as a D1 statement that fails after the writes before it landed. */
+        const failingFirstWriteTo = (db: any, table: string): any => {
+            let failed = false;
+
+            return new Proxy(db, {
+                get: (target, key) => {
+                    const value = target[key];
+
+                    if (key === "patch" && typeof value === "function") {
+                        return async (name: string, ...rest: unknown[]) => {
+                            if (name === table && !failed) {
+                                failed = true;
+
+                                throw new Error("D1 statement failed");
+                            }
+
+                            return await value.call(target, name, ...rest);
+                        };
+                    }
+
+                    return typeof value === "function" ? value.bind(target) : value;
+                },
+            });
+        };
+
+        /** One link and its body, both the guest's, and the state a stopped merge step leaves: the link patched to the new account first. */
+        const linkMovedBodyLeft = async (harness: any) => {
+            await harness.run(async (context: any) => {
+                await insertLinkWithBody(context, 0);
+
+                const { page } = (await context.db.chatSnapshots.findMany({})) as { page: { _id: string }[] };
+
+                await context.db.patch("chatSnapshots", page[0]!._id, { createdBy: "user", ownerId: "user" });
+            });
+        };
+
+        const eraseGuestSnapshots = async (harness: any) => {
+            for (let round = 0; round < 10; round += 1) {
+                const { hasMore } = (await harness.run(async (context: any) => await eraseChatSnapshotsBatch(context, "guest"))) as { hasMore: boolean };
+
+                if (!hasMore) {
+                    return;
+                }
+            }
+        };
+
+        it("keeps the pair whole when the body's move fails after the link's, and the merge is run again", async () => {
+            const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+            try {
+                await harness.run(async (context: any) => await insertLinkWithBody(context, 0));
+
+                await expect(
+                    harness.run(async (context: any) => {
+                        const { generation } = (await context.runMutation(acquireMergeLease, { from: "guest", to: "user" })) as { generation: number };
+
+                        return await handlerOf(reassignGlobalRows)(
+                            { ...context, db: failingFirstWriteTo(context.db, "chatSnapshotBodies") },
+                            { from: "guest", generation, to: "user" },
+                        );
+                    }),
+                ).rejects.toThrow("D1 statement failed");
+
+                expect((await reassignCounted(harness)).done).toBe(true);
+                expect(await linksWithBodies(harness)).toEqual([{ body: "user", link: "user" }]);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("leaves a link its content when the guest's erasure comes between the link's move and the body's, and the merge is run again", async () => {
+            const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+            try {
+                await linkMovedBodyLeft(harness);
+                expect(await linksWithBodies(harness)).toEqual([{ body: "guest", link: "user" }]);
+
+                await eraseGuestSnapshots(harness);
+
+                // The guest's id is off the body, and the link still has its content: the body went to the link's account, not out of the store.
+                expect(await linksWithBodies(harness)).toEqual([{ body: "user", link: "user" }]);
+
+                // The merge's retry (an erasure that stopped it has nothing left to stop) finds nothing to do, and a second run changes nothing.
+                expect((await reassignCounted(harness)).done).toBe(true);
+                expect((await reassignCounted(harness)).done).toBe(true);
+                expect(await linksWithBodies(harness)).toEqual([{ body: "user", link: "user" }]);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("removes a pair whole when the link's move fails, because nothing of it has changed hands", async () => {
+            const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+            try {
+                await harness.run(async (context: any) => await insertLinkWithBody(context, 0));
+
+                await expect(
+                    harness.run(async (context: any) => {
+                        const { generation } = (await context.runMutation(acquireMergeLease, { from: "guest", to: "user" })) as { generation: number };
+
+                        return await handlerOf(reassignGlobalRows)(
+                            { ...context, db: failingFirstWriteTo(context.db, "chatSnapshots") },
+                            { from: "guest", generation, to: "user" },
+                        );
+                    }),
+                ).rejects.toThrow("D1 statement failed");
+
+                expect(await linksWithBodies(harness)).toEqual([{ body: "guest", link: "guest" }]);
+
+                await eraseGuestSnapshots(harness);
+
+                expect(await linksWithBodies(harness)).toEqual([]);
+                expect(await harness.run(async (context: any) => (await context.db.chatSnapshotBodies.findMany({})).page)).toEqual([]);
+            } finally {
+                harness.close();
+            }
+        });
+
         it("leaves every link with its body when the guest's own erasure begins between two calls of the merge", async () => {
             const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
 

@@ -2946,7 +2946,11 @@ export const reassignGlobalRows = internalMutation
                 // A link's body follows it in the same step: the account that owns the link is the one whose erasure removes the body
                 // (through the link's `bodyId`), and a body left under the guest while its link is the new account's would be taken by
                 // the guest's own erasure and leave the link live with no content. Link first, then its body, so that at the only
-                // moment they differ the link is already the account that can reach the body.
+                // moment they differ the link is already the account that can reach the body. The two writes are not one transaction: a
+                // step that stops between them leaves the link moved and the body with the guest, and the next run moves the body (a
+                // moved link's body is found by its id, whoever the link names). An erasure of the guest that comes first does not
+                // delete such a body: it finds the link by the body's id and hands the body to the link's accounts
+                // (`chat/gdpr.ts#eraseChatSnapshotsBatch`), so the pair is whole or both gone at every point.
                 if (table === "chatSnapshots") {
                     await moveSnapshotBody(ctx, row.bodyId as Id<"chatSnapshotBodies">, args.from, args.to);
                 }

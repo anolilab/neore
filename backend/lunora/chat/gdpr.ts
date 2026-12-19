@@ -105,8 +105,9 @@ export const materializePendingPinRoutesBatch = async (ctx: MutationCtx, userId:
 /**
  * One batch of the snapshot links the user owns or made (`chat/snapshots.ts`), as many as the call's global-statement budget allows; the
  * deletion workflow calls again while rows remain. A link a grantee made on the user's chat is the grantee's as well as the owner's, so
- * it goes with either account. Once no link is left, the bodies still named for the user (one whose link was never written) go too, and
- * then the places the user's made links held that no link freed.
+ * it goes with either account. Once no link is left, the bodies still named for the user go too (one whose link was never written; one whose
+ * link a guest merge moved to another account is handed to that link's accounts instead of deleted), and then the places the user's made links
+ * held that no link freed.
  */
 export const eraseChatSnapshotsBatch = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
     const owned = await ctx.db.chatSnapshots.findMany({ consistency: "primary", limit: SNAPSHOT_REMOVAL_BATCH, where: { ownerId: userId } });
@@ -129,7 +130,18 @@ export const eraseChatSnapshotsBatch = async (ctx: MutationCtx, userId: string):
     const bodies = new Map([...bodiesOwned.page, ...bodiesMade.page].map((row) => [row._id as string, row]));
 
     for (const body of bodies.values()) {
-        await ctx.db.delete("chatSnapshotBodies", body._id);
+        // A body still naming the user can be the half of a pair a guest merge stopped between: the link already moved to the new account
+        // (the merge patches the link first, then its body), the body left under the guest. Deleting it would leave that live link with no
+        // content, so the body goes to the link's accounts instead (and no longer names the user, so the next batch does not find it again).
+        // A link and its body are written with one expiry (`chat/snapshots.ts#createSnapshot`) and nothing moves either, so the link is
+        // found by the `by_expiresAt` index and the body's id, without an index of its own.
+        const link = await ctx.db.chatSnapshots.findFirst({ consistency: "primary", where: { bodyId: body._id, expiresAt: body.expiresAt } });
+
+        if (link === null) {
+            await ctx.db.delete("chatSnapshotBodies", body._id);
+        } else {
+            await ctx.db.patch("chatSnapshotBodies", body._id, { createdBy: link.createdBy, ownerId: link.ownerId });
+        }
     }
 
     if (bodies.size > 0) {

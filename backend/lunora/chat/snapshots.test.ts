@@ -755,6 +755,37 @@ describe("a body whose link was never written", () => {
     });
 });
 
+describe("a body whose link names another account", () => {
+    it("is handed to that link's accounts by the erasure of the account it names, and deleted only when no link names it", async () => {
+        const bodyId = await harness.run(
+            async (ctx: any) => await ctx.db.insert("chatSnapshotBodies", { createdBy: OWNER, expiresAt: NOW + DAY_MS, messages: [], ownerId: OWNER }),
+        );
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("chatSnapshots", {
+                audience: "anyone",
+                bodyId,
+                createdAt: NOW,
+                createdBy: STRANGER,
+                expiresAt: NOW + DAY_MS,
+                includesToolDetails: false,
+                messageCount: 0,
+                ownerId: STRANGER,
+                threadId,
+                tokenHash: "moved-link",
+            });
+            await ctx.db.insert("chatSnapshotBodies", { createdBy: OWNER, expiresAt: NOW + DAY_MS, messages: [], ownerId: OWNER });
+        });
+
+        await harness.run(async (ctx: any) => await eraseChatSnapshotsBatch(ctx, OWNER));
+        await expect(harness.run(async (ctx: any) => await eraseChatSnapshotsBatch(ctx, OWNER))).resolves.toEqual({ hasMore: false });
+
+        // The body its link names stays, no longer naming the erased account; the one no link names is gone.
+        expect(await rows("chatSnapshotBodies")).toEqual([expect.objectContaining({ _id: bodyId, createdBy: STRANGER, ownerId: STRANGER })]);
+        expect(await rows("chatSnapshots")).toHaveLength(1);
+    });
+});
+
 describe("erasure", () => {
     it("removes the links an account owns or made, both rows, a batch at a time", async () => {
         await seedChat();
