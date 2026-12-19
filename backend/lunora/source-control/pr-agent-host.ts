@@ -11,6 +11,7 @@ import { internal } from "../_generated/internal";
 import type { ActionCtx } from "../_generated/server";
 import type { GithubTokenOutcome } from "../connectors/lib/github-token";
 import { resolveGithubToken } from "../connectors/lib/github-token";
+import { fingerprint } from "../lib/fingerprint";
 import { isHostCapabilityAvailable } from "./capabilities";
 import { LOG_EXCERPT_MAX_CHARS } from "./check-log";
 import { DEVELOP_DRIVER } from "./develop-driver";
@@ -183,19 +184,11 @@ const agentBody = (detail: PullRequestDetail): { text: string; truncated: boolea
 };
 
 /**
- * A short token for the description as an agent reads it (FNV-1a over the text, with its length; not a security
- * measure). A read hands it over and a description edit must send it back, so an edit proposed on a description that
- * someone changed during the approval wait is refused instead of overwriting their text.
+ * A short token for the description as an agent reads it ({@link fingerprint}). A read hands it over and a description
+ * edit must send it back, so an edit proposed on a description that someone changed during the approval wait is refused
+ * instead of overwriting their text.
  */
-export const descriptionRevisionOf = (text: string): string => {
-    let hash = 0x81_1c_9d_c5;
-
-    for (let index = 0; index < text.length; index += 1) {
-        hash = Math.imul(hash ^ (text.codePointAt(index) ?? 0), 0x01_00_01_93) >>> 0;
-    }
-
-    return `${text.length.toString(36)}-${hash.toString(36)}`;
-};
+export const descriptionRevisionOf = fingerprint;
 
 /** The one marker every capped part of an answer carries: `truncated, N more`, or nothing when nothing was left out. */
 export const truncatedMarker = (more: number): { truncated?: string } => (more > 0 ? { truncated: `truncated, ${String(more)} more` } : {});
