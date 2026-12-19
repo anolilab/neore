@@ -734,7 +734,7 @@ export const raiseHostPermissionAlert = internalMutation
     .mutation(async ({ args, ctx }) => {
         const stream = await ctx.db.get("persistentStreams", args.streamId);
 
-        if (!stream || !isLiveStream(stream) || stream.producer !== "host" || !(stream.hostPendingPermissions ?? []).includes(args.requestId)) {
+        if (!stream || !isLiveStream(stream) || !(stream.hostPendingPermissions ?? []).includes(args.requestId)) {
             return null;
         }
 

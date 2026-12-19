@@ -207,7 +207,7 @@ export const endHostStream = async (
     });
 
     // A turn that ends with a request still waiting closes that pause: its inbox row, if the grace period wrote one, is read.
-    if (stream.hostPendingPermissions !== undefined && stream.hostPendingPermissions.length > 0) {
+    if ((stream.hostPendingPermissions?.length ?? 0) > 0) {
         await markHostPermissionAlertsRead(ctx, stream.userId, stream._id, now);
     }
 
