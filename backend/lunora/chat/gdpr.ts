@@ -140,7 +140,12 @@ export const eraseChatSnapshotsBatch = async (ctx: MutationCtx, userId: string):
         if (link === null) {
             await ctx.db.delete("chatSnapshotBodies", body._id);
         } else {
-            await ctx.db.patch("chatSnapshotBodies", body._id, { createdBy: link.createdBy, ownerId: link.ownerId });
+            // Only a half that still names the user: the other is another account's, and a merge of it that landed since this read of the
+            // link moved it already, so writing it back from the link read here would undo that.
+            await ctx.db.patch("chatSnapshotBodies", body._id, {
+                ...(body.createdBy === userId && { createdBy: link.createdBy }),
+                ...(body.ownerId === userId && { ownerId: link.ownerId }),
+            });
         }
     }
 

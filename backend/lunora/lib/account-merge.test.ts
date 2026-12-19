@@ -2637,6 +2637,108 @@ describe("reassignGlobalRows", () => {
             }
         });
 
+        it("leaves a link its content when the new account's erasure comes while the body has moved and the link still names the guest", async () => {
+            const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+            try {
+                // A link the guest wrote after the call walked the links, whose body the pass over the bodies then moved: the body is the new
+                // account's, the link still the guest's.
+                await harness.run(async (context: any) => {
+                    await insertLinkWithBody(context, 0);
+
+                    const { page } = (await context.db.chatSnapshotBodies.findMany({})) as { page: { _id: string }[] };
+
+                    await context.db.patch("chatSnapshotBodies", page[0]!._id, { createdBy: "user", ownerId: "user" });
+                });
+                expect(await linksWithBodies(harness)).toEqual([{ body: "user", link: "guest" }]);
+
+                for (let round = 0; round < 10; round += 1) {
+                    const { hasMore } = (await harness.run(async (context: any) => await eraseChatSnapshotsBatch(context, "user"))) as { hasMore: boolean };
+
+                    if (!hasMore) {
+                        break;
+                    }
+                }
+
+                // The erasure takes nothing the link still names: the body goes back to the link's accounts, and the pair is whole.
+                expect(await linksWithBodies(harness)).toEqual([{ body: "guest", link: "guest" }]);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("hands a body to its link's owner without writing back a maker another account's merge moved since the erasure read the link", async () => {
+            const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+            try {
+                // The owner's merge moved the link and stopped before the body: the link is `user`'s, made by `guest-maker`; the body is still
+                // `guest`'s and `guest-maker`'s. The guest's erasure reads that link ...
+                await harness.run(async (context: any) => {
+                    const bodyId = await context.db.insert("chatSnapshotBodies", { createdBy: "guest-maker", expiresAt: 2, messages: [], ownerId: "guest" });
+
+                    await context.db.insert("chatSnapshots", {
+                        audience: "anyone",
+                        bodyId,
+                        createdAt: 1,
+                        createdBy: "guest-maker",
+                        expiresAt: 2,
+                        includesToolDetails: false,
+                        messageCount: 0,
+                        ownerId: "user",
+                        threadId: "thread-0",
+                        tokenHash: "hash-0",
+                    });
+                });
+
+                // ... and the maker's own merge lands before the erasure writes: the link and the body are `maker-user`'s now.
+                await harness.run(async (context: any) => {
+                    const { db } = context;
+                    const landed = new Proxy(db, {
+                        get: (target, key) => {
+                            const value = target[key];
+
+                            if (key === "chatSnapshots") {
+                                return new Proxy(value, {
+                                    get: (table, method) => {
+                                        const member = table[method];
+
+                                        if (method !== "findFirst") {
+                                            return typeof member === "function" ? member.bind(table) : member;
+                                        }
+
+                                        return async (...findArguments: unknown[]) => {
+                                            const link = (await member.apply(table, findArguments)) as { _id: string; bodyId: string } | null;
+
+                                            if (link !== null) {
+                                                await target.patch("chatSnapshots", link._id, { createdBy: "maker-user" });
+                                                await target.patch("chatSnapshotBodies", link.bodyId, { createdBy: "maker-user" });
+                                            }
+
+                                            return link;
+                                        };
+                                    },
+                                });
+                            }
+
+                            return typeof value === "function" ? value.bind(target) : value;
+                        },
+                    });
+
+                    await eraseChatSnapshotsBatch({ ...context, db: landed }, "guest");
+                });
+                await eraseGuestSnapshots(harness);
+
+                const { page: bodies } = (await harness.run(async (context: any) => await context.db.chatSnapshotBodies.findMany({}))) as {
+                    page: { createdBy: string; ownerId: string }[];
+                };
+
+                // Only the half that named the erased account changed hands; the maker the other merge wrote stays.
+                expect(bodies).toMatchObject([{ createdBy: "maker-user", ownerId: "user" }]);
+            } finally {
+                harness.close();
+            }
+        });
+
         it("removes a pair whole when the link's move fails, because nothing of it has changed hands", async () => {
             const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
 
