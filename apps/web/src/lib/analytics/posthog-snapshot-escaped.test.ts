@@ -23,17 +23,19 @@ const ORIGIN = globalThis.location.origin;
 /** Each way the destination can be written so that the router reads `/snapshot/<token>`; `\` is raw or percent-encoded, as a browser keeps it. */
 const SPELLINGS = [
     `redirectTo=%22%5Cu002fsnapshot%5Cu002f${TOKEN}%22`,
-    `redirectTo=%22\\u002fsnapshot\\u002f${TOKEN}%22`,
+    String.raw`redirectTo=%22\u002fsnapshot\u002f${TOKEN}%22`,
     `redirectTo=%22%5Cu002Fsnapshot%5Cu002F${TOKEN}%22`,
     `redirectTo=%22%5C%2Fsnapshot%5C%2F${TOKEN}%22`,
     `redirectTo=%22%5Cu002fsnapshot%5Cu002f%5Cu0039a${TOKEN.slice(2)}%22`,
     `redirectTo=%2522%255Cu002fsnapshot%255Cu002f${TOKEN}%2522`,
     `%72edirectTo=%22%5Cu002fsnapshot%5Cu002f${TOKEN}%22`,
+    // No backslash: a letter of the segment is percent-encoded, which the router decodes to `/snapshot/<token>` all the same.
+    `redirectTo=%2F%73napshot%2F${TOKEN}`,
 ] as const;
 
-const eventWith = (address: string) => {
-    return { event: "$pageview", properties: { $current_url: address, $pathname: "/auth/sign-in", $referrer: address } } as never;
-};
+const eventWith = (address: string) => ({ event: "$pageview", properties: { $current_url: address, $pathname: "/auth/sign-in", $referrer: address } }) as never;
+
+const REDACTED_THEN_THEME = /\/auth\/sign-in\?.*=redacted&theme=dark$/u;
 
 describe("a Unicode-escaped snapshot destination in an event's address", () => {
     it.each(SPELLINGS)("takes the token out of `$current_url` and `$referrer` for %s", (spelling) => {
@@ -43,7 +45,7 @@ describe("a Unicode-escaped snapshot destination in an event's address", () => {
         expect(JSON.stringify(redacted)).not.toContain(TOKEN);
         expect(JSON.stringify(redacted)).not.toContain("u0039a");
         // The rest of the address stays: only the destination goes.
-        expect(redacted.properties.$current_url).toMatch(/\/auth\/sign-in\?.*=redacted&theme=dark$/u);
+        expect(redacted.properties.$current_url).toMatch(REDACTED_THEN_THEME);
         expect(redacted.properties.$pathname).toBe("/auth/sign-in");
     });
 

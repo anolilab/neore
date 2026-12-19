@@ -99,23 +99,23 @@ const SNAPSHOT_TOKEN = new RegExp(
  */
 const PLAIN_REDIRECT = new RegExp(String.raw`([?&]${keyPattern(["%"], ["redirectTo"])}=)((?:[^&#"\\]|\\[\s\S])*)`, "giu");
 
-/** A backslash in an address, raw or percent-encoded at any depth: how a JSON string writes an escape (`\u002f`, `\/`). */
-const ESCAPE_BACKSLASH = /\\|%(?:25)*5C/iu;
+/** Whether {@link SNAPSHOT_TOKEN} finds a token in a destination (the same pattern without the global flag, whose `test` keeps a position). */
+const NAMES_TOKEN_PATH = new RegExp(SNAPSHOT_TOKEN.source, "iu");
 
 /**
- * A destination written as a JSON string with escapes (`redirectTo="\u002fsnapshot\u002f<token>"`) is read by the router as the text it
- * spells, so the path-and-token pattern above does not see it. Whether it names a snapshot link is decided by the one reading of a
- * destination (`redirectsToSnapshot`, `lib/snapshot-link.ts`); one that does loses its whole value, since any character of it, the token's
- * too, can be spelled as an escape.
+ * A destination the router reads as a snapshot link but that does not spell the path as {@link SNAPSHOT_TOKEN} knows it, as a JSON string
+ * with escapes does (`redirectTo="\u002fsnapshot\u002f<token>"`), or with a letter of the segment encoded (`%2F%73napshot%2F<token>`).
+ * Whether it names a snapshot link is decided by the one reading of a destination (`redirectsToSnapshot`, `lib/snapshot-link.ts`); one
+ * that does loses its whole value, since any character of it, the token's too, can be spelled as an escape.
  */
-const redactEscapedBearerDestination = (value: string): string =>
+const redactUnrecognisedBearerDestination = (value: string): string =>
     value.replaceAll(PLAIN_REDIRECT, (match: string, name: string, destination: string) =>
-        ESCAPE_BACKSLASH.test(destination) && redirectsToSnapshot(`redirectTo=${destination}`) ? `${name}${REDACTED}` : match,
+        !NAMES_TOKEN_PATH.test(destination) && redirectsToSnapshot(`redirectTo=${destination}`) ? `${name}${REDACTED}` : match,
     );
 
 /** Each prompt parameter keeps its name; its value is replaced. Every address loses its fragment. */
 const redactString = (value: string): string =>
-    redactEscapedBearerDestination(value)
+    redactUnrecognisedBearerDestination(value)
         .replaceAll(PLAIN_PROMPT, (_match: string, name: string) => `${name}${REDACTED}`)
         .replaceAll(ENCODED_PROMPT, (_match: string, name: string) => `${name}${REDACTED}`)
         .replaceAll(SNAPSHOT_TOKEN, (_match: string, path: string) => `${path}${REDACTED}`)
