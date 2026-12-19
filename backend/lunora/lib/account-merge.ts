@@ -2451,10 +2451,17 @@ const REASSIGN_BATCH = 200;
  */
 export const GLOBAL_CALL_QUERIES = INVOCATION_D1_QUERIES - 2;
 
-/** Queries ahead of the table loop on a call with nothing to move there (measured: 13). */
+/**
+ * Queries ahead of the table loop on a call with nothing to move there (measured: 12, two to spare). The plugin step's own work comes on
+ * top and is counted when it happens (`mergePluginInstallsPage` reports its statements).
+ */
 export const GLOBAL_PRELUDE_QUERIES = 14;
 
-/** Queries after the table loop that every call that finishes takes: the push-device read, the census read, and a census row's delete (2). */
+/**
+ * Queries after the table loop that every call that finishes takes: the push-device read, the census read, and a census row's delete (2).
+ * Not budgeted: the guest's registered phones (`dropPushDevicesOf` reads and deletes each, up to `MAX_PUSH_DEVICES_PER_USER`), which a
+ * guest rarely has: a phone registers under a sign-in.
+ */
 export const GLOBAL_TAIL_QUERIES = 4;
 
 /** Queries a snapshot link takes to move with its body: the link's patch (2), the body's read (1) and the body's patch (2). */
@@ -2873,7 +2880,7 @@ export const reassignGlobalRows = internalMutation
         const settleContributors = args.guestDrained !== false;
         // The call's D1 queries so far, counted by what each step costs and not by rows: a patch or a delete reads its row before it
         // writes it, so a table of rows that look few can still spend the invocation's 50. What the tail needs is held back.
-        let spent = GLOBAL_PRELUDE_QUERIES;
+        let spent = GLOBAL_PRELUDE_QUERIES + reassigned;
         const loopLimit = GLOBAL_CALL_QUERIES - GLOBAL_TAIL_QUERIES - (settleContributors ? 1 : 0);
 
         for (const [table, columns] of globalTablesInMoveOrder()) {

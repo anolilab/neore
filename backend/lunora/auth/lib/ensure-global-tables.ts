@@ -42,8 +42,11 @@ const isProvisioned = async (exec: SqlExec, fingerprint: string): Promise<boolea
 };
 
 /**
- * Columns an earlier build's table lacks. The sweep creates a missing table with every column but never adds one to a table that exists,
- * so a store provisioned before a column was added gets it here, before the sweep. The marker is written after both, so a failed step is retried.
+ * Columns an earlier build's table lacks that must be there BEFORE the sweep runs. The sweep creates a missing table with every column and
+ * adds an ordinary missing column to a table that exists itself (`alterGlobalTableDrift` in `@lunora/sql-store`; `chatSnapshots.slotId` is
+ * one, pinned by `ensure-global-tables.snapshot-slot.test.ts`), so a plain optional field needs no entry. An entry is for a column the sweep's
+ * own index statements name (`accountMoves.cleanupKey`: an index on a column the table lacks fails), so it is added here, before the sweep.
+ * The marker is written after both, so a failed step is retried.
  */
 const DUPLICATE_COLUMN = /duplicate column name/iu;
 
