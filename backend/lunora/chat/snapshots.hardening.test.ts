@@ -520,14 +520,27 @@ describe("the maker's cap across shards", () => {
             await expect(createAsAdmin()).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
         });
 
-        it("refuses a create while a place the maker holds lies above the range the merged links left", async () => {
+        // A chat holds at most ten links, so each link a create makes is moved to the other chat before the next create.
+        const createAndFile = async (chat: string) => {
+            await expect(createAsAdmin()).resolves.toMatchObject({ token: expect.any(String) });
+
+            const made = ((await rows("chatSnapshots")) as { _id: string; createdBy: string; threadId: string }[]).filter(
+                (row) => row.createdBy === ADMIN && row.threadId === threadId,
+            );
+
+            for (const row of made) {
+                await harness.run(async (ctx: any) => await ctx.db.patch("chatSnapshots", row._id, { threadId: chat }));
+            }
+        };
+
+        it("lets a maker with room create beside a place held above the range the merged links left, up to the cap and no further", async () => {
             await seedChat();
             await harness.run(
                 async (ctx: any) => await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "admin", threadId, userId: ADMIN }),
             );
             const chat = await otherChat();
 
-            // Place 45 is the maker's own; 20 merged links shrink the range to 30, and places 0 … 29 are free below the one held above it.
+            // Place 45 is the maker's own; 20 merged links shrink the range to 30. The maker holds 21 live links, far under the cap of 50.
             await insertLink({ createdAt: NOW, createdBy: ADMIN, ownerId: STRANGER, slot: 45, tokenHash: "high" }, chat);
 
             for (let index = 0; index < 20; index += 1) {
@@ -537,6 +550,40 @@ describe("the maker's cap across shards", () => {
                 );
             }
 
+            // The place held above the range counts against it: 21 + 29 links fill the cap, and the 30th place is not handed out.
+            for (let created = 0; created < 29; created += 1) {
+                await createAndFile(chat);
+            }
+
+            expect(await madeByAdmin()).toHaveLength(50);
+            await expect(createAsAdmin()).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
+            expect(await madeByAdmin()).toHaveLength(50);
+        });
+
+        it("keeps every place the maker holds inside what the merged links left, with two held above the range", async () => {
+            await seedChat();
+            await harness.run(
+                async (ctx: any) => await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "admin", threadId, userId: ADMIN }),
+            );
+            const chat = await otherChat();
+
+            for (const slot of [45, 46]) {
+                await insertLink({ createdAt: NOW, createdBy: ADMIN, ownerId: STRANGER, slot, tokenHash: `high-${String(slot)}` }, chat);
+            }
+
+            for (let index = 0; index < 20; index += 1) {
+                await insertLink(
+                    { createdAt: NOW, createdBy: ADMIN, ownerId: STRANGER, slot: index, slotOwner: "guest-merged", tokenHash: `merged-${String(index)}` },
+                    chat,
+                );
+            }
+
+            // 22 live links: 28 more fit, one place each below slot 28, and the places held above never push the total over 50.
+            for (let created = 0; created < 28; created += 1) {
+                await createAndFile(chat);
+            }
+
+            expect(await madeByAdmin()).toHaveLength(50);
             await expect(createAsAdmin()).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
         });
 

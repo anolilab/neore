@@ -16,9 +16,10 @@
  * A link that holds none of the maker's own places is counted here and the range of places is the cap less those links: a link made
  * before places existed (no `slotId`), and a link a guest merge moved to the maker, which keeps the place it was made under (the
  * guest's id, freed with the link by its `slotId`). Nothing makes a link of the first kind any more, and the merge is the only way to
- * the second, so the range shrinks only by a merge. Every place the maker holds must then sit inside the range, or the account is
- * past what places can hold and is refused until links lapse or are revoked: a free place below a held one above the range would
- * otherwise let the count run over the cap.
+ * the second, so the range shrinks only by a merge. A place the maker holds above the range (made before the merge shrank it) stays and
+ * counts against it: only the lowest `n` places are handed out, where `n` and the live places held at `n` or above fit in the range
+ * together, so the places never run past what the cap allows (a maker whose held places fill the range is refused until links lapse or are
+ * revoked). The unique index still caps the places below `n`, whichever shard claims them.
  */
 import { isUniqueViolation } from "../../lib/error-helpers";
 import type { Id } from "../../_generated/dataModel";
@@ -37,6 +38,22 @@ const SLOT_CLAIM_ROUNDS = 3;
  * the place first while some were still free (nothing is full, and a retry can succeed).
  */
 export type SlotClaim = { id: Id<"chatSnapshotSlots">; kind: "claimed"; slot: number } | { kind: "busy" } | { kind: "full" };
+
+/**
+ * How many of the lowest places may be handed out: the largest `n` such that `n` places plus the live ones held at `n` or above fit in `places`
+ * (the cap less the links that hold none). Places held above the range count against it, because the unique index caps only the places
+ * below `n`: with `n` of them filled and those above still held, the places would run past what the cap allows. A maker whose held
+ * places alone fill `places` gets 0.
+ */
+const claimableRange = (places: number, liveSlots: number[]): number => {
+    for (let limit = Math.max(places, 0); limit > 0; limit -= 1) {
+        if (limit + liveSlots.filter((slot) => slot >= limit).length <= places) {
+            return limit;
+        }
+    }
+
+    return 0;
+};
 
 /**
  * Claims the lowest free place in the maker's range. A place whose link has lapsed is free: its row is deleted here (one) and taken, so a
@@ -60,10 +77,12 @@ export const claimMakerSlot = async (ctx: Pick<MutationCtx, "db" | "now">, maker
         const { page } = await db.chatSnapshotSlots.findMany({ consistency: "primary", limit: SNAPSHOT_MAX_PER_MAKER, where: { createdBy: makerId } });
         const own = new Set(page.map((row) => row._id));
         const unplaced = live.page.filter((link) => link.slotId === undefined || !own.has(link.slotId)).length;
-        const range = SNAPSHOT_MAX_PER_MAKER - unplaced;
+        const range = claimableRange(
+            SNAPSHOT_MAX_PER_MAKER - unplaced,
+            page.filter((row) => row.expiresAt > ctx.now).map((row) => row.slot),
+        );
 
-        // A place held above the range (a merge shrank it after the place was claimed): no free place below is safe to hand out.
-        if (page.some((row) => row.slot >= range && row.expiresAt > ctx.now)) {
+        if (range === 0) {
             return { kind: "full" };
         }
 
