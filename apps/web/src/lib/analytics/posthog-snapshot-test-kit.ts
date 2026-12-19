@@ -36,15 +36,18 @@ export const everythingStoredOrSent = ({ events, requests }: StartedPostHog): st
 export const flagRequestBodies = ({ requests }: StartedPostHog): unknown[] =>
     requests.filter((request) => request.url.includes("/flags/")).map((request) => request.body);
 
-/** Loads the page at `path` and starts PostHog the way `AnalyticsProvider` does, with the measurement consent given. */
-export const startPostHogOn = (path: string, { referrer }: StartOptions = {}): StartedPostHog => {
-    const started: StartedPostHog = { events: [], requests: [] };
-
+/** The page load: its address, and the page it came from. */
+export const openPage = (path: string, { referrer }: StartOptions = {}): void => {
     globalThis.history.replaceState(null, "", path);
 
     if (referrer !== undefined) {
         Object.defineProperty(document, "referrer", { configurable: true, value: referrer });
     }
+};
+
+/** Starts PostHog on the page that is open the way `AnalyticsProvider` does, with the measurement consent given. */
+export const startPostHog = (): StartedPostHog => {
+    const started: StartedPostHog = { events: [], requests: [] };
 
     posthog.init("phc_test", {
         ...POSTHOG_OPTIONS,
@@ -69,4 +72,11 @@ export const startPostHogOn = (path: string, { referrer }: StartOptions = {}): S
     posthog.opt_in_capturing();
 
     return started;
+};
+
+/** Opens the page at `path` and starts PostHog on it. */
+export const startPostHogOn = (path: string, options: StartOptions = {}): StartedPostHog => {
+    openPage(path, options);
+
+    return startPostHog();
 };

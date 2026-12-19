@@ -4,12 +4,10 @@
  * and names it in the page view, the referrer, an autocaptured link and an error report. With the app's own options the token must be in
  * none of them.
  */
-import type { CaptureResult } from "posthog-js";
 import { posthog } from "posthog-js";
 import { describe, expect, it, vi } from "vitest";
 
-import { posthogOptionsForPath } from "@/lib/analytics/redact-prompt";
-import { POSTHOG_OPTIONS } from "@/providers/analytics-provider";
+import { everythingStoredOrSent, startPostHogOn } from "@/lib/analytics/posthog-snapshot-test-kit";
 
 vi.mock("@c15t/react", () => {
     return {
@@ -24,33 +22,8 @@ const ORIGIN = globalThis.location.origin;
 
 describe("PostHog on a snapshot link", () => {
     it("keeps the link token out of its cookie, its storage and every kind of event it sends", async () => {
-        const events: CaptureResult[] = [];
-
-        vi.stubGlobal(
-            "fetch",
-            vi.fn(async () => new Response("{}")),
-        );
         // The page the person is on, and the one they came from: a snapshot opened from another snapshot, or from a sign-in that returns to it.
-        globalThis.history.replaceState(null, "", `/snapshot/${TOKEN}`);
-        Object.defineProperty(document, "referrer", { configurable: true, value: `${ORIGIN}/auth/sign-in?redirectTo=%2Fsnapshot%2F${TOKEN}` });
-
-        posthog.init("phc_test", {
-            ...POSTHOG_OPTIONS,
-            ...posthogOptionsForPath(globalThis.location.pathname),
-            api_host: "https://posthog.test",
-            before_send: (event) => {
-                const sent = POSTHOG_OPTIONS.before_send(event);
-
-                if (sent) {
-                    events.push(sent);
-                }
-
-                return sent;
-            },
-        });
-        // As the app does once measurement consent is given (`PostHogConsentSync`).
-        posthog.opt_in_capturing();
-
+        const started = startPostHogOn(`/snapshot/${TOKEN}`, { referrer: `${ORIGIN}/auth/sign-in?redirectTo=%2Fsnapshot%2F${TOKEN}` });
         const address = `${ORIGIN}/snapshot/${TOKEN}`;
 
         posthog.capture("$pageview");
@@ -64,18 +37,11 @@ describe("PostHog on a snapshot link", () => {
             url: address,
         });
         await vi.waitFor(() => {
-            expect(events.length).toBeGreaterThanOrEqual(4);
+            expect(started.events.length).toBeGreaterThanOrEqual(4);
         });
 
-        const stored = [
-            document.cookie,
-            JSON.stringify({ ...globalThis.localStorage }),
-            JSON.stringify({ ...globalThis.sessionStorage }),
-            JSON.stringify(events),
-        ].join("\n");
-
-        expect(stored).not.toContain(TOKEN);
-        expect(events.some((event) => (event.properties.$current_url as string | undefined)?.includes("/snapshot/redacted"))).toBe(true);
-        vi.unstubAllGlobals();
+        expect(everythingStoredOrSent(started)).not.toContain(TOKEN);
+        expect(started.events.some((event) => (event.properties.$current_url as string | undefined)?.includes("/snapshot/redacted"))).toBe(true);
+        vi.restoreAllMocks();
     });
 });
