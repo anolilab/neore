@@ -3368,7 +3368,7 @@ export const searchThreads = liteAuthQuery
             }
 
             // Use search indexes. The organization and temporary rules are the scan's, applied by the query after the index match.
-            // Locked chats are dropped here too: a result is never shown for one.
+            // Locked chats are dropped here, after the index match: a result is never shown for one.
             const searchMatches = await context.runQuery(api.agent.threads.searchThreadsByTitleAndSummary, {
                 excludeTemporary,
                 limit: paginationOpts.numItems * 2,

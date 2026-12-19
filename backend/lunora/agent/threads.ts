@@ -53,7 +53,7 @@ import { deletePullRequestLinksOfThread, setLinksThreadDeleted } from "../source
 import { refuseWhileWaking, wakeLeaseHeld } from "../source-control/pr-watch-wake-lease";
 import { deleteThreadSummaries } from "./thread-summaries";
 import { CLEANUP_RETRY } from "./thread-search-triggers";
-import { SEARCH_INTERNAL_FIELDS } from "./thread-search-plan";
+import { isInOrganizationScope, SEARCH_INTERNAL_FIELDS } from "./thread-search-plan";
 
 export const publicThread = (thread: Doc<"threads">): ThreadDoc => {
     // The palette-search vector ids are internal (`agent/thread-search.ts`): no client reads them.
@@ -188,14 +188,6 @@ const listThreadsByUserIdArgs = {
 /** A thread the sidebar list leaves out: a trashed one, and a temporary one when the caller excludes them. */
 const isHiddenFromThreadList = (thread: Pick<Doc<"threads">, "deleted" | "isTemporary">, excludeTemporary: boolean | undefined): boolean =>
     Boolean(thread.deleted) || (excludeTemporary === true && Boolean(thread.isTemporary));
-
-/**
- * Whether a thread is filed under the organization context a list names: `null` is the personal space (no organization),
- * `undefined` is every context. The in-memory twin of the `by_user_and_organization` clause `listThreadsForUserHandler` reads
- * by, for a path that cannot read through that index (the title and summary search).
- */
-const isInOrganizationScope = (thread: Pick<Doc<"threads">, "organizationId">, organizationId: string | null | undefined): boolean =>
-    organizationId === undefined || (thread.organizationId ?? null) === organizationId;
 
 /** Lists one user's threads. WHOSE is the caller's decision — see the two procedures below. */
 const listThreadsForUserHandler = async (ctx: QueryContext, args: InferArgs<typeof listThreadsByUserIdArgs>, resolvedUserId: string) => {
@@ -1579,12 +1571,15 @@ export const checkThreadAccessBatchHandler = async (
     return { hasAccess: true as const, permission: access.permission, thread: threadForViewer(access.thread, args.userId) };
 };
 
+/** Index hits one title and summary search reads before the thread rules, once it has widened past its `limit`. */
+const THREAD_SEARCH_WINDOW_MAX = 400;
+
 export const searchThreadsByTitleAndSummary = query
     .input({
-        /** As the list: temporary chats stay out unless the caller says `false`. Absent = out. */
+        /** Temporary chats stay out unless `false`; absent is `true` (the list's own default is to keep them). */
         excludeTemporary: v.optional(v.boolean()),
         limit: v.number(),
-        /** As the list: `null` is the personal space, a string that organization, absent every context. */
+        /** As the list takes it: `null` is the personal space, a string that organization, absent every context. */
         organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         query: v.string().max(MAX_LENGTH.long),
         userId: v.string().max(MAX_LENGTH.id),
@@ -1598,42 +1593,55 @@ export const searchThreadsByTitleAndSummary = query
         }
 
         const searched = capSearchTerms(args.query);
-        const [titleMatches, summaryMatches] = await Promise.all([
-            ctx.db
-                .query("threads")
-                .withSearchIndex("title", (q) => q.search("title", searched).eq("userId", args.userId))
-                .take(args.limit),
-            ctx.db
-                .query("threads")
-                .withSearchIndex("summary", (q) => q.search("summary", searched).eq("userId", args.userId))
-                .take(args.limit),
-        ]);
-
         // The rule of the list the short-query scan reads: the same trashed, temporary and organization filters.
         const excludeTemporary = args.excludeTemporary ?? true;
         const listed = (t: Doc<"threads">) =>
             !isHiddenFromThreadList(t, excludeTemporary) && isInOrganizationScope(t, args.organizationId) && !isThreadLocked(t);
 
-        // Deduplicate by _id, title matches first
-        const seen = new Set<string>();
-        const combined: Doc<"threads">[] = [];
+        // The indexes filter by owner only, so the rules above run on the hits after the index has cut its best `window`. Hits of other
+        // organizations can fill that window and hide the caller's own: widen it while the survivors are short of `limit` and an index
+        // may hold more, as `searchMessages` does.
+        let window = args.limit;
 
-        for (const t of titleMatches) {
-            if (!listed(t)) {
-                continue;
-            }
+        while (true) {
+            const [titleMatches, summaryMatches] = await Promise.all([
+                ctx.db
+                    .query("threads")
+                    .withSearchIndex("title", (q) => q.search("title", searched).eq("userId", args.userId))
+                    .take(window),
+                ctx.db
+                    .query("threads")
+                    .withSearchIndex("summary", (q) => q.search("summary", searched).eq("userId", args.userId))
+                    .take(window),
+            ]);
 
-            seen.add(t._id);
-            combined.push(t);
-        }
+            // Deduplicate by _id, title matches first
+            const seen = new Set<string>();
+            const combined: Doc<"threads">[] = [];
 
-        for (const t of summaryMatches) {
-            if (!seen.has(t._id) && listed(t)) {
+            for (const t of titleMatches) {
+                if (!listed(t)) {
+                    continue;
+                }
+
+                seen.add(t._id);
                 combined.push(t);
             }
-        }
 
-        return combined.slice(0, args.limit).map((item) => publicThread(item));
+            for (const t of summaryMatches) {
+                if (!seen.has(t._id) && listed(t)) {
+                    combined.push(t);
+                }
+            }
+
+            const indexExhausted = titleMatches.length < window && summaryMatches.length < window;
+
+            if (combined.length >= args.limit || indexExhausted || window >= THREAD_SEARCH_WINDOW_MAX) {
+                return combined.slice(0, args.limit).map((item) => publicThread(item));
+            }
+
+            window = Math.min(window * 4, THREAD_SEARCH_WINDOW_MAX);
+        }
     });
 
 // Temporary threads functions
