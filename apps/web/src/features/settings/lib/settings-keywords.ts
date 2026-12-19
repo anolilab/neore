@@ -90,6 +90,13 @@ export const SETTINGS_KEYWORDS: Record<SettingsTab, ReadonlyArray<SettingsKeywor
         { keywords: [msg`edit video`, msg`restyle`, msg`transform`], label: msg`Video to video`, section: msg`Video` },
         { keywords: [msg`mix`, msg`images and video`, msg`references`], label: msg`Mixed to video`, section: msg`Video` },
     ],
+    "chat-archived": [
+        {
+            keywords: [msg`restore`, msg`unarchive`, msg`old chats`, msg`find chat`, msg`folder`, msg`computer`],
+            label: msg`Search archived chats`,
+            section: msg`Archived chats`,
+        },
+    ],
     "chat-bots": [
         { keywords: [], label: msg`New bot` },
         { keywords: [], label: msg`Your bots` },

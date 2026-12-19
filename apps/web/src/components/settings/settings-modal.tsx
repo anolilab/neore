@@ -52,6 +52,7 @@ const ModelsSettings = lazy(() => import("@/features/settings/components/chat/mo
 const PrivacySettings = lazy(() => import("@/features/settings/components/privacy/privacy-settings"));
 const KeyboardShortcutsSettings = lazy(() => import("@/features/settings/components/keyboard/keyboard-shortcuts-settings"));
 const PersonalizationSettings = lazy(() => import("@/features/settings/components/personalization/personalization-settings"));
+const ArchivedChatsSettings = lazy(() => import("@/features/settings/components/chat/archived-chats-settings"));
 const KnowledgeBaseSettings = lazy(() => import("@/features/settings/components/knowledge/knowledge-base-settings"));
 const ProviderAPIKeysSettings = lazy(() => import("@/features/settings/components/chat/api-keys-settings"));
 const SystemPromptPresetSettings = lazy(() => import("@/features/settings/components/chat/system-prompt-preset-settings"));
@@ -86,6 +87,7 @@ const preloadTab: Record<string, () => Promise<unknown>> = {
     "auth-teams": () => import("@/features/auth/components/team/teams-card"),
     "chat-agent": () => import("@/features/settings/components/chat/agent-settings"),
     "chat-api-keys": () => import("@/features/settings/components/chat/api-keys-settings"),
+    "chat-archived": () => import("@/features/settings/components/chat/archived-chats-settings"),
     "chat-default-models": () => import("@/features/settings/components/chat/default-models-settings"),
     "chat-knowledge": () => import("@/features/settings/components/knowledge/knowledge-base-settings"),
     "chat-mcp": () => import("@/features/settings/components/chat/mcp-settings"),
@@ -585,6 +587,9 @@ export const SettingsModal: FC = () => {
             }
             case "chat-api-keys": {
                 return <ProviderAPIKeysSettings />;
+            }
+            case "chat-archived": {
+                return <ArchivedChatsSettings />;
             }
             case "chat-bots": {
                 return <BotsSettings />;

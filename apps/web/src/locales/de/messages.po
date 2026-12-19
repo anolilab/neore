@@ -972,6 +972,10 @@ msgstr "{comparisonCount, plural, one {# Modell} other {# Modelle}}"
 msgid "{connectedCount} connected"
 msgstr "{connectedCount} verbunden"
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "{count, plural, one {# archived chat} other {# archived chats}}"
+msgstr "{count, plural, one {# archivierter Chat} other {# archivierte Chats}}"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-context-menu.tsx
 msgid "{count, plural, one {# cell cleared} other {# cells cleared}}"
 msgstr "{count, plural, one {# Zelle geleert} other {# Zellen geleert}}"
@@ -987,6 +991,10 @@ msgstr "{count, plural, one {# Zelle ausgeschnitten} other {# Zellen ausgeschnit
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "{count, plural, one {# comment ready to send to the agent} other {# comments ready to send to the agent}}"
 msgstr "{count, plural, one {# Kommentar bereit zum Senden an den Agenten} other {# Kommentare bereit zum Senden an den Agenten}}"
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "{count, plural, one {# matching chat} other {# matching chats}}"
+msgstr "{count, plural, one {# passender Chat} other {# passende Chats}}"
 
 #: src/features/chat/forward/forward-selection-bar.tsx
 msgid "{count, plural, one {# message selected} other {# messages selected}}"
@@ -4670,6 +4678,16 @@ msgstr "Thread archivieren"
 msgid "Archived"
 msgstr "Archiviert"
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Archived {archivedOn}"
+msgstr "Archiviert am {archivedOn}"
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+#: src/features/settings/lib/settings-navigation.ts
+msgid "Archived chats"
+msgstr "Archivierte Chats"
+
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Archived chats stay searchable, and you can restore them from the archive."
@@ -6892,6 +6910,10 @@ msgstr "Textgröße im Chat aktualisiert"
 msgid "chat titles"
 msgstr "Chat-Titel"
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Chat unarchived"
+msgstr "Chat aus dem Archiv geholt"
+
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "Chat with the AI bot in Discord channels. Each channel maps to a separate thread."
 msgstr "Chatte mit dem KI-Bot in Discord-Kanälen. Jeder Kanal wird einem eigenen Thread zugeordnet."
@@ -8390,6 +8412,10 @@ msgstr "Komprimierte Perspektive"
 msgid "Compressing context..."
 msgstr "Kontext wird komprimiert..."
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "computer"
+msgstr "Computer"
+
 #: src/features/auth/components/device-code-parts.tsx
 #: src/features/chat/host/host-context-row.tsx
 #: src/features/chat/sidebar/thread-context.tsx
@@ -9664,6 +9690,10 @@ msgstr "API-Schlüssel konnten nicht geladen werden. Versuche es später erneut.
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Could not load approved hosts. Try again later."
 msgstr "Freigegebene Hosts konnten nicht geladen werden. Versuchen Sie es später erneut."
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Could not load archived chats."
+msgstr "Archivierte Chats konnten nicht geladen werden."
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Could not load image"
@@ -15985,6 +16015,14 @@ msgstr "Wird abgeschlossen..."
 msgid "Financial data and bank connection APIs"
 msgstr "APIs für Finanzdaten und Bankverbindungen"
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Find a chat by its title, project, folder or computer, and bring it back to your chat list."
+msgstr "Chats nach Titel, Projekt, Ordner oder Computer finden und zurück in die Chatliste holen."
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "find chat"
+msgstr "Chat finden"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Find files"
@@ -16171,6 +16209,10 @@ msgstr "Chat fokussieren: {title}"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Focus Search"
 msgstr "Suche fokussieren"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "folder"
+msgstr "Ordner"
 
 #: src/features/chat/host/host-context-row.tsx
 msgid "Folder"
@@ -20718,6 +20760,10 @@ msgstr "API-Schlüssel werden geladen…"
 msgid "Loading approved hosts…"
 msgstr "Freigegebene Hosts werden geladen…"
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Loading archived chats"
+msgstr "Archivierte Chats werden geladen"
+
 #: src/features/canvas/canvas-panel.tsx
 msgid "Loading canvas editor..."
 msgstr "Canvas-Editor wird geladen..."
@@ -22731,6 +22777,10 @@ msgstr "Weitere Aktionen"
 msgid "More actions for {0}"
 msgstr "Weitere Aktionen für {0}"
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "More archived chats are available."
+msgstr "Weitere archivierte Chats sind verfügbar."
+
 #: src/features/chat/thread/message-item.tsx
 msgid "More copy options"
 msgstr "Weitere Kopieroptionen"
@@ -23839,6 +23889,14 @@ msgstr "Keine API-Schlüssel gefunden. Erstelle einen, um zu beginnen."
 msgid "No API permissions"
 msgstr "Keine API-Berechtigungen"
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "No archived chats match “{query}”."
+msgstr "Keine archivierten Chats passen zu „{query}“."
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "No archived chats yet."
+msgstr "Noch keine archivierten Chats."
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "No archived procedures."
 msgstr "Keine archivierten Vorgehen."
@@ -24131,6 +24189,10 @@ msgstr "Nicht mehr mit deiner Organisation geteilt"
 #: src/features/projects/components/project-rule-files.tsx
 msgid "No Markdown files were found to import."
 msgstr "Es wurden keine Markdown-Dateien zum Importieren gefunden."
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "No match in the archived chats searched so far."
+msgstr "Kein Treffer in den bisher durchsuchten archivierten Chats."
 
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
@@ -25035,6 +25097,10 @@ msgstr "Ölgemälde"
 msgid "Okay, we won't ask again. You can turn it on any time in settings."
 msgstr "Okay, wir fragen nicht mehr. Du kannst ihn jederzeit in den Einstellungen aktivieren."
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "old chats"
+msgstr "alte Chats"
+
 #: src/lib/model-descriptions.ts
 msgid "Old generation cinematic model with higher consistency"
 msgstr "Cineastisches Modell der älteren Generation mit höherer Konsistenz"
@@ -25350,6 +25416,10 @@ msgstr "Nur die ersten {MAX_DOCUMENTS_PER_IMPORT} Dokumente wurden importiert."
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
 msgid "Only the most recent days of this period are included."
 msgstr "Nur die jüngsten Tage dieses Zeitraums sind enthalten."
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Not every archived chat has been searched yet."
+msgstr "Noch nicht alle archivierten Chats wurden durchsucht."
 
 #: src/features/evals/components/model-comparison.tsx
 msgid "Only the newest runs were scanned, so an older model may be missing."
@@ -30161,6 +30231,10 @@ msgstr "Antwortsprache: {0}"
 msgid "Restart Ollama ({0})"
 msgstr "Ollama neu starten ({0})"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "restore"
+msgstr "wiederherstellen"
+
 #: src/features/pages/components/page-version-panel.tsx
 msgid "Restore this version"
 msgstr "Diese Version wiederherstellen"
@@ -31312,6 +31386,11 @@ msgstr "Wissenschaftliche Artikel und PDFs suchen"
 msgid "Search across the entire internet"
 msgstr "Im gesamten Internet suchen"
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Search archived chats"
+msgstr "Archivierte Chats durchsuchen"
+
 #: src/components/command-palette.tsx
 msgid "Search by meaning failed, so related threads are not listed. Try again in a moment."
 msgstr "Die Suche nach Bedeutung ist fehlgeschlagen, daher werden keine verwandten Threads angezeigt. Versuche es gleich noch einmal."
@@ -31439,6 +31518,10 @@ msgstr "Knoten durchsuchen"
 #: src/features/workflow/components/canvas/node-search-dialog.tsx
 msgid "Search nodes..."
 msgstr "Knoten durchsuchen..."
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Search more chats"
+msgstr "Weitere Chats durchsuchen"
 
 #: src/features/prompts/components/variable-insertion.tsx
 msgid "Search or create variable..."
@@ -31598,6 +31681,10 @@ msgstr "Suchen..."
 #: src/features/chat/thread/find/thread-find-bar.tsx
 msgid "Searched the latest messages only"
 msgstr "Nur die neuesten Nachrichten durchsucht"
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Searches the title, project name, folder path and computer name."
+msgstr "Durchsucht Titel, Projektname, Ordnerpfad und Computername."
 
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "Searching"
@@ -39447,6 +39534,14 @@ msgstr "Ultraweitwinkel, architektonisch"
 msgid "unarchive"
 msgstr "Archivierung aufheben"
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Unarchive"
+msgstr "Aus dem Archiv holen"
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Unarchive {title}"
+msgstr "{title} aus dem Archiv holen"
+
 #: src/components/command-palette.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Unarchive thread"
@@ -39618,6 +39713,10 @@ msgstr "Entsperre diesen Chat, um dies zum Thread hinzuzufügen."
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Unlock this chat to ask a side question."
 msgstr "Entsperre diesen Chat, um eine Nebenfrage zu stellen."
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Unlock this chat to restore it."
+msgstr "Chat entsperren, um ihn wiederherzustellen."
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Unlock this chat to start a side chat."

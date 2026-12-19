@@ -136,8 +136,29 @@ export const readableProjectGrantsMeasured = async (
     userId: string,
     options: { measure?: boolean; primary?: boolean } = {},
 ): Promise<{ grants: Map<string, ProjectTitleGrant>; readBytes: number }> => {
+    const { readBytes, rows } = await readableProjectRows(context, projectIds, userId, options);
+    const grants = new Map<string, ProjectTitleGrant>();
+
+    for (const row of rows) {
+        // The organization the caller reads it through, unless the caller owns it: that is the membership a later check re-reads.
+        grants.set(row._id, { organizationId: row.userId === userId ? undefined : row.organizationId, title: row.title });
+    }
+
+    return { grants, readBytes };
+};
+
+/**
+ * The rows of the projects in `projectIds` that `userId` can read, by the rule of {@link readableProject}, in the reads of
+ * {@link readableProjectGrantsMeasured}. Whole rows: a caller that shows more than a title passes each through `forViewer`.
+ */
+export const readableProjectRows = async (
+    context: QueryCtx | MutationCtx,
+    projectIds: ReadonlyArray<Id<"projects">>,
+    userId: string,
+    options: { measure?: boolean; primary?: boolean } = {},
+): Promise<{ readBytes: number; rows: StoredRow<Doc<"projects">>[] }> => {
     if (projectIds.length === 0) {
-        return { grants: new Map(), readBytes: 0 };
+        return { readBytes: 0, rows: [] };
     }
 
     // The export's own reads come from the primary; a view that only names projects reads from a replica.
@@ -169,16 +190,15 @@ export const readableProjectGrantsMeasured = async (
         }
     }
 
-    const grants = new Map<string, ProjectTitleGrant>();
+    const readable = [];
 
     for (const row of rows) {
         if (await mayReadProject(row, userId, async (organizationId) => memberOf.has(organizationId))) {
-            // The organization the caller reads it through, unless the caller owns it: that is the membership a later check re-reads.
-            grants.set(row._id, { organizationId: row.userId === userId ? undefined : row.organizationId, title: row.title });
+            readable.push(row);
         }
     }
 
-    return { grants, readBytes };
+    return { readBytes, rows: readable };
 };
 
 /** A project title and the organization whose membership lets the caller read it (none for a project they own). */

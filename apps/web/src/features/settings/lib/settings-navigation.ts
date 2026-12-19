@@ -2,6 +2,7 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import type { LucideIcon } from "lucide-react";
 import {
+    Archive,
     BookOpen,
     Bot,
     Brain,
@@ -31,6 +32,7 @@ export const SETTINGS_TABS = [
     "app-customization",
     "chat-personalization",
     "chat-knowledge",
+    "chat-archived",
     "app-keyboard",
     "chat-default-models",
     "chat-models",
@@ -105,6 +107,7 @@ export const SETTINGS_NAVIGATION: ReadonlyArray<SettingsNavGroupDefinition> = [
             { icon: UserCog, label: msg`Personalization`, tab: "chat-personalization" },
             { icon: Sparkles, label: msg`System Prompts`, requiresAuth: true, tab: "chat-system-prompts" },
             { icon: BookOpen, label: msg`Knowledge Base`, requiresAuth: true, tab: "chat-knowledge" },
+            { icon: Archive, label: msg`Archived chats`, requiresAuth: true, tab: "chat-archived" },
             { icon: Brain, label: msg`Default Models`, tab: "chat-default-models" },
             { icon: Brain, label: msg`Models`, tab: "chat-models" },
             { icon: Filter, label: msg`Model Restrictions`, requiresAuth: true, tab: "chat-model-filters" },

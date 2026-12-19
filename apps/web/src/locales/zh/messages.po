@@ -972,6 +972,10 @@ msgstr "{comparisonCount, plural, other {# 个模型}}"
 msgid "{connectedCount} connected"
 msgstr "已连接 {connectedCount} 个"
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "{count, plural, one {# archived chat} other {# archived chats}}"
+msgstr "{count, plural, other {# 个已归档聊天}}"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-context-menu.tsx
 msgid "{count, plural, one {# cell cleared} other {# cells cleared}}"
 msgstr "{count, plural, other {已清除 # 个单元格}}"
@@ -987,6 +991,10 @@ msgstr "{count, plural, other {已剪切 # 个单元格}}"
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "{count, plural, one {# comment ready to send to the agent} other {# comments ready to send to the agent}}"
 msgstr "{count, plural, other {# 条评论可发送给智能体}}"
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "{count, plural, one {# matching chat} other {# matching chats}}"
+msgstr "{count, plural, other {# 个匹配的聊天}}"
 
 #: src/features/chat/forward/forward-selection-bar.tsx
 msgid "{count, plural, one {# message selected} other {# messages selected}}"
@@ -4670,6 +4678,16 @@ msgstr "归档对话"
 msgid "Archived"
 msgstr "已归档"
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Archived {archivedOn}"
+msgstr "归档于 {archivedOn}"
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+#: src/features/settings/lib/settings-navigation.ts
+msgid "Archived chats"
+msgstr "已归档聊天"
+
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Archived chats stay searchable, and you can restore them from the archive."
@@ -6892,6 +6910,10 @@ msgstr "聊天文字大小已更新"
 msgid "chat titles"
 msgstr "聊天标题"
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Chat unarchived"
+msgstr "已取消归档聊天"
+
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "Chat with the AI bot in Discord channels. Each channel maps to a separate thread."
 msgstr "在 Discord 频道中与 AI 机器人聊天。每个频道对应一个单独的对话。"
@@ -8390,6 +8412,10 @@ msgstr "压缩的透视"
 msgid "Compressing context..."
 msgstr "正在压缩上下文..."
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "computer"
+msgstr "电脑"
+
 #: src/features/auth/components/device-code-parts.tsx
 #: src/features/chat/host/host-context-row.tsx
 #: src/features/chat/sidebar/thread-context.tsx
@@ -9664,6 +9690,10 @@ msgstr "无法加载 API 密钥。请稍后重试。"
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Could not load approved hosts. Try again later."
 msgstr "无法加载已批准的主机，请稍后重试。"
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Could not load archived chats."
+msgstr "无法加载已归档聊天。"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Could not load image"
@@ -15985,6 +16015,14 @@ msgstr "正在收尾..."
 msgid "Financial data and bank connection APIs"
 msgstr "金融数据与银行连接 API"
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Find a chat by its title, project, folder or computer, and bring it back to your chat list."
+msgstr "按标题、项目、文件夹或电脑查找聊天，并将其恢复到聊天列表。"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "find chat"
+msgstr "查找聊天"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Find files"
@@ -16171,6 +16209,10 @@ msgstr "聚焦聊天：{title}"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Focus Search"
 msgstr "聚焦搜索"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "folder"
+msgstr "文件夹"
 
 #: src/features/chat/host/host-context-row.tsx
 msgid "Folder"
@@ -20718,6 +20760,10 @@ msgstr "正在加载 API 密钥…"
 msgid "Loading approved hosts…"
 msgstr "正在加载已批准的主机…"
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Loading archived chats"
+msgstr "正在加载已归档聊天"
+
 #: src/features/canvas/canvas-panel.tsx
 msgid "Loading canvas editor..."
 msgstr "正在加载画布编辑器..."
@@ -22731,6 +22777,10 @@ msgstr "更多操作"
 msgid "More actions for {0}"
 msgstr "{0} 的更多操作"
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "More archived chats are available."
+msgstr "还有更多已归档聊天。"
+
 #: src/features/chat/thread/message-item.tsx
 msgid "More copy options"
 msgstr "更多复制选项"
@@ -23839,6 +23889,14 @@ msgstr "没有 API 密钥。创建一个开始使用吧。"
 msgid "No API permissions"
 msgstr "无 API 权限"
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "No archived chats match “{query}”."
+msgstr "没有与“{query}”匹配的已归档聊天。"
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "No archived chats yet."
+msgstr "还没有已归档聊天。"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "No archived procedures."
 msgstr "没有已归档的流程。"
@@ -24131,6 +24189,10 @@ msgstr "已不再与你的组织共享"
 #: src/features/projects/components/project-rule-files.tsx
 msgid "No Markdown files were found to import."
 msgstr "未找到可导入的 Markdown 文件。"
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "No match in the archived chats searched so far."
+msgstr "到目前已搜索的已归档聊天中没有匹配项。"
 
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
@@ -25035,6 +25097,10 @@ msgstr "油画"
 msgid "Okay, we won't ask again. You can turn it on any time in settings."
 msgstr "好的，我们不会再询问。你可以随时在设置中开启。"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "old chats"
+msgstr "旧聊天"
+
 #: src/lib/model-descriptions.ts
 msgid "Old generation cinematic model with higher consistency"
 msgstr "一致性更高的上一代电影感模型"
@@ -25350,6 +25416,10 @@ msgstr "仅导入了前 {MAX_DOCUMENTS_PER_IMPORT} 个文档。"
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
 msgid "Only the most recent days of this period are included."
 msgstr "仅包含此期间最近的几天。"
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Not every archived chat has been searched yet."
+msgstr "尚未搜索全部已归档聊天。"
 
 #: src/features/evals/components/model-comparison.tsx
 msgid "Only the newest runs were scanned, so an older model may be missing."
@@ -30161,6 +30231,10 @@ msgstr "回复语言：{0}"
 msgid "Restart Ollama ({0})"
 msgstr "重启 Ollama（{0}）"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "restore"
+msgstr "恢复"
+
 #: src/features/pages/components/page-version-panel.tsx
 msgid "Restore this version"
 msgstr "恢复此版本"
@@ -31312,6 +31386,11 @@ msgstr "搜索学术论文和 PDF"
 msgid "Search across the entire internet"
 msgstr "搜索整个互联网"
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Search archived chats"
+msgstr "搜索已归档聊天"
+
 #: src/components/command-palette.tsx
 msgid "Search by meaning failed, so related threads are not listed. Try again in a moment."
 msgstr "按含义搜索失败，因此未列出相关对话。请稍后重试。"
@@ -31439,6 +31518,10 @@ msgstr "搜索节点"
 #: src/features/workflow/components/canvas/node-search-dialog.tsx
 msgid "Search nodes..."
 msgstr "搜索节点..."
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Search more chats"
+msgstr "搜索更多聊天"
 
 #: src/features/prompts/components/variable-insertion.tsx
 msgid "Search or create variable..."
@@ -31598,6 +31681,10 @@ msgstr "搜索..."
 #: src/features/chat/thread/find/thread-find-bar.tsx
 msgid "Searched the latest messages only"
 msgstr "仅搜索了最新消息"
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Searches the title, project name, folder path and computer name."
+msgstr "搜索标题、项目名称、文件夹路径和电脑名称。"
 
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "Searching"
@@ -39447,6 +39534,14 @@ msgstr "超广角，建筑感"
 msgid "unarchive"
 msgstr "取消归档"
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Unarchive"
+msgstr "取消归档"
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Unarchive {title}"
+msgstr "取消归档 {title}"
+
 #: src/components/command-palette.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Unarchive thread"
@@ -39618,6 +39713,10 @@ msgstr "请解锁此聊天，以将此内容添加到对话。"
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Unlock this chat to ask a side question."
 msgstr "请解锁此聊天，以提出旁支问题。"
+
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Unlock this chat to restore it."
+msgstr "解锁此聊天后才能恢复。"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Unlock this chat to start a side chat."
