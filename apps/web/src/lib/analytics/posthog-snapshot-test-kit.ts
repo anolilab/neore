@@ -47,6 +47,12 @@ export const openPage = (path: string, { referrer }: StartOptions = {}): void =>
 export const startPostHog = (): StartedPostHog => {
     const started: StartedPostHog = { events: [], requests: [] };
 
+    // Nothing leaves the test: every request is recorded at the transport's door and answered as an empty success.
+    // Each test file has its own module graph, so the override ends with the file.
+    posthog._send_request = (options) => {
+        started.requests.push({ body: options.data, url: options.url });
+        options.callback?.({ json: {}, statusCode: 200 });
+    };
     posthog.init("phc_test", {
         ...POSTHOG_OPTIONS,
         ...posthogOptionsForPath(globalThis.location.pathname),
@@ -61,12 +67,6 @@ export const startPostHog = (): StartedPostHog => {
             return sent;
         },
     });
-    // Nothing leaves the test: every request is recorded at the transport's door and answered as an empty success.
-    // Each test file has its own module graph, so the override ends with the file.
-    posthog._send_request = (options) => {
-        started.requests.push({ body: options.data, url: options.url });
-        options.callback?.({ json: {}, statusCode: 200 });
-    };
     // As the app does once measurement consent is given (`PostHogConsentSync`).
     posthog.opt_in_capturing();
 

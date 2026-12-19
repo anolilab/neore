@@ -314,8 +314,8 @@ describe("the maker's cap across shards", () => {
         };
 
         // Refused for want of a place, which it only is because its claim of 49 clashed with the other create's: with no clash it would have
-        // been the 50th link. Its claim is the first thing it writes and the clash refuses it, so it deletes nothing (the harness rolls any
-        // rejected mutation back whole, which is why the rows left cannot show it).
+        // been the 50th link. The refusal is the check; the harness rolls any rejected mutation back whole, so the rows left show nothing, and a
+        // refusal that comes before the create has written anything has nothing to take back.
         await expect(createAsAdmin()).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
         expect(race.deletes).toEqual([]);
     });
