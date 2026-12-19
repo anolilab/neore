@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isBearerPage, isSnapshotPath, redirectsToSnapshot } from "@/lib/snapshot-link";
+import { bearerReferrerMeta, isBearerPage, isSnapshotPath, redirectsToSnapshot } from "@/lib/snapshot-link";
 
 const TOKEN = "34".repeat(32);
 
@@ -17,6 +17,11 @@ describe("redirectsToSnapshot", () => {
         expect(redirectsToSnapshot(`?invite=x&redirectTo=%2Fsnapshot%2F${TOKEN}&other=1`)).toBe(true);
         expect(redirectsToSnapshot({ redirectTo: `/snapshot/${TOKEN}` })).toBe(true);
         expect(redirectsToSnapshot({ redirectTo: `%2Fsnapshot%2F${TOKEN}` })).toBe(true);
+    });
+
+    it("sees a destination the router would read as a JSON string, written with its quotes", () => {
+        expect(redirectsToSnapshot(`?redirectTo=%22%2Fsnapshot%2F${TOKEN}%22`)).toBe(true);
+        expect(redirectsToSnapshot(`?redirectTo=%22%252Fsnapshot%252F${TOKEN}%22`)).toBe(true);
     });
 
     it("sees a destination with a locale prefix, a query or a fragment, and an absolute one", () => {
@@ -55,11 +60,20 @@ describe("isBearerPage", () => {
         expect(isBearerPage("/de/auth/sign-in", search)).toBe(true);
         expect(isBearerPage("/auth/sign-up", search)).toBe(true);
         expect(isBearerPage("/auth/forgot-password", search)).toBe(true);
+        expect(isBearerPage("/auth/callback", search)).toBe(true);
     });
 
     it("does not hold for a sign-in page that returns elsewhere", () => {
         expect(isBearerPage("/auth/sign-in", "?redirectTo=%2Fchat")).toBe(false);
         expect(isBearerPage("/auth/sign-in")).toBe(false);
         expect(isSnapshotPath("/auth/sign-in")).toBe(false);
+    });
+});
+
+describe("bearerReferrerMeta", () => {
+    it("asks for no referrer on a page whose query returns to a snapshot link, as the router parsed it, and on no other", () => {
+        expect(bearerReferrerMeta({ redirectTo: `/snapshot/${TOKEN}` })).toStrictEqual([{ content: "no-referrer", name: "referrer" }]);
+        expect(bearerReferrerMeta({ redirectTo: "/chat" })).toStrictEqual([]);
+        expect(bearerReferrerMeta({})).toStrictEqual([]);
     });
 });

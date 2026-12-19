@@ -213,6 +213,27 @@ describe("AnalyticsProvider", () => {
         );
     });
 
+    it("starts PostHog in memory, without recordings or a saved referrer, on a sign-in page that returns to a snapshot link", async () => {
+        loadPostHog.mockResolvedValue(posthogMock);
+        globalThis.history.replaceState(null, "", "/auth/sign-in?redirectTo=%2Fsnapshot%2Fabc123");
+
+        render(
+            <AnalyticsProvider>
+                <ClientState />
+            </AnalyticsProvider>,
+        );
+
+        await act(async () => {
+            await Promise.resolve();
+        });
+        globalThis.history.replaceState(null, "", "/");
+
+        expect(posthogMock.init).toHaveBeenCalledWith(
+            "key",
+            expect.objectContaining({ disable_session_recording: true, persistence: "memory", save_campaign_params: false, save_referrer: false }),
+        );
+    });
+
     it("logs a failed start and, while online, tries once more after a short wait", async () => {
         vi.useFakeTimers();
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

@@ -42,9 +42,12 @@ const redirectValue = (search: SearchInput): string | undefined => {
     return typeof value === "string" ? value : undefined;
 };
 
+const JSON_QUOTES = /^"|"$/gu;
+
+/** One layer of percent-encoding off, and the quotes the router's JSON reading of a value takes off (`redirectTo=%22%2Fsnapshot%2F…%22`). */
 const decodeOnce = (value: string): string => {
     try {
-        return decodeURIComponent(value);
+        return decodeURIComponent(value).replaceAll(JSON_QUOTES, "");
     } catch {
         return value;
     }
@@ -64,7 +67,7 @@ const parseTarget = (target: string): URL | undefined => {
  * in its query is as much a credential as the link itself: PostHog would record it, and a link followed from it would send it as the referrer.
  */
 export const redirectsToSnapshot = (search: SearchInput = "", nesting = 0): boolean => {
-    let candidate = redirectValue(search);
+    let candidate = redirectValue(search)?.replaceAll(JSON_QUOTES, "");
 
     for (let level = 0; candidate !== undefined && level < MAX_DECODES; level += 1) {
         const target = parseTarget(candidate);
@@ -80,6 +83,14 @@ export const redirectsToSnapshot = (search: SearchInput = "", nesting = 0): bool
 
     return false;
 };
+
+/**
+ * The head entry that keeps requests a page makes from naming its address, for a page whose query names a snapshot link (the response
+ * header says the same for a page load, `middleware/security-middleware.ts`; this covers arriving by navigating inside the app). The
+ * snapshot route sets its own.
+ */
+export const bearerReferrerMeta = (search: SearchInput): { content: string; name: string }[] =>
+    redirectsToSnapshot(search) ? [{ content: "no-referrer", name: "referrer" }] : [];
 
 /** A page that holds a bearer address: a snapshot link, or a page whose query names one as its destination. */
 export const isBearerPage = (pathname: string, search: SearchInput = ""): boolean => isSnapshotPath(pathname) || redirectsToSnapshot(search);
