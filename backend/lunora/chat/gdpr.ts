@@ -102,10 +102,14 @@ export const materializePendingPinRoutesBatch = async (ctx: MutationCtx, userId:
     return { hasMore: page.length === MATERIALIZE_ROWS };
 };
 
+/** Places one erasure call deletes: after its four reads, 21 deletes counted twice stay inside the 50-statement budget (47). */
+const SNAPSHOT_SLOT_ERASURE_BATCH = SNAPSHOT_REMOVAL_BATCH * 3;
+
 /**
  * One batch of the snapshot links the user owns or made (`chat/snapshots.ts`), as many as the call's global-statement budget allows; the
  * deletion workflow calls again while rows remain. A link a grantee made on the user's chat is the grantee's as well as the owner's, so
- * it goes with either account. Once no link is left, the bodies still named for the user (one whose link was never written) go too.
+ * it goes with either account. Once no link is left, the bodies still named for the user (one whose link was never written) go too, and
+ * then the places the user's made links held that no link freed.
  */
 export const eraseChatSnapshotsBatch = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
     const owned = await ctx.db.chatSnapshots.findMany({ consistency: "primary", limit: SNAPSHOT_REMOVAL_BATCH, where: { ownerId: userId } });
@@ -131,7 +135,20 @@ export const eraseChatSnapshotsBatch = async (ctx: MutationCtx, userId: string):
         await ctx.db.delete("chatSnapshotBodies", body._id);
     }
 
-    return { hasMore: bodiesOwned.page.length >= SNAPSHOT_REMOVAL_BATCH || (bodiesRoom > 0 && bodiesMade.page.length >= bodiesRoom) };
+    if (bodies.size > 0) {
+        return { hasMore: true };
+    }
+
+    // Last the maker's places (`chatSnapshotSlots`): a link's own are freed with it above, so these are the ones no link reached (a create
+    // that stopped before its link) and the ones of links another account's erasure took. One delete each; the reads before this left
+    // room for a full page of them.
+    const slots = await ctx.db.chatSnapshotSlots.findMany({ consistency: "primary", limit: SNAPSHOT_SLOT_ERASURE_BATCH, where: { createdBy: userId } });
+
+    for (const slot of slots.page) {
+        await ctx.db.delete("chatSnapshotSlots", slot._id);
+    }
+
+    return { hasMore: slots.page.length >= SNAPSHOT_SLOT_ERASURE_BATCH };
 };
 
 /**

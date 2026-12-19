@@ -77,11 +77,24 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
     };
 });
 
-// A create that races another: the maker's cap check reads one link fewer than there are, as it does when another shard's create lands
-// after the read and before this one's rows are in.
+// A create that races another, or that dies: a hook before its first write (what another shard's create or an account's erasure does in
+// that window), the maker's first read of their own links one short (another shard's create landing after it), the second read of
+// them failing with the deletes after it too (a worker that stops between its insert and its look), and places other creates take
+// just before this one's insert. Every `.global()` statement a create makes through `systemDb` is counted (a write is two).
 const race = vi.hoisted(() => {
-    return { beforeFirstInsert: undefined as ((db: any) => Promise<unknown>) | undefined, hideOneMadeLink: false };
+    return {
+        beforeFirstInsert: undefined as ((db: any) => Promise<unknown>) | undefined,
+        clashSlotInserts: 0,
+        crashAfterFirstMadeRead: false,
+        failDeletes: false,
+        hideOneMadeLink: false,
+        madeReads: 0,
+        statements: 0,
+    };
 });
+
+/** What each write of a `.global()` table costs in D1 statements: it reads the row, then writes it. */
+const WRITE_STATEMENTS: Readonly<Record<string, number>> = { delete: 2, insert: 1, patch: 2 };
 
 vi.mock("../lib/rls/scope", async (importOriginal) => {
     const original = await importOriginal<typeof import("../lib/rls/scope")>();
@@ -95,19 +108,38 @@ vi.mock("../lib/rls/scope", async (importOriginal) => {
                 get: (target, property) => {
                     const value = Reflect.get(target, property, target);
 
-                    // The first write of a create, run after it was authorised: what an account's erasure does in that window.
-                    if (property === "insert" && race.beforeFirstInsert !== undefined) {
-                        return async (...insertArguments: unknown[]) => {
-                            const hook = race.beforeFirstInsert;
-
-                            race.beforeFirstInsert = undefined;
-                            await hook?.(target as never);
-
-                            return await (value as (...rest: unknown[]) => Promise<unknown>).apply(target, insertArguments);
+                    if (property === "delete" && race.failDeletes) {
+                        return async () => {
+                            throw new Error("the worker stopped");
                         };
                     }
 
-                    if (property !== "chatSnapshots") {
+                    if (typeof property === "string" && property in WRITE_STATEMENTS && typeof value === "function") {
+                        return async (...writeArguments: unknown[]) => {
+                            race.statements += WRITE_STATEMENTS[property] ?? 1;
+
+                            if (property === "insert") {
+                                // The first write of a create, run after it was authorised: what an account's erasure does in that window.
+                                const hook = race.beforeFirstInsert;
+
+                                race.beforeFirstInsert = undefined;
+                                await hook?.(target as never);
+
+                                // Another create takes the place this one is about to insert, as one on another shard can.
+                                if (writeArguments[0] === "chatSnapshotSlots" && race.clashSlotInserts > 0) {
+                                    race.clashSlotInserts -= 1;
+                                    await (value as (...rest: unknown[]) => Promise<unknown>).apply(target, [
+                                        "chatSnapshotSlots",
+                                        { ...(writeArguments[1] as object), claimedAt: NOW - 1 },
+                                    ]);
+                                }
+                            }
+
+                            return await (value as (...rest: unknown[]) => Promise<unknown>).apply(target, writeArguments);
+                        };
+                    }
+
+                    if (typeof value !== "object" || value === null) {
                         return typeof value === "function" ? value.bind(target) : value;
                     }
 
@@ -115,16 +147,28 @@ vi.mock("../lib/rls/scope", async (importOriginal) => {
                         get: (table, method) => {
                             const member = Reflect.get(table, method, table);
 
-                            if (method !== "findMany") {
+                            if (method !== "findMany" && method !== "findFirst") {
                                 return typeof member === "function" ? member.bind(table) : member;
                             }
 
                             return async (query: { where?: { createdBy?: string } }) => {
-                                const result = (await (member as (arguments_: unknown) => Promise<{ page: unknown[] }>).call(table, query)) as {
-                                    page: unknown[];
+                                race.statements += 1;
+
+                                if (property === "chatSnapshots" && method === "findMany" && query.where?.createdBy !== undefined) {
+                                    race.madeReads += 1;
+
+                                    if (race.crashAfterFirstMadeRead && race.madeReads > 1) {
+                                        race.failDeletes = true;
+
+                                        throw new Error("the worker stopped");
+                                    }
+                                }
+
+                                const result = (await (member as (arguments_: unknown) => Promise<{ page?: unknown[] }>).call(table, query)) as {
+                                    page?: unknown[];
                                 };
 
-                                if (race.hideOneMadeLink && query.where?.createdBy !== undefined) {
+                                if (property === "chatSnapshots" && race.hideOneMadeLink && query.where?.createdBy !== undefined && result.page) {
                                     race.hideOneMadeLink = false;
 
                                     return { ...result, page: result.page.slice(0, -1) };
@@ -172,6 +216,11 @@ beforeEach(async () => {
 afterEach(() => {
     session.failing = false;
     race.hideOneMadeLink = false;
+    race.clashSlotInserts = 0;
+    race.crashAfterFirstMadeRead = false;
+    race.failDeletes = false;
+    race.madeReads = 0;
+    race.statements = 0;
     race.beforeFirstInsert = undefined;
     limiter.calls.length = 0;
     vi.useRealTimers();
@@ -265,8 +314,8 @@ describe("reading a chat whose stored rows spend the budget", () => {
 });
 
 describe("the maker's cap across shards", () => {
-    it("backs out a link that took the cap over because another create landed first, leaving neither of its rows", async () => {
-        await seedChat();
+    /** The grantee holds admin access on `threadId`; `count` live links of theirs on another owner's chat each hold a place (0 … count - 1). */
+    const grantAdminWithLinks = async (count: number, extra: { expiresAt?: number; skip?: number } = {}) => {
         await harness.run(
             async (ctx: any) => await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "admin", threadId, userId: ADMIN }),
         );
@@ -274,41 +323,255 @@ describe("the maker's cap across shards", () => {
             async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Theirs", userId: STRANGER }),
         )) as string;
 
-        await harness.run(async (ctx: any) => {
-            for (let index = 0; index < 50; index += 1) {
-                const bodyId = await ctx.db.insert("chatSnapshotBodies", {
-                    createdBy: "body-maker",
-                    expiresAt: NOW + 30 * DAY_MS,
-                    messages: [],
-                    ownerId: "body-owner",
-                });
-
-                await ctx.db.insert("chatSnapshots", {
-                    audience: "anyone",
-                    bodyId,
+        for (let index = 0; index < count; index += 1) {
+            await insertLink(
+                {
                     createdAt: NOW,
                     createdBy: ADMIN,
-                    expiresAt: NOW + 30 * DAY_MS,
-                    includesToolDetails: false,
-                    messageCount: 0,
+                    ...(index === extra.skip && extra.expiresAt !== undefined && { expiresAt: extra.expiresAt }),
                     ownerId: STRANGER,
-                    threadId: otherChat,
+                    slot: index,
                     tokenHash: `made-${String(index)}`,
-                });
-            }
-        });
+                },
+                otherChat,
+            );
+        }
+    };
 
+    const madeByAdmin = async () => ((await rows("chatSnapshots")) as { createdBy: string }[]).filter((row) => row.createdBy === ADMIN);
+
+    const createAsAdmin = async () => {
         const { digest } = await draftOf(ADMIN);
+
+        return await as(ADMIN).mutation(
+            snapshots.createSnapshot as never,
+            { audience: "anyone", days: 7, digest, includeToolDetails: false, threadId } as never,
+        );
+    };
+
+    it("never holds a 51st link when a create stops between its insert and its look, as the old recount let it", async () => {
+        await seedChat();
+        await grantAdminWithLinks(50);
+
+        // The count read one link short, the insert in, then the worker stops before it can look again or take its rows back out.
+        race.hideOneMadeLink = true;
+        race.crashAfterFirstMadeRead = true;
+
+        await expect(createAsAdmin()).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
+        expect(await madeByAdmin()).toHaveLength(50);
+        expect(await rows("chatSnapshotSlots")).toHaveLength(50);
+    });
+
+    it("refuses the create that loses a race for the last place, and takes nothing of it", async () => {
+        await seedChat();
+        await grantAdminWithLinks(49);
+
         const before = { bodies: (await rows("chatSnapshotBodies")).length, links: (await rows("chatSnapshots")).length };
 
-        // 50 links are in, but the cap check reads 49 of them: the 50th landed after it, from another shard.
-        race.hideOneMadeLink = true;
+        // Another shard's create takes place 49 and its link after this one read the places and before it writes its own.
+        race.beforeFirstInsert = async (db) => {
+            const slotId = await db.insert("chatSnapshotSlots", { claimedAt: NOW, createdBy: ADMIN, expiresAt: NOW + 30 * DAY_MS, slot: 49 });
+            const bodyId = await db.insert("chatSnapshotBodies", { createdBy: ADMIN, expiresAt: NOW + 30 * DAY_MS, messages: [], ownerId: STRANGER });
 
-        await expect(
-            as(ADMIN).mutation(snapshots.createSnapshot as never, { audience: "anyone", days: 7, digest, includeToolDetails: false, threadId } as never),
-        ).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
+            await db.insert("chatSnapshots", {
+                audience: "anyone",
+                bodyId,
+                createdAt: NOW,
+                createdBy: ADMIN,
+                expiresAt: NOW + 30 * DAY_MS,
+                includesToolDetails: false,
+                messageCount: 0,
+                ownerId: STRANGER,
+                slotId,
+                threadId,
+                tokenHash: "raced",
+            });
+        };
+
+        // Refused for want of a place, which it only is because its claim of 49 clashed with the other create's: with no clash it would have
+        // been the 50th link. The harness rolls a failed mutation back whole, the other create's rows (written inside it) with its own.
+        await expect(createAsAdmin()).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
         expect(await rows("chatSnapshots")).toHaveLength(before.links);
         expect(await rows("chatSnapshotBodies")).toHaveLength(before.bodies);
+        expect(await rows("chatSnapshotSlots")).toHaveLength(49);
+    });
+
+    it("takes the next free place after a lost race when one is left", async () => {
+        await seedChat();
+        await grantAdminWithLinks(48);
+
+        // The place this create read as free (48) is taken by another create before it writes; 49 is still free.
+        race.beforeFirstInsert = async (db) => {
+            await db.insert("chatSnapshotSlots", { claimedAt: NOW, createdBy: ADMIN, expiresAt: NOW + 30 * DAY_MS, slot: 48 });
+        };
+
+        await expect(createAsAdmin()).resolves.toMatchObject({ token: expect.any(String) });
+
+        const slots = ((await rows("chatSnapshotSlots")) as { slot: number }[]).map((row) => row.slot).toSorted((a, b) => a - b);
+
+        expect(slots).toEqual(Array.from({ length: 50 }, (_unused, index) => index));
+    });
+
+    it("hands out no place twice to creates that run at once", async () => {
+        await seedChat();
+        await grantAdminWithLinks(40);
+
+        const attempts = await Promise.allSettled(Array.from({ length: 15 }, () => createAsAdmin()));
+
+        expect(attempts.filter((attempt) => attempt.status === "fulfilled")).toHaveLength(10);
+        expect(await madeByAdmin()).toHaveLength(50);
+
+        const slots = ((await rows("chatSnapshotSlots")) as { slot: number }[]).map((row) => row.slot);
+
+        expect(new Set(slots).size).toBe(slots.length);
+    });
+
+    it("stays within the Worker's 50 `.global()` statements in its worst case: three rounds for a place, an expired holder, the back-out", async () => {
+        await seedChat();
+        await grantAdminWithLinks(48, { expiresAt: NOW - 1, skip: 20 });
+
+        // The two free places (48, 49) are each taken just before it writes, so it goes a third round and takes the expired link's (20), whose
+        // row it deletes; the maker's grant is then withdrawn, so it backs out the three rows it wrote.
+        race.clashSlotInserts = 2;
+        race.beforeFirstInsert = async (db) => {
+            const grants = await db.threadAccess.findMany({ consistency: "primary", where: { userId: ADMIN } });
+
+            for (const grant of grants.page as { _id: string }[]) {
+                await db.delete("threadAccess", grant._id);
+            }
+        };
+        race.statements = 0;
+
+        await expect(createAsAdmin()).rejects.toMatchObject({ code: "FORBIDDEN" });
+        // What the create itself writes and reads through `systemDb`; the draft's and the checks' reads of other tables (access, membership, the erasing mark, twice) are about 16 more, so the worst case is about 35 of the 50.
+        expect(race.statements).toBeGreaterThan(15);
+        expect(race.statements).toBeLessThanOrEqual(34);
+    });
+
+    it("gives the place of a link that has lapsed to the next create, before the sweep has taken it", async () => {
+        await seedChat();
+        await grantAdminWithLinks(50, { expiresAt: NOW - 1, skip: 7 });
+
+        await expect(createAsAdmin()).resolves.toMatchObject({ token: expect.any(String) });
+
+        const slots = ((await rows("chatSnapshotSlots")) as { expiresAt: number; slot: number }[]).filter((row) => row.slot === 7);
+
+        expect(slots).toHaveLength(1);
+        expect(slots[0]?.expiresAt).toBeGreaterThan(NOW);
+    });
+
+    it("frees the place of a revoked link, so the next create fits", async () => {
+        await seedChat();
+        await grantAdminWithLinks(50);
+
+        await expect(createAsAdmin()).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
+
+        const [first] = (await rows("chatSnapshots")) as { _id: string }[];
+
+        await as(ADMIN).mutation(snapshots.revokeSnapshot as never, { snapshotId: first?._id } as never);
+
+        await expect(createAsAdmin()).resolves.toMatchObject({ token: expect.any(String) });
+        expect(await rows("chatSnapshotSlots")).toHaveLength(50);
+    });
+
+    it("counts a link made before places existed against the cap, and leaves the places above it", async () => {
+        await seedChat();
+        await grantAdminWithLinks(40);
+
+        // Ten links with no place: only the 40 places 0 … 39 fit beside them, and they are all taken.
+        for (let index = 0; index < 10; index += 1) {
+            await insertLink({ createdAt: NOW, createdBy: ADMIN, ownerId: STRANGER, tokenHash: `legacy-${String(index)}` });
+        }
+
+        await expect(createAsAdmin()).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
+        expect(await as(ADMIN).query(snapshots.listSnapshots as never, {} as never)).toHaveLength(50);
+    });
+
+    describe("links a guest merge moved to the maker, which keep the places the guest made them under", () => {
+        const otherChat = async () =>
+            (await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Theirs", userId: STRANGER }))) as string;
+
+        it("counts them against the cap, so the account cannot hold 50 of its own beside them", async () => {
+            await seedChat();
+            await harness.run(
+                async (ctx: any) => await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "admin", threadId, userId: ADMIN }),
+            );
+            const chat = await otherChat();
+
+            for (let index = 0; index < 10; index += 1) {
+                await insertLink({ createdAt: NOW, createdBy: ADMIN, ownerId: STRANGER, slot: index, tokenHash: `own-${String(index)}` }, chat);
+            }
+
+            for (let index = 0; index < 39; index += 1) {
+                await insertLink(
+                    { createdAt: NOW, createdBy: ADMIN, ownerId: STRANGER, slot: index, slotOwner: "guest-merged", tokenHash: `merged-${String(index)}` },
+                    chat,
+                );
+            }
+
+            // 49 live links: one more fits, and it takes a place below the range the merged ones left (50 less 39).
+            await expect(createAsAdmin()).resolves.toMatchObject({ token: expect.any(String) });
+            expect(await madeByAdmin()).toHaveLength(50);
+            await expect(createAsAdmin()).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
+        });
+
+        it("refuses a create while a place the maker holds lies above the range the merged links left", async () => {
+            await seedChat();
+            await harness.run(
+                async (ctx: any) => await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "admin", threadId, userId: ADMIN }),
+            );
+            const chat = await otherChat();
+
+            // Place 45 is the maker's own; 20 merged links shrink the range to 30, and places 0 … 29 are free below the one held above it.
+            await insertLink({ createdAt: NOW, createdBy: ADMIN, ownerId: STRANGER, slot: 45, tokenHash: "high" }, chat);
+
+            for (let index = 0; index < 20; index += 1) {
+                await insertLink(
+                    { createdAt: NOW, createdBy: ADMIN, ownerId: STRANGER, slot: index, slotOwner: "guest-merged", tokenHash: `merged-${String(index)}` },
+                    chat,
+                );
+            }
+
+            await expect(createAsAdmin()).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
+        });
+
+        it("lets the account create again once its merged links are revoked", async () => {
+            await seedChat();
+            await harness.run(
+                async (ctx: any) => await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "admin", threadId, userId: ADMIN }),
+            );
+            const chat = await otherChat();
+
+            for (let index = 0; index < 50; index += 1) {
+                await insertLink(
+                    { createdAt: NOW, createdBy: ADMIN, ownerId: STRANGER, slot: index, slotOwner: "guest-merged", tokenHash: `merged-${String(index)}` },
+                    chat,
+                );
+            }
+
+            await expect(createAsAdmin()).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
+
+            const [first] = (await rows("chatSnapshots")) as { _id: string }[];
+
+            await as(ADMIN).mutation(snapshots.revokeSnapshot as never, { snapshotId: first?._id } as never);
+
+            await expect(createAsAdmin()).resolves.toMatchObject({ token: expect.any(String) });
+            // The merged link's place (the guest's) went with it; the new link's is the account's own.
+            expect(((await rows("chatSnapshotSlots")) as { createdBy: string }[]).filter((row) => row.createdBy === ADMIN)).toHaveLength(1);
+        });
+    });
+
+    it("reclaims the places an expired link and an unused claim left, with the sweep", async () => {
+        await grantAdminWithLinks(3);
+        await harness.run(async (ctx: any) => {
+            // A create that claimed a place and stopped before its link: only the place, lapsing with the expiry it named.
+            await ctx.db.insert("chatSnapshotSlots", { claimedAt: NOW - 2 * DAY_MS, createdBy: ADMIN, expiresAt: NOW - 1, slot: 10 });
+            await ctx.db.insert("chatSnapshotSlots", { claimedAt: NOW, createdBy: ADMIN, expiresAt: NOW + DAY_MS, slot: 11 });
+        });
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(snapshots.sweepExpiredSnapshots, {}));
+
+        expect(((await rows("chatSnapshotSlots")) as { slot: number }[]).map((row) => row.slot).toSorted((a, b) => a - b)).toEqual([0, 1, 2, 11]);
     });
 
     it("backs out both rows when the maker's grant is removed after the create was authorised, as an account's erasure does", async () => {

@@ -6234,6 +6234,53 @@
       "relations": {},
       "shardMode": "global:d1"
     },
+    "chatSnapshotSlots": {
+      "commitOrdered": false,
+      "fields": {
+        "claimedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "createdBy": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "expiresAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "slot": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "by_createdBy_and_slot": {
+          "fields": [
+            "createdBy",
+            "slot"
+          ],
+          "unique": true
+        },
+        "by_expiresAt": {
+          "fields": [
+            "expiresAt"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "global:d1"
+    },
     "chatSnapshots": {
       "commitOrdered": false,
       "fields": {
@@ -6307,6 +6354,13 @@
           "nullable": false,
           "optional": false,
           "unique": false
+        },
+        "slotId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "ref": "chatSnapshotSlots"
         },
         "threadId": {
           "kind": "id",

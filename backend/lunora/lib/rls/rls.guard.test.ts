@@ -104,6 +104,7 @@ const SYSTEM_DB_IMPORTERS = [
     "browser/human-check-card.ts",
     // Snapshot links: the token's hash is the capability; owner and maker are checked in each procedure.
     "chat/snapshots.ts",
+    "chat/lib/snapshot-slots.ts",
     "chat/lib/snapshot-store.ts",
 ].toSorted(byName);
 

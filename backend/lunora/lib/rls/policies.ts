@@ -491,6 +491,8 @@ export const UNPOLICED_TABLES: Record<string, string> = {
         "the frozen messages of a snapshot link, read by id after `chatSnapshots` passed expiry and audience (`chat/snapshots.ts`); no client reads it",
     chatSnapshots:
         "snapshot links: read and written through `systemDb` by the procedures of `chat/snapshots.ts`, which decide on the owner, the maker and the token; the anonymous read finds a row only by the SHA-256 of its token",
+    chatSnapshotSlots:
+        "a maker's places among their live snapshot links, with no content; claimed and freed by the procedures of `chat/snapshots.ts` and the removals of `chat/lib/snapshot-store.ts`, through `systemDb`; no client reads it",
     cleanupConfigs: "admin-only configuration",
     cleanupLogs: "admin-only logs",
     connectorDefinitions: "global connector catalog",

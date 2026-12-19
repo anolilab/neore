@@ -860,6 +860,9 @@ export const schema = defineSchema({
         messageCount: v.number(),
         organizationId: v.optional(v.string()),
         ownerId: v.string(),
+        // The maker's place this link holds (`chatSnapshotSlots`): freed with the link by every removal. Absent on a link made before the
+        // slots existed, which `createSnapshot` counts against the cap by itself.
+        slotId: v.optional(v.id("chatSnapshotSlots")),
         threadId: v.id("threads"),
         title: v.optional(v.string()),
         tokenHash: v.string(),
@@ -869,6 +872,22 @@ export const schema = defineSchema({
         .index("by_thread", ["threadId"])
         .index("by_owner", ["ownerId"])
         .index("by_createdBy", ["createdBy"])
+        .index("by_expiresAt", ["expiresAt"]),
+
+    /**
+     * One place in a maker's cap of live snapshot links (`chat/lib/snapshot-slots.ts`): `slot` is `0 … SNAPSHOT_MAX_PER_MAKER - 1`, and the
+     * unique `(createdBy, slot)` index refuses a second claim of the same place, so the cap holds however many creates run at once and from
+     * whichever shard. It lapses with its link (`expiresAt` is the link's) and goes with it on a revoke, a sweep or an erasure; a place a
+     * create claimed and never used lapses at the expiry it named. Holds no content: the maker's id, a number and two dates.
+     */
+    chatSnapshotSlots: defineTable({
+        claimedAt: v.number(),
+        createdBy: v.string(),
+        expiresAt: v.number(),
+        slot: v.number(),
+    })
+        .global()
+        .index("by_createdBy_and_slot", ["createdBy", "slot"], { unique: true })
         .index("by_expiresAt", ["expiresAt"]),
 
     cleanupConfigs: defineTable({
