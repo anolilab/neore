@@ -4207,6 +4207,10 @@ msgstr "Another action uses this key combination, so it does not run the command
 msgid "Another assistant"
 msgstr "Another assistant"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Another snapshot link was being made at the same time. Try again."
+msgstr "Another snapshot link was being made at the same time. Try again."
+
 #: src/features/evals/components/run-detail.tsx
 msgid "Answer"
 msgstr "Answer"

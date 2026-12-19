@@ -4208,6 +4208,10 @@ msgstr "Une autre action utilise cette combinaison de touches, elle n'exécute d
 msgid "Another assistant"
 msgstr "Un autre assistant"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Another snapshot link was being made at the same time. Try again."
+msgstr "Un autre lien d'instantané était en cours de création en même temps. Réessayez."
+
 #: src/features/evals/components/run-detail.tsx
 msgid "Answer"
 msgstr "Réponse"
