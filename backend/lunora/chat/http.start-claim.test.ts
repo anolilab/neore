@@ -1042,6 +1042,37 @@ describe("/chat/start with clientMessageId", () => {
         expect(await countRows("startClaimRoutes")).toBe(0);
     });
 
+    it("backfills more legacy claims than one page holds across several runs, each saving its place", async () => {
+        for (let index = 0; index < 20; index += 1) {
+            await run(
+                async (ctx) =>
+                    await ctx.db.insert("idempotencyClaims", {
+                        claimedAt: 1,
+                        expiresAt: Date.now() + CHAT_START_CLAIM_TTL_MS,
+                        key: `c-${String(index).padStart(2, "0")}:old`,
+                        result: JSON.stringify({ fingerprint: "f", messageId: "m1", threadId }),
+                        scope: CHAT_START_SCOPE,
+                        userId: `c-${String(index).padStart(2, "0")}`,
+                    }),
+            );
+        }
+
+        const first = await run(async (ctx) => await backfillStartClaimRoutesPage(ctx, "many"));
+
+        expect(first.isDone).toBe(false);
+
+        const second = await run(async (ctx) => await backfillStartClaimRoutesPage(ctx, "many"));
+
+        expect(second.isDone).toBe(true);
+
+        const linked = (await run(async (ctx) => await ctx.db.query("idempotencyClaims").collect())).filter(
+            (claim: { scope: string; threadId?: string }) => claim.scope === CHAT_START_SCOPE && claim.threadId === threadId,
+        );
+
+        expect(linked).toHaveLength(20);
+        expect(await countRows("startClaimRoutes")).toBe(20);
+    });
+
     it("sweeps the claims a merged guest made when the account they merged into is erased", async () => {
         await run(
             async (ctx) =>
@@ -1127,14 +1158,17 @@ describe("/chat/start with clientMessageId", () => {
         state.erasedUsers.add("collaborator");
         state.userId = "collaborator";
 
-        await expect(send({ clientMessageId: "after-erasure", threadId })).rejects.toThrow();
+        await expect(send({ clientMessageId: "after-erasure", threadId })).rejects.toMatchObject({
+            code: "CONFLICT",
+            message: expect.stringContaining("erased"),
+        });
 
         expect(await countRows("messages")).toBe(0);
         expect(await countRows("startClaimRoutes")).toBe(0);
         state.erasedUsers.clear();
     });
 
-    it("a second pass of the erasure sweep removes a send that was admitted before the marker and saved after the first pass read the routes", async () => {
+    it("a second pass of the sweep removes the claim and route a send recorded after the first pass read the routes", async () => {
         await run(
             async (ctx) =>
                 await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId, userId: "collaborator" }),

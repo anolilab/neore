@@ -486,8 +486,11 @@ export const dropStartClaimRoute = internalMutation
         return null;
     });
 
-/** Claims one backfill step reads: bounded reads and writes in one housekeeping run. */
-const BACKFILL_CLAIMS_PAGE = 100;
+/**
+ * Claims one backfill step reads. A legacy collaborator claim costs up to three global statements (the owner's account for a guest, the
+ * route read, the route insert), and a Free-plan Worker allows 50 per invocation, so a page stays well under it and the cursor is saved.
+ */
+const BACKFILL_CLAIMS_PAGE = 15;
 
 /** A backfill marker never expires on its own within the window that matters: a year, as the claims it covers could outlive a day. */
 const BACKFILL_MARKER_TTL_MS = 365 * 24 * 60 * 60 * 1000;

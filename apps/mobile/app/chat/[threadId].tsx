@@ -777,7 +777,7 @@ const Chat = () => {
     // A failed lookup lets the resend go: the server checks the same chat when it answers.
     // The error that stops the resend, or undefined to let it go: a chat that is locked or deleted drops the item (a refusal of the chat),
     // while one in the trash, which its owner can undo, or one the person may no longer write to, keeps the prompt with the reason.
-    const savedChatStop = async (item: ReturnedPrompt, target: string | undefined): Promise<ChatError | undefined> => {
+    const savedChatStop = async (item: ReturnedPrompt, target: string | undefined, isSignedOut: () => boolean): Promise<ChatError | undefined> => {
         // Checked on every resend, linked item or not: a chat that was in the trash or not writable then may be so no longer, and a
         // link is not proof the chat still takes the send (a later attempt would otherwise be refused, and the item dropped).
         if (target !== undefined || item.clientMessageId === null) {
@@ -809,6 +809,11 @@ const Chat = () => {
             return new ChatError(reason, { code: "thread_unavailable", isRefusal: true, status: 403 });
         }
 
+        // A sign-out that came while the lookup was out cleared the store and ended its sends: it writes nothing back into it.
+        if (isSignedOut()) {
+            return undefined;
+        }
+
         returnedPrompts.forget(saved.threadId, lookedUpAt, { isGone: saved.outcome === "gone" });
 
         // A chat read successfully since the lookup began is open: the stale refusal stops nothing.
@@ -822,11 +827,23 @@ const Chat = () => {
         return new ChatError("This chat is locked or no longer available.", { code: "thread_locked", isRefusal: true, status: 403 });
     };
 
+    // Only a chat on screen speaks: a covered one has no controls in view, and a late notice would interrupt the screen being used.
+    const announceWhenShown = (message: string): void => {
+        if (isFocusedRef.current) {
+            AccessibilityInfo.announceForAccessibility(message);
+        }
+    };
+
     // Sends the composer's prompt, or resends a returned prompt (`from`), which leaves the composer as it is.
     const send = async (from: ReturnedPrompt | undefined) => {
         // The composer as the last write left it (`draft`), not as this render saw it: an edit made just before the press
         // is what is sent.
         const prompt = from ? from.prompt : draft.get().trim();
+
+        // An item discarded since its button was rendered is not sent: the press acted on a row that was already gone.
+        if (from && !returnedPrompts.has(from.id)) {
+            return;
+        }
 
         if (!prompt || sending || sendControl.disabled) {
             return;
@@ -905,7 +922,7 @@ const Chat = () => {
             getClient().setAuthToken(jwt);
 
             // A prompt of a new chat whose answer was lost: its chat may have been locked or deleted since (`savedChatStop`).
-            const stop = resent ? await savedChatStop(resent, target) : undefined;
+            const stop = resent ? await savedChatStop(resent, target, () => sendSession.isSignedOut()) : undefined;
 
             if (stop) {
                 throw stop;
@@ -959,7 +976,8 @@ const Chat = () => {
                 const notice = started.duplicate === true ? RESENT_ELSEWHERE_MESSAGE : RESENT_AS_NEW_CHAT_MESSAGE;
 
                 setError(notice);
-                AccessibilityInfo.announceForAccessibility(notice);
+
+                announceWhenShown(notice);
 
                 return;
             }
@@ -1073,8 +1091,9 @@ const Chat = () => {
                 }
 
                 setError(REFUSED_MESSAGE);
+
                 // TalkBack does not read the alert line by itself: the refusal is said, as the failures of a send are.
-                AccessibilityInfo.announceForAccessibility(REFUSED_MESSAGE);
+                announceWhenShown(REFUSED_MESSAGE);
 
                 return;
             }
@@ -1098,8 +1117,9 @@ const Chat = () => {
                 }
 
                 setError(REFUSED_MESSAGE);
+
                 // TalkBack does not read the alert line by itself: the refusal is said, as the failures of a send are.
-                AccessibilityInfo.announceForAccessibility(REFUSED_MESSAGE);
+                announceWhenShown(REFUSED_MESSAGE);
 
                 return;
             }

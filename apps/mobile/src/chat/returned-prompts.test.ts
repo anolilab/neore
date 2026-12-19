@@ -214,6 +214,16 @@ describe(createReturnedPrompts, () => {
         expect(store.unsavedChats()).toStrictEqual([]);
     });
 
+    it("says whether an item is still queued, wherever it is", () => {
+        const store = createReturnedPrompts();
+        const id = store.add("t1", { clientMessageId: "a", prompt: "first", reason: "x" });
+
+        expect(store.has(id)).toBe(true);
+
+        store.remove(id);
+        expect(store.has(id)).toBe(false);
+    });
+
     it("counts every refusal of a chat, even one already refused", () => {
         const store = createReturnedPrompts();
 

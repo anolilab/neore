@@ -56,6 +56,8 @@ export interface ReturnedPrompts {
      * stale answer forgets nothing.
      */
     forget: (chat: string, observedAt?: number, options?: { isGone?: boolean }) => void;
+    /** Whether the item is still queued, wherever it is now. */
+    has: (id: string) => boolean;
     /** Whether the server refused the chat and nothing has read it since: no item is kept for it. */
     isRefused: (chat: string) => boolean;
     /** The chat's items, oldest first. The same array until the chat's items change. */
@@ -185,6 +187,7 @@ export const createReturnedPrompts = ({ now = Date.now }: { now?: () => number }
                 }
             }
         },
+        has: (id) => chatOf(id) !== undefined,
         isRefused: (chat) => refused.has(chat),
         list: itemsOf,
         move: (from, to) => {
