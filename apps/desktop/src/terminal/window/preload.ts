@@ -17,11 +17,13 @@ const subscribe = <Payload>(channel: string, handler: (payload: Payload) => void
 
 const api: TerminalWindowApi = {
     ack: (chars) => ipcRenderer.invoke(TERMINAL_CHANNEL.ack, chars),
+    allowProgramCopy: () => ipcRenderer.invoke(TERMINAL_CHANNEL.allowProgramCopy),
     copy: (text) => ipcRenderer.invoke(TERMINAL_CHANNEL.copy, text),
     input: (data) => ipcRenderer.invoke(TERMINAL_CHANNEL.input, data),
     onData: (handler) => subscribe<string>(TERMINAL_EVENT.data, handler),
     onExit: (handler) => subscribe<TerminalExit>(TERMINAL_EVENT.exit, handler),
     paste: () => ipcRenderer.invoke(TERMINAL_CHANNEL.paste),
+    programCopy: (text) => ipcRenderer.invoke(TERMINAL_CHANNEL.programCopy, text),
     resize: (cols, rows) => ipcRenderer.invoke(TERMINAL_CHANNEL.resize, { cols, rows }),
     start: (cols, rows) => ipcRenderer.invoke(TERMINAL_CHANNEL.start, { cols, rows }),
 };

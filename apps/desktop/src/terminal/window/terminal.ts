@@ -60,7 +60,8 @@ const { fit, term } = createView();
 // Page-wide state, kept on one object so the functions below assign properties rather than module bindings.
 // `generation` names the shell the page is on, so a reply that outlives its shell can be told apart; `ended` is
 // set when the current one has already exited, which can happen before its start request is answered.
-const state: { ended: boolean; generation: number; notice?: ReturnType<typeof setTimeout>; running: boolean; starting: boolean } = {
+const state: { asked: boolean; ended: boolean; generation: number; notice?: ReturnType<typeof setTimeout>; running: boolean; starting: boolean } = {
+    asked: false,
     ended: false,
     generation: 0,
     running: false,
@@ -68,15 +69,18 @@ const state: { ended: boolean; generation: number; notice?: ReturnType<typeof se
 };
 
 const NOTICE_MS = 5000;
-const showNotice = (text: string): void => {
+const ASK_MS = 20_000;
+/** `ask` adds the button that lets this session write the clipboard; it stays up longer so there is time to read it. */
+const showNotice = (text: string, ask = false): void => {
     const notice = $("notice");
 
-    notice.textContent = text;
+    $("notice-text").textContent = text;
+    $("allow-copy").hidden = !ask;
     notice.hidden = false;
     clearTimeout(state.notice);
     state.notice = setTimeout(() => {
         notice.hidden = true;
-    }, NOTICE_MS);
+    }, ask ? ASK_MS : NOTICE_MS);
 };
 
 const pasteFromClipboard = async (): Promise<void> => {
@@ -165,6 +169,7 @@ const start = async (): Promise<void> => {
     state.starting = true;
     state.generation += 1;
     state.ended = false;
+    state.asked = false;
     startupInput.clear();
     $("ended").hidden = true;
     // A new shell starts on an empty screen and an empty buffer.
@@ -194,13 +199,26 @@ const start = async (): Promise<void> => {
     }
 };
 
+/** On a server the main process refuses until the user allows it. The program is told nothing either way; the user is asked once per shell. */
+const copyFromProgram = async (text: string): Promise<void> => {
+    const { generation } = state;
+    const written = await api.programCopy(text);
+
+    if (written || state.asked || generation !== state.generation) {
+        return;
+    }
+
+    state.asked = true;
+    showNotice("This session asked to copy to the clipboard.", true);
+};
+
 // OSC 52 (tmux, vim, anything over SSH): write only, and never answered. It writes whichever window the shell is in, focused or
 // not, because the program that asked is the user's own and the copy changes nothing on screen.
 term.parser.registerOscHandler(OSC_SET_CLIPBOARD, (data) => {
     const action = parseOsc52(data, MAX_COPY_CHARS);
 
     if (action.kind === "copy") {
-        quietly(api.copy(action.text));
+        quietly(copyFromProgram(action.text));
     } else if (action.kind === "too-large") {
         showNotice("A program asked to copy more than 1 MiB, so nothing was copied.");
     }
@@ -241,6 +259,10 @@ api.onExit((exit: TerminalExit) => {
 });
 
 $("restart").addEventListener("click", () => start());
+$("allow-copy").addEventListener("click", () => {
+    $("notice").hidden = true;
+    quietly(api.allowProgramCopy());
+});
 
 window.addEventListener("resize", () => fit.fit());
 
