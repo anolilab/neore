@@ -22,6 +22,7 @@ import { callOnShard } from "../lib/cross-shard";
 import { ONE_DAY_MS } from "../lib/constants";
 import { authMutation, authQuery, publicAction, rateLimit } from "../lib/crpc";
 import { getSessionUser } from "../lib/crpc-auth-helpers";
+import { chatLogger } from "../lib/logger";
 import { rateLimitGuard, shareLinkBucket } from "../lib/rate-limiter";
 import { systemDb } from "../lib/rls/scope";
 import { MAX_LENGTH } from "../lib/validators";
@@ -79,22 +80,44 @@ interface CreatedRows {
     slotId?: Id<"chatSnapshotSlots">;
 }
 
-/** Takes back what a create that failed had written, in the order that leaves nothing unreachable: the row (with its body and place), or the body, then the place. */
+/**
+ * Takes back what a create that failed had written: the row (with its body and place) in the order that leaves nothing unreachable, or,
+ * when no link was written, the body and the place, each tried on its own (nothing names them, so neither is the other's record). It
+ * never throws: the create's own error is what the caller must see (a lapsed deadline is the retryable `SNAPSHOT_BUSY`), and a
+ * cleanup that failed leaves its rows for the expiry sweep, or for a revoke when the link is there. Only counts are logged.
+ */
 const backOutCreate = async (context: Pick<MutationCtx, "db">, made: CreatedRows): Promise<void> => {
     if (made.id !== undefined && made.bodyId !== undefined) {
-        await deleteSnapshotRows(context, [{ _id: made.id, bodyId: made.bodyId, ...(made.slotId !== undefined && { slotId: made.slotId }) }]);
+        try {
+            await deleteSnapshotRows(context, [{ _id: made.id, bodyId: made.bodyId, ...(made.slotId !== undefined && { slotId: made.slotId }) }]);
+        } catch {
+            chatLogger.warn("snapshot create: back-out failed, the link is left for a revoke", { linked: 1 });
+        }
 
         return;
     }
 
     const db = systemDb(context);
+    let left = 0;
 
     if (made.bodyId !== undefined) {
-        await db.delete("chatSnapshotBodies", made.bodyId);
+        try {
+            await db.delete("chatSnapshotBodies", made.bodyId);
+        } catch {
+            left += 1;
+        }
     }
 
     if (made.slotId !== undefined) {
-        await db.delete("chatSnapshotSlots", made.slotId);
+        try {
+            await db.delete("chatSnapshotSlots", made.slotId);
+        } catch {
+            left += 1;
+        }
+    }
+
+    if (left > 0) {
+        chatLogger.warn("snapshot create: back-out failed, the rows are left for the expiry sweep", { left, linked: 0 });
     }
 };
 

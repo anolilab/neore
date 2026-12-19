@@ -864,6 +864,26 @@ describe("the maker's cap across shards", () => {
             await expect(attempt(ADMIN)).resolves.toMatchObject({ token: expect.any(String) });
         });
 
+        it("answers the create's own refusal, and leaves the link in place, when the back-out of a written link fails at its place", async () => {
+            await seedChat();
+            await grantAdmin();
+
+            const { digest } = await draftOf(ADMIN);
+
+            race.deletes.length = 0;
+            race.failDeleteOf = "chatSnapshotSlots";
+            race.beforeFirstInsert = async (db) => {
+                await db.insert("accountMoves", { createdAt: NOW, kind: "erasing", userId: ADMIN });
+            };
+
+            await expect(
+                as(ADMIN).mutation(snapshots.createSnapshot as never, { audience: "anyone", days: 7, digest, includeToolDetails: false, threadId } as never),
+            ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+            // The ordered removal stopped at the place, before the link: the link is still there for a revoke or the sweep to find.
+            expect(race.deletes).toEqual(["chatSnapshotBodies", "chatSnapshotSlots"]);
+        });
+
         describe("a create that began before the mark, against the erasure's last drain", () => {
             const LAPSED = NOW + SNAPSHOT_CREATE_LEASE_MS + 1;
             const DRAINABLE = NOW + SNAPSHOT_CREATE_LEASE_MS + SNAPSHOT_ERASE_MARGIN_MS;
@@ -953,6 +973,34 @@ describe("the maker's cap across shards", () => {
                     // The create's own back-out, in the order that leaves nothing unreachable (a rollback by the harness deletes nothing through here).
                     expect(race.deletes).toEqual(written);
                     expect(await naming(ADMIN)).toEqual([]);
+                },
+            );
+
+            it.each([
+                ["body", "chatSnapshotBodies"],
+                ["place", "chatSnapshotSlots"],
+            ] as const)(
+                "answers busy, and still tries to take back the other row, when the delete of the %s fails before the link was written",
+                async (_label, failing) => {
+                    await seedChat();
+                    await grantAdmin();
+
+                    const { digest } = await draftOf(ADMIN);
+
+                    race.deletes.length = 0;
+                    race.failDeleteOf = failing;
+                    race.afterInsertInto.set("chatSnapshotBodies", () => vi.setSystemTime(LAPSED));
+
+                    // The retryable answer is the create's own, not the cleanup's failure.
+                    await expect(
+                        as(ADMIN).mutation(
+                            snapshots.createSnapshot as never,
+                            { audience: "anyone", days: 7, digest, includeToolDetails: false, threadId } as never,
+                        ),
+                    ).rejects.toMatchObject({ code: "CONFLICT", data: { code: "SNAPSHOT_BUSY" } });
+
+                    // Neither delete waited for the other: both ran, the body's first.
+                    expect(race.deletes).toEqual(["chatSnapshotBodies", "chatSnapshotSlots"]);
                 },
             );
 
