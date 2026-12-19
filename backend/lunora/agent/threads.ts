@@ -12,6 +12,7 @@ import { ERASE_DRAIN_ROWS, eraseThreadPinsAndRoutesBatch } from "../chat/gdpr";
 import { deleteFollowRowsOfThread } from "../chat/follows/functions";
 import { dropQueuedSteersForThread } from "../chat/lib/steer-cleanup";
 import { revokeGuestLinksForThread, withdrawGuestLinksForThread } from "../chat/lib/guest-link-store";
+import { capSearchTerms } from "../chat/lib/search-terms";
 import { scheduleEndSnapshotsForThread, snapshotsEndedAtFor } from "../chat/lib/snapshot-store";
 import { followupDispatchInFlight } from "./followup-suggestions";
 import { threadSharedWithOthers } from "./live-grant";
@@ -411,7 +412,7 @@ export const searchThreadTitles = query
         const scopedUserId = identity.userId;
         const threads = await ctx.db
             .query("threads")
-            .withSearchIndex("title", (q) => q.search("title", args.query).eq("userId", scopedUserId))
+            .withSearchIndex("title", (q) => q.search("title", capSearchTerms(args.query)).eq("userId", scopedUserId))
             .take(args.limit);
 
         // A locked thread's title is its content: it is never a hit.
@@ -1584,14 +1585,15 @@ export const searchThreadsByTitleAndSummary = query
             return [];
         }
 
+        const searched = capSearchTerms(args.query);
         const [titleMatches, summaryMatches] = await Promise.all([
             ctx.db
                 .query("threads")
-                .withSearchIndex("title", (q) => q.search("title", args.query).eq("userId", args.userId))
+                .withSearchIndex("title", (q) => q.search("title", searched).eq("userId", args.userId))
                 .take(args.limit),
             ctx.db
                 .query("threads")
-                .withSearchIndex("summary", (q) => q.search("summary", args.query).eq("userId", args.userId))
+                .withSearchIndex("summary", (q) => q.search("summary", searched).eq("userId", args.userId))
                 .take(args.limit),
         ]);
 

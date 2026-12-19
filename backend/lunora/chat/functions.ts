@@ -74,7 +74,7 @@ import { withoutUndefined } from "../lib/patch";
 import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
 import { GOAL_CONTINUATION_AGENT } from "./goals/shared";
 import { readChildThreads } from "./lib/child-threads";
-import { capSearchTerms, matchesQueryTerms, queryTerms } from "./lib/search-terms";
+import { capSearchTerms, hasCjkPair, matchesQueryTerms, queryTerms } from "./lib/search-terms";
 import { callerRestrictsFull, ownerNewChatMode } from "./lib/new-chat-mode";
 import { gateOutcomeOf, lockedAfterCreation, threadGateOutcome, threadRowForList, throwUnlessGranted, type ThreadGateOutcome } from "./lib/thread-gate";
 import { type TypedPromptRow, vMessageDoc, vThreadDoc, vThreadDocFields as vThreadDocumentFields } from "../agent/validators";
@@ -3334,8 +3334,9 @@ export const searchThreads = liteAuthQuery
                 ...page.filter((thread) => !linkedIds.has(thread._id)),
             ];
 
-            // Short queries (<3 chars) can't use search indexes — fall back to list+filter
-            if (searchQuery.trim().length < 3) {
+            // Short queries (<3 chars) can't use search indexes — fall back to list+filter. Two Chinese, Japanese or Korean
+            // characters are one whole index term, not a fragment, so they search the index: the fallback reads only the newest 50.
+            if (searchQuery.trim().length < 3 && !hasCjkPair(searchQuery)) {
                 const allThreads = await context.runQuery(api.agent.threads.listThreadsByUserId, {
                     excludeTemporary,
                     organizationId,

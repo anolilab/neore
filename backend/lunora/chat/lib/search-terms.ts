@@ -1,8 +1,9 @@
 /**
- * The terms a Lunora text search reads from a query, for an index with no language (the `messages` index). Lunora's
- * analyzer lower-cases, drops accents, keeps runs of letters and digits, splits Chinese, Japanese and Korean runs into
- * character pairs, drops terms past 256 characters, and keeps each term once, at its last place. It refuses a query with
- * more than {@link MAX_SEARCH_TERMS} terms, and its last term matches as a prefix (`dep` finds `deploy`).
+ * The terms a Lunora text search reads from a query, for an index with no language (the `messages` and `threads`
+ * indexes). Lunora's analyzer lower-cases, drops accents, keeps runs of letters and digits, splits Chinese, Japanese and
+ * Korean runs into character pairs, drops terms past 256 characters, and keeps each term once, at its last place. It
+ * refuses a query with more than {@link MAX_SEARCH_TERMS} terms, and its last term matches as a prefix (`dep` finds
+ * `deploy`).
  *
  * Mirrored here because Lunora does not export it; a change upstream that splits a query into more terms only makes
  * {@link capSearchTerms} keep fewer words than it could.
@@ -18,6 +19,7 @@ const WORD_RUN = /[\p{L}\p{M}\p{N}]+/gu;
 const CHARACTER = /\P{M}\p{M}*|\p{M}+/gsu;
 const CJK_RUN = /[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\p{Script_Extensions=Hangul}]+/gu;
 const CJK = /[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\p{Script_Extensions=Hangul}]/u;
+const CJK_PAIR = new RegExp(`${CJK.source}{2}`, "u");
 // Combining marks are dropped, except the ones Cyrillic letters such as й are written with.
 const ACCENTS = /(?<=\p{Script=Cyrillic})[\u{300}-\u{305}\u{307}\u{309}-\u{36F}]|(?<!\p{Script=Cyrillic})[\u{300}-\u{36F}]/gu;
 
@@ -136,6 +138,13 @@ export const queryTerms = (text: string): string[] => {
 
     return kept.toReversed();
 };
+
+/**
+ * Whether `text` searches for two Chinese, Japanese or Korean characters in a row. The analyzer indexes such a pair as one
+ * whole term, so a query of two characters is a real index search, not "too short" like two letters of a Latin word.
+ * Read from the query's terms, so CJK punctuation such as 。 or 「 counts for nothing, as it does in the index.
+ */
+export const hasCjkPair = (text: string): boolean => queryTerms(text).some((term) => CJK_PAIR.test(term));
 
 /** `text` cut to the first {@link MAX_SEARCH_TERMS} terms it searches for, so a long query searches its start instead of failing. */
 export const capSearchTerms = (text: string): string => {

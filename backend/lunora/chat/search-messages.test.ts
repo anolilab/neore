@@ -1,15 +1,17 @@
 /**
  * `searchMessages` feeds the sidebar and the command palette, which open a hit in
  * the thread's displayed branch. So it returns only what that page can show: no
- * trashed thread, and no reply from a branch the thread is not on.
+ * trashed thread, and no reply from a branch the thread is not on. `searchThreads`
+ * feeds the same sidebar from the thread titles.
  */
 import { lunoraTest } from "@lunora/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 import { textSearch } from "../agent/messages";
+import { searchThreadTitles } from "../agent/threads";
 import schema from "../schema";
-import { searchMessages } from "./functions";
+import { searchMessages, searchThreads } from "./functions";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -37,6 +39,14 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
     };
 });
 
+vi.mock("../auth", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../auth")>()),
+        getAuthUserIdentity: async (context: { auth: { userId?: string | null } }) =>
+            context.auth.userId ? { subject: context.auth.userId, userId: context.auth.userId } : null,
+    };
+});
+
 vi.mock("../lib/audit-triggers", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../lib/audit-triggers")>()),
@@ -48,14 +58,14 @@ vi.mock("../lib/audit-triggers", async (importOriginal) => {
 
 const OWNER = "user-owner";
 
-const insertMessage = (context: any, threadId: string, order: number, parentMessageId?: string) =>
+const insertMessage = (context: any, threadId: string, order: number, parentMessageId?: string, text = "needle") =>
     context.db.insert("messages", {
-        message: { content: "needle", role: order === 0 ? "user" : "assistant" },
+        message: { content: text, role: order === 0 ? "user" : "assistant" },
         order,
         parentMessageId,
         status: "success",
         stepOrder: 0,
-        text: "needle",
+        text,
         threadId,
         tool: false,
         userId: OWNER,
@@ -198,6 +208,80 @@ describe("searchMessages", () => {
             expect(everything.messages).toHaveLength(3);
             expect(everything.filled).toBe(false);
             expect(capped.filled).toBe(true);
+        } finally {
+            harness.close();
+        }
+    });
+});
+
+// An unspaced Chinese or Japanese query has one term per pair of characters, so a sentence passes the index's limit.
+const LONG_CHINESE = "我们今天一起去公园散步然后回家做饭吃完饭看电影睡觉";
+const LONG_ENGLISH = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon";
+
+describe("textSearch with more terms than the index reads", () => {
+    it.each([LONG_CHINESE, LONG_ENGLISH])("searches the start of %s instead of failing", async (text) => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                const thread = await context.db.insert("threads", { model: "gpt-4o", status: "active", title: "T", userId: OWNER });
+
+                await insertMessage(context, thread, 0, undefined, text);
+            });
+
+            const result: { messages: { text: string }[] } = await harness.run(
+                async (context: any) => await context.runQuery(textSearch, { limit: 10, searchAllMessagesForUserId: OWNER, text }),
+            );
+
+            expect(result.messages.map((message) => message.text)).toEqual([text]);
+        } finally {
+            harness.close();
+        }
+    });
+});
+
+describe("searchThreads", () => {
+    const titlesFor = async (harness: ReturnType<typeof lunoraTest>, searchQuery: string) => {
+        const result: any = await harness
+            .withIdentity({ userId: OWNER } as never)
+            .query(searchThreads as never, { paginationOpts: { cursor: null, numItems: 10 }, searchQuery } as never);
+
+        return (result.page as { title: string }[]).map((thread) => thread.title);
+    };
+
+    it("finds a two-character Japanese word in a title older than the newest fifty", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                await context.db.insert("threads", { model: "gpt-4o", status: "active", title: "日本旅行の計画", userId: OWNER });
+
+                for (let i = 0; i < 60; i += 1) {
+                    await context.db.insert("threads", { model: "gpt-4o", status: "active", title: `filler ${i}`, userId: OWNER });
+                }
+            });
+
+            expect(await titlesFor(harness, "日本")).toEqual(["日本旅行の計画"]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("searches the start of a title query with more terms than the index reads", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                await context.db.insert("threads", { model: "gpt-4o", status: "active", title: LONG_CHINESE, userId: OWNER });
+            });
+
+            expect(await titlesFor(harness, LONG_CHINESE)).toEqual([LONG_CHINESE]);
+
+            const titled: { title: string }[] = await harness
+                .withIdentity({ userId: OWNER } as never)
+                .query(searchThreadTitles as never, { limit: 10, query: LONG_CHINESE } as never);
+
+            expect(titled.map((thread) => thread.title)).toEqual([LONG_CHINESE]);
         } finally {
             harness.close();
         }
