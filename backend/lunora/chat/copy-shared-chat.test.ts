@@ -215,6 +215,22 @@ describe("who may copy", () => {
         expect(await readSource(shared, STRANGER)).toEqual({ ok: false, reason: "not-found" });
     });
 
+    it("copies a masked row of the sharer as the label, never the placeholder", async () => {
+        const threadId = await newThread();
+
+        await addRow(threadId, 1, 0, "user", "write to ⟦N0a1b2c3d⟧", { maskOwner: OWNER });
+        await addRow(threadId, 1, 1, "assistant", "Dear ⟦N0a1b2c3d⟧, hello", { maskOwner: OWNER });
+        await grant(threadId, GRANTEE);
+
+        const answer = await readSource(threadId, GRANTEE);
+        const everything = JSON.stringify(answer);
+
+        expect(answer.ok).toBe(true);
+        expect(everything).toContain("write to [sensitive term]");
+        expect(everything).toContain("Dear [sensitive term], hello");
+        expect(everything).not.toContain("0a1b2c3d");
+    });
+
     it("refuses a chat that is locked, in the trash, being deleted, temporary, run on a computer, or not text", async () => {
         const cases: Record<string, Record<string, unknown>> = {
             deleted: { deleted: true },

@@ -39,6 +39,7 @@ import { withNotTypedMarks } from "../lib/not-typed-text";
 import { systemDb } from "../lib/rls/scope";
 import { MAX_LENGTH } from "../lib/validators";
 import { guestTextPart } from "./lib/attached-text";
+import { viewRowsFor } from "./sensitive-terms-store";
 import { toPublicThreadMessages } from "./lib/public-thread";
 import type { CopyRefusalReason } from "./lib/shared-chat-copy-codes";
 import { COPY_REFUSAL_CODES } from "./lib/shared-chat-copy-codes";
@@ -128,9 +129,10 @@ export const readCopySource = internalQuery
             return { ok: false as const, reason: "too-long" as const };
         }
 
-        const turns = copyTurnsOf(
-            toPublicThreadMessages(withFilesAsPlaceholders(toUIMessages(rows.filter((row) => row.status === "success") as unknown as MessageDoc[]))),
-        );
+        // The copy is the reader's own chat, which holds none of the sharer's terms: a masked row reads as the label, as on the public page.
+        const viewed = await viewRowsFor(context, null, rows);
+        const shown = viewed.filter((row) => row.status === "success");
+        const turns = copyTurnsOf(toPublicThreadMessages(withFilesAsPlaceholders(toUIMessages(shown as unknown as MessageDoc[]))));
 
         if (turns.length === 0) {
             return { ok: false as const, reason: "empty" as const };

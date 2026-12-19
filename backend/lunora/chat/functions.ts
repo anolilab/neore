@@ -5,7 +5,7 @@ import { type AgentRef, vAgentRef } from "../agent/agent-switch-validators";
 import { withoutSwitchIds } from "../agent/agent-switch-logic";
 import { MAX_ATTACHED_FILES } from "../agent/file-attach-claim";
 import { forkEndByPaging } from "../agent/fork-end-paged";
-import { FOLLOWUP_DISPATCH_TTL_MS, FOLLOWUP_PATH_LIMIT, followupModelRows, replyAnchorRow, withDeadline } from "../agent/followup-suggestions";
+import { FOLLOWUP_DISPATCH_TTL_MS, FOLLOWUP_PATH_LIMIT, followupModelRows, replyAnchorRow, suggestionTexts, withDeadline } from "../agent/followup-suggestions";
 import { withoutSearchVectors } from "../agent/thread-search-plan";
 import { callOnShard } from "../lib/cross-shard";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
@@ -5535,8 +5535,7 @@ export const generateFollowupSuggestionsForThread = internalAction
                     return;
                 }
 
-                // A blank suggestion shows nothing, so it is neither counted, charged nor cached.
-                const suggestions = output.suggestions.map((suggestion) => suggestion.trim()).filter((suggestion) => suggestion.length > 0);
+                const suggestions = suggestionTexts(output.suggestions);
 
                 // A reply the model gave no usable suggestion for is not paid for: there is nothing to show, so the claim is given back.
                 if (suggestions.length === 0) {

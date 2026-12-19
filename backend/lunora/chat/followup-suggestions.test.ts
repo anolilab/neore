@@ -28,6 +28,7 @@ import {
     getCachedFollowupSuggestionsHandler,
     releaseFollowupSuggestions,
     replyAnchorRow,
+    suggestionTexts,
     withDeadline,
 } from "../agent/followup-suggestions";
 import { deleteAllForThreadIdAsync } from "../agent/threads";
@@ -691,5 +692,15 @@ describe("the newest row the composer shows", () => {
                     }),
             ),
         ).resolves.toBe(false);
+    });
+});
+
+describe("the suggestion chips a reply gets", () => {
+    it("trims them and drops a blank one", () => {
+        expect(suggestionTexts(["  Is it paid? ", " ".repeat(3), ""])).toEqual(["Is it paid?"]);
+    });
+
+    it("reads a placeholder the model echoed from a shared chat as the label, so no id or term reaches the cache", () => {
+        expect(suggestionTexts(["Write to ⟦N0a1b2c3d⟧?", "⟦N0a1b2c3d⟧"])).toEqual(["Write to [sensitive term]?", "[sensitive term]"]);
     });
 });
