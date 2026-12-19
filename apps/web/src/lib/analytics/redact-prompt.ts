@@ -86,7 +86,19 @@ const ENCODED_REDIRECT_FRAGMENT = new RegExp(
  * href and a sign-in page's `redirectTo` (the token's slash encoded, at any depth) all name it.
  */
 const ENCODED_TOKEN_CHARACTER = /%(?:25)*(?:3\d|[46][1-9A-F]|[57][\dA]|5F|2D)/u;
+const SNAPSHOT_PATH = /^\/snapshot(?:\/|$)/u;
 const SNAPSHOT_TOKEN = new RegExp(String.raw`((?:/|%(?:25)*2F)snapshot(?:/|%(?:25)*2F))(?:[\w-]|${ENCODED_TOKEN_CHARACTER.source})+`, "giu");
+
+/**
+ * The options PostHog starts with on the page at `pathname`, beyond the app's own (`POSTHOG_OPTIONS`). `before_send` redacts every
+ * event, but PostHog also writes the page address and the referrer into its cookie and storage (`$initial_person_info`, the session's
+ * properties) when a person or a session starts, out of its reach and with no option to name a path. A page load that starts on a
+ * snapshot link therefore keeps what PostHog holds in memory: nothing of the token is written anywhere, and the next page load starts
+ * from what the browser already stored. A link reached by navigating inside the app lands in a session that has started already.
+ * Nor is the page recorded, whatever PostHog's remote settings say: a recording holds the page's text, which is the shared chat.
+ */
+export const posthogOptionsForPath = (pathname: string): { disable_session_recording?: true; persistence?: "memory" } =>
+    SNAPSHOT_PATH.test(pathname) ? { disable_session_recording: true, persistence: "memory" } : {};
 
 /** Each prompt parameter keeps its name; its value is replaced. Every address loses its fragment. */
 const redactString = (value: string): string =>

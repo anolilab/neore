@@ -54,11 +54,16 @@ export const Route = createFileRoute("/(public)/snapshot/$token")({
     head: ({ loaderData, match }) => {
         return {
             // The link is a bearer credential: no canonical, no og:url, and noindex keeps it out of search results.
-            meta: seo({
-                description: loaderData?.description,
-                noIndex: true,
-                title: loaderData?.title ?? match.context.i18n._(msg`Shared snapshot`),
-            }),
+            meta: [
+                ...seo({
+                    description: loaderData?.description,
+                    noIndex: true,
+                    title: loaderData?.title ?? match.context.i18n._(msg`Shared snapshot`),
+                }),
+                // The page's own address is the credential: no request it makes names it. The response header says the same for a page
+                // load (`middleware/security-middleware.ts#referrerPolicyFor`); this covers arriving by navigating inside the app.
+                { content: "no-referrer", name: "referrer" },
+            ],
         };
     },
 });

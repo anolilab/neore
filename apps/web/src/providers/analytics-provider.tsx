@@ -19,7 +19,7 @@ import {
     setMeasurementConsent,
     startPostHog,
 } from "@/lib/analytics/posthog-client";
-import { redactPromptFromEvent } from "@/lib/analytics/redact-prompt";
+import { posthogOptionsForPath, redactPromptFromEvent } from "@/lib/analytics/redact-prompt";
 
 const applyMeasurementConsent = (posthog: PostHogInterface, granted: boolean): void => {
     if (granted) {
@@ -224,6 +224,7 @@ const AnalyticsProvider: FC<PropsWithChildren> = ({ children }) => {
                               }
                             : undefined,
                     ...POSTHOG_OPTIONS,
+                    ...posthogOptionsForPath(globalThis.location.pathname),
                     loaded: onPostHogLoaded,
                 });
             }

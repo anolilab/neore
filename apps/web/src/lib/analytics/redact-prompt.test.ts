@@ -1,7 +1,7 @@
 import type { CaptureResult } from "posthog-js";
 import { describe, expect, it } from "vitest";
 
-import { redactPromptFromEvent } from "./redact-prompt";
+import { posthogOptionsForPath, redactPromptFromEvent } from "./redact-prompt";
 
 /** Words of the nested test's prompt, none of which may reach the event. */
 const PROMPT_WORDS = /secret|more|end/u;
@@ -250,5 +250,17 @@ describe(redactPromptFromEvent, () => {
 
         expect(JSON.stringify(event)).not.toMatch(PROMPT_WORDS);
         expect(event?.properties.$current_url).toContain("prompt%2525253Dredacted%25252526model%2525253Dgpt");
+    });
+});
+
+describe("posthogOptionsForPath", () => {
+    it("keeps a page load that starts on a snapshot link in memory and out of recordings, and no other page", () => {
+        const memoryOnly = { disable_session_recording: true, persistence: "memory" };
+
+        expect(posthogOptionsForPath("/snapshot/abc123")).toStrictEqual(memoryOnly);
+        expect(posthogOptionsForPath("/snapshot")).toStrictEqual(memoryOnly);
+        expect(posthogOptionsForPath("/chat/thread-1")).toStrictEqual({});
+        expect(posthogOptionsForPath("/snapshots-of-chat")).toStrictEqual({});
+        expect(posthogOptionsForPath("/thread/abc123")).toStrictEqual({});
     });
 });
