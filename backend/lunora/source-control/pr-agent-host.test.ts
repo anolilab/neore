@@ -14,6 +14,7 @@ import {
     AGENT_MAX_THREAD_PAGES,
     AGENT_PR_BODY_MAX_CHARS,
     AGENT_REVIEW_COMMENTS_BUDGET_CHARS,
+    descriptionRevisionOf,
     editForAgent,
     mergeForAgent,
     pickLinkedPullRequest,
@@ -353,7 +354,11 @@ describe("reading a linked pull request's reviews and review threads", () => {
         };
         const read = await readPullRequestForAgent({ ...dependencies(), driver }, {});
 
-        expect(read).toMatchObject({ reviews: { truncated: "truncated, 10 more" }, status: "ok" });
+        expect(read).toMatchObject({
+            pullRequest: { descriptionRevision: descriptionRevisionOf(pull.body) },
+            reviews: { truncated: "truncated, 10 more" },
+            status: "ok",
+        });
         expect("reviews" in read && read.reviews.items[0]?.body).toBe("review 39");
     });
 });
@@ -741,6 +746,8 @@ describe("editing a linked pull request", () => {
     const sends = async (_request: unknown, _ref: unknown, _edit: unknown, beforeWrite?: () => Promise<void>) => {
         await beforeWrite?.();
     };
+    // What a read of the stubbed description ("Adds sum()") handed the agent.
+    const REVISION = descriptionRevisionOf("Adds sum()");
     const editing = (edit = vi.fn(sends)) => {
         return { dependencies: { ...dependencies(), driver: { ...githubDriver, editPullRequest: edit } }, edit };
     };
@@ -749,7 +756,7 @@ describe("editing a linked pull request", () => {
         const seen = stubHost({ [`GET ${API}/pulls/7`]: () => Response.json(pull) });
         const { dependencies: agent, edit } = editing();
 
-        await expect(editForAgent(agent, {}, { body: "New body", title: "  New title " })).resolves.toStrictEqual({ status: "ok" });
+        await expect(editForAgent(agent, {}, { body: "New body", title: "  New title " }, REVISION)).resolves.toStrictEqual({ status: "ok" });
         expect(edit).toHaveBeenCalledTimes(1);
         expect(edit).toHaveBeenCalledWith(
             expect.anything(),
@@ -768,8 +775,28 @@ describe("editing a linked pull request", () => {
 
         const { dependencies: agent, edit } = editing();
 
-        await expect(editForAgent(agent, {}, { body: "New body" })).resolves.toMatchObject({ reason: DESCRIPTION_CHANGED_REASON, status: "rejected" });
+        await expect(editForAgent(agent, {}, { body: "New body" }, REVISION)).resolves.toMatchObject({
+            reason: DESCRIPTION_CHANGED_REASON,
+            status: "rejected",
+        });
         expect(edit).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses a description edit proposed on a description that changed since the agent read it, without writing", async () => {
+        stubHost({ [`GET ${API}/pulls/7`]: () => Response.json({ ...pull, body: "Adds sum() and diff()" }) });
+        const { dependencies: agent, edit } = editing();
+
+        await expect(editForAgent(agent, {}, { body: "New body" }, REVISION)).resolves.toStrictEqual({ status: "description_changed" });
+        expect(edit).not.toHaveBeenCalled();
+    });
+
+    it("refuses a description edit without the revision a read returned, before the host is asked", async () => {
+        const seen = stubHost({});
+        const { dependencies: agent, edit } = editing();
+
+        await expect(editForAgent(agent, {}, { body: "New body" })).resolves.toStrictEqual({ status: "revision_missing" });
+        expect(edit).not.toHaveBeenCalled();
+        expect(seen).toHaveLength(0);
     });
 
     it("sends only the field it was given, and reads nothing when only the title changes", async () => {
@@ -797,7 +824,7 @@ describe("editing a linked pull request", () => {
         stubHost({ [`GET ${API}/pulls/7`]: () => Response.json({ ...pull, body: "d".repeat(AGENT_PR_BODY_MAX_CHARS + 1) }) });
         const { dependencies: agent, edit } = editing();
 
-        await expect(editForAgent(agent, {}, { body: "short" })).resolves.toStrictEqual({ status: "description_too_long" });
+        await expect(editForAgent(agent, {}, { body: "short" }, REVISION)).resolves.toStrictEqual({ status: "description_too_long" });
         expect(edit).not.toHaveBeenCalled();
     });
 

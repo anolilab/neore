@@ -182,6 +182,21 @@ const agentBody = (detail: PullRequestDetail): { text: string; truncated: boolea
     return { text: body.text, truncated: body.truncated || detail.bodyTruncated };
 };
 
+/**
+ * A short token for the description as an agent reads it (FNV-1a over the text, with its length; not a security
+ * measure). A read hands it over and a description edit must send it back, so an edit proposed on a description that
+ * someone changed during the approval wait is refused instead of overwriting their text.
+ */
+export const descriptionRevisionOf = (text: string): string => {
+    let hash = 0x81_1c_9d_c5;
+
+    for (let index = 0; index < text.length; index += 1) {
+        hash = Math.imul(hash ^ (text.codePointAt(index) ?? 0), 0x01_00_01_93) >>> 0;
+    }
+
+    return `${text.length.toString(36)}-${hash.toString(36)}`;
+};
+
 /** The one marker every capped part of an answer carries: `truncated, N more`, or nothing when nothing was left out. */
 export const truncatedMarker = (more: number): { truncated?: string } => (more > 0 ? { truncated: `truncated, ${String(more)} more` } : {});
 
@@ -222,6 +237,7 @@ export const readPullRequestForAgent = async (dependencies: PullRequestAgentDepe
                 baseBranch: detail.baseBranch,
                 body: body.text,
                 bodyTruncated: body.truncated,
+                descriptionRevision: descriptionRevisionOf(body.text),
                 draft: detail.draft,
                 headBranch: detail.headBranch,
                 headSha: detail.headSha,
@@ -639,12 +655,18 @@ const rerunGroups = async <T extends { id: string }>(
  * allows once trimmed. A description is never rewritten from a partial read: the agent reads at most
  * {@link AGENT_PR_BODY_MAX_CHARS} of it, so a longer current one is refused here rather than overwritten. The text read
  * for that check is the driver's `bodyAtRead`, so a description changed between this read and the write is refused too.
+ * A description edit also carries the `descriptionRevision` the agent's own read returned: when the description now
+ * differs from what that read showed (changed while the person was deciding), it is refused, `description_changed`.
  */
 export const editForAgent = async (
     dependencies: PullRequestAgentDependencies,
     wanted: WantedPullRequest,
     edit: PullRequestEdit,
-): Promise<AgentWriteOutcome<object> | { status: "description_too_long" | "empty_edit" | "empty_title" | "title_too_long" }> => {
+    descriptionRevision?: string,
+): Promise<
+    | AgentWriteOutcome<object>
+    | { status: "description_changed" | "description_too_long" | "empty_edit" | "empty_title" | "revision_missing" | "title_too_long" }
+> => {
     const picked = await target(dependencies, wanted);
 
     if (picked.status !== "ok") {
@@ -666,6 +688,10 @@ export const editForAgent = async (
         return { status: "title_too_long" };
     }
 
+    if (edit.body !== undefined && (descriptionRevision === undefined || descriptionRevision === "")) {
+        return { status: "revision_missing" };
+    }
+
     const { driver } = dependencies;
 
     if (!isHostCapabilityAvailable(driver.view.capabilities, "pullRequest.edit")) {
@@ -685,6 +711,10 @@ export const editForAgent = async (
 
         if (current.truncated) {
             return { status: "description_too_long" };
+        }
+
+        if (descriptionRevisionOf(current.text) !== descriptionRevision) {
+            return { status: "description_changed" };
         }
 
         bodyAtRead = current.text;

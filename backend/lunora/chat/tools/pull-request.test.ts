@@ -114,3 +114,14 @@ describe("a merge without approval", () => {
         expect(output).toMatchObject({ status: "headless" });
     });
 });
+
+describe("the edit tool's input", () => {
+    const accepts = (input: object) =>
+        (editPullRequestTool.inputSchema as unknown as { safeParse: (value: unknown) => { success: boolean } }).safeParse(input).success;
+
+    it("takes a descriptionRevision with a description, and none with a title alone", () => {
+        expect(accepts({ body: "New", descriptionRevision: "a-1b" })).toBe(true);
+        expect(accepts({ title: "New" })).toBe(true);
+        expect(accepts({ descriptionRevision: "a-1b", title: "New" })).toBe(false);
+    });
+});
