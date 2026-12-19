@@ -4,6 +4,7 @@
  * the other modules use for the `notifications` table, as `notify()` is for inserts.
  */
 import type { MutationCtx } from "../_generated/server";
+import { prefixEnd } from "../lib/claim-once";
 
 /** At most this many rows are marked by one call; a prefix names one stream's pauses, so more than a handful is already odd. */
 const MARK_READ_LIMIT = 50;
@@ -16,7 +17,7 @@ export const markReadByKeyPrefix = async (ctx: Pick<MutationCtx, "db">, userId: 
     try {
         const { page } = await ctx.db.notifications.findMany({
             limit: MARK_READ_LIMIT,
-            where: { dedupeKey: { gte: prefix, lt: `${prefix}\u{FFFF}` }, readAt: { isNull: true }, userId },
+            where: { dedupeKey: { gte: prefix, lt: prefixEnd(prefix) }, readAt: { isNull: true }, userId },
         });
 
         for (const row of page) {

@@ -15,12 +15,12 @@ import { LunoraError, v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import { internalAction, internalQuery } from "../_generated/server";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
-import { HOST_PERMISSION_KEY_START } from "../acp/lib/permission-alert";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { linksToLockedThread, redactForLockedThread } from "./locked-link";
 import { webPushConfig } from "./push-config";
 import { isAllowedPushEndpoint } from "./push-endpoint";
 import { pushHeadline, pushUrgency } from "./push-text";
+import { isSupersededByRead } from "./read-suppression";
 
 /** Browsers one user may register; the one not seen for longest is dropped past this. */
 export const MAX_PUSH_SUBSCRIPTIONS_PER_USER = 10;
@@ -160,7 +160,7 @@ export const loadPushNotification = internalQuery
 
         // A host-run thread's permission row that was read before its push ran (the request was answered) is no longer worth an
         // alert. Only these rows: every other type is pushed as before, read or not.
-        if (notification.readAt !== undefined && notification.dedupeKey?.startsWith(HOST_PERMISSION_KEY_START) === true) {
+        if (isSupersededByRead(notification)) {
             return null;
         }
 

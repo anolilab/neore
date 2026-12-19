@@ -8,6 +8,7 @@
  */
 import { CLOUD_INTERACTIVE_CAPABILITIES, LOCAL_BROWSER_CAPABILITIES } from "@neore/ai/capabilities";
 import { lunoraTest } from "@lunora/testing";
+import type { MockInstance } from "vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { sessionFrom } = vi.hoisted(() => {
@@ -72,9 +73,10 @@ const deviceInternals = await import("../devices/internal");
 const streaming = await import("../chat/streaming/index");
 const library = await import("../chat/streaming/persistent/library");
 const steering = await import("../chat/steering");
+const { internal } = await import("../_generated/internal");
 const { signDevicePayload } = await import("../devices/lib/signing");
 const { floodAllowed, hostForkHoldHttpAction, hostIngestHttpAction, readCappedBody, resetFloodGuard, resetOwnerCache } = await import("./http");
-const { applyHostEvents, raiseHostPermissionAlert, reapHostStreams } = await import("./ingest");
+const { applyHostEvents, pauseAfter, raiseHostPermissionAlert, reapHostStreams } = await import("./ingest");
 const { createHostStream } = await import("../chat/streaming/persistent/host");
 const { deleteSessionsOfThread, getHostSession, getThreadCapabilities, listHostSessions } = await import("./functions");
 const { collectAcpSessionsForExport } = await import("./gdpr");
@@ -1253,13 +1255,30 @@ describe("a host turn", () => {
             return { kind: "permission_resolved", outcome: "allowed", requestId };
         };
         const inbox = async (userId: string = ownerId) => await pageOf(async (ctx) => await ctx.db.notifications.findMany({ where: { userId } }));
-        // The harness cannot dispatch a job scheduled by reference (as in `locked-redact.test.ts`): each queued alert is found by its
-        // arguments and run once with them, as the scheduler would after its delay, which the first test pins separately.
-        const alertJobs = () => harness.scheduler.list().filter((job) => typeof job.args.requestId === "string" && typeof job.args.pauseSeq === "number");
-        let ran = new Set<string>();
+        // The harness cannot dispatch a job scheduled by reference (as in `locked-redact.test.ts`), and records no function path for a
+        // procedure this suite registers. Each queued alert is the harness job whose arguments a `runAfterOnShard` call made for
+        // `raiseHostPermissionAlert` carried; it is run once with them, as the scheduler would after its delay, which the first test pins separately.
+        const alertKey = (args: { pauseSeq?: unknown; requestId?: unknown; streamId?: unknown }) =>
+            `${String(args.streamId)}:${String(args.pauseSeq)}:${String(args.requestId)}`;
+        const alertJobs = () => {
+            const queued = new Set(
+                scheduling.mock.calls
+                    .filter((call) => call[2] === internal.acp.ingest.raiseHostPermissionAlert)
+                    .map((call) => alertKey(call[3] as { pauseSeq: number; requestId: string; streamId: string })),
+            );
 
-        beforeEach(() => {
+            return harness.scheduler.list().filter((job) => queued.has(alertKey(job.args)));
+        };
+        let ran = new Set<string>();
+        let scheduling: MockInstance<(typeof import("../lib/shard-scheduler"))["runAfterOnShard"]>;
+
+        beforeEach(async () => {
             ran = new Set();
+            scheduling = vi.spyOn(await import("../lib/shard-scheduler"), "runAfterOnShard");
+        });
+
+        afterEach(() => {
+            scheduling.mockRestore();
         });
 
         /** The wait is over: every queued alert job that has not run yet runs. */
@@ -1500,6 +1519,10 @@ describe("a host turn", () => {
             await turn(device, threadId, "t1", 0, [START(), ask("r1")]);
             await turn(device, threadId, "t1", 0, [START(), ask("r1")]);
             await turn(device, threadId, "t1", 0, [START(), ask("r1"), TEXT("more")]);
+
+            // Each delivery that was dropped as a repeat scheduled nothing, so the row count below is not just `notify()` dropping a duplicate key.
+            expect(alertJobs()).toHaveLength(1);
+
             await graceElapses();
 
             expect(await inbox()).toHaveLength(1);
@@ -1594,13 +1617,13 @@ describe("a host turn", () => {
         it("does not fail the post when the job cannot be scheduled", async () => {
             const device = await pair(ownerId);
             const threadId = await openSession(device);
-            const scheduler = await import("../lib/shard-scheduler");
-            const refused = vi.spyOn(scheduler, "runAfterOnShard").mockRejectedValueOnce(new Error("the scheduler refused"));
+
+            scheduling.mockRejectedValueOnce(new Error("the scheduler refused"));
 
             const result = await turn(device, threadId, "t1", 0, [START(), ask("r1")]);
 
-            refused.mockRestore();
-
+            // The post tried to schedule the alert, was refused, and still went through.
+            expect(scheduling.mock.calls.filter((call) => (call[2] as unknown) === internal.acp.ingest.raiseHostPermissionAlert)).toHaveLength(1);
             expect(result.status).toBe(200);
             expect(await streamField("t1", "hostPendingPermissions")).toEqual(["r1"]);
             expect(alertJobs()).toHaveLength(0);
@@ -2464,6 +2487,48 @@ describe("the cancel a stop or a delete sends", () => {
         expect(await cancelCalls()).toHaveLength(MAX_OPEN_ACP_CANCELS_PER_DEVICE);
         expect(warn).toHaveBeenCalledWith(expect.stringContaining("busy"));
         warn.mockRestore();
+    });
+});
+
+describe("pauseAfter", () => {
+    const ask = (requestId: string) => ({ kind: "permission_request", options: [], requestId, tool: "Bash" }) as never;
+    const resolved = (requestId: string) => ({ kind: "permission_resolved", outcome: "allowed", requestId }) as never;
+
+    it("opens a pause, at the slot of the request, when the list goes from empty to non-empty", () => {
+        expect(pauseAfter([], ask("r1"), 4)).toEqual({ closed: false, opened: { requestId: "r1", seq: 4 }, pending: ["r1"] });
+    });
+
+    it("opens nothing for a second request while a pause is open, or for the same request again", () => {
+        expect(pauseAfter(["r1"], ask("r2"), 5)).toEqual({ closed: false, pending: ["r1", "r2"] });
+        expect(pauseAfter(["r1"], ask("r1"), 5)).toEqual({ closed: false, pending: ["r1"] });
+    });
+
+    it("closes the pause only when the last request is answered", () => {
+        expect(pauseAfter(["r1", "r2"], resolved("r1"), 6)).toEqual({ closed: false, pending: ["r2"] });
+        expect(pauseAfter(["r2"], resolved("r2"), 7)).toEqual({ closed: true, pending: [] });
+    });
+
+    it("changes nothing for an event that is no request, or an answer to a request that is not waiting", () => {
+        expect(pauseAfter([], TEXT("hi") as never, 1)).toEqual({ closed: false, pending: [] });
+        expect(pauseAfter([], resolved("r9"), 1)).toEqual({ closed: false, pending: [] });
+        expect(pauseAfter(["r1"], TEXT("hi") as never, 2)).toEqual({ closed: false, pending: ["r1"] });
+    });
+
+    it("closes one pause and opens the next inside one fold of two events", () => {
+        const closing = pauseAfter(["r1"], resolved("r1"), 2);
+        const reopening = pauseAfter(closing.pending, ask("r2"), 3);
+
+        expect(closing).toEqual({ closed: true, pending: [] });
+        expect(reopening).toEqual({ closed: false, opened: { requestId: "r2", seq: 3 }, pending: ["r2"] });
+    });
+
+    it("does not mutate the list it is given", () => {
+        const pending = ["r1"];
+
+        pauseAfter(pending, resolved("r1"), 3);
+        pauseAfter(pending, ask("r2"), 3);
+
+        expect(pending).toEqual(["r1"]);
     });
 });
 

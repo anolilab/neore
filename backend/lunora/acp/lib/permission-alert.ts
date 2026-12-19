@@ -5,6 +5,7 @@
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { markReadByKeyPrefix } from "../../notifications/mark-read";
+import { HOST_PERMISSION_KEY_PREFIX } from "../../notifications/read-suppression";
 
 /**
  * A pause is raised in the bell, the desktop alert and the phone only if it is still open this long after it began. A
@@ -13,8 +14,8 @@ import { markReadByKeyPrefix } from "../../notifications/mark-read";
  */
 export const HOST_PERMISSION_ALERT_GRACE_MS = 30_000;
 
-/** Every pause row's `dedupeKey` starts with this. */
-export const HOST_PERMISSION_KEY_START = "host_permission:";
+/** Every pause row's `dedupeKey` starts with this (the prefix is owned by `notifications/read-suppression.ts`, which decides what a read row is pushed). */
+export const HOST_PERMISSION_KEY_START = HOST_PERMISSION_KEY_PREFIX;
 
 /** Every pause row of one stream starts with this. */
 export const hostPermissionKeyPrefix = (streamId: Id<"persistentStreams">): string => `${HOST_PERMISSION_KEY_START}${streamId}:`;

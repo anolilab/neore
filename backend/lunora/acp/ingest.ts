@@ -370,6 +370,27 @@ const pendingAfter = (pending: string[], event: Event): string[] => {
     return pending;
 };
 
+/** What one event does to the stream's permission pause: the list after it, the pause it opened, whether it closed one. */
+export interface PauseStep {
+    /** The list was non-empty before this event and is empty after it. */
+    closed: boolean;
+    /** The pause (the slot and id of its request) that this event opened: the list went from empty to non-empty. */
+    opened?: { requestId: string; seq: number };
+    pending: string[];
+}
+
+/** Folds one event, at slot `seq`, into the pause state (`applyTurnPost`). */
+export const pauseAfter = (pending: string[], event: Event, seq: number): PauseStep => {
+    const after = pendingAfter(pending, event);
+    const closed = pending.length > 0 && after.length === 0;
+
+    if (pending.length === 0 && after.length > 0 && event.kind === "permission_request") {
+        return { closed, opened: { requestId: event.requestId, seq }, pending: after };
+    }
+
+    return { closed, pending: after };
+};
+
 const applyTurnPost = async (
     ctx: MutationCtx,
     device: Doc<"devices">,
@@ -484,27 +505,19 @@ const applyTurnPost = async (
     let sawContent = false;
     let ended = false;
     // The slot and id of the request that began a pause this post leaves open: the list went from empty to non-empty and is still there.
-    let pauseSeq: number | undefined;
-    let pauseRequestId: string | undefined;
+    let openPause: PauseStep["opened"];
     // A pause that was open when this post began, or opened in it, was closed by one of its events.
     let pauseClosed = false;
 
     for (const event of fresh) {
         await appendHostChunk(ctx, stream._id, seq, chunkFor(event));
-        const before = pending.length;
-
-        pending = pendingAfter(pending, event);
-
-        if (before === 0 && pending.length > 0 && event.kind === "permission_request") {
-            pauseSeq = seq;
-            pauseRequestId = event.requestId;
-        } else if (pending.length === 0) {
-            pauseSeq = undefined;
-            pauseRequestId = undefined;
-            pauseClosed ||= before > 0;
-        }
-
         seq += 1;
+
+        const step = pauseAfter(pending, event, seq - 1);
+
+        ({ pending } = step);
+        openPause = step.opened ?? (step.closed ? undefined : openPause);
+        pauseClosed ||= step.closed;
 
         if (event.kind === "turn_start" && isForwardHostState(hostState, "received")) {
             hostState = "received";
@@ -580,13 +593,13 @@ const applyTurnPost = async (
     // A pause this post leaves open gets its inbox row after `HOST_PERMISSION_ALERT_GRACE_MS`, and only if it is still open then
     // (`raiseHostPermissionAlert`): a prompt answered at the computer within seconds raises nothing. A replayed post never gets here
     // again: its events were dropped above. A pause the same post ended, or a turn that ended with it, leaves nothing to wait for.
-    if (pauseSeq !== undefined && pauseRequestId !== undefined) {
+    if (openPause) {
         try {
             await runAfterOnShard(
                 ctx.scheduler,
                 HOST_PERMISSION_ALERT_GRACE_MS,
                 internal.acp.ingest.raiseHostPermissionAlert,
-                { pauseSeq, requestId: pauseRequestId, streamId: stream._id },
+                { pauseSeq: openPause.seq, requestId: openPause.requestId, streamId: stream._id },
                 device.userId,
             );
         } catch (error) {

@@ -88,3 +88,4 @@
   is fully readable by the caller (`resolveThreadReadAccess`) and not locked,
   passcode-protected, deleted or archived; otherwise `{ generic: true }`. Body
   capped at 1 KiB while read; 120 requests a minute per caller.
+- **Read by another module** (`mark-read.ts`, `read-suppression.ts`) — `mark-read.ts#markReadByKeyPrefix` is the second write surface (a writer's own unread rows by `dedupeKey` prefix, never throws). `read-suppression.ts` owns which prefixes a read row is not pushed for (only `host_permission:`); `loadPushNotification` asks `isSupersededByRead`, every other row is pushed read or not.
