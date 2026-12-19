@@ -623,6 +623,37 @@ test.describe("the local terminal", () => {
         await expect.poll(() => shells.some((pid) => isAlive(pid)), { timeout: 10_000 }).toBe(false);
     });
 
+    test("a program in the shell copies to the system clipboard with OSC 52, and cannot read it back", async () => {
+        // PowerShell has no `printf`; the parsing itself is covered by the unit tests.
+        test.skip(process.platform === "win32", "needs a POSIX printf");
+
+        const text = `osc52-${String(Date.now())}`;
+        const app = await launch();
+
+        try {
+            await siteWindow(app);
+            await app.evaluate((_electron, folder) => (globalThis as { neoreShell?: TerminalProbe }).neoreShell?.openTerminal(folder), appDirectory);
+
+            const terminal = await findPage(app, (url) => TERMINAL_PAGE.test(url));
+
+            await expect.poll(() => terminalCount(app)).toBe(1);
+            await app.evaluate(({ clipboard }) => clipboard.writeText("before"));
+
+            await terminal.locator(".xterm-helper-textarea").focus();
+            // The query form must be dropped without an answer; the write after it must still land.
+            const payload = Buffer.from(text).toString("base64");
+
+            await terminal.keyboard.type(String.raw`printf '\033]52;c;?\007\033]52;c;${payload}\007'`);
+            await terminal.keyboard.press("Enter");
+
+            await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText()), { timeout: SHELL_TIMEOUT }).toBe(text);
+            // An answer to the query would reach the shell as input and be echoed on screen.
+            await expect(terminal.locator(".xterm-rows")).not.toContainText(Buffer.from("before").toString("base64"));
+        } finally {
+            await app.close();
+        }
+    });
+
     test("a reload of the page ends its shell and starts a fresh one that works", async () => {
         const app = await launch();
 

@@ -64,6 +64,8 @@ interface Fake {
     /** `systemPreferences.subscribeNotification`: macOS distributed notifications, by name. */
     macNotifications: { callback: () => void; name: string | null }[];
     notificationFails: boolean;
+    /** The `click` / `close` listeners of each notification shown, by index in `notifications`. */
+    notificationHandlers: Map<string, () => void>[];
     notifications: { body?: string; title: string }[];
     opened: string[];
     /** What a site page answers to `executeJavaScript` (whether it is dark). */
@@ -96,6 +98,7 @@ vi.mock("electron", () => {
         ipc: new Map(),
         macNotifications: [],
         notificationFails: false,
+        notificationHandlers: [],
         notifications: [],
         opened: [],
         pageDark: true,
@@ -240,7 +243,16 @@ vi.mock("electron", () => {
 
         fakeElectron.notifications.push(options);
 
-        return { show: () => {} };
+        const handlers = new Map<string, () => void>();
+
+        fakeElectron.notificationHandlers.push(handlers);
+
+        return {
+            on: (event: string, listener: () => void) => {
+                handlers.set(event, listener);
+            },
+            show: () => {},
+        };
     };
 
     return {
@@ -786,6 +798,52 @@ describe("IPC", () => {
         mainWindow().focused = true;
 
         expect(fake().notifications.at(-1)).toStrictEqual({ body: "x".repeat(300), title: "t".repeat(120) });
+    });
+
+    it("shows the main window and hands the page the path a clicked notification named, once", () => {
+        const notify = fake().ipc.get("neore:notify");
+        const take = fake().ipc.get("neore:take-pending-navigate");
+        const sentBefore = mainWindow().sent.length;
+
+        mainWindow().focused = false;
+        notify?.(siteSender(), { body: "Chat", path: "/chat/abc", tag: "click-1", title: "A question is waiting for you" });
+        mainWindow().focused = true;
+
+        fake().notificationHandlers.at(-1)?.get("click")?.();
+
+        expect(take?.(sender("https://example.org/"))).toBeUndefined();
+        expect(take?.(siteSender())).toBe("/chat/abc");
+        expect(take?.(siteSender())).toBeUndefined();
+        expect(mainWindow().sent.slice(sentBefore)).toContain("neore:navigate");
+    });
+
+    it("shows the window but sends the page nowhere when the clicked notification named no usable path", () => {
+        const notify = fake().ipc.get("neore:notify");
+        const sentBefore = mainWindow().sent.length;
+
+        mainWindow().focused = false;
+        notify?.(siteSender(), { path: "//evil.example", title: "Reply ready" });
+        mainWindow().focused = true;
+
+        fake().notificationHandlers.at(-1)?.get("click")?.();
+
+        expect(fake().ipc.get("neore:take-pending-navigate")?.(siteSender())).toBeUndefined();
+        expect(mainWindow().sent.slice(sentBefore)).not.toContain("neore:navigate");
+    });
+
+    it("alerts over a focused window only when the page marks the chat as not the one on screen, and refuses an untrusted sender", () => {
+        const notify = fake().ipc.get("neore:notify");
+        const before = fake().notifications.length;
+
+        mainWindow().focused = true;
+        notify?.(siteSender(), { tag: "focus-1", title: "waiting" });
+        expect(fake().notifications).toHaveLength(before);
+
+        notify?.(siteSender(), { alwaysShow: true, tag: "focus-1", title: "waiting" });
+        notify?.(siteSender(), { alwaysShow: true, tag: "focus-1", title: "waiting" });
+        expect(fake().notifications).toHaveLength(before + 1);
+
+        expect(() => notify?.(sender("https://example.org/"), { alwaysShow: true, title: "waiting" })).toThrow("untrusted sender");
     });
 
     it("hands a deep-linked text to the page as a draft, once, and only to the site", () => {

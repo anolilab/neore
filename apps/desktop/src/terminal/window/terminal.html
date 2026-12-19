@@ -13,7 +13,10 @@
     </head>
     <body>
         <div id="terminal" role="application" aria-label="Terminal"></div>
-        <div id="notice" role="status" aria-live="polite" hidden></div>
+        <div id="notice" role="status" aria-live="polite" hidden>
+            <span id="notice-text"></span>
+            <button type="button" id="allow-copy" hidden>Allow clipboard writes for this session</button>
+        </div>
         <div id="ended" role="status" aria-live="polite" hidden>
             <span id="ended-text"></span>
             <button type="button" id="restart">New shell</button>

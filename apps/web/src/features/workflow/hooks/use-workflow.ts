@@ -176,7 +176,7 @@ export const useWorkflowExecution = (projectId: string | undefined) => {
             requestRunNotificationPermission();
 
             const announceRun = (succeeded: boolean) =>
-                announceRunFinished({ tag: projectId, title: succeeded ? t`Workflow run finished` : t`Workflow run failed` });
+                announceRunFinished({ path: `/workflow/${projectId}`, tag: projectId, title: succeeded ? t`Workflow run finished` : t`Workflow run failed` });
 
             // Reset previous execution state
             resetExecution();

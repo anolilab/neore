@@ -12,6 +12,7 @@ const inbox = vi.hoisted(() => {
         accountsAtStart: [] as (() => string | undefined)[],
         discards: [] as ((count: number) => void)[],
         fileListeners: [] as ((files: File[], accountId: string | undefined) => void)[],
+        navigateListeners: [] as ((path: string) => void)[],
         unsubscribed: 0,
     };
 });
@@ -21,7 +22,7 @@ const session = vi.hoisted(() => {
 const requestComposerAttach = vi.hoisted(() => vi.fn());
 // Stable across renders, as the router's own `navigate` and `router` are.
 const router = vi.hoisted(() => {
-    return { navigate: async () => {}, router: { state: { location: { pathname: "/chat" } } } };
+    return { navigate: vi.fn(async (_options: unknown) => {}), router: { state: { location: { pathname: "/chat" } } } };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -102,6 +103,11 @@ vi.mock("./shell-inbox", () => {
             };
         },
         onNativeMenuCommand: none,
+        onNativeNavigate: (listener: (path: string) => void) => {
+            inbox.navigateListeners.push(listener);
+
+            return () => {};
+        },
         onNativeSignIn: none,
     };
 });
@@ -173,5 +179,14 @@ describe("NativeBridge dock drops", () => {
         render(<NativeBridge />);
 
         expect(inbox.accountsAtStart.at(-1)?.()).toBe("signed-out");
+    });
+
+    it("opens the in-app path of a clicked notification, with its query as the search", () => {
+        render(<NativeBridge />);
+        inbox.navigateListeners.at(-1)?.("/chat/abc");
+        inbox.navigateListeners.at(-1)?.("/develop?repository=r&number=7");
+
+        expect(router.navigate).toHaveBeenNthCalledWith(1, { search: undefined, to: "/chat/abc" });
+        expect(router.navigate).toHaveBeenNthCalledWith(2, { search: { number: "7", repository: "r" }, to: "/develop" });
     });
 });

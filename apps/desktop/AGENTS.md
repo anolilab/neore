@@ -3,16 +3,16 @@
 ## INVARIANTS
 
 - **Native shell** (`apps/desktop`, Electron 45) loads the deployed app from a
-  BUILD-TIME `NEORE_SITE_URL` and exposes `window.neoreNative` only on that
-  origin, through a sandboxed preload; every IPC handler checks the sender's
+  BUILD-TIME `NEORE_SITE_URL` and exposes `window.neoreNative` only on that origin,
+  through a sandboxed preload; every IPC handler checks the sender's
   origin in the main process. Device execution sits behind `packages/device-core`. The web side is `apps/web/src/lib/native/bridge.ts`,
-  a no-op outside the shell — call `notifyNative` from any long-running flow.
-  Google sign-in
-  goes through the system browser on the EXTENSION grant (redirect
+  a no-op outside the shell — call `notifyNative` from any long-running flow. Its `path` (an in-app path a click opens,
+  checked in `notifier.ts`: one leading `/`, same origin once resolved, handed over by `takePendingNavigate`), `tag` (shown once) and `alwaysShow`
+  (over a focused window) are the page's to choose; show every shell notice through `notifier.ts`, never a bare `Notification` (a click does nothing).
+  Google sign-in goes through the system browser on the EXTENSION grant (redirect
   `neore://auth/callback`, opt-in in `TRUSTED_EXTENSION_REDIRECT_URIS`) and ends
   at `/api/auth/client-grant/cookie`, which sets the normal session cookie — do
-  not add a second grant system. See its README.
-  **Terminal** (`apps/desktop/src/terminal/`) is the user's
+  not add a second grant system. See its README. **Terminal** (`apps/desktop/src/terminal/`) is the user's
   own interactive shell, outside the device sandbox, so it has NO site-facing
   channel: its window (`terminal-window/`, own preload and in-memory session that
   cancels every request but `file:`) is the only sender `index.ts` admits, and the
@@ -24,7 +24,7 @@
   checkout, and `npmRebuild: false` keeps electron-builder from rebuilding it for the
   runner's arch alone (node-pty prefers `build/Release` over the right prebuild).
   Nothing about a terminal is stored: scrollback is xterm's buffer in the window
-  (`scrollback.ts`), main and host hold counters and one batch. Quit signals every shell synchronously (`killNow`).
+  (`scrollback.ts`), main and host hold counters and one batch. Quit signals every shell synchronously (`killNow`). OSC 52 (`window/osc52.ts`) is write-only: the `?` query is dropped unanswered, so a program can never read the clipboard. A program's copy has its own channel (`programCopy`), apart from the user's manual copy: a shell on a server (`entry.ssh`) is refused until the user allows that shell in the window (`allowProgramCopy`); the grant lives in `Entry` memory only and ends with the shell, a reload or the window, so a reconnect asks again. A local shell needs no grant.
 
 - **Registry installs** (`apps/desktop/src/acp/{registry,install}.ts`, `device-core/src/acp_install.rs`):
   the desktop reads the ACP registry (`cdn.agentclientprotocol.com/registry/v1/latest/registry.json`) only when

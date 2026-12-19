@@ -25,6 +25,7 @@ import type { DroppedFile } from "./dropped-files.js";
 import { queueDroppedFiles, readDroppedFiles } from "./dropped-files.js";
 import { loginItemMenuState } from "./login-item.js";
 import { createMenuDelivery } from "./menu-delivery.js";
+import { createShellNotifier } from "./notifier.js";
 import { recoveryPageUrl, shouldRecoverFromLoadFailure, shouldRecoverFromRendererGone } from "./recovery.js";
 import type { PendingSignIn, SignInHandoff } from "./sign-in.js";
 import { beginSignIn, completeSignIn, isFlowState, parseSignInCallback } from "./sign-in.js";
@@ -49,6 +50,8 @@ interface ShellState {
     pendingCompose?: string;
     pendingDraft?: string;
     pendingFiles?: DroppedFile[];
+    /** The in-app path a clicked notification named, held for `takePendingNavigate`. */
+    pendingNavigate?: string;
     pendingSignIn?: SignInHandoff;
     signInFlow?: PendingSignIn;
     terminals?: TerminalController;
@@ -136,10 +139,34 @@ const log = (message: string): void => {
     process.stderr.write(`[neore-desktop] ${message}\n`);
 };
 
-const showNotification = (title: string, body?: string): void => {
-    const notification = new Notification({ body, title });
+/**
+ * Every system notification goes through here: a click shows the main window, and opens the path the page named
+ * (`notifier.ts`). Never a bare `Notification`, whose click would do nothing.
+ */
+const notifier = createShellNotifier({
+    create: (options) => {
+        const notification = new Notification(options);
 
-    notification.show();
+        return {
+            onClick: (listener) => {
+                notification.on("click", listener);
+            },
+            onClose: (listener) => {
+                notification.on("close", listener);
+            },
+            show: () => {
+                notification.show();
+            },
+        };
+    },
+    // The page decides what is worth a notification; the shell only holds it back while the person is looking.
+    isUserLooking: () => state.mainWindow?.isFocused() === true && state.mainWindow.isVisible(),
+    open: (target) => handOffNavigate(target),
+    origin,
+});
+
+const showNotification = (title: string, body?: string): void => {
+    notifier.system(title, body);
 };
 
 /**
@@ -934,6 +961,22 @@ const handOffCompose = (text: string): void => {
     state.mainWindow?.webContents.send(CHANNEL.compose);
 };
 
+/**
+ * A clicked notification brings the main window forward and, when it named an in-app path, hands it to the page through
+ * `takePendingNavigate`; the event only tells the page to ask. The path was validated in `notifier.ts`.
+ */
+const handOffNavigate = (target: string | undefined): void => {
+    if (target !== undefined) {
+        state.pendingNavigate = target;
+    }
+
+    focusMain();
+
+    if (target !== undefined) {
+        state.mainWindow?.webContents.send(CHANNEL.navigate);
+    }
+};
+
 /** A deep link's text goes into the composer for the user to read and send. The shell never sends it. */
 const handOffDraft = (text: string): void => {
     state.pendingDraft = text;
@@ -1238,28 +1281,7 @@ const registerIpc = (): void => {
             throw new Error("notify: untrusted sender");
         }
 
-        const { body, title } = (payload ?? {}) as { body?: unknown; title?: unknown };
-
-        if (typeof title !== "string") {
-            throw new TypeError("notify: title is required");
-        }
-
-        const clampedTitle = clampText(title, 120);
-
-        if (clampedTitle === "") {
-            throw new Error("notify: title is required");
-        }
-
-        // The page decides what is worth a notification; this only suppresses it while the user is looking.
-        const { mainWindow } = state;
-
-        if (mainWindow?.isFocused() && mainWindow.isVisible()) {
-            return;
-        }
-
-        const clampedBody = typeof body === "string" ? clampText(body, 300) : "";
-
-        showNotification(clampedTitle, clampedBody || undefined);
+        notifier.fromPage(payload);
     });
 
     // Main window only: a thread window's bell shows the same count, but two windows publishing in turn
@@ -1361,6 +1383,18 @@ const registerIpc = (): void => {
         state.pendingDraft = undefined;
 
         return text;
+    });
+
+    ipcMain.handle(CHANNEL.takePendingNavigate, (event): string | undefined => {
+        if (!isMainWindow(event)) {
+            return undefined;
+        }
+
+        const target = state.pendingNavigate;
+
+        state.pendingNavigate = undefined;
+
+        return target;
     });
 
     ipcMain.handle(CHANNEL.takePendingFiles, (event): DroppedFile[] => {

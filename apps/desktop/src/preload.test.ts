@@ -11,6 +11,7 @@ const SITE = "http://localhost:5173";
 const electron = vi.hoisted(() => {
     return {
         exposed: {} as Record<string, unknown>,
+        invoked: [] as { channel: string; payload: unknown }[],
         listeners: new Map<string, Set<unknown>>(),
         sent: [] as string[],
     };
@@ -24,7 +25,11 @@ vi.mock("electron", () => {
             },
         },
         ipcRenderer: {
-            invoke: () => Promise.resolve(),
+            invoke: (channel: string, payload?: unknown) => {
+                electron.invoked.push({ channel, payload });
+
+                return Promise.resolve();
+            },
             on: (channel: string, listener: unknown) => {
                 const set = electron.listeners.get(channel) ?? new Set();
 
@@ -72,5 +77,40 @@ describe("onMenuCommand", () => {
 
         onMenuCommand()(() => {});
         expect(electron.sent.at(-1)).toBe(CHANNEL.menuCommandsReady);
+    });
+});
+
+describe("notify", () => {
+    const native = () =>
+        electron.exposed.neoreNative as {
+            notify: (title: string, body?: string, options?: { alwaysShow?: boolean; path?: string; tag?: string }) => Promise<void>;
+            onNavigate: (handler: () => void) => () => void;
+            takePendingNavigate: () => Promise<string | undefined>;
+        };
+
+    it("sends the path, tag and alwaysShow along, and stays the old two-argument call without them", async () => {
+        electron.invoked.length = 0;
+
+        await native().notify("Reply ready", "done");
+        await native().notify("A question is waiting for you", "Chat", { alwaysShow: true, path: "/chat/abc", tag: "n1" });
+
+        expect(electron.invoked).toStrictEqual([
+            { channel: CHANNEL.notify, payload: { alwaysShow: undefined, body: "done", path: undefined, tag: undefined, title: "Reply ready" } },
+            { channel: CHANNEL.notify, payload: { alwaysShow: true, body: "Chat", path: "/chat/abc", tag: "n1", title: "A question is waiting for you" } },
+        ]);
+    });
+
+    it("subscribes to the navigate event and takes the held path", async () => {
+        const stop = native().onNavigate(() => {});
+
+        expect(electron.listeners.get(CHANNEL.navigate)?.size).toBe(1);
+
+        stop();
+        expect(electron.listeners.get(CHANNEL.navigate)?.size).toBe(0);
+
+        electron.invoked.length = 0;
+        await native().takePendingNavigate();
+
+        expect(electron.invoked).toStrictEqual([{ channel: CHANNEL.takePendingNavigate, payload: undefined }]);
     });
 });
