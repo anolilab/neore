@@ -82,7 +82,17 @@ import {
     pinsLeftShard,
     resolvePinsLeft,
 } from "./account-merge";
-import { clearPlanOf, dropMergeGeneration, dropPinsLeft, mergeGenerationCurrent, moveSharedPinRouteOf } from "./account-merge";
+import {
+    clearPlanOf,
+    dropMergeGeneration,
+    dropPinsLeft,
+    GLOBAL_CALL_QUERIES,
+    GLOBAL_PRELUDE_QUERIES,
+    GLOBAL_TAIL_QUERIES,
+    mergeGenerationCurrent,
+    moveSharedPinRouteOf,
+} from "./account-merge";
+import { eraseChatSnapshotsBatch } from "../chat/gdpr";
 import { claimHeld, claimKey, purgeExpiredClaims, releaseKey } from "./claim-once";
 import { CLEANUP_ADMISSION_MS, eraseWaitUntil, erasureStateOf, insertCleanupMarker, isAccountMoving } from "./account-moves";
 import { runInShard } from "./shard-context";
@@ -1307,6 +1317,34 @@ const counting = (db: any, count: { queries: number }): any =>
 /** A procedure's handler, run on `ctx` as given (a counted or lagging `db`). */
 const handlerOf = (procedure: unknown) => (procedure as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler;
 
+/**
+ * `reassignGlobalRows` called until it reports done, as the merge repeats it, with the D1 queries each call ran (`counting`: a read is one,
+ * a patch or delete two). A call stops once more would pass an invocation's 50, so the calls are what a deployed merge makes.
+ */
+const reassignCounted = async (
+    harness: { run: (body: (context: any) => Promise<unknown>) => Promise<unknown> },
+    { maxCalls = 150 }: { maxCalls?: number } = {},
+) => {
+    const calls: { queries: number; reassigned: number }[] = [];
+
+    for (let call = 0; call < maxCalls; call += 1) {
+        const count = { queries: 0 };
+        const { done, reassigned } = (await harness.run(async (context: any) => {
+            const { generation } = (await context.runMutation(acquireMergeLease, { from: "guest", to: "user" })) as { generation: number };
+
+            return await handlerOf(reassignGlobalRows)({ ...context, db: counting(context.db, count) }, { from: "guest", generation, to: "user" });
+        })) as { done: boolean; reassigned: number };
+
+        calls.push({ queries: count.queries, reassigned });
+
+        if (done) {
+            return { calls, done: true };
+        }
+    }
+
+    return { calls, done: false };
+};
+
 describe("reassignGlobalRows", () => {
     it("decides every `.global()` table with a `userId`: re-pointed, or left alone for a stated reason", async () => {
         const { default: schema } = await vi.importActual<typeof import("../schema")>("../schema");
@@ -1348,12 +1386,16 @@ describe("reassignGlobalRows", () => {
                 }
             });
 
-            const { reassigned } = await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows));
+            const { calls, done } = await reassignCounted(harness);
             const left = await harness.run(async (context: any) => await context.db.knowledgeCollections.findMany({ where: { userId: "guest" } }));
             const leftRepositories = await harness.run(async (context: any) => await context.db.projectRepositories.findMany({ where: { userId: "guest" } }));
             const movedRepositories = await harness.run(async (context: any) => await context.db.projectRepositories.findMany({ where: { userId: "user" } }));
 
-            expect(reassigned).toBe(rows * 2);
+            // Two queries a row: the 120 rows take many calls, none past an invocation's 50.
+            expect(done).toBe(true);
+            expect(Math.max(...calls.map((call) => call.queries))).toBeLessThanOrEqual(50);
+            expect(calls.length).toBeGreaterThan(2);
+            expect(calls.reduce((total, call) => total + call.reassigned, 0)).toBe(rows * 2);
             expect(left.page).toStrictEqual([]);
             expect(leftRepositories.page).toStrictEqual([]);
             expect(movedRepositories.page).toHaveLength(rows);
@@ -2272,14 +2314,13 @@ describe("reassignGlobalRows", () => {
                 }
             });
 
-            const first = await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows));
-
-            expect(first).toStrictEqual({ done: false, reassigned: 8 });
-
-            const second = await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows));
+            const { calls, done } = await reassignCounted(harness);
             const moved = await harness.run(async (context: any) => await context.db.projectRuleFiles.findMany({ where: { userId: "user" } }));
 
-            expect(second).toMatchObject({ done: true, reassigned: 2 });
+            // Never more than the table's few a call, and never more than the invocation's queries allow.
+            expect(done).toBe(true);
+            expect(Math.max(...calls.map((call) => call.reassigned))).toBeLessThanOrEqual(8);
+            expect(Math.max(...calls.map((call) => call.queries))).toBeLessThanOrEqual(50);
             expect(moved.page).toHaveLength(10);
         } finally {
             harness.close();
@@ -2334,13 +2375,184 @@ describe("reassignGlobalRows", () => {
                 }
             });
 
-            const first = await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows));
+            const { calls, done } = await reassignCounted(harness);
+            const { page } = (await harness.run(async (context: any) => await context.db.chatSnapshotBodies.findMany({ where: { ownerId: "user" } }))) as {
+                page: unknown[];
+            };
 
-            expect(first).toStrictEqual({ done: false, reassigned: 8 });
-            expect(await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows))).toMatchObject({ done: true, reassigned: 2 });
+            expect(done).toBe(true);
+            expect(calls.length).toBeGreaterThan(1);
+            expect(Math.max(...calls.map((call) => call.reassigned))).toBeLessThanOrEqual(8);
+            expect(Math.max(...calls.map((call) => call.queries))).toBeLessThanOrEqual(50);
+            expect(page).toHaveLength(10);
         } finally {
             harness.close();
         }
+    });
+
+    describe("a call's D1 queries and the snapshot links it moves", () => {
+        const insertLinkWithBody = async (context: any, index: number, guest = "guest") => {
+            const bodyId = await context.db.insert("chatSnapshotBodies", { createdBy: guest, expiresAt: 2, messages: [], ownerId: guest });
+
+            await context.db.insert("chatSnapshots", {
+                audience: "anyone",
+                bodyId,
+                createdAt: 1,
+                createdBy: guest,
+                expiresAt: 2,
+                includesToolDetails: false,
+                messageCount: 0,
+                ownerId: guest,
+                threadId: `thread-${String(index)}`,
+                tokenHash: `hash-${String(index)}-${guest}`,
+            });
+        };
+
+        /** The links in the store with whether the body each names is there, and whose each half is. */
+        const linksWithBodies = async (harness: any) =>
+            (await harness.run(async (context: any) => {
+                const { page: links } = (await context.db.chatSnapshots.findMany({})) as { page: { bodyId: string; ownerId: string }[] };
+                const { page: bodies } = (await context.db.chatSnapshotBodies.findMany({})) as { page: { _id: string; ownerId: string }[] };
+
+                return links.map((link) => {
+                    return { body: bodies.find((body) => body._id === link.bodyId)?.ownerId ?? null, link: link.ownerId };
+                });
+            })) as { body: null | string; link: string }[];
+
+        it("moves links with their bodies, and the tables behind them, over calls that each stay within an invocation's 50 queries", async () => {
+            const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+            try {
+                await harness.run(async (context: any) => {
+                    // Eight bodies cost sixteen queries on their own, and the loop reads a table each: more than a call may run.
+                    for (let index = 0; index < 12; index += 1) {
+                        await insertLinkWithBody(context, index);
+                    }
+
+                    for (let index = 0; index < 30; index += 1) {
+                        await context.db.insert("knowledgeCollections", {
+                            createdAt: index,
+                            name: `Notes ${String(index)}`,
+                            updatedAt: index,
+                            userId: "guest",
+                        });
+                    }
+
+                    // One body with no link: moved by its own table's pass, last.
+                    await context.db.insert("chatSnapshotBodies", { createdBy: "guest", expiresAt: 2, messages: [], ownerId: "guest" });
+                });
+
+                const { calls, done } = await reassignCounted(harness);
+
+                expect(done).toBe(true);
+                expect(Math.max(...calls.map((call) => call.queries))).toBeLessThanOrEqual(50);
+                expect(calls.length).toBeGreaterThan(3);
+                const { page: guestBodies } = (await harness.run(
+                    async (context: any) => await context.db.chatSnapshotBodies.findMany({ where: { ownerId: "guest" } }),
+                )) as { page: unknown[] };
+
+                expect(await linksWithBodies(harness)).toEqual(
+                    Array.from({ length: 12 }, () => {
+                        return { body: "user", link: "user" };
+                    }),
+                );
+                expect(guestBodies).toEqual([]);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("still moves a row of the last table when every table before it is empty, and plans no more than the invocation allows", async () => {
+            const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+            try {
+                const empty = await reassignCounted(harness);
+                const tables = Object.values(GLOBAL_USER_COLUMNS).filter((columns) => columns.length > 0).length;
+
+                // What an empty call costs is within what the constants plan for it (the prelude, a read a table, the settle's read and the tail), so a
+                // table added to the loop that pushes it past the call's budget fails here and not by starving the merge of progress.
+                expect(empty.done).toBe(true);
+                expect(empty.calls).toHaveLength(1);
+                expect(empty.calls[0]!.queries).toBeLessThanOrEqual(GLOBAL_PRELUDE_QUERIES + tables + 1 + GLOBAL_TAIL_QUERIES);
+                // Room for a row of the last table (a body: a read and a write, 2) after the reads of every table: the call that reaches it
+                // with nothing ahead of it to move still has the queries to move one.
+                expect(GLOBAL_PRELUDE_QUERIES + tables + 2).toBeLessThanOrEqual(GLOBAL_CALL_QUERIES - GLOBAL_TAIL_QUERIES - 1);
+
+                await harness.run(async (context: any) => {
+                    await context.db.insert("chatSnapshotBodies", { createdBy: "guest", expiresAt: 2, messages: [], ownerId: "guest" });
+                });
+
+                const { calls, done } = await reassignCounted(harness);
+
+                expect(done).toBe(true);
+                expect(calls[0]!.reassigned).toBe(1);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("leaves every link with its body when the new account's erasure begins between two calls of the merge", async () => {
+            const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+            try {
+                await harness.run(async (context: any) => {
+                    for (let index = 0; index < 12; index += 1) {
+                        await insertLinkWithBody(context, index);
+                    }
+                });
+
+                // One call moves only some of the links (and, with each, its body), then the new account's erasure drains its snapshot rows.
+                await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows));
+
+                for (let round = 0; round < 10; round += 1) {
+                    const { hasMore } = (await harness.run(async (context: any) => await eraseChatSnapshotsBatch(context, "user"))) as { hasMore: boolean };
+
+                    if (!hasMore) {
+                        break;
+                    }
+                }
+
+                const left = await linksWithBodies(harness);
+
+                // Nothing of the new account is left, and no link outlives its body: what the call had not moved is still the guest's, whole.
+                expect(left.length).toBeGreaterThan(0);
+                expect(left.length).toBeLessThan(12);
+                expect(left.every((row) => row.link === "guest" && row.body === "guest")).toBe(true);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("leaves every link with its body when the guest's own erasure begins between two calls of the merge", async () => {
+            const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+            try {
+                await harness.run(async (context: any) => {
+                    for (let index = 0; index < 12; index += 1) {
+                        await insertLinkWithBody(context, index);
+                    }
+                });
+
+                await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows));
+
+                for (let round = 0; round < 10; round += 1) {
+                    const { hasMore } = (await harness.run(async (context: any) => await eraseChatSnapshotsBatch(context, "guest"))) as { hasMore: boolean };
+
+                    if (!hasMore) {
+                        break;
+                    }
+                }
+
+                const left = await linksWithBodies(harness);
+
+                // The links the call moved are the new account's, content and all; the guest's erasure took the rest, link and body together.
+                expect(left.length).toBeGreaterThan(0);
+                expect(left.length).toBeLessThan(12);
+                expect(left.every((row) => row.link === "user" && row.body === "user")).toBe(true);
+            } finally {
+                harness.close();
+            }
+        });
     });
 
     it("moves a snapshot link the guest both owns and made in one write, to the new account in both columns", async () => {
@@ -2376,7 +2588,7 @@ describe("reassignGlobalRows", () => {
                 });
             });
 
-            expect(await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows))).toMatchObject({ done: true, reassigned: 2 });
+            expect(await reassignCounted(harness)).toMatchObject({ done: true });
 
             const links = (await harness.run(async (context: any) => await context.db.chatSnapshots.findMany({}))) as {
                 page: { createdBy: string; ownerId: string }[];

@@ -25,7 +25,7 @@ import { meetsThreadPermission, type ThreadPermission } from "./thread-read-acce
 const ADVANCE_ATTEMPTS = 5;
 
 /** D1 queries one Worker invocation may run on the Free plan; past it, every further query of the invocation fails. */
-const INVOCATION_D1_QUERIES = 50;
+export const INVOCATION_D1_QUERIES = 50;
 
 /**
  * D1 queries a write takes: a patch, a conditional patch and a delete each read the row before they write it. A

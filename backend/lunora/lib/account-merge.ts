@@ -106,7 +106,7 @@ import { noteRetentionDueAt, noteShardActivity, noteShardDue } from "./shard-hou
 import { currentShard } from "./shard-context";
 import schema from "../schema";
 import { dropPushDevicesOf } from "../notifications/push-device-writes";
-import { GRANT_PAGE_STATEMENTS, mergeGrantRevisionsPage, mergeGrantsPage, reassignOwnedRevisionsPage } from "../agent/grant-revision";
+import { GRANT_PAGE_STATEMENTS, INVOCATION_D1_QUERIES, mergeGrantRevisionsPage, mergeGrantsPage, reassignOwnedRevisionsPage } from "../agent/grant-revision";
 import { mergeThreadFollowsPage } from "../chat/follows/follow-writes";
 import { firstPinRouteOf, moveSharedPinRoute, pinRouteOwnerOf } from "../chat/pins/pin-route-writes";
 import { ORGANIZATION_RECORD_LATE_MS } from "../usage/activity-logic";
@@ -2437,16 +2437,78 @@ export const handOverOrganizationContributors = internalMutation
 
 /** Re-point every `.global()` row naming the guest to the new user, and drop the guest's census row. */
 /**
- * Global rows one `reassignGlobalRows` call moves: each is one D1 statement, and an invocation may run only so many, so a
- * guest with more is moved over several calls (`mergeGuestInto` repeats it until `done`).
+ * Global rows one `reassignGlobalRows` call moves at most, whatever the query budget below allows: a guest with more is moved over
+ * several calls (`mergeGuestInto` repeats it until `done`).
  */
 const REASSIGN_BATCH = 200;
 
 /**
- * Fewer rows per call for a table whose rows are large: each read row is charged whole against the call's read limit,
- * a rule-file row may hold up to `MAX_RULE_FILES_BYTES`, and a snapshot body up to `SNAPSHOT_MAX_BYTES` of messages.
+ * D1 queries one `reassignGlobalRows` call plans for, by what a call costs the Free plan's 50 per invocation: the ones ahead of the
+ * table loop (the lease and erasure checks, the grant steps' reads, the plugin step's, with nothing to move), a read of each table, a
+ * patch or delete of a row (2: it reads the row, then writes it), and the ones after the loop (the push devices, the census row). A
+ * test pins {@link GLOBAL_PRELUDE_QUERIES} and {@link GLOBAL_TAIL_QUERIES} against what an empty call measures, and that a call
+ * with nothing but its last table's row still moves it, so a table added to the loop cannot starve the call.
  */
-const REASSIGN_BATCH_BY_TABLE: Readonly<Record<string, number>> = { chatSnapshotBodies: 8, projectRuleFiles: 8 };
+export const GLOBAL_CALL_QUERIES = INVOCATION_D1_QUERIES - 2;
+
+/** Queries ahead of the table loop on a call with nothing to move there (measured: 13). */
+export const GLOBAL_PRELUDE_QUERIES = 14;
+
+/** Queries after the table loop that every call that finishes takes: the push-device read, the census read, and a census row's delete (2). */
+export const GLOBAL_TAIL_QUERIES = 4;
+
+/** Queries a snapshot link takes to move with its body: the link's patch (2), the body's read (1) and the body's patch (2). */
+const SNAPSHOT_LINK_QUERIES = 5;
+
+/** Queries a row of a table takes to move: a read and a write; a contributor's also looks for the new account's own entry first. */
+const globalRowQueries = (table: string): number => {
+    if (table === "usageOrganizationContributors") {
+        return 3;
+    }
+
+    return table === "chatSnapshots" ? SNAPSHOT_LINK_QUERIES : 2;
+};
+
+/** Queries a contributor entry of the hand-over settle takes: the lookup of the new account's rows (1) and the write (2). */
+const SETTLE_ENTRY_QUERIES = 3;
+
+/**
+ * Tables whose rows move AFTER every other table's: a snapshot body follows its link (which moves it, in the same step, at the same
+ * moment the link changes hands), so the pass over the bodies by themselves finds only the ones whose link was never written.
+ */
+const MOVED_LAST: ReadonlySet<string> = new Set(["chatSnapshotBodies"]);
+
+/**
+ * Moves the guest's two columns of a snapshot link's body (`ownerId`, `createdBy`) to the new account, each only where it still names the
+ * guest: the link's own columns say whose they were, and the body carries the same two. A body already moved, or gone, is left as it is.
+ */
+const moveSnapshotBody = async (ctx: Pick<MutationCtx, "db">, bodyId: Id<"chatSnapshotBodies">, from: string, to: string): Promise<void> => {
+    const body = await ctx.db.chatSnapshotBodies.findFirst({ consistency: "primary", where: { _id: bodyId } });
+
+    if (body === null) {
+        return;
+    }
+
+    const moved = {
+        ...(body.ownerId === from && { ownerId: to }),
+        ...(body.createdBy === from && { createdBy: to }),
+    };
+
+    if (Object.keys(moved).length > 0) {
+        await ctx.db.patch("chatSnapshotBodies", body._id, moved);
+    }
+};
+
+/** The tables and user columns of {@link GLOBAL_USER_COLUMNS} in the order a call walks them, {@link MOVED_LAST} last. */
+const globalTablesInMoveOrder = (): [string, ReadonlyArray<string>][] =>
+    Object.entries(GLOBAL_USER_COLUMNS).toSorted(([first], [second]) => Number(MOVED_LAST.has(first)) - Number(MOVED_LAST.has(second)));
+
+/**
+ * Fewer rows per call for a table whose rows are large: each read row is charged whole against the call's read limit,
+ * a rule-file row may hold up to `MAX_RULE_FILES_BYTES`, and a snapshot body up to `SNAPSHOT_MAX_BYTES` of messages (a link is
+ * moved with its body, which the link's step reads).
+ */
+const REASSIGN_BATCH_BY_TABLE: Readonly<Record<string, number>> = { chatSnapshotBodies: 8, chatSnapshots: 8, projectRuleFiles: 8 };
 
 /** Installs one `mergePluginInstallsPage` call moves: each costs a read, and a patch that reads before it writes (3 D1 queries). */
 const PLUGIN_MERGE_INSTALLS = 6;
@@ -2809,8 +2871,12 @@ export const reassignGlobalRows = internalMutation
         let reassigned = plugins.statements - 1;
 
         const settleContributors = args.guestDrained !== false;
+        // The call's D1 queries so far, counted by what each step costs and not by rows: a patch or a delete reads its row before it
+        // writes it, so a table of rows that look few can still spend the invocation's 50. What the tail needs is held back.
+        let spent = GLOBAL_PRELUDE_QUERIES;
+        const loopLimit = GLOBAL_CALL_QUERIES - GLOBAL_TAIL_QUERIES - (settleContributors ? 1 : 0);
 
-        for (const [table, columns] of Object.entries(GLOBAL_USER_COLUMNS)) {
+        for (const [table, columns] of globalTablesInMoveOrder()) {
             if (table === "usageOrganizationContributors" && !settleContributors) {
                 continue;
             }
@@ -2819,7 +2885,16 @@ export const reassignGlobalRows = internalMutation
                 continue;
             }
 
-            const room = Math.min(REASSIGN_BATCH - reassigned, REASSIGN_BATCH_BY_TABLE[table] ?? REASSIGN_BATCH);
+            // The table's read, and room for at least one of its rows: a table that cannot be started waits for the next call, which
+            // starts from the top with the same prelude, so one that did work before it is never starved by the tables behind it.
+            const rowQueries = globalRowQueries(table);
+            const byQueries = Math.floor((loopLimit - spent - 1) / rowQueries);
+
+            if (byQueries <= 0) {
+                return { done: false, reassigned };
+            }
+
+            const room = Math.min(REASSIGN_BATCH - reassigned, REASSIGN_BATCH_BY_TABLE[table] ?? REASSIGN_BATCH, byQueries);
 
             if (room <= 0) {
                 // Primary reads: a patch moves its row out of the filter, so the next call starts where this one stopped.
@@ -2835,7 +2910,11 @@ export const reassignGlobalRows = internalMutation
             const where = named.length === 1 ? named[0]! : { OR: named };
             const { page } = await facades[table]!.findMany({ consistency: "primary", limit: room + 1, where });
 
+            spent += 1;
+
             for (const row of page.slice(0, room)) {
+                spent += rowQueries;
+
                 // The new account may already be a contributor under the organization: its one entry is kept, and the guest's copy goes,
                 // so the member's ledger is never summed twice. So does an entry the hand-over marked to go, whatever the new account
                 // now has: moved, it would bring the new account's own closed weeks into the guest's cohort.
@@ -2856,6 +2935,15 @@ export const reassignGlobalRows = internalMutation
                 const moved = Object.fromEntries(columns.filter((column) => row[column] === args.from).map((column) => [column, args.to]));
 
                 await ctx.db.patch(table as never, row._id as never, moved as never);
+
+                // A link's body follows it in the same step: the account that owns the link is the one whose erasure removes the body
+                // (through the link's `bodyId`), and a body left under the guest while its link is the new account's would be taken by
+                // the guest's own erasure and leave the link live with no content. Link first, then its body, so that at the only
+                // moment they differ the link is already the account that can reach the body.
+                if (table === "chatSnapshots") {
+                    await moveSnapshotBody(ctx, row.bodyId as Id<"chatSnapshotBodies">, args.from, args.to);
+                }
+
                 reassigned += 1;
             }
 
@@ -2868,7 +2956,8 @@ export const reassignGlobalRows = internalMutation
         // ledger rows the new account now has, as the reconcile would: unmarked where it has some, gone where it has none (a stale entry, or
         // rows the prune took). The view withholds the entry's cohort until then.
         if (settleContributors) {
-            const markRoom = Math.min(REASSIGN_BATCH - reassigned, HAND_OVER_BATCH);
+            // The read of the marked entries is the one query `loopLimit` left; each entry then takes its own lookup and write.
+            const markRoom = Math.min(REASSIGN_BATCH - reassigned, HAND_OVER_BATCH, Math.floor((loopLimit - spent) / SETTLE_ENTRY_QUERIES));
 
             if (markRoom <= 0) {
                 return { done: false, reassigned };
