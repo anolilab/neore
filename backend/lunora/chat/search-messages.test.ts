@@ -308,7 +308,7 @@ describe("searchThreads", () => {
 
                 await context.db.insert("threads", { ...base, organizationId: "org-1", title: "budget review" });
 
-                // Newer and an exact match, so these fill the first window of two (`pageSize` 1, doubled) ahead of the one in scope.
+                // Four hits of another organization against a first window of two (`pageSize` 1, doubled): the one in scope is read only after widening.
                 for (let i = 0; i < 4; i += 1) {
                     await context.db.insert("threads", { ...base, organizationId: "org-2", title: "budget" });
                 }
