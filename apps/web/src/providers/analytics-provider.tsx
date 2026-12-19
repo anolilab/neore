@@ -20,7 +20,7 @@ import {
     startPostHog,
 } from "@/lib/analytics/posthog-client";
 import { redactPromptFromEvent } from "@/lib/analytics/redact-prompt";
-import { isSnapshotPath } from "@/lib/snapshot-link";
+import { isBearerPage } from "@/lib/snapshot-link";
 
 const applyMeasurementConsent = (posthog: PostHogInterface, granted: boolean): void => {
     if (granted) {
@@ -92,14 +92,15 @@ interface BearerPageOptions {
  * its cookie and storage (`$initial_person_info`, the session's properties) when a person or a session starts, and sends them in the
  * person properties of its feature-flag request, which `identify` and `group` trigger for a signed-in viewer.
  *
- * On a snapshot link PostHog keeps what it holds in memory, so nothing of the token is written anywhere, and does not save the referrer
+ * A page whose `redirectTo` names a snapshot link (`/auth/sign-in?redirectTo=%2Fsnapshot%2F<token>`) holds the token in its own address and
+ * is treated the same. On a snapshot link PostHog keeps what it holds in memory, so nothing of the token is written anywhere, and does not save the referrer
  * or the campaign parameters at all: it records the first page address only when one of those is on, so with both off no `$initial_*`
  * address exists to be sent. The cost is first-touch attribution for a page load that starts on a snapshot link. A link reached by
  * navigating inside the app lands in a session that has started already. Nor is the page recorded, whatever PostHog's remote settings
  * say: a recording holds the page's text, which is the shared chat.
  */
-export const posthogOptionsForPath = (pathname: string): BearerPageOptions =>
-    isSnapshotPath(pathname) ? { disable_session_recording: true, persistence: "memory", save_campaign_params: false, save_referrer: false } : {};
+export const posthogOptionsForPath = (pathname: string, search = ""): BearerPageOptions =>
+    isBearerPage(pathname, search) ? { disable_session_recording: true, persistence: "memory", save_campaign_params: false, save_referrer: false } : {};
 
 /**
  * Real-user load timing (`lib/analytics/load-timing/report-load-timing.ts`). Its code and `web-vitals` load when this
@@ -248,7 +249,7 @@ const AnalyticsProvider: FC<PropsWithChildren> = ({ children }) => {
                               }
                             : undefined,
                     ...POSTHOG_OPTIONS,
-                    ...posthogOptionsForPath(globalThis.location.pathname),
+                    ...posthogOptionsForPath(globalThis.location.pathname, globalThis.location.search),
                     loaded: onPostHogLoaded,
                 });
             }

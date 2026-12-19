@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+
+import { isBearerPage, isSnapshotPath, redirectsToSnapshot } from "@/lib/snapshot-link";
+
+const TOKEN = "34".repeat(32);
+
+describe("redirectsToSnapshot", () => {
+    it("sees a snapshot link as the destination, however many times it is percent-encoded", () => {
+        expect(redirectsToSnapshot(`?redirectTo=/snapshot/${TOKEN}`)).toBe(true);
+        expect(redirectsToSnapshot(`?redirectTo=%2Fsnapshot%2F${TOKEN}`)).toBe(true);
+        expect(redirectsToSnapshot(`?redirectTo=%252Fsnapshot%252F${TOKEN}`)).toBe(true);
+        expect(redirectsToSnapshot(`?redirectTo=%25252Fsnapshot%25252F${TOKEN}`)).toBe(true);
+    });
+
+    it("reads the query without its question mark, after other parameters, and as the router parsed it", () => {
+        expect(redirectsToSnapshot(`redirectTo=%2Fsnapshot%2F${TOKEN}`)).toBe(true);
+        expect(redirectsToSnapshot(`?invite=x&redirectTo=%2Fsnapshot%2F${TOKEN}&other=1`)).toBe(true);
+        expect(redirectsToSnapshot({ redirectTo: `/snapshot/${TOKEN}` })).toBe(true);
+        expect(redirectsToSnapshot({ redirectTo: `%2Fsnapshot%2F${TOKEN}` })).toBe(true);
+    });
+
+    it("sees a destination with a locale prefix, a query or a fragment, and an absolute one", () => {
+        expect(redirectsToSnapshot(`?redirectTo=%2Fde%2Fsnapshot%2F${TOKEN}`)).toBe(true);
+        expect(redirectsToSnapshot(`?redirectTo=%2Fsnapshot%2F${TOKEN}%3Fa%3D1%23top`)).toBe(true);
+        expect(redirectsToSnapshot(`?redirectTo=${encodeURIComponent(`https://app.example/snapshot/${TOKEN}`)}`)).toBe(true);
+    });
+
+    it("sees a snapshot link inside another destination, to a bounded depth", () => {
+        const signInTo = (destination: string): string => `/auth/sign-in?redirectTo=${encodeURIComponent(destination)}`;
+        const inner = signInTo(`/snapshot/${TOKEN}`);
+        const outer = signInTo(inner);
+
+        expect(redirectsToSnapshot(`?redirectTo=${encodeURIComponent(inner)}`)).toBe(true);
+        expect(redirectsToSnapshot(`?redirectTo=${encodeURIComponent(outer)}`)).toBe(true);
+    });
+
+    it("leaves a page whose destination is something else, or that has none, alone", () => {
+        expect(redirectsToSnapshot("")).toBe(false);
+        expect(redirectsToSnapshot("?redirectTo=%2Fchat%2Fthread-1")).toBe(false);
+        expect(redirectsToSnapshot("?redirectTo=%2Fchat%2Fthread-1%23message-2")).toBe(false);
+        expect(redirectsToSnapshot("?redirectTo=%2Fsnapshots-of-chat")).toBe(false);
+        expect(redirectsToSnapshot("?redirectTo=%2Fthread%2Fabc123")).toBe(false);
+        expect(redirectsToSnapshot(`?next=%2Fsnapshot%2F${TOKEN}`)).toBe(false);
+        expect(redirectsToSnapshot("?redirectTo=%E0%A4%A")).toBe(false);
+        expect(redirectsToSnapshot({ redirectTo: 5 })).toBe(false);
+    });
+});
+
+describe("isBearerPage", () => {
+    it("holds for a snapshot link and for the sign-in page that returns to one, under any locale prefix", () => {
+        const search = `?redirectTo=%2Fsnapshot%2F${TOKEN}`;
+
+        expect(isBearerPage(`/snapshot/${TOKEN}`)).toBe(true);
+        expect(isBearerPage("/auth/sign-in", search)).toBe(true);
+        expect(isBearerPage("/de/auth/sign-in", search)).toBe(true);
+        expect(isBearerPage("/auth/sign-up", search)).toBe(true);
+        expect(isBearerPage("/auth/forgot-password", search)).toBe(true);
+    });
+
+    it("does not hold for a sign-in page that returns elsewhere", () => {
+        expect(isBearerPage("/auth/sign-in", "?redirectTo=%2Fchat")).toBe(false);
+        expect(isBearerPage("/auth/sign-in")).toBe(false);
+        expect(isSnapshotPath("/auth/sign-in")).toBe(false);
+    });
+});

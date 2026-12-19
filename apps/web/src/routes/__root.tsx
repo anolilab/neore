@@ -55,6 +55,7 @@ import { getClientPostHogState } from "@/lib/posthog/client-state";
 import { forgetClientPostHog, rememberClientPostHog } from "@/lib/request-context";
 import rootBeforeLoad from "@/lib/root-before-load";
 import { jsonLd, seo } from "@/lib/seo";
+import { redirectsToSnapshot } from "@/lib/snapshot-link";
 import { PostHogConsentSync } from "@/providers/analytics-provider";
 import type { AppContext } from "@/router";
 import appCss from "@/styles.css?url";
@@ -633,6 +634,10 @@ export const Route = createRootRouteWithContext<AppContext>()({
             ],
             meta: [
                 ...metaTags,
+                // A page whose `redirectTo` names a snapshot link (the sign-in page) holds the link's token in its own address: no
+                // request it makes names it. The response header says the same for a page load (`middleware/security-middleware.ts`);
+                // this covers arriving by navigating inside the app. The snapshot route sets its own.
+                ...(redirectsToSnapshot(match.search as Record<string, unknown>) ? [{ content: "no-referrer", name: "referrer" }] : []),
                 { content: "#0e0f11", name: "theme-color" },
                 { content: "yes", name: "mobile-web-app-capable" },
                 { content: "yes", name: "apple-mobile-web-app-capable" },

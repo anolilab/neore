@@ -3,7 +3,7 @@ import { createMiddleware } from "@tanstack/react-start";
 import { createPreviewShellResponse, isArtifactPreviewRequest } from "@/features/canvas/lib/preview-shell";
 import env from "@/lib/env";
 import { OFFLINE_SHELL_PATH } from "@/lib/offline-shell";
-import { isSnapshotPath } from "@/lib/snapshot-link";
+import { isBearerPage } from "@/lib/snapshot-link";
 
 import { applyDefaultCacheControl } from "./cache-headers";
 
@@ -200,9 +200,10 @@ const DEFAULT_REFERRER_POLICY = "strict-origin-when-cross-origin";
 
 /**
  * A snapshot link's address is a bearer credential: a page that is there sends no referrer at all, so neither a link followed from it
- * nor a request it makes (an image or a font) names the address, to this origin or to any other. Every other page keeps the default.
+ * nor a request it makes (an image or a font) names the address, to this origin or to any other. The same goes for a page whose
+ * `redirectTo` names a snapshot link (the sign-in page it is sent to): its own address holds the token. Every other page keeps the default.
  */
-const referrerPolicyFor = (pathname: string): string => (isSnapshotPath(pathname) ? "no-referrer" : DEFAULT_REFERRER_POLICY);
+const referrerPolicyFor = (pathname: string, search: string): string => (isBearerPage(pathname, search) ? "no-referrer" : DEFAULT_REFERRER_POLICY);
 
 /**
  * Copies `response` with the app's security headers applied. A `fetch`-made
@@ -211,7 +212,7 @@ const referrerPolicyFor = (pathname: string): string => (isSnapshotPath(pathname
 export const withSecurityHeaders = (
     response: Response,
     csp: string,
-    { isDevelopment = import.meta.env.DEV, pathname = "" }: { isDevelopment?: boolean; pathname?: string } = {},
+    { isDevelopment = import.meta.env.DEV, pathname = "", search = "" }: { isDevelopment?: boolean; pathname?: string; search?: string } = {},
 ): Response => {
     const headers = new Headers(response.headers);
 
@@ -228,7 +229,7 @@ export const withSecurityHeaders = (
     headers.set("X-XSS-Protection", "1; mode=block");
 
     // Control referrer information
-    headers.set("Referrer-Policy", referrerPolicyFor(pathname));
+    headers.set("Referrer-Policy", referrerPolicyFor(pathname, search));
 
     // Enforce HTTPS (only in production — localhost is HTTP)
     if (!isDevelopment) {
@@ -286,7 +287,8 @@ const securityMiddleware = createMiddleware({ type: "request" }).server(async ({
     // context, response }`), never a bare Response — an earlier
     // `result instanceof Response` check here was never true, so for a long
     // time no security header was sent at all. Mirrors `lingui-middleware.ts`.
-    const response = withSecurityHeaders(result.response, buildCSPDirectives(nonce), { pathname: new URL(request.url).pathname });
+    const { pathname, search } = new URL(request.url);
+    const response = withSecurityHeaders(result.response, buildCSPDirectives(nonce), { pathname, search });
 
     // Folded in here because this already rebuilds the response; see cache-headers.ts.
     applyDefaultCacheControl(response.headers, handlerType);

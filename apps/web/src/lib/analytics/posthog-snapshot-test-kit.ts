@@ -55,7 +55,7 @@ export const startPostHog = (): StartedPostHog => {
     };
     posthog.init("phc_test", {
         ...POSTHOG_OPTIONS,
-        ...posthogOptionsForPath(globalThis.location.pathname),
+        ...posthogOptionsForPath(globalThis.location.pathname, globalThis.location.search),
         api_host: "https://posthog.test",
         before_send: (event) => {
             const sent = POSTHOG_OPTIONS.before_send(event);

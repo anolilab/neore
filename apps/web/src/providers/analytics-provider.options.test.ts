@@ -21,4 +21,13 @@ describe("posthogOptionsForPath", () => {
         expect(posthogOptionsForPath("/snapshots-of-chat")).toStrictEqual({});
         expect(posthogOptionsForPath("/thread/abc123")).toStrictEqual({});
     });
+
+    it("does the same for a page whose redirect target is a snapshot link, and not for one whose target is something else", () => {
+        const memoryOnly = { disable_session_recording: true, persistence: "memory", save_campaign_params: false, save_referrer: false };
+
+        expect(posthogOptionsForPath("/auth/sign-in", "?redirectTo=%2Fsnapshot%2Fabc123")).toStrictEqual(memoryOnly);
+        expect(posthogOptionsForPath("/de/auth/sign-in", "?redirectTo=%252Fsnapshot%252Fabc123")).toStrictEqual(memoryOnly);
+        expect(posthogOptionsForPath("/auth/sign-in", "?redirectTo=%2Fchat%2Fthread-1")).toStrictEqual({});
+        expect(posthogOptionsForPath("/auth/sign-in", "")).toStrictEqual({});
+    });
 });
