@@ -183,6 +183,7 @@ const reserved = async (over: Row = {}): Promise<string> =>
     );
 
 beforeAll(async () => {
+    registerModule(registry, "chat_sensitive_terms_store", await import("../chat/sensitive-terms-store"));
     registerModule(registry, "auth_functions", await import("../auth/functions"));
     registerModule(registry, "source_control_guide_internal", await import("./guide-internal"));
     registerModule(registry, "source_control_guide_host", await import("./guide-host"));

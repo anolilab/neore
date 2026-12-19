@@ -120,6 +120,7 @@ export const reviewGoalRound = internalAction
         try {
             read = await ctx.runQuery(internal.chat.goals.internal.roundTranscript, { goalId });
             verdict = await reviewRound({
+                ctx,
                 gateway: gatewayFetch(ctx),
                 goal: goal.text,
                 round,

@@ -16,6 +16,7 @@ import { MAX_LENGTH } from "../../lib/validators";
 import { throwThreadLocked } from "../../lib/thread-lock";
 import { deliveredSteerIds, type SteerEntry } from "../lib/steer-queue";
 import { discardPausedThreadSecrets } from "../lib/secret-requests";
+import { liveTextVisibleTo } from "../lib/shared-thread-live";
 import { lockedAfterCreation, streamLockedAfterStart, threadGateOutcome, throwUnlessGranted } from "../lib/thread-gate";
 import { recordStartStream, vStartClaim } from "../start-claim";
 import { insertPersistentStream } from "./persistent/library";
@@ -155,7 +156,10 @@ export const getStreamBody = optionalAuthQuery
             return throwThreadLocked();
         }
 
-        const body = await persistentTextStreaming.getStreamBody(ctx, input.streamId as StreamId);
+        const { userId: authorId, ...streamBody } = await persistentTextStreaming.getStreamBody(ctx, input.streamId as StreamId);
+        // A reply being written is its author's until it is saved masked: another viewer of a shared thread sees it running, with no words.
+        const viewer = ctx.user && !ctx.user.impersonatedBy ? ctx.user.userId : null;
+        const body = (await liveTextVisibleTo(ctx, access.thread, authorId, viewer, Date.now())) ? streamBody : { ...streamBody, reasoning: "", text: "" };
 
         // What a coding agent runs and prints is its owner's: a viewer the thread is shared with sees the reply, not the activity.
         if (access.kind === "full") {

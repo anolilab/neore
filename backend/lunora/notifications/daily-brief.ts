@@ -37,6 +37,7 @@ import { patchRow } from "../lib/patch";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { gatewayFetch } from "../lib/services";
 import { getUtilityModel } from "../lib/utility-model";
+import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { planActivityUpdate, resolveTimeZone } from "../memory/reflection-logic";
 import { chargeRound, hasRoundAllowance, loadTaskAccount, taskAccessProblem } from "../tasks/account";
 import type { BriefInputs } from "./daily-brief-logic";
@@ -337,7 +338,11 @@ export const runDailyBrief = internalAction
         try {
             const result = await generateText({
                 maxOutputTokens: BRIEF_LIMITS.maxOutputTokens,
-                model: await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId }),
+                model: await withUserSensitiveTerms(
+                    ctx,
+                    userId,
+                    await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId }),
+                ),
                 prompt: buildBriefPrompt(inputs),
                 system: BRIEF_SYSTEM_PROMPT,
             });

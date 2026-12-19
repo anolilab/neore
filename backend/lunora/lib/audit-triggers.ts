@@ -45,6 +45,7 @@ const REDACTED_FIELDS = new Set([
     // it into both sides of each snapshot would make every settings change's row tens of KB. The export reads it from the live row.
     "projectRunnerDefaults",
     "publicAccessToken",
+    "sensitiveTermsEncrypted",
     "totpSecret",
     "verificationToken",
 ]);

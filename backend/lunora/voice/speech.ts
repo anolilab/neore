@@ -19,8 +19,10 @@
 import { DEFAULT_SPEECH_MODEL } from "@neore/ai/models";
 import { LunoraError, v } from "lunorash/server";
 
+import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { isPlatformAdmin } from "../chat/lib/daily-limit";
+import { mediaMaskFor } from "../chat/lib/sensitive-terms-read";
 import { authAction, rateLimit } from "../lib/crpc";
 import { bytesToBase64 } from "../lib/crypto";
 import { assertOk, fetchWithDeadline } from "../lib/fetch-timeout";
@@ -29,6 +31,9 @@ import { gatewayFetch, SERVICE_ORIGIN } from "../lib/services";
 
 /** Longest text one call synthesises. A few sentences: the client splits a reply so playback starts early. */
 export const MAX_SPEECH_CHARS = 1000;
+
+/** The gateway's own cap on one speech request (`services/llm-gateway/src/routes/internal/speech.ts`): the masked text must fit it. */
+const MAX_GATEWAY_SPEECH_CHARS = 4096;
 
 /** Longest voice id accepted; the gateway falls back to the model's default for one it does not know. */
 export const MAX_SPEECH_VOICE_LENGTH = 100;
@@ -45,6 +50,8 @@ export const synthesizeSpeech = authAction
     .input({
         /** Plain text to speak — the client strips Markdown first. Trimmed, then checked against `MAX_SPEECH_CHARS`. */
         text: v.string().check((value) => value.length <= MAX_SPEECH_CHARS * 2, { message: "Text is too long to speak" }),
+        /** The chat the reply is read in, so its organization's media policy applies. Honoured only for a chat the caller owns. */
+        threadId: v.optional(v.string()),
         /** A preset voice id of the speech model (a skill's `voice`, or the user's default). */
         voice: v.optional(v.string().check((value) => value.length <= MAX_SPEECH_VOICE_LENGTH, { message: "Invalid voice" })),
     })
@@ -68,6 +75,19 @@ export const synthesizeSpeech = authAction
             throw new LunoraError("FORBIDDEN", SPEECH_GUEST_MESSAGE);
         }
 
+        // Read before the charge, so a failed read bills nothing. The person's sensitive terms, when they also cover media, are
+        // replaced by placeholders before the text reaches the speech model.
+        const thread =
+            args.threadId === undefined ? null : await ctx.runQuery(internal.agent.threads.getThreadInternal, { threadId: args.threadId as Id<"threads"> });
+        const mediaMask = await mediaMaskFor(ctx, { threadId: thread?.userId === userId ? args.threadId : undefined, userId });
+        const spoken = mediaMask?.mask(text) ?? text;
+
+        // Hiding a term can lengthen the text (each placeholder is longer than a short term), so the gateway's cap applies to the
+        // masked text, checked before the allowance is charged. A reply is split by the client, so this is a per-piece limit.
+        if (spoken.length > MAX_GATEWAY_SPEECH_CHARS) {
+            throw new LunoraError("BAD_REQUEST", "Text is too long to speak once the sensitive terms are hidden");
+        }
+
         if (!isPlatformAdmin({ role: flags.role })) {
             const tier = getUserTier({ plan: ctx.user.plan ?? null }) === "premium" ? "premium" : "free";
             const charge = await ctx.runMutation(internal.lib.rate_limiter_mutations.applyRateLimit, {
@@ -89,7 +109,7 @@ export const synthesizeSpeech = authAction
                 modelId: DEFAULT_SPEECH_MODEL,
                 providerApiKey: providerKeys.fal || undefined,
                 requestId: crypto.randomUUID(),
-                text,
+                text: spoken,
                 userId,
                 voice: args.voice?.trim() || undefined,
             }),

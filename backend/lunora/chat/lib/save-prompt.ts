@@ -19,6 +19,7 @@ export const savePromptInTransaction = async (
         content,
         fileIds,
         fromUser,
+        maskOwner,
         model,
         parentId,
         threadId,
@@ -29,6 +30,8 @@ export const savePromptInTransaction = async (
         fileIds?: string[];
         /** A person sent it into an existing thread (`threads.lastUserMessageAt`). */
         fromUser?: boolean;
+        /** The person whose terms masked `content` (a shared thread's prompt, `sharedBatchMaskFor`); stamped on the row. */
+        maskOwner?: string;
         /** The run's model: the prompt is stamped with the agent name an agent client would give it (`agentNameFor`). */
         model: string;
         parentId?: string;
@@ -51,6 +54,7 @@ export const savePromptInTransaction = async (
         ...(parentId !== undefined && { promptMessageId: parentId as Id<"messages"> }),
         threadId: threadId as Id<"threads">,
         ...(userId !== undefined && { userId }),
+        ...(maskOwner !== undefined && { maskOwner }),
     });
     const saved = messages.at(-1);
 

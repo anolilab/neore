@@ -1,6 +1,7 @@
 import { usePaginatedQuery } from "@lunora/react";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
+import { useAction, useRestoredOwnText } from "@neore/client-runtime";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { clearAccessToken, getAccessToken } from "@/lib/access-token";
@@ -17,6 +18,8 @@ export interface SendOptions {
     pageContext?: PageContext;
     text: string;
 }
+
+const NO_ROWS: never[] = [];
 
 /** The `POST /v1/chat` body. */
 interface StartBody {
@@ -79,7 +82,11 @@ export function useChat(threadId: string | null, onThreadCreated: (threadId: str
         { initialNumItems: 50 },
     );
 
-    const persisted = useMemo(() => toChatMessages(results ?? []), [results]);
+    // A collaborator's own rows in a shared thread come back with their terms as placeholders; the action puts them back.
+    const restoreOwnText = useAction(api.chat.sensitive_terms_store.restoreOwnText);
+    const restore = useCallback(async (texts: string[]) => await restoreOwnText({ texts }), [restoreOwnText]);
+    const restoredResults = useRestoredOwnText(results ?? NO_ROWS, restore);
+    const persisted = useMemo(() => toChatMessages(restoredResults), [restoredResults]);
     const messages = useMemo(() => withLiveReply(persisted, live), [persisted, live]);
 
     // Drop the live copy once the finished reply is persisted.

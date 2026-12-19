@@ -15,6 +15,7 @@ import { LunoraError, v } from "lunorash/server";
 import z from "zod/v4";
 
 import getAgent from "../chat/lib/get-agent";
+import { callModelFor } from "../chat/lib/sensitive-terms-read";
 import { loadOptimizerModel } from "../chat/lib/optimizer-model-rules";
 import { authAction, rateLimit } from "../lib/crpc";
 import { gatewayFetch } from "../lib/services";
@@ -92,7 +93,7 @@ export const generateSkillDraft = authAction
 
         const result = await generateText({
             maxOutputTokens: 4000,
-            model: agent.options.languageModel as LanguageModel,
+            model: await callModelFor(ctx, ctx.user.userId, agent.options.languageModel as LanguageModel),
             output: Output.object({ schema: rawDraftSchema }),
             prompt,
             system,

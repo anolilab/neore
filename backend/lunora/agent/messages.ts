@@ -8,6 +8,8 @@ import { query } from "../lib/crpc";
 import { assertRunHeld, vRunHold } from "../chat/lib/run-epoch";
 import { withholdPrivateToolResults } from "../chat/lib/private-tool-results";
 import { getAuthUserIdentity } from "../auth";
+import { getSession } from "../auth/session";
+import { labelOthersRows, maskRowsOnThisShard, viewRowsFor } from "../chat/sensitive-terms-store";
 import { omit } from "../lib/collections";
 
 /**
@@ -180,6 +182,8 @@ const addMessagesArgs = {
     /** A person sent these user messages into the thread: only then do they count as a reply (`threads.lastUserMessageAt`). */
     fromUser: v.optional(v.boolean()),
     hideFromUserIdSearch: v.optional(v.boolean()),
+    /** The person whose sensitive terms masked every row of this batch (`maskStoredRow`): set only by an action that masked it. */
+    maskOwner: v.optional(v.string()),
     messages: v.array(vMessageWithMetadataInternal),
     overrideOrder: v.optional(v.number()),
     /** Explicit branch parent for the first row inserted — see `branch-tree.ts`. */
@@ -359,6 +363,7 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
             tool: isTool(message.message),
             typedText: typedTextColumn(message.message, text),
             userId,
+            ...(args.maskOwner !== undefined && { maskOwner: args.maskOwner }),
             // Not `satisfies Omit<WithoutSystemFields<Doc<"messages">>, …>`.
             //
             // `message.usage` comes from a VALIDATED INPUT, so its optional fields
@@ -598,17 +603,28 @@ export const finalizeMessage = internalMutation
             const messages = await getStreamingMessagesWithMetadata(ctx, message, result);
 
             if (messages.length > 0) {
-                await addMessagesHandler(ctx, {
-                    agentName: message.agentName ?? undefined,
-                    embeddings: undefined,
-                    failPendingSteps: false,
-                    messages,
-                    pendingMessageId: messageId,
-                    threadId: message.threadId,
-                    userId: message.userId ?? undefined,
-                });
+                // The deltas hold the author's text with their terms restored: in a shared thread it is stored masked, or not at all.
+                const thread = await ctx.db.get("threads", message.threadId);
+                const author = message.userId ?? thread?.userId;
+                const masked = thread && author ? await maskRowsOnThisShard(ctx, thread, author, messages) : { rows: messages };
 
-                return null;
+                if (masked) {
+                    await addMessagesHandler(ctx, {
+                        agentName: message.agentName ?? undefined,
+                        embeddings: undefined,
+                        failPendingSteps: false,
+                        ...(masked.maskOwner !== undefined && { maskOwner: masked.maskOwner }),
+                        messages: masked.rows,
+                        pendingMessageId: messageId,
+                        threadId: message.threadId,
+                        userId: message.userId ?? undefined,
+                    });
+
+                    return null;
+                }
+
+                // The text cannot be kept unmasked: the reply ends as failed, as one with no text does.
+                result = { error: "The reply was not finished when its run ended.", status: "failed" };
             }
         }
 
@@ -629,7 +645,8 @@ export const finalizeMessage = internalMutation
 export const updateMessage = internalMutation
     .input({
         messageId: v.id("messages"),
-        patch: v.object({ ...vMessagePatchFields }),
+        // Set by an action that masked the new `message` in a shared thread (`updateMessageFor`).
+        patch: v.object({ ...vMessagePatchFields, maskOwner: v.optional(v.string()) }),
     })
     .output(v.from(vMessageDocument))
     .mutation(async ({ args, ctx }) => {
@@ -1134,6 +1151,11 @@ export const listMessagesByThreadId = query
 
         const messages = await listMessagesByThreadIdHandler(ctx, args);
         const isOwner = access.thread.userId === identity?.userId;
+        // A masked row (`maskOwner`) is restored only for its own author, with that person's terms on this shard. An impersonating
+        // session reads no person's terms (`getSensitiveTerms` refuses it too), so it gets the label.
+        const session = identity ? await getSession(ctx, identity.sessionId) : null;
+        const viewer = identity && !session?.impersonatedBy ? identity.userId : null;
+        const page = await viewRowsFor(ctx, viewer, messages.page as unknown as Doc<"messages">[]);
 
         const shown = (item: Doc<"messages">) => {
             const row = publicMessage(isOwner ? item : withoutSwitchIds(item));
@@ -1141,7 +1163,7 @@ export const listMessagesByThreadId = query
             return access.via === "organization" ? orgReaderMessageRow(row) : row;
         };
 
-        return { ...messages, page: (messages.page as unknown as Doc<"messages">[]).map((item) => shown(item)) };
+        return { ...messages, page: page.map((item) => shown(item)) };
     });
 
 /**
@@ -1153,12 +1175,17 @@ export const listMessagesByThreadId = query
  * page — which is how GDPR exports shipped without a single message.
  */
 export const listMessagesByThreadIdInternal = internalQuery
-    .input(listMessagesByThreadIdArgs)
+    .input({
+        ...listMessagesByThreadIdArgs,
+        /** The person whose run's model reads these rows: another person's masked row reads the label (`labelOthersRows`). */
+        forRunOf: v.optional(v.string().max(MAX_LENGTH.id)),
+    })
     .output(v.from(vPaginationResult(vMessageDocument)))
-    .query(async ({ args, ctx }) => {
+    .query(async ({ args: { forRunOf, ...args }, ctx }) => {
         const messages = await listMessagesByThreadIdHandler(ctx, args);
+        const rows = messages.page as unknown as Doc<"messages">[];
 
-        return { ...messages, page: (messages.page as unknown as Doc<"messages">[]).map((item) => publicMessage(item)) };
+        return { ...messages, page: (forRunOf === undefined ? rows : labelOthersRows(rows, forRunOf)).map((item) => publicMessage(item)) };
     });
 
 /**
@@ -1279,12 +1306,23 @@ export const readMessagesByIds = async (
  * A client-reachable read never comes here.
  */
 export const listMessagesByThreadIdAdmitted = internalQuery
-    .input(listMessagesByThreadIdArgs)
+    .input({
+        ...listMessagesByThreadIdArgs,
+        /** The person whose run's model reads these rows: another person's masked row reads the label (`labelOthersRows`). */
+        forRunOf: v.optional(v.string().max(MAX_LENGTH.id)),
+        /**
+         * The person the rows are read for, as `listMessagesByThreadId` reads them (`viewRowsFor`): a shared thread's masked row is
+         * restored for its own author and labelled for anyone else. Absent, rows come as stored, which is what the model's reads want.
+         */
+        viewer: v.optional(v.string().max(MAX_LENGTH.id)),
+    })
     .output(v.from(vPaginationResult(vMessageDocument)))
-    .query(async ({ args, ctx }) => {
+    .query(async ({ args: { forRunOf, viewer, ...args }, ctx }) => {
         const messages = await listMessagesPage(ctx, args);
+        const rows = messages.page as unknown as Doc<"messages">[];
+        const viewed = viewer === undefined ? rows : await viewRowsFor(ctx, viewer, rows);
 
-        return { ...messages, page: (messages.page as unknown as Doc<"messages">[]).map((item) => publicMessage(item)) };
+        return { ...messages, page: (forRunOf === undefined ? viewed : labelOthersRows(viewed, forRunOf)).map((item) => publicMessage(item)) };
     });
 
 /**

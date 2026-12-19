@@ -14,6 +14,7 @@ import { dropQueuedSteersForThread } from "../chat/lib/steer-cleanup";
 import { revokeGuestLinksForThread, withdrawGuestLinksForThread } from "../chat/lib/guest-link-store";
 import { scheduleEndSnapshotsForThread, snapshotsEndedAtFor } from "../chat/lib/snapshot-store";
 import { followupDispatchInFlight } from "./followup-suggestions";
+import { threadSharedWithOthers } from "./live-grant";
 import { revokeOrgShare, THREAD_ROWS } from "./org-share";
 import { endShareCard } from "./share-card";
 import { revokeThreadGrants } from "./sharing";
@@ -115,6 +116,24 @@ export const listThreadItem = (thread: Doc<"threads">): ThreadDoc =>
 
 /** The full row, unchecked — shared by both procedures below, which differ only in who may see it. */
 const getThreadRow = async (ctx: QueryContext, threadId: Id<"threads">) => await ctx.db.get("threads", threadId);
+
+/**
+ * Whether the thread is shared beyond its owner: a grant still in force, an organization share, or a public link (whose readers
+ * are anonymous and never restore a masked row). Writers of a shared thread mask their text with the author's terms before it is
+ * stored (`chat/lib/shared-thread-mask.ts`); a private thread keeps its text as it is.
+ */
+export const isThreadSharedWithOthers = internalQuery
+    .input({ threadId: v.id("threads") })
+    .output(v.boolean())
+    .query(async ({ args, ctx }) => {
+        const thread = await getThreadRow(ctx, args.threadId);
+
+        if (!thread) {
+            return false;
+        }
+
+        return thread.isPublic === true || (await threadSharedWithOthers(ctx, thread, thread.userId ?? "", Date.now()));
+    });
 
 /**
  * Server-side twin of `getThread`: the FULL row, no caller check.

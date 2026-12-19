@@ -31,6 +31,7 @@ export const MANAGED_SETTINGS = {
     dailyBriefEnabled: "boolean",
     memoryEnabled: "boolean",
     resumeInterruptedRuns: "boolean",
+    sensitiveTermsInMedia: "boolean",
     threadSummariesEnabled: "boolean",
 } as const satisfies Record<string, "boolean">;
 

@@ -65,6 +65,7 @@ export type KeyPurpose =
     | "mcp-headers"
     | "messenger-keys"
     | "provider-keys"
+    | "sensitive-terms"
     | "site-logins"
     | "tool-keys"
     | "usage-cursor";

@@ -60,6 +60,7 @@ const MODULES = {
     agent_threads: async () => await import("../../agent/threads"),
     chat_agent_switch: async () => await import("../../chat/agent-switch"),
     chat_functions: async () => await import("../../chat/functions"),
+    chat_sensitive_terms_store: async () => await import("../../chat/sensitive-terms-store"),
     chat_sharing: async () => await import("../../chat/sharing"),
     lib_claim_once: async () => await import("../claim-once"),
     pages_functions: async () => await import("../../pages/functions"),

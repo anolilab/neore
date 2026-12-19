@@ -19,6 +19,7 @@ import type { ToolCtx as ToolContext } from "../../agent/client";
 import { createTool } from "../../agent/client";
 import { EXA_API_KEY, TAVILY_API_KEY } from "../../env";
 import { toolsLogger } from "../../lib/logger";
+import { callModelFor } from "../lib/sensitive-terms-read";
 import { EXA_MAX_DOMAINS, filterBlockedResults, mergeExcludeDomains, TAVILY_MAX_EXCLUDE_DOMAINS } from "./search-domains";
 import { deduplicateByDomainAndUrl, fetchWithTimeout, isSafeUrl, truncateText, withRetry } from "./utilities";
 import type { WebSearchResult } from "./web-search";
@@ -265,7 +266,7 @@ NOT for simple factual lookups - use webSearch for those.`,
             }
 
             const planResult = await generateText({
-                model: context.agent.options.languageModel as LanguageModel,
+                model: await callModelFor(context, context.userId, context.agent.options.languageModel as LanguageModel),
                 output: Output.object({
                     schema: z.object({
                         reportTitle: z.string().meta({ description: "A clear, descriptive title for the research report" }),
@@ -414,7 +415,7 @@ ${citedSources.map((s, i) => `[${i + 1}] ${s.title} - ${s.url}`).join("\n")}`;
             }
 
             const synthesisResult = await generateText({
-                model: context.agent.options.languageModel as LanguageModel,
+                model: await callModelFor(context, context.userId, context.agent.options.languageModel as LanguageModel),
                 prompt: synthesisPrompt,
             });
 

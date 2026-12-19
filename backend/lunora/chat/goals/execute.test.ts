@@ -93,6 +93,7 @@ let promptId: string;
 let goalId: string;
 
 beforeAll(async () => {
+    registerModule(registry, "chat_sensitive_terms_store", await import("../sensitive-terms-store"));
     registerModule(registry, "agent_threads", await import("../../agent/threads"));
     registerModule(registry, "chat_goals_internal", await import("./internal"));
     registerModule(registry, "chat_streaming_persistent_library", await import("../streaming/persistent/library"));

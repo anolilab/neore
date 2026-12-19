@@ -139,4 +139,6 @@ export const redactPreferences = (doc: Record<string, unknown>): void => {
 
     // Header secrets (`chat/lib/mcp-secret-headers.ts`) are server-only: not even ciphertext leaves.
     delete doc.mcpSecretHeaders;
+    // Sensitive terms (`chat/sensitive-terms-store.ts`) are server-only too: not even their ciphertext leaves.
+    delete doc.sensitiveTermsEncrypted;
 };

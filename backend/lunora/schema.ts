@@ -370,6 +370,14 @@ export const schema = defineSchema({
         searchIncludeSourcesByDefault: v.optional(v.boolean()),
         searchProvider: v.optional(v.string()),
         selectedModel: v.optional(v.string()),
+        /**
+         * The person's sensitive terms (`chat/lib/sensitive-terms.ts`): one ciphertext (`lib/encryption.ts`, `sensitive-terms`) of a
+         * JSON list. Server-only, like `mcpSecretHeaders`: `redactPreferences` removes it from every client view and the audit
+         * history leaves it out. A chat run reads it where it builds the model's input (`chat/sensitive-terms-store.ts`).
+         */
+        sensitiveTermsEncrypted: v.optional(v.string()),
+        // Mask the person's sensitive terms in image and video prompts too (`chat/sensitive-terms-store.ts`). Absent = off.
+        sensitiveTermsInMedia: v.optional(v.boolean()),
         showTimestamps: v.optional(v.boolean()),
         // Per-tool permission overrides, keyed `builtin:<tool>` / `mcp:<server>:<tool>`
         // (see chat/lib/tool-permissions.ts). Absent key = the tool's default mode.
@@ -2259,6 +2267,10 @@ export const schema = defineSchema({
         // Whether the run that wrote this row ran on the device, stamped when the run finishes (`agent/followup-suggestions.ts`).
         // Unset on rows from before the stamp, which fall back to the endpoint's current type.
         localRun: v.optional(v.boolean()),
+        // In a shared thread, the person whose sensitive terms the row's text was masked with (`chat/lib/sensitive-terms.ts`): the row
+        // holds placeholders, and only that person's own reads restore them. Server-only (`SERVER_ONLY_MESSAGE_COLUMNS`); unset on a private
+        // thread's rows and on every row written before the field.
+        maskOwner: v.optional(v.string()),
         message: v.optional(v.any()),
         model: v.optional(v.string()),
         order: v.number(),

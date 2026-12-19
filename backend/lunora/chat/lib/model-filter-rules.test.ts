@@ -40,6 +40,7 @@ const prefs = (extra: object = {}) => {
 };
 const FREE_PLAN = { isAdmin: false, plan: null };
 const PLAN_REF = "getUserRunPlanQuery";
+const TERMS_REF = "getSensitiveTermsQuery";
 
 /** A ctx whose preferences read behaves as `preferences` says; `plan` answers the plan read. */
 const ctxOf = (preferences: () => unknown, plan: unknown = FREE_PLAN) =>
@@ -209,9 +210,11 @@ describe("getUtilityModelForUser for a collaborator on the owner's thread", () =
             modelId: "anthropic/claude-haiku-4.5",
             userId: "collaborator",
         });
+        // The person's sensitive-term read (the model is masked for the caller) is its own read, not a filter-rules read.
         expect(
             runQuery.mock.calls
                 .filter(([reference]) => !String(reference).includes(PLAN_REF) && !JSON.stringify(reference).includes(PLAN_REF))
+                .filter(([reference]) => !JSON.stringify(reference).includes(TERMS_REF) && !String(reference).includes(TERMS_REF))
                 .map(([, args]) => (args as { userId: string }).userId),
         ).toEqual(["collaborator", "owner"]);
         expect(

@@ -48,6 +48,7 @@ import { unsendableGuestText } from "./lib/guest-link-store";
 import { formatPageContextPart, parsePageContext } from "./lib/page-context";
 import type { ChatStartRequest, StartClaim } from "./start-claim";
 import { chatStartFingerprint, isValidClientMessageId, startChargeKey } from "./start-claim";
+import { maskContentParts, sharedBatchMaskFor } from "./lib/shared-thread-mask";
 import { createStreamToken } from "./streaming/persistent/stream-token";
 
 const SAFE_TOKEN_RE = /^[\w-]+$/;
@@ -1725,10 +1726,14 @@ const runChatStartOnShard = async (
             assertAttachWindow();
 
             if (startClaim !== undefined) {
+                // A shared thread's prompt is stored masked with the sender's terms (the mutation cannot read another shard's terms).
+                const shared = await sharedBatchMaskFor(context, validThreadId as Id<"threads">, userId);
+
                 return await context.runMutation(internal.chat.start_claim.saveStartPrompt, {
                     claim: startClaim,
                     ...(attachmentFileIds && { fileIds: attachmentFileIds }),
-                    messageContent,
+                    ...(shared && { maskOwner: shared.owner }),
+                    messageContent: shared ? maskContentParts(shared.mask, messageContent) : messageContent,
                     model: effectiveModel,
                     ...(body.parentId !== undefined && { parentId: body.parentId }),
                     threadId: validThreadId,

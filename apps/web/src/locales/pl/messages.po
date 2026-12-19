@@ -780,6 +780,11 @@ msgstr "Wybrano {0} z {MAX_PARALLEL}"
 msgid "{0} of {MAX_REFERENCE_IMAGES} references selected"
 msgstr "Wybrane odniesienia: {0} z {MAX_REFERENCE_IMAGES}"
 
+#. placeholder {0}: shown.length
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "{0} of {MAX_TERMS} terms"
+msgstr "{0} z {MAX_TERMS} terminów"
+
 #. placeholder {0}: selection.length
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
 msgid "{0} of {maxReferences} selected"
@@ -2739,6 +2744,7 @@ msgstr "Aktywność w miesiącu"
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Add"
 msgstr "Dodaj"
@@ -2797,6 +2803,10 @@ msgstr "Dodaj tag"
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Add a tag..."
 msgstr "Dodaj tag..."
+
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Add a word or name to keep from the models"
+msgstr "Dodaj słowo lub imię, które ma nie trafiać do modeli"
 
 #: src/features/auth/components/settings/account/accounts-card.tsx
 #: src/features/layout/components/nav-user.tsx
@@ -9723,6 +9733,10 @@ msgid "Could not load this project's usage."
 msgstr "Nie udało się wczytać użycia tego projektu."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "Could not load this setting. Reload the page to try again."
+msgstr "Nie udało się wczytać tego ustawienia. Odśwież stronę, aby spróbować ponownie."
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Could not load tools: {error}"
 msgstr "Nie udało się wczytać narzędzi: {error}"
 
@@ -9953,6 +9967,10 @@ msgstr "Nie udało się tego zapisać. Spróbuj ponownie."
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Could not save your answer. Try again."
 msgstr "Nie udało się zapisać odpowiedzi. Spróbuj ponownie."
+
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Could not save your sensitive terms"
+msgstr "Nie udało się zapisać wrażliwych terminów"
 
 #: src/features/chat/host/host-options.tsx
 msgid "Could not send the change."
@@ -11936,6 +11954,7 @@ msgstr "Wyłączanie..."
 #: src/features/develop/components/review-panel.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/pages/components/page-kept-draft.tsx
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Discard"
 msgstr "Odrzuć"
 
@@ -15270,6 +15289,14 @@ msgstr "Nie udało się zaktualizować tagów"
 #: src/features/evals/components/dataset-panel.tsx
 msgid "Failed to update the case"
 msgstr "Nie udało się zaktualizować przypadku"
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+#~ msgid "Failed to update the image and video setting"
+#~ msgstr ""
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "Failed to update the image, video and speech setting"
+msgstr "Nie udało się zaktualizować ustawienia obrazów, wideo, muzyki i mowy"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update the quick check"
@@ -19625,6 +19652,14 @@ msgstr "Zachowaj część filmu. Zachowana część jest ponownie kodowana do MP
 msgid "Keep Permanently"
 msgstr "Zachowaj na stałe"
 
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+#~ msgid "Keep sensitive terms out of image and video prompts"
+#~ msgstr ""
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "Keep sensitive terms out of image, video and speech"
+msgstr "Trzymaj wrażliwe terminy poza obrazami, wideo, muzyką i mową"
+
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Keep the files as uncategorised, or delete them together with the collection. Chats and projects that use the collection stop searching it."
 msgstr "Zachowaj pliki jako bez kategorii lub usuń je razem z kolekcją. Czaty i projekty korzystające z kolekcji przestaną ją przeszukiwać."
@@ -20963,6 +20998,10 @@ msgstr "Wczytywanie przeglądu…"
 #: src/features/devices/components/device-scope.tsx
 msgid "Loading your projects…"
 msgstr "Wczytywanie Twoich projektów…"
+
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Loading your sensitive terms…"
+msgstr "Wczytywanie wrażliwych terminów…"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Loading your servers, connectors and computers…"
@@ -24347,6 +24386,10 @@ msgstr "Brak wycofanych wspomnień."
 #: src/features/evals/components/dataset-panel.tsx
 msgid "No runs yet. Start one to score every case."
 msgstr "Nie ma jeszcze przebiegów. Uruchom jeden, aby ocenić każdy przypadek."
+
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "No sensitive terms yet."
+msgstr "Nie ma jeszcze wrażliwych terminów."
 
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "No sent prompts match \"{searched}\"."
@@ -29498,6 +29541,10 @@ msgstr "Usuń {name}"
 msgid "Remove {shown}"
 msgstr "Usuń {shown}"
 
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Remove {term}"
+msgstr "Usuń {term}"
+
 #: src/features/admin/components/update-user-role-dialog.tsx
 #: src/features/admin/components/user-cell.tsx
 msgid "Remove Admin"
@@ -30909,6 +30956,7 @@ msgstr "Arabia Saudyjska"
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 #: src/features/slides/components/slide-editor-dialog.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Save"
@@ -32081,6 +32129,10 @@ msgstr "Wysyłanie…"
 #: src/features/settings/components/chat/deliver-to-select.tsx
 msgid "Sends a short note and a link to your own chat when a run finishes with a result. The result itself never leaves the app."
 msgstr "Wysyła krótką wiadomość z linkiem na Twój czat, gdy uruchomienie zakończy się wynikiem. Sam wynik nigdy nie opuszcza aplikacji."
+
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Sensitive terms"
+msgstr "Wrażliwe terminy"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -36018,6 +36070,10 @@ msgstr "Wywołania narzędzi agenta"
 msgid "The AI learns from your conversations to personalize its responses, and reflects on what it learned each night. Everything it remembers is listed here — edit, retype, pin or delete any of it."
 msgstr "AI uczy się z twoich rozmów, aby personalizować odpowiedzi, a każdej nocy analizuje to, czego się nauczyło. Wszystko, co pamięta, jest wymienione tutaj — możesz to edytować, zmienić typ, przypiąć lub usunąć."
 
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "The AI models see a placeholder in place of each term, and replies show the term to you again. Only you can read the list."
+msgstr "Modele AI widzą symbol zastępczy zamiast każdego terminu, a odpowiedzi pokazują termin ponownie tylko Tobie. Listę może przeczytać tylko Ty."
+
 #. placeholder {0}: entry.name
 #: src/features/settings/connectors/connector-card.tsx
 msgid "The AI will lose access to {0}, and the access token is revoked at the provider where possible."
@@ -36795,6 +36851,14 @@ msgstr "Nie udało się pobrać pliku PDF."
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "The preview could not be loaded. Try again."
 msgstr "Nie udało się wczytać podglądu. Spróbuj ponownie."
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "The placeholders stand in for your sensitive terms in image and video prompts and in text to speech. The model that draws, films or voices them never sees the words, so the picture, clip or voice may not show or say them. Off by default."
+msgstr "Symbole zastępcze zastępują Twoje wrażliwe terminy w podpowiedziach do obrazów, wideo i muzyki oraz w syntezie mowy. Model, który rysuje, nagrywa, komponuje lub czyta, nigdy nie widzi tych słów, więc obraz, klip, utwór czy głos mogą ich nie pokazać ani nie wypowiedzieć. Domyślnie wyłączone."
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+#~ msgid "The placeholders stand in for your sensitive terms in image and video prompts. The model that draws or films them never sees the words, so the picture or clip may not show them. Off by default."
+#~ msgstr ""
 
 #. placeholder {0}: records.length
 #. placeholder {1}: problems.length
@@ -39049,6 +39113,7 @@ msgstr "Spróbuj zmienić wyszukiwane hasła."
 #: src/features/settings/components/personalization/memory-file-import.tsx
 #: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/settings/components/personalization/retired-memories.tsx
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/vault/components/site-logins.tsx
@@ -42697,6 +42762,14 @@ msgstr "Nie udało się wczytać twoich zapisanych loginów."
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Your saved MCP servers could not be loaded, so this cannot be saved yet."
 msgstr "Nie udało się wczytać Twoich zapisanych serwerów MCP, więc nie można jeszcze tego zapisać."
+
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Your sensitive terms"
+msgstr "Twoje wrażliwe terminy"
+
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Your sensitive terms could not be loaded, so they cannot be changed yet."
+msgstr "Nie udało się wczytać wrażliwych terminów, więc na razie nie można ich zmienić."
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Your servers, connectors and computers are still loading. Try again in a moment."

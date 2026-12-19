@@ -32,7 +32,8 @@ const consumeLowRiskCheck = vi.fn(async () => true);
 const ctx = {
     log: { event: vi.fn() },
     runMutation: consumeLowRiskCheck,
-    runQuery: vi.fn(async () => null),
+    // The person's sensitive terms read answers a list (none saved: empty); other reads answer nothing.
+    runQuery: vi.fn(async (reference: unknown) => (JSON.stringify(reference).includes("getSensitiveTermsQuery") ? [] : null)),
 } as never;
 
 const readCall = { input: { query: "weather" }, key: "mcp:Weather:get_forecast", messages: [], toolCallId: "call-1" };

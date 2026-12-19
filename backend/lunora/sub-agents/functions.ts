@@ -40,6 +40,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { resolveLeafRow } from "../agent/branch-rows";
 import { addMessagesHandler, getMaxMessage } from "../agent/messages";
+import { maskRowsOnThisShard } from "../chat/sensitive-terms-store";
 import { isThreadStreaming } from "../agent/thread-streaming";
 import { clearAwaitingInput, insertThread, insertThreadRelationship, patchThread } from "../agent/table-writes";
 import { hostOrganizationRefusal } from "../acp/lib/organization-cap";
@@ -1337,9 +1338,20 @@ const postToParent = async (ctx: MutationCtx, run: RunDoc, text: string): Promis
     // A branched thread: hang the reply off the leaf the user is looking at.
     const leaf = thread.activeLeafMessageId ? await resolveLeafRow(ctx, thread._id, thread.activeLeafMessageId) : null;
 
+    // The result is the sub-agent's report, which can quote what it read in the owner's material: in a shared thread it is stored
+    // masked with the owner's terms. The run's user owns the parent (`isGoneParent`), so the terms are on this shard and the refusal only satisfies the type.
+    const masked = await maskRowsOnThisShard(ctx, thread, run.userId, [
+        { message: { content: resultContent(text, run.runner?.kind === "host"), role: "assistant" as const }, status: "success" as const },
+    ]);
+
+    if (!masked) {
+        return { reason: "The result could not be kept without exposing the sender's sensitive terms.", retry: false };
+    }
+
     await addMessagesHandler(ctx, {
         agentName: SUB_AGENT_NAME,
-        messages: [{ message: { content: resultContent(text, run.runner?.kind === "host"), role: "assistant" }, status: "success" }],
+        ...(masked.maskOwner !== undefined && { maskOwner: masked.maskOwner }),
+        messages: masked.rows,
         overrideOrder: (last?.order ?? -1) + 1,
         ...(leaf && { parentMessageId: leaf._id }),
         threadId: thread._id,

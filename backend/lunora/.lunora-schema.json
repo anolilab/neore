@@ -4021,6 +4021,18 @@
           "optional": true,
           "unique": false
         },
+        "sensitiveTermsEncrypted": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "sensitiveTermsInMedia": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "showTimestamps": {
           "kind": "boolean",
           "nullable": false,
@@ -13894,6 +13906,12 @@
         },
         "localRun": {
           "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "maskOwner": {
+          "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false

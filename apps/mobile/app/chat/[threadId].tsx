@@ -2,6 +2,7 @@ import type { LegendListRef } from "@legendapp/list/react-native";
 import { LegendList } from "@legendapp/list/react-native";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
+import { useRestoredOwnText } from "@neore/client-runtime";
 import { randomUUID } from "expo-crypto";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import type { ComponentRef } from "react";
@@ -154,6 +155,13 @@ const localRow = (id: string, role: string, threadId: string, text: string): Row
 
     return { createdAt: now, id, role, shareText: text, status: "local", syncedAt: now, text, threadId, updatedAt: now };
 };
+
+/**
+ * The caller's own terms, put back into a collaborator's rows of a shared thread (`restoreOwnText`, on the caller's own shard). Applied
+ * where the rows are shown, so the saved copy and the cache keep the rows as the server sent them, placeholders and all. An action:
+ * never queued offline, so a failed call leaves the placeholders.
+ */
+const restoreOwnTexts = async (texts: string[]): Promise<string[]> => await getClient().action(api.chat.sensitive_terms_store.restoreOwnText, { texts });
 
 const byCreation = (rows: Row[]): Row[] => rows.toSorted((a, b) => a.createdAt - b.createdAt);
 
@@ -1206,6 +1214,7 @@ const Chat = () => {
             AccessibilityInfo.announceForAccessibility(SHARE_FAILED_MESSAGE);
         }
     }, []);
+    const shownRows = useRestoredOwnText(rows, restoreOwnTexts);
     const renderRow = useCallback((info: { item: Row }) => <MessageRowView onShare={shareRow} row={info.item} />, [shareRow]);
 
     // The home indicator's inset, which the open keyboard already covers.
@@ -1233,7 +1242,7 @@ const Chat = () => {
                     style={{ flex: 1 }}
                 >
                     <LegendList
-                        data={rows}
+                        data={shownRows}
                         estimatedItemSize={72}
                         keyExtractor={rowKey}
                         ListHeaderComponent={olderHeader}

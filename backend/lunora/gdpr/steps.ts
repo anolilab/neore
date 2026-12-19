@@ -1,6 +1,8 @@
 import { LunoraError, v } from "lunorash/server";
 
 import { buildUsageJson, spliceUsageJson, usageObjectKey } from "./usage-export-steps";
+import { viewText } from "../chat/lib/sensitive-terms";
+import { readStoredTerms } from "../chat/sensitive-terms-store";
 import { readStoredText } from "../lib/storage-read";
 import { learnedSkillsExportKey } from "../skills/gdpr";
 import {
@@ -119,6 +121,18 @@ export const collectSettings = internalQuery
             .withIndex("by_userId", (q) => q.eq("userId", userId))
             .first();
 
+        // The person's own sensitive terms, decrypted, so the export shows what was saved. A list that cannot be read is
+        // reported as unreadable, not dropped: the rest of the export still goes out.
+        let sensitiveTerms: string[] | null = [];
+
+        if (aiPreferences?.sensitiveTermsEncrypted) {
+            try {
+                sensitiveTerms = await readStoredTerms(aiPreferences.sensitiveTermsEncrypted);
+            } catch {
+                sensitiveTerms = null;
+            }
+        }
+
         return {
             aiUserPreferences: aiPreferences
                 ? {
@@ -128,6 +142,9 @@ export const collectSettings = internalQuery
                       mcpSecretHeaders: undefined,
                       messengerKeys: undefined,
                       providerApiKeys: undefined,
+                      sensitiveTerms,
+                      sensitiveTermsEncrypted: undefined,
+                      sensitiveTermsUnreadable: sensitiveTerms === null,
                   }
                 : null,
             userSettings: userSettings || null,
@@ -420,6 +437,8 @@ export const collectConversations = internalAction.input({ userId: v.string() })
                             order: "asc",
                             paginationOpts: { cursor: messageCursor, numItems: MESSAGE_PAGE_SIZE },
                             threadId: thread._id as Id<"threads">,
+                            // A shared thread's masked rows: the owner's own come back with their terms put back, another person's with the label.
+                            viewer: userId,
                         },
                     );
 
@@ -435,7 +454,20 @@ export const collectConversations = internalAction.input({ userId: v.string() })
                     threadId: thread._id as Id<"threads">,
                 });
 
-                collected = { contextSummaries, messages, thread: projectThread(thread, tagNames) };
+                // A summary of a shared thread is kept masked with its author's terms: the owner's are put back, anyone else's read as the label.
+                const ownTerms = contextSummaries.some((row) => row.summary.includes("⟦"))
+                    ? await context.runQuery(internal.chat.sensitive_terms_store.getSensitiveTermsQuery, { userId })
+                    : undefined;
+
+                collected = {
+                    contextSummaries: ownTerms
+                        ? contextSummaries.map((row) => {
+                              return { ...row, summary: viewText(row.summary, ownTerms) };
+                          })
+                        : contextSummaries,
+                    messages,
+                    thread: projectThread(thread, tagNames),
+                };
             } catch (error) {
                 gdprLogger.error(`Failed to collect messages for thread ${listed._id}:`, error);
             }
