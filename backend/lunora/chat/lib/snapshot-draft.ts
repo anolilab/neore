@@ -8,6 +8,7 @@ import type { QueryCtx as QueryContext } from "../../_generated/server";
 import { isHostRunThread } from "../../acp/lib/host-thread";
 import { readActivePathBounded } from "../../agent/active-path";
 import { isOrgMember } from "../../agent/org-share";
+import { viewRowsFor } from "../sensitive-terms-store";
 import { checkThreadAccessBatchHandler } from "../../agent/threads";
 import { toUIMessages } from "../../agent/ui-messages";
 import type { MessageDoc } from "../../agent/validators";
@@ -105,7 +106,9 @@ export const buildSnapshotDraft = async (
         throw tooLong();
     }
 
-    const rows = path.rows.filter((row) => row.status === "success");
+    // A link's reader holds no one's terms: a masked row of a shared chat reads as the label, as it does on the public page.
+    const viewed = await viewRowsFor(context, null, path.rows);
+    const rows = viewed.filter((row) => row.status === "success");
 
     const messages = buildSnapshotMessages(toUIMessages(rows as unknown as MessageDoc[]), args.includeToolDetails);
 

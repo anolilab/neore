@@ -147,3 +147,42 @@ describe("the prompt search in a thread the caller shared", () => {
         }
     });
 });
+
+describe("a prompt of a private chat", () => {
+    it("is returned as typed, even when it holds a marker like a placeholder", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const typed = "deploy ⟦N0a1b2c3d⟧ as written";
+            const messageId = (await harness.run(async (context: any) => {
+                const threadId = await context.db.insert("threads", { model: "gpt-4o", status: "active", title: "Mine", userId: OWNER });
+
+                await context.db.insert("aiUserPreferences", {
+                    sensitiveTermsEncrypted: await encryptKey(JSON.stringify([ENTRY]), "sensitive-terms"),
+                    userId: OWNER,
+                });
+
+                const message = { content: typed, role: "user" };
+
+                return await context.db.insert("messages", {
+                    createdAt: 100,
+                    message,
+                    order: 0,
+                    status: "success",
+                    stepOrder: 0,
+                    text: typed,
+                    threadId,
+                    tool: false,
+                    typedText: typedTextColumn(message as never, typed),
+                    userId: OWNER,
+                });
+            })) as string;
+            const { current, listed } = await read(harness, messageId);
+
+            expect(listed).toStrictEqual([typed]);
+            expect(current).toMatchObject({ text: typed });
+        } finally {
+            harness.close();
+        }
+    });
+});

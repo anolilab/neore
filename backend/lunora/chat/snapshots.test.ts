@@ -240,6 +240,23 @@ describe("what a reader gets", () => {
         expect(page.messages[0]?.parts).toContainEqual({ mediaType: "application/pdf", type: "attachment" });
     });
 
+    it("reads a masked row of a shared chat as the label, never as the placeholder or the term, in the review and in the frozen copy", async () => {
+        await addMessage(0, "user", [asText("write to ⟦N0a1b2c3d⟧")], { maskOwner: OWNER });
+        await addMessage(1, "assistant", [asText("Dear ⟦N0a1b2c3d⟧, hello")], { maskOwner: OWNER });
+
+        const draft = await draftOf();
+        const { token } = await create();
+        const page = (await read(token))!;
+
+        for (const messages of [draft.messages, page.messages]) {
+            const everything = JSON.stringify(messages);
+
+            expect(everything).toContain("write to [sensitive term]");
+            expect(everything).toContain("Dear [sensitive term], hello");
+            expect(everything).not.toContain("0a1b2c3d");
+        }
+    });
+
     it("never freezes the text of an attached document or page: it is a placeholder, and what the person typed stays", async () => {
         await addMessage(0, "user", [
             asText("summarise these"),
