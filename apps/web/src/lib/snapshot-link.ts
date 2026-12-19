@@ -12,10 +12,19 @@ export const BEARER_PATH_ALTERNATIVE = BEARER_PATH_SEGMENTS.join("|");
  * The router puts a locale prefix in front of the route for a visitor whose language is not the default (`/de/snapshot/<token>`), so the
  * prefix is part of the match.
  */
-const LOCALE_PREFIX = /^\/[a-z]{2}(?=\/)/u;
+const LOCALE_PREFIX = /^\/[a-z]{2}(?=\/)/iu;
+
+/** A pathname as the router matches it: percent-encoding read off once, and compared without regard to case (the router's default). */
+const decodedPathname = (pathname: string): string => {
+    try {
+        return decodeURIComponent(pathname).toLowerCase();
+    } catch {
+        return pathname.toLowerCase();
+    }
+};
 
 export const isSnapshotPath = (pathname: string): boolean => {
-    const [, first = ""] = pathname.replace(LOCALE_PREFIX, "").split("/", 2);
+    const [, first = ""] = decodedPathname(pathname).replace(LOCALE_PREFIX, "").split("/", 2);
 
     return (BEARER_PATH_SEGMENTS as ReadonlyArray<string>).includes(first);
 };

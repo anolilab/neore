@@ -1,6 +1,6 @@
 import type { CaptureResult, Properties } from "posthog-js";
 
-import { BEARER_PATH_ALTERNATIVE, redirectsToSnapshot } from "@/lib/snapshot-link";
+import { BEARER_PATH_ALTERNATIVE, BEARER_PATH_SEGMENTS, redirectsToSnapshot } from "@/lib/snapshot-link";
 
 /**
  * A prompt link (`/chat?prompt=…`) carries a person's text in its address, and the page view PostHog captures names that address
@@ -99,8 +99,15 @@ const SNAPSHOT_TOKEN = new RegExp(
  */
 const PLAIN_REDIRECT = new RegExp(String.raw`([?&]${keyPattern(["%"], ["redirectTo"])}=)((?:[^&#"\\]|\\[\s\S])*)`, "giu");
 
-/** Whether {@link SNAPSHOT_TOKEN} finds a token in a destination (the same pattern without the global flag, whose `test` keeps a position). */
-const NAMES_TOKEN_PATH = new RegExp(SNAPSHOT_TOKEN.source, "iu");
+/**
+ * {@link SNAPSHOT_TOKEN} for a whole destination, where a token must also END at a boundary of the address (its end, a query, a fragment, a
+ * further path segment or the next parameter of its layer): a token that runs on into a character the pattern does not know (a
+ * percent-encoded line feed, which the router drops from an address) is not found whole, and is not taken for found.
+ */
+const DESTINATION_TOKEN = new RegExp(`${SNAPSHOT_TOKEN.source}(?=$|[/?#&"]|%(?:25)*(?:2F|3F|23|26))`, "giu");
+
+/** The segment's name written in any spelling the router reads as it: any letter percent-encoded, at any depth, in either case. */
+const SNAPSHOT_SEGMENT_NAME = new RegExp(keyPattern(["%(?:25)*"], BEARER_PATH_SEGMENTS), "iu");
 
 /** A backslash in an address, raw or percent-encoded at any depth: how a JSON string writes an escape (`\u002f`, `\/`), in the token too. */
 const ESCAPE_BACKSLASH = /\\|%(?:25)*5C/iu;
@@ -109,15 +116,23 @@ const ESCAPE_BACKSLASH = /\\|%(?:25)*5C/iu;
  * A destination the router reads as a snapshot link but that does not spell the path as {@link SNAPSHOT_TOKEN} knows it, or that spells
  * any character of it as an escape (the pattern then stops at the escape and the rest of the token stays), as a JSON string
  * with escapes does (`redirectTo="\u002fsnapshot\u002f<token>"`), or with a letter of the segment encoded (`%2F%73napshot%2F<token>`).
- * Whether it names a snapshot link is decided by the one reading of a destination (`redirectsToSnapshot`, `lib/snapshot-link.ts`); one
- * that does loses its whole value, since any character of it, the token's too, can be spelled as an escape.
+ * Whether it names a snapshot link is decided by the one reading of a destination (`redirectsToSnapshot`, `lib/snapshot-link.ts`). One
+ * that does keeps its path and loses only its tokens when that is enough: when no backslash is in it and every mention of the segment's
+ * name in it is a path whose token {@link SNAPSHOT_TOKEN} takes whole, so the replacement below reaches each of them. A mention that is
+ * not (a letter of the name encoded, a token an escape or a dropped character cuts short) may be the very path the router reads, whatever
+ * other path the destination names beside it, so such a destination loses its whole value.
  */
 const redactUnrecognisedBearerDestination = (value: string): string =>
-    value.replaceAll(PLAIN_REDIRECT, (match: string, name: string, destination: string) =>
-        (ESCAPE_BACKSLASH.test(destination) || !NAMES_TOKEN_PATH.test(destination)) && redirectsToSnapshot(`redirectTo=${destination}`)
-            ? `${name}${REDACTED}`
-            : match,
-    );
+    value.replaceAll(PLAIN_REDIRECT, (match: string, name: string, destination: string) => {
+        if (!redirectsToSnapshot(`redirectTo=${destination}`)) {
+            return match;
+        }
+
+        const withoutTokens = destination.replaceAll(DESTINATION_TOKEN, "");
+        const everyMentionRedactable = withoutTokens !== destination && !SNAPSHOT_SEGMENT_NAME.test(withoutTokens);
+
+        return ESCAPE_BACKSLASH.test(destination) || !everyMentionRedactable ? `${name}${REDACTED}` : match;
+    });
 
 /** Each prompt parameter keeps its name; its value is replaced. Every address loses its fragment. */
 const redactString = (value: string): string =>

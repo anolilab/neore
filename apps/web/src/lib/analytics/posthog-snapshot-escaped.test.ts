@@ -33,6 +33,14 @@ const SPELLINGS = [
     `redirectTo=%22%2Fsnapshot%2F${TOKEN.slice(0, 2)}%5Cu0039${TOKEN.slice(3)}%22`,
     // No backslash: a letter of the segment is percent-encoded, which the router decodes to `/snapshot/<token>` all the same.
     `redirectTo=%2F%73napshot%2F${TOKEN}`,
+    `redirectTo=%2F%53NAPSHOT%2F${TOKEN}`,
+    // A decoy that the token pattern does recognise, after the real destination (once-encoded, and one layer deeper): the real one must not be kept because of it.
+    `redirectTo=%2F%73napshot%2F${TOKEN}%3Fnext%3D%2Fsnapshot%2Fdecoy`,
+    `redirectTo=%2F%73napshot%2F${TOKEN}%3Fnext%3D%252Fsnapshot%252Fdecoy`,
+    // ... and before it, with the real destination one sign-in page deeper and its segment name encoded a layer down.
+    `redirectTo=%2Fauth%2Fsign-in%3Fa%3D%2Fsnapshot%2Fdecoy%26redirectTo%3D%252F%2573napshot%252F${TOKEN}`,
+    // The token followed by a character the router reads as part of it (a percent-encoded line feed is dropped from an address).
+    `redirectTo=%2Fsnapshot%2F${TOKEN.slice(0, 40)}%0A${TOKEN.slice(40)}`,
 ] as const;
 
 const eventWith = (address: string) => ({ event: "$pageview", properties: { $current_url: address, $pathname: "/auth/sign-in", $referrer: address } }) as never;
@@ -65,6 +73,20 @@ describe("a Unicode-escaped snapshot destination in an event's address", () => {
         const redacted = redactPromptFromEvent(eventWith(address)) as unknown as { properties: Record<string, string> };
 
         expect(redacted.properties.$current_url).toBe(`${ORIGIN}/auth/sign-in?redirectTo=%2Fsnapshot%2Fredacted&theme=dark`);
+    });
+
+    it("keeps the path and replaces only the tokens when every spelling of the segment is one the token pattern knows, decoy or not", () => {
+        const address = `${ORIGIN}/auth/sign-in?redirectTo=%2Fsnapshot%2F${TOKEN}%3Fnext%3D%2Fsnapshot%2Fdecoy&theme=dark`;
+        const redacted = redactPromptFromEvent(eventWith(address)) as unknown as { properties: Record<string, string> };
+
+        expect(redacted.properties.$current_url).toBe(`${ORIGIN}/auth/sign-in?redirectTo=%2Fsnapshot%2Fredacted%3Fnext%3D%2Fsnapshot%2Fredacted&theme=dark`);
+    });
+
+    it("leaves a destination that is not a snapshot link as it is, a snapshot-named decoy in its query included", () => {
+        const address = `${ORIGIN}/auth/sign-in?redirectTo=%2Fchat%2F${TOKEN}%3Fnext%3D%2F%73napshot%2Fx&theme=dark`;
+        const redacted = redactPromptFromEvent(eventWith(address)) as unknown as { properties: Record<string, string> };
+
+        expect(redacted.properties.$current_url).toBe(address);
     });
 
     it("keeps the token out of the page view, the referrer and everything PostHog stores or sends from such a sign-in page", async () => {

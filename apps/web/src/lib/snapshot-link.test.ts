@@ -73,6 +73,16 @@ describe("isBearerPage", () => {
         expect(isBearerPage("/auth/callback", search)).toBe(true);
     });
 
+    it("holds for a snapshot path the router matches whatever the case or encoding of the segment's name, as a page and as a destination", () => {
+        expect(isSnapshotPath(`/Snapshot/${TOKEN}`)).toBe(true);
+        expect(isSnapshotPath(`/SNAPSHOT/${TOKEN}`)).toBe(true);
+        expect(isSnapshotPath(`/%73napshot/${TOKEN}`)).toBe(true);
+        expect(isSnapshotPath(`/DE/Snapshot/${TOKEN}`)).toBe(true);
+        expect(isBearerPage(`/Snapshot/${TOKEN}`)).toBe(true);
+        expect(redirectsToSnapshot(`?redirectTo=%2F%53NAPSHOT%2F${TOKEN}`)).toBe(true);
+        expect(isSnapshotPath("/snapshots/x")).toBe(false);
+    });
+
     it("does not hold for a sign-in page that returns elsewhere", () => {
         expect(isBearerPage("/auth/sign-in", "?redirectTo=%2Fchat")).toBe(false);
         expect(isBearerPage("/auth/sign-in")).toBe(false);
