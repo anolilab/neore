@@ -645,14 +645,14 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
             const durationMs = streamStartedAtRef.current === null ? 0 : Date.now() - streamStartedAtRef.current;
 
             if (shouldNotifyReplyFinished(durationMs, document.hidden)) {
-                void notifyNative({ body: t`Your answer in Neore has finished.`, title: t`Reply ready` });
+                void notifyNative({ body: t`Your answer in Neore has finished.`, path: threadId ? `/chat/${threadId}` : undefined, title: t`Reply ready` });
             }
 
             streamStartedAtRef.current = null;
         }
 
         previousStreamIdRef.current = activeStreamId;
-    }, [activeStreamId, model, t]);
+    }, [activeStreamId, model, t, threadId]);
 
     // Consider streaming active if:
     // 1. Any message has status "streaming" (legacy/fallback), OR

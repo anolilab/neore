@@ -25,7 +25,8 @@ export interface NativeBridge {
     device?: NativeDeviceRelay;
     /** The OS accent colour as `#rrggbb`, or `null` when the OS has none. Only with the `system-accent` capability. */
     getSystemAccentColor?: () => Promise<string | null>;
-    notify: (title: string, body?: string) => Promise<void>;
+    /** `options` need a shell that has them: an older one shows the notification and ignores them. */
+    notify: (title: string, body?: string, options?: NativeNotifyOptions) => Promise<void>;
     onCompose: (handler: () => void) => UnlistenFunction;
     /** A `neore://new?text=` link's text, for the composer to show and not send. Optional: older shells lack it. */
     onDraft?: (handler: () => void) => UnlistenFunction;
@@ -33,6 +34,8 @@ export interface NativeBridge {
     onFiles?: (handler: () => void) => UnlistenFunction;
     /** Commands from the shell's application menu. Only with the `menu-commands` capability. */
     onMenuCommand?: (handler: (command: NativeMenuCommand) => void) => UnlistenFunction;
+    /** A clicked notification named an in-app path; pair with `takePendingNavigate`. Optional: older shells lack it. */
+    onNavigate?: (handler: () => void) => UnlistenFunction;
     onSignIn: (handler: () => void) => UnlistenFunction;
     /** Each change of the OS accent colour. Only with the `system-accent` capability. */
     onSystemAccentColor?: (handler: (hex: string | null) => void) => UnlistenFunction;
@@ -44,6 +47,7 @@ export interface NativeBridge {
     takePendingCompose: () => Promise<string | undefined>;
     takePendingDraft?: () => Promise<string | undefined>;
     takePendingFiles?: () => Promise<NativeDroppedFile[]>;
+    takePendingNavigate?: () => Promise<string | undefined>;
     takePendingSignIn: () => Promise<NativeSignIn | undefined>;
 }
 
@@ -102,7 +106,17 @@ export const hasNativeCapability = (capability: string): boolean => getNative()?
 /** The commands the shell's application menu sends to the page. */
 export type NativeMenuCommand = "new-chat" | "settings";
 
-export interface NativeNotification {
+/** What the shell may do with a notification beyond showing it. The shell checks every field again. */
+export interface NativeNotifyOptions {
+    /** Show it even while the window has focus: for an alert about a chat the person is not looking at. */
+    alwaysShow?: boolean;
+    /** The in-app path a click opens (`/chat/<id>`); anything that is not a path of this site is dropped by the shell. */
+    path?: string;
+    /** A second notification with the same tag is not shown: a re-render or a re-delivery never repeats an alert. */
+    tag?: string;
+}
+
+export interface NativeNotification extends NativeNotifyOptions {
     body?: string;
     title: string;
 }
@@ -112,9 +126,11 @@ export interface NativeNotification {
  * its window is focused, so callers need not check visibility. Never throws: a
  * notification is best-effort and must not break the flow that triggered it.
  */
-export const notifyNative = async ({ body, title }: NativeNotification): Promise<void> => {
+export const notifyNative = async ({ alwaysShow, body, path, tag, title }: NativeNotification): Promise<void> => {
     try {
-        await getNative()?.notify(title, body);
+        const hasOptions = alwaysShow !== undefined || path !== undefined || tag !== undefined;
+
+        await (hasOptions ? getNative()?.notify(title, body, { alwaysShow, path, tag }) : getNative()?.notify(title, body));
     } catch {
         // Permission denied (not the app's origin), notifications disabled, …
     }

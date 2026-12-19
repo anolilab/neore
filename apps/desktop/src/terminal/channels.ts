@@ -7,9 +7,11 @@
 
 export const TERMINAL_CHANNEL = {
     ack: "neore:terminal:ack",
+    allowProgramCopy: "neore:terminal:allow-program-copy",
     copy: "neore:terminal:copy",
     input: "neore:terminal:input",
     paste: "neore:terminal:paste",
+    programCopy: "neore:terminal:program-copy",
     resize: "neore:terminal:resize",
     start: "neore:terminal:start",
 } as const;

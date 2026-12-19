@@ -1,6 +1,6 @@
 /**
  * What the desktop shell hands the page: application-menu commands, Quick Composer text, `neore://` drafts, files
- * dropped on the dock icon, and system-browser sign-ins. Apart from `bridge.ts` so the web build's first load never
+ * dropped on the dock icon, the path a clicked notification opens, and system-browser sign-ins. Apart from `bridge.ts` so the web build's first load never
  * carries it: only `native-bridge.tsx`, which the root loads lazily inside the shell, imports it. Every export is a
  * no-op outside the shell.
  */
@@ -41,6 +41,18 @@ export const takePendingCompose = async (): Promise<string | undefined> => {
         const text = await getNative()?.takePendingCompose();
 
         return typeof text === "string" && text.trim() !== "" ? text : undefined;
+    } catch {
+        return undefined;
+    }
+};
+
+/** Takes (and clears) the in-app path a clicked notification named, if the shell is holding one. */
+export const takePendingNavigate = async (): Promise<string | undefined> => {
+    try {
+        const path = await getNative()?.takePendingNavigate?.();
+
+        // The shell checked it; a path is still only ever a path of this site.
+        return typeof path === "string" && path.startsWith("/") && !path.startsWith("//") ? path : undefined;
     } catch {
         return undefined;
     }
@@ -141,6 +153,13 @@ export const onNativeCompose = (handler: (text: string) => void): UnlistenFuncti
  */
 export const onNativeDraft = (handler: (text: string) => void): UnlistenFunction =>
     onNativePending((listener) => getNative()?.onDraft?.(listener), takePendingDraft, handler);
+
+/**
+ * Calls `handler` with the in-app path of every clicked notification, including one clicked before the page listened
+ * (the window was closed or still loading). Returns the unsubscribe function.
+ */
+export const onNativeNavigate = (handler: (path: string) => void): UnlistenFunction =>
+    onNativePending((listener) => getNative()?.onNavigate?.(listener), takePendingNavigate, handler);
 
 /** Only a shell that advertises `sign-in` has the flow; anywhere else every sign-in call is a no-op. */
 const getSignInBridge = (): NativeBridge | undefined => {
