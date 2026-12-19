@@ -1,0 +1,96 @@
+import type { MenuItemConstructorOptions } from "electron";
+import { describe, expect, it, vi } from "vitest";
+
+import type { ContextMenuInput } from "./context-menu.js";
+import { buildContextMenuTemplate } from "./context-menu.js";
+
+const flags = { canCopy: true, canCut: true, canPaste: true, canRedo: false, canSelectAll: true, canUndo: true };
+
+const params = (overrides: Partial<ContextMenuInput> = {}): ContextMenuInput =>
+    ({ dictionarySuggestions: [], editFlags: flags, isEditable: false, linkURL: "", misspelledWord: "", selectionText: "", ...overrides }) as ContextMenuInput;
+
+const actions = () => {
+    return { addToDictionary: vi.fn(), copyText: vi.fn(), openLink: vi.fn(), replaceMisspelling: vi.fn() };
+};
+
+const build = (overrides: Partial<ContextMenuInput> = {}, given = actions()): MenuItemConstructorOptions[] => buildContextMenuTemplate(params(overrides), given);
+
+const labels = (items: MenuItemConstructorOptions[]): (string | undefined)[] => items.map((item) => item.role ?? item.label ?? item.type);
+
+const click = (items: MenuItemConstructorOptions[], label: string): void => {
+    items.find((item) => item.label === label)?.click?.(undefined as never, undefined, undefined as never);
+};
+
+describe(buildContextMenuTemplate, () => {
+    it("returns nothing to show when the click is on plain page content", () => {
+        expect(build()).toStrictEqual([]);
+    });
+
+    it("gives an editable field the edit items, enabled from what the renderer says it can do", () => {
+        const items = build({ isEditable: true });
+
+        expect(labels(items)).toStrictEqual(["undo", "redo", "separator", "cut", "copy", "paste", "selectAll"]);
+        expect(items.map((item) => item.enabled)).toStrictEqual([true, false, undefined, true, true, true, true]);
+    });
+
+    it("offers spelling suggestions and Add to Dictionary for a misspelled word, ahead of the edit items", () => {
+        const given = actions();
+        const items = build({ dictionarySuggestions: ["their", "there"], isEditable: true, misspelledWord: "thier" }, given);
+
+        expect(labels(items).slice(0, 5)).toStrictEqual(["their", "there", "separator", "Add to Dictionary", "separator"]);
+
+        click(items, "there");
+        click(items, "Add to Dictionary");
+        expect(given.replaceMisspelling).toHaveBeenCalledExactlyOnceWith("there");
+        expect(given.addToDictionary).toHaveBeenCalledExactlyOnceWith("thier");
+    });
+
+    it("shows a disabled note when a misspelled word has no suggestion, and caps the list at five", () => {
+        expect(build({ isEditable: true, misspelledWord: "zzq" })[0]).toStrictEqual({ enabled: false, label: "No Spelling Suggestions" });
+
+        const many = build({ dictionarySuggestions: ["a", "b", "c", "d", "e", "f", "g"], isEditable: true, misspelledWord: "x" });
+
+        expect(labels(many).slice(0, 6)).toStrictEqual(["a", "b", "c", "d", "e", "separator"]);
+    });
+
+    it("offers no spelling items outside an editable field", () => {
+        expect(labels(build({ dictionarySuggestions: ["their"], misspelledWord: "thier" }))).toStrictEqual([]);
+    });
+
+    it("gives selected text outside a field Copy only", () => {
+        expect(build({ selectionText: "hello" })).toStrictEqual([{ role: "copy" }]);
+    });
+
+    it("gives an http(s) link Open Link in Browser and Copy Link Address, which pass on the normalised URL", () => {
+        const given = actions();
+        const items = build({ linkURL: "https://example.org/a b" }, given);
+
+        expect(labels(items)).toStrictEqual(["Open Link in Browser", "Copy Link Address"]);
+
+        click(items, "Open Link in Browser");
+        click(items, "Copy Link Address");
+        expect(given.openLink).toHaveBeenCalledExactlyOnceWith("https://example.org/a%20b");
+        expect(given.copyText).toHaveBeenCalledExactlyOnceWith("https://example.org/a%20b");
+    });
+
+    // eslint-disable-next-line no-script-url -- the refused scheme is the point of the case
+    it.each(["javascript:alert(1)", "file:///etc/hosts", "neore://auth/callback", "mailto:a@example.org", "not a url"])("offers nothing for the link %s", (linkURL) => {
+        expect(build({ linkURL })).toStrictEqual([]);
+    });
+
+    it("separates a link, a selection and the edit items into sections", () => {
+        expect(labels(build({ linkURL: "https://example.org/", selectionText: "x" }))).toStrictEqual(["Open Link in Browser", "Copy Link Address", "separator", "copy"]);
+        expect(labels(build({ isEditable: true, linkURL: "https://example.org/" }))).toStrictEqual([
+            "Open Link in Browser",
+            "Copy Link Address",
+            "separator",
+            "undo",
+            "redo",
+            "separator",
+            "cut",
+            "copy",
+            "paste",
+            "selectAll",
+        ]);
+    });
+});
