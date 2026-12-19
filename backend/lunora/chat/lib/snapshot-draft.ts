@@ -43,6 +43,17 @@ export const snapshotRefusal = (
 };
 
 /**
+ * ON THE CHAT'S SHARD: whether `userId` still holds admin access to the chat, read on the primary, and the chat still allows a snapshot.
+ * `createSnapshot` asks it again once its rows are in (the access it checked first can be withdrawn, an account's erasure removing its
+ * grants, while the two global inserts run), and backs the rows out on a no.
+ */
+export const makerMayStillShare = async (context: QueryContext, args: { threadId: Id<"threads">; userId: string }): Promise<boolean> => {
+    const access = await checkThreadAccessBatchHandler(context, { primary: true, requiredPermission: "admin", threadId: args.threadId, userId: args.userId });
+
+    return access.hasAccess && access.thread !== null && snapshotRefusal(access.thread) === null;
+};
+
+/**
  * ON THE CHAT'S SHARD, for a caller who may administer it: the chat's active path as snapshot messages, the digest the owner
  * reviews and `create` re-checks. Refuses a locked, trashed, deleted, temporary or host-run chat, and one past the caps.
  */
@@ -101,11 +112,12 @@ export const buildSnapshotDraft = async (
 
     return {
         // Both must be members: a read needs the chat's owner to still be one (`chat/snapshots.ts#resolveSnapshot`), or the link never opens.
+        // Read on the primary, as the grant above and the reader are: a member removed a moment ago is not one on a replica that has not seen it.
         canUseOrganization:
             thread.organizationId !== undefined &&
-            (await isOrgMember(context, thread.organizationId, args.userId)) &&
-            (await isOrgMember(context, thread.organizationId, thread.userId)),
-        digest: await snapshotDigest(messages, title),
+            (await isOrgMember(context, thread.organizationId, args.userId, { primary: true })) &&
+            (await isOrgMember(context, thread.organizationId, thread.userId, { primary: true })),
+        digest: await snapshotDigest(messages, title, thread.organizationId),
         messages,
         ...(thread.organizationId !== undefined && { organizationId: thread.organizationId }),
         ownerId: thread.userId,

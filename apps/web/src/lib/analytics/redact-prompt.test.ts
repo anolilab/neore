@@ -66,6 +66,15 @@ describe(redactPromptFromEvent, () => {
         expect(event?.properties.$referrer).toBe("https://app.test/auth/sign-in?redirectTo=%2Fsnapshot%2Fredacted&x=1");
     });
 
+    it("stops a snapshot token before an encoded query separator, keeping what follows it", () => {
+        const single = "/auth/sign-in?redirectTo=%2Fsnapshot%2Fab12%3Flang%3Dde&x=1";
+        const double = "/auth/sign-in?redirectTo=%252Fsnapshot%252F%2561b12%253Flang%253Dde%2526x%253D1&y=2";
+        const event = redactPromptFromEvent(pageView({ $current_url: single, $referrer: double }));
+
+        expect(event?.properties.$current_url).toBe("/auth/sign-in?redirectTo=%2Fsnapshot%2Fredacted%3Flang%3Dde&x=1");
+        expect(event?.properties.$referrer).toBe("/auth/sign-in?redirectTo=%252Fsnapshot%252Fredacted%253Flang%253Dde%2526x%253D1&y=2");
+    });
+
     it("drops the fragment of a guest link written relative, as an autocaptured href is", () => {
         const event = redactPromptFromEvent(pageView({ $elements_chain: `a:href="/guest#${"cd".repeat(32)}"nth-child="1"` }));
 

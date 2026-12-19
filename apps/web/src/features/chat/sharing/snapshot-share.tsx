@@ -11,7 +11,6 @@ import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
 import { useAuthOrganizationList } from "@/features/auth/hooks/use-auth-session";
-import { useChatThread } from "@/features/chat/core/context/chat-context-hooks";
 import { errorCode } from "@/features/chat/guest-links/error-code";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -56,7 +55,6 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
-    const { thread } = useChatThread();
     const { data: organizations } = useAuthOrganizationList();
     const [reviewing, setReviewing] = useState(false);
     const [includeToolDetails, setIncludeToolDetails] = useState(false);
@@ -84,7 +82,12 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
         placeholderData: keepPreviousData,
     });
     // Not live: a link is written and deleted in a `.global()` table, which re-runs no subscription; the mutations below refetch it.
-    const { data: listed, isError: listFailed, refetch: refetchList } = useQuery(crpc.chat.snapshots.listSnapshots.queryOptions({}, { live: false }));
+    // A link made or revoked in another tab or on another device reaches no cache here, so every time the panel opens it reads again.
+    const {
+        data: listed,
+        isError: listFailed,
+        refetch: refetchList,
+    } = useQuery({ ...crpc.chat.snapshots.listSnapshots.queryOptions({}, { live: false }), refetchOnMount: "always" });
     const { isPending: creating, mutate: create } = useMutation(
         crpc.chat.snapshots.createSnapshot.mutationOptions({
             onError: (error: unknown) => {
@@ -150,7 +153,8 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
         }
     }, [created, t]);
 
-    const organizationName = organizations?.find((organization) => organization.id === thread?.organizationId)?.name;
+    // The organization the review was made for (the one the digest is bound to), not whichever the chat belongs to by now.
+    const organizationName = organizations?.find((organization) => organization.id === draft?.organizationId)?.name;
     // A refused preview is a chat that cannot be shared (too long, locked, trashed, or no admin access). Any other failure is the
     // preview not loading (a network or server error): say that and offer a retry, never "cannot be shared".
     const draftReason = draftError ? failureOf(draftError) : undefined;

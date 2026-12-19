@@ -80,7 +80,7 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 // A create that races another: the maker's cap check reads one link fewer than there are, as it does when another shard's create lands
 // after the read and before this one's rows are in.
 const race = vi.hoisted(() => {
-    return { hideOneMadeLink: false };
+    return { beforeFirstInsert: undefined as ((db: any) => Promise<unknown>) | undefined, hideOneMadeLink: false };
 });
 
 vi.mock("../lib/rls/scope", async (importOriginal) => {
@@ -94,6 +94,18 @@ vi.mock("../lib/rls/scope", async (importOriginal) => {
             return new Proxy(db as object, {
                 get: (target, property) => {
                     const value = Reflect.get(target, property, target);
+
+                    // The first write of a create, run after it was authorised: what an account's erasure does in that window.
+                    if (property === "insert" && race.beforeFirstInsert !== undefined) {
+                        return async (...insertArguments: unknown[]) => {
+                            const hook = race.beforeFirstInsert;
+
+                            race.beforeFirstInsert = undefined;
+                            await hook?.(target as never);
+
+                            return await (value as (...rest: unknown[]) => Promise<unknown>).apply(target, insertArguments);
+                        };
+                    }
 
                     if (property !== "chatSnapshots") {
                         return typeof value === "function" ? value.bind(target) : value;
@@ -160,6 +172,7 @@ beforeEach(async () => {
 afterEach(() => {
     session.failing = false;
     race.hideOneMadeLink = false;
+    race.beforeFirstInsert = undefined;
     limiter.calls.length = 0;
     vi.useRealTimers();
     harness.close();
@@ -296,6 +309,41 @@ describe("the maker's cap across shards", () => {
         ).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
         expect(await rows("chatSnapshots")).toHaveLength(before.links);
         expect(await rows("chatSnapshotBodies")).toHaveLength(before.bodies);
+    });
+
+    it("backs out both rows when the maker's grant is removed after the create was authorised, as an account's erasure does", async () => {
+        await seedChat();
+        await harness.run(
+            async (ctx: any) => await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "admin", threadId, userId: ADMIN }),
+        );
+
+        const { digest } = await draftOf(ADMIN);
+
+        // The erasure removes the grant, and drains the maker's snapshot rows (none yet), while this create sits between its check and its inserts.
+        race.beforeFirstInsert = async (db) => {
+            const grants = await db.threadAccess.findMany({ consistency: "primary", where: { userId: ADMIN } });
+
+            for (const grant of grants.page as { _id: string }[]) {
+                await db.delete("threadAccess", grant._id);
+            }
+        };
+
+        await expect(
+            as(ADMIN).mutation(snapshots.createSnapshot as never, { audience: "anyone", days: 7, digest, includeToolDetails: false, threadId } as never),
+        ).rejects.toMatchObject({ code: "FORBIDDEN" });
+        expect(await rows("chatSnapshots")).toHaveLength(0);
+        expect(await rows("chatSnapshotBodies")).toHaveLength(0);
+    });
+
+    it("keeps the rows of a create whose maker still holds the grant when it looks again", async () => {
+        await seedChat();
+        await harness.run(
+            async (ctx: any) => await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "admin", threadId, userId: ADMIN }),
+        );
+
+        await expect(create({}, ADMIN)).resolves.toMatchObject({ token: expect.any(String) });
+        expect(await rows("chatSnapshots")).toHaveLength(1);
+        expect(await rows("chatSnapshotBodies")).toHaveLength(1);
     });
 
     it("lists a maker's links past the cap, so an account that got over it can revoke them all", async () => {

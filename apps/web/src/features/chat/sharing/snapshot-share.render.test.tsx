@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => {
     return {
         create: vi.fn(),
         list: vi.fn(),
+        organizations: [] as { id: string; name: string }[],
         preview: vi.fn(),
         toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
     };
@@ -35,15 +36,7 @@ vi.mock("sonner", () => {
 vi.mock("@/features/auth/hooks/use-auth-session", () => {
     return {
         useAuthOrganizationList: () => {
-            return { data: [] };
-        },
-    };
-});
-
-vi.mock("@/features/chat/core/context/chat-context-hooks", () => {
-    return {
-        useChatThread: () => {
-            return { thread: undefined };
+            return { data: mocks.organizations };
         },
     };
 });
@@ -61,8 +54,9 @@ vi.mock("@/lib/lunora/crpc", () => {
                         },
                         listSnapshots: {
                             queryKey: () => ["list"],
+                            // As the cRPC shim builds a non-live query: fetched once, then never stale.
                             queryOptions: () => {
-                                return { queryFn: async () => await mocks.list(), queryKey: ["list"] };
+                                return { queryFn: async () => await mocks.list(), queryKey: ["list"], staleTime: Infinity };
                             },
                         },
                         previewSnapshot: {
@@ -90,15 +84,12 @@ const draftOf = (overrides: Record<string, unknown> = {}) => {
     return { canUseOrganization: true, digest: "digest-1", messages: [{ parts: [{ text: "hello", type: "text" }], role: "user" }], ...overrides };
 };
 
-const setup = () => {
-    const client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
-
+const setup = (client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } })) =>
     render(
         <QueryClientProvider client={client}>
             <SnapshotShare threadId="thread-1" />
         </QueryClientProvider>,
     );
-};
 
 const review = async () => {
     fireEvent.click(screen.getByRole("button", { name: "Share a snapshot link" }));
@@ -111,6 +102,7 @@ beforeEach(() => {
     mocks.preview.mockResolvedValue(draftOf());
     mocks.list.mockReset();
     mocks.list.mockResolvedValue([]);
+    mocks.organizations = [];
     Object.values(mocks.toast).forEach((function_) => function_.mockReset());
 });
 
@@ -206,6 +198,48 @@ describe("SnapshotShare", () => {
 
         await screen.findByText("My chat");
         expect(screen.queryByText("Your snapshot links could not be loaded.")).toBeNull();
+    });
+
+    it("reads the links again when the panel is reopened, so a link made or revoked in another tab shows", async () => {
+        const client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
+        const link = {
+            audience: "anyone",
+            createdAt: 1,
+            expiresAt: 2,
+            id: "s1",
+            includesToolDetails: false,
+            messageCount: 1,
+            threadId: "t",
+            title: "Made elsewhere",
+        };
+
+        const view = setup(client);
+
+        await waitFor(() => {
+            expect(client.getQueryState(["list"])?.status).toBe("success");
+        });
+        view.unmount();
+        expect(mocks.list).toHaveBeenCalledTimes(1);
+
+        // Another tab made a link while this panel was closed: the cached (never stale) list is the old one.
+        mocks.list.mockResolvedValue([link]);
+        setup(client);
+
+        await screen.findByText("Made elsewhere");
+        expect(mocks.list).toHaveBeenCalledTimes(2);
+    });
+
+    it("names the organization the review was made for, not whichever the chat belongs to by now", async () => {
+        mocks.organizations = [
+            { id: "org-a", name: "Alpha" },
+            { id: "org-b", name: "Beta" },
+        ];
+        mocks.preview.mockResolvedValue(draftOf({ organizationId: "org-a" }));
+        setup();
+        await review();
+
+        expect(screen.getByText("Only people signed in to Alpha")).toBeTruthy();
+        expect(screen.queryByText("Only people signed in to Beta")).toBeNull();
     });
 
     it("says the preview could not be loaded, not that the chat cannot be shared, when the call fails without an answer", async () => {

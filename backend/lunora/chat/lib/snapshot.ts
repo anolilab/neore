@@ -224,9 +224,16 @@ export const buildSnapshotMessages = (messages: ReadonlyArray<PublicThreadSource
 /** The serialized size of the stored messages, which is what the byte cap and the digest are over. */
 export const snapshotBytes = (messages: ReadonlyArray<SnapshotMessage>): number => utf8Bytes(JSON.stringify(messages));
 
-/** SHA-256 of the stored messages, hex: what the owner reviewed is what is stored, or the create refuses. */
-export const snapshotDigest = async (messages: ReadonlyArray<SnapshotMessage>, title: string | undefined): Promise<string> =>
-    await sha256Hex(JSON.stringify({ messages, title: title ?? null }));
+/**
+ * SHA-256 of the stored messages, the title and the chat's organization, hex: what the owner reviewed is what is stored, or the create
+ * refuses. The organization is in it because an "organization" link is stored for the chat's organization at create time, so a chat moved
+ * to another one after the review must be reviewed again, not published to the new one.
+ */
+export const snapshotDigest = async (
+    messages: ReadonlyArray<SnapshotMessage>,
+    title: string | undefined,
+    organizationId: string | undefined,
+): Promise<string> => await sha256Hex(JSON.stringify({ messages, organizationId: organizationId ?? null, title: title ?? null }));
 
 /** The title as stored: redacted, like every other string of the snapshot. */
 export const snapshotTitle = (title: unknown): string | undefined => (typeof title === "string" && title.length > 0 ? redactSecrets(title) : undefined);

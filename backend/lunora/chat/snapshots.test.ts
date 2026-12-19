@@ -621,6 +621,73 @@ describe("the organization audience", () => {
         expect(await draftOf(ADMIN)).toMatchObject({ canUseOrganization: false });
     });
 
+    it("names the organization the review was made for, and refuses a create once the chat has moved to another one", async () => {
+        const OTHER_ORG = "org-2";
+
+        await seedChat();
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { organizationId: ORG }));
+        await addMember(OWNER);
+
+        const reviewed = await draftOf();
+
+        expect(reviewed).toMatchObject({ canUseOrganization: true, organizationId: ORG });
+
+        // The chat moves to another organization the owner also belongs to, after the review and before Create: the digest no longer matches.
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("threads", threadId, { organizationId: OTHER_ORG });
+            await ctx.db.insert("member", { createdAt: 0, organizationId: OTHER_ORG, role: "member", userId: OWNER });
+        });
+
+        const moved = await draftOf();
+
+        expect(moved).toMatchObject({ organizationId: OTHER_ORG });
+        expect(moved.digest).not.toBe(reviewed.digest);
+        await expect(
+            as(OWNER).mutation(
+                snapshots.createSnapshot as never,
+                {
+                    audience: "organization",
+                    days: 7,
+                    digest: reviewed.digest,
+                    includeToolDetails: false,
+                    threadId,
+                } as never,
+            ),
+        ).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await rows("chatSnapshots")).toHaveLength(0);
+        expect(await rows("chatSnapshotBodies")).toHaveLength(0);
+
+        // Reviewed again for the organization it is in now, it is stored for that one.
+        const { token } = await create({ audience: "organization" });
+
+        expect(await read(token)).toBeNull();
+        expect((await rows("chatSnapshots"))[0]).toMatchObject({ audience: "organization", organizationId: OTHER_ORG });
+    });
+
+    it("keeps the review unchanged, and the create working, while the chat stays in the organization it was reviewed in", async () => {
+        await seedChat();
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { organizationId: ORG }));
+        await addMember(OWNER);
+
+        const first = await draftOf();
+        const second = await draftOf();
+
+        expect(second.digest).toBe(first.digest);
+        await expect(create({ audience: "organization", digest: first.digest })).resolves.toMatchObject({ token: expect.any(String) });
+        expect((await rows("chatSnapshots"))[0]).toMatchObject({ organizationId: ORG });
+    });
+
+    it("does not name the organization to a grantee who is not a member of it", async () => {
+        await seedChat();
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("threads", threadId, { organizationId: ORG });
+            await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "admin", threadId, userId: ADMIN });
+        });
+        await addMember(OWNER);
+
+        expect(await draftOf(ADMIN)).toEqual(expect.not.objectContaining({ organizationId: expect.anything() }));
+    });
+
     it("stops serving the members once the chat's owner has left the organization", async () => {
         await seedChat();
         await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { organizationId: ORG }));

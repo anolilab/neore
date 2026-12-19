@@ -83,6 +83,7 @@ export const createSnapshotKit = ({
             canUseOrganization: boolean;
             digest: string;
             messages: { parts: { text?: string; type: string }[] }[];
+            organizationId?: string;
         };
 
     const create = async (overrides: Record<string, unknown> = {}, userId = OWNER) => {

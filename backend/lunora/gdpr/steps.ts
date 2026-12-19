@@ -260,6 +260,17 @@ const readAllPages = async <T>(readPage: (cursor: string | null) => Promise<{ co
 /** The most bytes of frozen snapshot messages one export carries (50 links of up to 700 KB would be 35 MB in one workflow step's result). */
 const SNAPSHOT_EXPORT_CONTENT_BYTES = 8 * 1024 * 1024;
 
+/**
+ * The snapshot links the user made on other people's chats (an admin grantee's): when each was made and lapses, its audience and size,
+ * never the token, the frozen messages or the chat's title. The links on their own chats are in `collectConversations`.
+ */
+export const collectMadeSnapshots = internalAction
+    .input({ userId: v.string() })
+    .action(
+        async ({ args: { userId }, ctx: context }) =>
+            await readAllPages(async (cursor) => await context.runQuery(internal.chat.snapshots.listMadeSnapshotsForExport, { cursor, userId })),
+    );
+
 export const collectConversations = internalAction.input({ userId: v.string() }).action(async ({ args: { userId }, ctx: context }) => {
     // OPTIMIZED: Use paginated approach to handle large datasets safely
     // Process threads in batches to prevent memory exhaustion and timeouts
@@ -819,6 +830,8 @@ export const generateExportFile = internalAction
         grantRevisionPages: v.optional(v.number()),
         // The workflow stored the learned procedures under `browserPrefix` (`skills/gdpr.ts#storeLearnedSkillsExport`): read here.
         learnedSkillsStored: v.optional(v.boolean()),
+        // The snapshot links the user made on other people's chats (`collectMadeSnapshots`). Optional for the same in-flight-replay reason.
+        madeSnapshots: v.optional(v.any()),
         // The owner's Events log: their run and approval events (`public-api/gdpr.ts`). Optional for the same reason.
         mcpEvents: v.optional(v.any()),
         // Memories (superseded history included) and reflection digests
@@ -1141,6 +1154,7 @@ export const generateExportFile = internalAction
             grantRevisions,
             knowledgeCollections: activity?.knowledgeCollections ?? [],
             learnedSkills,
+            madeSnapshots: args.madeSnapshots ?? [],
             mcpEvents: args.mcpEvents ?? { events: [] },
             memories: args.memories ?? { digests: [], memories: [] },
             notifications: args.notifications ?? { notifications: [], pushSubscriptions: [] },

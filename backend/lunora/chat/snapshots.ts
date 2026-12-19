@@ -25,7 +25,7 @@ import { rateLimitGuard, shareLinkBucket } from "../lib/rate-limiter";
 import { systemDb } from "../lib/rls/scope";
 import { MAX_LENGTH } from "../lib/validators";
 import { SNAPSHOT_MAX_PER_OWNER, SNAPSHOT_MAX_PER_THREAD } from "./lib/snapshot";
-import { notShareable, buildSnapshotDraft, snapshotRefusal } from "./lib/snapshot-draft";
+import { buildSnapshotDraft, makerMayStillShare, notShareable, snapshotRefusal } from "./lib/snapshot-draft";
 import { SNAPSHOT_ERROR_CODES } from "./lib/snapshot-error-codes";
 import {
     deleteSnapshotRows,
@@ -75,17 +75,38 @@ export const readDraft = internalQuery
     .output(vDraft)
     .query(async ({ args, ctx: context }) => await buildSnapshotDraft(context, args));
 
+/** The create's last look at the maker's access (`lib/snapshot-draft.ts#makerMayStillShare`), once its rows are in. */
+export const makerMayShare = internalQuery
+    .input({ threadId: v.id("threads"), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.boolean())
+    .query(async ({ args, ctx: context }) => await makerMayStillShare(context, args));
+
 /**
  * What the owner reviews before creating: every message a reader will see and the digest to send back. Nothing of the chat's owner or
- * organization leaves here beyond whether the organization audience is open to the caller.
+ * organization leaves here beyond whether the organization audience is open to the caller and, only then (the caller and the owner are
+ * both members, so it is theirs to know), which organization it is: the one the review names and the digest is bound to.
  */
 export const previewSnapshot = authQuery
     .input({ includeToolDetails: v.boolean(), threadId: v.id("threads") })
-    .output(v.object({ canUseOrganization: v.boolean(), digest: v.string(), messages: v.array(vSnapshotMessage), title: v.optional(v.string()) }))
+    .output(
+        v.object({
+            canUseOrganization: v.boolean(),
+            digest: v.string(),
+            messages: v.array(vSnapshotMessage),
+            organizationId: v.optional(v.string()),
+            title: v.optional(v.string()),
+        }),
+    )
     .query(async ({ args, ctx: context }) => {
-        const { canUseOrganization, digest, messages, title } = await buildSnapshotDraft(context, { ...args, userId: context.user.userId });
+        const { canUseOrganization, digest, messages, organizationId, title } = await buildSnapshotDraft(context, { ...args, userId: context.user.userId });
 
-        return { canUseOrganization, digest, messages, ...(title !== undefined && { title }) };
+        return {
+            canUseOrganization,
+            digest,
+            messages,
+            ...(canUseOrganization && organizationId !== undefined && { organizationId }),
+            ...(title !== undefined && { title }),
+        };
     });
 
 export const createSnapshot = authMutation
@@ -186,6 +207,14 @@ export const createSnapshot = authMutation
 
             if (afterInsert.page.length > SNAPSHOT_MAX_PER_OWNER) {
                 throw new LunoraError("BAD_REQUEST", "There are too many snapshot links. Revoke one first.", { data: { code: SNAPSHOT_ERROR_CODES.tooMany } });
+            }
+
+            // There is no lock between this create and an account's erasure, which removes the maker's grant on the chat and then drains the
+            // snapshot rows it made. A create that passed the check above before the grant went, and inserted after the drain, would leave
+            // rows naming an erased account until they expire. Whichever order they ran in, the grant is gone before the drain ends, so
+            // asking again now, with the rows in, either sees the access (the drain, still to come, takes the rows) or backs them out.
+            if (!(await context.runQuery(internal.chat.snapshots.makerMayShare, { threadId: args.threadId, userId }))) {
+                throw new LunoraError("FORBIDDEN", "Admin access required to share a snapshot of this chat");
             }
         } catch (error) {
             if (id === undefined) {
@@ -460,6 +489,61 @@ export const sweepExpiredSnapshots = internalMutation
         }
 
         return page.length + bodies.page.length;
+    });
+
+/**
+ * One page of the links the user made on OTHER people's chats (an admin grantee's), for the data export (`gdpr/steps.ts#collectMadeSnapshots`):
+ * what the maker did, not what the chat holds. Each is its id, the chat's id, the audience, when it was made and lapses, how many messages
+ * and whether tool details are in it. Never the token's hash, the frozen messages or the chat's title: the transcript is the owner's data
+ * and is in the owner's export. The links on the user's own chats are in `listSnapshotsForExport`. Expired rows still waiting for the
+ * sweep are the maker's data too.
+ */
+export const listMadeSnapshotsForExport = internalQuery
+    .input({ cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()), userId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.object({
+            continueCursor: v.union(v.string(), v.null()),
+            isDone: v.boolean(),
+            page: v.array(
+                v.object({
+                    audience: vAudience,
+                    createdAt: v.number(),
+                    expiresAt: v.number(),
+                    id: v.string(),
+                    includesToolDetails: v.boolean(),
+                    messageCount: v.number(),
+                    threadId: v.string(),
+                }),
+            ),
+        }),
+    )
+    .query(async ({ args, ctx: context }) => {
+        const result = await systemDb(context).chatSnapshots.findMany({
+            consistency: "primary",
+            cursor: args.cursor,
+            limit: SNAPSHOT_EXPORT_PAGE,
+            orderBy: [{ _id: "asc" }],
+            where: { createdBy: args.userId },
+        });
+
+        return {
+            continueCursor: result.continueCursor,
+            isDone: result.isDone,
+            // A link on the maker's own chat is in the conversation it belongs to.
+            page: result.page
+                .filter((row) => row.ownerId !== args.userId)
+                .map((row) => {
+                    return {
+                        audience: row.audience,
+                        createdAt: row.createdAt,
+                        expiresAt: row.expiresAt,
+                        id: row._id as string,
+                        includesToolDetails: row.includesToolDetails,
+                        messageCount: row.messageCount,
+                        threadId: row.threadId as string,
+                    };
+                }),
+        };
     });
 
 /**

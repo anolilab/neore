@@ -15,13 +15,13 @@ import { describe, expect, it, vi } from "vitest";
 import { registeredApi } from "../../test/registered-api";
 
 import { listGuestLinksForExport, listGuestNotesForExport } from "../chat/guest-links";
-import { listSnapshotsForExport, readSnapshotBody } from "../chat/snapshots";
+import { listMadeSnapshotsForExport, listSnapshotsForExport, readSnapshotBody } from "../chat/snapshots";
 import { listPinsForExport, listSharedPinRoutesForExport } from "../chat/pins/functions";
 import { listMessagesByThreadIdAdmitted } from "../agent/messages";
 import { listThreadSummariesForExport } from "../agent/thread-summaries";
 import { getThreadInternal, listThreadsByUserIdInternal } from "../agent/threads";
 import schema from "../schema";
-import { collectConversations, collectSharedPins, collectThreadTags } from "./steps";
+import { collectConversations, collectMadeSnapshots, collectSharedPins, collectThreadTags } from "./steps";
 
 /**
  * The harness's `ctx.runQuery` takes the REGISTERED procedure object, not a
@@ -612,6 +612,82 @@ describe("collectConversations: a locked chat", () => {
             }[];
 
             expect(conversations.map((conversation) => conversation.thread.title)).toEqual(["Mine"]);
+        } finally {
+            harness.close();
+        }
+    });
+});
+
+describe("collectMadeSnapshots", () => {
+    it("exports the links a person made on other people's chats, past one page, with no token, body or title", async () => {
+        registry.set("chat_snapshots:listMadeSnapshotsForExport", listMadeSnapshotsForExport);
+
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                const theirs = await context.db.insert("threads", { status: "active", title: "Their private chat", userId: "user-owner" });
+                const mine = await context.db.insert("threads", { status: "active", title: "Mine", userId: "user-maker" });
+                const link = async (threadId: string, ownerId: string, createdBy: string, tag: number) => {
+                    const bodyId = await context.db.insert("chatSnapshotBodies", {
+                        createdBy,
+                        expiresAt: 4,
+                        messages: [{ createdAt: 1, id: "m1", parts: [{ text: "the owner's words", type: "text" }], role: "user" }],
+                        ownerId,
+                    });
+
+                    await context.db.insert("chatSnapshots", {
+                        audience: "organization",
+                        bodyId,
+                        createdAt: 3,
+                        createdBy,
+                        expiresAt: 4,
+                        includesToolDetails: true,
+                        messageCount: tag,
+                        organizationId: "org-1",
+                        ownerId,
+                        threadId,
+                        title: "Their private chat",
+                        tokenHash: `token-hash-${threadId}-${String(tag)}-${createdBy}`,
+                    });
+                };
+
+                // More than two export pages of links the maker made on someone else's chat.
+                for (let n = 0; n < 120; n += 1) {
+                    await link(theirs, "user-owner", "user-maker", n);
+                }
+
+                // A link on the maker's own chat belongs to that conversation's export; one the owner made is the owner's.
+                await link(mine, "user-maker", "user-maker", 500);
+                await link(theirs, "user-owner", "user-owner", 600);
+            });
+
+            const made = (await harness.action(async (context: any) => await context.runAction(collectMadeSnapshots, { userId: "user-maker" }))) as Record<
+                string,
+                unknown
+            >[];
+
+            expect(made).toHaveLength(120);
+            expect(new Set(made.map((row) => row.id)).size).toBe(120);
+            expect(made.every((row) => row.audience === "organization" && row.createdAt === 3 && row.expiresAt === 4 && row.includesToolDetails === true)).toBe(
+                true,
+            );
+            expect(Object.keys(made[0] ?? {}).toSorted((a, b) => a.localeCompare(b))).toEqual([
+                "audience",
+                "createdAt",
+                "expiresAt",
+                "id",
+                "includesToolDetails",
+                "messageCount",
+                "threadId",
+            ]);
+
+            const text = JSON.stringify(made);
+
+            expect(text).not.toContain("token-hash");
+            expect(text).not.toContain("the owner's words");
+            expect(text).not.toContain("Their private chat");
+            expect(text).not.toContain("bodyId");
         } finally {
             harness.close();
         }
