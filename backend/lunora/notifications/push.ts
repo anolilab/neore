@@ -15,6 +15,7 @@ import { LunoraError, v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import { internalAction, internalQuery } from "../_generated/server";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
+import { HOST_PERMISSION_KEY_START } from "../acp/lib/permission-alert";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { linksToLockedThread, redactForLockedThread } from "./locked-link";
 import { webPushConfig } from "./push-config";
@@ -154,6 +155,12 @@ export const loadPushNotification = internalQuery
         const notification = await ctx.db.get("notifications", args.notificationId);
 
         if (notification?.userId !== args.userId) {
+            return null;
+        }
+
+        // A host-run thread's permission row that was read before its push ran (the request was answered) is no longer worth an
+        // alert. Only these rows: every other type is pushed as before, read or not.
+        if (notification.readAt !== undefined && notification.dedupeKey?.startsWith(HOST_PERMISSION_KEY_START) === true) {
             return null;
         }
 

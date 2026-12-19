@@ -5,6 +5,7 @@
  * (`addChunk` stamps its own). The stored `seq` is the claim that makes a redelivered post a no-op.
  */
 import { HOST_STREAM_IDLE_MS, HOST_TURN_MAX_MS } from "../../../acp/lib/constants";
+import { markHostPermissionAlertsRead } from "../../../acp/lib/permission-alert";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { patchThread, takeThreadRunSeq } from "../../../agent/table-writes";
@@ -204,6 +205,12 @@ export const endHostStream = async (
         status: end.status,
         ...(stream.hostPendingPermissions !== undefined && { hostPendingPermissions: undefined }),
     });
+
+    // A turn that ends with a request still waiting closes that pause: its inbox row, if the grace period wrote one, is read.
+    if (stream.hostPendingPermissions !== undefined && stream.hostPendingPermissions.length > 0) {
+        await markHostPermissionAlertsRead(ctx, stream.userId, stream._id, now);
+    }
+
     // A stop or a finished turn keeps a snooze; an error or a timeout wakes the thread, as a failed run does.
     await releaseThread(ctx, stream.threadId as Id<"threads">, now, { failed: end.status !== "done" });
 

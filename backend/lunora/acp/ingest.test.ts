@@ -74,7 +74,7 @@ const library = await import("../chat/streaming/persistent/library");
 const steering = await import("../chat/steering");
 const { signDevicePayload } = await import("../devices/lib/signing");
 const { floodAllowed, hostForkHoldHttpAction, hostIngestHttpAction, readCappedBody, resetFloodGuard, resetOwnerCache } = await import("./http");
-const { applyHostEvents, reapHostStreams } = await import("./ingest");
+const { applyHostEvents, raiseHostPermissionAlert, reapHostStreams } = await import("./ingest");
 const { createHostStream } = await import("../chat/streaming/persistent/host");
 const { deleteSessionsOfThread, getHostSession, getThreadCapabilities, listHostSessions } = await import("./functions");
 const { collectAcpSessionsForExport } = await import("./gdpr");
@@ -83,6 +83,7 @@ const composite = await import("../chat/composite");
 const { measureDb } = await import("../../test/db-cost");
 const { FORK_RESERVATION_TTL_MS, HOST_STREAM_IDLE_MS, HOST_TURN_MAX_MS, INGEST_FLOOD_LIMIT_PER_MINUTE, MAX_IMPORT_TURNS } = await import("./lib/constants");
 const { hasForkReservation } = await import("./lib/fork-reservation");
+const { HOST_PERMISSION_ALERT_GRACE_MS } = await import("./lib/permission-alert");
 const { streamLogger } = await import("../lib/logger");
 const { MAX_OPEN_ACP_CALLS_PER_DEVICE, MAX_OPEN_ACP_CANCELS_PER_DEVICE } = await import("../devices/lib/constants");
 
@@ -105,6 +106,7 @@ const STOPPED_SENDING = /stopped sending output/u;
 const REMOVED = /was removed/u;
 const HEX_SIGNATURE = /^[0-9a-f]{64}$/u;
 const CANNOT_STEER = /cannot be steered/u;
+const PAUSE_AT_SLOT_3 = /:3$/u;
 const REQUEST_TEXT = /private-notes|the-secret-folder|customer-ledger|the-secret-option|ShellRunner/u;
 
 type Harness = ReturnType<typeof lunoraTest>;
@@ -1251,8 +1253,48 @@ describe("a host turn", () => {
             return { kind: "permission_resolved", outcome: "allowed", requestId };
         };
         const inbox = async (userId: string = ownerId) => await pageOf(async (ctx) => await ctx.db.notifications.findMany({ where: { userId } }));
+        // The harness cannot dispatch a job scheduled by reference (as in `locked-redact.test.ts`): each queued alert is found by its
+        // arguments and run once with them, as the scheduler would after its delay, which the first test pins separately.
+        const alertJobs = () => harness.scheduler.list().filter((job) => typeof job.args.requestId === "string" && typeof job.args.pauseSeq === "number");
+        let ran = new Set<string>();
 
-        it("writes one row for the owner, with the thread's own link and title and nothing of the request", async () => {
+        beforeEach(() => {
+            ran = new Set();
+        });
+
+        /** The wait is over: every queued alert job that has not run yet runs. */
+        const graceElapses = async () => {
+            for (const job of alertJobs()) {
+                if (ran.has(job.id)) {
+                    continue;
+                }
+
+                ran.add(job.id);
+                await harness.run(async (ctx: any) => await ctx.runMutation(raiseHostPermissionAlert, job.args as never));
+            }
+        };
+        /** A pause is open on `t1`, its row (if any) not yet written. */
+        const openPause = async (requestId = "r1") => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            await turn(device, threadId, "t1", 0, [START(), ask(requestId)]);
+
+            return { device, threadId };
+        };
+
+        it("writes nothing at once: the row comes only when the grace period has passed", async () => {
+            await openPause();
+
+            expect(await inbox()).toHaveLength(0);
+            expect(alertJobs()).toHaveLength(1);
+            expect(alertJobs().map((job) => job.scheduledFor - job.enqueuedAt)).toEqual([HOST_PERMISSION_ALERT_GRACE_MS]);
+
+            await graceElapses();
+            expect(await inbox()).toHaveLength(1);
+        });
+
+        it("writes one row for the owner after the grace period, with the thread's own link and title and nothing of the request", async () => {
             const device = await pair(ownerId);
             const threadId = await openSession(device);
             const secretLooking = {
@@ -1265,11 +1307,20 @@ describe("a host turn", () => {
 
             await turn(device, threadId, "t1", 0, [START(), ask("r1", secretLooking)]);
 
+            // Nothing of the request is even held by the scheduled job.
+            expect(JSON.stringify(alertJobs().map((job) => job.args))).not.toMatch(REQUEST_TEXT);
+
+            await graceElapses();
+
             const rows = await inbox();
             const thread = await row(threadId);
 
             expect(rows).toHaveLength(1);
             expect(rows[0]).toMatchObject({ link: `/chat/${threadId}`, title: thread?.title ?? "Chat", type: "tool_approval", userId: ownerId });
+            const stream = await streamFor("t1");
+
+            expect(rows[0]?.dedupeKey).toBe(`host_permission:${stream?._id}:1`);
+            expect(rows[0]?.readAt).toBeUndefined();
             // The phone's approve and deny act on an approval id; a host request has none, so it gets the generic alert.
             expect(rows[0]?.approvalId).toBeUndefined();
             expect(rows[0]?.body).toBeUndefined();
@@ -1281,22 +1332,141 @@ describe("a host turn", () => {
             const threadId = await openSession(device);
 
             await turn(device, threadId, "t1", 0, [START(), TEXT("working")]);
+            await graceElapses();
+
+            expect(alertJobs()).toHaveLength(0);
+            expect(await inbox()).toHaveLength(0);
+        });
+
+        it("writes no row for a request answered within the grace period", async () => {
+            const { device, threadId } = await openPause();
+
+            await turn(device, threadId, "t1", 2, [resolved("r1")]);
+            await graceElapses();
+
+            expect(await streamField("t1", "hostPendingPermissions")).toBeUndefined();
+            expect(await inbox()).toHaveLength(0);
+        });
+
+        it("marks the row read when the request is answered after it was written, and leaves a later pause's row unread", async () => {
+            const { device, threadId } = await openPause();
+
+            await graceElapses();
+            const [written] = await inbox();
+
+            expect(written?.readAt).toBeUndefined();
+
+            await turn(device, threadId, "t1", 2, [resolved("r1")]);
+
+            const [first] = await inbox();
+
+            expect(first?.readAt).toEqual(expect.any(Number));
+
+            await turn(device, threadId, "t1", 3, [ask("r2")]);
+            await graceElapses();
+
+            const rows = await inbox();
+            const unread = rows.filter((r) => r.readAt === undefined);
+
+            expect(rows).toHaveLength(2);
+            expect(unread).toHaveLength(1);
+            expect(unread[0]?.dedupeKey).toMatch(PAUSE_AT_SLOT_3);
+        });
+
+        it("marks the row read when the pause closes in the post that answers it and opens the next", async () => {
+            const { device, threadId } = await openPause();
+
+            await graceElapses();
+            await turn(device, threadId, "t1", 2, [resolved("r1"), ask("r2")]);
+
+            const rows = await inbox();
+
+            expect(rows).toHaveLength(1);
+            expect(rows[0]?.readAt).toEqual(expect.any(Number));
+            // …and the new pause gets its own job, so its row follows after its own grace period.
+            expect(alertJobs().filter((job) => !ran.has(job.id))).toHaveLength(1);
+
+            await graceElapses();
+
+            expect(await inbox()).toHaveLength(2);
+        });
+
+        it("marks the row read when the turn ends with the request still waiting", async () => {
+            const { device, threadId } = await openPause();
+
+            await graceElapses();
+            await turn(device, threadId, "t1", 2, [{ kind: "turn_end", reason: "cancelled" }]);
+
+            const rows = await inbox();
+
+            expect(rows).toHaveLength(1);
+            expect(rows[0]?.readAt).toEqual(expect.any(Number));
+        });
+
+        it("marks the row read when the person stops the turn", async () => {
+            const { threadId } = await openPause();
+
+            await graceElapses();
+            await harness.run(async (ctx: any) => await ctx.runMutation(library.stopActiveForThread, { threadId }));
+
+            const rows = await inbox();
+
+            expect(rows).toHaveLength(1);
+            expect(rows[0]?.readAt).toEqual(expect.any(Number));
+        });
+
+        it("writes no row once the turn ended or was stopped inside the grace period", async () => {
+            const { device, threadId } = await openPause();
+
+            await turn(device, threadId, "t1", 2, [{ kind: "turn_end", reason: "finished" }]);
+            await graceElapses();
+
+            expect(await inbox()).toHaveLength(0);
+
+            const second = await pair(ownerId);
+            const other = await openSession(second);
+
+            await turn(second, other, "t2", 0, [START(), ask("r9")]);
+            await harness.run(async (ctx: any) => await ctx.runMutation(library.stopActiveForThread, { threadId: other }));
+            await graceElapses();
 
             expect(await inbox()).toHaveLength(0);
         });
 
-        it("writes one row when the same post is delivered again, and when a post is replayed with new events after it", async () => {
-            const device = await pair(ownerId);
-            const threadId = await openSession(device);
+        it("writes no second row when the job runs twice", async () => {
+            await openPause();
 
-            await turn(device, threadId, "t1", 0, [START(), ask("r1")]);
-            await turn(device, threadId, "t1", 0, [START(), ask("r1")]);
-            await turn(device, threadId, "t1", 0, [START(), ask("r1"), TEXT("more")]);
+            const [job] = alertJobs();
+
+            await graceElapses();
+            await harness.run(async (ctx: any) => await ctx.runMutation(raiseHostPermissionAlert, job?.args as never));
+            await harness.run(async (ctx: any) => await ctx.runMutation(raiseHostPermissionAlert, job?.args as never));
 
             expect(await inbox()).toHaveLength(1);
         });
 
-        it("writes no second row for a request made while the first still waits, in the same post or a later one", async () => {
+        it("writes nothing for a stale job whose request was answered while a later request opened a new pause", async () => {
+            const { device, threadId } = await openPause();
+            const [stale] = alertJobs();
+
+            await turn(device, threadId, "t1", 2, [resolved("r1"), ask("r2")]);
+
+            expect(alertJobs()).toHaveLength(2);
+
+            await graceElapses();
+
+            const rows = await inbox();
+
+            expect(rows).toHaveLength(1);
+            const stream = await streamFor("t1");
+
+            expect(rows[0]?.dedupeKey).toBe(`host_permission:${stream?._id}:3`);
+            // The first pause's job, run late by hand, writes nothing either.
+            await harness.run(async (ctx: any) => await ctx.runMutation(raiseHostPermissionAlert, stale?.args as never));
+            expect(await inbox()).toHaveLength(1);
+        });
+
+        it("schedules no second job for a request made while the first still waits, in the same post or a later one", async () => {
             const device = await pair(ownerId);
             const threadId = await openSession(device);
 
@@ -1304,6 +1474,34 @@ describe("a host turn", () => {
             await turn(device, threadId, "t1", 3, [ask("r3")]);
 
             expect(await streamField("t1", "hostPendingPermissions")).toEqual(["r1", "r2", "r3"]);
+            expect(alertJobs()).toHaveLength(1);
+
+            await graceElapses();
+
+            expect(await inbox()).toHaveLength(1);
+        });
+
+        // Known limit, pinned: the pause is judged by the request that opened it. r1 answered, r2 still waiting inside the grace period.
+        it("writes no row when the request that opened the pause is answered while another still waits", async () => {
+            const { device, threadId } = await openPause();
+
+            await turn(device, threadId, "t1", 2, [ask("r2")]);
+            await turn(device, threadId, "t1", 3, [resolved("r1")]);
+            await graceElapses();
+
+            expect(await streamField("t1", "hostPendingPermissions")).toEqual(["r2"]);
+            expect(await inbox()).toHaveLength(0);
+        });
+
+        it("writes one job when the same post is delivered again, and when a post is replayed with new events after it", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            await turn(device, threadId, "t1", 0, [START(), ask("r1")]);
+            await turn(device, threadId, "t1", 0, [START(), ask("r1")]);
+            await turn(device, threadId, "t1", 0, [START(), ask("r1"), TEXT("more")]);
+            await graceElapses();
+
             expect(await inbox()).toHaveLength(1);
         });
 
@@ -1312,29 +1510,36 @@ describe("a host turn", () => {
             const threadId = await openSession(device);
 
             await turn(device, threadId, "t1", 0, [START(), ask("r1")]);
+            await graceElapses();
             await turn(device, threadId, "t1", 2, [resolved("r1")]);
             await turn(device, threadId, "t1", 3, [ask("r2")]);
+            await graceElapses();
             // One post that answers the open request and asks for another is a new pause as well.
             await turn(device, threadId, "t1", 4, [resolved("r2"), ask("r3")]);
+            await graceElapses();
 
             expect(await inbox()).toHaveLength(3);
         });
 
-        it("writes no row for a request answered in the post that made it", async () => {
+        it("schedules nothing for a request answered in the post that made it", async () => {
             const device = await pair(ownerId);
             const threadId = await openSession(device);
 
             await turn(device, threadId, "t1", 0, [START(), ask("r1"), resolved("r1")]);
+            await graceElapses();
 
+            expect(alertJobs()).toHaveLength(0);
             expect(await inbox()).toHaveLength(0);
         });
 
-        it("writes no row for a turn that ends in the post that made the request", async () => {
+        it("schedules nothing for a turn that ends in the post that made the request", async () => {
             const device = await pair(ownerId);
             const threadId = await openSession(device);
 
             await turn(device, threadId, "t1", 0, [START(), ask("r1"), { kind: "turn_end", reason: "cancelled" }]);
+            await graceElapses();
 
+            expect(alertJobs()).toHaveLength(0);
             expect(await inbox()).toHaveLength(0);
         });
 
@@ -1344,6 +1549,7 @@ describe("a host turn", () => {
 
             await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { lockedAt: Date.now(), title: "Salary talks" }));
             await turn(device, threadId, "t1", 0, [START(), ask("r1")]);
+            await graceElapses();
 
             const rows = await inbox();
 
@@ -1369,12 +1575,23 @@ describe("a host turn", () => {
 
             const result = await turn(device, threadId, "t1", 0, [START(), ask("r1")]);
 
+            await graceElapses();
+
             expect(result.status).toBe(200);
             expect(await streamField("t1", "hostPendingPermissions")).toEqual(["r1"]);
             expect(await inbox()).toHaveLength(0);
         });
 
-        it("does not fail the post when the row cannot be written", async () => {
+        it("writes no row for a thread deleted inside the grace period", async () => {
+            const { threadId } = await openPause();
+
+            await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { deleted: true }));
+            await graceElapses();
+
+            expect(await inbox()).toHaveLength(0);
+        });
+
+        it("does not fail the post when the job cannot be scheduled, nor the job when the row cannot be written", async () => {
             const device = await pair(ownerId);
             const threadId = await openSession(device);
             const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -1382,6 +1599,9 @@ describe("a host turn", () => {
             const writeFails = vi.spyOn(guard, "isAccountDeletionUnderway").mockRejectedValueOnce(new Error("the write failed"));
 
             const result = await turn(device, threadId, "t1", 0, [START(), ask("r1")]);
+
+            await graceElapses();
+
             const warned = warn.mock.calls.some((call) => String(call[0]).includes("Failed to write a tool_approval notification"));
 
             writeFails.mockRestore();
@@ -1401,7 +1621,10 @@ describe("a host turn", () => {
 
             const refused = await turn(foreign, threadId, "t1", 0, [START(), ask("r1")]);
 
+            await graceElapses();
+
             expect(refused.status).not.toBe(200);
+            expect(alertJobs()).toHaveLength(0);
             expect(await inbox()).toHaveLength(0);
             expect(await inbox(strangerId)).toHaveLength(0);
             expect(await streamFor("t1")).toBeNull();
