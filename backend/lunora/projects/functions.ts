@@ -13,6 +13,7 @@ import { markRuleFilesSaved, markRuleFilesSaving } from "../agent/table-writes";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
 import { authMutation, authQuery, internalMutation, internalQuery, rateLimit } from "../lib/crpc";
 import { isUniqueViolation, throwForbidden } from "../lib/error-helpers";
+import { IDS_PER_READ, inBatches } from "../lib/id-batches";
 import { enqueueJob } from "../lib/job-queue";
 import { admitOrganization, systemDb } from "../lib/rls/scope";
 import { ROOT_SHARD_KEY } from "../lib/shard-context";
@@ -92,20 +93,6 @@ export const readableProject = async (
     }
 
     return storedRow(await context.db.projects.findFirst({ where: { _id: projectId }, ...consistency }));
-};
-
-/** Ids one `in` read binds: D1 takes at most 100 parameters a statement, and the read binds others beside them. */
-const IDS_PER_READ = 90;
-
-/** `ids` in runs of {@link IDS_PER_READ}. */
-const inBatches = <T>(ids: ReadonlyArray<T>): T[][] => {
-    const batches: T[][] = [];
-
-    for (let index = 0; index < ids.length; index += IDS_PER_READ) {
-        batches.push(ids.slice(index, index + IDS_PER_READ));
-    }
-
-    return batches;
 };
 
 /**
@@ -948,15 +935,8 @@ export const ownProjectIdsListingRepo = async (
         return [];
     }
 
-    const projectIds = [...new Set(within)];
-    const batches: Id<"projects">[][] = [];
-
-    for (let start = 0; start < projectIds.length; start += IDS_PER_READ) {
-        batches.push(projectIds.slice(start, start + IDS_PER_READ));
-    }
-
     const pages = await Promise.all(
-        batches.map(async (batch) =>
+        inBatches([...new Set(within)]).map(async (batch) =>
             storedPage(
                 await context.db.projectRepositories.findMany({
                     consistency: "primary",

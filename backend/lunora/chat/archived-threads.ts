@@ -3,6 +3,7 @@ import { v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { authQuery } from "../lib/crpc";
+import { inBatches } from "../lib/id-batches";
 import { MAX_LENGTH } from "../lib/validators";
 import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_DEVICES_PER_USER } from "../devices/lib/constants";
@@ -10,10 +11,7 @@ import { readableProjectRows } from "../projects/functions";
 import { forViewer } from "../projects/machine-location";
 import { ARCHIVED_SEARCH_MAX_QUERY, archivedPageSize, archivedQueryTerms, matchesArchivedQuery } from "./archived-threads-logic";
 
-/** D1 caps bound parameters per statement at 100; each read leaves room for the query's own. */
-const IDS_PER_READ = 90;
-
-/** The most host sessions one read of {@link IDS_PER_READ} chats takes: a chat opens one per clear or switch. Past it, the rest are neither shown nor searched. */
+/** The most host sessions one read of a batch of chats takes: a chat opens one per clear or switch. Past it, the rest are neither shown nor searched. */
 const SESSIONS_PER_READ = 1000;
 
 /** One archived chat as the Settings list shows it. A locked chat is a stub, as in every list: its id, when it was archived, and the lock. */
@@ -27,16 +25,6 @@ const vArchivedThreadRow = v.object({
     title: v.optional(v.string()),
 });
 
-const chunk = <T>(items: ReadonlyArray<T>, size: number): T[][] => {
-    const chunks: T[][] = [];
-
-    for (let start = 0; start < items.length; start += size) {
-        chunks.push(items.slice(start, start + size));
-    }
-
-    return chunks;
-};
-
 /** The projects the page's chats sit in that `userId` may read, as they may see them (an owner's folder and computer are theirs alone). */
 const readProjects = async (ctx: QueryCtx, userId: string, ids: ReadonlyArray<Id<"projects">>) => {
     const { rows } = await readableProjectRows(ctx, ids, userId, { measure: false });
@@ -47,9 +35,7 @@ const readProjects = async (ctx: QueryCtx, userId: string, ids: ReadonlyArray<Id
 /** Which of the page's chats ran on a computer: their sessions, by thread. Only host-run chats have one. */
 const readSessions = async (ctx: Pick<QueryCtx, "db">, userId: string, ids: ReadonlyArray<Id<"threads">>) => {
     const pages = await Promise.all(
-        chunk(ids, IDS_PER_READ).map(
-            async (batch) => await ctx.db.acpSessions.findMany({ limit: SESSIONS_PER_READ, where: { threadId: { in: batch }, userId } }),
-        ),
+        inBatches(ids).map(async (batch) => await ctx.db.acpSessions.findMany({ limit: SESSIONS_PER_READ, where: { threadId: { in: batch }, userId } })),
     );
     const byThread = new Map<string, Doc<"acpSessions">[]>();
     const sessions = pages.flatMap(({ page }) => page);
