@@ -7,6 +7,8 @@
  * (`checkAcpCall`) is called by the test at the moment it would have fired.
  */
 import { lunoraTest } from "@lunora/testing";
+import type { Device, Harness, Row } from "../../test/acp-host-fixtures";
+import { hostFixtures, OFFER, SESSION_OPEN } from "../../test/acp-host-fixtures";
 import { DatabaseSync } from "node:sqlite";
 import { MIN_DEVICE_PROTOCOL } from "../devices/lib/constants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -171,17 +173,20 @@ registerModule(registry, "lib_shard_housekeeping", await import("../lib/shard-ho
 // Left as a path reference, so the harness scheduler dispatches the job an open schedules by its path (`functions` below).
 registry.delete("acp_ingest:recordOpenedRunner");
 
-type Harness = ReturnType<typeof lunoraTest>;
-type Row = Record<string, any>;
-
 let harness: Harness;
 let ownerId: string;
+
+const { addRequest, as, insertUser, manifest, openSession, pairedDevice, rows, run, sendText, streamOf } = hostFixtures({
+    harness: () => harness,
+    ownerId: () => ownerId,
+});
 
 const NOT_APPROVED = /not approved/u;
 const NOT_ONLINE = /not online/u;
 const NOT_OFFERED = /did not offer/u;
 const ONLY_ON_THE_COMPUTER = /only be allowed on your computer/u;
 const NOT_FOUND = /not found/u;
+const COMMAND_ONLY_WHERE_SHOWN = /only the chat or your computer shows/u;
 const ANOTHER_PROJECT = /another project/u;
 const NOT_IN_PROJECT = /not allowed in this project/u;
 const SOME_PROJECTS_ONLY = /only be used in some projects/u;
@@ -196,52 +201,8 @@ const pinClock = (): void => {
     vi.setSystemTime(FIXED);
 };
 
-const OFFER = { agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "neore" };
-const SESSION_OPEN = { ...OFFER, kind: "session_open" };
-
-const as = (userId: string) => harness.withIdentity({ userId } as never);
-
-const insertUser = async () =>
-    (await harness.run(
-        async (ctx: any) =>
-            await ctx.db.insert("user", { createdAt: 0, email: `u${String(Math.random())}@example.com`, emailVerified: true, name: "U", updatedAt: 0 }),
-    )) as string;
-
-let manifestAt = 0;
-
 const OUT_OF_DATE = /out of date/;
 const NOT_ALLOWED = /does not allow agents on your computer/u;
-
-const manifest = async (deviceId: string, secret: string, extra: Record<string, unknown>) => {
-    manifestAt += 1;
-
-    const payload = JSON.stringify({ deviceId, issuedAt: Date.now() + manifestAt, kind: "manifest", tools: [], v: 1, ...extra });
-
-    return { deviceId, payload, signature: await signDevicePayload(secret, "manifest", payload) };
-};
-
-interface Device {
-    deviceId: string;
-    secret: string;
-}
-
-/** A paired, online device that offers the (agent, folder) pair. */
-const pairedDevice = async (userId: string, offers: unknown[] = [OFFER]): Promise<Device> => {
-    const { deviceId, secret } = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
-
-    await as(userId).mutation(devices.updateDeviceManifest as never, (await manifest(deviceId, secret, { acpOffers: offers })) as never);
-
-    return { deviceId, secret };
-};
-
-const run = async <T>(read: (ctx: any) => Promise<T>): Promise<T> => (await harness.run(read)) as T;
-
-const rows = async (table: string, where: Row = {}): Promise<Row[]> =>
-    await run(async (ctx) => {
-        const { page } = await ctx.db[table].findMany({ where });
-
-        return page as Row[];
-    });
 
 const findRow = async (table: string, where: Row, matches: (candidate: Row) => boolean): Promise<Row | undefined> => {
     const found = await rows(table, where);
@@ -275,18 +236,6 @@ const row = async (id: string): Promise<Row | null> =>
             (await ctx.db.get("deviceCalls", id as never)) ??
             (await ctx.db.get("acpSessions", id as never)),
     );
-
-/** A local-style session on the device: the desktop's `session_open`, as the ingest applies it. */
-const openSession = async (device: Device, hostSessionId = "host-s1"): Promise<string> => {
-    const result = await run(
-        async (ctx) => await ctx.runMutation(applyHostEvents, { deviceId: device.deviceId, events: [SESSION_OPEN], sessionId: hostSessionId }),
-    );
-
-    return result.threadId as string;
-};
-
-const sendText = async (threadId: string, text = "fix the bug", requestId = crypto.randomUUID(), userId = ownerId, unlockProof?: string) =>
-    await run(async (ctx) => await ctx.runMutation(send.sendToHost, { plan: "free", requestId, text, threadId, unlockProof, userId }));
 
 const outcomeOfSend = async (...args: Parameters<typeof sendText>): Promise<unknown> => {
     const result = await sendText(...args);
@@ -328,37 +277,6 @@ const streamField = async (threadId: string, key: string): Promise<unknown> => {
 
     return stream[key];
 };
-
-const streamOf = async (threadId: string): Promise<Row> => {
-    const [stream] = await rows("persistentStreams", { threadId });
-
-    return stream as Row;
-};
-
-const addRequest = async (
-    streamId: string,
-    seq: number,
-    requestId: string,
-    kinds: string[] = ["allow_once", "allow_always", "reject_once"],
-    complete?: boolean,
-) =>
-    await run(async (ctx) => {
-        await ctx.db.persistentChunks.insert({
-            event: {
-                kind: "permission_request",
-                options: kinds.map((kind) => {
-                    return { kind, name: kind, optionId: `${requestId}-${kind}` };
-                }),
-                requestId,
-                tool: "Run tests",
-                ...(complete !== undefined && { complete }),
-            },
-            seq,
-            streamId,
-            text: "",
-        });
-        await ctx.db.patch("persistentStreams", streamId, { hostPendingPermissions: [requestId] });
-    });
 
 /** Several requests waiting at once on one stream. */
 const addRequests = async (streamId: string, ids: string[]) => {
@@ -7369,6 +7287,129 @@ describe("answerHostPermission", () => {
         expect(cut?.options.map((option: Row) => option.kind)).toEqual(["reject_once"]);
         await expect(answer(threadId, "r2", "r2-allow_once")).rejects.toThrow(NOT_OFFERED);
         await expect(answer(threadId, "r2", "r2-reject_once")).resolves.toEqual({ sent: true });
+    });
+
+    describe("from the phone's alert (channel push-action)", () => {
+        const request = async (streamId: string, seq: number, requestId: string, extra: Row) =>
+            await run(async (ctx) => {
+                await ctx.db.persistentChunks.insert({
+                    event: {
+                        kind: "permission_request",
+                        options: [
+                            { kind: "allow_once", name: "Allow", optionId: `${requestId}-allow_once` },
+                            { kind: "reject_once", name: "Reject", optionId: `${requestId}-reject_once` },
+                        ],
+                        requestId,
+                        tool: "Run",
+                        ...extra,
+                    },
+                    seq,
+                    streamId,
+                    text: "",
+                });
+            });
+        const alertAnswer = async (threadId: string, args: Row, channel: "push-action" | null = "push-action") =>
+            await as(ownerId).mutation(
+                remote.answerHostPermission as never,
+                { ...(channel !== null && { channel }), requestId: "r7", threadId, ...args } as never,
+            );
+        const commandWaiting = async (extra?: Row) => {
+            const { stream, threadId } = await waiting();
+
+            await request(stream._id, 7, "r7", extra ?? { command: "npm test" });
+            await run(async (ctx) => await ctx.db.patch("persistentStreams", stream._id, { hostPendingPermissions: ["r7"] }));
+
+            return threadId;
+        };
+
+        it("refuses to allow a request that runs a command, and queues nothing", async () => {
+            const threadId = await commandWaiting();
+
+            await expect(alertAnswer(threadId, { optionId: "r7-allow_once" })).rejects.toThrow(COMMAND_ONLY_WHERE_SHOWN);
+            expect(await rows("deviceCalls", { toolName: "acp_permission_answer" })).toHaveLength(0);
+        });
+
+        it("still declines a request that runs a command", async () => {
+            const threadId = await commandWaiting();
+
+            await expect(alertAnswer(threadId, { decline: true })).resolves.toEqual({ sent: true });
+            await expect(alertAnswer(threadId, { optionId: "r7-reject_once" })).resolves.toEqual({ sent: true });
+        });
+
+        it("lets the web card and the computer allow it, which show the command and name no channel", async () => {
+            const threadId = await commandWaiting();
+
+            await expect(alertAnswer(threadId, { optionId: "r7-allow_once" }, null)).resolves.toEqual({ sent: true });
+        });
+
+        it("still allows a request that names only a target, the limit of the alert", async () => {
+            const threadId = await commandWaiting({ target: "/work/notes.txt" });
+
+            await expect(alertAnswer(threadId, { optionId: "r7-allow_once" })).resolves.toEqual({ sent: true });
+        });
+
+        describe("for an execute-kind request whose command the computer did not find", () => {
+            it("refuses an allow from the alert, queues nothing, and still declines", async () => {
+                const threadId = await commandWaiting({ toolKind: "execute" });
+
+                await expect(alertAnswer(threadId, { optionId: "r7-allow_once" })).rejects.toThrow(COMMAND_ONLY_WHERE_SHOWN);
+                expect(await rows("deviceCalls", { toolName: "acp_permission_answer" })).toHaveLength(0);
+                await expect(alertAnswer(threadId, { decline: true })).resolves.toEqual({ sent: true });
+            });
+
+            it("lets the web card and the computer allow it, which name no channel", async () => {
+                const threadId = await commandWaiting({ toolKind: "execute" });
+
+                await expect(alertAnswer(threadId, { optionId: "r7-allow_once" }, null)).resolves.toEqual({ sent: true });
+            });
+
+            it("still allows an edit-kind request from the alert", async () => {
+                const edit = await commandWaiting({ toolKind: "edit" });
+
+                await expect(alertAnswer(edit, { optionId: "r7-allow_once" })).resolves.toEqual({ sent: true });
+            });
+
+            it("lists the kind in the pending requests", async () => {
+                const threadId = await commandWaiting({ toolKind: "execute" });
+                const pending = (await as(ownerId).query(remote.getHostPendingPermissions as never, { threadId } as never)) as Row[];
+
+                expect(pending[0]).toMatchObject({ requestId: "r7", toolKind: "execute" });
+            });
+        });
+
+        describe("for a chat locked after the alert went out", () => {
+            const lockedWaiting = async () => {
+                const threadId = await commandWaiting({ target: "/work/notes.txt" });
+
+                await run(async (ctx) => await ctx.db.patch("threads", threadId as never, { lockedAt: Date.now() }));
+
+                return threadId;
+            };
+
+            it("refuses an Approve and a Deny from the alert, and queues nothing", async () => {
+                const threadId = await lockedWaiting();
+
+                await expect(alertAnswer(threadId, { optionId: "r7-allow_once" })).rejects.toThrow("This chat is locked.");
+                await expect(alertAnswer(threadId, { decline: true })).rejects.toThrow("This chat is locked.");
+                await expect(alertAnswer(threadId, { optionId: "r7-reject_once" })).rejects.toThrow("This chat is locked.");
+                expect(await rows("deviceCalls", { toolName: "acp_permission_answer" })).toHaveLength(0);
+            });
+
+            it("carries the locked-chat code the cloud chat's refusal carries", async () => {
+                const threadId = await lockedWaiting();
+
+                await expect(alertAnswer(threadId, { optionId: "r7-allow_once" })).rejects.toMatchObject({
+                    code: "FORBIDDEN",
+                    data: { code: "THREAD_LOCKED" },
+                });
+            });
+
+            it("still takes an answer from the chat's own card, which names no channel", async () => {
+                const threadId = await lockedWaiting();
+
+                await expect(alertAnswer(threadId, { optionId: "r7-allow_once" }, null)).resolves.toEqual({ sent: true });
+            });
+        });
     });
 
     describe("a decline that names no option", () => {

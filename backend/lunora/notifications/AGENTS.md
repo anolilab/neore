@@ -57,6 +57,7 @@
       on its chat (`approvalPushNames`): not for an answered one, a foreign chat, a question or a secret request. A locked
       chat gets the generic alert instead, so the owner still learns a run waits. Its answer goes through
       `respondToToolApproval`, as the in-app card's does.
+    - **A host-run chat's permission pause** (a `tool_approval` row with no `approvalId` and a `host_permission:<stream>:<slot>` key, `acp/lib/host-permission-key.ts`) gets the `host_permission` action set (approve, deny) only while the first request pending on that stream can be allowed once from the phone, `host_permission_deny_only` when it can only be declined (a request that was cut, an allow only the computer's window gives, or one that runs a command or is an `execute` tool, which the alert cannot show: `acp/lib/host-channel.ts`), and nothing once none is pending or the chat is foreign, gone or archived; a locked chat, or a pause whose pending request cannot be read (past the scan, or no session row), gets the generic alert. The title is the fixed "a tool" text, the body the teammate's name, and `data` carries the request's id (`hostRequestId`) only: never the agent's tool title, command, target, folder or option names. The phone answers through `answerHostPermission` (`phone-content.ts#hostPermissionPushNames`).
     - A phone is sent to only while the session that registered it exists and has
       not expired; an ended one is dropped at the next send.
     - Otherwise a row is deleted only on `DeviceNotRegistered`, in the send's

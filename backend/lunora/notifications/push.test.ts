@@ -162,6 +162,14 @@ describe("the push for a notification linked to a chat", () => {
             expect(await loadPush(notificationId)).toMatchObject({ title: "Salary", type: "tool_approval" });
         });
 
+        it("carries its key, which the phone push reads the pause's stream from, and no key for a row that has none", async () => {
+            const keyed = await insertRead({ dedupeKey: "host_permission:stream-1:4", readAt: undefined });
+            const unkeyed = await insertRead({ readAt: undefined });
+
+            expect(await loadPush(keyed)).toMatchObject({ dedupeKey: "host_permission:stream-1:4" });
+            expect(await loadPush(unkeyed)).not.toHaveProperty("dedupeKey");
+        });
+
         it("is still pushed for any other row, as before", async () => {
             const withoutKey = await insertRead({});
             const otherKey = await insertRead({ dedupeKey: "tool_approval:abc" });

@@ -90,7 +90,7 @@ describe("the approval alert on a phone", () => {
             notificationId: "n1",
             threadId: "t1",
             urgency: "high",
-            ...(approval && { approval }),
+            ...(approval && { actionable: { ...approval, kind: "approval" as const } }),
         });
 
     it("names the tool as the title and the teammate as the body", () => {
@@ -137,7 +137,7 @@ describe("the approval alert on a phone", () => {
         const german = phoneMessage(
             { ...DEVICE, language: "de-DE" },
             {
-                approval: { approvalId: APPROVAL_ID, teammate: "Ada", tool: null },
+                actionable: { approvalId: APPROVAL_ID, kind: "approval", teammate: "Ada", tool: null },
                 notificationId: "n1",
                 threadId: "t1",
                 urgency: "high",

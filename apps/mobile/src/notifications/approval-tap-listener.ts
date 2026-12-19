@@ -2,8 +2,8 @@
  * The tap listener for approval alerts, without the device API: it takes the two expo-notifications calls it needs, so it runs
  * the same in a test. `approval-actions.ts` passes in the real ones.
  */
-import type { ApprovalAnswer, NotificationTap } from "./approval-response";
-import { answerApprovalFromTap } from "./approval-response";
+import type { ApprovalAnswer, HostPermissionAnswer, NotificationTap } from "./approval-response";
+import { answerApprovalFromTap, answerHostPermissionFromTap } from "./approval-response";
 
 /** A tap as the listener reads it: the action and the alert's data, plus the alert's identifier. */
 export interface TapResponse extends NotificationTap {
@@ -22,7 +22,7 @@ export interface ApprovalTapListener {
     remove: () => void;
 }
 
-/** What became of a tap: answered, failed (kept for a retry in the app), or not answered by this listener (left for another). */
+/** What became of a tap: answered, failed (the person is told, and a new tap tries again), or not answered by this listener (left for another). */
 type TapOutcome = "answered" | "failed" | "not-answered";
 
 /**
@@ -33,9 +33,10 @@ type TapOutcome = "answered" | "failed" | "not-answered";
 const answeredTaps = new Set<string>();
 
 /**
- * The launch responses already read. Expo keeps the last response, so it is read on every subscription. A launch response stays
- * marked once its answer succeeded or failed, so a restart or a new sign-in does not send it again. One that was skipped (not
- * answered, for example during sign-out) is unmarked, so the next listener can answer it.
+ * The responses already handled. Expo keeps the last response whether or not a listener already got it, so it is read on every
+ * subscription. A response stays marked once its answer succeeded or failed, whether it came live or as the launch response, so a
+ * restart or a new sign-in does not send it again. One that was skipped (not answered, for example during sign-out) is unmarked, so
+ * the next listener can answer it.
  */
 const replayedLaunches = new Set<string>();
 
@@ -59,25 +60,55 @@ const failureCode = (error: unknown): string => {
 
 const tapKey = (response: TapResponse): string => `${response.notification.request.identifier}\u{0}${response.actionIdentifier}`;
 
+/** What the listener keeps and calls beyond the cloud answer; each is replaceable in a test. */
+export interface TapListenerOptions {
+    /** The taps answered, shared by every listener unless a test gives its own. */
+    answered?: Set<string>;
+    /** Answers a tap on a host-run chat's permission alert; without it such a tap is not answered here. */
+    answerHost?: (value: HostPermissionAnswer) => Promise<boolean | undefined>;
+    /** Called with the failure's code when an answer to a host-run chat's permission alert could not be sent: the phone has no screen to retry it on. Not called once the listener is removed. */
+    onHostFailed?: (code: string) => void;
+    /** The responses already handled, shared by every listener unless a test gives its own. */
+    replayed?: Set<string>;
+}
+
 /**
  * Answers each approve or deny tap with `answer`. A tap that opened the app from closed is not delivered to the listener: it is
  * the launch response, read on subscribe and handled once. A tap that is also the launch response is answered once, and a tap
- * already answered is not answered again. Two deliveries of the same tap at the same moment answer once. After `remove`, no tap is
- * answered, including a launch response that was still being read.
+ * already answered, or already tried and failed, is not answered again by a later listener. Two deliveries of the same tap at the
+ * same moment answer once. After `remove`, no tap is answered, including a launch response that was still being read. A tap on a
+ * host-run chat's permission alert goes to `options.answerHost`; without it such a tap is not answered here.
  */
 export const attachApprovalTapListener = (
     source: TapSource,
     answer: (value: ApprovalAnswer) => Promise<boolean | undefined>,
-    answered: Set<string> = answeredTaps,
-    replayed: Set<string> = replayedLaunches,
+    { answered = answeredTaps, answerHost, onHostFailed, replayed = replayedLaunches }: TapListenerOptions = {},
 ): ApprovalTapListener => {
     let isActive = true;
 
-    // "answered" and "failed" settle the tap for good (a failed one is kept for the user to retry in the app); "not-answered" is a
-    // tap this listener did not answer, and is left for another listener to read.
+    // "answered" and "failed" settle the tap for good (after a failure, only a new tap tries again); "not-answered" is a tap this
+    // listener did not answer, and is left for another listener to read.
     const answerOnce = async (response: TapResponse, key: string): Promise<TapOutcome> => {
         try {
-            if (await answerApprovalFromTap(response, answer)) {
+            let isAnswered = await answerApprovalFromTap(response, answer);
+
+            // A permission alert of a host-run chat names a request, not an approval: the cloud reader leaves it, and it is answered here.
+            if (!isAnswered && answerHost !== undefined) {
+                try {
+                    isAnswered = await answerHostPermissionFromTap(response, answerHost);
+                } catch (error: unknown) {
+                    // The phone has no screen that answers a host request: say so, so the person answers where they can. A listener that
+                    // was removed (the account signed out while the answer was out) says nothing: the notice would show over the sign-in
+                    // screen or the next account's. The failure is still returned, so the tap is recorded and not answered again.
+                    if (isActive) {
+                        onHostFailed?.(failureCode(error));
+                    }
+
+                    throw error;
+                }
+            }
+
+            if (isAnswered) {
                 answered.add(key);
 
                 return "answered";
@@ -156,7 +187,13 @@ export const attachApprovalTapListener = (
     })();
 
     const subscription = source.addListener(async (response: TapResponse): Promise<void> => {
-        await answerTap(response);
+        const outcome = await answerTap(response);
+
+        // Expo keeps this response as the last one, so a later listener's launch read returns it too: mark a tap that settled here
+        // (answered, or failed and told) so it is not answered again minutes later, when the request may still be pending.
+        if (outcome !== "not-answered") {
+            replayed.add(tapKey(response));
+        }
     });
 
     return {

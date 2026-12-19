@@ -37,7 +37,8 @@ import { commitReasonOf, checkCommitInput, COMMIT_CANCELLED_REASON, COMMIT_PATHS
 import { hasOpenCommit } from "./lib/open-commit";
 import { sessionOfThread } from "./lib/sessions";
 import { HOST_START_OUT_OF_SCOPE } from "./lib/start";
-import { liveHostStream, ownHostThread } from "./remote";
+import { ownHostThread } from "./lib/host-thread";
+import { liveHostStream } from "./lib/waiting-requests";
 
 /** Characters, not bytes: the bytes are judged by `checkCommitInput`. A message of 4096 bytes is at most 4096 characters. */
 const COMMIT_MESSAGE_CHARS = 4096;

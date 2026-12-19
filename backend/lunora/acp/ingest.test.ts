@@ -1340,7 +1340,7 @@ describe("a host turn", () => {
 
             expect(rows[0]?.dedupeKey).toBe(`host_permission:${stream?._id}:1`);
             expect(rows[0]?.readAt).toBeUndefined();
-            // The phone's approve and deny act on an approval id; a host request has none, so it gets the generic alert.
+            // A host request has no approval id: the phone's actions for it are built from the row's key, not from an approval.
             expect(rows[0]?.approvalId).toBeUndefined();
             expect(rows[0]?.body).toBeUndefined();
             expect(JSON.stringify(rows[0])).not.toMatch(REQUEST_TEXT);

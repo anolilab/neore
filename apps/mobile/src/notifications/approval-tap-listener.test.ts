@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-import type { ApprovalAnswer } from "./approval-response";
+import type { ApprovalAnswer, HostPermissionAnswer } from "./approval-response";
 import type { TapResponse, TapSource } from "./approval-tap-listener";
 import { attachApprovalTapListener } from "./approval-tap-listener";
 
@@ -31,7 +31,7 @@ const fakeSource = (launch: TapResponse | null) => {
 
 /** Fresh record of what this test has answered and read, so tests do not share state. */
 const attach = (source: TapSource, answer: (value: unknown) => Promise<void>) =>
-    attachApprovalTapListener(source, answer as never, new Set<string>(), new Set<string>());
+    attachApprovalTapListener(source, answer as never, { answered: new Set<string>(), replayed: new Set<string>() });
 
 describe("attachApprovalTapListener", () => {
     it("lets a replacement listener answer a live tap that an earlier listener skipped while it was in flight", async () => {
@@ -50,8 +50,8 @@ describe("attachApprovalTapListener", () => {
         const earlier = fakeSource(tap("n1", "approve"));
         const replacement = fakeSource(null);
 
-        const first = attachApprovalTapListener(earlier, skipping, answered, replayed);
-        const second = attachApprovalTapListener(replacement, answerLater, answered, replayed);
+        const first = attachApprovalTapListener(earlier, skipping, { answered, replayed });
+        const second = attachApprovalTapListener(replacement, answerLater, { answered, replayed });
 
         await second.launched;
         await replacement.fire(tap("n1", "approve"));
@@ -77,7 +77,7 @@ describe("attachApprovalTapListener", () => {
                 }),
         };
 
-        const removed = attachApprovalTapListener(slow, answer, answered, replayed);
+        const removed = attachApprovalTapListener(slow, answer, { answered, replayed });
 
         removed.remove();
         await removed.launched;
@@ -85,7 +85,7 @@ describe("attachApprovalTapListener", () => {
         expect(answer).not.toHaveBeenCalled();
         expect(replayed.size).toBe(0);
 
-        const next = attachApprovalTapListener(fakeSource(tap("n1", "approve")), answer, answered, replayed);
+        const next = attachApprovalTapListener(fakeSource(tap("n1", "approve")), answer, { answered, replayed });
 
         await next.launched;
 
@@ -99,7 +99,7 @@ describe("attachApprovalTapListener", () => {
         });
         const source = fakeSource(tap("n1", "approve"));
 
-        const listener = attachApprovalTapListener(source, failing, new Set<string>(), new Set<string>());
+        const listener = attachApprovalTapListener(source, failing, { answered: new Set<string>(), replayed: new Set<string>() });
 
         await listener.launched;
 
@@ -113,11 +113,11 @@ describe("attachApprovalTapListener", () => {
         const replayed = new Set<string>();
         const answer = vi.fn(async (_value: ApprovalAnswer) => true as const);
 
-        const first = attachApprovalTapListener(fakeSource(tap("n1", "default")), answer, answered, replayed);
+        const first = attachApprovalTapListener(fakeSource(tap("n1", "default")), answer, { answered, replayed });
 
         await first.launched;
 
-        const later = attachApprovalTapListener(fakeSource(tap("n1", "approve")), answer, answered, replayed);
+        const later = attachApprovalTapListener(fakeSource(tap("n1", "approve")), answer, { answered, replayed });
 
         await later.launched;
 
@@ -130,7 +130,7 @@ describe("attachApprovalTapListener", () => {
         const answered = new Set<string>();
         const source = fakeSource(tap("n1", "approve"));
 
-        const listener = attachApprovalTapListener(source, skipped, answered, new Set<string>());
+        const listener = attachApprovalTapListener(source, skipped, { answered, replayed: new Set<string>() });
 
         await listener.launched;
 
@@ -144,11 +144,11 @@ describe("attachApprovalTapListener", () => {
         const skipped = vi.fn(async (_value: ApprovalAnswer) => false as const);
         const answerLater = vi.fn(async (_value: ApprovalAnswer) => true as const);
 
-        const first = attachApprovalTapListener(fakeSource(tap("n1", "approve")), skipped, answered, replayed);
+        const first = attachApprovalTapListener(fakeSource(tap("n1", "approve")), skipped, { answered, replayed });
 
         await first.launched;
 
-        const later = attachApprovalTapListener(fakeSource(tap("n1", "approve")), answerLater, answered, replayed);
+        const later = attachApprovalTapListener(fakeSource(tap("n1", "approve")), answerLater, { answered, replayed });
 
         await later.launched;
 
@@ -195,8 +195,8 @@ describe("attachApprovalTapListener", () => {
         const replayed = new Set<string>();
         const answer = vi.fn(async () => undefined);
 
-        await attachApprovalTapListener(fakeSource(tap("n1", "approve")), answer as never, answered, replayed).launched;
-        await attachApprovalTapListener(fakeSource(tap("n1", "approve")), answer as never, answered, replayed).launched;
+        await attachApprovalTapListener(fakeSource(tap("n1", "approve")), answer as never, { answered, replayed }).launched;
+        await attachApprovalTapListener(fakeSource(tap("n1", "approve")), answer as never, { answered, replayed }).launched;
 
         expect(answer).toHaveBeenCalledTimes(1);
     });
@@ -208,8 +208,8 @@ describe("attachApprovalTapListener", () => {
             throw Object.assign(new Error("offline"), { code: "OFFLINE" });
         });
 
-        await attachApprovalTapListener(fakeSource(tap("n1", "approve")), answer as never, answered, replayed).launched;
-        await attachApprovalTapListener(fakeSource(tap("n1", "approve")), answer as never, answered, replayed).launched;
+        await attachApprovalTapListener(fakeSource(tap("n1", "approve")), answer as never, { answered, replayed }).launched;
+        await attachApprovalTapListener(fakeSource(tap("n1", "approve")), answer as never, { answered, replayed }).launched;
 
         expect(answer).toHaveBeenCalledTimes(1);
     });
@@ -223,7 +223,7 @@ describe("attachApprovalTapListener", () => {
             .mockResolvedValue(undefined);
         const source = fakeSource(null);
 
-        attachApprovalTapListener(source, answer as never, answered, replayed);
+        attachApprovalTapListener(source, answer as never, { answered, replayed });
         await source.fire(tap("n3", "approve"));
         await source.fire(tap("n3", "approve"));
         await source.fire(tap("n3", "approve"));
@@ -273,5 +273,204 @@ describe("attachApprovalTapListener", () => {
         await listener.launched;
 
         expect(answer).not.toHaveBeenCalled();
+    });
+
+    describe("a coding agent's permission alert", () => {
+        const HOST_DATA = { hostRequestId: "req-1", notificationId: "n1", threadId: "thread-1" };
+        const hostTap = (identifier: string, actionIdentifier: string): TapResponse => {
+            return { actionIdentifier, notification: { request: { content: { data: HOST_DATA }, identifier } } };
+        };
+        const attachHost = (
+            source: TapSource,
+            answer: (value: ApprovalAnswer) => Promise<boolean | undefined>,
+            answerHost?: (value: HostPermissionAnswer) => Promise<boolean | undefined>,
+            extra: { answered?: Set<string>; onHostFailed?: (code: string) => void; replayed?: Set<string> } = {},
+        ) =>
+            attachApprovalTapListener(source, answer, { answered: new Set<string>(), replayed: new Set<string>(), ...extra, answerHost });
+        const failingHost = () =>
+            vi.fn(async (_value: HostPermissionAnswer): Promise<boolean | undefined> => {
+                throw Object.assign(new Error("req-1 is gone"), { code: "HOST_REQUEST_GONE" });
+            });
+
+        it("answers a tap on it through the host answer, never the cloud one", async () => {
+            const answer = vi.fn(async (_value: ApprovalAnswer) => true as const);
+            const answerHost = vi.fn(async (_value: HostPermissionAnswer) => true as const);
+            const source = fakeSource(null);
+            const listener = attachHost(source, answer, answerHost);
+
+            await listener.launched;
+            await source.fire(hostTap("n1", "approve"));
+
+            expect(answerHost).toHaveBeenCalledWith({ decision: "approve", requestId: "req-1", threadId: "thread-1" });
+            expect(answer).not.toHaveBeenCalled();
+        });
+
+        it("answers the launch response of a tap that opened the app, once", async () => {
+            const answerHost = vi.fn(async (_value: HostPermissionAnswer) => true as const);
+            const source = fakeSource(hostTap("n1", "deny"));
+            const listener = attachHost(source, vi.fn(async () => true as const), answerHost);
+
+            await listener.launched;
+            await source.fire(hostTap("n1", "deny"));
+
+            expect(answerHost).toHaveBeenCalledTimes(1);
+            expect(answerHost).toHaveBeenCalledWith({ decision: "deny", requestId: "req-1", threadId: "thread-1" });
+        });
+
+        it("answers nothing without a host answer, and leaves the tap for a listener that has one", async () => {
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+            const answered = new Set<string>();
+            const replayed = new Set<string>();
+            const answer = vi.fn(async (_value: ApprovalAnswer) => true as const);
+            const answerHost = vi.fn(async (_value: HostPermissionAnswer) => true as const);
+            const source = fakeSource(null);
+            const withoutHost = attachHost(source, answer, undefined, { answered, replayed });
+
+            await withoutHost.launched;
+            await source.fire(hostTap("n1", "approve"));
+
+            // Not answered, not failed: nothing is logged, and the tap is neither recorded as answered nor as handled.
+            expect(answer).not.toHaveBeenCalled();
+            expect(warn).not.toHaveBeenCalled();
+            expect(answered.size).toBe(0);
+            expect(replayed.size).toBe(0);
+
+            withoutHost.remove();
+
+            const later = attachHost(fakeSource(hostTap("n1", "approve")), answer, answerHost, { answered, replayed });
+
+            await later.launched;
+
+            expect(answerHost).toHaveBeenCalledTimes(1);
+            warn.mockRestore();
+        });
+
+        it("tells the person when the answer could not be sent, once per tap, with the failure's code", async () => {
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+            const onHostFailed = vi.fn();
+            const source = fakeSource(null);
+            const listener = attachHost(source, vi.fn(async () => true as const), failingHost(), { onHostFailed });
+
+            await listener.launched;
+            await source.fire(hostTap("n1", "approve"));
+
+            expect(onHostFailed).toHaveBeenCalledTimes(1);
+            expect(onHostFailed).toHaveBeenCalledWith("HOST_REQUEST_GONE");
+            warn.mockRestore();
+        });
+
+        it("tells the person nothing when the listener was removed while the answer was out, yet records the failed tap", async () => {
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+            const onHostFailed = vi.fn();
+            const answered = new Set<string>();
+            const replayed = new Set<string>();
+            const { promise: outstanding, reject: fail } = Promise.withResolvers<boolean | undefined>();
+            const answerHost = vi.fn(async (_value: HostPermissionAnswer): Promise<boolean | undefined> => await outstanding);
+            const source = fakeSource(null);
+            const listener = attachHost(source, vi.fn(async () => true as const), answerHost, { answered, onHostFailed, replayed });
+
+            await listener.launched;
+
+            const firing = source.fire(hostTap("n1", "approve"));
+
+            await vi.waitFor(() => {
+                expect(answerHost).toHaveBeenCalledTimes(1);
+            });
+
+            // The account signs out while the answer is out; the answer then fails.
+            listener.remove();
+            fail(Object.assign(new Error("gone"), { code: "HOST_REQUEST_GONE" }));
+            await firing;
+
+            expect(onHostFailed).not.toHaveBeenCalled();
+            expect(warn).toHaveBeenCalledWith(expect.stringContaining("(HOST_REQUEST_GONE)"));
+            // Settled as failed: a later listener's launch read does not answer it again.
+            expect(replayed.size).toBe(1);
+
+            const later = attachHost(fakeSource(hostTap("n1", "approve")), vi.fn(async () => true as const), answerHost, { answered, replayed });
+
+            await later.launched;
+
+            expect(answerHost).toHaveBeenCalledTimes(1);
+            warn.mockRestore();
+        });
+
+        it("tells the person when the server refused the answer because the chat was locked since the alert", async () => {
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+            const onHostFailed = vi.fn();
+            const locked = vi.fn(async (_value: HostPermissionAnswer): Promise<boolean | undefined> => {
+                throw Object.assign(new Error("This chat is locked."), { code: "FORBIDDEN", data: { code: "THREAD_LOCKED" } });
+            });
+            const source = fakeSource(null);
+            const listener = attachHost(source, vi.fn(async () => true as const), locked, { onHostFailed });
+
+            await listener.launched;
+            await source.fire(hostTap("n1", "deny"));
+
+            expect(onHostFailed).toHaveBeenCalledTimes(1);
+            expect(onHostFailed).toHaveBeenCalledWith("FORBIDDEN");
+            warn.mockRestore();
+        });
+
+        it("tells the person nothing when the answer was sent, or when a cloud approval failed", async () => {
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+            const onHostFailed = vi.fn();
+            const failingCloud = vi.fn(async (_value: ApprovalAnswer): Promise<boolean | undefined> => {
+                throw Object.assign(new Error("offline"), { code: "OFFLINE" });
+            });
+            const source = fakeSource(null);
+            const listener = attachHost(source, failingCloud, vi.fn(async (_value: HostPermissionAnswer) => true as const), { onHostFailed });
+
+            await listener.launched;
+            await source.fire(hostTap("n1", "approve"));
+            await source.fire(tap("n2", "approve"));
+
+            expect(failingCloud).toHaveBeenCalledTimes(1);
+            expect(onHostFailed).not.toHaveBeenCalled();
+            warn.mockRestore();
+        });
+
+        it("marks a tap that failed live as handled, so a later listener's launch read skips it", async () => {
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+            const answered = new Set<string>();
+            const replayed = new Set<string>();
+            const answerHost = failingHost();
+            const live = fakeSource(null);
+            const running = attachHost(live, vi.fn(async () => true as const), answerHost, { answered, replayed });
+
+            await running.launched;
+            await live.fire(hostTap("n1", "approve"));
+
+            expect(answerHost).toHaveBeenCalledTimes(1);
+            expect(replayed.size).toBe(1);
+
+            running.remove();
+
+            const replacement = attachHost(fakeSource(hostTap("n1", "approve")), vi.fn(async () => true as const), answerHost, { answered, replayed });
+
+            await replacement.launched;
+
+            expect(answerHost).toHaveBeenCalledTimes(1);
+            warn.mockRestore();
+        });
+
+        it("keeps a tap whose answer failed for a retry, logging the code only", async () => {
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+            const answerHost = vi.fn(async (_value: HostPermissionAnswer): Promise<boolean | undefined> => {
+                throw Object.assign(new Error("req-1 is gone"), { code: "HOST_REQUEST_GONE" });
+            });
+            const source = fakeSource(null);
+            const listener = attachHost(source, vi.fn(async () => true as const), answerHost);
+
+            await listener.launched;
+            await source.fire(hostTap("n1", "approve"));
+            await source.fire(hostTap("n1", "approve"));
+
+            // Not recorded as answered: the second tap is tried again.
+            expect(answerHost).toHaveBeenCalledTimes(2);
+            expect(warn).toHaveBeenCalledWith(expect.stringContaining("(HOST_REQUEST_GONE)"));
+            expect(JSON.stringify(warn.mock.calls)).not.toContain("req-1");
+            warn.mockRestore();
+        });
     });
 });

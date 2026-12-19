@@ -739,7 +739,7 @@ export const recordOpenedRunner = internalMutation
  * writes only when the pause is STILL open: the stream is live and the request that opened the pause is still waiting. A
  * pause answered or ended in the meantime, a stale job, or one run twice writes nothing (the `dedupeKey` keeps a second run
  * from writing a second row). The row names the chat's title only, as a cloud chat's tool approval does, never the tool,
- * command or target, and carries no `approvalId`, so the phone gets the generic alert.
+ * command or target, and carries no `approvalId`: the phone's Approve and Deny for it come from its key (`sendPhonePush`).
  */
 export const raiseHostPermissionAlert = internalMutation
     .input({ pauseSeq: v.number(), requestId: v.string().max(MAX_LENGTH.id), streamId: v.id("persistentStreams") })

@@ -10,6 +10,9 @@ import { REQUEST_SECRET_TOOL_NAME } from "../chat/tools/request-secret-constants
 import type { Id } from "../_generated/dataModel";
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
+import { ownHostThread } from "../acp/lib/host-thread";
+import { allowedFromPhoneAlert } from "../acp/lib/host-channel";
+import { hostRequestsNow } from "../acp/lib/waiting-requests";
 import { isThreadLocked } from "../lib/thread-lock";
 import { linksToLockedThread, threadIdOfLink } from "./locked-link";
 import { pushHeadline } from "./push-text";
@@ -112,11 +115,83 @@ export const approvalPushNames = async (
         return null;
     }
 
-    // The teammate is the thread's bot, when it has one; a plain chat is named for the app.
+    return { approvalId: answerable.approvalId, teammate: await teammateOf(ctx, thread), tool: answerable.tool };
+};
+
+/** The teammate is the thread's bot, when it has one; a plain chat is named for the app. */
+const teammateOf = async (ctx: Pick<QueryCtx, "db">, thread: { botId?: Id<"bots"> }): Promise<string> => {
     const bot = thread.botId ? await ctx.db.get("bots", thread.botId) : null;
 
-    return { approvalId: answerable.approvalId, teammate: bot?.name ?? DEFAULT_TEAMMATE, tool: answerable.tool };
+    return bot?.name ?? DEFAULT_TEAMMATE;
 };
+
+/**
+ * What the phone's alert for a host-run thread's pause may say and offer. The thread must be the caller's own host chat,
+ * and the pause's stream (named by the inbox row's key) must still be the thread's live one. The request is the first one still
+ * pending on it, read the way `answerHostPermission` reads it (`acp/lib/waiting-requests.ts`), so Approve is offered only when
+ * that answer would accept an allow-once option from the phone; a request the computer allows only in its own window, one that was cut,
+ * and one that runs a command (the alert cannot show it) can be declined alone. Nothing the agent wrote about the request (its tool title, command, target, folder, option names)
+ * is returned. `{ locked: true }` for the caller's own locked chat (the generic alert then, like a cloud approval's); `{ generic: true }`
+ * (the same alert) while the pause's stream is live and still has pending ids but the request cannot be read, so a waiting run is never silent;
+ * `null` when nothing is pending any more, the session or the turn ended, or the chat is foreign, gone or archived: no push.
+ */
+export const hostPermissionPushNames = async (
+    ctx: Pick<QueryCtx, "db">,
+    args: { streamId: string; threadId: string; userId: string },
+): Promise<{ canApprove: boolean; requestId: string; teammate: string } | { generic: true } | { locked: true } | null> => {
+    const thread = await ownHostThread(ctx, args.threadId as Id<"threads">, args.userId);
+
+    if (!thread) {
+        return null;
+    }
+
+    if (isThreadLocked(thread)) {
+        return { locked: true };
+    }
+
+    if (thread.status === "archived") {
+        return null;
+    }
+
+    const waiting = await hostRequestsNow(ctx, thread._id);
+
+    // A pause of an earlier turn is over: its stream ended, and the live one (if any) is another turn's.
+    if (waiting?.stream._id !== args.streamId || waiting.session?.status === "ended") {
+        return null;
+    }
+
+    // The stream clears its pending ids as requests are answered: none left is an answered pause, nothing to alert about.
+    if ((waiting.stream.hostPendingPermissions?.length ?? 0) === 0) {
+        return null;
+    }
+
+    const [first] = waiting.requests;
+
+    // The turn still waits, but its request cannot be read (it sits behind more chunks than the scan looks at, or the thread has no session
+    // row): the owner is still told that a run waits, with the generic alert, as before the alert named a request.
+    if (!first || !waiting.session) {
+        return { generic: true };
+    }
+
+    return {
+        canApprove: allowedFromPhoneAlert(first) && first.options.some((option) => option.kind === "allow_once"),
+        requestId: first.requestId,
+        teammate: await teammateOf(ctx, thread),
+    };
+};
+
+/** What the phone job reads for a host pause: see {@link hostPermissionPushNames}. */
+export const loadHostPermissionForPush = internalQuery
+    .input({ streamId: v.string(), threadId: v.string(), userId: v.string() })
+    .output(
+        v.union(
+            v.null(),
+            v.object({ generic: v.literal(true) }),
+            v.object({ locked: v.literal(true) }),
+            v.object({ canApprove: v.boolean(), requestId: v.string(), teammate: v.string() }),
+        ),
+    )
+    .query(async ({ args, ctx }) => await hostPermissionPushNames(ctx, args));
 
 /** How many pending rows of one thread a pause's push looks through. */
 const PAUSE_SIBLING_LIMIT = 50;
