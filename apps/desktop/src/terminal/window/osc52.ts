@@ -50,8 +50,9 @@ export const parseOsc52 = (data: string, maxChars: number): Osc52Action => {
         return { kind: "too-large" };
     }
 
-    // Unpadded base64 is common; a single stray character at the end is not.
-    const text = payload.length % 4 === 1 ? undefined : decodeUtf8(payload.padEnd(Math.ceil(payload.length / 4) * 4, "="));
+    // Unpadded base64 is common; a single stray character at the end is not, and neither is partial padding such as `YQ=`.
+    const malformed = payload.length % 4 === 1 || (payload.includes("=") && payload.length % 4 !== 0);
+    const text = malformed ? undefined : decodeUtf8(payload.padEnd(Math.ceil(payload.length / 4) * 4, "="));
 
     if (text === undefined || text === "") {
         return IGNORE;

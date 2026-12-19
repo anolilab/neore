@@ -40,7 +40,7 @@ describe("parseOsc52", () => {
     });
 
     it("ignores invalid base64 without throwing", () => {
-        for (const payload of ["!!!!", "YW Jj", "YWJj\n", "Y", "YWJjZ", "YQ=A", "Q===", "=", "YQ==YQ=="]) {
+        for (const payload of ["!!!!", "YW Jj", "YWJj\n", "Y", "YWJjZ", "YQ=A", "YQ=", "YWI==", "Q===", "=", "YQ==YQ=="]) {
             expect(parseOsc52(`c;${payload}`, MAX)).toStrictEqual({ kind: "ignore" });
         }
     });
