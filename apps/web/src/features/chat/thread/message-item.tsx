@@ -66,6 +66,7 @@ import formatMessageTime from "./format-message-time";
 import GenerationModelMenu from "./generation-model-menu";
 import HostChangesOfThread from "./host-changes-of-thread";
 import MemoryUsageAction from "./memory-usage-action";
+import { MessageRunByLine, UserMessageLead } from "./message-author";
 import MessageBranchSwitcher from "./message-branch-switcher";
 import MessageContent from "./message-content";
 import MessageCostBadge from "./message-cost-badge";
@@ -141,6 +142,8 @@ interface UserMessageRendererProps {
     children: ReactNode;
     isLast?: boolean;
     isPending?: boolean;
+    /** The row, to say who wrote it when a third person did. */
+    message: UIMessage;
 }
 
 interface AssistantMessageRendererProps {
@@ -170,7 +173,7 @@ interface ActionBarProps {
  * Default User Message renderer
  * Uses Message and MessageContentWrapper from AI elements.
  */
-const DefaultUserMessage: FC<UserMessageRendererProps> = ({ actionBar, children, isLast, isPending }) => (
+const DefaultUserMessage: FC<UserMessageRendererProps> = ({ actionBar, children, isLast, isPending, message }) => (
     <Message
         className={cn(
             "relative grid w-full max-w-(--thread-max-width) auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] gap-y-2 [&:where(>*)]:col-start-2",
@@ -179,9 +182,7 @@ const DefaultUserMessage: FC<UserMessageRendererProps> = ({ actionBar, children,
         )}
         from="user"
     >
-        <span className="sr-only">
-            <Trans>Your message:</Trans>{" "}
-        </span>
+        <UserMessageLead message={message} />
         {/* Attachments would go here */}
         <MessageContentWrapper className="message-text group-[.is-user]:bg-surface-panel group-[.is-user]:surface-raised col-start-2 row-start-2 rounded-3xl px-5 py-(--density-bubble-py) wrap-break-word group-[.is-user]:rounded-[14px] group-[.is-user]:px-3.5 group-[.is-user]:py-2.5">
             {children}
@@ -217,6 +218,7 @@ const DefaultAssistantMessage: FC<AssistantMessageRendererProps> = ({ actionBar,
                     hasRateLimitError ? "text-destructive dark:text-red-400" : "text-foreground dark:text-white",
                 )}
             >
+                <MessageRunByLine message={message} />
                 <MessageSpeakerLabel message={message} />
                 {children}
                 <MessageTranslation message={message} />
@@ -581,7 +583,7 @@ const MessageItem: FC<MessageItemProps> = memo(
         if (message.role === "user") {
             return (
                 <div {...containerProps}>
-                    <UserMessage actionBar={actionBar} isLast={isLast} isPending={message.status === "pending"}>
+                    <UserMessage actionBar={actionBar} isLast={isLast} isPending={message.status === "pending"} message={message}>
                         {content}
                     </UserMessage>
                 </div>

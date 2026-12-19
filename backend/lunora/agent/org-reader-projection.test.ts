@@ -11,7 +11,7 @@ import { anonymousSkillId, orgReaderStreamBody } from "./org-reader-projection";
 import { getAttachment, findAttachmentByKey, getAttachmentsForChat } from "../vault/functions";
 import { getGroupChat } from "../chat/group/functions";
 import { getThreadWithData } from "../chat/composite";
-import { getStreamBody, persistentTextStreaming, streamRunThreadHandler } from "../chat/streaming";
+import { getActiveStreamForThread, getStreamBody, persistentTextStreaming, streamRunThreadHandler } from "../chat/streaming";
 import { toStorageRef } from "../lib/storage-ref";
 import { getThread as getChatThread, getThreadMessages, getThreadUIMessages, getToolOutput } from "../chat/functions";
 import { getThreadAccess, listOrganizationSharedThreads, setThreadOrgShare } from "../chat/sharing";
@@ -117,6 +117,7 @@ const PRIVATE_KEYS = [
     "reasoningEffort",
     "retrievedMemories",
     "shareCard",
+    "startedBy",
     "tags",
     "teamId",
     "usage",
@@ -470,6 +471,8 @@ const buildCases = (): Case[] => [
         ownerKeeps: ["serverName"],
         text: "partial",
     },
+    // The seeded stream is the owner's; the owner's own run names no one, so the gate on `startedBy` is proved by the reader's answer alone.
+    { call: (u) => query(getActiveStreamForThread, u, { threadId: ids.threadId }), name: "getActiveStreamForThread", ownerKeeps: ["streamId"] },
     { call: (u) => query(listStreams, u, { threadId: ids.threadId }), granteeKeeps: true, name: "streams.list", ownerKeeps: ["providerOptions", "userId"] },
     {
         call: (u) => query(getDocument, u, { documentId: ids.documentId, threadId: ids.threadId }),

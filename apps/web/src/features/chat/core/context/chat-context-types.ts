@@ -121,6 +121,9 @@ export interface ChatStreamingContextValue {
      * first token. `activeStreamId` stays authoritative once it reports.
      */
     pendingStreamId?: string | null;
+
+    /** Whose account the running reply is on, when a teammate started it and the viewer may be told (`getActiveStreamForThread`). */
+    startedBy?: string;
     streamingMessageId: string | null;
     /** HMAC stream token for gateway auth */
     streamToken: string | null;

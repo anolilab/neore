@@ -661,3 +661,27 @@ describe("a stop after a steered message", () => {
         );
     });
 });
+
+describe("getActiveStreamForThread's startedBy", () => {
+    // The organization reader's side of this rule is in `agent/org-reader-projection.test.ts`, with every other answer an organization reader gets.
+    const WRITER = "writer-user";
+
+    beforeEach(async () => {
+        await harness.run(async (ctx: any) => await ctx.db.patch("persistentStreams", streamId, { userId: WRITER }));
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "read", threadId, userId: OTHER }),
+        );
+    });
+
+    it("names the teammate whose account a live reply runs on to the owner and to a grantee", async () => {
+        expect(await as(OWNER).query(getActiveStreamForThread as never, { threadId } as never)).toStrictEqual({ startedBy: WRITER, streamId });
+        expect(await as(OTHER).query(getActiveStreamForThread as never, { threadId } as never)).toStrictEqual({ startedBy: WRITER, streamId });
+    });
+
+    it("leaves it out of the run's own viewer", async () => {
+        await harness.run(async (ctx: any) => await ctx.db.patch("persistentStreams", streamId, { userId: OWNER }));
+
+        expect(await as(OWNER).query(getActiveStreamForThread as never, { threadId } as never)).toStrictEqual({ streamId });
+    });
+});

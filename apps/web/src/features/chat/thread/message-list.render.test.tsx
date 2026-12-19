@@ -62,6 +62,15 @@ vi.mock("@/features/chat/core/context/chat-context", async () => {
     };
 });
 
+// A user row asks who the viewer is, to name a third person's prompt; the auth client is not under test here.
+vi.mock("@/features/auth/hooks/use-auth-session", () => {
+    return {
+        useAuthSession: () => {
+            return { data: { user: { id: "viewer-1" } } };
+        },
+    };
+});
+
 // A host turn's changes (and the comment draft under them) are not under test here and reach for the backend.
 vi.mock("./host-changes-of-thread", () => {
     return { default: () => null };
