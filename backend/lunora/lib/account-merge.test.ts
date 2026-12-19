@@ -2569,29 +2569,48 @@ describe("reassignGlobalRows", () => {
             }
         };
 
-        it("keeps the pair whole when the body's move fails after the link's, and the merge is run again", async () => {
-            const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+        /** One merge call with the first write to `table` failing; the error is caught inside the step, so the writes before it commit (D1 has no transaction across them). */
+        const mergeCallFailingAt = async (harness: any, table: string): Promise<string> =>
+            (await harness.run(async (context: any) => {
+                const { generation } = (await context.runMutation(acquireMergeLease, { from: "guest", to: "user" })) as { generation: number };
 
-            try {
-                await harness.run(async (context: any) => await insertLinkWithBody(context, 0));
+                try {
+                    await handlerOf(reassignGlobalRows)({ ...context, db: failingFirstWriteTo(context.db, table) }, { from: "guest", generation, to: "user" });
+                } catch (error) {
+                    return (error as Error).message;
+                }
 
-                await expect(
-                    harness.run(async (context: any) => {
-                        const { generation } = (await context.runMutation(acquireMergeLease, { from: "guest", to: "user" })) as { generation: number };
+                return "no failure";
+            })) as string;
 
-                        return await handlerOf(reassignGlobalRows)(
-                            { ...context, db: failingFirstWriteTo(context.db, "chatSnapshotBodies") },
-                            { from: "guest", generation, to: "user" },
-                        );
-                    }),
-                ).rejects.toThrow("D1 statement failed");
+        it("keeps the pair whole when the body's move fails after the link's, whether the merge or the guest's erasure comes next", async () => {
+            for (const next of ["merge", "erasure"] as const) {
+                const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
 
-                const { done } = await reassignCounted(harness);
+                try {
+                    await harness.run(async (context: any) => await insertLinkWithBody(context, 0));
 
-                expect(done).toBe(true);
-                expect(await linksWithBodies(harness)).toEqual([{ body: "user", link: "user" }]);
-            } finally {
-                harness.close();
+                    expect(await mergeCallFailingAt(harness, "chatSnapshotBodies")).toBe("D1 statement failed");
+                    // What the failed step left: the link is the new account's, the body still the guest's.
+                    expect(await linksWithBodies(harness)).toEqual([{ body: "guest", link: "user" }]);
+
+                    if (next === "erasure") {
+                        await eraseGuestSnapshots(harness);
+                    }
+
+                    const { done: first } = await reassignCounted(harness);
+
+                    expect(first).toBe(true);
+                    expect(await linksWithBodies(harness)).toEqual([{ body: "user", link: "user" }]);
+
+                    // Run again: nothing left to move, nothing changes.
+                    const { done: second } = await reassignCounted(harness);
+
+                    expect(second).toBe(true);
+                    expect(await linksWithBodies(harness)).toEqual([{ body: "user", link: "user" }]);
+                } finally {
+                    harness.close();
+                }
             }
         });
 
@@ -2624,24 +2643,14 @@ describe("reassignGlobalRows", () => {
             try {
                 await harness.run(async (context: any) => await insertLinkWithBody(context, 0));
 
-                await expect(
-                    harness.run(async (context: any) => {
-                        const { generation } = (await context.runMutation(acquireMergeLease, { from: "guest", to: "user" })) as { generation: number };
-
-                        return await handlerOf(reassignGlobalRows)(
-                            { ...context, db: failingFirstWriteTo(context.db, "chatSnapshots") },
-                            { from: "guest", generation, to: "user" },
-                        );
-                    }),
-                ).rejects.toThrow("D1 statement failed");
-
+                expect(await mergeCallFailingAt(harness, "chatSnapshots")).toBe("D1 statement failed");
                 expect(await linksWithBodies(harness)).toEqual([{ body: "guest", link: "guest" }]);
 
                 await eraseGuestSnapshots(harness);
 
-                expect(await linksWithBodies(harness)).toEqual([]);
                 const { page: bodies } = (await harness.run(async (context: any) => await context.db.chatSnapshotBodies.findMany({}))) as { page: unknown[] };
 
+                expect(await linksWithBodies(harness)).toEqual([]);
                 expect(bodies).toEqual([]);
             } finally {
                 harness.close();

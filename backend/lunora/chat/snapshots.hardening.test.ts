@@ -587,6 +587,34 @@ describe("the maker's cap across shards", () => {
             await expect(createAsAdmin()).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
         });
 
+        it("refuses a create whose place would run the maker's places past what the merged links left, though the links alone are under the cap", async () => {
+            await seedChat();
+            await harness.run(
+                async (ctx: any) => await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "admin", threadId, userId: ADMIN }),
+            );
+            const chat = await otherChat();
+
+            // 20 merged links leave room for 30 places. The maker holds one link at place 45 and 29 places (0 … 28) that no link has taken yet
+            // (creates that claimed and have not written): 21 links, far under the cap, but 30 places fill the range with the one held above it.
+            await insertLink({ createdAt: NOW, createdBy: ADMIN, ownerId: STRANGER, slot: 45, tokenHash: "high" }, chat);
+
+            for (let index = 0; index < 20; index += 1) {
+                await insertLink(
+                    { createdAt: NOW, createdBy: ADMIN, ownerId: STRANGER, slot: index, slotOwner: "guest-merged", tokenHash: `merged-${String(index)}` },
+                    chat,
+                );
+            }
+
+            await harness.run(async (ctx: any) => {
+                for (let slot = 0; slot < 29; slot += 1) {
+                    await ctx.db.insert("chatSnapshotSlots", { claimedAt: NOW, createdBy: ADMIN, expiresAt: NOW + 30 * DAY_MS, slot });
+                }
+            });
+
+            await expect(createAsAdmin()).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
+            expect(await madeByAdmin()).toHaveLength(21);
+        });
+
         it("lets the account create again once its merged links are revoked", async () => {
             await seedChat();
             await harness.run(
