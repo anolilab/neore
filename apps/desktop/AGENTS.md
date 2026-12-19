@@ -3,16 +3,16 @@
 ## INVARIANTS
 
 - **Native shell** (`apps/desktop`, Electron 45) loads the deployed app from a
-  BUILD-TIME `NEORE_SITE_URL` and exposes `window.neoreNative` only on that
-  origin, through a sandboxed preload; every IPC handler checks the sender's
+  BUILD-TIME `NEORE_SITE_URL` and exposes `window.neoreNative` only on that origin,
+  through a sandboxed preload; every IPC handler checks the sender's
   origin in the main process. Device execution sits behind `packages/device-core`. The web side is `apps/web/src/lib/native/bridge.ts`,
-  a no-op outside the shell — call `notifyNative` from any long-running flow.
-  Google sign-in
-  goes through the system browser on the EXTENSION grant (redirect
+  a no-op outside the shell — call `notifyNative` from any long-running flow. Its `path` (an in-app path a click opens,
+  checked in `notifier.ts`: one leading `/`, same origin once resolved, handed over by `takePendingNavigate`), `tag` (shown once) and `alwaysShow`
+  (over a focused window) are the page's to choose; show every shell notice through `notifier.ts`, never a bare `Notification` (a click does nothing).
+  Google sign-in goes through the system browser on the EXTENSION grant (redirect
   `neore://auth/callback`, opt-in in `TRUSTED_EXTENSION_REDIRECT_URIS`) and ends
   at `/api/auth/client-grant/cookie`, which sets the normal session cookie — do
-  not add a second grant system. See its README.
-  **Terminal** (`apps/desktop/src/terminal/`) is the user's
+  not add a second grant system. See its README. **Terminal** (`apps/desktop/src/terminal/`) is the user's
   own interactive shell, outside the device sandbox, so it has NO site-facing
   channel: its window (`terminal-window/`, own preload and in-memory session that
   cancels every request but `file:`) is the only sender `index.ts` admits, and the
