@@ -21,6 +21,7 @@
     "add-run-args-system-context",
     "add-steer-text-length",
     "backfill-approval-organization",
+    "backfill-approval-reply-key",
     "backfill-memory-retired-at",
     "backfill-message-typed-text",
     "backfill-pull-request-watch-active",
@@ -35379,6 +35380,12 @@
           "optional": true,
           "unique": false
         },
+        "replyKey": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "resolvedAt": {
           "kind": "number",
           "nullable": false,
@@ -35477,6 +35484,21 @@
             "threadId",
             "status",
             "createdAt"
+          ],
+          "unique": false
+        },
+        "by_threadId_status_replyKey": {
+          "fields": [
+            "threadId",
+            "status",
+            "replyKey"
+          ],
+          "unique": false
+        },
+        "by_threadId_streamId": {
+          "fields": [
+            "threadId",
+            "streamId"
           ],
           "unique": false
         },
