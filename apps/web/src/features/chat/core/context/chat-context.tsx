@@ -589,6 +589,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     );
     const activeStreamId = activeStream?.streamId ?? null;
     const pause = activeStream?.pause ?? null;
+    const startedBy = activeStream?.startedBy;
 
     // In a shared thread the stream is on the owner's shard; `getStreamBody`
     // names only the stream, so it inherits the thread's route.
@@ -1009,10 +1010,11 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
             isThreadStreaming,
             pause,
             pendingStreamId: gatewayInfo.streamId,
+            startedBy,
             streamingMessageId,
             streamToken: gatewayInfo.streamToken,
         };
-    }, [isStreaming, isThreadStreaming, isLocalStreaming, localTarget, streamingMessageId, activeStreamId, gatewayInfo, pause]);
+    }, [isStreaming, isThreadStreaming, isLocalStreaming, localTarget, streamingMessageId, activeStreamId, gatewayInfo, pause, startedBy]);
 
     const actionsContextValue = useMemo((): ChatActionsContextValue => {
         return {

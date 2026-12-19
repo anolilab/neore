@@ -1,7 +1,6 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import type { Id } from "@neore/backend/dataModel";
 import { useUnlockProof } from "@neore/client-runtime";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { Bot, ShieldAlert, Target, UserIcon } from "lucide-react";
@@ -20,7 +19,7 @@ import { useBotThread } from "./composer-model-selector";
 import { useShownPermissionMode } from "./composer-permission-mode";
 import { useResearchDepthLabels } from "./composer-research-depth";
 import { useSearchModeInfo } from "./composer-search-mode";
-import { RunByText, useIsOtherPerson } from "./message-author";
+import { RunByText, useOtherPerson } from "./message-author";
 
 /**
  * Whether the chat has a pinned goal the next send will run, read as the send reads it (`send-message.ts`): this tab's
@@ -46,21 +45,6 @@ const usePinnedGoalShown = (): boolean => {
     return Boolean(override === undefined ? cached : override);
 };
 
-/**
- * Who a reply running in this chat now is on the account of, when a third person started it (`getActiveStreamForThread`, the
- * same read the chat context makes, so no extra read). Beside the stop button, so whoever may press it knows whose reply it ends.
- */
-const useOtherPersonRun = (): string | undefined => {
-    const crpc = useCRPC();
-    const { threadId } = useChatThread();
-    const { data: stream } = useQuery(
-        crpc.chat.streaming.getActiveStreamForThread.queryOptions(threadId && threadId !== "default" ? { threadId: threadId as Id<"threads"> } : skipToken),
-    );
-    const startedBy = stream?.startedBy;
-
-    return useIsOtherPerson(startedBy) ? startedBy : undefined;
-};
-
 interface ComposerStatusLineProps {
     researchDepth: ResearchDepth;
     searchMode: SearchMode;
@@ -78,7 +62,7 @@ const ComposerStatusLine: FC<ComposerStatusLineProps> = ({ researchDepth, search
     // A local model runs one plain turn: no gateway, so no web search, and no tools, so no permission mode; the send drops an
     // armed goal and never applies a pinned one. None of those chips shows for it. The chat's own model, as the send reads it:
     // a thread keeps its model while the picker can still hold another chat's.
-    const { isLocalModel: isLocal, sseStreamState } = useChatIsStreaming();
+    const { isLocalModel: isLocal, sseStreamState, startedBy } = useChatIsStreaming();
     const goalOn = useGoalComposer((state) => state.enabled);
     const pinned = usePinnedGoalShown();
     const attachmentsOnly = useChatUIStore((state) => state.composerText.trim() === "" && state.composerAttachments.length > 0);
@@ -87,7 +71,8 @@ const ComposerStatusLine: FC<ComposerStatusLineProps> = ({ researchDepth, search
     const searchInfo = useSearchModeInfo(searchMode);
     const depthLabels = useResearchDepthLabels();
 
-    const runBy = useOtherPersonRun();
+    // Whose account a reply now running is on, when a third person started it: beside the stop button, so whoever may press it knows whose reply it ends.
+    const runBy = useOtherPerson(startedBy);
 
     const replying = Boolean(sseStreamState);
     const searching = textMode && searchMode !== "chat" && !isLocal;
@@ -96,7 +81,7 @@ const ComposerStatusLine: FC<ComposerStatusLineProps> = ({ researchDepth, search
     const goal = textMode && (goalOn || pinned) && !attachmentsOnly && !isLocal;
     const fullAccess = textMode && permission === "full" && !isLocal;
 
-    if (!replying && runBy === undefined && !searching && !goal && !fullAccess && !isBotThread) {
+    if (!replying && !searching && !goal && !fullAccess && !isBotThread) {
         return null;
     }
 

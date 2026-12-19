@@ -7,22 +7,21 @@ import type { FC } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
-import { isViewersOwnMessage } from "@/features/chat/core/utils/message-author";
+import type { ChatPeople } from "@/features/chat/core/utils/message-author";
+import { isOwnersPrompt, isViewersOwnMessage, otherPersonOf } from "@/features/chat/core/utils/message-author";
 import type { UIMessage } from "@/lib/agent";
 import { useCRPC } from "@/lib/lunora/crpc";
 
-/**
- * Whether `userId` is a third person in this chat: neither the chat's owner nor the viewer. A shared chat saves a collaborator's
- * prompt, and the reply it starts, under that collaborator (`isViewersOwnMessage`), so a row's `userId` says who wrote or ran it.
- * Nothing is claimed while the owner or the viewer is not known yet, and a public viewer's redacted copy names no owner.
- */
-export const useIsOtherPerson = (userId: string | undefined): boolean => {
-    const { thread } = useChatThread();
+/** Who is looking and whose chat it is, as the rows' `userId`s are read against them (`otherPersonOf`, `isOwnersPrompt`). */
+const useChatPeople = (): ChatPeople => {
     const viewerId = useAuthSession().data?.user?.id;
-    const ownerId = thread?.userId;
+    const ownerId = useChatThread().thread?.userId;
 
-    return userId !== undefined && ownerId !== undefined && viewerId !== undefined && userId !== ownerId && userId !== viewerId;
+    return { ownerId, viewerId };
 };
+
+/** `userId` when it names a third person in this chat (neither its owner nor the viewer), else `undefined`. */
+export const useOtherPerson = (userId: string | undefined): string | undefined => otherPersonOf(userId, useChatPeople());
 
 /**
  * The display name of a person the chat is shared with, from the same people list the share dialog and the composer read
@@ -64,15 +63,10 @@ export const RunByText: FC<{ userId: string }> = ({ userId }) => (
  * The own-prompt label would be false for theirs, and for the owner's prompt as a teammate reads it.
  */
 export const UserMessageLead: FC<{ message: UIMessage }> = ({ message }) => {
-    const { userId } = message;
-    const isOther = useIsOtherPerson(userId);
-    const viewerId = useAuthSession().data?.user?.id;
-    const ownerId = useChatThread().thread?.userId;
-    // A saved row naming nobody (an older row) is the owner's own prompt when the owner reads it; an organization reader's copy names
-    // nobody on every row, and there it proves nothing.
-    const ownersUnnamedRow = userId === undefined && viewerId !== undefined && viewerId === ownerId;
+    const people = useChatPeople();
 
-    if (isViewersOwnMessage(message, viewerId) || ownersUnnamedRow) {
+    // A saved row naming nobody is the owner's own prompt when the owner reads it (`isOwnersPrompt`).
+    if (isViewersOwnMessage(message, people.viewerId) || isOwnersPrompt(message, people)) {
         return (
             <span className="sr-only">
                 <Trans>Your message:</Trans>{" "}
@@ -81,14 +75,16 @@ export const UserMessageLead: FC<{ message: UIMessage }> = ({ message }) => {
     }
 
     // The owner's prompt read by a teammate, a row naming nobody, and any row while the viewer is unknown: no label rather than a false one.
-    if (!isOther || userId === undefined) {
+    const author = otherPersonOf(message.userId, people);
+
+    if (author === undefined) {
         return null;
     }
 
     return (
         <p className="text-muted-foreground col-start-2 row-start-1 min-w-0 justify-self-end text-xs">
             <Trans>
-                Sent by <PersonName userId={userId} />
+                Sent by <PersonName userId={author} />
             </Trans>
         </p>
     );
@@ -96,15 +92,15 @@ export const UserMessageLead: FC<{ message: UIMessage }> = ({ message }) => {
 
 /** Above a reply a third person ran: whose account it ran on. Nothing for the owner's own replies, the viewer's, or a row naming nobody. */
 export const MessageRunByLine: FC<{ message: UIMessage }> = ({ message }) => {
-    const { userId } = message;
+    const runBy = useOtherPerson(message.userId);
 
-    if (!useIsOtherPerson(userId) || userId === undefined) {
+    if (runBy === undefined) {
         return null;
     }
 
     return (
         <p className="text-muted-foreground mb-1 min-w-0 text-xs">
-            <RunByText userId={userId} />
+            <RunByText userId={runBy} />
         </p>
     );
 };

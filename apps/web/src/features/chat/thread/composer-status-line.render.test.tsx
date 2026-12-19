@@ -38,10 +38,6 @@ vi.mock("@tanstack/react-query", () => {
     return {
         skipToken: Symbol("skipToken"),
         useQuery: (options: { kind?: string }) => {
-            if (options.kind === "stream") {
-                return { data: env.runStartedBy === undefined ? null : { startedBy: env.runStartedBy, streamId: "s1" } };
-            }
-
             if (options.kind === "access") {
                 return { data: { users: env.users } };
             }
@@ -59,13 +55,6 @@ vi.mock("@/lib/lunora/crpc", () => {
                         getThreadAccess: {
                             queryOptions: () => {
                                 return { kind: "access" };
-                            },
-                        },
-                    },
-                    streaming: {
-                        getActiveStreamForThread: {
-                            queryOptions: () => {
-                                return { kind: "stream" };
                             },
                         },
                     },
@@ -96,7 +85,7 @@ vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
 vi.mock("@/features/chat/core/context/chat-context", () => {
     return {
         useChatIsStreaming: () => {
-            return { isLocalModel: env.local, sseStreamState: undefined };
+            return { isLocalModel: env.local, sseStreamState: env.runStartedBy === undefined ? undefined : "s1", startedBy: env.runStartedBy };
         },
         useChatThread: () => {
             return { thread: { userId: env.ownerId }, threadId: THREAD_ID };
@@ -213,15 +202,15 @@ describe(ComposerStatusLine, () => {
     it("says nothing of a reply the viewer started or one on the owner's own account", () => {
         env.runStartedBy = "writer-1";
         env.viewerId = "writer-1";
-        const { container, rerender } = renderLine();
+        const { rerender } = renderLine();
 
-        expect(container.textContent).toBe("");
+        expect(screen.queryByText(RUN_BY)).toBeNull();
 
         env.viewerId = "writer-2";
         env.runStartedBy = "owner-1";
         rerender(<ComposerStatusLine researchDepth={"standard" as never} searchMode="chat" textMode />);
 
-        expect(container.textContent).toBe("");
+        expect(screen.queryByText(RUN_BY)).toBeNull();
     });
 
     it("renders nothing with no goal, pinned or armed", () => {
