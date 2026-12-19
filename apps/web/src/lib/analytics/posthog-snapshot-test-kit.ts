@@ -5,10 +5,8 @@
  */
 import type { CaptureResult } from "posthog-js";
 import { posthog } from "posthog-js";
-import { vi } from "vitest";
 
-import { posthogOptionsForPath } from "@/lib/analytics/redact-prompt";
-import { POSTHOG_OPTIONS } from "@/providers/analytics-provider";
+import { POSTHOG_OPTIONS, posthogOptionsForPath } from "@/providers/analytics-provider";
 
 export interface StartedPostHog {
     /** Every event `before_send` let through, as it would be sent. */
@@ -64,10 +62,11 @@ export const startPostHog = (): StartedPostHog => {
         },
     });
     // Nothing leaves the test: every request is recorded at the transport's door and answered as an empty success.
-    vi.spyOn(posthog, "_send_request").mockImplementation((options) => {
+    // Each test file has its own module graph, so the override ends with the file.
+    posthog._send_request = (options) => {
         started.requests.push({ body: options.data, url: options.url });
         options.callback?.({ json: {}, statusCode: 200 });
-    });
+    };
     // As the app does once measurement consent is given (`PostHogConsentSync`).
     posthog.opt_in_capturing();
 

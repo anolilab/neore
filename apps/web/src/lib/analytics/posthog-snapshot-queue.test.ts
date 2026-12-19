@@ -42,6 +42,5 @@ describe("the captures queued before PostHog starts, on a snapshot link", () => 
         });
 
         expect(everythingStoredOrSent(started)).not.toContain(TOKEN);
-        vi.restoreAllMocks();
     });
 });

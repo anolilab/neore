@@ -42,6 +42,5 @@ describe("PostHog on a snapshot link", () => {
 
         expect(everythingStoredOrSent(started)).not.toContain(TOKEN);
         expect(started.events.some((event) => (event.properties.$current_url as string | undefined)?.includes("/snapshot/redacted"))).toBe(true);
-        vi.restoreAllMocks();
     });
 });

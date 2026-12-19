@@ -71,7 +71,7 @@ The rules for working in `apps/web/src`. The detail, reasoning and code examples
 - PostHog loads after mount: read it through `lib/analytics/posthog-client.ts` (`usePostHog`, `useFeatureFlagEnabled`,
   `getPostHog`), never `posthog-js`/`posthog-js/react`/`@posthog/react` in eagerly loaded code (~115 KiB gzip).
   Report caught errors with its `captureException` (queued until `startPostHog` ran); load it only via `posthog-js.ts`.
-  A bearer address (`/snapshot/<token>`) is redacted from every event by `before_send` (`lib/analytics/redact-prompt.ts`), but PostHog also stores the page address in its cookie and storage: a page load that starts on one runs with `posthogOptionsForPath` (memory persistence, no recording), and the route sends `no-referrer` (`security-middleware.ts#referrerPolicyFor`, plus a meta tag). A new token route goes in `lib/snapshot-link.ts#isSnapshotPath`.
+  A bearer address (`/snapshot/<token>`) is redacted from every event by `before_send` (`lib/analytics/redact-prompt.ts`), but PostHog also stores the page address in its cookie and storage: a page load that starts on one runs with `posthogOptionsForPath` in `providers/analytics-provider.tsx` (memory persistence, no stored first address or referrer, no recording), and the route sends `no-referrer` (`security-middleware.ts#referrerPolicyFor`, plus a meta tag). The path matcher, the redaction and the referrer policy all build from `BEARER_PATH_SEGMENTS` in `lib/snapshot-link.ts`: a new token route adds its segment there.
 
 ## CONVENTIONS
 

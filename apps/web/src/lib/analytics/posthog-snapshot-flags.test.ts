@@ -39,6 +39,5 @@ describe("PostHog's flag requests on a snapshot link", () => {
 
         expect(JSON.stringify(flagRequestBodies(started))).not.toContain(TOKEN);
         expect(everythingStoredOrSent(started)).not.toContain(TOKEN);
-        vi.restoreAllMocks();
     });
 });

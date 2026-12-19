@@ -19,7 +19,8 @@ import {
     setMeasurementConsent,
     startPostHog,
 } from "@/lib/analytics/posthog-client";
-import { posthogOptionsForPath, redactPromptFromEvent } from "@/lib/analytics/redact-prompt";
+import { redactPromptFromEvent } from "@/lib/analytics/redact-prompt";
+import { isSnapshotPath } from "@/lib/snapshot-link";
 
 const applyMeasurementConsent = (posthog: PostHogInterface, granted: boolean): void => {
     if (granted) {
@@ -76,6 +77,29 @@ export const POSTHOG_OPTIONS = {
     disable_capture_url_hashes: true,
     person_profiles: "always",
 } as const satisfies Partial<PostHogConfig>;
+
+/** What `posthogOptionsForPath` returns: the start-up options PostHog takes for a page that holds a bearer address. */
+interface BearerPageOptions {
+    disable_session_recording?: true;
+    persistence?: "memory";
+    save_campaign_params?: false;
+    save_referrer?: false;
+}
+
+/**
+ * The options PostHog starts with on the page at `pathname`, beyond the app's own (`POSTHOG_OPTIONS`). `before_send` redacts every
+ * event, but PostHog also holds the page address and the referrer outside its reach, with no option to name a path: it writes them into
+ * its cookie and storage (`$initial_person_info`, the session's properties) when a person or a session starts, and sends them in the
+ * person properties of its feature-flag request, which `identify` and `group` trigger for a signed-in viewer.
+ *
+ * On a snapshot link PostHog keeps what it holds in memory, so nothing of the token is written anywhere, and does not save the referrer
+ * or the campaign parameters at all: it records the first page address only when one of those is on, so with both off no `$initial_*`
+ * address exists to be sent. The cost is first-touch attribution for a page load that starts on a snapshot link. A link reached by
+ * navigating inside the app lands in a session that has started already. Nor is the page recorded, whatever PostHog's remote settings
+ * say: a recording holds the page's text, which is the shared chat.
+ */
+export const posthogOptionsForPath = (pathname: string): BearerPageOptions =>
+    isSnapshotPath(pathname) ? { disable_session_recording: true, persistence: "memory", save_campaign_params: false, save_referrer: false } : {};
 
 /**
  * Real-user load timing (`lib/analytics/load-timing/report-load-timing.ts`). Its code and `web-vitals` load when this
