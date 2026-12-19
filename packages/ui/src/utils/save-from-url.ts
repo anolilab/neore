@@ -92,6 +92,9 @@ const isFetchable = (url: string): boolean => {
     }
 };
 
+/** A `data:` URL and its media type, read as the browser does (a leading space or `DATA:` is still one). */
+const DATA_URL_TYPE = /^\s*data:([^;,]*)/iu;
+
 /** The schemes an image download link may point at besides a `data:` raster image. */
 const LINKABLE_PROTOCOLS = new Set(["blob:", "http:", "https:"]);
 
@@ -263,6 +266,15 @@ const fetchBlob = async (url: string, save: InFlightSave): Promise<Blob | undefi
  */
 export const saveFromUrl = async (url: string, filename?: string, fallbackName?: string, options: SaveOptions = {}): Promise<void> => {
     if (!isFetchable(url)) {
+        return;
+    }
+
+    // A `data:` URL holds the file already, and the page's `connect-src` does not allow fetching one: the link saves it as it is.
+    const dataType = DATA_URL_TYPE.exec(url)?.[1];
+
+    if (dataType !== undefined) {
+        clickAnchor(url, saveName(filename, dataType, fallbackName), false);
+
         return;
     }
 

@@ -654,6 +654,7 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
                                     <GalleryImage
                                         alt={t`Code output`}
                                         className="max-w-full rounded"
+                                        fallbackName="code-output"
                                         imageKey={codeImageKey(messageId, part.toolCallId, index)}
                                         src={source}
                                     />
@@ -786,6 +787,7 @@ const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({
                     alt={output.title || t`Browser screenshot`}
                     buttonClassName="block w-full"
                     className="w-full"
+                    fallbackName="screenshot"
                     imageKey={browserImageKey(messageId, part.toolCallId)}
                     src={screenshotSource}
                 />

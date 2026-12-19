@@ -16,7 +16,8 @@ import { useLingui } from "@lingui/react/macro";
 import { isFetchableUrl, useFetchableOrigins } from "@ui/hooks/use-fetchable-origins";
 import cn from "@ui/utils/cn";
 import { latestPdfUrl } from "@ui/utils/pdf-preview-event";
-import { safeImageDownloadUrl, saveOnClick } from "@ui/utils/save-from-url";
+import { pdfSaveHref } from "@ui/utils/pdf-save-href";
+import { saveOnClick } from "@ui/utils/save-from-url";
 import { ChevronLeft, ChevronRight, Download, Minus, Plus, ZoomIn } from "lucide-react";
 import type { FC, SyntheticEvent } from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
@@ -35,23 +36,7 @@ export interface PdfViewerProps {
     url: string;
 }
 
-/** A `data:` URL of a PDF is a valid save target; any other `data:` type (HTML, SVG) would save as an attacker-chosen file. */
-const PDF_DATA_URL = /^data:application\/pdf[;,]/iu;
 const DATA_URL = /^data:/iu;
-
-/**
- * The `href` of the save link: a PDF data URL, or an http(s) or `blob:` URL. Any other `data:` URL is refused, even a
- * raster image, since a download would save its bytes under the PDF's name. `undefined` means no link.
- */
-const pdfSaveHref = (url: string): string | undefined => {
-    const trimmed = url.trim();
-
-    if (PDF_DATA_URL.test(trimmed)) {
-        return trimmed;
-    }
-
-    return DATA_URL.test(trimmed) ? undefined : safeImageDownloadUrl(trimmed);
-};
 
 const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSave, url: rawUrl }) => {
     // Every use below takes the trimmed address, so the preview, the origin check and the save link agree on one URL.
