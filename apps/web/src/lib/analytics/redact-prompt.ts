@@ -1,6 +1,6 @@
 import type { CaptureResult, Properties } from "posthog-js";
 
-import { BEARER_PATH_ALTERNATIVE } from "@/lib/snapshot-link";
+import { BEARER_PATH_ALTERNATIVE, redirectsToSnapshot } from "@/lib/snapshot-link";
 
 /**
  * A prompt link (`/chat?prompt=…`) carries a person's text in its address, and the page view PostHog captures names that address
@@ -93,9 +93,29 @@ const SNAPSHOT_TOKEN = new RegExp(
     "giu",
 );
 
+/**
+ * A sign-in page's own `redirectTo` parameter and its value, up to the next parameter, fragment or quote (a backslash, raw or as the
+ * `%5C` a browser may leave encoded, belongs to the value).
+ */
+const PLAIN_REDIRECT = new RegExp(String.raw`([?&]${keyPattern(["%"], ["redirectTo"])}=)((?:[^&#"\\]|\\[\s\S])*)`, "giu");
+
+/** A backslash in an address, raw or percent-encoded at any depth: how a JSON string writes an escape (`\u002f`, `\/`). */
+const ESCAPE_BACKSLASH = /\\|%(?:25)*5C/iu;
+
+/**
+ * A destination written as a JSON string with escapes (`redirectTo="\u002fsnapshot\u002f<token>"`) is read by the router as the text it
+ * spells, so the path-and-token pattern above does not see it. Whether it names a snapshot link is decided by the one reading of a
+ * destination (`redirectsToSnapshot`, `lib/snapshot-link.ts`); one that does loses its whole value, since any character of it, the token's
+ * too, can be spelled as an escape.
+ */
+const redactEscapedBearerDestination = (value: string): string =>
+    value.replaceAll(PLAIN_REDIRECT, (match: string, name: string, destination: string) =>
+        ESCAPE_BACKSLASH.test(destination) && redirectsToSnapshot(`redirectTo=${destination}`) ? `${name}${REDACTED}` : match,
+    );
+
 /** Each prompt parameter keeps its name; its value is replaced. Every address loses its fragment. */
 const redactString = (value: string): string =>
-    value
+    redactEscapedBearerDestination(value)
         .replaceAll(PLAIN_PROMPT, (_match: string, name: string) => `${name}${REDACTED}`)
         .replaceAll(ENCODED_PROMPT, (_match: string, name: string) => `${name}${REDACTED}`)
         .replaceAll(SNAPSHOT_TOKEN, (_match: string, path: string) => `${path}${REDACTED}`)
