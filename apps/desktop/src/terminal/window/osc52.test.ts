@@ -57,7 +57,7 @@ describe("parseOsc52", () => {
 
     it("ignores text that is not UTF-8", () => {
         // 0xFF 0xFE is never valid UTF-8; a lone continuation byte neither.
-        const invalid = Buffer.from([0xFF, 0xFE]).toString("base64");
+        const invalid = Buffer.from([0xff, 0xfe]).toString("base64");
         const lone = Buffer.from([0x80]).toString("base64");
 
         expect(parseOsc52(`c;${invalid}`, MAX)).toStrictEqual({ kind: "ignore" });
