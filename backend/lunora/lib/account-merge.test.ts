@@ -2586,7 +2586,9 @@ describe("reassignGlobalRows", () => {
                     }),
                 ).rejects.toThrow("D1 statement failed");
 
-                expect((await reassignCounted(harness)).done).toBe(true);
+                const { done } = await reassignCounted(harness);
+
+                expect(done).toBe(true);
                 expect(await linksWithBodies(harness)).toEqual([{ body: "user", link: "user" }]);
             } finally {
                 harness.close();
@@ -2606,8 +2608,10 @@ describe("reassignGlobalRows", () => {
                 expect(await linksWithBodies(harness)).toEqual([{ body: "user", link: "user" }]);
 
                 // The merge's retry (an erasure that stopped it has nothing left to stop) finds nothing to do, and a second run changes nothing.
-                expect((await reassignCounted(harness)).done).toBe(true);
-                expect((await reassignCounted(harness)).done).toBe(true);
+                const { done: first } = await reassignCounted(harness);
+                const { done: second } = await reassignCounted(harness);
+
+                expect([first, second]).toEqual([true, true]);
                 expect(await linksWithBodies(harness)).toEqual([{ body: "user", link: "user" }]);
             } finally {
                 harness.close();
@@ -2636,7 +2640,9 @@ describe("reassignGlobalRows", () => {
                 await eraseGuestSnapshots(harness);
 
                 expect(await linksWithBodies(harness)).toEqual([]);
-                expect(await harness.run(async (context: any) => (await context.db.chatSnapshotBodies.findMany({})).page)).toEqual([]);
+                const { page: bodies } = (await harness.run(async (context: any) => await context.db.chatSnapshotBodies.findMany({}))) as { page: unknown[] };
+
+                expect(bodies).toEqual([]);
             } finally {
                 harness.close();
             }

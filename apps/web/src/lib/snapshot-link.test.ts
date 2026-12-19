@@ -28,7 +28,7 @@ describe("redirectsToSnapshot", () => {
         expect(redirectsToSnapshot(`?redirectTo=%22%5Cu002fsnapshot%5Cu002f${TOKEN}%22`)).toBe(true);
         expect(redirectsToSnapshot(`?redirectTo=%22%5C%2Fsnapshot%5C%2F${TOKEN}%22`)).toBe(true);
         expect(redirectsToSnapshot(`?redirectTo=%2522%255Cu002fsnapshot%255Cu002f${TOKEN}%2522`)).toBe(true);
-        expect(redirectsToSnapshot({ redirectTo: `"\\u002fsnapshot\\u002f${TOKEN}"` })).toBe(true);
+        expect(redirectsToSnapshot({ redirectTo: String.raw`"\u002fsnapshot\u002f${TOKEN}"` })).toBe(true);
         expect(redirectsToSnapshot(`?redirectTo=%22%5Cu002fchat%5Cu002fthread-1%22`)).toBe(false);
         expect(redirectsToSnapshot(`?redirectTo=%22%5Cu00%22`)).toBe(false);
         expect(redirectsToSnapshot(`?redirectTo=%22%2Fchat`)).toBe(false);
