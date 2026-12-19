@@ -86,13 +86,6 @@ const parseTarget = (target: string): URL | undefined => {
 };
 
 /**
- * Whether the query names a snapshot link as the page to return to (`/auth/sign-in?redirectTo=%2Fsnapshot%2F<token>`), however many
- * times the destination is percent-encoded and also when it sits inside another destination. A page that holds the address of a bearer link
- * in its query is as much a credential as the link itself: PostHog would record it, and a link followed from it would send it as the referrer.
- */
-export const redirectsToSnapshot = (search: SearchInput = "", nesting = 0): boolean => snapshotTokensOf(search, nesting).length > 0;
-
-/**
  * The token of every snapshot link the query names as its destination, read the way {@link redirectsToSnapshot} reads it: the last
  * segment of the path the router would open, at each decoding of the value and in each destination nested in another. The analytics
  * redaction asks it of an address it has redacted, to see whether any token is left in what the router would still read.
@@ -120,6 +113,13 @@ export const snapshotTokensOf = (search: SearchInput = "", nesting = 0): string[
 
     return tokens;
 };
+
+/**
+ * Whether the query names a snapshot link as the page to return to (`/auth/sign-in?redirectTo=%2Fsnapshot%2F<token>`), however many
+ * times the destination is percent-encoded and also when it sits inside another destination. A page that holds the address of a bearer link
+ * in its query is as much a credential as the link itself: PostHog would record it, and a link followed from it would send it as the referrer.
+ */
+export const redirectsToSnapshot = (search: SearchInput = "", nesting = 0): boolean => snapshotTokensOf(search, nesting).length > 0;
 
 /**
  * The head entry that keeps requests a page makes from naming its address, for a page whose query names a snapshot link (the response
