@@ -20,6 +20,7 @@ import { linksToLockedThread, redactForLockedThread } from "./locked-link";
 import { webPushConfig } from "./push-config";
 import { isAllowedPushEndpoint } from "./push-endpoint";
 import { pushHeadline, pushUrgency } from "./push-text";
+import { isSupersededByRead } from "./read-suppression";
 
 /** Browsers one user may register; the one not seen for longest is dropped past this. */
 export const MAX_PUSH_SUBSCRIPTIONS_PER_USER = 10;
@@ -154,6 +155,12 @@ export const loadPushNotification = internalQuery
         const notification = await ctx.db.get("notifications", args.notificationId);
 
         if (notification?.userId !== args.userId) {
+            return null;
+        }
+
+        // A host-run thread's permission row that was read before its push ran (the request was answered) is no longer worth an
+        // alert. Only these rows: every other type is pushed as before, read or not.
+        if (isSupersededByRead(notification)) {
             return null;
         }
 
