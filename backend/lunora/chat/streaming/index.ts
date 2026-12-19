@@ -221,7 +221,14 @@ export const createStreamWithMessage = internalMutation
         }
 
         // A reply paused on a request that this message moves the conversation past is abandoned: drop what it kept through the pause.
-        await discardPausedThreadSecrets(context, { threadId: threadId as Id<"threads"> });
+        // A collaborator's message leaves the requests of the owner's own turns alone (the gate refuses one while they are open; this
+        // keeps a race with it from closing them) and closes only those of turns it started itself.
+        const thread = await context.db.get("threads", threadId as Id<"threads">);
+
+        await discardPausedThreadSecrets(context, {
+            ...(thread?.userId !== undefined && thread.userId !== userId && { protectedOwner: thread.userId }),
+            threadId: threadId as Id<"threads">,
+        });
 
         // Inserted here, not through `persistentTextStreaming.createStream`: that is a nested mutation, which commits on its
         // own, so a refused claim below would leave its stream behind.
@@ -242,8 +249,6 @@ export const createStreamWithMessage = internalMutation
         // enqueueing the run — one more round trip before the client could
         // start streaming, and, on the one-at-a-time scheduler, able to land
         // AFTER a short run had already set the thread back to `active`.
-        const thread = await context.db.get("threads", threadId as Id<"threads">);
-
         if (thread) {
             await patchThread(context.db, thread._id, { status: "running", updatedAt: context.now });
         }

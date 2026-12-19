@@ -20,6 +20,7 @@ import type { FC } from "react";
 import { useEffect, useState } from "react";
 
 import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
+import { isOwnerRunRefusal } from "@/features/chat/core/utils/owner-run-refusal";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
@@ -193,7 +194,17 @@ export const RateLimitPauseNotice: FC<RateLimitPauseNoticeProps> = ({ className,
             onStop={() => {
                 // Like the composer's Stop: a manual stop keeps the queued prompts, and nothing auto-sends them.
                 usePromptQueueStore.getState().setPaused(threadId, true);
-                stop({ threadId: threadId as never }, { onError: () => showError(t`Could not stop the reply. Please try again.`) });
+                stop(
+                    { threadId: threadId as never },
+                    {
+                        onError: (error) =>
+                            showError(
+                                isOwnerRunRefusal(error)
+                                    ? t`The owner's reply is running. Only they can stop it.`
+                                    : t`Could not stop the reply. Please try again.`,
+                            ),
+                    },
+                );
             }}
             pause={pause}
         />

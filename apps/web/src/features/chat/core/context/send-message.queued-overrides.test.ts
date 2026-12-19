@@ -70,7 +70,7 @@ const makeEnv = (overrides: Record<string, unknown> = {}): SendMessageEnv =>
         setTransitioningMessage: vi.fn(),
         startTurn: () => 1,
         streamingMessageRef: { current: null },
-        texts: { bannedContent: () => "", guestNoteNotLocal: () => "", localTextOnly: () => "", sessionNotReady: () => "" },
+        texts: { bannedContent: () => "", guestNoteNotLocal: () => "", localTextOnly: () => "", ownerRequestOpen: () => "", sessionNotReady: () => "" },
         threadDataRef: { current: undefined },
         threadId: "t-1",
         turnRef: { current: 1 },

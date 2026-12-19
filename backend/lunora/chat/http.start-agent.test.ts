@@ -313,6 +313,129 @@ describe("/chat/start while a pull request watch is waking the chat", () => {
     });
 });
 
+describe("/chat/start while the owner has a request open", () => {
+    /** The chat is the owner's, shared with the signed-in caller for writing; the owner's tool approval waits on the latest turn. */
+    const openOwnersRequest = async (callerIsOwner: boolean) => {
+        await run(async (ctx) => {
+            if (!callerIsOwner) {
+                await ctx.db.patch("threads", threadId, { userId: "chat-owner" });
+                await ctx.db.insert("threadAccess", {
+                    grantedAt: 0,
+                    grantedBy: "chat-owner",
+                    ownerId: "chat-owner",
+                    permission: "write",
+                    revision: 1,
+                    threadId,
+                    userId: OWNER,
+                });
+            }
+
+            const asker = callerIsOwner ? OWNER : "chat-owner";
+
+            await ctx.db.insert("messages", {
+                message: {
+                    content: [
+                        { input: {}, toolCallId: "call-1", toolName: "someTool", type: "tool-call" },
+                        { approvalId: "appr-1", toolCallId: "call-1", type: "tool-approval-request" },
+                    ],
+                    role: "assistant",
+                },
+                order: 1,
+                status: "success",
+                stepOrder: 0,
+                text: "",
+                threadId,
+                tool: false,
+                userId: asker,
+            });
+            await ctx.db.insert("toolApprovalRuns", {
+                approvalId: "appr-1",
+                config: {
+                    autoMediaEnrichment: false,
+                    instructions: "system prompt",
+                    mcpServerNames: [],
+                    model: A,
+                    replyKey: "reply-A",
+                    researchDepth: "balanced",
+                    searchMode: "chat",
+                    shouldAutoContinue: true,
+                    startedBy: asker,
+                    toolNames: ["someTool"],
+                },
+                createdAt: Date.now(),
+                status: "pending",
+                threadId,
+                userId: asker,
+            });
+        });
+    };
+
+    it("refuses a collaborator's message with a conflict before anything is saved, and the owner's request stays pending", async () => {
+        await openOwnersRequest(false);
+
+        const response = await start({});
+
+        expect(response.status).toBe(409);
+        await expect(response.json()).resolves.toMatchObject({ code: "OWNER_REQUEST_OPEN", error: "OWNER_REQUEST_OPEN" });
+        expect([savedPrompts.length, mutationCalls.length, streamingConfigs.length]).toEqual([0, 0, 0]);
+
+        const rows = await run(async (ctx) => await ctx.db.query("toolApprovalRuns").collect());
+
+        expect(rows.map((row: { status: string }) => row.status)).toStrictEqual(["pending"]);
+    });
+
+    it("gives back the claim of a refused send that has a client id, saving nothing", async () => {
+        await openOwnersRequest(false);
+        claimOutcome = { claim: "claim-1", outcome: "claimed" };
+
+        const response = await start({ clientMessageId: "client-1" });
+
+        expect(response.status).toBe(409);
+        expect(savedPrompts).toHaveLength(0);
+        expect(streamingConfigs).toHaveLength(0);
+        expect(mutationCalls.map((call) => call.ref)).toStrictEqual(["chat_start_claim:claimChatStart", "chat_start_claim:releaseChatStart"]);
+        expect(mutationCalls[1]?.args).toStrictEqual({ claim: "claim-1" });
+    });
+
+    it("answers a plain-text resend of a send already saved as a duplicate, not as a refusal", async () => {
+        await openOwnersRequest(false);
+        claimOutcome = { messageId: "m-first", outcome: "duplicate", streamId: "stream-first", streamUnclaimed: true, threadId };
+
+        const response = await start({ clientMessageId: "client-1" });
+
+        expect(response.status).toBe(200);
+    });
+
+    it("lets the owner's own message through: it moves the conversation past its own request", async () => {
+        await openOwnersRequest(true);
+
+        const response = await start({});
+
+        expect(response.status).toBe(200);
+        expect(streamingConfigs).toHaveLength(1);
+    });
+
+    it("lets a collaborator's message through when the owner has nothing open", async () => {
+        await run(async (ctx) => {
+            await ctx.db.patch("threads", threadId, { userId: "chat-owner" });
+            await ctx.db.insert("threadAccess", {
+                grantedAt: 0,
+                grantedBy: "chat-owner",
+                ownerId: "chat-owner",
+                permission: "write",
+                revision: 1,
+                threadId,
+                userId: OWNER,
+            });
+        });
+
+        const response = await start({});
+
+        expect(response.status).toBe(200);
+        expect(streamingConfigs).toHaveLength(1);
+    });
+});
+
 describe("/chat/start after a switch", () => {
     it("runs a send on the thread's agent, not the composer's model", async () => {
         await switchTo(B);

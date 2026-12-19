@@ -36810,6 +36810,17 @@ msgstr "La nuova query è indicizzata. Nessun viaggio di andata e ritorno in pi�
 msgid "The operating system keychain"
 msgstr "Il portachiavi del sistema operativo"
 
+#: src/features/chat/core/context/chat-context.tsx
+msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
+msgstr "In questa chat c'è una richiesta aperta a cui può rispondere solo il proprietario. Il tuo messaggio è ancora nel campo di inserimento."
+
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/goal/goal-notes.tsx
+#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/rate-limit-pause-notice.tsx
+msgid "The owner's reply is running. Only they can stop it."
+msgstr "La risposta del proprietario è in corso; solo il proprietario può interromperla."
+
 #: src/features/pages/components/page-agent-dialog.tsx
 msgid "The page agent could not edit this page"
 msgstr "L'agente della pagina non è riuscito a modificare questa pagina"

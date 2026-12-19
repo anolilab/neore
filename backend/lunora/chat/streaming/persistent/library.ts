@@ -18,6 +18,7 @@ import { stopHostTurn } from "../../../acp/lib/finish";
 import { enqueueJob } from "../../../lib/job-queue";
 import { endActiveGoals, endGoalsOfStream } from "../../goals/rows";
 import { patchRow } from "../../../lib/patch";
+import { anyOwnersStream, ownerLegacyRunLive, throwOwnerRun } from "../../lib/owner-run-guard";
 import { recordPausedRunUsage } from "../../lib/pause-usage";
 import { planPause, RATE_LIMIT_RESUME_SLACK_MS } from "../../lib/rate-limit-pause";
 import { assertCurrentRun, epochOf, RUN_REPLACED } from "../../lib/run-epoch";
@@ -339,9 +340,20 @@ const liveStreamsOf = async (ctx: MutationCtx, threadId: string): Promise<Doc<"p
  */
 export const stopActiveForThread = internalMutation
     .input({
+        /**
+         * With `refuseOwnerRunFor`: the legacy (app edit) rows the sibling `abort…` call would also end, `"all"` or those at one
+         * prompt's order. Decided here, in the one transaction that stops anything, so a refusal leaves the other table untouched too.
+         */
+        legacyScope: v.optional(v.union(v.literal("all"), v.number())),
         messageId: v.optional(v.string().max(MAX_LENGTH.id)),
         /** With `messageId`: stop that reply only, and nothing when it is no longer live (a sub-agent's own continuation). */
         onlyNamed: v.optional(v.boolean()),
+        /**
+         * The person asking, for a stop a person presses (`stopRun`, `abortThreadStream`, `abortStreamByMessageId`). When they are
+         * not the thread's owner and any run this call would stop is the owner's, it throws `OWNER_RUN` and stops nothing; they
+         * also close nothing the owner waits on (a pending request, a goal). Internal callers leave it out.
+         */
+        refuseOwnerRunFor: v.optional(v.string().max(MAX_LENGTH.id)),
         /**
          * Stop this run only, and nothing when it is no longer live: a late retry of a stop never reaches a newer run.
          * Paused requests of other replies are left as they are.
@@ -406,6 +418,27 @@ export const stopActiveForThread = internalMutation
 
             return await key;
         };
+
+        // A person other than the owner ends none of the owner's runs, and closes nothing the owner waits on. Decided before the
+        // first write, over both tables, so a refusal leaves everything running (nested mutations commit apart).
+        const callerId = args.refuseOwnerRunFor;
+        const callerThread = callerId === undefined ? null : await ctx.db.get("threads", args.threadId as Id<"threads">);
+        const threadOwner = callerThread?.userId;
+        // Set only when the caller is someone else than the owner: the owner whose runs and requests are protected.
+        const protectedOwner = callerId !== undefined && threadOwner !== undefined && threadOwner !== callerId ? threadOwner : undefined;
+
+        if (
+            protectedOwner !== undefined &&
+            ((await anyOwnersStream(ctx, streams, protectedOwner)) ||
+                (args.legacyScope !== undefined &&
+                    (await ownerLegacyRunLive(ctx, {
+                        ownerId: protectedOwner,
+                        threadId: args.threadId as Id<"threads">,
+                        ...(args.legacyScope !== "all" && { order: args.legacyScope }),
+                    }))))
+        ) {
+            throwOwnerRun();
+        }
 
         // Replies that stay live share a reply key with a stopped continuation when one pause started several: its
         // references are theirs too, so they are not discarded under them.
@@ -503,13 +536,15 @@ export const stopActiveForThread = internalMutation
             // A stop by run id ends that reply only: its key, not its prompt's, which a regenerated sibling shares.
             const namedReplyKey = namedRun === undefined ? undefined : await replyKeyOf(namedRun._id);
 
-            await discardPausedThreadSecrets(ctx, { keep, messageId: cleanupMessageId, replyKey: namedReplyKey, threadId });
+            // A request the owner has to answer is theirs to leave open: another person's stop does not abandon it, only their own.
+            await discardPausedThreadSecrets(ctx, { keep, messageId: cleanupMessageId, protectedOwner, replyKey: namedReplyKey, threadId });
         }
 
         // A goal ends with the stop, whether or not a reply is live: between its rounds there is none to stop. A stop of one
         // named stream (`onlyNamed`, a sub-agent's continuation ended by its run, or a stop by run id) ends only that stream's goal, if any.
+        // Another person's stop ends only the goals of the runs it stopped, never the owner's goal between rounds.
         const goalEnded =
-            args.onlyNamed === true || byRun
+            args.onlyNamed === true || byRun || protectedOwner !== undefined
                 ? await endGoalsOfStreams(
                       ctx,
                       threadId,

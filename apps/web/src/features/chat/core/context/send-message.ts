@@ -1,5 +1,6 @@
 import { stripHiddenText } from "@neore/ai/utils";
 import { api } from "@neore/backend/api";
+import { OWNER_REQUEST_OPEN_CODE } from "@neore/backend/chat/owner-guard-codes";
 import type { Id } from "@neore/backend/dataModel";
 import { currentUnlockProof, withUnlockProofBody } from "@neore/client-runtime";
 import type { QueryClient } from "@tanstack/react-query";
@@ -26,6 +27,7 @@ import { trackEvent } from "@/lib/analytics";
 import { AppError } from "@/lib/errors";
 import { providerLogger } from "@/lib/logger";
 import type { useCRPC, useLunora } from "@/lib/lunora/crpc";
+import { showWarning } from "@/lib/toast";
 
 import { DEFAULT_MESSAGE_OPTS } from "../constants/query-options";
 import { fetchWithDeadline } from "../lib/fetch-with-deadline";
@@ -96,6 +98,8 @@ export interface SendMessageTexts {
     guestNoteNotSendable: () => string;
     guestNoteSessionNotReady: () => string;
     localTextOnly: () => string;
+    /** The owner has a request open that only they can answer (`OWNER_REQUEST_OPEN`): the message stays in the composer. */
+    ownerRequestOpen: () => string;
     sessionNotReady: () => string;
 }
 
@@ -646,6 +650,24 @@ const runSendMessageBody = async (
                     });
                 }
 
+                report.refused();
+
+                return;
+            }
+
+            // A collaborator's message while the owner has a request open that only they can answer: nothing was saved, so the text
+            // goes back to the composer to send once the owner has answered.
+            if (guestMessageId === undefined && errorData.error === OWNER_REQUEST_OPEN_CODE) {
+                setIsRegenerating(false);
+                setOptimisticMessages(withoutMessage(optimisticId));
+
+                // The whole draft returns, as for a failed send: the composer was cleared with its files and references.
+                if (sameSession()) {
+                    restoreComposerFor(owner, { attachedReferences, composerAttachments: attachments ?? [], composerDraftFrom: draftFrom, composerText: text });
+                }
+
+                restoreSettings();
+                showWarning(texts.ownerRequestOpen());
                 report.refused();
 
                 return;

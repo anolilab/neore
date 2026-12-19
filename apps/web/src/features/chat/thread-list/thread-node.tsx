@@ -60,6 +60,7 @@ import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import { DEFAULT_PAGINATION_OPTS } from "@/features/chat/core/constants/query-options";
 import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
+import { isOwnerRunRefusal } from "@/features/chat/core/utils/owner-run-refusal";
 import type { ThreadLockMode } from "@/features/chat/lock/thread-lock-dialog";
 import { ThreadLockDialog } from "@/features/chat/lock/thread-lock-dialog";
 import { opensWithNavigation } from "@/features/chat/split/open-route";
@@ -750,7 +751,14 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                     usePromptQueueStore.getState().setPaused(node.threadId, true);
                                     stopThreadStream(
                                         { threadId: node.threadId as Id<"threads"> },
-                                        { onError: () => showError(t`Could not stop the reply. Please try again.`) },
+                                        {
+                                            onError: (error) =>
+                                                showError(
+                                                    isOwnerRunRefusal(error)
+                                                        ? t`The owner's reply is running. Only they can stop it.`
+                                                        : t`Could not stop the reply. Please try again.`,
+                                                ),
+                                        },
                                     );
                                 }}
                                 size="icon-sm"
