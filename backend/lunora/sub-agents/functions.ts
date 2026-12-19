@@ -1339,7 +1339,7 @@ const postToParent = async (ctx: MutationCtx, run: RunDoc, text: string): Promis
     const leaf = thread.activeLeafMessageId ? await resolveLeafRow(ctx, thread._id, thread.activeLeafMessageId) : null;
 
     // The result is the sub-agent's report, which can quote what it read in the owner's material: in a shared thread it is stored
-    // masked with the owner's terms (the run's user owns the parent, as `isGoneParent` checked). The refusal is only the type's `null`.
+    // masked with the owner's terms. The run's user owns the parent (`isGoneParent`), so the terms are on this shard and the refusal only satisfies the type.
     const masked = await maskRowsOnThisShard(ctx, thread, run.userId, [
         { message: { content: resultContent(text, run.runner?.kind === "host"), role: "assistant" as const }, status: "success" as const },
     ]);

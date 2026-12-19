@@ -1471,7 +1471,7 @@ export const postRunResult = internalMutation
         const leaf = thread.activeLeafMessageId ? await resolveLeafRow(ctx, thread._id, thread.activeLeafMessageId) : null;
 
         // The agent's report can quote what it read in the owner's files, terms included: in a shared thread it is stored masked with the
-        // owner's (the thread is theirs, so their terms are on this shard). The refusal is only the type's `null`.
+        // owner's. The thread is theirs, so their terms are on this shard and the `null` only satisfies the type.
         const masked = await maskRowsOnThisShard(ctx, thread, args.userId, [
             { message: { content: args.text, role: "assistant" as const }, status: "success" as const },
         ]);

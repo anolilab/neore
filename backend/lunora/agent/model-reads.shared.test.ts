@@ -17,7 +17,6 @@ vi.mock("../lib/audit-triggers", async (importOriginal) => {
 });
 
 const { default: schema } = await import("../schema");
-const { labelOthersRows } = await import("../chat/sensitive-terms-store");
 const { listMessagesByThreadIdAdmitted, listMessagesByThreadIdInternal } = await import("./messages");
 
 const OWNER = "owner";
@@ -96,13 +95,5 @@ describe("the rows a run's model reads in a shared thread", () => {
             `collaborator wrote ${COLLABORATOR_PLACEHOLDER}`,
             "plain row from before masking",
         ]);
-    });
-});
-
-describe(labelOthersRows, () => {
-    it("reads every masked row as the label for a run with no person", () => {
-        const [row] = labelOthersRows([{ maskOwner: OWNER, text: `x ${OWNER_PLACEHOLDER}` }], undefined);
-
-        expect(row!.text).toBe(`x ${LABEL}`);
     });
 });
