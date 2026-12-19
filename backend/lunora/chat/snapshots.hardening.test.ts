@@ -8,7 +8,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
-import { ADMIN, asText, createSnapshotKit, NOW, OWNER, STRANGER } from "../../test/snapshot-test-kit";
+import { ADMIN, asText, createSnapshotKit, NOW, ORG, OWNER, STRANGER } from "../../test/snapshot-test-kit";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 const shard = vi.hoisted(() => {
@@ -150,7 +150,7 @@ const { REDACTED } = await import("../lib/secret-redaction");
 let harness: ReturnType<typeof lunoraTest>;
 let threadId: string;
 
-const { addMessage, as, create, draftOf, insertLink, read, rows, seedChat } = createSnapshotKit({
+const { addMember, addMessage, as, create, draftOf, insertLink, read, rows, seedChat } = createSnapshotKit({
     harness: () => harness,
     snapshots,
     threadId: () => threadId,
@@ -333,6 +333,45 @@ describe("the maker's cap across shards", () => {
         ).rejects.toMatchObject({ code: "FORBIDDEN" });
         expect(await rows("chatSnapshots")).toHaveLength(0);
         expect(await rows("chatSnapshotBodies")).toHaveLength(0);
+    });
+
+    it("backs out an organization link when the maker leaves the organization after the create was authorised, though the grant stays", async () => {
+        await seedChat();
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("threads", threadId, { organizationId: ORG });
+            await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "admin", threadId, userId: ADMIN });
+        });
+        await addMember(OWNER);
+        await addMember(ADMIN);
+
+        const { digest } = await draftOf(ADMIN);
+
+        race.beforeFirstInsert = async (db) => {
+            const memberships = await db.member.findMany({ consistency: "primary", where: { userId: ADMIN } });
+
+            for (const membership of memberships.page as { _id: string }[]) {
+                await db.delete("member", membership._id);
+            }
+        };
+
+        await expect(
+            as(ADMIN).mutation(snapshots.createSnapshot as never, { audience: "organization", days: 7, digest, includeToolDetails: false, threadId } as never),
+        ).rejects.toMatchObject({ code: "FORBIDDEN" });
+        expect(await rows("chatSnapshots")).toHaveLength(0);
+        expect(await rows("chatSnapshotBodies")).toHaveLength(0);
+    });
+
+    it("keeps an organization link whose maker is still a member when it looks again", async () => {
+        await seedChat();
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("threads", threadId, { organizationId: ORG });
+            await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "admin", threadId, userId: ADMIN });
+        });
+        await addMember(OWNER);
+        await addMember(ADMIN);
+
+        await expect(create({ audience: "organization" }, ADMIN)).resolves.toMatchObject({ token: expect.any(String) });
+        expect(await rows("chatSnapshots")).toHaveLength(1);
     });
 
     it("keeps the rows of a create whose maker still holds the grant when it looks again", async () => {

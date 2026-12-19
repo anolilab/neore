@@ -156,12 +156,70 @@ describe("SnapshotShare", () => {
         await waitFor(() => {
             expect(mocks.preview).toHaveBeenCalledTimes(2);
         });
+        await waitFor(() => {
+            expect((screen.getByRole("button", { name: "Create link" }) as HTMLButtonElement).disabled).toBe(false);
+        });
 
         fireEvent.click(screen.getByRole("button", { name: "Create link" }));
         await waitFor(() => {
             expect(mocks.create).toHaveBeenCalledTimes(2);
         });
         expect(mocks.create.mock.calls.map(([args]) => (args as { digest: string }).digest)).toEqual(["stale", "fresh"]);
+    });
+
+    it("holds Create while the replacement review loads after a refused create, so the refused digest is never sent again", async () => {
+        let release: (draft: ReturnType<typeof draftOf>) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the TypeScript lib of this project predates Promise.withResolvers
+        const replacement = new Promise<ReturnType<typeof draftOf>>((resolve) => {
+            release = resolve;
+        });
+
+        mocks.preview.mockResolvedValueOnce(draftOf({ digest: "stale" })).mockImplementationOnce(async () => await replacement);
+        mocks.create.mockRejectedValueOnce({ code: "CONFLICT" }).mockResolvedValue({ expiresAt: 1, id: "s1", token: "tok" });
+        setup();
+        await review();
+
+        fireEvent.click(screen.getByRole("button", { name: "Create link" }));
+        await waitFor(() => {
+            expect(mocks.preview).toHaveBeenCalledTimes(2);
+        });
+        await waitFor(() => {
+            expect(mocks.toast.error).toHaveBeenCalled();
+        });
+
+        // The mutation has settled and the old digest is still on screen: Create stays held.
+        const held = screen.getByRole("button", { name: "Create link" }) as HTMLButtonElement;
+
+        expect(held.disabled).toBe(true);
+        fireEvent.click(held);
+        expect(mocks.create).toHaveBeenCalledTimes(1);
+
+        release(draftOf({ digest: "fresh" }));
+        await waitFor(() => {
+            expect((screen.getByRole("button", { name: "Create link" }) as HTMLButtonElement).disabled).toBe(false);
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Create link" }));
+        await waitFor(() => {
+            expect(mocks.create).toHaveBeenCalledTimes(2);
+        });
+        expect((mocks.create.mock.calls[1]?.[0] as { digest: string }).digest).toBe("fresh");
+    });
+
+    it("keeps Create held when the replacement review fails to load after a refused create", async () => {
+        mocks.preview.mockResolvedValueOnce(draftOf({ digest: "stale" })).mockRejectedValueOnce(new Error("offline"));
+        mocks.create.mockRejectedValueOnce({ code: "CONFLICT" });
+        setup();
+        await review();
+
+        fireEvent.click(screen.getByRole("button", { name: "Create link" }));
+        await screen.findByText("The preview could not be loaded. Try again.");
+
+        // A failed refetch keeps the refused review in the cache: it must not be creatable from.
+        const held = screen.getByRole("button", { name: "Create link" }) as HTMLButtonElement;
+
+        expect(held.disabled).toBe(true);
+        fireEvent.click(held);
+        expect(mocks.create).toHaveBeenCalledTimes(1);
     });
 
     it("says so when the browser refuses a manual copy, as it does for the automatic one", async () => {

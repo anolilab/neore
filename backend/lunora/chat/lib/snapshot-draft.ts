@@ -45,12 +45,23 @@ export const snapshotRefusal = (
 /**
  * ON THE CHAT'S SHARD: whether `userId` still holds admin access to the chat, read on the primary, and the chat still allows a snapshot.
  * `createSnapshot` asks it again once its rows are in (the access it checked first can be withdrawn, an account's erasure removing its
- * grants, while the two global inserts run), and backs the rows out on a no.
+ * grants, while the two global inserts run), and backs the rows out on a no. For an organization link (`organizationId` is the one it
+ * was made for) the maker must also still be a member of it and the chat still in it: membership is what let them offer that audience.
  */
-export const makerMayStillShare = async (context: QueryContext, args: { threadId: Id<"threads">; userId: string }): Promise<boolean> => {
+export const makerMayStillShare = async (
+    context: QueryContext,
+    args: { organizationId?: string; threadId: Id<"threads">; userId: string },
+): Promise<boolean> => {
     const access = await checkThreadAccessBatchHandler(context, { primary: true, requiredPermission: "admin", threadId: args.threadId, userId: args.userId });
 
-    return access.hasAccess && access.thread !== null && snapshotRefusal(access.thread) === null;
+    if (!access.hasAccess || access.thread === null || snapshotRefusal(access.thread) !== null) {
+        return false;
+    }
+
+    return (
+        args.organizationId === undefined ||
+        (access.thread.organizationId === args.organizationId && (await isOrgMember(context, args.organizationId, args.userId, { primary: true })))
+    );
 };
 
 /**

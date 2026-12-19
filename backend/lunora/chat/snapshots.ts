@@ -77,7 +77,7 @@ export const readDraft = internalQuery
 
 /** The create's last look at the maker's access (`lib/snapshot-draft.ts#makerMayStillShare`), once its rows are in. */
 export const makerMayShare = internalQuery
-    .input({ threadId: v.id("threads"), userId: v.string().max(MAX_LENGTH.id) })
+    .input({ organizationId: v.optional(v.string().max(MAX_LENGTH.id)), threadId: v.id("threads"), userId: v.string().max(MAX_LENGTH.id) })
     .output(v.boolean())
     .query(async ({ args, ctx: context }) => await makerMayStillShare(context, args));
 
@@ -213,7 +213,16 @@ export const createSnapshot = authMutation
             // snapshot rows it made. A create that passed the check above before the grant went, and inserted after the drain, would leave
             // rows naming an erased account until they expire. Whichever order they ran in, the grant is gone before the drain ends, so
             // asking again now, with the rows in, either sees the access (the drain, still to come, takes the rows) or backs them out.
-            if (!(await context.runQuery(internal.chat.snapshots.makerMayShare, { threadId: args.threadId, userId }))) {
+            // An organization link is asked the same for the maker's membership: it is what let them offer that audience.
+            const organizationId = args.audience === "organization" ? draft.organizationId : undefined;
+
+            if (
+                !(await context.runQuery(internal.chat.snapshots.makerMayShare, {
+                    ...(organizationId !== undefined && { organizationId }),
+                    threadId: args.threadId,
+                    userId,
+                }))
+            ) {
                 throw new LunoraError("FORBIDDEN", "Admin access required to share a snapshot of this chat");
             }
         } catch (error) {

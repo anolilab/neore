@@ -74,6 +74,7 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
     const {
         data: draft,
         error: draftError,
+        isFetching: isDraftFetching,
         isPlaceholderData: isDraftStale,
         refetch: refetchDraft,
     } = useQuery({
@@ -133,8 +134,12 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
     const handleCancel = useCallback(() => {
         setReviewing(false);
     }, []);
+    // The review on screen is the one to create from only while it is the latest read: not while the other form of it loads, not while a
+    // refetch after a refused create is in flight (the digest shown is the one the server just refused), and not when that refetch failed
+    // (a failed refetch keeps the old data, so it would still carry the refused digest).
+    const isDraftCurrent = !isDraftStale && !isDraftFetching && !draftError;
     const handleCreate = useCallback(() => {
-        if (!draft) {
+        if (!draft || !isDraftCurrent) {
             return;
         }
 
@@ -144,7 +149,7 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
         }
 
         create({ audience, days, digest: draft.digest, includeToolDetails, threadId: threadId as never });
-    }, [audience, create, days, draft, includeToolDetails, threadId]);
+    }, [audience, create, days, draft, includeToolDetails, isDraftCurrent, threadId]);
     const handleCopyCreated = useCallback(async () => {
         if (created) {
             await navigator.clipboard.writeText(created).catch(() => {
@@ -207,7 +212,7 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
             {reviewing && draft && (
                 <SnapshotReview
                     audience={audience}
-                    creating={creating || isDraftStale}
+                    creating={creating || !isDraftCurrent}
                     days={days}
                     draft={draft}
                     includeToolDetails={includeToolDetails}

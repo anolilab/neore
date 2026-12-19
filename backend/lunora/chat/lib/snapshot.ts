@@ -11,7 +11,7 @@
 import { sha256Hex } from "../../lib/crypto";
 import { containsSecret, REDACTED, redactSecrets } from "../../lib/secret-redaction";
 import { STORAGE_REF_PREFIX } from "../../lib/storage-ref";
-import { isAttachedContentText } from "./attached-text";
+import { isStoredAttachmentText } from "./attached-text";
 import { appendPart, GENERATION_MARKERS, getToolName, isSafeUrl, isShownMessage, optionalString, publicSpeakerName } from "./public-thread";
 import type { PublicThreadSourceMessage } from "./public-thread";
 import type { SnapshotMessage, SnapshotPart } from "./snapshot-validators";
@@ -110,7 +110,25 @@ const redactedJson = (value: unknown): string | undefined => {
             return hidesMedia(key, item) ? MEDIA_HIDDEN : clean(item, depth + 1);
         };
 
-        return Object.fromEntries(keep(Object.entries(node)).map(([key, item]) => [redactSecrets(key), cleanItem(key, item)]));
+        // Two keys can redact to the same placeholder: each keeps its own entry under a numbered one, never under its original key.
+        const names = new Set<string>();
+
+        return Object.fromEntries(
+            keep(Object.entries(node)).map(([key, item]) => {
+                const base = redactSecrets(key);
+                let name = base;
+                let copy = 2;
+
+                while (names.has(name)) {
+                    name = `${base} (${String(copy)})`;
+                    copy += 1;
+                }
+
+                names.add(name);
+
+                return [name, cleanItem(key, item)];
+            }),
+        );
     };
 
     const text = JSON.stringify(clean(value, 0)) ?? "";
@@ -143,7 +161,7 @@ const projectPart = (raw: unknown, role: "assistant" | "user", includeToolDetail
         case "file": {
             const mediaType = optionalString(part.mediaType);
 
-            return { ...(mediaType !== undefined && { mediaType }), type: "attachment" };
+            return { ...(mediaType !== undefined && { mediaType: redactSecrets(mediaType) }), type: "attachment" };
         }
         case "source-url": {
             // A web source is a public page, but its address may carry a token in its query: one that does is not kept.
@@ -163,7 +181,8 @@ const projectPart = (raw: unknown, role: "assistant" | "user", includeToolDetail
             }
 
             // A document's extracted text and a captured page ride in the user's message as plain text: a file is never frozen, whatever form it takes.
-            if (role === "user" && (isAttachedContentText(text) || hasPageContextMarker(part))) {
+            // Only a complete stored label counts: a typed line that merely opens like one is the person's own text.
+            if (role === "user" && (isStoredAttachmentText(text) || hasPageContextMarker(part))) {
                 return { type: "attachment" };
             }
 
@@ -172,7 +191,10 @@ const projectPart = (raw: unknown, role: "assistant" | "user", includeToolDetail
         default: {
             const toolName = getToolName(part);
 
-            return toolName ? { toolName, type: "tool", ...(includeToolDetails && role === "assistant" && toolDetails(part)) } : undefined;
+            // The name is a display label frozen into the row, so it is redacted like every other string (the call itself is untouched).
+            return toolName
+                ? { toolName: redactSecrets(toolName), type: "tool", ...(includeToolDetails && role === "assistant" && toolDetails(part)) }
+                : undefined;
         }
     }
 };
