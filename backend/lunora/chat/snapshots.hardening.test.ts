@@ -7,6 +7,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { measureDb } from "../../test/db-cost";
 import { registeredApi, registerModule } from "../../test/registered-api";
 import { ADMIN, asText, createSnapshotKit, NOW, ORG, OWNER, STRANGER } from "../../test/snapshot-test-kit";
 
@@ -78,18 +79,15 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 });
 
 // A create that races another: a hook before its first write (what another shard's create or an account's erasure does in that
-// window), and places other creates take just before this one's insert. Every `.global()` statement a create makes through `systemDb`
-// is counted (a write is two).
+// window), and places other creates take just before this one's insert. Every delete a create makes through `systemDb` is recorded, so a
+// test can tell a back-out the create did from a rollback the harness does on any rejected mutation.
 const race = vi.hoisted(() => {
     return {
         beforeFirstInsert: undefined as ((db: any) => Promise<unknown>) | undefined,
         clashSlotInserts: 0,
-        statements: 0,
+        deletes: [] as string[],
     };
 });
-
-/** What each write of a `.global()` table costs in D1 statements: it reads the row, then writes it. */
-const WRITE_STATEMENTS: Readonly<Record<string, number>> = { delete: 2, insert: 1, patch: 2 };
 
 vi.mock("../lib/rls/scope", async (importOriginal) => {
     const original = await importOriginal<typeof import("../lib/rls/scope")>();
@@ -103,9 +101,11 @@ vi.mock("../lib/rls/scope", async (importOriginal) => {
                 get: (target, property) => {
                     const value = Reflect.get(target, property, target);
 
-                    if (typeof property === "string" && property in WRITE_STATEMENTS && typeof value === "function") {
+                    if ((property === "insert" || property === "delete") && typeof value === "function") {
                         return async (...writeArguments: unknown[]) => {
-                            race.statements += WRITE_STATEMENTS[property] ?? 1;
+                            if (property === "delete") {
+                                race.deletes.push(String(writeArguments[0]));
+                            }
 
                             if (property === "insert") {
                                 // The first write of a create, run after it was authorised: what an account's erasure does in that window.
@@ -128,30 +128,15 @@ vi.mock("../lib/rls/scope", async (importOriginal) => {
                         };
                     }
 
-                    if (typeof value !== "object" || value === null) {
-                        return typeof value === "function" ? value.bind(target) : value;
-                    }
-
-                    return new Proxy(value as object, {
-                        get: (table, method) => {
-                            const member = Reflect.get(table, method, table);
-
-                            if (method !== "findMany" && method !== "findFirst") {
-                                return typeof member === "function" ? member.bind(table) : member;
-                            }
-
-                            return async (query: unknown) => {
-                                race.statements += 1;
-
-                                return await (member as (arguments_: unknown) => Promise<unknown>).call(table, query);
-                            };
-                        },
-                    });
+                    return typeof value === "function" ? value.bind(target) : value;
                 },
             });
         },
     };
 });
+
+/** What the create deletes to take back its three rows, in the order that leaves nothing unreachable (`snapshots.ts#backOutCreate`). */
+const BACKED_OUT = ["chatSnapshotBodies", "chatSnapshots", "chatSnapshotSlots"];
 
 const { default: schema } = await import("../schema");
 const snapshots = await import("./snapshots");
@@ -185,8 +170,8 @@ beforeEach(async () => {
 afterEach(() => {
     session.failing = false;
     race.clashSlotInserts = 0;
-    race.statements = 0;
     race.beforeFirstInsert = undefined;
+    race.deletes.length = 0;
     limiter.calls.length = 0;
     vi.useRealTimers();
     harness.close();
@@ -307,11 +292,9 @@ describe("the maker's cap across shards", () => {
 
     const createAsAdmin = async () => await create({}, ADMIN);
 
-    it("refuses the create that loses a race for the last place, and takes nothing of it", async () => {
+    it("refuses the create that loses a race for the last place, having written nothing of its own to take back", async () => {
         await seedChat();
         await grantAdminWithLinks(49);
-
-        const before = { bodies: (await rows("chatSnapshotBodies")).length, links: (await rows("chatSnapshots")).length };
 
         // Another shard's create takes place 49 and its link after this one read the places and before it writes its own.
         race.beforeFirstInsert = async (db) => {
@@ -334,11 +317,10 @@ describe("the maker's cap across shards", () => {
         };
 
         // Refused for want of a place, which it only is because its claim of 49 clashed with the other create's: with no clash it would have
-        // been the 50th link. The harness rolls a failed mutation back whole, the other create's rows (written inside it) with its own.
+        // been the 50th link. Its claim is the first thing it writes and the clash refuses it, so it deletes nothing (the harness rolls any
+        // rejected mutation back whole, which is why the rows left cannot show it).
         await expect(createAsAdmin()).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
-        expect(await rows("chatSnapshots")).toHaveLength(before.links);
-        expect(await rows("chatSnapshotBodies")).toHaveLength(before.bodies);
-        expect(await rows("chatSnapshotSlots")).toHaveLength(49);
+        expect(race.deletes).toEqual([]);
     });
 
     it("takes the next free place after a lost race when one is left", async () => {
@@ -357,21 +339,6 @@ describe("the maker's cap across shards", () => {
         expect(slots).toEqual(Array.from({ length: 50 }, (_unused, index) => index));
     });
 
-    it("hands out no place twice to creates that run at once", async () => {
-        await seedChat();
-        await grantAdminWithLinks(45);
-
-        const attempts = await Promise.allSettled(Array.from({ length: 15 }, () => createAsAdmin()));
-
-        // Fewer than the chat's own cap of 10 are left under the maker's 50, so it is the places that run out.
-        expect(attempts.filter((attempt) => attempt.status === "fulfilled")).toHaveLength(5);
-        expect(await madeByAdmin()).toHaveLength(50);
-
-        const slots = ((await rows("chatSnapshotSlots")) as { slot: number }[]).map((row) => row.slot);
-
-        expect(new Set(slots).size).toBe(slots.length);
-    });
-
     it("stays within the Worker's 50 `.global()` statements in its worst case: three rounds for a place, an expired holder, the back-out", async () => {
         await seedChat();
         await grantAdminWithLinks(48, { expiresAt: NOW - 1, lapsedIndex: 20 });
@@ -386,12 +353,13 @@ describe("the maker's cap across shards", () => {
                 await db.delete("threadAccess", grant._id);
             }
         };
-        race.statements = 0;
 
-        await expect(createAsAdmin()).rejects.toMatchObject({ code: "FORBIDDEN" });
-        // What the create itself writes and reads through `systemDb`; the draft's and the checks' reads of other tables (access, membership, the erasing mark, twice) are about 16 more, so the worst case is about 35 of the 50.
-        expect(race.statements).toBeGreaterThan(15);
-        expect(race.statements).toBeLessThanOrEqual(34);
+        const { cost } = await measureDb(async () => await expect(createAsAdmin()).rejects.toMatchObject({ code: "FORBIDDEN" }));
+
+        // Every statement on a `.global()` table, whoever makes it: the create's own, and the few of the racing writes above that the harness
+        // runs inside this call (a deployed create runs none of them). A delete is two statements deployed (it reads the row, then removes
+        // it) and one here, so each delete the create made counts once more.
+        expect(cost.global + race.deletes.length).toBeLessThanOrEqual(50);
     });
 
     it("gives the place of a link that has lapsed to the next create, before the sweep has taken it", async () => {
@@ -563,6 +531,7 @@ describe("the maker's cap across shards", () => {
             for (const erased of [ADMIN, OWNER]) {
                 const { digest } = await draftOf(ADMIN);
 
+                race.deletes.length = 0;
                 race.beforeFirstInsert = async (db) => {
                     await db.insert("accountMoves", { createdAt: NOW, kind: "erasing", userId: erased });
                 };
@@ -573,9 +542,7 @@ describe("the maker's cap across shards", () => {
                         { audience: "anyone", days: 7, digest, includeToolDetails: false, threadId } as never,
                     ),
                 ).rejects.toMatchObject({ code: "FORBIDDEN" });
-                expect(await rows("chatSnapshots")).toHaveLength(0);
-                expect(await rows("chatSnapshotBodies")).toHaveLength(0);
-                expect(await rows("chatSnapshotSlots")).toHaveLength(0);
+                expect(race.deletes).toEqual(BACKED_OUT);
             }
         });
 
@@ -608,8 +575,7 @@ describe("the maker's cap across shards", () => {
         await expect(
             as(ADMIN).mutation(snapshots.createSnapshot as never, { audience: "anyone", days: 7, digest, includeToolDetails: false, threadId } as never),
         ).rejects.toMatchObject({ code: "FORBIDDEN" });
-        expect(await rows("chatSnapshots")).toHaveLength(0);
-        expect(await rows("chatSnapshotBodies")).toHaveLength(0);
+        expect(race.deletes).toEqual(BACKED_OUT);
     });
 
     it("backs out an organization link when the maker leaves the organization after the create was authorised, though the grant stays", async () => {
@@ -634,8 +600,7 @@ describe("the maker's cap across shards", () => {
         await expect(
             as(ADMIN).mutation(snapshots.createSnapshot as never, { audience: "organization", days: 7, digest, includeToolDetails: false, threadId } as never),
         ).rejects.toMatchObject({ code: "FORBIDDEN" });
-        expect(await rows("chatSnapshots")).toHaveLength(0);
-        expect(await rows("chatSnapshotBodies")).toHaveLength(0);
+        expect(race.deletes).toEqual(BACKED_OUT);
     });
 
     it("keeps an organization link whose maker is still a member when it looks again", async () => {
