@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { NotificationTap } from "./approval-response";
-import { answerApprovalFromTap } from "./approval-response";
+import { answerApprovalFromTap, answerHostPermissionFromTap } from "./approval-response";
 
 const tap = (actionIdentifier: string, data: unknown): NotificationTap => {
     return { actionIdentifier, notification: { request: { content: { data } } } };
@@ -54,5 +54,61 @@ describe("answerApprovalFromTap", () => {
         });
 
         await expect(answerApprovalFromTap(tap("deny", ALERT_DATA), answer)).rejects.toThrow("offline");
+    });
+});
+
+const HOST_DATA = { hostRequestId: "req-1", notificationId: "n1", threadId: "thread-1" };
+
+describe("answerHostPermissionFromTap", () => {
+    it("approves the request the alert names on the approve action", async () => {
+        const answer = vi.fn(async () => undefined);
+
+        expect(await answerHostPermissionFromTap(tap("approve", HOST_DATA), answer)).toBe(true);
+        expect(answer).toHaveBeenCalledWith({ decision: "approve", requestId: "req-1", threadId: "thread-1" });
+    });
+
+    it("denies the request the alert names on the deny action", async () => {
+        const answer = vi.fn(async () => undefined);
+
+        expect(await answerHostPermissionFromTap(tap("deny", HOST_DATA), answer)).toBe(true);
+        expect(answer).toHaveBeenCalledWith({ decision: "deny", requestId: "req-1", threadId: "thread-1" });
+    });
+
+    it("leaves the default tap, which opens the app, alone", async () => {
+        const answer = vi.fn(async () => undefined);
+
+        expect(await answerHostPermissionFromTap(tap("expo.modules.notifications.actions.DEFAULT", HOST_DATA), answer)).toBe(false);
+        expect(answer).not.toHaveBeenCalled();
+    });
+
+    it("answers nothing for an alert of a cloud approval, or one missing its request or chat, or naming a malformed one", async () => {
+        const answer = vi.fn(async () => undefined);
+
+        expect(await answerHostPermissionFromTap(tap("approve", ALERT_DATA), answer)).toBe(false);
+        expect(await answerHostPermissionFromTap(tap("approve", { threadId: "thread-1" }), answer)).toBe(false);
+        expect(await answerHostPermissionFromTap(tap("approve", { hostRequestId: "req-1" }), answer)).toBe(false);
+        expect(await answerHostPermissionFromTap(tap("approve", { hostRequestId: "", threadId: "thread-1" }), answer)).toBe(false);
+        const tooLong = tap("approve", { hostRequestId: "r".repeat(129), threadId: "thread-1" });
+
+        expect(await answerHostPermissionFromTap(tooLong, answer)).toBe(false);
+        expect(await answerHostPermissionFromTap(tap("approve", { hostRequestId: "req-1", threadId: "../other" }), answer)).toBe(false);
+        expect(await answerHostPermissionFromTap(tap("approve", undefined), answer)).toBe(false);
+        expect(answer).not.toHaveBeenCalled();
+    });
+
+    it("is not answered by the cloud reader, which needs an approval id", async () => {
+        const answer = vi.fn(async () => undefined);
+
+        expect(await answerApprovalFromTap(tap("approve", HOST_DATA), answer)).toBe(false);
+        expect(answer).not.toHaveBeenCalled();
+    });
+
+    it("reports a skipped answer as not answered, and lets a failed one reach the caller", async () => {
+        expect(await answerHostPermissionFromTap(tap("deny", HOST_DATA), async () => false)).toBe(false);
+        await expect(
+            answerHostPermissionFromTap(tap("deny", HOST_DATA), async () => {
+                throw new Error("offline");
+            }),
+        ).rejects.toThrow("offline");
     });
 });

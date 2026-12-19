@@ -20,6 +20,7 @@ import { linksToLockedThread, redactForLockedThread } from "./locked-link";
 import { webPushConfig } from "./push-config";
 import { isAllowedPushEndpoint } from "./push-endpoint";
 import { pushHeadline, pushUrgency } from "./push-text";
+import { isSupersededByRead } from "./read-suppression";
 
 /** Browsers one user may register; the one not seen for longest is dropped past this. */
 export const MAX_PUSH_SUBSCRIPTIONS_PER_USER = 10;
@@ -143,6 +144,7 @@ export const loadPushNotification = internalQuery
             v.object({
                 approvalId: v.optional(v.string()),
                 body: v.optional(v.string()),
+                dedupeKey: v.optional(v.string()),
                 link: v.optional(v.string()),
                 outcome: v.optional(v.union(v.literal("success"), v.literal("failure"))),
                 title: v.string(),
@@ -157,12 +159,19 @@ export const loadPushNotification = internalQuery
             return null;
         }
 
+        // A host-run thread's permission row that was read before its push ran (the request was answered) is no longer worth an
+        // alert. Only these rows: every other type is pushed as before, read or not.
+        if (isSupersededByRead(notification)) {
+            return null;
+        }
+
         // Queued before its chat was locked, the push still carries the title: redact it as the inbox does.
         const shown = (await linksToLockedThread(ctx.db, notification.link)) ? redactForLockedThread(notification) : notification;
 
         return {
             title: shown.title,
             ...(notification.approvalId !== undefined && { approvalId: notification.approvalId }),
+            ...(notification.dedupeKey !== undefined && { dedupeKey: notification.dedupeKey }),
             type: shown.type,
             ...(shown.body !== undefined && { body: shown.body }),
             ...(shown.link !== undefined && { link: shown.link }),

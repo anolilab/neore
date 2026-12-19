@@ -10,13 +10,14 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { BrowserWindowConstructorOptions, IpcMainInvokeEvent, WebContents, WebPreferences } from "electron";
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, screen, session, shell, systemPreferences, Tray } from "electron";
+import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, screen, session, shell, systemPreferences, Tray } from "electron";
 
 import type { MenuCommand } from "./app-menu.js";
 import { buildAppMenuTemplate } from "./app-menu.js";
 import { accentHex, APPEARANCE_FILE, PAGE_IS_DARK_SCRIPT, pageThemeChangeScript, readAppearance, SHOW_FALLBACK_MS, supportsVibrancy, windowBackground, writeAppearance } from "./appearance.js";
 import { createSetBadgeHandler } from "./badge.js";
 import { CAPABILITIES_ARG, CHANNEL, SITE_ORIGIN_ARG } from "./channels.js";
+import { buildContextMenuTemplate } from "./context-menu.js";
 import { registerDeviceIpc } from "./device/index.js";
 import type { Dictation, DictationProbe } from "./dictation/index.js";
 import { createDictation } from "./dictation/index.js";
@@ -217,6 +218,13 @@ const startBrowserSignIn = (): void => {
 /** The system browser gets web links only: never `file:`, a custom scheme or anything else. */
 const openWebLinkExternally = (url: URL | undefined): void => {
     if (url?.protocol === "http:" || url?.protocol === "https:") {
+        openInBrowser(url.href);
+    }
+};
+
+/** The right-click menu's one non-web link: `mailto:` goes to the system's mail app, only from a menu click, never from a page. */
+const openMailLinkExternally = (url: URL | undefined): void => {
+    if (url?.protocol === "mailto:") {
         openInBrowser(url.href);
     }
 };
@@ -566,6 +574,28 @@ const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void):
         }
     });
     contents.on("will-attach-webview", (event) => event.preventDefault());
+
+    // Only the site gets the menu: a local page (recovery) has no fields or links to act on. A link in a frame the site
+    // does not own (the sandboxed previews of model-written HTML) can be copied but not handed to the OS: the frame is
+    // judged by its own URL, so an `about:srcdoc` or empty URL is refused.
+    contents.on("context-menu", (_event, params) => {
+        if (!isShowingSite(win)) {
+            return;
+        }
+
+        const canOpenLinks = isTrustedUrl(origin, params.frame?.url ?? params.frameURL);
+        const template = buildContextMenuTemplate({ ...params, canOpenLinks }, {
+            addToDictionary: (word) => contents.session.addWordToSpellCheckerDictionary(word),
+            copyText: (text) => clipboard.writeText(text),
+            openLink: openWebLinkExternally,
+            openMail: openMailLinkExternally,
+            replaceMisspelling: (word) => contents.replaceMisspelling(word),
+        });
+
+        if (template.length > 0) {
+            Menu.buildFromTemplate(template).popup({ window: win });
+        }
+    });
 
     // Each committed document has to subscribe to menu commands again (an in-page route change is not a `did-navigate`).
     // From the start of a cross-document navigation the departing page gets nothing: it may unload before it acts.

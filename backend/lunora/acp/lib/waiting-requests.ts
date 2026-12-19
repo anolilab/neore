@@ -1,0 +1,105 @@
+/**
+ * The permission requests a host turn is waiting on, shared by the web and phone answers (`remote.ts`) and by the phone alert
+ * for a pause (`notifications/phone-content.ts`), so the alert offers exactly what the answer will accept.
+ */
+import type { Infer } from "lunorash/server";
+
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { QueryCtx } from "../../_generated/server";
+import type { vPendingPermission } from "../validators";
+import { sessionOfThread } from "./sessions";
+
+type Pending = Infer<typeof vPendingPermission>;
+
+/**
+ * Why the computer lets only its own window allow a session's requests, if it does: the session was handed untrusted content
+ * (`tainted`), or was restored or forked from an agent session whose context the computer cannot know (`restored`). Both are
+ * marked there (`device-core` `acp_prepare`); a decline is accepted from anywhere.
+ */
+export const localOnlyReason = (session: Pick<Doc<"acpSessions">, "restored" | "taintedBy"> | null): "restored" | "tainted" | undefined => {
+    if ((session?.taintedBy?.length ?? 0) > 0) {
+        return "tainted";
+    }
+
+    return session?.restored === true ? "restored" : undefined;
+};
+
+export const liveHostStream = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">): Promise<Doc<"persistentStreams"> | null> =>
+    await ctx.db.persistentStreams.findFirst({
+        orderBy: [{ _creationTime: "desc" }],
+        where: { producer: "host", status: { in: ["pending", "streaming"] }, threadId },
+    });
+
+/** Chunks looked at when finding a request the agent is waiting on: it is among the newest, since the agent is blocked. */
+const REQUEST_SCAN_CHUNKS = 400;
+
+/**
+ * The permission requests a live host stream is waiting on, as the agent offered them. Only allow-once and
+ * reject-once options are listed, in the agent's own order: an "always" option can neither be shown nor sent.
+ * `localOnly`: the computer allows this session's requests only in its own window and refuses a remote allow itself
+ * (`device-core/src/acp_permission.rs`), so none is listed; a decline stays.
+ */
+export const waitingRequests = async (
+    ctx: Pick<QueryCtx, "db">,
+    stream: Doc<"persistentStreams">,
+    localOnly: "restored" | "tainted" | undefined,
+): Promise<Pending[]> => {
+    const waiting = new Set(stream.hostPendingPermissions);
+
+    if (waiting.size === 0) {
+        return [];
+    }
+
+    const { page } = await ctx.db.persistentChunks.findMany({ limit: REQUEST_SCAN_CHUNKS, orderBy: [{ seq: "desc" }], where: { streamId: stream._id } });
+    const found = new Map<string, Pending>();
+
+    for (const chunk of page) {
+        const { event } = chunk;
+
+        if (event?.kind !== "permission_request" || !waiting.has(event.requestId) || found.has(event.requestId)) {
+            continue;
+        }
+
+        const incomplete = event.complete === false;
+
+        found.set(event.requestId, {
+            // A request that was cut is declined or answered on the computer, never allowed from here.
+            options: event.options.filter(
+                (option) => option.kind === "reject_once" || (option.kind === "allow_once" && !incomplete && localOnly === undefined),
+            ),
+            requestId: event.requestId,
+            tool: event.tool,
+            ...(incomplete && { incomplete: true }),
+            ...(localOnly === "tainted" && { tainted: true }),
+            ...(localOnly === "restored" && { restored: true }),
+            ...(event.command !== undefined && { command: event.command }),
+            ...(event.folder !== undefined && { folder: event.folder }),
+            ...(event.target !== undefined && { target: event.target }),
+            ...(event.toolKind !== undefined && { toolKind: event.toolKind }),
+        });
+    }
+
+    // Oldest first, the order the agent asked in.
+    return [...found.values()].toReversed();
+};
+
+/**
+ * What a host thread's live turn is waiting on right now: the turn's stream, the thread's newest session and the requests the
+ * computer would accept an answer to, or `null` with no live turn. The one read behind the web's list, the phone's answer and the
+ * phone's alert, so they cannot differ in which stream, which session or which options they use. The caller keeps its own gates (the
+ * answer refuses an ended session, the alert a stream other than the one its key names).
+ */
+export const hostRequestsNow = async (
+    ctx: Pick<QueryCtx, "db">,
+    threadId: Id<"threads">,
+): Promise<{ requests: Pending[]; session: Doc<"acpSessions"> | null; stream: Doc<"persistentStreams"> } | null> => {
+    const stream = await liveHostStream(ctx, threadId);
+
+    if (!stream) {
+        return null;
+    }
+
+    const session = await sessionOfThread(ctx, threadId);
+
+    return { requests: await waitingRequests(ctx, stream, localOnlyReason(session)), session, stream };
+};

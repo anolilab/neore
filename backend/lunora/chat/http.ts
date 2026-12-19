@@ -14,6 +14,7 @@ import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in
 import { getCurrentUserInternal } from "../auth/lib/helper";
 import type { BetterAuthUser } from "../auth/lib/types";
 import { assertPaidModel } from "./lib/enabled-model";
+import { OWNER_REQUEST_OPEN_CODE } from "./lib/owner-guard-codes";
 import { readSessionOrganization, sessionOrganizationArgs } from "./lib/session-organization";
 import { hmacSha256Hex, sha256Hex, timingSafeEqual } from "../lib/crypto";
 import type { Signer } from "../lib/storage-sign";
@@ -1059,9 +1060,14 @@ const runChatStartOnShard = async (
               userId,
           })
         : undefined;
+    // Whether the owner has a request open that a send by this caller would move past; read beside the access gate, used only once it let them in.
+    const ownerRequestPromise = validThreadId
+        ? context.runQuery(internal.chat.functions.ownerRequestOpenFor, { threadId: validThreadId as Id<"threads">, userId })
+        : undefined;
 
-    // A refused attachment answers first and never awaits it; it is only a read.
+    // A refused attachment answers first and never awaits it; they are only reads.
     accessPromise?.catch(() => undefined);
+    ownerRequestPromise?.catch(() => undefined);
 
     // Process file attachments. Every id must be one the caller may attach
     // (`agent_files.getFileForUser`); one they may not refuses the request —
@@ -1111,6 +1117,7 @@ const runChatStartOnShard = async (
     }
 
     const access = await accessPromise;
+    const ownerRequestOpen = access?.outcome === "ok" && (await ownerRequestPromise) === true;
 
     if (access?.outcome === "locked" && !isRegenerate) {
         return threadLockedResponse();
@@ -1344,6 +1351,27 @@ const runChatStartOnShard = async (
     // The first send's goal was refused after its prompt was saved: the same answer, and no run.
     if (startOutcome?.outcome === "refused") {
         return Response.json({ error: startOutcome.error }, { status: 400 });
+    }
+
+    // The owner has a request open that only they can answer (a tool approval, a question, a usage-limit wait) and a collaborator's
+    // message would move the conversation past it. Refused after the claim, so a resend of a send already saved is still answered as
+    // a duplicate or resumed, and before anything is saved or charged, so no orphan prompt is left; a claim this send took is given
+    // back. The owner's card stays answerable, and `createStreamWithMessage` keeps a race with this check from closing the request.
+    if (ownerRequestOpen && startOutcome?.outcome !== "duplicate" && startOutcome?.outcome !== "resume") {
+        if (startOutcome?.outcome === "claimed") {
+            await context
+                .runMutation(internal.chat.start_claim.releaseChatStart, { claim: startOutcome.claim })
+                .catch((error: unknown) => chatLogger.error("[chat] Could not release a refused send's claim; it lapses on its own", error));
+        }
+
+        return Response.json(
+            {
+                code: OWNER_REQUEST_OPEN_CODE,
+                error: OWNER_REQUEST_OPEN_CODE,
+                message: "The owner has a request open in this chat that only they can answer. Try again after they have.",
+            },
+            { status: 409 },
+        );
     }
 
     // A resend whose saved record is gone (its claim lapsed between the read and this claim) is a new send to the claim, with

@@ -1,6 +1,7 @@
 /** The force-stop route stops the run its id names through `stopRun`, on the thread owner's shard, and leaves a host-run thread to the app. */
 import { describe, expect, it, vi } from "vitest";
 
+import { OWNER_RUN_CODE } from "../chat/lib/owner-guard-codes";
 import { THREAD_LOCKED_CODE } from "../lib/thread-lock";
 import { ROUTES } from "./routes";
 
@@ -77,6 +78,16 @@ describe("POST /threads/{threadId}/runs/{streamId}/stop", () => {
         request.ctx.runMutation.mockRejectedValueOnce(Object.assign(new Error("This chat is locked."), { data: { code: THREAD_LOCKED_CODE } }));
 
         await expect(stopRoute?.handler(request as never)).rejects.toMatchObject({ code: "not_found" });
+    });
+
+    it("answers 409 conflict, naming the code, when the key is not the owner and the run is the owner's", async () => {
+        const { input: request } = input({ _id: "t-shared", status: "running", userId: "someone-else" }, { grantOwner: "someone-else", threadId: "t-shared" });
+
+        request.ctx.runMutation.mockRejectedValueOnce(
+            Object.assign(new Error("The owner's reply is running. Only they can stop it."), { code: "CONFLICT", data: { code: OWNER_RUN_CODE } }),
+        );
+
+        await expect(stopRoute?.handler(request as never)).rejects.toMatchObject({ code: "conflict", details: { code: OWNER_RUN_CODE }, status: 409 });
     });
 
     it("refuses a host-run thread and stops nothing", async () => {

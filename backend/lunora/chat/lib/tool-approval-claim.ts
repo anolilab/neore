@@ -165,6 +165,13 @@ export const canWriteThread = async (ctx: Pick<MutationCtx, "db">, thread: Doc<"
     return !!access && (access.permission === "write" || access.permission === "admin") && (!access.expiresAt || access.expiresAt >= Date.now());
 };
 
+/**
+ * Whether a paused request belongs to a turn the thread's owner started (one that records no starter counts as theirs). The row is
+ * stored under the owner whoever's turn paused, so `run.userId` cannot tell: a collaborator's own paused turn is theirs to leave.
+ */
+export const isOwnersRequest = (run: { config: Pick<ToolRunConfig, "startedBy"> }, ownerId: string): boolean =>
+    run.config.startedBy === undefined || run.config.startedBy === ownerId;
+
 /** `resolvedBy` of a request denied because the person walked away from the pause that held it (Stop, or a new message). */
 export const APPROVAL_ABANDONED_BY = "abandoned";
 

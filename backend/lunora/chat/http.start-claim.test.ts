@@ -226,6 +226,7 @@ const HANDLERS: Record<string, (args: any) => Promise<unknown>> = {
         return await run(async (ctx) => await (createThreadWithInitialMessage as any).handler(withoutNestedMutations(ctx), args));
     },
     "chat_functions:gateThreadAction": async (args) => await run(async (ctx) => await gateThreadActionHandler(ctx, args)),
+    "chat_functions:ownerRequestOpenFor": async () => false,
     "chat_goals_internal:startGoal": async (args) => {
         if (state.goalFails) {
             state.goalFails = false;

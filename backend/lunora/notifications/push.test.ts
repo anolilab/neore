@@ -142,4 +142,40 @@ describe("the push for a notification linked to a chat", () => {
 
         expect(await loadPush(notificationId)).toMatchObject({ body: "reply text", title: "Salary" });
     });
+
+    describe("a notification that was read before its push ran", () => {
+        const insertRead = async (fields: Record<string, unknown>) =>
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.insert("notifications", { createdAt: 1, readAt: 2, title: "Salary", type: "tool_approval", userId: USER, ...fields }),
+            );
+
+        it("is not pushed when it is a host-run thread's permission row", async () => {
+            const notificationId = await insertRead({ dedupeKey: "host_permission:stream-1:4" });
+
+            expect(await loadPush(notificationId)).toBeNull();
+        });
+
+        it("is pushed when it is the same row still unread", async () => {
+            const notificationId = await insertRead({ dedupeKey: "host_permission:stream-1:4", readAt: undefined });
+
+            expect(await loadPush(notificationId)).toMatchObject({ title: "Salary", type: "tool_approval" });
+        });
+
+        it("carries its key, which the phone push reads the pause's stream from, and no key for a row that has none", async () => {
+            const keyed = await insertRead({ dedupeKey: "host_permission:stream-1:4", readAt: undefined });
+            const unkeyed = await insertRead({ readAt: undefined });
+
+            expect(await loadPush(keyed)).toMatchObject({ dedupeKey: "host_permission:stream-1:4" });
+            expect(await loadPush(unkeyed)).not.toHaveProperty("dedupeKey");
+        });
+
+        it("is still pushed for any other row, as before", async () => {
+            const withoutKey = await insertRead({});
+            const otherKey = await insertRead({ dedupeKey: "tool_approval:abc" });
+
+            expect(await loadPush(withoutKey)).toMatchObject({ type: "tool_approval" });
+            expect(await loadPush(otherKey)).toMatchObject({ type: "tool_approval" });
+        });
+    });
 });

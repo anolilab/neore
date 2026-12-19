@@ -36819,6 +36819,17 @@ msgstr "La nueva consulta queda indexada. Sin ida y vuelta adicional."
 msgid "The operating system keychain"
 msgstr "El llavero del sistema operativo"
 
+#: src/features/chat/core/context/chat-context.tsx
+msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
+msgstr "Hay una solicitud abierta en este chat que solo el propietario puede responder. Tu mensaje sigue en el cuadro de texto."
+
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/goal/goal-notes.tsx
+#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/rate-limit-pause-notice.tsx
+msgid "The owner's reply is running. Only they can stop it."
+msgstr "La respuesta del propietario se está generando; solo el propietario puede detenerla."
+
 #: src/features/pages/components/page-agent-dialog.tsx
 msgid "The page agent could not edit this page"
 msgstr "El agente de página no pudo editar esta página"

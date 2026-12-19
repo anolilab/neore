@@ -13,7 +13,7 @@ import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { decryptKey, encryptKey } from "../../lib/encryption";
 import { patchRow } from "../../lib/patch";
-import { APPROVAL_ABANDONED_BY } from "./tool-approval-claim";
+import { APPROVAL_ABANDONED_BY, isOwnersRequest } from "./tool-approval-claim";
 import type { SecretFailure, SecretUse } from "../tools/request-secret-constants";
 import { REQUEST_SECRET_TOOL_NAME } from "../tools/request-secret-constants";
 import {
@@ -316,21 +316,26 @@ const secretApprovalIdsOf = async (ctx: Database, threadId: Id<"threads">, wante
  * pending: a key whose reply has a live stream is skipped, the live run still needs its references. `messageId` narrows
  * it to the reply of that prompt (a Stop that names one); when no stream of the thread carries it, every paused reply goes.
  * `replyKey` narrows it to that one reply (a Stop that names a run), and wins over `messageId`: a prompt can have several replies.
+ * `protectedOwner` leaves the requests of turns that person (the thread's owner) started alone: the caller is someone else.
  * `keep` names reply keys whose references stay (a stop has just ended a claimed run that drops its own); their
  * requests are still denied.
  */
 export const discardPausedThreadSecrets = async (
     ctx: Database,
-    args: { keep?: ReadonlySet<string>; messageId?: string; replyKey?: string; threadId: Id<"threads"> },
+    args: { keep?: ReadonlySet<string>; messageId?: string; protectedOwner?: string; replyKey?: string; threadId: Id<"threads"> },
 ): Promise<number> => {
+    const { protectedOwner } = args;
+
     // Only pending snapshots are read, never the thread's resolved history. A stop that names a reply reads that reply's only.
-    const pending =
+    const read =
         args.replyKey === undefined
             ? await ctx.db
                   .query("toolApprovalRuns")
                   .withIndex("by_threadId_status_createdAt", (q) => q.eq("threadId", args.threadId).eq("status", "pending"))
                   .collect()
             : await pendingOfReply(ctx, { replyKey: args.replyKey, threadId: args.threadId });
+    // `protectedOwner`: another person's stop or send leaves the requests of the owner's own turns as they are.
+    const pending = protectedOwner === undefined ? read : read.filter((run) => !isOwnersRequest(run, protectedOwner));
 
     if (pending.length === 0) {
         return 0;

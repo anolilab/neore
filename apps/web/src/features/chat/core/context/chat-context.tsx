@@ -28,6 +28,7 @@ import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import useInviteOnly from "@/features/auth/hooks/use-invite-only";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { openLoginPrompt } from "@/features/auth/stores/login-prompt-store";
+import { liftQueuePauseOnRefusal, useStopErrorToast } from "@/features/chat/core/utils/owner-run-refusal";
 import useLocalModelTurn from "@/features/local-models/hooks/use-local-model-turn";
 import useChatRunToasts, { LOCAL_BROWSER_REPLY_RUN, THREAD_REPLY_RUN } from "@/features/notifications/hooks/use-chat-run-toasts";
 import type { UIMessage } from "@/lib/agent";
@@ -627,6 +628,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
 
     // Track stream completion when activeStreamId transitions from non-null to null
     const { t } = useLingui();
+    const toastStopError = useStopErrorToast();
     const previousStreamIdRef = useRef<string | null>(null);
     const streamStartedAtRef = useRef<number | null>(null);
 
@@ -768,6 +770,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
                         guestNoteSessionNotReady: () =>
                             t`We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab.`,
                         localTextOnly: () => t`Local models are text only. Remove the attachments to send.`,
+                        ownerRequestOpen: () => t`The owner has a request open in this chat that only they can answer. Your message is still in the composer.`,
                         sessionNotReady: () =>
                             t`We could not confirm your session in time. Your message is still in the composer. Please try sending it again.`,
                     },
@@ -837,6 +840,8 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
                 });
             } catch (abortError) {
                 providerLogger.error("[ChatProvider] Failed to abort", { error: abortError });
+                toastStopError(abortError);
+                liftQueuePauseOnRefusal(streamingMessageRef.current?.threadId, abortError);
             }
 
             streamingMessageRef.current = null;
@@ -847,9 +852,11 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
                 await abortThreadStreamMutation({ threadId: threadId as Id<"threads"> });
             } catch (abortError) {
                 providerLogger.error("[ChatProvider] Failed to abort", { error: abortError });
+                toastStopError(abortError);
+                liftQueuePauseOnRefusal(threadId, abortError);
             }
         }
-    }, [abortStreamMutation, abortThreadStreamMutation, activeStreamId, setIsRegenerating, model, cancelLocalTurn, threadId]);
+    }, [abortStreamMutation, abortThreadStreamMutation, activeStreamId, setIsRegenerating, model, cancelLocalTurn, threadId, toastStopError]);
 
     const reloadMessage = useCallback(
         async (messageId: string) => {

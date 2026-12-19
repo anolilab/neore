@@ -36819,6 +36819,17 @@ msgstr "Nowe zapytanie jest zindeksowane. Bez dodatkowego obiegu."
 msgid "The operating system keychain"
 msgstr "Pęk kluczy systemu operacyjnego"
 
+#: src/features/chat/core/context/chat-context.tsx
+msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
+msgstr "W tym czacie jest otwarta prośba, na którą może odpowiedzieć tylko właściciel. Twoja wiadomość nadal jest w polu wpisywania."
+
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/goal/goal-notes.tsx
+#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/rate-limit-pause-notice.tsx
+msgid "The owner's reply is running. Only they can stop it."
+msgstr "Odpowiedź właściciela jest w toku; zatrzymać ją może tylko właściciel."
+
 #: src/features/pages/components/page-agent-dialog.tsx
 msgid "The page agent could not edit this page"
 msgstr "Agent strony nie mógł edytować tej strony"

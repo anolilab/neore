@@ -36819,6 +36819,17 @@ msgstr "La nouvelle requête est indexée. Aucun aller-retour supplémentaire."
 msgid "The operating system keychain"
 msgstr "Le trousseau du système d’exploitation"
 
+#: src/features/chat/core/context/chat-context.tsx
+msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
+msgstr "Une demande est ouverte dans cette discussion et seul le propriétaire peut y répondre. Votre message reste dans la zone de saisie."
+
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/goal/goal-notes.tsx
+#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/rate-limit-pause-notice.tsx
+msgid "The owner's reply is running. Only they can stop it."
+msgstr "La réponse du propriétaire est en cours ; seul le propriétaire peut l'arrêter."
+
 #: src/features/pages/components/page-agent-dialog.tsx
 msgid "The page agent could not edit this page"
 msgstr "L’agent de page n’a pas pu modifier cette page"

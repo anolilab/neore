@@ -4,7 +4,14 @@
 import { describe, expect, it } from "vitest";
 
 import { approvalActionsFor, registerApprovalActionsWith } from "./approval-category";
-import { APPROVE_ACTION, DENY_ACTION, TOOL_APPROVAL_CATEGORY, TOOL_DENY_ONLY_CATEGORY } from "./approval-response";
+import {
+    APPROVE_ACTION,
+    DENY_ACTION,
+    HOST_PERMISSION_CATEGORY,
+    HOST_PERMISSION_DENY_ONLY_CATEGORY,
+    TOOL_APPROVAL_CATEGORY,
+    TOOL_DENY_ONLY_CATEGORY,
+} from "./approval-response";
 
 describe("registerApprovalActionsWith", () => {
     it("registers the tool approval category with approve and deny, each needing the device unlocked and opening the app", async () => {
@@ -14,7 +21,7 @@ describe("registerApprovalActionsWith", () => {
             calls.push({ actions, identifier });
         });
 
-        expect(calls).toHaveLength(2);
+        expect(calls).toHaveLength(4);
         expect(calls[0]?.identifier).toBe(TOOL_APPROVAL_CATEGORY);
         expect(calls[0]?.actions).toStrictEqual([
             { buttonTitle: "Approve", identifier: APPROVE_ACTION, options: { isAuthenticationRequired: true, opensAppToForeground: true } },
@@ -35,6 +42,24 @@ describe("registerApprovalActionsWith", () => {
 
         expect(calls[1]?.identifier).toBe(TOOL_DENY_ONLY_CATEGORY);
         expect(calls[1]?.actions.map((action) => action.identifier)).toStrictEqual([DENY_ACTION]);
+    });
+
+    it("registers the host permission categories apart from the cloud approval's, approve and deny and deny alone", async () => {
+        const calls: { actions: { identifier: string }[]; identifier: string }[] = [];
+
+        await registerApprovalActionsWith(async (identifier, actions) => {
+            calls.push({ actions, identifier });
+        });
+
+        expect(calls.map((call) => call.identifier)).toStrictEqual([
+            TOOL_APPROVAL_CATEGORY,
+            TOOL_DENY_ONLY_CATEGORY,
+            HOST_PERMISSION_CATEGORY,
+            HOST_PERMISSION_DENY_ONLY_CATEGORY,
+        ]);
+        expect(calls[2]?.actions.map((action) => action.identifier)).toStrictEqual([APPROVE_ACTION, DENY_ACTION]);
+        expect(calls[3]?.actions.map((action) => action.identifier)).toStrictEqual([DENY_ACTION]);
+        expect(new Set(calls.map((call) => call.identifier)).size).toBe(4);
     });
 
     it("lets a failed registration reach the caller, so the setup can retry", async () => {

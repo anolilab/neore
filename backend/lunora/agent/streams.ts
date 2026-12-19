@@ -3,6 +3,7 @@ import { v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx as MutationContext, type QueryCtx as QueryContext } from "../_generated/server";
+import { anyOwnersRun, protectedOwnerOf, throwOwnerRun } from "../chat/lib/owner-run-guard";
 import { query } from "../lib/crpc";
 import { getAuthUserIdentity } from "../auth";
 import { getSessionUserForQuery } from "../lib/crpc-auth-helpers";
@@ -247,14 +248,39 @@ const publicStreamMessage = (m: Doc<"streamingMessages">): StreamMessage => {
     };
 };
 
+/**
+ * Refuses (`OWNER_RUN`, nothing aborted) when `callerId` is not the thread's owner and any of `streams` is the owner's. The
+ * stop procedures decide this first, in the persistent stop; this is the same rule on the legacy side, so a call made alone
+ * cannot end an edit of the owner's either.
+ */
+const refuseOwnerEdits = async (ctx: MutationContext, threadId: Id<"threads">, callerId: string | undefined, streams: Doc<"streamingMessages">[]) => {
+    if (callerId === undefined || streams.length === 0) {
+        return;
+    }
+
+    const ownerId = protectedOwnerOf(await ctx.db.get("threads", threadId), callerId);
+
+    if (ownerId !== undefined && anyOwnersRun(streams, ownerId)) {
+        throwOwnerRun();
+    }
+};
+
 export const abortByOrder = internalMutation
-    .input({ order: v.number(), reason: v.string(), threadId: v.id("threads") })
+    .input({
+        order: v.number(),
+        reason: v.string(),
+        /** The person pressing stop: see `refuseOwnerEdits`. Internal callers leave it out. */
+        refuseOwnerRunFor: v.optional(v.string()),
+        threadId: v.id("threads"),
+    })
     .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
         const streams = await ctx.db
             .query("streamingMessages")
             .withIndex("threadId_state_order_stepOrder", (q) => q.eq("threadId", args.threadId).eq("stateKind", "streaming").eq("order", args.order))
             .take(100);
+
+        await refuseOwnerEdits(ctx, args.threadId, args.refuseOwnerRunFor, streams);
 
         for (const innerStream of streams) {
             await abortById(ctx, { reason: args.reason, streamId: innerStream._id });
@@ -265,13 +291,19 @@ export const abortByOrder = internalMutation
 
 /** Aborts every stream still streaming in a thread, whichever prompt started it. */
 export const abortActiveForThread = internalMutation
-    .input({ threadId: v.id("threads") })
+    .input({
+        /** The person pressing stop: see `refuseOwnerEdits`. Internal callers leave it out. */
+        refuseOwnerRunFor: v.optional(v.string()),
+        threadId: v.id("threads"),
+    })
     .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
         const streams = await ctx.db
             .query("streamingMessages")
             .withIndex("threadId_state_order_stepOrder", (q) => q.eq("threadId", args.threadId).eq("stateKind", "streaming"))
             .take(100);
+
+        await refuseOwnerEdits(ctx, args.threadId, args.refuseOwnerRunFor, streams);
 
         for (const innerStream of streams) {
             await abortById(ctx, { reason: "Aborted by user", streamId: innerStream._id });

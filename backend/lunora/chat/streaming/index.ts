@@ -18,6 +18,7 @@ import { deliveredSteerIds, type SteerEntry } from "../lib/steer-queue";
 import { discardPausedThreadSecrets } from "../lib/secret-requests";
 import { liveTextVisibleTo } from "../lib/shared-thread-live";
 import { lockedAfterCreation, streamLockedAfterStart, threadGateOutcome, throwUnlessGranted } from "../lib/thread-gate";
+import { protectedOwnerOf } from "../lib/owner-run-guard";
 import { recordStartStream, vStartClaim } from "../start-claim";
 import { insertPersistentStream } from "./persistent/library";
 
@@ -209,9 +210,14 @@ export const createStreamWithMessage = internalMutation
             throwUnlessGranted(await threadGateOutcome(context, { level: "write", primary: true, threadId: threadId as Id<"threads">, unlockProof, userId }));
         }
 
+        const thread = await context.db.get("threads", threadId as Id<"threads">);
+        // Set when the sender is someone else than the thread's owner: whose goal and requests this message leaves alone.
+        const protectedOwner = protectedOwnerOf(thread, userId);
+
         // A new message in a thread ends the goal it was working toward (a goal's own rounds never come through here).
         // A goal-starting message skips it: `startGoal` ended the others with its insert, and a late stream must not end a later goal.
-        if (!goalId) {
+        // A goal is the owner's: another person's message does not end it between its rounds, as their Stop does not.
+        if (!goalId && protectedOwner === undefined) {
             // A send under a claim may be a resumed one, whose prompt was saved before its sender died: it ends the goals of
             // prompts saved before its own, even one that started later, and never the goal of a later prompt. The claim is
             // checked below, in this transaction.
@@ -221,7 +227,12 @@ export const createStreamWithMessage = internalMutation
         }
 
         // A reply paused on a request that this message moves the conversation past is abandoned: drop what it kept through the pause.
-        await discardPausedThreadSecrets(context, { threadId: threadId as Id<"threads"> });
+        // A collaborator's message leaves the requests of the owner's own turns alone (the gate refuses one while they are open; this
+        // keeps a race with it from closing them) and closes only those of turns it started itself.
+        await discardPausedThreadSecrets(context, {
+            ...(protectedOwner !== undefined && { protectedOwner }),
+            threadId: threadId as Id<"threads">,
+        });
 
         // Inserted here, not through `persistentTextStreaming.createStream`: that is a nested mutation, which commits on its
         // own, so a refused claim below would leave its stream behind.
@@ -242,8 +253,6 @@ export const createStreamWithMessage = internalMutation
         // enqueueing the run — one more round trip before the client could
         // start streaming, and, on the one-at-a-time scheduler, able to land
         // AFTER a short run had already set the thread back to `active`.
-        const thread = await context.db.get("threads", threadId as Id<"threads">);
-
         if (thread) {
             await patchThread(context.db, thread._id, { status: "running", updatedAt: context.now });
         }

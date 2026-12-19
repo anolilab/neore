@@ -6,13 +6,12 @@
  * pick an "always" option, or answer from chat text: a start names a pair the signed manifest offered, an answer
  * names an option the agent itself offered, and both are checked again by Rust (`device-core/src/acp_call.rs`).
  */
-import type { Infer } from "lunorash/server";
 import { capabilityOf, isAvailable } from "@neore/ai/capabilities";
 import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
-import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
+import type { ActionCtx, MutationCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { agentSwitchOf } from "../agent/agent-switch-logic";
 import { approxRowBytes } from "../admin/shard-footprint-logic";
@@ -37,8 +36,8 @@ import { FORK_CHILD_RECORD_EXPIRES_AT, FORK_CLAIM_TTL_MS } from "./lib/constants
 import { claimKeyOf, FORK_CHILD_SCOPE, forkChildKey, forkClaimKey } from "./lib/fork-claim";
 import { FORK_RESERVED_MESSAGE, hasForkReservation } from "./lib/fork-reservation";
 import { withdrawSend } from "./lib/withdraw";
-import { isThreadLocked } from "../lib/thread-lock";
-import { isHostRunThread } from "./lib/host-thread";
+import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
+import { isHostRunThread, ownHostThread } from "./lib/host-thread";
 import { forkReplyStamp } from "./lib/fork-reply-stamp";
 import { REFUSAL_PREFIX } from "./lib/calls";
 import { parseCloneRepo, fitsCloneUrlBytes } from "./lib/clone-repo";
@@ -51,14 +50,14 @@ import { openHostSession } from "./lib/start-session";
 import type { DeviceTaintSource } from "../devices/lib/taint";
 import { vDeviceTaintSource } from "../devices/validators";
 import { readableProject, writableProject } from "../projects/functions";
+import { hostChannelRefusal } from "./lib/host-channel";
+import { hostRequestsNow, liveHostStream } from "./lib/waiting-requests";
 import { fitsIdBytes, vPendingPermission } from "./validators";
 
 /** A double tap, or a retry after a lost answer, within this is the same start. */
 const START_CLAIM_TTL_MS = 24 * 60 * 60 * 1000;
 /** The rows {@link forkEndsPath} walks back from the chat's newest message to the copy's last one. */
 const FORK_TAIL_ROWS = 500;
-
-type Pending = Infer<typeof vPendingPermission>;
 
 /** The host session a queued call's input names, or undefined when the input names none. */
 const inputSessionOf = (input: string): string | undefined => {
@@ -69,84 +68,6 @@ const inputSessionOf = (input: string): string | undefined => {
     } catch {
         return undefined;
     }
-};
-
-/**
- * Why the computer lets only its own window allow a session's requests, if it does: the session was handed untrusted content
- * (`tainted`), or was restored or forked from an agent session whose context the computer cannot know (`restored`). Both are
- * marked there (`device-core` `acp_prepare`); a decline is accepted from anywhere.
- */
-const localOnlyReason = (session: Pick<Doc<"acpSessions">, "restored" | "taintedBy"> | null): "restored" | "tainted" | undefined => {
-    if ((session?.taintedBy?.length ?? 0) > 0) {
-        return "tainted";
-    }
-
-    return session?.restored === true ? "restored" : undefined;
-};
-
-/** The owner's host thread, or null: a stranger's thread, a cloud thread and a missing one read the same. */
-export const ownHostThread = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, userId: string): Promise<Doc<"threads"> | null> => {
-    const thread = await ctx.db.threads.findFirst({ where: { _id: threadId, userId } });
-
-    return thread && thread.deleted !== true && isHostRunThread(thread) ? thread : null;
-};
-
-export const liveHostStream = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">): Promise<Doc<"persistentStreams"> | null> =>
-    await ctx.db.persistentStreams.findFirst({
-        orderBy: [{ _creationTime: "desc" }],
-        where: { producer: "host", status: { in: ["pending", "streaming"] }, threadId },
-    });
-
-/** Chunks looked at when finding a request the agent is waiting on: it is among the newest, since the agent is blocked. */
-const REQUEST_SCAN_CHUNKS = 400;
-
-/**
- * The permission requests a live host stream is waiting on, as the agent offered them. Only allow-once and
- * reject-once options are listed, in the agent's own order: an "always" option can neither be shown nor sent.
- * `localOnly`: the computer allows this session's requests only in its own window and refuses a remote allow itself
- * (`device-core/src/acp_permission.rs`), so none is listed; a decline stays.
- */
-const waitingRequests = async (
-    ctx: Pick<QueryCtx, "db">,
-    stream: Doc<"persistentStreams">,
-    localOnly: "restored" | "tainted" | undefined,
-): Promise<Pending[]> => {
-    const waiting = new Set(stream.hostPendingPermissions);
-
-    if (waiting.size === 0) {
-        return [];
-    }
-
-    const { page } = await ctx.db.persistentChunks.findMany({ limit: REQUEST_SCAN_CHUNKS, orderBy: [{ seq: "desc" }], where: { streamId: stream._id } });
-    const found = new Map<string, Pending>();
-
-    for (const chunk of page) {
-        const { event } = chunk;
-
-        if (event?.kind !== "permission_request" || !waiting.has(event.requestId) || found.has(event.requestId)) {
-            continue;
-        }
-
-        const incomplete = event.complete === false;
-
-        found.set(event.requestId, {
-            // A request that was cut is declined or answered on the computer, never allowed from here.
-            options: event.options.filter(
-                (option) => option.kind === "reject_once" || (option.kind === "allow_once" && !incomplete && localOnly === undefined),
-            ),
-            requestId: event.requestId,
-            tool: event.tool,
-            ...(incomplete && { incomplete: true }),
-            ...(localOnly === "tainted" && { tainted: true }),
-            ...(localOnly === "restored" && { restored: true }),
-            ...(event.command !== undefined && { command: event.command }),
-            ...(event.folder !== undefined && { folder: event.folder }),
-            ...(event.target !== undefined && { target: event.target }),
-        });
-    }
-
-    // Oldest first, the order the agent asked in.
-    return [...found.values()].toReversed();
 };
 
 export interface StartHostSessionInput {
@@ -1370,9 +1291,9 @@ export const getHostPendingPermissions = authQuery
             return [];
         }
 
-        const stream = await liveHostStream(ctx, args.threadId);
+        const waiting = await hostRequestsNow(ctx, args.threadId);
 
-        return stream ? await waitingRequests(ctx, stream, localOnlyReason(await sessionOfThread(ctx, args.threadId))) : [];
+        return waiting?.requests ?? [];
     });
 
 /**
@@ -1406,15 +1327,30 @@ const requestOf = (input: string): string | undefined => {
  */
 export const answerHostPermission = authMutation
     .use(rateLimit("hosts/answer"))
-    .input({ decline: v.optional(v.boolean()), optionId: v.optional(v.string().max(128)), requestId: v.string().max(128), threadId: v.id("threads") })
+    .input({
+        // Set by the phone app's alert actions: such an answer never allows a request that runs a command.
+        channel: v.optional(v.literal("push-action")),
+        decline: v.optional(v.boolean()),
+        optionId: v.optional(v.string().max(128)),
+        requestId: v.string().max(128),
+        threadId: v.id("threads"),
+    })
     .output(
         v.object({ reason: v.optional(v.union(v.literal("busy"), v.literal("not_waiting"), v.literal("offline"), v.literal("outdated"))), sent: v.boolean() }),
     )
     .mutation(async ({ args, ctx }) => {
         const { userId } = ctx.user;
 
-        if (!(await ownHostThread(ctx, args.threadId, userId))) {
+        const thread = await ownHostThread(ctx, args.threadId, userId);
+
+        if (!thread) {
             throw new LunoraError("NOT_FOUND", "Thread not found");
+        }
+
+        // The alert went out while the chat was open; the phone sends no unlock proof, so a chat locked since refuses its answers, a decline
+        // too, as the cloud chat's `claimToolApproval` does. The card and the computer's own window name no channel and are unchanged.
+        if (args.channel === "push-action" && isThreadLocked(thread)) {
+            throwThreadLocked();
         }
 
         const declining = args.decline === true;
@@ -1424,11 +1360,10 @@ export const answerHostPermission = authMutation
             throw new LunoraError("BAD_REQUEST", "Name an option, or decline.");
         }
 
-        const stream = await liveHostStream(ctx, args.threadId);
-        const session = await sessionOfThread(ctx, args.threadId);
         // A request the computer allows only in its own window lists no allow, so an allow is refused below as an option the agent did not offer.
-        const requests = stream ? await waitingRequests(ctx, stream, localOnlyReason(session)) : [];
-        const request = requests.find((candidate) => candidate.requestId === args.requestId);
+        const waiting = await hostRequestsNow(ctx, args.threadId);
+        const request = waiting?.requests.find((candidate) => candidate.requestId === args.requestId);
+        const session = waiting?.session;
 
         if (!request || !session || session.status === "ended") {
             return { reason: "not_waiting" as const, sent: false };
@@ -1442,6 +1377,14 @@ export const answerHostPermission = authMutation
                     ? "This request can only be allowed on your computer."
                     : "The agent did not offer that option.",
             );
+        }
+
+        // A request that runs a command is not allowed from the phone's alert, which cannot show it; the card and the computer's window can.
+        const allowing = request.options.some((option) => option.optionId === args.optionId && option.kind === "allow_once");
+        const channelProblem = hostChannelRefusal(args.channel, allowing, request);
+
+        if (channelProblem !== undefined) {
+            throw new LunoraError("BAD_REQUEST", channelProblem);
         }
 
         // One answer per request: a second tap, or the phone and the web at once, finds the first still on its way.

@@ -19,7 +19,7 @@ import { RefreshCw, Square } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useState } from "react";
 
-import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
+import { pauseQueueForStop, useStopErrorToast } from "@/features/chat/core/utils/owner-run-refusal";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
@@ -172,6 +172,7 @@ export const RateLimitPauseNotice: FC<RateLimitPauseNoticeProps> = ({ className,
     const { t } = useLingui();
     const { isPending: isRetrying, mutate: retryNow } = useMutation(crpc.chat.rate_limit_retry.retryRateLimitedRun.mutationOptions());
     const { isPending: isStopping, mutate: stop } = useMutation(crpc.chat.functions.abortThreadStream.mutationOptions());
+    const toastStopError = useStopErrorToast();
     // The viewer's own permission on the thread; unknown until it loads, and then the buttons stay away.
     const unlockProof = useUnlockProof(threadId);
     const { data: access } = useQuery(crpc.chat.sharing.getThreadAccess.queryOptions(threadId ? { threadId: threadId as never, unlockProof } : skipToken));
@@ -192,8 +193,17 @@ export const RateLimitPauseNotice: FC<RateLimitPauseNoticeProps> = ({ className,
             }}
             onStop={() => {
                 // Like the composer's Stop: a manual stop keeps the queued prompts, and nothing auto-sends them.
-                usePromptQueueStore.getState().setPaused(threadId, true);
-                stop({ threadId: threadId as never }, { onError: () => showError(t`Could not stop the reply. Please try again.`) });
+                const resumeQueue = pauseQueueForStop(threadId);
+
+                stop(
+                    { threadId: threadId as never },
+                    {
+                        onError: (error) => {
+                            resumeQueue(error);
+                            toastStopError(error);
+                        },
+                    },
+                );
             }}
             pause={pause}
         />

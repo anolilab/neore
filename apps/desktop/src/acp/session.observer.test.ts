@@ -213,7 +213,7 @@ describe("a session's observer", () => {
 
         const request = calls.find(([name]) => name === "permissionRequested")?.[2] as Record<string, unknown>;
 
-        expect(request).toMatchObject({ folder: "neore", kind: "permission_request", tool: "Run tests" });
+        expect(request).toMatchObject({ folder: "neore", kind: "permission_request", tool: "Run tests", toolKind: expect.any(String) });
         expect(JSON.stringify(request)).not.toContain("/work");
         expect(calls.find(([name]) => name === "permissionResolved")?.slice(2)).toEqual([expect.any(String), "cancelled"]);
         expect(calls.filter(([name]) => name === "tool").map((call) => (call[2] as { status: string }).status)).toEqual(["pending", "cancelled"]);

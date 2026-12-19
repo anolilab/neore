@@ -9,6 +9,7 @@ import { useAuth } from "../auth/auth-state";
 import { canClaimLaunchReopen } from "../chat/launch-reopen";
 import { getClient } from "../lib/lunora";
 import { listenForApprovalTaps } from "./approval-actions";
+import { answerHostPermission } from "./host-permission-answer";
 import { canNavigateToTap, holdTapRoute, takeTapRoute } from "./pending-tap";
 import {
     backendPushServer,
@@ -247,19 +248,45 @@ export const usePhonePush = (): void => {
         // A tap on an approval alert answers it as the signed-in account, through the procedure the chat's own card uses.
         // Offline it is refused, never queued (`onlineOnly`). Once that account's sign-out has begun, no tap is answered: the
         // answer reports that it was skipped, so the tap is not recorded as answered and can be read again.
-        const subscription = listenForApprovalTaps(async (answer) => {
-            if (signedIn.account?.isCurrent !== true) {
-                return false;
-            }
+        const subscription = listenForApprovalTaps(
+            async (answer) => {
+                if (signedIn.account?.isCurrent !== true) {
+                    return false;
+                }
 
-            await getClient().mutation(
-                api.chat.tool_permissions.respondToToolApproval,
-                { approvalId: answer.approvalId, channel: "push-action", decision: answer.decision, threadId: answer.threadId as Id<"threads"> },
-                { onlineOnly: true },
-            );
+                await getClient().mutation(
+                    api.chat.tool_permissions.respondToToolApproval,
+                    { approvalId: answer.approvalId, channel: "push-action", decision: answer.decision, threadId: answer.threadId as Id<"threads"> },
+                    { onlineOnly: true },
+                );
 
-            return true;
-        });
+                return true;
+            },
+            // A coding agent's permission request, answered through the procedure the web uses. Its Approve reads the chat's pending
+            // requests first (`host-permission-answer.ts`), so a request answered or ended before the tap fails like a stale approval
+            // and allows nothing else.
+            async (answer) => {
+                // The account that was signed in at the tap. Approve waits for the pending read, and a sign-out can begin meanwhile
+                // while the token is still set: the account is asked again after the read and right before the answer, and a
+                // sign-out in between sends nothing (reported as skipped, with no notice).
+                const { account } = signedIn;
+
+                if (account?.isCurrent !== true) {
+                    return false;
+                }
+
+                return await answerHostPermission(
+                    {
+                        answer: async (call) =>
+                            await getClient().mutation(api.acp.remote.answerHostPermission, { ...call, threadId: call.threadId as Id<"threads"> }, { onlineOnly: true }),
+                        pending: async (threadId, signal) =>
+                            await getClient().query(api.acp.remote.getHostPendingPermissions, { threadId: threadId as Id<"threads"> }, { signal }),
+                    },
+                    answer,
+                    () => signedIn.account === account && account.isCurrent,
+                );
+            },
+        );
 
         return () => {
             subscription.remove();

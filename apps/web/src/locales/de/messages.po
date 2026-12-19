@@ -36819,6 +36819,17 @@ msgstr "Die neue Abfrage ist indiziert. Kein zusätzlicher Hin- und Rückweg."
 msgid "The operating system keychain"
 msgstr "Der Schlüsselbund des Betriebssystems"
 
+#: src/features/chat/core/context/chat-context.tsx
+msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
+msgstr "In diesem Chat wartet eine offene Anfrage, die nur die Eigentümerin oder der Eigentümer beantworten kann. Deine Nachricht bleibt im Eingabefeld."
+
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/goal/goal-notes.tsx
+#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/rate-limit-pause-notice.tsx
+msgid "The owner's reply is running. Only they can stop it."
+msgstr "Die Antwort der Eigentümerin oder des Eigentümers läuft gerade und kann nur von dieser Person gestoppt werden."
+
 #: src/features/pages/components/page-agent-dialog.tsx
 msgid "The page agent could not edit this page"
 msgstr "Der Seiten-Agent konnte diese Seite nicht bearbeiten"

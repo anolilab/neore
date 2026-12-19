@@ -51,6 +51,8 @@ import { markReattachFailed, nativeIdFits, reattachFailureOf } from "./lib/reatt
 import { pendingHandoffOf } from "./lib/pending-handoff";
 import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
 import { recordFirstSignedUse } from "../devices/lib/state";
+import { notifyQuietly } from "../notifications/notify";
+import { HOST_PERMISSION_ALERT_GRACE_MS, hostPermissionKey, markHostPermissionAlertsRead } from "./lib/permission-alert";
 import { verifyDeviceRequest } from "./lib/verify-device";
 import type { vAgentUsage } from "./validators";
 import { vHostEvent } from "./validators";
@@ -368,6 +370,27 @@ const pendingAfter = (pending: string[], event: Event): string[] => {
     return pending;
 };
 
+/** What one event does to the stream's permission pause: the list after it, the pause it opened, whether it closed one. */
+export interface PauseStep {
+    /** The list was non-empty before this event and is empty after it. */
+    closed: boolean;
+    /** The pause (the slot and id of its request) that this event opened: the list went from empty to non-empty. */
+    opened?: { requestId: string; seq: number };
+    pending: string[];
+}
+
+/** Folds one event, at slot `seq`, into the pause state (`applyTurnPost`). */
+export const pauseAfter = (pending: string[], event: Event, seq: number): PauseStep => {
+    const after = pendingAfter(pending, event);
+    const closed = pending.length > 0 && after.length === 0;
+
+    if (pending.length === 0 && after.length > 0 && event.kind === "permission_request") {
+        return { closed, opened: { requestId: event.requestId, seq }, pending: after };
+    }
+
+    return { closed, pending: after };
+};
+
 const applyTurnPost = async (
     ctx: MutationCtx,
     device: Doc<"devices">,
@@ -481,11 +504,20 @@ const applyTurnPost = async (
     let seq = next;
     let sawContent = false;
     let ended = false;
+    // The slot and id of the request that began a pause this post leaves open: the list went from empty to non-empty and is still there.
+    let openPause: PauseStep["opened"];
+    // A pause that was open when this post began, or opened in it, was closed by one of its events.
+    let pauseClosed = false;
 
     for (const event of fresh) {
         await appendHostChunk(ctx, stream._id, seq, chunkFor(event));
         seq += 1;
-        pending = pendingAfter(pending, event);
+
+        const step = pauseAfter(pending, event, seq - 1);
+
+        ({ pending } = step);
+        openPause = step.opened ?? (step.closed ? undefined : openPause);
+        pauseClosed ||= step.closed;
 
         if (event.kind === "turn_start" && isForwardHostState(hostState, "received")) {
             hostState = "received";
@@ -549,6 +581,35 @@ const applyTurnPost = async (
 
         if (expiresAt !== undefined) {
             await noteShardDue(ctx, expiresAt);
+        }
+    }
+
+    // A pause this post closed: its inbox row, if the grace period already wrote one, is read. A pause that is still inside the
+    // grace period has no row yet, and its job (below) finds the pause closed and writes none.
+    if (pauseClosed) {
+        await markHostPermissionAlertsRead(ctx, device.userId, stream._id, now);
+    }
+
+    // A pause this post leaves open gets its inbox row after `HOST_PERMISSION_ALERT_GRACE_MS`, and only if it is still open then
+    // (`raiseHostPermissionAlert`): a prompt answered at the computer within seconds raises nothing. A replayed post never gets here
+    // again: its events were dropped above. A pause the same post ended, or a turn that ended with it, leaves nothing to wait for.
+    if (openPause) {
+        try {
+            await runAfterOnShard(
+                ctx.scheduler,
+                HOST_PERMISSION_ALERT_GRACE_MS,
+                internal.acp.ingest.raiseHostPermissionAlert,
+                { pauseSeq: openPause.seq, requestId: openPause.requestId, streamId: stream._id },
+                device.userId,
+            );
+        } catch (error) {
+            // A refusal inside the transaction costs this pause its row, never the post. (A handoff that fails after the commit answers
+            // the post with an error, as for the runner default above; the desktop's repeat of it is dropped by `(turnId, seq)`, so that pause has no row either.)
+            logger.warn("acp: the permission alert was not scheduled", {
+                error: error instanceof Error ? error.message : String(error),
+                streamId: stream._id,
+                threadId: thread._id,
+            });
         }
     }
 
@@ -669,6 +730,40 @@ export const recordOpenedRunner = internalMutation
         }
 
         await rememberOpenedRunner(ctx, { ...thread, projectId: args.projectId }, session);
+
+        return null;
+    });
+
+/**
+ * The inbox row for a pause, scheduled `HOST_PERMISSION_ALERT_GRACE_MS` after the post that opened it (`applyTurnPost`). It
+ * writes only when the pause is STILL open: the stream is live and the request that opened the pause is still waiting. A
+ * pause answered or ended in the meantime, a stale job, or one run twice writes nothing (the `dedupeKey` keeps a second run
+ * from writing a second row). The row names the chat's title only, as a cloud chat's tool approval does, never the tool,
+ * command or target, and carries no `approvalId`: the phone's Approve and Deny for it come from its key (`sendPhonePush`).
+ */
+export const raiseHostPermissionAlert = internalMutation
+    .input({ pauseSeq: v.number(), requestId: v.string().max(MAX_LENGTH.id), streamId: v.id("persistentStreams") })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const stream = await ctx.db.get("persistentStreams", args.streamId);
+
+        if (!stream || !isLiveStream(stream) || !(stream.hostPendingPermissions ?? []).includes(args.requestId)) {
+            return null;
+        }
+
+        const thread = await ctx.db.get("threads", stream.threadId as Id<"threads">);
+
+        if (!thread || thread.deleted === true || thread.userId !== stream.userId) {
+            return null;
+        }
+
+        await notifyQuietly(ctx, {
+            dedupeKey: hostPermissionKey(stream._id, args.pauseSeq),
+            link: `/chat/${thread._id}`,
+            title: thread.title ?? "Chat",
+            type: "tool_approval",
+            userId: stream.userId,
+        });
 
         return null;
     });

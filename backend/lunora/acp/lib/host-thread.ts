@@ -1,6 +1,7 @@
 import { LunoraError } from "lunorash/server";
 
-import type { Doc } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { QueryCtx } from "../../_generated/server";
 
 /**
  * Whether a thread's turns run on a host (a coding agent on a paired device) rather than in the cloud. The one
@@ -17,4 +18,11 @@ export const refuseHostThread = (thread: Pick<Doc<"threads">, "runner"> | null |
     if (isHostRunThread(thread)) {
         throw new LunoraError("BAD_REQUEST", `A coding-agent thread runs on your computer and cannot be ${what}.`);
     }
+};
+
+/** The owner's host thread, or null: a stranger's thread, a cloud thread, a deleted one and a missing one read the same. */
+export const ownHostThread = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, userId: string): Promise<Doc<"threads"> | null> => {
+    const thread = await ctx.db.threads.findFirst({ where: { _id: threadId, userId } });
+
+    return thread && thread.deleted !== true && isHostRunThread(thread) ? thread : null;
 };

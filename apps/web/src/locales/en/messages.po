@@ -36822,6 +36822,17 @@ msgstr "The new query is indexed. No extra round trip."
 msgid "The operating system keychain"
 msgstr "The operating system keychain"
 
+#: src/features/chat/core/context/chat-context.tsx
+msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
+msgstr "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
+
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/goal/goal-notes.tsx
+#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/rate-limit-pause-notice.tsx
+msgid "The owner's reply is running. Only they can stop it."
+msgstr "The owner's reply is running. Only they can stop it."
+
 #: src/features/pages/components/page-agent-dialog.tsx
 msgid "The page agent could not edit this page"
 msgstr "The page agent could not edit this page"

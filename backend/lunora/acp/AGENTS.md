@@ -22,7 +22,7 @@
   thread is refused" is proved by the explicit owner comparisons in
   `applyHostEvents`, not by shard isolation. A host stream ends through
   `endHostStream` from every path (the host's `turn_end`, the reaper, a revoked
-  device, Stop), which sets the status and `hostState: ended` in one write.
+  device, Stop), which sets the status and `hostState: ended` in one write. A pause for a permission writes ONE `tool_approval` inbox row, with no `approvalId` and the title only, and only if it is still open `HOST_PERMISSION_ALERT_GRACE_MS` (30 s) after it began (`raiseHostPermissionAlert`); closing the pause marks that row read; the phone's Approve and Deny for it are built from its key and the first request still pending (`sendPhonePush`, `hostPermissionPushNames`), with no tool, command or target in the alert, and no Approve for a request that runs a command or that the agent called an `execute` tool (`host-channel.ts`); an answer from the phone's alert (`channel: "push-action"`) is refused for a chat locked since (`docs/agents/backend-acp.md`).
   **Files a host reply shows** (acp-agent-host.md §4.8): only a Markdown
   IMAGE in the reply (`![](path)`, never a plain link) is looked at, at the end
   of the turn, by the desktop main process. Rust (`DeviceCore.acpReadMedia`,
