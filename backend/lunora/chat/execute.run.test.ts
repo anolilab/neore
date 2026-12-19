@@ -228,6 +228,14 @@ beforeAll(async () => {
     registerModule(registry, "chat_streaming_persistent_interrupted_watch", await import("./streaming/persistent/interrupted-watch"));
 
     // The reads whose tables the harness cannot hold, or that touch encrypted keys.
+    // The person's sensitive terms are encrypted, and these tests save none: a run gets no mask.
+    registry.set(
+        "chat_sensitive_terms_store:getSensitiveTermsQuery",
+        internalQuery
+            .input({ userId: v.string() })
+            .output(v.array(v.string()))
+            .query(async () => []),
+    );
     registry.set(
         "chat_group_functions:getGroupRunConfig",
         internalQuery.input({ organizationId: v.optional(v.string()), threadId: v.string(), userId: v.string() }).query(async () => {

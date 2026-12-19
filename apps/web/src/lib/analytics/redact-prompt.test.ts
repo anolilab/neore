@@ -8,6 +8,8 @@ const PROMPT_WORDS = /secret|more|end/u;
 
 const pageView = (properties: CaptureResult["properties"]): CaptureResult => ({ event: "$pageview", properties, uuid: "event" }) as CaptureResult;
 
+const ENCODED_TOKEN_PARTS = /%61bc|ab%63d|def1234|%2561bc|%252Ddef/u;
+
 describe(redactPromptFromEvent, () => {
     it("removes a prompt link's text from the page URL and keeps the rest of the address", () => {
         const event = redactPromptFromEvent(pageView({ $current_url: "https://app.test/chat?prompt=my+secret+%26+more&model=gpt#top" }));
@@ -29,6 +31,48 @@ describe(redactPromptFromEvent, () => {
 
         expect(JSON.stringify(event)).not.toContain("abab");
         expect(event?.properties.$current_url).toBe("https://app.test/guest");
+    });
+
+    it("removes a snapshot link's token from the page path, an autocaptured href and a sign-in return address", () => {
+        const token = "ab12".repeat(16);
+        const event = redactPromptFromEvent(
+            pageView({
+                $current_url: `https://app.test/snapshot/${token}`,
+                $elements_chain: `a:href="/snapshot/${token}"nth-child="1"`,
+                $pathname: `/snapshot/${token}`,
+                $referrer: `https://app.test/auth/sign-in?redirectTo=%2Fsnapshot%2F${token}&x=1`,
+            }),
+        );
+
+        expect(JSON.stringify(event)).not.toContain(token);
+        expect(event?.properties.$current_url).toBe("https://app.test/snapshot/redacted");
+        expect(event?.properties.$pathname).toBe("/snapshot/redacted");
+        expect(event?.properties.$referrer).toBe("https://app.test/auth/sign-in?redirectTo=%2Fsnapshot%2Fredacted&x=1");
+    });
+
+    it("removes a snapshot token whose characters are percent-encoded, wholly", () => {
+        const event = redactPromptFromEvent(
+            pageView({
+                $current_url: "https://app.test/snapshot/%61bc%2Ddef1234",
+                $pathname: "/snapshot/ab%63d1234",
+                $referrer: "https://app.test/auth/sign-in?redirectTo=%2Fsnapshot%2F%2561bc%252Ddef&x=1",
+            }),
+        );
+        const text = JSON.stringify(event);
+
+        expect(text).not.toMatch(ENCODED_TOKEN_PARTS);
+        expect(event?.properties.$current_url).toBe("https://app.test/snapshot/redacted");
+        expect(event?.properties.$pathname).toBe("/snapshot/redacted");
+        expect(event?.properties.$referrer).toBe("https://app.test/auth/sign-in?redirectTo=%2Fsnapshot%2Fredacted&x=1");
+    });
+
+    it("stops a snapshot token before an encoded query separator, keeping what follows it", () => {
+        const single = "/auth/sign-in?redirectTo=%2Fsnapshot%2Fab12%3Flang%3Dde&x=1";
+        const double = "/auth/sign-in?redirectTo=%252Fsnapshot%252F%2561b12%253Flang%253Dde%2526x%253D1&y=2";
+        const event = redactPromptFromEvent(pageView({ $current_url: single, $referrer: double }));
+
+        expect(event?.properties.$current_url).toBe("/auth/sign-in?redirectTo=%2Fsnapshot%2Fredacted%3Flang%3Dde&x=1");
+        expect(event?.properties.$referrer).toBe("/auth/sign-in?redirectTo=%252Fsnapshot%252Fredacted%253Flang%253Dde%2526x%253D1&y=2");
     });
 
     it("drops the fragment of a guest link written relative, as an autocaptured href is", () => {

@@ -11,10 +11,15 @@ import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { returnedPrompts } from "@/chat/returned-prompts";
+
 import ChatScreen from "../../app/chat/[threadId]";
 
 const harness = vi.hoisted(() => {
     return {
+        /** Answers a read of an older page; each test that has older history sets it. */
+        /** What the screen asked a screen reader to say, in order. */
+        announcements: [] as string[],
         /** The reply stream's end, settled by the test. */
         finishReply: undefined as ((outcome: string) => void) | undefined,
         /** Frames requested by the screen, run by the test. */
@@ -27,14 +32,35 @@ const harness = vi.hoisted(() => {
         listRenders: [] as number[],
         /** Holds a read of the newest page until it resolves, when a test sets it. */
         newestPageGate: undefined as (() => Promise<void>) | undefined,
-        /** Answers a read of an older page; each test that has older history sets it. */
+        /** Set when a newest page was handed back, after its gate: the read has landed. */
+        newestPageServed: false,
         olderPage: async (_cursor: string): Promise<unknown> => { throw new Error("This test has no older page."); },
         /** The delta handler the screen gave the stream. */
         onDelta: undefined as ((delta: { reasoning: string; text: string }) => void) | undefined,
+        /** Called when a newest page was handed back: a test awaits it instead of polling for the flag. */
+        onNewestServed: undefined as (() => void) | undefined,
+        /** The route's thread id: `new` opens a chat that has none yet. */
+        routeThreadId: "t1",
+        /** The route's `unsaved` param: the key of the unsaved chat a list entry reopens. */
+        routeUnsaved: undefined as string | undefined,
+        /** What the lookup of a saved send answers. */
+        savedStart: { outcome: "none" } as { outcome: string; threadId?: string },
+        /** The `clientMessageId` the lookup answers `savedStart` for: any other id was never saved. */
+        savedStartFor: undefined as string | undefined,
         /** Settles a held start, as the gateway would. */
         settleStart: undefined as ((outcome: Error) => void) | undefined,
+        /** Whether a start answers as a resend of a saved send (`duplicate: true`). */
+        startedDuplicate: false,
+        /** The `clientMessageId` of each start the screen sent, in order. */
+        startedIds: [] as string[],
+        /** The `threadId` each start named, in order: none for a new chat. */
+        startedTargets: [] as (string | undefined)[],
+        /** The thread every start answers with. */
+        startedThreadId: "t1",
         /** What each `Text` rendered: a row skipped by its memo adds nothing. */
         textRenders: [] as string[],
+        /** How many ids the screen has asked for: each is new. */
+        uuids: 0,
     };
 });
 
@@ -43,12 +69,19 @@ const stable = vi.hoisted(() => {
 
     return {
         client: {
-            query: async (_query: unknown, args: { paginationOpts: { cursor: string | null } }) => {
+            query: async (_query: unknown, args: { clientMessageId?: string; paginationOpts: { cursor: string | null } }) => {
+                // The lookup of a send whose answer was lost.
+                if (args.clientMessageId !== undefined) {
+                    return args.clientMessageId === harness.savedStartFor ? harness.savedStart : { outcome: "none" };
+                }
+
                 if (args.paginationOpts.cursor !== null) {
                     return await harness.olderPage(args.paginationOpts.cursor);
                 }
 
                 await harness.newestPageGate?.();
+                harness.newestPageServed = true;
+                harness.onNewestServed?.();
 
                 return {
                     continueCursor: "older",
@@ -75,7 +108,11 @@ const stable = vi.hoisted(() => {
 // The native primitives as plain DOM elements: `Text` records what it rendered.
 // eslint-disable-next-line no-restricted-syntax -- react-native cannot load in Node; the screen imports it directly
 vi.mock(import("react-native"), () => ({
-    AccessibilityInfo: { announceForAccessibility: () => {} },
+    AccessibilityInfo: {
+        announceForAccessibility: (message: string) => {
+            harness.announcements.push(message);
+        },
+    },
     // The app is in the front (`useIsAppActive`).
     AppState: {
         addEventListener: () => {
@@ -89,11 +126,19 @@ vi.mock(import("react-native"), () => ({
         },
     },
     KeyboardAvoidingView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+    Modal: ({ children, visible }: { children: ReactNode; visible: boolean }) => {
+        if (!visible) {
+            return null;
+        }
+
+        return <div>{children}</div>;
+    },
     Pressable: ({ children, disabled, onPress }: { children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
             <button disabled={disabled} onClick={onPress} type="button">
                 {children}
             </button>
     ),
+    ScrollView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
     Share: { share: async () => {} },
     Text: ({ children }: { children: ReactNode }) => {
         harness.textRenders.push(String(children));
@@ -142,14 +187,20 @@ vi.mock(import("expo-router"), async () => {
         // The chat is on screen: its reply checks run (`useReplyConfirmation`'s pause).
         useIsFocused: () => true,
         useLocalSearchParams: () => {
-            return { threadId: "t1" };
+            return { threadId: harness.routeThreadId, ...harness.routeUnsaved !== undefined && { unsaved: harness.routeUnsaved } };
         },
         useRouter: () => stable.router,
     } as never;
 });
 
 // eslint-disable-next-line no-restricted-syntax -- native module
-vi.mock(import("expo-crypto"), () => ({ randomUUID: () => "client-message-id" } as never));
+vi.mock(import("expo-crypto"), () => ({
+    randomUUID: () => {
+        harness.uuids += 1;
+
+        return `client-message-id-${harness.uuids}`;
+    },
+} as never));
 
 // eslint-disable-next-line no-restricted-syntax -- native module
 vi.mock(import("react-native-safe-area-context"), () => ({ useSafeAreaInsets: () => stable.insets } as never));
@@ -174,9 +225,12 @@ vi.mock(import("@/chat/chat-api"), async (importOriginal) => {
 
     return {
         ...original,
-        startChat: async () => {
+        startChat: async ({ body }: { body: { clientMessageId: string; threadId?: string } }) => {
+            harness.startedIds.push(body.clientMessageId);
+            harness.startedTargets.push(body.threadId);
+
             if (!harness.holdStart) {
-                return started;
+                return { ...started, ...harness.startedDuplicate && { duplicate: true }, threadId: harness.startedThreadId };
             }
 
             return await new Promise((_resolve, reject) => {
@@ -355,6 +409,16 @@ describe("the chat screen's composer", () => {
         harness.textRenders = [];
         harness.settleStart = undefined;
         harness.holdStart = true;
+        harness.startedIds = [];
+        harness.announcements = [];
+        harness.savedStart = { outcome: "none" };
+        harness.startedTargets = [];
+        harness.startedThreadId = "t1";
+        harness.startedDuplicate = false;
+        harness.uuids = 0;
+        harness.routeThreadId = "t1";
+        harness.routeUnsaved = undefined;
+        returnedPrompts.clear();
         // React reads this to allow `act` outside a testing library.
         Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
         mounted.container = document.createElement("div");
@@ -365,6 +429,17 @@ describe("the chat screen's composer", () => {
         act(() => {
             mounted.root?.unmount();
         });
+        // Shared fixtures go back whether the test passed or not, so one failure does not leak into the next.
+        harness.newestPageGate = undefined;
+        harness.newestPageServed = false;
+        harness.onNewestServed = undefined;
+        harness.savedStart = { outcome: "none" };
+        harness.savedStartFor = undefined;
+        stable.offline.cache = undefined;
+        stable.offline.refreshTick = 0;
+        stable.router.setParams = () => {};
+        // What a test recorded as refused (a deleted chat stays refused) must not reach the next test.
+        returnedPrompts.clear();
     });
 
     it("types into the real composer without rendering the screen or its message list again", async () => {
@@ -380,33 +455,835 @@ describe("the chat screen's composer", () => {
         expect(harness.listRenders).toHaveLength(listBefore);
     });
 
-    it("sends the typed prompt, empties the box, and gives the prompt back when the start is refused", async () => {
+    const buttonNamed = (name: string): HTMLButtonElement | undefined => [...mounted.container?.querySelectorAll("button") ?? []].find((button) => button.textContent === name);
+
+    /** Sends `text` from the box, and refuses its start: the prompt is kept in the chat's list, not put back in the box. */
+    const sendAndRefuse = async (text: string) => {
         const { ChatError } = await import("@/chat/chat-api");
 
-        await openChat();
-        typeInto("Go on");
-
-        const send = [...mounted.container?.querySelectorAll("button") ?? []].find((button) => button.textContent === "Send");
+        typeInto(text);
 
         await act(async () => {
-            send?.click();
+            harness.settleStart = undefined;
+            buttonNamed("Send")?.click();
             await vi.waitFor(() => {
                 expect(harness.settleStart).toBeDefined();
             });
         });
 
-        // The prompt left the box with the send, and shows as the user's row.
-        expect(messageBox().value).toBe("");
-        expect(mounted.container?.textContent).toContain("Go on");
-
         await act(async () => {
             harness.settleStart?.(new ChatError("The message was refused.", { isRefusal: true }));
             await vi.waitFor(() => {
-                expect(messageBox().value).toBe("Go on");
+                expect(buttonNamed("Resend")).toBeDefined();
+            });
+        });
+    };
+
+    it("sends the typed prompt, empties the box, and keeps the prompt as an item when the start is refused", async () => {
+        await openChat();
+        await sendAndRefuse("Go on");
+
+        expect(messageBox().value).toBe("");
+        expect(mounted.container?.textContent).toContain("The message was refused.");
+        expect(returnedPrompts.list("t1").map((item) => item.prompt)).toStrictEqual(["Go on"]);
+    });
+
+    it("says why a send failed once, on its item, not again in a notice that outlives a discard", async () => {
+        await openChat();
+        await sendAndRefuse("Go on");
+
+        expect(mounted.container?.textContent?.split("The message was refused.")).toHaveLength(2);
+
+        act(() => {
+            buttonNamed("Discard")?.click();
+        });
+
+        expect(mounted.container?.textContent).not.toContain("The message was refused.");
+    });
+
+    it("turns off Discard and Resend of an item a resend is still settling, whichever screen began it", async () => {
+        await openChat();
+        await sendAndRefuse("Go on");
+
+        const item = returnedPrompts.list("t1")[0] as { id: string };
+
+        act(() => {
+            returnedPrompts.setResending(item.id, true);
+        });
+
+        expect(buttonNamed("Discard")?.disabled).toBe(true);
+        expect(buttonNamed("Resend")?.disabled).toBe(true);
+
+        act(() => {
+            returnedPrompts.setResending(item.id, false);
+        });
+
+        expect(buttonNamed("Discard")?.disabled).toBe(false);
+        expect(buttonNamed("Resend")?.disabled).toBe(false);
+    });
+
+    it("resends a refused prompt that moved to the thread another send made under its own id, to the chat it now sits in", async () => {
+        harness.routeThreadId = "new";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await sendAndRefuse("First try");
+        typeInto("Second try");
+        harness.holdStart = false;
+
+        await act(async () => {
+            buttonNamed("Send")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(2);
+            });
+        });
+        await vi.waitFor(() => {
+            expect(buttonNamed("Resend")).toBeDefined();
+        });
+
+        // The second send's reply ends, so sending is open again.
+        await act(async () => {
+            harness.finishReply?.("finished");
+        });
+
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(3);
             });
         });
 
-        expect(mounted.container?.textContent).toContain("The message was refused.");
+        expect(harness.startedIds[2]).toBe(harness.startedIds[0]);
+        expect(harness.startedTargets[0]).toBeUndefined();
+        // It was refused, so it never reached the server: it goes to the chat it moved into.
+        expect(harness.startedTargets[2]).toBe("t1");
+        await vi.waitFor(() => {
+            expect(returnedPrompts.list("t1")).toStrictEqual([]);
+        });
+    });
+
+    it("leaves the composer's draft and chat as they were when a resend of another chat's item is answered elsewhere", async () => {
+        await openChat();
+        typeInto("Mine, not sent yet");
+        act(() => {
+            returnedPrompts.add("t1", { clientMessageId: "first-id", prompt: "From elsewhere", reason: "x" });
+        });
+        harness.startedThreadId = "t9";
+        harness.startedDuplicate = true;
+        harness.holdStart = false;
+        stable.router.setParams = vi.fn();
+
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(1);
+            });
+        });
+        await vi.waitFor(() => {
+            expect(returnedPrompts.list("t1")).toStrictEqual([]);
+        });
+
+        // The draft is still the composer's, the chat on screen is still t1's, and no route moved.
+        expect(messageBox().value).toBe("Mine, not sent yet");
+        // The resent prompt is not left in this chat's transcript.
+        expect(mounted.container?.textContent).not.toContain("From elsewhere");
+        expect(mounted.container?.textContent).toContain("An earlier answer");
+        expect(stable.router.setParams).not.toHaveBeenCalled();
+        expect(mounted.container?.textContent).toContain("sent to the chat it first reached");
+    });
+
+    it("says a resend that made a new chat made one, not that it went back to a chat it reached", async () => {
+        await openChat();
+        act(() => {
+            returnedPrompts.add("t1", { clientMessageId: "never-saved", prompt: "Never saved", reason: "x" });
+        });
+        harness.startedThreadId = "t9";
+        harness.holdStart = false;
+
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(1);
+            });
+        });
+        await vi.waitFor(() => {
+            expect(returnedPrompts.list("t1")).toStrictEqual([]);
+        });
+
+        expect(mounted.container?.textContent).toContain("sent as a new chat");
+        expect(mounted.container?.textContent).not.toContain("first reached");
+        stable.router.setParams = () => {};
+    });
+
+    it("finds the chat of a prompt whose answer was lost, and drops the item without resending when that chat was locked since", async () => {
+        const forgotten: string[][] = [];
+
+        stable.offline.cache = {
+            forgetThreads: async (ids: string[]) => {
+                forgotten.push(ids);
+            },
+            saveMessages: async () => {},
+        } as never;
+        harness.routeThreadId = "new";
+        harness.savedStart = { outcome: "locked", threadId: "t7" };
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await sendAndRefuse("Lost answer");
+
+        // The lookup answers "locked" for the id of the original send, whatever ids the setup allocated.
+        harness.savedStartFor = harness.startedIds.at(0);
+        harness.startedIds.length = 0;
+        harness.holdStart = false;
+
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+        });
+        await vi.waitFor(() => {
+            expect(buttonNamed("Resend")).toBeUndefined();
+        });
+
+        expect(harness.startedIds).toHaveLength(0);
+        expect(returnedPrompts.isRefused("t7")).toBe(true);
+        // The refused chat's saved history is dropped too, so it does not reopen offline.
+        expect(forgotten).toContainEqual(["t7"]);
+        stable.offline.cache = undefined;
+    });
+
+    it("starts no second resend from the composer while the item is being resent elsewhere", async () => {
+        await openChat();
+        await sendAndRefuse("Go on");
+
+        const item = returnedPrompts.list("t1")[0] as { id: string };
+
+        act(() => {
+            returnedPrompts.setResending(item.id, true);
+        });
+        typeInto("Go on");
+        harness.holdStart = false;
+
+        await act(async () => {
+            buttonNamed("Send")?.click();
+        });
+
+        expect(harness.startedIds).toHaveLength(1);
+        expect(messageBox().value).toBe("Go on");
+    });
+
+    it("ignores an unsaved param that is not an unsaved chat's key, so a crafted link borrows no chat's prompts", async () => {
+        returnedPrompts.add("t1", { clientMessageId: "a", prompt: "Not for a stranger", reason: "x" });
+        harness.routeThreadId = "new";
+        harness.routeUnsaved = "t1";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+
+        expect(mounted.container?.textContent).not.toContain("Not for a stranger");
+    });
+
+    it("issues no queue for an unsaved key the app never issued, whatever a link says", async () => {
+        harness.routeThreadId = "new";
+        harness.routeUnsaved = "new:99";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await sendAndRefuse("Under a made-up key");
+
+        expect(returnedPrompts.list("new:99")).toStrictEqual([]);
+        expect(returnedPrompts.unsavedChats()).toHaveLength(1);
+        expect(returnedPrompts.unsavedChats()[0]?.key).not.toBe("new:99");
+    });
+
+    it("keeps a prompt whose chat is in the trash, with a reason, instead of dropping it", async () => {
+        harness.routeThreadId = "new";
+        harness.savedStart = { outcome: "trashed", threadId: "t8" };
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await sendAndRefuse("Trashed chat prompt");
+
+        harness.savedStartFor = harness.startedIds.at(0);
+        harness.startedIds.length = 0;
+
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+        });
+        await vi.waitFor(() => {
+            expect(mounted.container?.textContent).toContain("in the trash");
+        });
+
+        // Not sent, not dropped, and the chat is not marked gone: restoring it brings it back.
+        expect(harness.startedIds).toHaveLength(0);
+        expect(mounted.container?.textContent).toContain("Trashed chat prompt");
+        expect(returnedPrompts.isRefused("t8")).toBe(false);
+
+        // A second Resend asks again, so a chat still in the trash is not sent to, and the prompt is still there.
+        harness.holdStart = false;
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+        });
+        await vi.waitFor(() => {
+            expect(mounted.container?.textContent).toContain("in the trash");
+        });
+
+        expect(harness.startedIds).toHaveLength(0);
+        expect(mounted.container?.textContent).toContain("Trashed chat prompt");
+    });
+
+    it("lists a new chat left with a failed prompt, and reopens it with that prompt", async () => {
+        harness.routeThreadId = "new";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await sendAndRefuse("Left behind");
+
+        // Leave the chat: the list now offers it, under its own key.
+        act(() => {
+            mounted.root?.unmount();
+        });
+
+        const [entry] = returnedPrompts.unsavedChats();
+
+        expect(entry?.preview).toBe("Left behind");
+
+        // Opening that entry (the list passes its key) shows the prompt again, in its own chat.
+        harness.routeUnsaved = entry?.key;
+        mounted.root = createRoot(mounted.container as HTMLElement);
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+
+        expect(mounted.container?.textContent).toContain("Left behind");
+        expect(buttonNamed("Resend")).toBeDefined();
+    });
+
+    it("keeps two unsaved chats' returned prompts apart: each shows only its own", async () => {
+        harness.routeThreadId = "new";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await sendAndRefuse("First chat's prompt");
+
+        // Leave that new chat and open another one.
+        act(() => {
+            mounted.root?.unmount();
+        });
+        mounted.root = createRoot(mounted.container as HTMLElement);
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+
+        expect(mounted.container?.textContent).not.toContain("First chat's prompt");
+
+        await sendAndRefuse("Second chat's prompt");
+
+        expect(mounted.container?.textContent).toContain("Second chat's prompt");
+        expect(mounted.container?.textContent).not.toContain("First chat's prompt");
+    });
+
+    it("sends retyped text of a failed new-chat prompt under that prompt's id, so the server makes one chat", async () => {
+        harness.routeThreadId = "new";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await sendAndRefuse("Go on");
+        typeInto("Go on");
+
+        await act(async () => {
+            harness.settleStart = undefined;
+            buttonNamed("Send")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(2);
+            });
+        });
+
+        expect(harness.startedIds[1]).toBe(harness.startedIds[0]);
+        // Still the new chat's own send: it names no thread, as the first try did.
+        expect(harness.startedTargets[1]).toBeUndefined();
+    });
+
+    it("sends retyped text of a prompt that moved into this chat under its id and its own target", async () => {
+        await openChat();
+        // A prompt a new chat's failed send left, moved here when that chat's first message opened this thread.
+        act(() => {
+            returnedPrompts.add("t1", { clientMessageId: "moved-id", mayHaveBeenSent: true, prompt: "Moved prompt", reason: "x" });
+        });
+        typeInto("Moved prompt");
+        harness.holdStart = false;
+
+        await act(async () => {
+            buttonNamed("Send")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(1);
+            });
+        });
+
+        expect(harness.startedIds[0]).toBe("moved-id");
+        // Its first request named no thread, and the retry names the same: the server binds the id to that request.
+        expect(harness.startedTargets[0]).toBeUndefined();
+    });
+
+    it("does not reuse another new chat's id for the same text", async () => {
+        harness.routeThreadId = "new";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await sendAndRefuse("Go on");
+
+        // A different new chat, opened fresh, types the same words.
+        act(() => {
+            mounted.root?.unmount();
+        });
+        mounted.root = createRoot(mounted.container as HTMLElement);
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        typeInto("Go on");
+
+        await act(async () => {
+            harness.settleStart = undefined;
+            buttonNamed("Send")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(2);
+            });
+        });
+
+        expect(harness.startedIds[1]).not.toBe(harness.startedIds[0]);
+    });
+
+    it("gives no prompt back from a send that fails after another screen of the same chat saw it refused", async () => {
+        const { ChatError } = await import("@/chat/chat-api");
+
+        await openChat();
+        typeInto("Go on");
+
+        await act(async () => {
+            buttonNamed("Send")?.click();
+            await vi.waitFor(() => {
+                expect(harness.settleStart).toBeDefined();
+            });
+        });
+
+        // Another screen of the chat reads it refused: this screen's own refusal flag is untouched.
+        act(() => {
+            returnedPrompts.forget("t1");
+        });
+
+        await act(async () => {
+            harness.settleStart?.(new ChatError("The message was refused.", { isRefusal: true }));
+        });
+
+        // The send has settled once the composer is out of its working state; recovery ran before that.
+        await vi.waitFor(() => {
+            expect(mounted.container?.textContent).not.toContain("Working");
+        });
+
+        expect(returnedPrompts.list("t1")).toStrictEqual([]);
+        expect(buttonNamed("Resend")).toBeUndefined();
+    });
+
+    it("drops, not gives back, a new chat's resend the server refuses for the chat its first try saved into", async () => {
+        const { ChatError } = await import("@/chat/chat-api");
+
+        harness.routeThreadId = "new";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await sendAndRefuse("First try");
+
+        await act(async () => {
+            harness.settleStart = undefined;
+            buttonNamed("Resend")?.click();
+            await vi.waitFor(() => {
+                expect(harness.settleStart).toBeDefined();
+            });
+        });
+        await act(async () => {
+            harness.settleStart?.(new ChatError("This chat is locked.", { code: "thread_locked", isRefusal: true, status: 403 }));
+            await vi.waitFor(() => {
+                expect(returnedPrompts.list("new")).toStrictEqual([]);
+            });
+        });
+
+        expect(buttonNamed("Resend")).toBeUndefined();
+        expect(mounted.container?.textContent).toContain("no longer available");
+    });
+
+    it("does not write a chat's history back when a read that began before another screen's refusal lands after it", async () => {
+        const saved: string[] = [];
+        let release: (() => void) | undefined;
+
+        stable.offline.cache = {
+            forgetThreads: async () => {},
+            loadMessages: async () => [],
+            saveMessages: async (id: string) => {
+                saved.push(id);
+            },
+        } as never;
+        harness.newestPageGate = async () => {
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` needs Node 22.11; the package allows 22.0
+            await new Promise<void>((resolve) => {
+                release = resolve;
+            });
+        };
+
+        const served = new Promise<void>((resolve) => {
+            harness.onNewestServed = resolve;
+        });
+
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await vi.waitFor(() => {
+            expect(release).toBeDefined();
+        });
+
+        // Another screen refuses the chat while this read is out; the read then lands.
+        act(() => {
+            returnedPrompts.forget("t1");
+        });
+        // The read lands when its page is handed back; the awaited acts then flush what the screen does with it.
+        await act(async () => {
+            release?.();
+            await served;
+        });
+        await act(async () => {});
+
+        expect(saved).toStrictEqual([]);
+        expect(mounted.container?.textContent).not.toContain("An earlier answer");
+    });
+
+    it("clears the chat on screen, and sets it refused, when another screen refuses it, however many times", async () => {
+        await openChat();
+
+        act(() => {
+            returnedPrompts.forget("t1");
+        });
+
+        // The rows are gone and the screen says why.
+        expect(mounted.container?.textContent).not.toContain("An earlier answer");
+        expect(mounted.container?.textContent).toContain("no longer available");
+
+        // The chat is read again and shows its history (it was unlocked meanwhile).
+        stable.offline.refreshTick = 1;
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await vi.waitFor(() => {
+            expect(mounted.container?.textContent).toContain("An earlier answer");
+        });
+
+        // A second lock of the same chat clears it again.
+        act(() => {
+            returnedPrompts.forget("t1");
+        });
+
+        expect(mounted.container?.textContent).not.toContain("An earlier answer");
+        stable.offline.refreshTick = 0;
+    });
+
+    it("shows none of a chat's cached messages when it is already refused as the screen opens", async () => {
+        const cached = { createdAt: 1, id: "c1", role: "user", shareText: "", status: "success", syncedAt: 1, text: "Cached secret", threadId: "t1", updatedAt: 1 };
+        let isCacheRead = false;
+        let releaseCache: (() => void) | undefined;
+
+        stable.offline.cache = {
+            forgetThreads: async () => {},
+            loadMessages: async () => {
+                isCacheRead = true;
+                // The saved copy is handed back only when the test says so.
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` needs Node 22.11; the package allows 22.0
+                await new Promise<void>((resolve) => {
+                    releaseCache = resolve;
+                });
+
+                return [cached];
+            },
+            saveMessages: async () => {},
+        } as never;
+        // The live read stays out, so only the cached copy could be shown.
+        harness.newestPageGate = async () => {
+            await new Promise(() => {});
+        };
+        returnedPrompts.forget("t1");
+
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await vi.waitFor(() => {
+            expect(isCacheRead).toBe(true);
+        });
+        await act(async () => {
+            releaseCache?.();
+
+            for (let turn = 0; turn < 5; turn += 1) {
+                // eslint-disable-next-line no-await-in-loop -- each turn lets the next microtask of the cache read run
+                await Promise.resolve();
+            }
+        });
+
+        expect(mounted.container?.textContent).not.toContain("Cached secret");
+    });
+
+    it("never shows or saves a deleted chat's message page, though the server still answers the read", async () => {
+        const saved: string[] = [];
+
+        stable.offline.cache = {
+            forgetThreads: async () => {},
+            loadMessages: async () => [],
+            saveMessages: async (id: string) => {
+                saved.push(id);
+            },
+        } as never;
+        // The thread list has seen the chat's delete start; the server still serves its messages until the purge ends.
+        returnedPrompts.forget("t1", undefined, { isGone: true });
+        harness.newestPageServed = false;
+
+        const served = new Promise<void>((resolve) => {
+            harness.onNewestServed = resolve;
+        });
+
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await act(async () => {
+            await served;
+        });
+        await act(async () => {});
+
+        expect(mounted.container?.textContent).not.toContain("An earlier answer");
+        expect(returnedPrompts.isRefused("t1")).toBe(true);
+        // Its history does not go back to the disk.
+        expect(saved).toStrictEqual([]);
+    });
+
+    it("publishes a refusal read from the server before the chat's saved copy is dropped, so a read landing between the two writes nothing", async () => {
+        let releaseForget: (() => void) | undefined;
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` needs Node 22.11; the package allows 22.0
+        const forgetting = new Promise<void>((resolve) => {
+            releaseForget = resolve;
+        });
+        const forgetStarted = new Promise<void>((resolve) => {
+            stable.offline.cache = {
+                forgetThreads: async () => {
+                    resolve();
+                    await forgetting;
+                },
+                loadMessages: async () => [],
+                saveMessages: async () => {},
+            } as never;
+        });
+
+        // The newest page the server refuses.
+        harness.newestPageGate = async () => {
+            throw Object.assign(new Error("Forbidden"), { code: "FORBIDDEN" });
+        };
+
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await act(async () => {
+            await forgetStarted;
+        });
+
+        // The saved copy is still being dropped; the refusal is already public, so a read that lands now is refused.
+        expect(returnedPrompts.isRefused("t1")).toBe(true);
+
+        await act(async () => {
+            releaseForget?.();
+        });
+    });
+
+    it("forgets a chat's prompts once, when its refusal is published, so a late repeat does not drop a prompt queued after it reopened", async () => {
+        let releaseForget: (() => void) | undefined;
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` needs Node 22.11; the package allows 22.0
+        const forgetting = new Promise<void>((resolve) => {
+            releaseForget = resolve;
+        });
+        const forgetStarted = new Promise<void>((resolve) => {
+            stable.offline.cache = {
+                forgetThreads: async () => {
+                    resolve();
+                    await forgetting;
+                },
+                loadMessages: async () => [],
+                saveMessages: async () => {},
+            } as never;
+        });
+
+        harness.newestPageGate = async () => {
+            throw Object.assign(new Error("Forbidden"), { code: "FORBIDDEN" });
+        };
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await act(async () => {
+            await forgetStarted;
+        });
+
+        // The refusal is public. While the saved copy is still being dropped, the lock is lifted, a read succeeds and shows the chat, and a
+        // prompt is queued.
+        harness.newestPageGate = undefined;
+        act(() => {
+            returnedPrompts.allow("t1", Date.now() + 1);
+            returnedPrompts.add("t1", { clientMessageId: "kept", prompt: "Queued after it reopened", reason: "x" });
+        });
+        stable.offline.refreshTick = 1;
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await vi.waitFor(() => {
+            expect(mounted.container?.textContent).toContain("An earlier answer");
+        });
+        await act(async () => {
+            releaseForget?.();
+        });
+
+        expect(returnedPrompts.list("t1").map((item) => item.prompt)).toStrictEqual(["Queued after it reopened"]);
+        // The late repeat of the old refusal does not blank the chat that reopened since.
+        expect(mounted.container?.textContent).toContain("An earlier answer");
+    });
+
+    it("treats a start the server refuses for the chat like a refused read: no item is kept or given back", async () => {
+        const { ChatError } = await import("@/chat/chat-api");
+        const forgotten: string[][] = [];
+
+        stable.offline.cache = {
+            forgetThreads: async (ids: string[]) => {
+                forgotten.push(ids);
+            },
+            saveMessages: async () => {},
+        } as never;
+
+        await openChat();
+        typeInto("Go on");
+
+        await act(async () => {
+            buttonNamed("Send")?.click();
+            await vi.waitFor(() => {
+                expect(harness.settleStart).toBeDefined();
+            });
+        });
+        await act(async () => {
+            harness.settleStart?.(new ChatError("Thread not found", { code: "thread_not_found", isRefusal: true, status: 404 }));
+            await vi.waitFor(() => {
+                expect(returnedPrompts.isRefused("t1")).toBe(true);
+            });
+        });
+
+        // Nothing of the chat stays on the device to reopen offline.
+        expect(forgotten).toContainEqual(["t1"]);
+        stable.offline.cache = undefined;
+
+        expect(returnedPrompts.list("t1")).toStrictEqual([]);
+        expect(buttonNamed("Resend")).toBeUndefined();
+    });
+
+    it("moves a new chat's other returned prompts to its thread when a later send starts it", async () => {
+        harness.routeThreadId = "new";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await sendAndRefuse("First try");
+        typeInto("Second try");
+        harness.holdStart = false;
+
+        await act(async () => {
+            buttonNamed("Send")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(2);
+            });
+        });
+
+        await vi.waitFor(() => {
+            expect(returnedPrompts.list("t1").map((item) => item.prompt)).toStrictEqual(["First try"]);
+        });
+
+        expect(returnedPrompts.list("new")).toStrictEqual([]);
+        expect(mounted.container?.textContent).toContain("First try");
+    });
+
+    it("resends a returned prompt under its own id, leaves the box as it is, and takes the item off once the start answers", async () => {
+        await openChat();
+        await sendAndRefuse("Go on");
+        typeInto("Something else");
+        harness.holdStart = false;
+
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+            await vi.waitFor(() => {
+                expect(buttonNamed("Resend")).toBeUndefined();
+            });
+        });
+
+        expect(harness.startedIds).toHaveLength(2);
+        expect(harness.startedIds[1]).toBe(harness.startedIds[0]);
+        expect(messageBox().value).toBe("Something else");
+        expect(returnedPrompts.list("t1")).toStrictEqual([]);
+    });
+
+    it("sends the text of a returned prompt from the box under its id, so the message is saved once", async () => {
+        await openChat();
+        await sendAndRefuse("Go on");
+        typeInto("Go on");
+        harness.holdStart = false;
+
+        await act(async () => {
+            buttonNamed("Send")?.click();
+            await vi.waitFor(() => {
+                expect(buttonNamed("Resend")).toBeUndefined();
+            });
+        });
+
+        expect(harness.startedIds).toHaveLength(2);
+        expect(harness.startedIds[1]).toBe(harness.startedIds[0]);
+    });
+
+    it("discards a returned prompt without sending it", async () => {
+        await openChat();
+        await sendAndRefuse("Go on");
+
+        act(() => {
+            buttonNamed("Discard")?.click();
+        });
+
+        expect(buttonNamed("Resend")).toBeUndefined();
+        expect(returnedPrompts.list("t1")).toStrictEqual([]);
+        expect(harness.startedIds).toHaveLength(1);
+    });
+
+    it("shows no returned prompt of a chat the server refuses", async () => {
+        returnedPrompts.add("t1", { clientMessageId: "a", prompt: "Saved but unseen", reason: "x" });
+        harness.newestPageGate = async () => {
+            throw Object.assign(new Error("Forbidden"), { code: "FORBIDDEN" });
+        };
+
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+
+        await vi.waitFor(() => {
+            expect(returnedPrompts.list("t1")).toStrictEqual([]);
+        });
+
+        expect(mounted.container?.textContent).not.toContain("Saved but unseen");
+        expect(buttonNamed("Resend")).toBeUndefined();
+        harness.newestPageGate = undefined;
+    });
+
+    it("keeps a returned prompt when its chat is left, and shows it again when the chat is opened", async () => {
+        await openChat();
+        await sendAndRefuse("Go on");
+
+        act(() => {
+            mounted.root?.unmount();
+        });
+        mounted.root = createRoot(mounted.container as HTMLElement);
+
+        await openChat();
+
+        expect(mounted.container?.textContent).toContain("Go on");
+        expect(buttonNamed("Resend")).toBeDefined();
     });
 });
 
@@ -414,6 +1291,8 @@ describe("the chat screen filling its history after the newest page", () => {
     const mounted: { container?: HTMLElement; root?: Root } = {};
 
     beforeEach(() => {
+        // A refusal an earlier test recorded for the chat must not reach this one.
+        returnedPrompts.clear();
         harness.hasOlder = true;
         // React reads this to allow `act` outside a testing library.
         Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);

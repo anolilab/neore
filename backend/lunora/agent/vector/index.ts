@@ -10,6 +10,7 @@ import { encodeVector } from "../../embed";
 import { isAccountDeletionUnderway } from "../../gdpr/deletion-guard";
 import { mergedStream, stream } from "../../lib/streams";
 import { deleteVectorRow } from "../table-writes";
+import { newMemoryBucket } from "./memory-bucket";
 import {
     type EmbeddingsWithoutDenormalizedFields,
     findVectorTable,
@@ -144,7 +145,11 @@ export const insertBatch = internalMutation
 
         return await Promise.all(
             args.vectors.map(async ({ messageId, ...vector }) => {
-                const embeddingId = await insertVector(ctx, args.vectorDimension, vector);
+                // A memory vector gets its probe bucket here, stored with the row: every writer of one stamps it.
+                const embeddingId = await insertVector(ctx, args.vectorDimension, {
+                    ...vector,
+                    ...(vector.table === "memories" && { memory_bucket: newMemoryBucket() }),
+                });
 
                 if (messageId) {
                     await ctx.db.patch("messages", messageId, { embeddingId });

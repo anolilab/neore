@@ -7,6 +7,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { hasEnoughTurns } from "../agent/thread-search-plan";
+import { beginCleanupErasure } from "../admin/cleanup";
 import { deleteMergedGuest } from "../auth/hooks";
 import { FOLLOW_MERGE_PAGE_SIZE } from "../chat/follows/follow-writes";
 import { requireOwnCollectionId } from "../knowledge/documents-shared";
@@ -72,10 +73,18 @@ import {
     shardLocalTables,
     USER_REFERENCE_FIELDS,
 } from "./account-merge";
-import { IMPORT_MARKER_EXPIRES_AT, IMPORT_MARKER_SCOPE, MERGE_CLEARED_SCOPE, MERGE_PINS_LEFT_SCOPE, pinsLeftShard, resolvePinsLeft } from "./account-merge";
+import {
+    IMPORT_MARKER_EXPIRES_AT,
+    IMPORT_MARKER_SCOPE,
+    legacyRowDigest,
+    MERGE_CLEARED_SCOPE,
+    MERGE_PINS_LEFT_SCOPE,
+    pinsLeftShard,
+    resolvePinsLeft,
+} from "./account-merge";
 import { clearPlanOf, dropMergeGeneration, dropPinsLeft, mergeGenerationCurrent, moveSharedPinRouteOf } from "./account-merge";
 import { claimHeld, claimKey, purgeExpiredClaims, releaseKey } from "./claim-once";
-import { eraseWaitUntil, isAccountMoving } from "./account-moves";
+import { CLEANUP_ADMISSION_MS, eraseWaitUntil, erasureStateOf, insertCleanupMarker, isAccountMoving } from "./account-moves";
 import { runInShard } from "./shard-context";
 import { schemaWithShardedTables } from "./test-schema";
 import { mergedGuestTarget, setShardRoute, shardRouteOwner } from "./shard-routes";
@@ -277,6 +286,7 @@ const fakeShards = (
     let followsLeft = follows;
     /** Owner shards whose pin move finds an erasure of either account begun. */
     const erasingAt = new Set<string>();
+    const deferringAt = new Set<string>();
     /** Owner shards whose own merge's clear has moved their pins away (`pinsLeftShard`). */
     const pinsLeft = new Set<string>();
     /** Of those, the ones whose merge stopped before re-pointing their routes (`abandonPinsLeft`). */
@@ -461,6 +471,11 @@ const fakeShards = (
                     return { erasing: true, hasMore: false } as never;
                 }
 
+                // An owner shard that sees a young unconfirmed cleanup candidate defers and moves nothing.
+                if (deferringAt.has(shardKey)) {
+                    return { deferred: true, hasMore: false } as never;
+                }
+
                 // One pin per call, so a thread with several takes several steps.
                 const pin = pinRows.find((each) => each.ownerId === shardKey && each.threadId === args.threadId && each.userId === args.from);
 
@@ -500,6 +515,7 @@ const fakeShards = (
         abandoned,
         call,
         calls,
+        deferringAt,
         deletedGuests,
         erasingAt,
         followPageCalls: () => followPageCalls,
@@ -1181,6 +1197,42 @@ describe("mergeGuestInto", () => {
         // Nothing moved past the erasure: the pin and its route still name the guest.
         expect(pinRows[0]!.userId).toBe("guest");
         expect(routes[0]!.userId).toBe("guest");
+    });
+
+    it("waits and keeps the guest and its progress when an owner shard sees a young cleanup candidate as the pins step moves its pins", async () => {
+        const { call, deferringAt, deletedGuests, keptGuests, pinRows } = fakeShards({ guest: { threads: [{ _id: "t1", userId: "guest" }] } }, 2, {
+            pins: [{ ownerId: "owner-a", threadId: "shared-1", userId: "guest" }],
+        });
+
+        deferringAt.add("owner-a");
+
+        let resume: MergeProgress | undefined;
+        const results: Awaited<ReturnType<typeof mergeGuestInto>>[] = [];
+
+        do {
+            results.push(await mergeGuestInto(call, REFERENCES, "guest", "user", resume === undefined ? {} : { resume }));
+            resume = results.at(-1)!.next ?? undefined;
+        } while (resume !== undefined && results.at(-1)!.delayMs === undefined && results.length < 50);
+
+        const last = results.at(-1)!;
+
+        expect(last).toMatchObject({ delayMs: 60_000, next: expect.objectContaining({ phase: "pins" }) });
+        expect(last).not.toMatchObject({ stopped: true });
+        expect(keptGuests).toStrictEqual([]);
+        expect(deletedGuests).toStrictEqual([]);
+        expect(pinRows[0]!.userId).toBe("guest");
+
+        // The candidate goes (reclaimed or taken back): the same progress moves on and the pin moves.
+        deferringAt.clear();
+        resume = last.next ?? undefined;
+
+        do {
+            results.push(await mergeGuestInto(call, REFERENCES, "guest", "user", resume === undefined ? {} : { resume }));
+            resume = results.at(-1)!.next ?? undefined;
+        } while (resume !== undefined && results.length < 100);
+
+        expect(results.at(-1)).toMatchObject({ next: null });
+        expect(pinRows[0]!.userId).toBe("user");
     });
 
     it("copies no row while contributor entries are left to hand over: the next run goes on handing them over", async () => {
@@ -2234,6 +2286,37 @@ describe("reassignGlobalRows", () => {
         }
     });
 
+    it("re-points the account a guest's saved send claims belong to when the guest merges, so the account's erasure finds them", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                await context.db.insert("startClaimRoutes", { accountId: "guest-a", createdAt: 1, ownerId: "owner", userId: "guest-a" });
+            });
+
+            const { generation } = (await harness.run(
+                async (context: any) => await context.runMutation(acquireMergeLease, { from: "guest-a", to: "account-n" }),
+            )) as { generation: number };
+
+            for (let call = 1; call <= 20; call += 1) {
+                const { done } = (await harness.run(
+                    async (context: any) => await context.runMutation(reassignGlobalRows, { from: "guest-a", generation, to: "account-n" }),
+                )) as { done: boolean };
+
+                if (done) {
+                    break;
+                }
+            }
+
+            const rows = await harness.run(async (context: any) => await context.db.startClaimRoutes.findMany({ where: { ownerId: "owner" } }));
+
+            // The account owns the route now; the claims on the owner's shard are still tagged with the guest's id (`userId`).
+            expect(rows.page.map((row: any) => [row.accountId, row.userId])).toStrictEqual([["account-n", "guest-a"]]);
+        } finally {
+            harness.close();
+        }
+    });
+
     it("re-points an owner's shared-pin routes to the new account when the owner moves, so a collaborator's route still finds the thread", async () => {
         const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
 
@@ -3236,6 +3319,211 @@ describe("deleteMergedGuest", () => {
         } finally {
             harness.close();
         }
+    });
+});
+
+describe("a guest merge against an admin cleanup of the same guest", () => {
+    const start = async (harness: ReturnType<typeof lunoraTest>) =>
+        await harness.run(async (context: any) => {
+            await context.db.insert(
+                "user",
+                { _id: "user", createdAt: 0, email: "u@example.com", emailVerified: true, name: "U", updatedAt: 0 },
+                { allowExplicitId: true },
+            );
+
+            const { generation } = await context.runMutation(acquireMergeLease, { from: "guest", to: "user" });
+
+            return await context.runMutation(beginMergeRun, { from: "guest", generation, to: "user" });
+        });
+    const kinds = async (harness: ReturnType<typeof lunoraTest>): Promise<string[]> => {
+        const { page } = await harness.run(
+            async (context: any) => await context.db.accountMoves.findMany({ consistency: "primary", where: { userId: "guest" } }),
+        );
+
+        return page.map((row: { kind: string }) => row.kind);
+    };
+
+    it("is refused by the cleanup once the merge has written its marker, which the merge writes before it reads for an erasing marker", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            expect(await start(harness)).toMatchObject({ stopped: false });
+            expect(
+                await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId: "guest" })),
+            ).toStrictEqual({ deletionBegun: false, started: false });
+            expect(await kinds(harness)).toStrictEqual(["merging"]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("waits, keeping its progress and markers, when it reads a cleanup marker that is not yet confirmed", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+        // One fixed clock for the whole test: what the merge asks to wait for is then an exact value.
+        const now = 1_800_000_000_000;
+
+        vi.useFakeTimers({ now, toFake: ["Date"] });
+
+        const progressRow = async () =>
+            await harness.run(async (context: any) => {
+                const { page } = await context.db.idempotencyClaims.findMany({ where: { key: "guest", scope: MERGE_PROGRESS_SCOPE } });
+
+                return page.map((row: { result?: string }) => row.result);
+            });
+
+        try {
+            // The cleanup's candidate marker is there first (inserted, not yet confirmed); the hand-over then marks the guest, as it does
+            // between a cleanup's read and its confirmation.
+            await harness.run(async (context: any) => await insertCleanupMarker(context, "guest", "run-a", now));
+            await harness.run(async (context: any) => await context.runMutation(recordGuestMerge, { from: "guest", to: "user" }));
+
+            const before = await progressRow();
+            const begun = (await start(harness)) as { pinWritesUntil: number | null; stopped: boolean };
+
+            expect(begun.stopped).toBe(false);
+            // Waits exactly the admission window from now.
+            expect(begun.pinWritesUntil).toBe(now + CLEANUP_ADMISSION_MS);
+
+            // The progress record is unchanged, and the merge's marker stays beside the cleanup's.
+            expect(before).toHaveLength(1);
+            expect(await progressRow()).toStrictEqual(before);
+            const markerKinds = await kinds(harness);
+
+            expect(markerKinds.toSorted((first, second) => first.localeCompare(second))).toStrictEqual(["erasing", "merging"]);
+        } finally {
+            vi.useRealTimers();
+            harness.close();
+        }
+    });
+
+    it("stops, and drops its progress, when the cleanup marker is young but confirmed", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId: "guest" }));
+
+            expect(await start(harness)).toMatchObject({ stopped: true });
+
+            const progress = await harness.run(async (context: any) => {
+                const { page } = await context.db.idempotencyClaims.findMany({ where: { key: "guest", scope: MERGE_PROGRESS_SCOPE } });
+
+                return page.length;
+            });
+
+            expect(progress).toBe(0);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("reads an account deletion's marker, a confirmed cleanup's, and an old unconfirmed one as an erasure, and a young unconfirmed one as admitting", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            await harness.run(async (context: any) => await context.db.insert("accountMoves", { createdAt: 1, kind: "erasing", userId: "deleting" }));
+            await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId: "confirmed" }));
+            await harness.run(async (context: any) => await insertCleanupMarker(context, "candidate", "run-b", Date.now()));
+
+            const stateOf = async (userId: string, now: number) => await harness.run(async (context: any) => await erasureStateOf(context, userId, now));
+
+            expect(await stateOf("deleting", Date.now())).toBe("erasing");
+            expect(await stateOf("confirmed", Date.now())).toBe("erasing");
+            expect(await stateOf("candidate", Date.now())).toBe("admitting");
+            expect(await stateOf("candidate", Date.now() + CLEANUP_ADMISSION_MS + 1000)).toBe("erasing");
+        } finally {
+            harness.close();
+        }
+    });
+});
+
+describe("a merge's steps against a cleanup's marker", () => {
+    const importOnce = async (harness: ReturnType<typeof lunoraTest>) =>
+        await harness.run(async (context: any) => {
+            const { generation } = await context.runMutation(acquireMergeLease, { from: "guest", to: "user" });
+
+            await context.runMutation(recordGuestMerge, { from: "guest", to: "user" });
+
+            return await context.runMutation(importShardRows, { from: "guest", generation, rows: [], table: "runWebhooks", to: "user" });
+        });
+
+    it("goes on, keeping its progress, past a young unconfirmed cleanup candidate", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            await harness.run(async (context: any) => await insertCleanupMarker(context, "guest", "run-a", Date.now()));
+
+            expect(await importOnce(harness)).not.toMatchObject({ erasing: true });
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("reclaims an expired unconfirmed candidate instead of stopping for it, and stops for a confirmed cleanup", async () => {
+        const stale = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            await stale.run(async (context: any) => await insertCleanupMarker(context, "guest", "run-dead", Date.now() - 10 * CLEANUP_ADMISSION_MS));
+
+            expect(await importOnce(stale)).not.toMatchObject({ erasing: true });
+        } finally {
+            stale.close();
+        }
+
+        const confirmed = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            await confirmed.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId: "guest" }));
+
+            expect(await importOnce(confirmed)).toMatchObject({ erasing: true });
+        } finally {
+            confirmed.close();
+        }
+    });
+});
+
+describe("importShardRows for eventWebhookHosts and removals", () => {
+    const run = async (approvedAt: number, revokedAt: number | undefined) => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            return await harness.run(async (context: any) => {
+                if (revokedAt !== undefined) {
+                    await context.db.insert("eventWebhookRevocations", { createdAt: revokedAt, host: "hooks.example.com", userId: "user" });
+                }
+
+                const { generation } = await context.runMutation(acquireMergeLease, { from: "guest", to: "user" });
+
+                await context.runMutation(importShardRows, {
+                    from: "guest",
+                    generation,
+                    rows: [{ _id: "g1", createdAt: approvedAt, host: "hooks.example.com", userId: "guest" }],
+                    table: "eventWebhookHosts",
+                    to: "user",
+                });
+
+                const stored = await context.db.eventWebhookHosts.findMany({ consistency: "primary", where: { userId: "user" } });
+
+                return stored.page.length;
+            });
+        } finally {
+            harness.close();
+        }
+    };
+
+    it("skips a guest approval older than the account's removal of the host", async () => {
+        expect(await run(10, 20)).toBe(0);
+    });
+
+    it("skips a guest approval made at the very time of the account's removal, which the removal holds", async () => {
+        expect(await run(20, 20)).toBe(0);
+    });
+
+    it("skips a guest approval made after the account's removal of the host, which only the account's own approval restores", async () => {
+        expect(await run(30, 20)).toBe(0);
+    });
+
+    it("copies a guest approval when the account never removed the host", async () => {
+        expect(await run(10, undefined)).toBe(1);
     });
 });
 
@@ -7565,6 +7853,112 @@ describe("guest merge: memories the account deleted or retired while the merge c
         );
 
         await expect(scopeWalkDone()).resolves.toBe(true);
+    });
+
+    describe("a memory vector's owner key", () => {
+        const GUEST_KEY = "m|memories|guest";
+        const OWNER_KEY = "m|memories|user";
+
+        /** An id of `embeddings_1024` this shard does not hold yet. */
+        const freshVector1024Id = async (): Promise<string> =>
+            await harness.run(async (context: any) => {
+                const id = await context.db.insert("embeddings_1024", { model: "m", table: "memories", userId: "guest", vector });
+
+                await context.db.delete("embeddings_1024", id);
+
+                return id as string;
+            });
+        const guestVector = (id: string): Row => {
+            return { _id: id, memory_scope: "u", model: "m", model_table_userId: GUEST_KEY, table: "memories", userId: "guest", vector };
+        };
+        const importVector = async (row: Row) =>
+            (await harness.run(async (context: any) => await asLeaseHolder(context, importShardRows, { rows: [row], table: "embeddings_1024" }))) as {
+                imported: number;
+            };
+        const takeBack = async (id: string) =>
+            (await harness.run(async (context: any) => await asLeaseHolder(context, dropRowsGoneFromGuest, { ids: [id], table: "embeddings_1024" }))) as {
+                dropped: number;
+            };
+        const patchCopy = async (id: string, fields: Record<string, unknown>) =>
+            await harness.run(async (context: any) => await context.db.patch("embeddings_1024", id, fields));
+        const copyOf = async (id: string) => (await harness.run(async (context: any) => await context.db.get("embeddings_1024", id))) as Row | null;
+        const markerResultOf = async (id: string) =>
+            (
+                (await harness.run(
+                    async (context: any) =>
+                        await context.db
+                            .query("idempotencyClaims")
+                            .withIndex("by_scope_key", (q: any) => q.eq("scope", IMPORT_MARKER_SCOPE).eq("key", `guest:embeddings_1024:${id}`))
+                            .first(),
+                )) as { result: string }
+            ).result;
+
+        it("is written with the copy, and a repair that corrects it to the account's is no edit: the guest's delete still takes the copy back", async () => {
+            const id = await freshVector1024Id();
+
+            const imported = await importVector(guestVector(id));
+
+            expect(imported.imported).toBe(1);
+            expect(await copyOf(id)).toMatchObject({ model_table_userId: GUEST_KEY });
+
+            // The memory read-back's repair on the new shard (`patchMemoryVectorKeys`).
+            await patchCopy(id, { model_table_userId: OWNER_KEY });
+
+            const taken = await takeBack(id);
+
+            expect(taken.dropped).toBe(1);
+            expect(await copyOf(id)).toBeNull();
+        });
+
+        it("still counts an edit of the copy's other content: the guest's delete leaves it", async () => {
+            const id = await freshVector1024Id();
+
+            await importVector(guestVector(id));
+            await patchCopy(id, { memory_scope: "b:somebot", model_table_userId: OWNER_KEY });
+
+            const taken = await takeBack(id);
+
+            expect(taken.dropped).toBe(0);
+            expect(await copyOf(id)).not.toBeNull();
+        });
+
+        it("accepts an import marker recorded before the key was derived: it held the digest of the whole row", async () => {
+            const id = await freshVector1024Id();
+
+            await importVector(guestVector(id));
+
+            const copy = (await copyOf(id)) as Row;
+            const legacy = await legacyRowDigest(copy);
+
+            expect(legacy).not.toBe(await markerResultOf(id));
+
+            // Rewritten as the code before the change left it.
+            await harness.run(async (context: any) => {
+                const marker = await context.db
+                    .query("idempotencyClaims")
+                    .withIndex("by_scope_key", (q: any) => q.eq("scope", IMPORT_MARKER_SCOPE).eq("key", `guest:embeddings_1024:${id}`))
+                    .first();
+
+                await context.db.patch("idempotencyClaims", marker._id, { result: legacy });
+            });
+
+            const taken = await takeBack(id);
+
+            expect(taken.dropped).toBe(1);
+        });
+
+        it("keeps the account's corrected key when the merge writes the guest's row over an unchanged copy", async () => {
+            const id = await freshVector1024Id();
+
+            await importVector(guestVector(id));
+            await patchCopy(id, { model_table_userId: OWNER_KEY });
+
+            // The guest's row changed after the copy (its scope), and the copy is still what the merge wrote: it is replaced, the key is the new shard's.
+            const again = await importVector({ ...guestVector(id), memory_scope: "p:project" });
+
+            expect(again.imported).toBe(0);
+            expect(await copyOf(id)).toMatchObject({ memory_scope: "p:project", model_table_userId: OWNER_KEY });
+        });
     });
 
     it("takes a row it does not copy out of a digest already on the shard", async () => {

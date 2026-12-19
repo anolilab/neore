@@ -780,6 +780,11 @@ msgstr "{0} / {MAX_PARALLEL} 個を選択中"
 msgid "{0} of {MAX_REFERENCE_IMAGES} references selected"
 msgstr "{0} / {MAX_REFERENCE_IMAGES} 枚の参照画像を選択中"
 
+#. placeholder {0}: shown.length
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "{0} of {MAX_TERMS} terms"
+msgstr "{MAX_TERMS} 件中 {0} 件"
+
 #. placeholder {0}: selection.length
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
 msgid "{0} of {maxReferences} selected"
@@ -1187,6 +1192,10 @@ msgstr "{hostLabel} に接続されていません。"
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} lists only part of this change; {0} files are not in the guide."
 msgstr "{hostLabel} はこの変更の一部しか一覧に表示していません。{0} 個のファイルはガイドに含まれていません。"
+
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "{hostLabel} now shortens this description, so your description cannot be saved here. The title can still be saved."
+msgstr "{hostLabel} がこの説明を短縮するようになったため、入力した説明はここでは保存できません。タイトルは引き続き保存できます。"
 
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "{hostLabel} opens a new {requestNoun} that undoes the merged change. It is a separate change for you to review and merge."
@@ -1808,6 +1817,10 @@ msgstr "月額 $20 で ChatGPT、Midjourney、Runway などを置き換え。無
 msgid "1 {from} in other currencies"
 msgstr "1 {from} の他通貨での価格"
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "1 day"
+msgstr "1日"
+
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "1 Day"
 msgstr "1 日"
@@ -1931,6 +1944,7 @@ msgid "3. Paste its answer"
 msgstr "3. その回答を貼り付けます"
 
 #: src/features/admin/components/ban-user-dialog.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
 msgid "30 days"
 msgstr "30 日"
 
@@ -1987,6 +2001,7 @@ msgid "52-week range"
 msgstr "52 週レンジ"
 
 #: src/features/admin/components/ban-user-dialog.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
 msgid "7 days"
 msgstr "7 日"
 
@@ -2111,6 +2126,7 @@ msgstr "コミットはサーバーではなく、このコンピューターで
 msgid "A commit stages plain paths inside the repository."
 msgstr "コミットがステージできるのは、リポジトリ内の通常のパスだけです。"
 
+#: src/routes/(public)/snapshot/$token.tsx
 #: src/routes/(public)/thread/$token.tsx
 msgid "A conversation shared from Neore Chat."
 msgstr "Neore Chat から共有された会話です。"
@@ -2168,6 +2184,10 @@ msgstr ""
 msgid "A fork of this chat is still opening. Try again in a moment."
 msgstr "このチャットのフォークはまだ開いている途中です。しばらくしてからもう一度お試しください。"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "A frozen copy of this chat that expires. Later messages never appear, and the live chat is not shared."
+msgstr "有効期限のあるこのチャットの固定コピーです。以降のメッセージは表示されず、実際のチャットは共有されません。"
+
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "A GitHub link to a skill folder or its SKILL.md, a skills.sh link, or an npx skills add command. Only the SKILL.md is imported; scripts and other files in the skill are not."
 msgstr "スキルフォルダまたはその SKILL.md への GitHub リンク、skills.sh のリンク、または npx skills add コマンド。インポートされるのは SKILL.md のみで、スキル内のスクリプトやその他のファイルはインポートされません。"
@@ -2195,6 +2215,10 @@ msgstr "この{requestNoun}のガイドはすでに作成中です。"
 #: src/features/chat/header/commit-reasons.ts
 msgid "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer."
 msgstr "フックがコミットの内容を変更したため、プッシュしませんでした。コミットはこのコンピューターに残っています。"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "A host name can contain only letters, digits, dots and hyphens."
+msgstr "ホスト名に使えるのは、英字、数字、ドット、ハイフンだけです。"
 
 #: src/features/evals/components/case-fields.tsx
 msgid "A JSON Schema the answer must satisfy"
@@ -2720,6 +2744,7 @@ msgstr "月別アクティビティ"
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Add"
 msgstr "追加"
@@ -2778,6 +2803,10 @@ msgstr "タグを追加"
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Add a tag..."
 msgstr "タグを追加..."
+
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Add a word or name to keep from the models"
+msgstr "モデルに渡したくない単語や名前を追加"
 
 #: src/features/auth/components/settings/account/accounts-card.tsx
 #: src/features/layout/components/nav-user.tsx
@@ -3042,6 +3071,7 @@ msgstr "お気に入りに追加"
 msgid "Add to my review"
 msgstr "自分のレビューに追加"
 
+#: src/features/develop/components/files-tab.tsx
 #: src/features/develop/components/review-diff.tsx
 msgid "Add to review"
 msgstr "レビューに追加"
@@ -3912,6 +3942,10 @@ msgstr "許可されたリージョン"
 msgid "Allowed tools"
 msgstr "許可するツール"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "allowlist"
+msgstr "許可リスト"
+
 #: src/features/workflow/components/nodes/audio-node.tsx
 msgid "Alloy (Neutral)"
 msgstr "Alloy（ニュートラル）"
@@ -4021,6 +4055,14 @@ msgstr "アーカイブ済みのチャットではサイドチャットを開始
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "An attached image was not accepted. Remove it or attach a PNG, JPEG, WebP or GIF image."
 msgstr "添付された画像は受け付けられませんでした。削除するか、PNG、JPEG、WebP、GIF の画像を添付してください。"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "An earlier revision is shown while the latest loads…"
+msgstr "最新のリビジョンを読み込む間、以前のリビジョンを表示しています…"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "An earlier revision is shown; the latest could not be loaded."
+msgstr "以前のリビジョンを表示しています。最新のものを読み込めませんでした。"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "An Encrypt Key is required: Feishu only signs events when one is set, and unsigned events are refused."
@@ -4266,6 +4308,11 @@ msgstr "期間を問わず"
 msgid "Anyone with a guest link can leave you a message here. Nothing they write runs until you send it."
 msgstr "ゲストリンクを持っている人は、ここにメッセージを残せます。あなたが送信するまで、書かれた内容は実行されません。"
 
+#: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Anyone with the link"
+msgstr "リンクを知っている全員"
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Anyone with the link can read this page. Comments are never shown. Turning it off revokes the link."
 msgstr "リンクを知っている人は誰でもこのページを閲覧できます。コメントは表示されません。オフにするとリンクは無効になります。"
@@ -4449,11 +4496,19 @@ msgstr "承認"
 msgid "Approve {tool} once"
 msgstr "{tool} を今回のみ承認"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Approve a callback host"
+msgstr "コールバックのホストを承認"
+
 #: src/features/auth/components/device-approval.tsx
 #: src/features/auth/components/device-code-parts.tsx
 #: src/routes/auth/device.tsx
 msgid "Approve a code"
 msgstr "コードを承認"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Approve host"
+msgstr "ホストを承認"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Approve runs the call once and the reply continues from its result. Deny sends a denial back to the model, which carries on without that tool."
@@ -4462,6 +4517,10 @@ msgstr "承認すると、呼び出しを 1 回実行し、その結果から返
 #: src/features/coding-agents/components/setup-approval-button.tsx
 msgid "Approve setup"
 msgstr "セットアップを承認"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Approve the callback hosts that Events webhooks may send to."
+msgstr "イベントの Webhook の送信先にできるコールバックのホストを承認します。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Approve the request in the desktop app on {name}."
@@ -4476,6 +4535,19 @@ msgstr "承認済み"
 msgid "Approved — running tool"
 msgstr "承認済み — ツールを実行中"
 
+#. placeholder {0}: new Date(row.createdAt).toLocaleDateString(i18n.locale)
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Approved {0}"
+msgstr "承認日 {0}"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+#~ msgid "Approved {0}."
+#~ msgstr "{0} を承認しました。"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Approved {approvalSaved}."
+msgstr "{approvalSaved} を承認しました。"
+
 #: src/features/develop/components/inbox-list.tsx
 msgid "Approved and not a draft. Branch protection is not checked."
 msgstr "承認済みで、ドラフトではありません。ブランチ保護は確認されません。"
@@ -4484,11 +4556,20 @@ msgstr "承認済みで、ドラフトではありません。ブランチ保護
 msgid "Approved automatically — low risk"
 msgstr "自動承認済み — 低リスク"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "approved hosts"
+msgstr "承認済みホスト"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Approved hosts"
+msgstr "承認済みのホスト"
+
 #: src/features/settings/components/chat/setup-approvals-settings.tsx
 msgid "Approved repository setups"
 msgstr "承認済みのリポジトリセットアップ"
 
 #: src/features/auth/components/device-approval.tsx
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Approving…"
 msgstr "承認しています…"
 
@@ -4831,6 +4912,7 @@ msgid "Assigned to"
 msgstr "担当"
 
 #: src/features/chat/forward/forward-selection-bar.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
 msgid "Assistant"
 msgstr "アシスタント"
 
@@ -4913,6 +4995,7 @@ msgid "Attachment"
 msgstr "添付ファイル"
 
 #: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
 msgid "Attachment (hidden)"
 msgstr "添付ファイル（非表示）"
 
@@ -6186,6 +6269,14 @@ msgstr "キャッシュ入力"
 msgid "call me"
 msgstr "呼び名"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "callback hosts"
+msgstr "コールバックホスト"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Callback hosts can't be changed while impersonating."
+msgstr "なりすまし中は、コールバックホストを変更できません。"
+
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Cambodia"
 msgstr "カンボジア"
@@ -6259,6 +6350,7 @@ msgstr "カナダ"
 #: src/features/auth/components/organization/update-member-role-dialog.tsx
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
 #: src/features/auth/components/settings/api-key/api-key-delete-dialog.tsx
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
 #: src/features/auth/components/team/add-team-member-dialog.tsx
 #: src/features/auth/components/team/create-team-dialog.tsx
@@ -6276,6 +6368,8 @@ msgstr "カナダ"
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 #: src/features/chat/pins/pin-item.tsx
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 #: src/features/chat/thread-list/snooze-until-dialog.tsx
 #: src/features/chat/thread/composer-draw-dialog.tsx
@@ -6626,6 +6720,10 @@ msgstr "変更あり"
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Changed by an admin"
 msgstr "管理者が変更しました"
+
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Changed on {hostLabel}"
+msgstr "{hostLabel} で変更されました"
 
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "Changes from the last refinement"
@@ -7887,10 +7985,15 @@ msgstr "{0} の {rangeLabel} 行にコメント"
 msgid "Comment on file"
 msgstr "ファイルにコメント"
 
+#. placeholder {0}: strandedComposer.line
 #. placeholder {0}: target.line
 #: src/features/develop/components/review-diff.tsx
 msgid "Comment on line {0}"
 msgstr "{0} 行目にコメント"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Comment on line {line} of {path}"
+msgstr "{path} の {line} 行目へのコメント"
 
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on lines {rangeLabel}"
@@ -7910,6 +8013,10 @@ msgstr "コメント"
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "Comments for the agent"
 msgstr "エージェント向けのコメント"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Comments whose original comparison could not be verified"
+msgstr "元の比較を確認できなかったコメント"
 
 #: src/features/marketing/data/models-data.ts
 msgid "commercial"
@@ -8406,6 +8513,11 @@ msgstr "パスワード（確認）"
 #: src/features/auth/components/settings/security/change-password-card.tsx
 msgid "Confirm password is required"
 msgstr "確認用パスワードは必須です"
+
+#. placeholder {0}: row.host
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Confirm removal of {0}"
+msgstr "{0} の削除を確認"
 
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 msgid "Confirm your password"
@@ -8976,6 +9088,7 @@ msgstr "会話データ"
 msgid "Conversation history"
 msgstr "会話履歴"
 
+#: src/routes/(public)/snapshot/$token.tsx
 #: src/routes/(public)/thread/$token.tsx
 msgid "Conversation not available"
 msgstr "会話を利用できません"
@@ -9054,6 +9167,10 @@ msgstr "最後のコードブロックをコピーしました"
 msgid "Copied to clipboard"
 msgstr "クリップボードにコピーしました"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "Copied to your chats"
+msgstr "自分のチャットにコピーしました"
+
 #: src/components/copy-button.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
 #: src/features/chat/thread/message-item.tsx
@@ -9066,6 +9183,7 @@ msgstr "コピーしました！"
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
 #: src/features/chat/guest-links/guest-link-panel.tsx
+#: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/chat/thread/message-item.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
@@ -9120,6 +9238,30 @@ msgstr "最後のコードブロックをコピー"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Copy Last Code Block"
 msgstr "最後のコードブロックをコピー"
+
+#. placeholder {0}: check.name
+#: src/features/develop/components/checks-tab.tsx
+msgid "Copy link to {0}"
+msgstr "{0} へのリンクをコピー"
+
+#. placeholder {0}: check.name
+#. placeholder {1}: check.id
+#: src/features/develop/components/checks-tab.tsx
+msgid "Copy link to {0} (run {1})"
+msgstr "{0} へのリンクをコピー (実行 {1})"
+
+#. placeholder {0}: shortSha(commit.sha)
+#: src/features/develop/components/commits-tab.tsx
+msgid "Copy link to commit {0}"
+msgstr "コミット {0} へのリンクをコピー"
+
+#: src/features/develop/components/copy-link-button.tsx
+msgid "Copy link to the new file, line {line}"
+msgstr "新しいファイルの {line} 行目へのリンクをコピー"
+
+#: src/features/develop/components/copy-link-button.tsx
+msgid "Copy link to the old file, line {line}"
+msgstr "古いファイルの {line} 行目へのリンクをコピー"
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 msgid "Copy message"
@@ -9300,6 +9442,10 @@ msgstr "回答できませんでした。もう一度お試しください。"
 msgid "Could not apply the changes"
 msgstr "変更を適用できませんでした"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Could not approve the host. Try again."
+msgstr "ホストを承認できませんでした。もう一度お試しください。"
+
 #: src/features/coding-agents/components/setup-approval-button.tsx
 msgid "Could not approve the setup script."
 msgstr "セットアップスクリプトを承認できませんでした。"
@@ -9400,9 +9546,17 @@ msgstr "確認できませんでした。もう一度試す前に {hostLabel} �
 msgid "Could not confirm the change to auto-merge. Check on {hostLabel} before you try again."
 msgstr "自動マージの変更を確認できませんでした。もう一度試す前に {hostLabel} を確認してください。"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Could not confirm which version of this {requestNoun} you are editing. Reload the page and try again."
+msgstr "この {requestNoun} のどのバージョンを編集しているか確認できませんでした。ページを再読み込みして、もう一度お試しください。"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not connect to the server."
 msgstr "サーバーに接続できませんでした。"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Could not copy automatically. Copy the snapshot link below."
+msgstr "自動でコピーできませんでした。下のスナップショットのリンクをコピーしてください。"
 
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Could not copy automatically. Invite link: {inviteLink}"
@@ -9411,6 +9565,10 @@ msgstr "自動コピーできませんでした。招待リンク：{inviteLink}
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Could not copy automatically. Public link: {publicLink}"
 msgstr "自動コピーできませんでした。公開リンク：{publicLink}"
+
+#: src/features/develop/components/copy-link-button.tsx
+msgid "Could not copy the link"
+msgstr "リンクをコピーできませんでした"
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Could not copy the prompt"
@@ -9503,6 +9661,10 @@ msgstr "リンクできませんでした。もう一度お試しください。
 msgid "Could not load API keys. Try again later."
 msgstr "API キーを読み込めませんでした。後でもう一度お試しください。"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Could not load approved hosts. Try again later."
+msgstr "承認済みのホストを読み込めませんでした。しばらくしてからお試しください。"
+
 #: src/features/canvas/canvas-panel.tsx
 msgid "Could not load image"
 msgstr "画像を読み込めませんでした"
@@ -9569,6 +9731,10 @@ msgstr "このプロジェクトのリポジトリを読み込めませんでし
 #: src/features/projects/components/project-usage-summary.tsx
 msgid "Could not load this project's usage."
 msgstr "このプロジェクトの使用状況を読み込めませんでした。"
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "Could not load this setting. Reload the page to try again."
+msgstr "この設定を読み込めませんでした。ページを再読み込みして、もう一度お試しください。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Could not load tools: {error}"
@@ -9712,6 +9878,10 @@ msgstr "{0} からこの{requestNoun}を更新できませんでした。表示�
 msgid "Could not remove the device."
 msgstr "デバイスを削除できませんでした。"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Could not remove the host. Try again."
+msgstr "ホストを削除できませんでした。もう一度お試しください。"
+
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Could not remove the participant"
 msgstr "参加者を削除できませんでした"
@@ -9797,6 +9967,10 @@ msgstr "保存できませんでした。もう一度お試しください。"
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Could not save your answer. Try again."
 msgstr "回答を保存できませんでした。もう一度お試しください。"
+
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Could not save your sensitive terms"
+msgstr "機密用語を保存できませんでした"
 
 #: src/features/chat/host/host-options.tsx
 msgid "Could not send the change."
@@ -10083,6 +10257,7 @@ msgstr "FLUX、Imagen、Stable Diffusion で画像を作成し、Runway、Luma�
 msgid "Create Invite"
 msgstr "招待を作成"
 
+#: src/features/chat/sharing/snapshot-review.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Create link"
 msgstr "リンクを作成"
@@ -11779,6 +11954,7 @@ msgstr "無効化しています..."
 #: src/features/develop/components/review-panel.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/pages/components/page-kept-draft.tsx
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Discard"
 msgstr "破棄"
 
@@ -12168,8 +12344,12 @@ msgid "Download PNG"
 msgstr "PNG をダウンロード"
 
 #: src/features/settings/components/privacy/data-export.tsx
-msgid "Download started"
-msgstr "ダウンロードを開始しました"
+msgid "Download Removed Hosts"
+msgstr "削除したホストをダウンロード"
+
+#: src/features/settings/components/privacy/data-export.tsx
+#~ msgid "Download started"
+#~ msgstr "ダウンロードを開始しました"
 
 #: src/features/chat/header/thread-download-button.tsx
 msgid "Download Text"
@@ -13226,6 +13406,14 @@ msgstr "enter"
 msgid "Enter a different code"
 msgstr "別のコードを入力"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Enter a host name, not an IP address."
+msgstr "IP アドレスではなくホスト名を入力してください。"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Enter a host name."
+msgstr "ホスト名を入力してください。"
+
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "Enter a model name such as llama3.2 or qwen3:8b"
 msgstr "llama3.2 や qwen3:8b などのモデル名を入力してください"
@@ -13233,6 +13421,10 @@ msgstr "llama3.2 や qwen3:8b などのモデル名を入力してください"
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 msgid "Enter a name for your API key"
 msgstr "API キーの名前を入力"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Enter a public host name such as hooks.example.com."
+msgstr "hooks.example.com のような公開ホスト名を入力してください。"
 
 #: src/features/admin/components/ban-user-dialog.tsx
 msgid "Enter a reason for the ban..."
@@ -13334,6 +13526,18 @@ msgstr "`neore login --device` または `neore-host pair` がターミナルに
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Enter the endpoint URL first"
 msgstr "先にエンドポイント URL を入力してください"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Enter the host name only, without a path or @."
+msgstr "パスや @ を含めず、ホスト名だけを入力してください。"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Enter the host name only, without a port."
+msgstr "ポート番号を含めず、ホスト名だけを入力してください。"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Enter the host name only, without https://."
+msgstr "https:// を含めず、ホスト名だけを入力してください。"
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
 msgid "Enter the logins of the people {hostLabel} should ask to review this {requestNoun}. Reviewers already requested stay requested."
@@ -13670,6 +13874,24 @@ msgstr "イベント"
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Event ends on"
 msgstr "イベント終了日"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Event webhook hosts"
+msgstr "イベント Webhook のホスト"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "events"
+msgstr "イベント"
+
+#. placeholder {0}: row.host
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Events to {0} will stop. Its subscriptions are deleted, and approving the host again does not restore them."
+msgstr "{0} へのイベントは停止します。そのサブスクリプションは削除され、ホストを再承認しても復元されません。"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+#~ msgid "Events to this host will stop."
+#~ msgstr "このホストへのイベント送信は停止します。"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Every {weekday} at {time} UTC"
@@ -14062,6 +14284,10 @@ msgstr "有効期限"
 msgid "Expires {date}"
 msgstr "有効期限 {date}"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Expires {expires}"
+msgstr "{expires} に期限切れ"
+
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Expires in {remainingTime}"
 msgstr "{remainingTime} 後に期限切れ"
@@ -14440,6 +14666,10 @@ msgstr "プリセットを作成できませんでした"
 msgid "Failed to create tag"
 msgstr "タグを作成できませんでした"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Failed to create the snapshot link"
+msgstr "スナップショットのリンクを作成できませんでした"
+
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Failed to create the task"
 msgstr "タスクを作成できませんでした"
@@ -14574,6 +14804,10 @@ msgstr "エクスポートをダウンロードできませんでした"
 #: src/features/vault/components/item-actions.tsx
 msgid "Failed to download file. Please try again."
 msgstr "ファイルをダウンロードできませんでした。もう一度お試しください。"
+
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Failed to download removed hosts"
+msgstr "削除したホストのダウンロードに失敗しました"
 
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Failed to enable all models"
@@ -14804,6 +15038,10 @@ msgstr "許可の取り消しに失敗しました"
 #: src/features/settings/components/chat/setup-approvals-settings.tsx
 msgid "Failed to revoke the approval"
 msgstr "承認を取り消せませんでした"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Failed to revoke the snapshot link"
+msgstr "スナップショットのリンクを無効にできませんでした"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Failed to rotate the secret"
@@ -15051,6 +15289,14 @@ msgstr "タグを更新できませんでした"
 #: src/features/evals/components/dataset-panel.tsx
 msgid "Failed to update the case"
 msgstr "ケースの更新に失敗しました"
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+#~ msgid "Failed to update the image and video setting"
+#~ msgstr ""
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "Failed to update the image, video and speech setting"
+msgstr "画像・動画・音楽・音声の設定を更新できませんでした"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update the quick check"
@@ -18141,6 +18387,7 @@ msgid "Image and video management with transformations"
 msgstr "変換機能付きの画像・動画管理"
 
 #: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
 msgid "Image attachment (hidden)"
 msgstr "画像の添付ファイル（非表示）"
 
@@ -18672,6 +18919,10 @@ msgstr "Inception の拡散ベースの言語モデル"
 msgid "Include the page you are on"
 msgstr "表示中のページを含める"
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Include tool details"
+msgstr "ツールの詳細を含める"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Includes audio generation"
 msgstr "音声生成を含む"
@@ -18737,6 +18988,7 @@ msgstr "インペインティング"
 
 #: ../../packages/ui/src/components/ai-elements/context.tsx
 #: src/components/model-picker/model-picker.tsx
+#: src/features/chat/sharing/shared-thread-page.tsx
 #: src/features/devices/components/device-tool-call.tsx
 #: src/features/evals/components/case-fields.tsx
 #: src/features/evals/components/dataset-panel.tsx
@@ -19388,6 +19640,10 @@ msgstr "履歴をすべて保持"
 msgid "Keep it"
 msgstr "保持する"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Keep my text"
+msgstr "自分のテキストを残す"
+
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 msgid "Keep part of the video. The kept part is re-encoded as MP4 in this browser, which can take a moment."
 msgstr "動画の一部を残します。残した部分はこのブラウザーで MP4 に再エンコードされるため、少し時間がかかることがあります。"
@@ -19395,6 +19651,14 @@ msgstr "動画の一部を残します。残した部分はこのブラウザー
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Keep Permanently"
 msgstr "永続的に保持"
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+#~ msgid "Keep sensitive terms out of image and video prompts"
+#~ msgstr ""
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "Keep sensitive terms out of image, video and speech"
+msgstr "機密用語を画像・動画・音楽・音声に含めない"
 
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Keep the files as uncategorised, or delete them together with the collection. Chats and projects that use the collection stop searching it."
@@ -20236,9 +20500,14 @@ msgstr "{expiresAt} までリンクが有効です"
 msgid "Link at most {MAX_PULL_REQUESTS_PER_ATTACH} pull requests at a time."
 msgstr "一度にリンクできるプルリクエストは最大 {MAX_PULL_REQUESTS_PER_ATTACH} 件です。"
 
+#: src/features/develop/components/copy-link-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Link copied"
 msgstr "リンクをコピーしました"
+
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Link expires in"
+msgstr "リンクの有効期間"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Link preview"
@@ -20402,6 +20671,14 @@ msgstr "さらにコミットを読み込む"
 msgid "Load more files"
 msgstr "さらにファイルを読み込む"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Load more hosts"
+msgstr "ホストをさらに読み込む"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Load more hosts to see it in the list."
+msgstr "一覧に表示するには、さらにホストを読み込んでください。"
+
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
 msgid "Load new prompt"
 msgstr "新しいプロンプトを読み込む"
@@ -20436,6 +20713,10 @@ msgstr ""
 #: src/features/auth/components/settings/api-key/api-keys-card.tsx
 msgid "Loading API keys…"
 msgstr "API キーを読み込み中…"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Loading approved hosts…"
+msgstr "承認済みのホストを読み込んでいます…"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Loading canvas editor..."
@@ -20535,6 +20816,10 @@ msgstr "メッセンジャー接続を読み込んでいます..."
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Loading models…"
 msgstr "モデルを読み込み中…"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Loading more hosts…"
+msgstr "ホストを読み込んでいます…"
 
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
@@ -20656,6 +20941,10 @@ msgstr "ガイドを読み込み中"
 msgid "Loading the linked pull requests…"
 msgstr "リンクされたプルリクエストを読み込み中…"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Loading the preview…"
+msgstr "プレビューを読み込み中…"
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "Loading the sub-agent's requests…"
 msgstr "サブエージェントのリクエストを読み込んでいます…"
@@ -20685,6 +20974,10 @@ msgstr "トリガーを読み込んでいます..."
 msgid "Loading usage…"
 msgstr "使用状況を読み込み中…"
 
+#: src/components/settings/settings-modal.tsx
+msgid "Loading webhook hosts…"
+msgstr "Webhook ホストを読み込み中…"
+
 #: src/routes/(chat)/workflow/$workflowId.tsx
 #: src/routes/(chat)/workflow/shared/$token.tsx
 msgid "Loading workflow..."
@@ -20705,6 +20998,10 @@ msgstr "概要を読み込み中…"
 #: src/features/devices/components/device-scope.tsx
 msgid "Loading your projects…"
 msgstr "プロジェクトを読み込み中…"
+
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Loading your sensitive terms…"
+msgstr "機密用語を読み込み中…"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Loading your servers, connectors and computers…"
@@ -21144,6 +21441,10 @@ msgstr "デフォルトにする"
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Make longer"
 msgstr "長くする"
+
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "Make my own copy"
+msgstr "自分用にコピーを作成"
 
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Make shorter"
@@ -21778,6 +22079,10 @@ msgid "Merged on {hostLabel}."
 msgstr "{hostLabel} 上でマージされました。"
 
 #: src/features/develop/components/merge-panel.tsx
+msgid "Merging waits for the latest state of this {requestNoun}."
+msgstr "この {requestNoun} の最新の状態を待っているため、マージはできません。"
+
+#: src/features/develop/components/merge-panel.tsx
 msgid "Merging…"
 msgstr "マージ中…"
 
@@ -21863,6 +22168,10 @@ msgstr "メッセージはエージェントの処理が終わるまで待機し
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Messages will wait for the reply to finish"
 msgstr "メッセージは返信が終わるまで待ちます"
+
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Messages: {messageCount}"
+msgstr "メッセージ数: {messageCount}"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Messaging apps"
@@ -23758,6 +24067,10 @@ msgstr "履歴はまだありません"
 msgid "No home project"
 msgstr "ホームプロジェクトなし"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "No hosts approved yet. Events are not sent to a callback until its host is approved."
+msgstr "承認済みのホストはまだありません。ホストが承認されるまで、コールバックへイベントは送信されません。"
+
 #: ../../packages/ui/src/components/icon-picker.tsx
 msgid "No icon found"
 msgstr "アイコンが見つかりません"
@@ -24073,6 +24386,10 @@ msgstr "使われなくなったメモリはありません。"
 #: src/features/evals/components/dataset-panel.tsx
 msgid "No runs yet. Start one to score every case."
 msgstr "実行はまだありません。実行を開始してすべてのケースを採点しましょう。"
+
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "No sensitive terms yet."
+msgstr "機密用語はまだありません。"
 
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "No sent prompts match \"{searched}\"."
@@ -24980,6 +25297,14 @@ msgstr "この期間の一部のみが含まれています。"
 msgid "Only participants you @mention answer."
 msgstr "@メンションした参加者のみが回答します。"
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Only people signed in to {organizationName}"
+msgstr "{organizationName} にサインインしている人のみ"
+
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Only people signed in to my organization"
+msgstr "自分の組織にサインインしている人のみ"
+
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "Only PNG, JPEG, WebP or GIF images can be attached, four at most."
 msgstr "添付できるのは PNG、JPEG、WebP、GIF の画像のみで、最大 4 件です。"
@@ -25366,6 +25691,10 @@ msgstr "コマンドパレットとグローバル検索を開く（{0}）"
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Open the Developer tab and start the server."
 msgstr "Developer タブを開いてサーバーを起動してください。"
+
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Open the download"
+msgstr "ダウンロードを開く"
 
 #. placeholder {0}: defaultShortcut("openModelPicker")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
@@ -25931,6 +26260,10 @@ msgstr "組織名が同じです"
 msgid "Organization name updated successfully"
 msgstr "組織名を更新しました"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Organization only"
+msgstr "組織のみ"
+
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-slug-card.tsx
 msgid "Organization Slug"
@@ -26049,6 +26382,7 @@ msgstr "アウトペイント"
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: ../../packages/ui/src/components/ai-elements/context.tsx
 #: src/components/model-picker/model-picker.tsx
+#: src/features/chat/sharing/shared-thread-page.tsx
 #: src/features/devices/components/device-tool-call.tsx
 #: src/features/workflow/components/nodes/output-node.tsx
 #: src/features/workflow/types/index.ts
@@ -28559,6 +28893,10 @@ msgstr "読み取り専用プレビュー - 編集するにはフォークして
 msgid "Read-only shared conversation"
 msgstr "読み取り専用の共有会話"
 
+#: src/features/chat/sharing/shared-thread-page.tsx
+msgid "Read-only snapshot"
+msgstr "読み取り専用のスナップショット"
+
 #: src/features/chat/thread/composer-input.tsx
 msgid "Reading \"{attachmentName}\"…"
 msgstr "「{attachmentName}」を読み込んでいます…"
@@ -29113,6 +29451,10 @@ msgstr "ページを再読み込み"
 msgid "Reload preview"
 msgstr "プレビューを再読み込み"
 
+#: src/components/settings/settings-tab-error.tsx
+msgid "Reload the page"
+msgstr "ページを再読み込み"
+
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "Reload their version"
 msgstr "相手のバージョンを再読み込み"
@@ -29131,6 +29473,7 @@ msgstr ""
 
 #: ../../packages/ui/src/components/ai-elements/attachments.tsx
 #: ../../packages/ui/src/components/combobox.tsx
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/chat/thread/composer-input.tsx
@@ -29157,6 +29500,7 @@ msgstr "「{0}」を削除しますか？"
 #. placeholder {0}: file.name
 #. placeholder {0}: participant.name
 #. placeholder {0}: provider.name
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/thread/ask-user-prompt.tsx
 #: src/features/prompts/components/thread-variables-config.tsx
@@ -29196,6 +29540,10 @@ msgstr "{name} を削除"
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Remove {shown}"
 msgstr "{shown} を削除"
+
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Remove {term}"
+msgstr "{term} を削除"
 
 #: src/features/admin/components/update-user-role-dialog.tsx
 #: src/features/admin/components/user-cell.tsx
@@ -29401,6 +29749,10 @@ msgstr "削除されたサーバー"
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "Removed:"
 msgstr "削除："
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Removing the host…"
+msgstr "ホストを削除しています…"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Rename"
@@ -29987,6 +30339,7 @@ msgstr "メモを付けて再試行"
 msgid "Retrying now"
 msgstr "再試行中"
 
+#: src/features/develop/components/pull-request-view.tsx
 #: src/features/home/components/home-page.tsx
 msgid "Retrying…"
 msgstr "再試行しています…"
@@ -30071,6 +30424,10 @@ msgstr "タスクを確認：{0}"
 msgid "Review the optimized prompt below. You can apply it to update your prompt or reject it to try again."
 msgstr "以下の最適化されたプロンプトを確認してください。適用してプロンプトを更新するか、拒否してやり直すことができます。"
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Review the snapshot"
+msgstr "スナップショットを確認"
+
 #: src/features/develop/components/develop-page.tsx
 msgid "Review what needs you: the description, commits, files, diff and checks of each change, and your own review of it."
 msgstr "対応が必要なものをレビューします。各変更の説明、コミット、ファイル、差分、チェック、そしてご自身のレビューを確認できます。"
@@ -30089,6 +30446,7 @@ msgstr "レビュアーのメモ"
 
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
+#: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 #: src/features/settings/components/chat/setup-approvals-settings.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
@@ -30126,6 +30484,10 @@ msgstr "先に以前のゲストリンクを取り消してから、新しいリ
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
 msgid "Revoke the guest link?"
 msgstr "ゲストリンクを取り消しますか？"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Revoke the snapshot link of {title}"
+msgstr "{title} のスナップショットのリンクを無効にする"
 
 #. placeholder {0}: result.revokedCount
 #: src/features/admin/components/user-sessions-dialog.tsx
@@ -30594,6 +30956,7 @@ msgstr "サウジアラビア"
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 #: src/features/slides/components/slide-editor-dialog.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Save"
@@ -30661,6 +31024,10 @@ msgstr "学習した手順を保存"
 #: src/features/vault/components/site-logins.tsx
 msgid "Save login"
 msgstr "ログインを保存"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Save or discard your earlier comment on this file before you start another."
+msgstr "別のコメントを始める前に、このファイルへの前のコメントを保存するか破棄してください。"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "Save or discard your rule file changes first."
@@ -30751,6 +31118,10 @@ msgstr "{hostLabel} に保存しました。"
 msgid "Saved procedures"
 msgstr "保存済みの手順"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Saved the title on {hostLabel}. The description was not saved."
+msgstr "{hostLabel} にタイトルを保存しました。説明は保存されていません。"
+
 #. placeholder {0}: chosen.name
 #: src/features/evals/components/save-eval-case-action.tsx
 msgid "Saved to \"{0}\""
@@ -30763,6 +31134,10 @@ msgstr "保存するとこの手順はロックされます。アシスタント
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Saving tools…"
 msgstr "ツールを保存中…"
+
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Saving waits for the latest state of this {requestNoun}."
+msgstr "この {requestNoun} の最新の状態を待っているため、保存はできません。"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Saving your answer…"
@@ -30784,6 +31159,7 @@ msgid "Saving..."
 msgstr "保存しています..."
 
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/deliver-to-select.tsx
@@ -31754,6 +32130,10 @@ msgstr "送信中…"
 msgid "Sends a short note and a link to your own chat when a run finishes with a result. The result itself never leaves the app."
 msgstr "実行が結果付きで終了すると、短いメッセージとリンクをあなたのチャットに送ります。結果そのものがアプリの外に出ることはありません。"
 
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Sensitive terms"
+msgstr "機密用語"
+
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/devices/components/devices-settings.tsx
 msgid "Sent"
@@ -32031,6 +32411,10 @@ msgstr "測定できなかったシャードは合計から除外されていま
 msgid "Share"
 msgstr "共有"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Share a snapshot link"
+msgstr "スナップショットのリンクを共有"
+
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
 msgid "Share of spend"
@@ -32100,6 +32484,10 @@ msgstr "共有プロンプト"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Shared skills"
 msgstr "共有スキル"
+
+#: src/routes/(public)/snapshot/$token.tsx
+msgid "Shared snapshot"
+msgstr "共有されたスナップショット"
 
 #: src/features/marketing/components/landing-page.tsx
 msgid "Shared threads"
@@ -32356,6 +32744,10 @@ msgstr "{totalRows} 行中 {firstShown}〜{lastShown} 行を表示"
 msgid "Shown to the assistant so it knows when the skill applies."
 msgstr "スキルをいつ適用するかを判断できるよう、アシスタントに表示されます。"
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Shows what the tools were asked and what they returned, with secrets hidden."
+msgstr "ツールへの依頼内容と返された結果を表示します。機密情報は隠されます。"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
 msgstr "サイドチャット"
@@ -32437,6 +32829,10 @@ msgstr "ガイドを書くには、アカウントにサインインしてくだ
 #: src/routes/(chat)/workflow/shared/$token.tsx
 msgid "Sign in to fork this workflow"
 msgstr "このワークフローをフォークするにはサインインしてください"
+
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "Sign in to make your own copy"
+msgstr "サインインして自分用のコピーを作成"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
 msgid "Sign in to see your chats."
@@ -32905,6 +33301,18 @@ msgstr "o1 より賢い構成"
 msgid "Smooth transitions"
 msgstr "滑らかなトランジション"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Snapshot link"
+msgstr "スナップショットのリンク"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Snapshot link copied. It cannot be shown again, so keep it somewhere safe."
+msgstr "スナップショットのリンクをコピーしました。再表示できないため、安全な場所に保管してください。"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Snapshot link revoked"
+msgstr "スナップショットのリンクを無効にしました"
+
 #: src/features/chat/thread-list/snooze-until-dialog.tsx
 msgid "Snooze"
 msgstr "スヌーズ"
@@ -33008,7 +33416,7 @@ msgid "Someone else has control of this browser."
 msgstr "このブラウザーは別の人が操作しています。"
 
 #: src/components/error-boundary.tsx
-#: src/components/settings/settings-modal.tsx
+#: src/components/settings/settings-tab-error.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Something went wrong"
 msgstr "問題が発生しました"
@@ -33672,6 +34080,10 @@ msgstr "コーディングエージェントを起動しています…"
 msgid "Starting voice input…"
 msgstr "音声入力を開始しています…"
 
+#: src/features/develop/components/work-on-pull-request.tsx
+msgid "Starting work waits for the latest state of this {requestNoun}."
+msgstr "この {requestNoun} の最新の状態を待っているため、作業を開始できません。"
+
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "Starting…"
 msgstr "開始しています…"
@@ -34328,6 +34740,10 @@ msgid "Submit review"
 msgstr "レビューを送信"
 
 #: src/features/develop/components/review-panel.tsx
+msgid "Submitting waits for the latest state of this {requestNoun}."
+msgstr "この {requestNoun} の最新の状態を待っているため、送信はできません。"
+
+#: src/features/develop/components/review-panel.tsx
 msgid "Submitting…"
 msgstr "送信中…"
 
@@ -34771,6 +35187,11 @@ msgstr "操作を引き継いで確認を済ませたら、ブラウザーを返
 #: src/features/chat/group/group-mode.ts
 msgid "Take turns"
 msgstr "順番に回答"
+
+#. placeholder {0}: createdAt.toLocaleDateString(i18n.locale, { dateStyle: "medium" })
+#: src/features/chat/sharing/shared-thread-page.tsx
+msgid "Taken <0>{0}</0>. Later messages do not appear and attachments are not included. This link expires on {expires}."
+msgstr "<0>{0}</0> に作成。以降のメッセージは表示されず、添付ファイルは含まれません。このリンクは {expires} に期限切れになります。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Taking control is not available while impersonating."
@@ -35649,6 +36070,10 @@ msgstr "エージェントのツール呼び出し"
 msgid "The AI learns from your conversations to personalize its responses, and reflects on what it learned each night. Everything it remembers is listed here — edit, retype, pin or delete any of it."
 msgstr "AI は会話から学習して応答をパーソナライズし、毎晩学んだことを振り返ります。記憶している内容はすべてここに表示され、編集、種類の変更、ピン留め、削除ができます。"
 
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "The AI models see a placeholder in place of each term, and replies show the term to you again. Only you can read the list."
+msgstr "AI モデルには各用語の代わりにプレースホルダーが渡され、返信では用語が再びあなたに表示されます。リストを読めるのはあなただけです。"
+
 #. placeholder {0}: entry.name
 #: src/features/settings/connectors/connector-card.tsx
 msgid "The AI will lose access to {0}, and the access token is revoked at the provider where possible."
@@ -35697,6 +36122,10 @@ msgstr "アシスタントにシークレットが必要です"
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
 msgstr "アシスタントは、あなたが入力した内容だけをもとに、自分で見つけた手順を保存し、今後のチャットで提案します。それぞれ表示、編集、アーカイブ、削除ができます。"
+
+#: src/features/develop/components/review-panel.tsx
+msgid "The base of this {requestNoun} is not confirmed. Reload the page, then submit again. Your review is kept."
+msgstr "この {requestNoun} のベースが確認できていません。ページを再読み込みしてから、もう一度送信してください。レビューは保持されています。"
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "The bot and its computer are removed. Its chats stay, as plain chats."
@@ -35789,6 +36218,10 @@ msgstr "チャットエージェントがツールを使ってタスクを処理
 #: src/features/chat/thread/composer-input.tsx
 msgid "The chat changed before the paste was ready, so it was not inserted."
 msgstr "貼り付けの準備ができる前にチャットが切り替わったため、挿入されませんでした。"
+
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "The chat could not be copied"
+msgstr "チャットをコピーできませんでした"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
@@ -35930,6 +36363,10 @@ msgstr "説明が途中で切れています。"
 #: src/features/projects/components/project-rule-files.tsx
 msgid "The description of \"{name}\" must be at most {limit} characters on one line."
 msgstr "\"{name}\" の説明は 1 行で最大 {limit} 文字にしてください。"
+
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "The description was not saved: {hostLabel} shortened it, so it cannot be sent from here. Copy your text if you need it, then select Cancel to close."
+msgstr "説明は保存されませんでした。{hostLabel} が説明を短縮したため、ここからは送信できません。必要な場合はテキストをコピーしてから、[キャンセル] を選んで閉じてください。"
 
 #: src/features/download/components/download-page.tsx
 msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."
@@ -36142,6 +36579,14 @@ msgstr "ホストが 1 つの変更について一覧表示するのは、最大
 msgid "The host lists at most {fileLimit, plural, one {# file} other {# files}} for one change. {leftOut, plural, one {# more is not shown here.} other {# more are not shown here.}}"
 msgstr "ホストが 1 つの変更について一覧表示するのは、最大 {fileLimit, plural, other {# 個のファイル}}です。{leftOut, plural, other {他 # 件はここに表示されません。}}"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "The host name is too long."
+msgstr "ホスト名が長すぎます。"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "The host name only, such as hooks.example.com. HTTPS on the standard port."
+msgstr "ホスト名だけを入力します（例: hooks.example.com）。標準ポートの HTTPS です。"
+
 #: src/features/develop/components/files-tab.tsx
 msgid "The host sent no diff for this file (binary, or too large for it)."
 msgstr "ホストはこのファイルの差分を送信しませんでした（バイナリか、ホストには大きすぎます）。"
@@ -36205,6 +36650,10 @@ msgstr "上限がリセットされました。再開はあなたの操作を待
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "The link could not be copied. Select it and copy it yourself."
 msgstr "リンクをコピーできませんでした。選択して手動でコピーしてください。"
+
+#: src/features/chat/sharing/shared-thread-page.tsx
+msgid "The link may be wrong, expired or revoked, or limited to people signed in to an organization. If it is, sign in and open it again."
+msgstr "リンクが間違っているか、期限切れまたは無効になっているか、組織にサインインしている人に限定されている可能性があります。限定されている場合は、サインインしてからもう一度開いてください。"
 
 #: src/features/chat/sharing/shared-thread-page.tsx
 msgid "The link may be wrong, or its owner has made the conversation private or deleted it."
@@ -36398,6 +36847,18 @@ msgstr "貼り付けたテキストを添付できず、挿入もされません
 #: src/features/canvas/use-pdf-download.ts
 msgid "The PDF could not be downloaded."
 msgstr "PDF をダウンロードできませんでした。"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "The preview could not be loaded. Try again."
+msgstr "プレビューを読み込めませんでした。もう一度お試しください。"
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "The placeholders stand in for your sensitive terms in image and video prompts and in text to speech. The model that draws, films or voices them never sees the words, so the picture, clip or voice may not show or say them. Off by default."
+msgstr "プレースホルダーは、画像・動画・音楽のプロンプトと音声読み上げで機密用語の代わりに使われます。描画・撮影・作曲・音声化を行うモデルは単語を一切見ないため、画像・動画・楽曲・音声にその単語が現れない、または読み上げられないことがあります。初期設定ではオフです。"
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+#~ msgid "The placeholders stand in for your sensitive terms in image and video prompts. The model that draws or films them never sees the words, so the picture or clip may not show them. Off by default."
+#~ msgstr ""
 
 #. placeholder {0}: records.length
 #. placeholder {1}: problems.length
@@ -36615,6 +37076,10 @@ msgstr "それまでの間、スレッドはアクティブなリストから外
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "The title could not be saved. Try again."
 msgstr "タイトルを保存できませんでした。もう一度お試しください。"
+
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "The title or description changed on {hostLabel} while you were editing. Saving now would replace the newer text."
+msgstr "編集中に {hostLabel} でタイトルまたは説明が変更されました。今保存すると、新しいテキストが置き換えられます。"
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "The token budget must be a whole number of tokens."
@@ -36836,6 +37301,22 @@ msgstr "この{requestNoun}は自動ではマージされなくなります。"
 msgid "This account already has the maximum number of paired devices. Remove one in Settings, then run `neore-host pair` again."
 msgstr "このアカウントには、ペアリング済みデバイスの上限数がすでに登録されています。設定でいずれかを削除してから、`neore-host pair` をもう一度実行してください。"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "This account has reached its limit of approved hosts. Remove one to approve another."
+msgstr "このアカウントは承認できるホストの上限に達しました。別のホストを承認するには、いずれかを削除してください。"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "This account is being deleted, so its hosts can't be changed."
+msgstr "このアカウントは削除中のため、ホストを変更できません。"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+#~ msgid "This account is being deleted, so no host can be approved."
+#~ msgstr "このアカウントは削除中のため、ホストを承認できません。"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "This account is being merged, so its hosts can't be changed right now."
+msgstr "このアカウントは統合中のため、現在ホストを変更できません。"
+
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "This account is not connected any more. Reconnect it in Connectors, or pick another account, before changing what this trigger watches."
 msgstr ""
@@ -36904,6 +37385,10 @@ msgstr "この変更は大きすぎて、ガイドを作成できません。"
 msgid "This change took effect in this tab, but this browser did not save it. It will be lost when you reload."
 msgstr "変更はこのタブでは反映されていますが、ブラウザーに保存できませんでした。再読み込みすると失われます。"
 
+#: src/features/develop/components/review-panel.tsx
+msgid "This change was updated while your review was saving. Look over the new version, then submit again."
+msgstr "レビューの保存中にこの変更が更新されました。新しいバージョンを確認してから、もう一度送信してください。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change, or your instructions, are too large for that computer to take in one message."
 msgstr "この変更またはあなたの指示が大きすぎて、そのコンピュータは 1 通のメッセージで受け取れません。"
@@ -36915,6 +37400,10 @@ msgstr "このチャットはワーカーのものです。ワーカー自身の
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat cannot be compacted."
 msgstr "このチャットは圧縮できません。"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "This chat cannot be shared as a snapshot."
+msgstr "このチャットはスナップショットとして共有できません。"
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat cannot be shared with your organization."
@@ -36932,6 +37421,10 @@ msgstr "このチャットでは新しいコンテキストを開始できませ
 msgid "This chat cannot start a side chat."
 msgstr "このチャットではサイドチャットを開始できません。"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "This chat changed since you reviewed it. Review it again."
+msgstr "確認後にこのチャットが変更されました。もう一度確認してください。"
+
 #: src/features/chat/host/host-send-errors.ts
 msgid "This chat could not be found."
 msgstr "このチャットが見つかりませんでした。"
@@ -36939,6 +37432,10 @@ msgstr "このチャットが見つかりませんでした。"
 #: src/features/chat/compaction/compaction-chip.tsx
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "このチャットはしばらく操作されていないため、モデルのキャッシュが期限切れです。古いメッセージを圧縮すると次の返信が安くなります。チャットは変更されません。"
+
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This chat has no messages to copy."
+msgstr "このチャットにはコピーできるメッセージがありません。"
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat is busy right now. Try again in a moment."
@@ -36960,13 +37457,29 @@ msgstr "このチャットはロックされています。送信するにはロ
 msgid "This chat is no longer shared with you."
 msgstr "このチャットはあなたとの共有が終了しました。"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This chat is not available to you."
+msgstr "このチャットは利用できません。"
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat is not filed under an organization."
 msgstr "このチャットはどの組織にも属していません。"
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "This chat is not in an organization you belong to."
+msgstr "このチャットは、あなたが所属する組織のものではありません。"
+
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat is too long to compact."
 msgstr "このチャットは長すぎて圧縮できません。"
+
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This chat is too long to copy."
+msgstr "このチャットは長すぎてコピーできません。"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "This chat is too long to share as a snapshot."
+msgstr "このチャットは長すぎて、スナップショットとして共有できません。"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "This chat was locked or removed before the computer took the commit."
@@ -37031,6 +37544,14 @@ msgstr "このコレクションは組織のメンバーから共有されてい
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "This command name is reserved"
 msgstr "このコマンド名は予約されています"
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This comment was written against another base branch, so its line may not be in the current diff and it cannot be added here. Copy its text and comment again on the current diff."
+msgstr "このコメントは別のベースブランチに対して書かれたもので、その行は現在の差分にない可能性があり、ここには追加できません。テキストをコピーして、現在の差分で改めてコメントしてください。"
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This comment was written on an earlier revision, and your review is on another one. Copy its text and comment again on the current diff."
+msgstr "このコメントは以前のリビジョンで書かれたもので、レビューは別のリビジョンにあります。テキストをコピーして、現在の差分で改めてコメントしてください。"
 
 #: src/features/chat/thread/composer-permission-mode.tsx
 msgid "This comparison's mode applies to every column. Change it on the comparison."
@@ -37147,6 +37668,10 @@ msgstr "この差分は途中で切れています。"
 msgid "This does not look right: it must start with {prefix}."
 msgstr "正しくないようです。{prefix}で始まる必要があります。"
 
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "This download is no longer available."
+msgstr "このダウンロードは利用できなくなりました。"
+
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "This endpoint is not Ollama. Model management is available for Ollama only — in LM Studio, download models in the app."
 msgstr "このエンドポイントは Ollama ではありません。モデル管理は Ollama でのみ利用できます。LM Studio ではアプリ内でモデルをダウンロードしてください。"
@@ -37219,6 +37744,14 @@ msgstr "このホストは ~/.ssh/config の Match ルールで使用されて�
 msgid "This host uses {key} in ~/.ssh/config, which Neore does not support."
 msgstr "このホストは ~/.ssh/config で {key} を使用していますが、Neore はこれをサポートしていません。"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "This host was already absent, so nothing was removed."
+msgstr "このホストはすでに存在しなかったため、何も削除されませんでした。"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "This host was approved again since you opened this prompt. Confirm to remove that approval."
+msgstr "このプロンプトを開いた後に、このホストが再度承認されました。その承認を削除するには、確認してください。"
+
 #: src/features/chat/header/direct-commit.tsx
 msgid "This host's pull requests cannot be opened from here. The branch is pushed."
 msgstr "このホストのプルリクエストはここから開けません。ブランチはプッシュ済みです。"
@@ -37271,9 +37804,17 @@ msgstr "短すぎます。{minLength}文字以上にしてください。"
 msgid "This is your organization's URL namespace"
 msgstr "組織の URL 名前空間です"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This is your own chat. Use Create branch to copy it."
+msgstr "これはあなた自身のチャットです。コピーするには「ブランチを作成」を使ってください。"
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "This key does not run the command in the current send mode. Record another key to use it."
 msgstr "このキーは現在の送信モードではコマンドを実行しません。使うには別のキーを記録してください。"
+
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
+msgid "This kind of chat cannot be copied."
+msgstr "この種類のチャットはコピーできません。"
 
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "This link has ended."
@@ -37388,6 +37929,14 @@ msgstr "このページは存在しないか、移動された可能性があり
 #: src/features/pages/components/public-page-view.tsx
 msgid "This page is not available"
 msgstr "このページは利用できません"
+
+#: src/features/develop/components/merge-panel.tsx
+msgid "This page may be out of date, so nothing was merged. Reload it and try again."
+msgstr "このページは古い可能性があるため、何もマージされませんでした。再読み込みしてもう一度お試しください。"
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This page may be out of date, so the comment was not added. Reload it and try again."
+msgstr "このページは古い可能性があるため、コメントは追加されませんでした。再読み込みしてもう一度お試しください。"
 
 #: src/features/skills/components/skill-list.tsx
 msgid "This permanently deletes the skill and its history. Anyone who installed it loses access."
@@ -37572,6 +38121,10 @@ msgstr "このスラッグは既に使用されています"
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 msgid "This slug is available"
 msgstr "このスラッグは利用できます"
+
+#: src/features/chat/sharing/shared-thread-page.tsx
+msgid "This snapshot is not available"
+msgstr "このスナップショットは利用できません"
 
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This spreadsheet appears to be empty or could not be parsed."
@@ -38099,7 +38652,12 @@ msgstr "JSON として確認するには長すぎます"
 msgid "Too many attempts. Wait a few seconds, then try again."
 msgstr "試行回数が多すぎます。数秒待ってから、もう一度お試しください。"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Too many changes in a short time. Try again shortly."
+msgstr "短時間に変更が多すぎます。しばらくしてから再試行してください。"
+
 #: src/features/chat/sharing/organization-share.tsx
+#: src/features/chat/sharing/snapshot-share.tsx
 msgid "Too many changes. Try again in a moment."
 msgstr "変更が多すぎます。しばらくしてからもう一度お試しください。"
 
@@ -38158,6 +38716,11 @@ msgstr "ツール呼び出し"
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Tool Calling"
 msgstr "ツール呼び出し"
+
+#: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Tool details"
+msgstr "ツールの詳細"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Tool output's share of the stored size"
@@ -38526,15 +39089,19 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/components/error-component.tsx
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 #: src/features/auth/components/device-approval.tsx
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
+#: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
+#: src/features/develop/components/commits-tab.tsx
 #: src/features/develop/components/files-tab.tsx
+#: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
@@ -38546,6 +39113,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/settings/components/personalization/memory-file-import.tsx
 #: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/settings/components/personalization/retired-memories.tsx
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/vault/components/site-logins.tsx
@@ -38554,7 +39122,7 @@ msgstr "再試行"
 
 #: src/components/error-boundaries/global-error-boundary-provider.tsx
 #: src/components/error-boundaries/route-error-boundary.tsx
-#: src/components/settings/settings-modal.tsx
+#: src/components/settings/settings-tab-error.tsx
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Try Again"
 msgstr "もう一度試す"
@@ -39090,6 +39658,10 @@ msgstr "未読"
 msgid "Unsaved changes"
 msgstr "未保存の変更"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Unsaved comments on files this list shows no diff for"
+msgstr "この一覧に差分が表示されないファイルへの未保存のコメント"
+
 #: src/features/chat/split/pane-tab-strip.tsx
 msgid "Unsent draft"
 msgstr "未送信の下書き"
@@ -39132,6 +39704,7 @@ msgstr "チャットがペアリングされるまで、ボットは非公開で
 msgid "Untitled"
 msgstr "無題"
 
+#: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/home/components/home-page.tsx
 msgid "Untitled chat"
 msgstr "無題のチャット"
@@ -39634,6 +40207,10 @@ msgstr "エージェントのテキストを使う"
 msgid "Use the AI memory system to remember preferences, facts, and context across conversations."
 msgstr "AI メモリシステムを使って、会話をまたいで好み、事実、コンテキストを記憶します。"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Use the latest text"
+msgstr "最新のテキストを使う"
+
 #: src/features/auth/components/team/team-settings-dialog.tsx
 msgid "Use the organization's allowed models"
 msgstr "組織で許可されたモデルを使用"
@@ -39666,6 +40243,10 @@ msgstr "使用済み"
 #: src/features/chat/sharing/shared-thread-page.tsx
 msgid "Used {0}"
 msgstr "{0} を使用しました"
+
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Used {toolName}"
+msgstr "{toolName} を使用"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode."
@@ -40655,6 +41236,10 @@ msgstr "最新の話題に対応する Web 検索連携"
 msgid "Web search via Parallel's search API"
 msgstr "Parallel の検索 API による Web 検索"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "webhook"
+msgstr "Webhook"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/trigger-type-picker.tsx
 #: src/features/skills/components/bundle-export-dialog.tsx
@@ -40843,6 +41428,10 @@ msgstr "対応が必要なこと、実行中のこと、前回の続き。"
 #: src/features/marketing/use-cases/use-cases-index-page.tsx
 msgid "What Neore does day to day: work that runs on a schedule, approvals before risky actions, and the chat apps you already use."
 msgstr "Neore が日常的に行うこと: スケジュールに沿って実行される作業、リスクのある操作の前の承認、そして普段お使いのチャットアプリ。"
+
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "What readers will see. Secrets are hidden and files are not included."
+msgstr "閲覧者に表示される内容です。機密情報は隠され、ファイルは含まれません。"
 
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
@@ -41079,6 +41668,10 @@ msgstr "プルリクエストのコミットの作成者"
 msgid "Who answers"
 msgstr "回答者"
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Who can open it"
+msgstr "開ける人"
+
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Whose usage"
 msgstr "誰の利用量"
@@ -41281,6 +41874,10 @@ msgstr "横並びのキャンバスエディターで長文コンテンツを作
 msgid "Write some code for me..."
 msgstr "コードを書いて..."
 
+#: src/features/develop/components/comment-composer.tsx
+msgid "Write some text first: the button stays off while the box is empty."
+msgstr "先に何か入力してください。入力欄が空の間、このボタンは使えません。"
+
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Write something"
 msgstr "何か書いてください"
@@ -41445,6 +42042,7 @@ msgstr "昨日"
 
 #: src/features/chat/forward/forward-selection-bar.tsx
 #: src/features/chat/pins/pin-item.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
 msgid "You"
 msgstr "あなた"
 
@@ -41498,6 +42096,10 @@ msgstr "あなたはこのチャットの組織のメンバーではありませ
 msgid "You are not watching any repository."
 msgstr "リポジトリを監視していません。"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "You are offline. More hosts load when the connection returns."
+msgstr "オフラインです。接続が戻ると、続きのホストを読み込みます。"
+
 #: src/features/connection/components/offline-screen.tsx
 msgid "You are offline. Neore will reconnect when the network is back."
 msgstr "オフラインです。ネットワークが戻ると Neore が再接続します。"
@@ -41507,6 +42109,14 @@ msgstr "オフラインです。ネットワークが戻ると Neore が再接�
 #: src/features/tasks/components/draft-task-dialog.tsx
 msgid "You are offline. Reconnect and try again."
 msgstr "オフラインです。再接続してからもう一度お試しください。"
+
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "You are offline. Try again when the connection returns."
+msgstr "オフラインです。接続が戻ったらもう一度お試しください。"
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "You are offline. This comment is kept only until you reload the page."
+msgstr "オフラインです。このコメントはページを再読み込みするまでしか保持されません。"
 
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx
@@ -41634,6 +42244,10 @@ msgstr "管理者アカウントに戻りました"
 msgid "You have sent a lot of feedback recently. Please try again in an hour."
 msgstr "最近フィードバックを多く送信されています。1 時間ほどしてから、もう一度お試しください。"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "You have too many snapshot links. Revoke one first."
+msgstr "スナップショットのリンクが多すぎます。先にどれかを無効にしてください。"
+
 #: src/features/chat/aside/aside-panel.tsx
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "You have used today's messages. Try again later."
@@ -41666,6 +42280,10 @@ msgstr "これらの組織の Team プランはあなたが支払っています
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "You signed in with"
 msgstr "前回は"
+
+#: src/features/develop/components/review-panel.tsx
+msgid "You were signed in to another account when you confirmed this review. Nothing was posted."
+msgstr "このレビューを確定したときは別のアカウントでサインインしていました。何も投稿されていません。"
 
 #: src/features/auth/components/team/leave-team-dialog.tsx
 msgid "You will need to be added back by a team manager."
@@ -41777,6 +42395,10 @@ msgstr "あなたの回答："
 msgid "Your API key has been created successfully. Make sure to copy it now as you won't be able to see it again."
 msgstr "API キーを作成しました。再表示できないため、今すぐコピーしてください。"
 
+#: src/features/develop/components/review-panel.tsx
+msgid "Your approval was given on an earlier version of this change. Choose Approve again to approve the new version."
+msgstr "この承認は、この変更の以前のバージョンに対して行われたものです。新しいバージョンを承認するには、もう一度「承認」を選んでください。"
+
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Your Azure OpenAI resource: endpoint, API version and deployment names."
 msgstr "Azure OpenAI リソース：エンドポイント、API バージョン、デプロイメント名。"
@@ -41828,6 +42450,18 @@ msgid "Your clicks, typing and scrolling in the view go to the browser. The agen
 msgstr "ビュー内でのクリック、入力、スクロールはブラウザーに送られます。操作を返すまでエージェントは待機します。"
 
 #: src/features/develop/components/review-diff.tsx
+msgid "Your comments from an earlier revision ({earlierCommit}); their line numbers refer to that revision, not to this diff"
+msgstr "以前のリビジョン（{earlierCommit}）のコメントです。行番号はそのリビジョンのもので、この差分のものではありません"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your comments on lines of the old file were written against another base branch; their line numbers refer to that comparison, not to this diff"
+msgstr "古いファイルの行へのコメントは別のベースブランチとの比較で書かれたもので、行番号はその比較のものであり、この差分のものではありません"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your comments on lines of the old file: the comparison they were written against could not be verified, so they are not placed on a line"
+msgstr "古いファイルの行へのコメント: 書かれた時の比較を確認できなかったため、行には配置されません"
+
+#: src/features/develop/components/review-diff.tsx
 msgid "Your comments on lines this diff does not show"
 msgstr "この差分に表示されていない行へのコメント"
 
@@ -41867,6 +42501,10 @@ msgstr "コンピューターを読み込めませんでした。"
 msgid "Your connected accounts could not be loaded."
 msgstr ""
 
+#: src/features/develop/components/review-panel.tsx
+msgid "Your connection ended before this review was posted. Nothing was posted."
+msgstr "このレビューが投稿される前に接続が終了しました。何も投稿されていません。"
+
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Your connectors and MCP tools set to \"Auto\""
 msgstr "「自動」に設定したコネクタと MCP ツール"
@@ -41902,6 +42540,10 @@ msgstr "既定（オフ）"
 #: src/features/auth/components/settings/account/update-name-card.tsx
 msgid "Your display name for your account"
 msgstr "アカウントの表示名"
+
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Your download is ready. If it did not open, use this link:"
+msgstr "ダウンロードの準備ができました。開かない場合は、このリンクを使ってください："
 
 #: src/features/chat/core/hooks/use-prompt-link-draft.ts
 msgid "Your draft is kept. The prompt from the link was not added."
@@ -42121,6 +42763,14 @@ msgstr "保存済みのログインを読み込めませんでした。"
 msgid "Your saved MCP servers could not be loaded, so this cannot be saved yet."
 msgstr "保存済みの MCP サーバーを読み込めなかったため、まだ保存できません。"
 
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Your sensitive terms"
+msgstr "あなたの機密用語"
+
+#: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+msgid "Your sensitive terms could not be loaded, so they cannot be changed yet."
+msgstr "機密用語を読み込めなかったため、まだ変更できません。"
+
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Your servers, connectors and computers are still loading. Try again in a moment."
 msgstr "サーバー、コネクタ、コンピュータをまだ読み込んでいます。少ししてからもう一度お試しください。"
@@ -42133,10 +42783,12 @@ msgstr "サーバー、コネクタ、コンピュータを読み込めません
 msgid "Your servers, connectors and computers could not be loaded. Retry above to add one by name."
 msgstr "サーバー、コネクタ、コンピュータを読み込めませんでした。名前で追加するには、上で再試行してください。"
 
+#: src/features/develop/components/failure-notice.tsx
 #: src/lib/toast.ts
 msgid "Your session has expired"
 msgstr "セッションの有効期限が切れました"
 
+#: src/features/develop/components/failure-notice.tsx
 #: src/routes/auth/extension.tsx
 msgid "Your session has expired. Reload the page and sign in again."
 msgstr "セッションの有効期限が切れました。ページを再読み込みして、もう一度サインインしてください。"
@@ -42157,6 +42809,14 @@ msgstr "あなたのサイドクエスチョン"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Your skills could not be loaded."
 msgstr "スキルを読み込めませんでした。"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Your snapshot links"
+msgstr "あなたのスナップショットのリンク"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Your snapshot links could not be loaded."
+msgstr "スナップショットのリンクを読み込めませんでした。"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"
@@ -42181,6 +42841,14 @@ msgstr "タイムゾーン（IANA タイムゾーン識別子）。"
 #: src/features/auth/components/settings/account/update-username-card.tsx
 msgid "Your unique username for your account"
 msgstr "アカウントの一意のユーザー名"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Your unsaved comment on line {line} of {path} was written on an earlier revision ({commit}); this change shows no diff for that file now"
+msgstr "{path} の {line} 行目の未保存のコメントは以前のリビジョン ({commit}) で書かれたもので、この変更ではそのファイルの差分がもう表示されていません"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your unsaved comment on line {strandedLine} was written on an earlier revision ({strandedCommit}); this diff no longer shows that line"
+msgstr "{strandedLine} 行目の未保存のコメントは以前のリビジョン ({strandedCommit}) で書かれたもので、この差分にはその行がもう表示されていません"
 
 #: src/features/pages/components/page-kept-draft.tsx
 msgid "Your unsaved version"

@@ -31,6 +31,8 @@ export type StreamBody = {
     text: string;
     /** The MCP tool calls running now, each with its latest report; absent when none. */
     toolProgress?: { message?: string; progress: number; serverName: string; toolCallId: string; toolName: string; total?: number }[];
+    /** The person whose run writes the stream; read by `getStreamBody` to decide who may see the live text, and never returned to a client. */
+    userId?: string;
 };
 
 export type StreamChunk = string | { reasoning?: string; text: string };
@@ -97,7 +99,7 @@ export class PersistentTextStreaming {
      * @returns The body of the stream including text, reasoning, and status.
      */
     async getStreamBody(ctx: RunQueryContext, streamId: StreamId): Promise<StreamBody> {
-        const { hostActivity, hostState, reasoning, speaker, status, text, toolProgress } = await ctx.runQuery(this.api.getStreamText, { streamId });
+        const { hostActivity, hostState, reasoning, speaker, status, text, toolProgress, userId } = await ctx.runQuery(this.api.getStreamText, { streamId });
 
         return {
             ...(hostActivity && { hostActivity }),
@@ -107,6 +109,7 @@ export class PersistentTextStreaming {
             status: status as StreamStatus,
             text,
             ...(toolProgress && { toolProgress }),
+            ...(userId !== undefined && { userId }),
         };
     }
 

@@ -202,6 +202,15 @@ describe("a failed node id lookup", () => {
 });
 
 describe("editPullRequest body", () => {
+    it("refuses, sending nothing, a description that is no longer the text the caller read", async () => {
+        const { request, sent } = graphql(() => {
+            return { data: {} };
+        }, "someone else's text");
+
+        await expect(githubDriver.editPullRequest(request, REF, { body: "mine", bodyAtRead: "what I read" })).rejects.toMatchObject({ status: 409 });
+        expect(sent.filter((call) => call.path === "/graphql")).toHaveLength(0);
+    });
+
     it("counts a description the host kept differently as unconfirmed", async () => {
         const { request } = graphql(() => {
             return { data: { updatePullRequest: { pullRequest: { body: "kept", id: "PR_node", title: "New" } } } };

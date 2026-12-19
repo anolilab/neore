@@ -1,12 +1,32 @@
 import { describe, expect, it } from "vitest";
 
-import { documentTextPart, isAttachedContentText, messagesCarryAttachedText } from "./attached-text";
+import { documentTextPart, isAttachedContentText, isStoredAttachmentText, messagesCarryAttachedText } from "./attached-text";
 import { formatPageContextPart } from "./page-context";
 
 describe("documentTextPart", () => {
     it("opens with a label naming the file, then the extracted text", () => {
         expect(documentTextPart("report.pdf", "body")).toMatchObject({ text: "[Document: report.pdf]\n\nbody", type: "text" });
         expect(documentTextPart(undefined, "body")).toMatchObject({ text: "[Attached Document]\n\nbody", type: "text" });
+    });
+
+    it("keeps the label on one line, whatever the file is called", () => {
+        expect(documentTextPart("a\nb  c.pdf", "body").text).toBe("[Document: a b c.pdf]\n\nbody");
+    });
+});
+
+describe("isStoredAttachmentText", () => {
+    it("recognises the labels the chat start and messenger store, alone on their line", () => {
+        expect(isStoredAttachmentText(documentTextPart("a.pdf", "x").text)).toBe(true);
+        expect(isStoredAttachmentText(documentTextPart(undefined, "x").text)).toBe(true);
+        expect(isStoredAttachmentText("typed\n[Document: a.txt]\nbody")).toBe(true);
+        expect(isStoredAttachmentText(formatPageContextPart({ text: "x", title: "t", url: "https://example.com" }).text)).toBe(true);
+    });
+
+    it("leaves a line that only opens like a label", () => {
+        expect(isStoredAttachmentText("Explain this marker:\n[Document: oops")).toBe(false);
+        expect(isStoredAttachmentText("[Document: a] is how it opens")).toBe(false);
+        expect(isStoredAttachmentText("[Document:]")).toBe(false);
+        expect(isStoredAttachmentText("[Attached Document] with more")).toBe(false);
     });
 });
 

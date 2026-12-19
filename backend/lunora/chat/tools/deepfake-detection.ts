@@ -12,6 +12,7 @@ import z from "zod/v4";
 import type { ToolCtx as ToolContext } from "../../agent/client";
 import { createTool } from "../../agent/client";
 import { toolsLogger } from "../../lib/logger";
+import { callModelFor } from "../lib/sensitive-terms-read";
 import toonEncodeOutput from "./toon-encode";
 import { formatError, isSafeUrl, withRetry } from "./utilities";
 
@@ -71,7 +72,7 @@ const analyzeForDeepfake = async (context: ToolContext, imageUrl: string): Promi
                 role: "user",
             },
         ],
-        model: context.agent.options.languageModel as LanguageModel,
+        model: await callModelFor(context, context.userId, context.agent.options.languageModel as LanguageModel),
     });
 
     return result.text || "Analysis could not be completed";

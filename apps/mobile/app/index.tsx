@@ -6,6 +6,7 @@ import { AccessibilityInfo, Alert, FlatList, Platform, Pressable, Text, View } f
 import { useAuth } from "@/auth/auth-state";
 import { forgetLastThread, lastChatToReopen } from "@/chat/last-thread-store";
 import { canClaimLaunchReopen } from "@/chat/launch-reopen";
+import { returnedPrompts, useUnsavedChats } from "@/chat/returned-prompts";
 import type { ThreadAction } from "@/chat/thread-actions";
 import { applyThreadAction, describeResult, shouldDropFromList, snoozeUntil } from "@/chat/thread-actions";
 import { ThreadListRow } from "@/chat/thread-list-row";
@@ -14,6 +15,7 @@ import { isListed, markRemoved, splitRemoved } from "@/chat/thread-removals";
 import { keepListed, NO_SELECTION, selectAll, toggleSelected, without } from "@/chat/thread-selection";
 import type { BarAction } from "@/chat/thread-selection-bar";
 import { ThreadSelectionBar } from "@/chat/thread-selection-bar";
+import { UnsavedChatRow } from "@/chat/unsaved-chat-row";
 import { withCatch, withFinally } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
 import { listReady } from "@/lib/splash-gate";
@@ -38,8 +40,15 @@ const fetchThreadPage = async (cursor: string | null, startedAt: number): Promis
 
     return {
         continueCursor: data.threads.continueCursor,
-        isDone: data.threads.isDone,
         // A locked thread's title is its content: it is listed, never saved to the device.
+        // A chat whose delete has started is refused for good (`deletedIds`); the server may answer a read of it until its purge ends.
+        deletedIds: new Set(
+            data.threads.page
+                .filter((thread) => thread.deletingAt !== undefined && thread.deletingAt !== null)
+                // eslint-disable-next-line no-underscore-dangle -- `_id` is the Lunora document id, not a private field
+                .map((thread) => thread._id as string),
+        ),
+        isDone: data.threads.isDone,
         lockedIds: new Set(
             // eslint-disable-next-line no-underscore-dangle -- `_id` is the Lunora document id, not a private field
             data.threads.page.filter((thread) => thread.lockedAt !== undefined && thread.lockedAt !== null).map((thread) => thread._id as string),
@@ -86,6 +95,8 @@ const ThreadList = () => {
     const router = useRouter();
     const userId = user?.id;
     const { cache, isOffline, refreshTick, reportRead } = useOffline();
+    // New chats left with messages that did not go through: listed to reopen, gone once their messages are sent or discarded.
+    const unsavedChats = useUnsavedChats(returnedPrompts);
     const startChat = useWriteControl("start");
     const manageChats = useWriteControl("manage");
     const statuses = useHostStatuses();
@@ -351,6 +362,11 @@ const ThreadList = () => {
             if (action.kind === "delete") {
                 await withCatch(
                     async () => {
+                        // Refused first: a cache write that fails must not leave the deleted chat's prompts to reopen.
+                        for (const deletedId of result.done) {
+                            returnedPrompts.forget(deletedId, undefined, { isGone: true });
+                        }
+
                         await cache?.forgetThreads(result.done);
                     },
                     () => undefined,
@@ -469,6 +485,9 @@ const ThreadList = () => {
                             {startChat.reason ? <Text style={{ fontSize: 12 }}>{startChat.reason}</Text> : null}
                         </Pressable>
                     </Link>
+                    {unsavedChats.map((chat) => (
+                        <UnsavedChatRow chat={chat} key={chat.key} />
+                    ))}
                     <Link asChild href="/projects">
                         <Pressable accessibilityRole="link" style={{ padding: 16 }}>
                             <Text style={{ fontWeight: "600" }}>Projects</Text>

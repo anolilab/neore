@@ -14,6 +14,7 @@ import { SWEEP_STEP_MS } from "../owner-sweep";
 import { accountDeletionWorkflowConfig } from "./deletion-workflow";
 
 const USER = "user-1";
+const DELETION_INSTANCE_ID = /^deletion-request-1-[0-9a-f]{12}$/u;
 const PARAMS = { requestId: "request-1", userEmail: "user@example.com", userId: USER };
 
 type Entry = { args: Record<string, unknown>; dedupId?: string; kind: "run"; ref: string; shardKey?: string } | { kind: "step"; name: string };
@@ -241,6 +242,82 @@ describe("account deletion workflow: order", () => {
         before("delete-user-skill-history-final", "purge-user-document-history");
         before("delete-user-plugins-final", "purge-user-document-history");
         before("delete-user-plugins-final", "end-account-erasure");
+    });
+
+    it("erases the callback hosts a batch per workflow step, before the auth records, each batch with its own dispatch id", async () => {
+        const ref = "gdpr_steps_deletion_steps:deleteUserEventWebhookHosts";
+
+        answer = (reference, round) => {
+            return { cursor: null, hasMore: reference === ref && round < 3 };
+        };
+        await execute();
+
+        const batches = runs().filter((entry) => entry.ref === ref);
+        const names = stepNames().filter((name) => name.startsWith("delete-user-event-webhook-hosts-"));
+
+        expect(batches).toHaveLength(3);
+        expect(names).toStrictEqual(["delete-user-event-webhook-hosts-0", "delete-user-event-webhook-hosts-1", "delete-user-event-webhook-hosts-2"]);
+        expect(new Set(batches.map((entry) => entry.dedupId)).size).toBe(3);
+        expect(indexOfStep("delete-user-event-webhook-hosts-2")).toBeLessThan(indexOfStep("delete-auth-records"));
+        expect(indexOfStep("delete-user-event-webhook-hosts-0")).toBeGreaterThan(indexOfStep("delete-user-settings"));
+    });
+
+    it("drains the leftover browser export pages a batch per workflow step, before the settings and the auth records", async () => {
+        const ref = "browser_gdpr:deleteUserBrowserExportPages";
+
+        answer = (reference, round) => {
+            return { cursor: null, hasMore: reference === ref && round < 3 };
+        };
+        await execute();
+
+        const batches = runs().filter((entry) => entry.ref === ref);
+        const names = stepNames().filter((name) => name.startsWith("delete-user-browser-export-pages-"));
+
+        expect(batches).toHaveLength(3);
+        expect(names).toStrictEqual(["delete-user-browser-export-pages-0", "delete-user-browser-export-pages-1", "delete-user-browser-export-pages-2"]);
+        expect(new Set(batches.map((entry) => entry.dedupId)).size).toBe(3);
+        expect(indexOfStep("delete-user-browser-export-pages-2")).toBeLessThan(indexOfStep("delete-user-settings"));
+        expect(indexOfStep("delete-user-settings")).toBeLessThan(indexOfStep("delete-auth-records"));
+        expect(completionIndex()).toBeGreaterThan(-1);
+    });
+
+    it("starts a successor run past the browser page step ceiling, and does not delete the account in this one", async () => {
+        const ref = "browser_gdpr:deleteUserBrowserExportPages";
+
+        answer = (reference) => {
+            return { cursor: null, hasMore: reference === ref };
+        };
+
+        await expect(execute()).resolves.toBeUndefined();
+
+        expect(runs().filter((entry) => entry.ref === ref)).toHaveLength(100);
+        expect(runs().filter((entry) => entry.ref === "gdpr_workflow_actions:startDeletionWorkflow")).toHaveLength(1);
+        expect(stepNames()).toContain("continue-erasure-in-new-run");
+        expect(stepNames()).not.toContain("delete-user-settings");
+        expect(stepNames()).not.toContain("delete-auth-records");
+        expect(completionIndex()).toBe(-1);
+    });
+
+    it("starts a successor run past the host step ceiling, and does not delete the auth records in this one", async () => {
+        const ref = "gdpr_steps_deletion_steps:deleteUserEventWebhookHosts";
+
+        answer = (reference) => {
+            return { cursor: null, hasMore: reference === ref };
+        };
+
+        await expect(execute()).resolves.toBeUndefined();
+
+        expect(runs().filter((entry) => entry.ref === ref)).toHaveLength(100);
+
+        const successor = runs().filter((entry) => entry.ref === "gdpr_workflow_actions:startDeletionWorkflow");
+
+        expect(successor).toHaveLength(1);
+        expect(successor[0]?.args).toMatchObject({ requestId: PARAMS.requestId, userEmail: PARAMS.userEmail, userId: PARAMS.userId });
+        // A stable id of its own, so a redelivered start creates no second run.
+        expect(String(successor[0]?.args["instanceId"])).toMatch(DELETION_INSTANCE_ID);
+        expect(stepNames()).toContain("continue-erasure-in-new-run");
+        expect(stepNames()).not.toContain("delete-auth-records");
+        expect(completionIndex()).toBe(-1);
     });
 
     it("sweeps skills and plugins a second time, with the same bounded batches", async () => {
@@ -605,7 +682,7 @@ describe("account deletion workflow: usage exports", () => {
         const purges = runs().filter((entry) => isPurge(entry.ref));
 
         expect(purges.map((entry) => entry.args["force"])).toStrictEqual([false, false, false]);
-        // The usage-export waits, plus the grace wait every deletion takes before its routes are drained.
+        // The usage-export waits, plus the grace waits every deletion takes before its routes are drained (pins and saved send claims share it).
         expect(sleeps.filter((duration) => duration === "1 minute")).toHaveLength(2);
         expect(sleeps.filter((duration) => duration === "2 minutes")).toHaveLength(1);
         expect(completionIndex()).toBeGreaterThan(-1);
@@ -668,6 +745,25 @@ describe("account deletion workflow: the owner-shard sweep", () => {
         expect(stepNames()).toContain("erase-pins-grace");
         expect(stepNames()).toContain("erase-pins-on-owner-shards-again-0");
         expect(sleeps).toContain("2 minutes");
+    });
+
+    it("marks the account erasing, sweeps its saved send claims, waits the one grace the pins wait too, and only then sweeps them again, before the user's own rows go", async () => {
+        await execute();
+
+        const names = stepNames();
+        const marker = names.indexOf("begin-account-erasure");
+        const first = names.indexOf("erase-start-claims-on-owner-shards");
+        const grace = names.indexOf("erase-pins-grace");
+        const again = names.indexOf("erase-start-claims-on-owner-shards-again");
+        const own = names.indexOf("delete-user-integrations");
+
+        expect([marker, first, grace, again, own].every((index) => index >= 0)).toBe(true);
+        // A send admitted before the marker and saved after the first read is found by the second sweep, which cannot run before the
+        // grace or before the first sweep, and the marker is up before either.
+        expect(marker).toBeLessThan(first);
+        expect(first).toBeLessThan(grace);
+        expect(grace).toBeLessThan(again);
+        expect(again).toBeLessThan(own);
     });
 
     it("sweeps the owner shards, waits the grace period, sweeps again, and only then drains the routes", async () => {

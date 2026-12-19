@@ -51,6 +51,7 @@ const CANARY = "canary-7f3a";
 let harness: ReturnType<typeof lunoraTest>;
 
 beforeAll(async () => {
+    registerModule(registry, "chat_sensitive_terms_store", await import("../chat/sensitive-terms-store"));
     registerModule(registry, "skills_learned_capture", await import("./learned-capture"));
 }, 30_000);
 

@@ -173,12 +173,55 @@ export const takeRequestedSecret = async (
  * stream's own id when it is the reply's first run (whose snapshot is stamped with that id).
  */
 export const replyKeyOfStream = async (ctx: Database, args: { streamId: string; threadId: Id<"threads"> }): Promise<string> => {
-    const runs = await ctx.db
+    const run = await ctx.db
         .query("toolApprovalRuns")
-        .withIndex("by_threadId", (q) => q.eq("threadId", args.threadId))
+        .withIndex("by_threadId_streamId", (q) => q.eq("threadId", args.threadId).eq("streamId", args.streamId))
+        .first();
+
+    return run?.config.replyKey ?? args.streamId;
+};
+
+/** Stream ids per approval lookup of {@link replyKeysOfStreams}. */
+const REPLY_KEY_BATCH = 50;
+
+/**
+ * The reply keys of several streams, resolved as {@link replyKeyOfStream} does but with one thread-scoped query per
+ * {@link REPLY_KEY_BATCH} stream ids, not one per stream. Every id is in the result: a stream with no snapshot is its own key.
+ */
+const replyKeysOfStreams = async (ctx: Database, args: { streamIds: ReadonlyArray<string>; threadId: Id<"threads"> }): Promise<Map<string, string>> => {
+    const keys = new Map(args.streamIds.map((streamId) => [streamId, streamId]));
+
+    for (let start = 0; start < args.streamIds.length; start += REPLY_KEY_BATCH) {
+        const page = await ctx.db.toolApprovalRuns.findMany({
+            where: { streamId: { in: args.streamIds.slice(start, start + REPLY_KEY_BATCH) }, threadId: args.threadId },
+        });
+
+        for (const run of page.page) {
+            if (run.streamId !== undefined && run.config.replyKey !== undefined) {
+                keys.set(run.streamId, run.config.replyKey);
+            }
+        }
+    }
+
+    return keys;
+};
+
+/**
+ * The pending requests of one reply: through the `replyKey` index, so another reply's are never read. A row written before
+ * the field existed (`backfill-approval-reply-key`) has none: those pending rows are read through the same index and
+ * matched on `config.replyKey ?? streamId`. Remove that second read, and the match, once the backfill has run everywhere.
+ */
+const pendingOfReply = async (ctx: Database, args: { replyKey: string; threadId: Id<"threads"> }) => {
+    const keyed = await ctx.db
+        .query("toolApprovalRuns")
+        .withIndex("by_threadId_status_replyKey", (q) => q.eq("threadId", args.threadId).eq("status", "pending").eq("replyKey", args.replyKey))
+        .collect();
+    const unkeyed = await ctx.db
+        .query("toolApprovalRuns")
+        .withIndex("by_threadId_status_replyKey", (q) => q.eq("threadId", args.threadId).eq("status", "pending").eq("replyKey", null))
         .collect();
 
-    return runs.find((run) => run.streamId === args.streamId)?.config.replyKey ?? args.streamId;
+    return [...keyed, ...unkeyed.filter((run) => (run.config.replyKey ?? run.streamId) === args.replyKey)];
 };
 
 /**
@@ -272,25 +315,42 @@ const secretApprovalIdsOf = async (ctx: Database, threadId: Id<"threads">, wante
  * A pause with several requests shares one reply key, so answering one starts a continuation while another stays
  * pending: a key whose reply has a live stream is skipped, the live run still needs its references. `messageId` narrows
  * it to the reply of that prompt (a Stop that names one); when no stream of the thread carries it, every paused reply goes.
+ * `replyKey` narrows it to that one reply (a Stop that names a run), and wins over `messageId`: a prompt can have several replies.
  * `keep` names reply keys whose references stay (a stop has just ended a claimed run that drops its own); their
  * requests are still denied.
  */
 export const discardPausedThreadSecrets = async (
     ctx: Database,
-    args: { keep?: ReadonlySet<string>; messageId?: string; threadId: Id<"threads"> },
+    args: { keep?: ReadonlySet<string>; messageId?: string; replyKey?: string; threadId: Id<"threads"> },
 ): Promise<number> => {
-    const runs = await ctx.db
-        .query("toolApprovalRuns")
-        .withIndex("by_threadId", (q) => q.eq("threadId", args.threadId))
-        .collect();
-    const pending = runs.filter((run) => run.status === "pending");
+    // Only pending snapshots are read, never the thread's resolved history. A stop that names a reply reads that reply's only.
+    const pending =
+        args.replyKey === undefined
+            ? await ctx.db
+                  .query("toolApprovalRuns")
+                  .withIndex("by_threadId_status_createdAt", (q) => q.eq("threadId", args.threadId).eq("status", "pending"))
+                  .collect()
+            : await pendingOfReply(ctx, { replyKey: args.replyKey, threadId: args.threadId });
 
     if (pending.length === 0) {
         return 0;
     }
 
-    const keyOfStream = (streamId: string): string => runs.find((run) => run.streamId === streamId)?.config.replyKey ?? streamId;
     const keys = new Set(pending.map((run) => run.config.replyKey ?? run.streamId).filter((key): key is string => key !== undefined));
+
+    // One reply, by its key: several replies (regenerations) can share a prompt id, so a stop of one never reaches a sibling's.
+    // Narrowed before anything else is read for the other replies.
+    if (args.replyKey !== undefined) {
+        for (const key of keys) {
+            if (key !== args.replyKey) {
+                keys.delete(key);
+            }
+        }
+    }
+
+    if (keys.size === 0) {
+        return 0;
+    }
 
     let cursor: string | undefined;
 
@@ -301,19 +361,42 @@ export const discardPausedThreadSecrets = async (
             where: { status: { in: ["pending", "streaming"] }, threadId: args.threadId },
         });
 
-        for (const stream of page.page) {
-            keys.delete(keyOfStream(stream._id));
+        const liveKeys = await replyKeysOfStreams(ctx, { streamIds: page.page.map((stream) => stream._id), threadId: args.threadId });
+
+        for (const key of liveKeys.values()) {
+            keys.delete(key);
+        }
+
+        // Every candidate reply has a live run: nothing is left to discard, so no further page needs its keys looked up.
+        if (keys.size === 0) {
+            return 0;
         }
 
         cursor = page.isDone ? undefined : (page.continueCursor ?? undefined);
     } while (cursor);
 
-    if (args.messageId !== undefined) {
-        const named = await ctx.db.persistentStreams.findMany({ where: { messageId: args.messageId, threadId: args.threadId } });
+    if (args.replyKey === undefined && args.messageId !== undefined) {
+        const own = new Set<string>();
+        let namedCursor: string | undefined;
 
-        if (named.page.length > 0) {
-            const own = new Set(named.page.map((stream) => keyOfStream(stream._id)));
+        // The prompt's streams in pages, each page's keys in one lookup: a regenerated prompt has many.
+        do {
+            const named = await ctx.db.persistentStreams.findMany({
+                cursor: namedCursor,
+                limit: 50,
+                where: { messageId: args.messageId, threadId: args.threadId },
+            });
 
+            const namedKeys = await replyKeysOfStreams(ctx, { streamIds: named.page.map((stream) => stream._id), threadId: args.threadId });
+
+            for (const key of namedKeys.values()) {
+                own.add(key);
+            }
+
+            namedCursor = named.isDone ? undefined : (named.continueCursor ?? undefined);
+        } while (namedCursor);
+
+        if (own.size > 0) {
             for (const key of keys) {
                 if (!own.has(key)) {
                     keys.delete(key);

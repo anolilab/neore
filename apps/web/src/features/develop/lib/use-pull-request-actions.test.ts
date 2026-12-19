@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { isPreHostRefusal, usePullRequestActions } from "./use-pull-request-actions";
+import { isPreHostRefusal, isValidationRefusal, usePullRequestActions } from "./use-pull-request-actions";
 
 const { action } = vi.hoisted(() => {
     return { action: vi.fn() };
@@ -41,6 +41,17 @@ describe("isPreHostRefusal", () => {
     });
 });
 
+describe("isValidationRefusal", () => {
+    it.each(["BAD_REQUEST", "VALIDATION_ERROR"])("treats %s, at the top or under data, as the server's input check", (code) => {
+        expect(isValidationRefusal({ code })).toBe(true);
+        expect(isValidationRefusal({ data: { code } })).toBe(true);
+    });
+
+    it.each(["FORBIDDEN", "TOO_MANY_REQUESTS", "INTERNAL_SERVER_ERROR"])("does not treat %s as an input check", (code) => {
+        expect(isValidationRefusal({ code })).toBe(false);
+    });
+});
+
 describe("usePullRequestActions", () => {
     it("never retries a write that failed: a second send could act twice on the host", async () => {
         action.mockReset();
@@ -55,5 +66,39 @@ describe("usePullRequestActions", () => {
         await expect(result.current.requestReviewers.mutateAsync(["octocat"])).rejects.toThrow("connection lost");
 
         expect(action).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads the pull request again when the host refuses an edit, so the next Save names the comparison the host has now", async () => {
+        action.mockReset();
+        action.mockResolvedValueOnce({ reason: "The pull request changed since this diff was shown.", status: "rejected" });
+        action.mockResolvedValueOnce({ status: "changed" });
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries").mockResolvedValue();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { result } = renderHook(() => usePullRequestActions({ number: 7, repository: "octo/hello" } as never), { wrapper });
+
+        await result.current.edit.mutateAsync({ title: "New" });
+
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", { number: 7, repository: "octo/hello" }] });
+
+        invalidate.mockClear();
+        await result.current.edit.mutateAsync({ title: "New" });
+
+        // An answer that the text changed wrote nothing and is no refusal of the comparison: it is refreshed as before.
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", { number: 7, repository: "octo/hello" }] });
+    });
+
+    it("does not read the pull request again when the server refused the edit before any host call", async () => {
+        action.mockReset();
+        action.mockRejectedValueOnce(Object.assign(new Error("bad"), { code: "BAD_REQUEST" }));
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries").mockResolvedValue();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { result } = renderHook(() => usePullRequestActions({ number: 7, repository: "octo/hello" } as never), { wrapper });
+
+        await expect(result.current.edit.mutateAsync({ title: "New" })).rejects.toThrow("bad");
+        expect(invalidate).not.toHaveBeenCalled();
     });
 });

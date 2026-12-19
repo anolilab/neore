@@ -10,13 +10,15 @@ import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
+import { pullPage } from "../lib/deep-links";
 import { safeExternalUrl } from "../lib/format";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { usePullRequestChecks } from "../lib/use-develop";
 import { useChecksAndMergeActions } from "../lib/use-merge";
 import { useReviewMessages } from "../lib/use-review-messages";
+import CopyLinkButton from "./copy-link-button";
 import FailureNotice from "./failure-notice";
 
 type State = "cancelled" | "failure" | "neutral" | "pending" | "skipped" | "success";
@@ -35,16 +37,22 @@ interface Target {
     name: string;
 }
 
-const ChecksTab = ({
+const ChecksPanel = ({
     address,
     capabilities,
+    focusPanel,
     headSha,
     hostLabel,
+    pullUrl,
 }: {
     address: PullRequestAddress;
     capabilities: HostCapabilityReportInput;
+    /** Hands keyboard focus to the panel around the list, which stays when the list is replaced. */
+    focusPanel: () => void;
     headSha: string;
     hostLabel: string;
+    /** The pull request's own address: a check's link is offered only where the commit and diff links can be built too. */
+    pullUrl: string | null | undefined;
 }) => {
     const { t } = useLingui();
     const checks = usePullRequestChecks(address, headSha, true);
@@ -156,11 +164,12 @@ const ChecksTab = ({
                         const checkId = check.id;
 
                         return (
-                            // A check name is not unique across runs and statuses, so the position keeps the key stable.
+                            // A check name is not unique across runs and statuses: the run's id keys its row, so the row's copy control (and its
+                            // announcement) belongs to that run; a run without an id falls back to its position.
                             <li
                                 className="border-border/50 flex items-center gap-3 border-b px-4 py-2.5 text-sm last:border-b-0"
                                 // eslint-disable-next-line react-x/no-array-index-key
-                                key={`${check.name}-${index}`}
+                                key={checkId === null ? `${check.name}-${index}` : `run-${checkId}`}
                             >
                                 <Badge variant={VARIANT[check.state]}>{labels[check.state]}</Badge>
                                 {href ? (
@@ -169,6 +178,14 @@ const ChecksTab = ({
                                     </a>
                                 ) : (
                                     <span className="min-w-0 flex-1 truncate">{check.name}</span>
+                                )}
+                                {href && pullPage(pullUrl) !== undefined && (
+                                    <CopyLinkButton
+                                        key={href}
+                                        label={checkId === null ? t`Copy link to ${check.name}` : t`Copy link to ${check.name} (run ${check.id})`}
+                                        onFocusLost={focusPanel}
+                                        url={href}
+                                    />
                                 )}
                                 {knowsRequired && check.required === true && <Badge variant="outline">{t`Required`}</Badge>}
                                 {knowsRequired && check.required === false && <Badge variant="secondary">{t`Optional`}</Badge>}
@@ -209,6 +226,17 @@ const ChecksTab = ({
                 open={target !== null}
                 title={t`Re-run ${target?.name ?? ""}?`}
             />
+        </div>
+    );
+};
+
+/** The panel stays while a refresh replaces its list with a placeholder or a notice, so a copy control that held focus has somewhere to hand it to. */
+const ChecksTab = (props: Omit<Parameters<typeof ChecksPanel>[0], "focusPanel">) => {
+    const panel = useRef<HTMLDivElement>(null);
+
+    return (
+        <div ref={panel} tabIndex={-1}>
+            <ChecksPanel {...props} focusPanel={() => panel.current?.focus()} />
         </div>
     );
 };

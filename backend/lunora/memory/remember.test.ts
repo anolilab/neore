@@ -183,6 +183,7 @@ const extraction = (ids: { promptMessageId: string; text: string; threadId: stri
 const extractorPrompt = (): string => (generateText.mock.calls[0]?.[0] as { prompt: string }).prompt;
 
 beforeAll(async () => {
+    registerModule(registry, "chat_sensitive_terms_store", await import("../chat/sensitive-terms-store"));
     registerModule(registry, "memory_functions", await import("./functions"));
     registerModule(registry, "memory_extract", await import("./extract"));
     registerModule(registry, "memory_remember", await import("./remember"));

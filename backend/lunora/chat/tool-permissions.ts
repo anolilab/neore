@@ -462,6 +462,8 @@ export const getToolPermissionSettings = authQuery
             // Servers trusted for the quick check, as `low-risk-trust.ts` names them.
             lowRiskTrustedServers: v.array(v.string()),
             overrides: vToolPermissions,
+            // Whether the sensitive terms also mask image and video prompts (`chat/sensitive-terms-store.ts`). Off unless the person turned it on.
+            sensitiveTermsInMediaStored: v.optional(v.boolean()),
         }),
     )
     .query(async ({ ctx }) => {
@@ -473,6 +475,7 @@ export const getToolPermissionSettings = authQuery
         return {
             autoApproveLowRisk: prefs?.autoApproveLowRisk === true,
             ...(prefs?.autoApproveLowRisk !== undefined && { autoApproveLowRiskStored: prefs.autoApproveLowRisk }),
+            ...(prefs?.sensitiveTermsInMedia !== undefined && { sensitiveTermsInMediaStored: prefs.sensitiveTermsInMedia }),
             builtIn: listBuiltInTools().map(({ available, category, name }) => {
                 return { available, category, defaultMode: defaultToolPermission("builtin", undefined, name), key: toolPermissionKey("builtin", name), name };
             }),
@@ -799,6 +802,8 @@ export const recordPendingToolApprovals = internalMutation
                     config,
                     createdAt,
                     ...(pauseId !== undefined && { pauseId }),
+                    // The same key `replyKeyOfStream` resolves: a first run's snapshot is stamped with it.
+                    ...(config.replyKey !== undefined && { replyKey: config.replyKey }),
                     secretRequest: secretIds.has(approvalId),
                     status: "pending",
                     threadId,

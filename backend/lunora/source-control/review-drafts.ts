@@ -25,6 +25,8 @@ const vDraft = v.object({
     body: v.string(),
     comments: v.array(vDraftComment),
     commitId: v.string(),
+    // The stored draft's own id: a draft thrown away and started again has a new one, though its revision starts over.
+    id: v.string(),
     revision: v.number(),
     submitting: v.boolean(),
     updatedAt: v.number(),
@@ -70,6 +72,7 @@ const toDraft = (draft: Doc<"reviewDrafts">, now: number) => {
         body: draft.body,
         comments: draft.comments,
         commitId: draft.commitId,
+        id: draft._id,
         revision: draft.revision,
         submitting: isSubmitting(draft, now),
         updatedAt: draft.updatedAt,
@@ -241,7 +244,7 @@ export const deleteDraftComment = authMutation
     });
 
 /**
- * The review's summary and verdict. `verdict: null` takes the verdict back. Neither points at a line, so a new
+ * The review's summary and verdict. `verdict: null` takes the verdict back; leaving it out keeps the stored one. Neither points at a line, so a new
  * head never refuses them: the draft keeps the commit its comments were written against.
  */
 export const setDraftReview = authMutation
@@ -251,7 +254,7 @@ export const setDraftReview = authMutation
         commitId: v.string().max(MAX_LENGTH.short),
         number: v.number(),
         repository: v.string().max(MAX_LENGTH.short),
-        verdict: v.union(vReviewVerdict, v.null()),
+        verdict: v.optional(v.union(vReviewVerdict, v.null())),
     })
     .output(v.from(vEdit))
     .mutation(async ({ args, ctx }) => {
@@ -269,9 +272,17 @@ export const setDraftReview = authMutation
             return { status: "too_many" as const };
         }
 
+        // No verdict named: the stored one stays (a summary save must not put back a verdict that was changed meanwhile). Commits are not ordered
+        // here, so a comment-free approval on another commit is not told apart as older (a push) or newer (a tab that lags the head just approved
+        // it): the approval is kept and so is its commit, and it never attaches to a commit it was not given on. A tab on a newer head shows it
+        // as an earlier approval until the reviewer chooses Approve again; a verdict named explicitly, `null` included, follows the head.
+        const approvalOnOtherCommit =
+            args.verdict === undefined && draft?.verdict === "approve" && draft.comments.length === 0 && draft.commitId !== args.commitId;
+        const verdict = args.verdict === undefined ? (draft?.verdict ?? null) : args.verdict;
+
         if (draft === null) {
-            if (isEmpty({ body: args.body, comments: [], verdict: args.verdict })) {
-                ctx.log.event("source_control.set_draft_review", { outcome: "unchanged", verdict: args.verdict });
+            if (isEmpty({ body: args.body, comments: [], verdict })) {
+                ctx.log.event("source_control.set_draft_review", { outcome: "unchanged", verdict });
 
                 return { commentId: null, revision: 0, status: "ok" as const };
             }
@@ -288,50 +299,87 @@ export const setDraftReview = authMutation
                 submittingAt: 0,
                 updatedAt: now,
                 userId: ctx.user.userId,
-                verdict: args.verdict,
+                verdict,
             });
 
-            ctx.log.event("source_control.set_draft_review", { outcome: "created", verdict: args.verdict });
+            ctx.log.event("source_control.set_draft_review", { outcome: "created", verdict });
 
             return { commentId: null, revision: 1, status: "ok" as const };
         }
 
-        if (isEmpty({ body: args.body, comments: draft.comments, verdict: args.verdict })) {
+        if (isEmpty({ body: args.body, comments: draft.comments, verdict })) {
             await ctx.db.delete("reviewDrafts", draft._id);
 
-            ctx.log.event("source_control.set_draft_review", { outcome: "cleared", verdict: args.verdict });
+            ctx.log.event("source_control.set_draft_review", { outcome: "cleared", verdict });
 
             return { commentId: null, revision: draft.revision + 1, status: "ok" as const };
         }
 
         // A draft with no comments follows the head, so a verdict set earlier goes out on the commit the reviewer now sees.
-        const commitId = commitFor(draft, args.commitId);
+        const commitId = approvalOnOtherCommit ? draft.commitId : commitFor(draft, args.commitId);
 
         await ctx.db.patch("reviewDrafts", draft._id, {
             body: args.body,
             commitId: commitId === "head_moved" ? draft.commitId : commitId,
             revision: draft.revision + 1,
             updatedAt: now,
-            verdict: args.verdict,
+            verdict,
         });
 
-        ctx.log.event("source_control.set_draft_review", { headMoved: commitId === "head_moved", outcome: "updated", verdict: args.verdict });
+        ctx.log.event("source_control.set_draft_review", { headMoved: commitId === "head_moved", outcome: "updated", verdict });
 
         return { commentId: null, revision: draft.revision + 1, status: "ok" as const };
     });
 
-/** Throws the whole draft away. Refused while a submit holds it. */
+/**
+ * Throws the whole draft away. Refused while a submit holds it. `confirmedBy` is the account that confirmed the discard: the draft is picked by
+ * whoever authenticates the call, so one that resumes under another sign-in deletes nothing.
+ */
 export const discardReviewDraft = authMutation
     .use(rateLimit("sourceControl/draft"))
-    .input({ number: v.number(), repository: v.string().max(MAX_LENGTH.short) })
-    .output(v.union(v.object({ status: v.literal("ok") }), v.object({ status: v.literal("submitting") })))
+    // `commentIds` is the comments the reviewer saw when they confirmed: a comment saved after that (the save is not held behind the discard)
+    // is not among them, and the discard then deletes nothing. Absent, the discard takes the whole draft, as it did before. `revision` is the
+    // draft's revision when confirmed: every edit (a comment's text, the summary, the verdict) moves it, so an edit made since refuses the discard.
+    // `draftId` is the draft's id then: a draft another tab threw away and started again restarts its revision, but not its id, so a replacement is not deleted.
+    // A draft holds at most `MAX_DRAFT_COMMENTS` comments, so a longer list is not a list of its comments.
+    .input({
+        commentIds: v.optional(v.array(v.string().max(MAX_LENGTH.id)).check((ids) => ids.length <= MAX_DRAFT_COMMENTS, { message: "Too many comments" })),
+        confirmedBy: v.string().max(MAX_LENGTH.id),
+        draftId: v.optional(v.string().max(MAX_LENGTH.id)),
+        number: v.number(),
+        repository: v.string().max(MAX_LENGTH.short),
+        revision: v.optional(v.number()),
+    })
+    .output(
+        v.union(
+            v.object({ status: v.literal("ok") }),
+            v.object({ status: v.union(v.literal("submitting"), v.literal("account_changed"), v.literal("changed")) }),
+        ),
+    )
     .mutation(async ({ args, ctx }) => {
         requireAddress(args.number);
+
+        if (args.confirmedBy !== ctx.user.userId) {
+            ctx.log.event("source_control.discard_review_draft", { status: "account_changed" });
+
+            return { status: "account_changed" as const };
+        }
 
         const draft = await draftFor(ctx, ctx.user.userId, args.repository, args.number);
 
         if (draft !== null && isSubmitting(draft, ctx.now)) {
             return { status: "submitting" as const };
+        }
+
+        const confirmed = args.commentIds === undefined ? undefined : new Set(args.commentIds);
+
+        if (
+            draft !== null &&
+            ((confirmed !== undefined && draft.comments.some((comment) => !confirmed.has(comment.id))) ||
+                (args.revision !== undefined && draft.revision !== args.revision) ||
+                (args.draftId !== undefined && draft._id !== args.draftId))
+        ) {
+            return { status: "changed" as const };
         }
 
         if (draft !== null) {

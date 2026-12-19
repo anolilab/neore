@@ -20,6 +20,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { internalMutation, internalQuery, type MutationCtx as MutationContext, type QueryCtx as QueryContext } from "../_generated/server";
 import { type ContextRow, firstUserPrompt } from "../chat/lib/first-user-prompt";
+import { viewText } from "../chat/lib/sensitive-terms";
 import { threadGateOutcome } from "../chat/lib/thread-gate";
 import {
     claimFence,
@@ -51,11 +52,12 @@ const TITLE_WALK_LIMIT = 2 * TITLE_READ_WINDOW;
 const isSuccessful = (row: Doc<"messages">): boolean => row.status === "success";
 
 /**
- * A model's answer as a title: trimmed, and cut at the stored title's limit without splitting a character, so an over-long answer is still written rather
+ * A model's answer as a title: trimmed, a placeholder it echoed from a shared chat read as the label (a title is read by everyone who opens
+ * the chat), and cut at the stored title's limit without splitting a character, so an over-long answer is still written rather
  * than failing validation on every try (which would give its charge back and pay for the same failing call on each retry).
  */
 export const asTitle = (answer: string): string => {
-    const trimmed = answer.trim();
+    const trimmed = viewText(answer.trim());
 
     if (trimmed.length <= MAX_LENGTH.long) {
         return trimmed;

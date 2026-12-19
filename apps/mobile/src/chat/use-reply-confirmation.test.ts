@@ -40,6 +40,82 @@ const Chat = ({ isPaused }: { isPaused: boolean }) => {
     return null;
 };
 
+const announced: string[] = [];
+const settledPage = async (): Promise<ConfirmPage> => {
+    return {
+        continueCursor: null,
+        isDone: true,
+        page: [
+            { id: "sent", role: "user", status: "success" },
+            { id: "reply", role: "assistant", status: "success" },
+        ],
+    };
+};
+
+/** A screen whose send followed no reply stream: it asks to be told how the checks ended. */
+const AnnouncingChat = ({ fetch }: { fetch: () => Promise<ConfirmPage> }) => {
+    const { addConfirmation } = useReplyConfirmation({
+        fetchPage: fetch,
+        onAnnounce: (outcome) => {
+            announced.push(outcome);
+        },
+        onEnded,
+        onRefused,
+        threadId: "t1",
+    });
+
+    useEffect(() => {
+        addConfirmation({ ...pending, announces: true });
+    }, [addConfirmation]);
+
+    return null;
+};
+
+describe("how the checks of a send with no reply stream end", () => {
+    const mounted: { root?: Root } = {};
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        announced.length = 0;
+        Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+        mounted.root = createRoot(document.createElement("div"));
+    });
+
+    afterEach(() => {
+        act(() => {
+            mounted.root?.unmount();
+        });
+        vi.useRealTimers();
+    });
+
+    it("confirms once when the reply is found settled in the chat", async () => {
+        act(() => {
+            mounted.root?.render(createElement(AnnouncingChat, { fetch: settledPage }));
+        });
+
+        // One interval at a time, as the screen renders between checks: an ended send's checks stop.
+        for (let tick = 0; tick < 3; tick += 1) {
+            // eslint-disable-next-line no-await-in-loop -- the checks must run one interval after another
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(CONFIRM_READ_INTERVAL_MS);
+            });
+        }
+
+        expect(announced).toStrictEqual(["confirmed"]);
+    });
+
+    it("says it could not confirm a reply when the checks are given up", async () => {
+        act(() => {
+            mounted.root?.render(createElement(AnnouncingChat, { fetch: fetchPage }));
+        });
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(160 * CONFIRM_READ_INTERVAL_MS);
+        });
+
+        expect(announced).toStrictEqual(["unconfirmed"]);
+    });
+});
+
 describe(useReplyConfirmation, () => {
     const mounted: { root?: Root } = {};
 

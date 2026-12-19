@@ -237,6 +237,11 @@ const ctx = () =>
         runQuery: async (path: string) => {
             const name = NAME_SUFFIX(path);
 
+            // The person's sensitive terms: none saved, so no mask (`chat/lib/sensitive-terms-read.ts`).
+            if (name === "getSensitiveTermsQuery") {
+                return [];
+            }
+
             state.queries.push(name);
 
             if (name === "getTriggerInternal") {

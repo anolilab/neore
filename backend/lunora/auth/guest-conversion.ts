@@ -24,6 +24,7 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 
+import { clearRetryRecord, destinationRetryPrefix, destinationRetryUpperBound, parseRetryGuestId } from "../lib/guest-merge-hand-over";
 import { sha256Hex, timingSafeEqual } from "../lib/crypto";
 import { authLogger } from "../lib/logger";
 
@@ -159,6 +160,87 @@ const handOver = async (ctx: HandOverContext, onGuestConverted: (guestId: string
     await adapter.deleteVerificationByIdentifier(pendingIdentifier(sessionUserId));
 };
 
+/**
+ * A hand-over that failed at a conversion (`auth.ts#onLinkAccount`, social or immediate session) left a retry record naming its
+ * guest. The destination's next session finishes it through the same hand-over, so the guest's marker still lands before the job. A
+ * record that cannot be read or a hand-over that fails again is logged and kept; sign-in goes on. Only a guest that still exists and
+ * is still a guest is handed over: a stale record never restarts a merge for a deleted guest.
+ */
+export const retryHandOver = async (ctx: HandOverContext, onGuestConverted: (guestId: string, userId: string) => Promise<void>): Promise<void> => {
+    const adapter = ctx.context.internalAdapter;
+    const userId = ctx.context.newSession?.user.id;
+
+    if (!userId) {
+        return;
+    }
+
+    const store = {
+        create: async () => {},
+        remove: async (identifier: string) => await adapter.deleteVerificationByIdentifier(identifier),
+    };
+    // One row per pending guest of this destination; each is handled on its own, so one failure or malformed row stops no other.
+    const rows = await ctx.context.adapter.findMany<{ expiresAt: Date | string; identifier: string; value: string }>({
+        model: "verification",
+        // A range on the identifier index, equal to the prefix match: every identifier from the prefix up to its upper bound.
+        where: [
+            { field: "identifier", operator: "gte", value: destinationRetryPrefix(userId) },
+            { field: "identifier", operator: "lt", value: destinationRetryUpperBound(userId) },
+        ],
+    });
+
+    for (const row of rows) {
+        try {
+            await retryOne(ctx, onGuestConverted, store, userId, row);
+        } catch (error) {
+            authLogger.error(`[auth] retrying the hand-over of ${row.identifier} to ${userId} failed; the record is kept:`, error);
+        }
+    }
+};
+
+const retryOne = async (
+    ctx: HandOverContext,
+    onGuestConverted: (guestId: string, userId: string) => Promise<void>,
+    store: { create: () => Promise<void>; remove: (identifier: string) => Promise<unknown> },
+    userId: string,
+    row: { expiresAt: Date | string; identifier: string; value: string },
+): Promise<void> => {
+    if (new Date(row.expiresAt).getTime() < Date.now()) {
+        // Past its hand-over window: drop it here, since a prefix listing does not trigger the verification cleanup.
+        await store.remove(row.identifier);
+
+        return;
+    }
+
+    const adapter = ctx.context.internalAdapter;
+    const guestId = parseRetryGuestId(row.value);
+
+    if (guestId === undefined) {
+        await store.remove(row.identifier);
+
+        return;
+    }
+
+    const guest = (await adapter.findUserById(guestId)) as { isAnonymous?: boolean | null } | null;
+
+    if (guest?.isAnonymous === true) {
+        try {
+            await onGuestConverted(guestId, userId);
+        } catch (error) {
+            authLogger.error(`[auth] retrying the hand-over of guest ${guestId} to ${userId} failed; the record is kept:`, error);
+
+            return;
+        }
+
+        try {
+            await adapter.deleteUserSessions(guestId);
+        } catch (error) {
+            authLogger.error(`[auth] ending guest ${guestId}'s sessions failed:`, error);
+        }
+    }
+
+    await clearRetryRecord(store, guestId, userId, authLogger);
+};
+
 export const guestConversion = (onGuestConverted: (guestId: string, userId: string) => Promise<void>) =>
     ({
         hooks: {
@@ -210,6 +292,17 @@ export const guestConversion = (onGuestConverted: (guestId: string, userId: stri
                         }
                     }),
                     matcher: (ctx) => HAND_OVER_PATHS.has(ctx.path ?? ""),
+                },
+                {
+                    handler: createAuthMiddleware(async (ctx) => {
+                        try {
+                            await retryHandOver(ctx, onGuestConverted);
+                        } catch (error) {
+                            authLogger.error(`[auth] retrying a guest hand-over on ${String(ctx.path)} failed; the record is kept:`, error);
+                        }
+                    }),
+                    // Every route, the handler returns unless one issued a session: a record only exists for a destination whose conversion hand-over failed.
+                    matcher: () => true,
                 },
             ],
         },

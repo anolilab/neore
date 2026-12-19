@@ -45,6 +45,7 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
 const PREFERENCES = "auth_functions:getAgentModulePreferencesQuery";
 
 beforeAll(async () => {
+    registerModule(registry, "chat_sensitive_terms_store", await import("./sensitive-terms-store"));
     registerModule(registry, "auth_functions", await import("../auth/functions"));
     registerModule(registry, "lib_rate_limiter_mutations", await import("../lib/rate-limiter-mutations"));
     registerModule(registry, "agent_threads", await import("../agent/threads"));

@@ -33,6 +33,7 @@ import type { MutationCtx } from "../_generated/server";
 import { type NotTypedMarks, userTextContent } from "../lib/not-typed-text";
 import { patchRow } from "../lib/patch";
 import { childrenOf, getThreadRow, parentOf } from "./branch-rows";
+import { maskRowsOnThisShard } from "../chat/sensitive-terms-store";
 import { addMessagesHandler } from "./messages";
 
 export interface SteerRowArgs {
@@ -73,9 +74,23 @@ export const insertSteerRow = async (ctx: MutationCtx, args: SteerRowArgs): Prom
         return null;
     }
 
+    // The steer is the run's user's own text, which another member of a shared thread reads: stored masked with their terms. Terms on
+    // another shard cannot be read here, so the steer stays queued (as for any refusal above) and goes out as an ordinary message.
+    const thread = await ctx.db.get("threads", threadId);
+    const masked = thread
+        ? await maskRowsOnThisShard(ctx, thread, args.userId, [
+              { message: { content: userTextContent(args.text, args.notTyped ?? {}), role: "user" as const } },
+          ])
+        : null;
+
+    if (!masked) {
+        return null;
+    }
+
     const { messages } = await addMessagesHandler(ctx, {
         fromUser: true,
-        messages: [{ message: { content: userTextContent(args.text, args.notTyped ?? {}), role: "user" } }],
+        ...(masked.maskOwner !== undefined && { maskOwner: masked.maskOwner }),
+        messages: masked.rows,
         parentMessageId: parent._id,
         threadId,
         userId: args.userId,

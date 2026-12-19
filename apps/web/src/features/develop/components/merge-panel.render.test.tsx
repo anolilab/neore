@@ -60,11 +60,13 @@ vi.mock("../lib/use-review-messages", () => {
     };
 });
 
+const WAITS = /Merging waits for the latest state/u;
+const CONFIRM = /^confirm:/u;
 const UNKNOWN_METHODS = /does not show which ways of merging/u;
 const NATIVE = { degradation: "none", supported: true };
 const capabilities = { groups: { merge: { auto: NATIVE, now: NATIVE } } } as never;
 
-const ready = (overrides: { autoMergeEnabled?: boolean }) => {
+const ready = (overrides: { autoMergeEnabled?: boolean; methods?: string[] }) => {
     status.current = {
         data: { autoMergeAllowed: true, autoMergeEnabled: false, methods: [], state: "clean", status: "ok", ...overrides },
         isError: false,
@@ -72,16 +74,20 @@ const ready = (overrides: { autoMergeEnabled?: boolean }) => {
     };
 };
 
-const renderPanel = () =>
-    render(
-        <MergePanel
-            address={{ number: 7, repository: "octo/hello" }}
-            capabilities={capabilities}
-            headSha={"a".repeat(40)}
-            hostLabel="GitHub"
-            requestNoun="pull request"
-        />,
-    );
+const panel = (stale: boolean) => (
+    <MergePanel
+        address={{ number: 7, repository: "octo/hello" }}
+        baseBranch="main"
+        baseSha="base1"
+        capabilities={capabilities}
+        headSha={"a".repeat(40)}
+        hostLabel="GitHub"
+        requestNoun="pull request"
+        stale={stale}
+    />
+);
+
+const renderPanel = () => render(panel(false));
 
 describe("MergePanel with no merge method allowed", () => {
     beforeEach(() => {
@@ -108,5 +114,127 @@ describe("MergePanel with no merge method allowed", () => {
         fireEvent.click(screen.getByRole("button", { name: "confirm:Turn off" }));
 
         await vi.waitFor(() => expect(autoMerge.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ enabled: false })));
+    });
+
+    it("closes a confirmation that was open when the page went stale, and does not open it again when it is fresh again", () => {
+        ready({ methods: ["squash"] });
+        autoMerge.mutateAsync.mockClear();
+
+        const view = render(panel(false));
+
+        fireEvent.click(screen.getByRole("button", { name: "Merge when ready" }));
+        expect(screen.getByRole("button", { name: "confirm:Merge when ready" })).toBeTruthy();
+
+        // A refresh was refused while the dialog was open.
+        view.rerender(panel(true));
+
+        expect(screen.queryByRole("button", { name: "confirm:Merge when ready" })).toBeNull();
+
+        view.rerender(panel(false));
+
+        expect(screen.queryByRole("button", { name: "confirm:Merge when ready" })).toBeNull();
+        expect(autoMerge.mutateAsync).not.toHaveBeenCalled();
+    });
+
+    it("does not reopen a confirmation that was open when the page went stale, even if the status read failed meanwhile", () => {
+        ready({ methods: ["squash"] });
+        autoMerge.mutateAsync.mockClear();
+
+        const view = render(panel(false));
+
+        fireEvent.click(screen.getByRole("button", { name: "Merge when ready" }));
+        expect(screen.getByRole("button", { name: "confirm:Merge when ready" })).toBeTruthy();
+
+        // The refresh was refused, and the status read failed too, so the panel returns before its controls.
+        status.current = { isError: true };
+        view.rerender(panel(true));
+
+        // Both reads recover on a fresh page.
+        ready({ methods: ["squash"] });
+        view.rerender(panel(false));
+
+        expect(screen.queryByRole("button", { name: "confirm:Merge when ready" })).toBeNull();
+        expect(autoMerge.mutateAsync).not.toHaveBeenCalled();
+    });
+
+    it("still turns auto-merge off while the page is stale, since that only stops a merge", async () => {
+        ready({ autoMergeEnabled: true });
+        autoMerge.mutateAsync.mockClear();
+
+        render(panel(true));
+
+        const off = screen.getByRole("button", { name: "Turn off auto-merge" });
+
+        expect((off as HTMLButtonElement).disabled).toBe(false);
+
+        fireEvent.click(off);
+        fireEvent.click(screen.getByRole("button", { name: "confirm:Turn off" }));
+
+        await vi.waitFor(() => expect(autoMerge.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ enabled: false })));
+    });
+
+    it("sends the base branch and base commit the reviewer confirmed with the write, so the host can refuse a retarget with the same head", async () => {
+        ready({ methods: ["squash"] });
+        autoMerge.mutateAsync.mockClear();
+
+        render(panel(false));
+
+        fireEvent.click(screen.getByRole("button", { name: "Merge when ready" }));
+        fireEvent.click(screen.getByRole("button", { name: "confirm:Merge when ready" }));
+
+        await vi.waitFor(() =>
+            expect(autoMerge.mutateAsync).toHaveBeenCalledWith({
+                enabled: true,
+                expected: { baseBranch: "main", baseSha: "base1", headSha: "a".repeat(40) },
+                headSha: "a".repeat(40),
+                method: "squash",
+            }),
+        );
+    });
+
+    it("says why merging is off whenever the page is stale, not only after a refresh failed", () => {
+        ready({ methods: ["squash"] });
+
+        const view = render(panel(false));
+
+        expect(screen.queryByText(WAITS)).toBeNull();
+
+        view.rerender(panel(true));
+
+        expect(screen.getByText(WAITS)).toBeTruthy();
+    });
+
+    it.each(["Merge when ready", "Squash and merge"])("keeps keyboard focus on %s when a refresh starts under it, and does not act on it", (name) => {
+        ready({ methods: ["squash"] });
+
+        const view = render(panel(false));
+        const button = screen.getByRole("button", { name });
+
+        button.focus();
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(button);
+
+        // A background refresh starts while no confirmation is open.
+        view.rerender(panel(true));
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(screen.getByRole("button", { name }));
+        expect(screen.getByRole("button", { name }).getAttribute("aria-disabled")).toBe("true");
+
+        fireEvent.click(screen.getByRole("button", { name }));
+
+        expect(screen.queryByRole("button", { name: CONFIRM })).toBeNull();
+    });
+
+    it("moves keyboard focus to the panel when a refresh closes the confirmation that was open", () => {
+        ready({ methods: ["squash"] });
+
+        const view = render(panel(false));
+
+        fireEvent.click(screen.getByRole("button", { name: "Merge when ready" }));
+        view.rerender(panel(true));
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Merge" }).closest("section"));
     });
 });

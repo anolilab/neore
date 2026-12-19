@@ -283,6 +283,50 @@ const QuickCheckSetting: FC<QuickCheckProps> = ({ checked, isManaged, isSaving, 
     );
 };
 
+interface MediaMaskProps {
+    checked: boolean;
+    /** Locked by the organization, or its policy cannot be read: the switch is read-only. */
+    isManaged: boolean;
+    isSaving: boolean;
+    /** Why the switch is read-only, or a note on the organization's default. */
+    note?: string;
+    onChange: (enabled: boolean) => void;
+}
+
+/** Whether the sensitive terms also mask the prompts of image, video and music generation, and speech. Says what the model then cannot see. */
+const MediaMaskSetting: FC<MediaMaskProps> = ({ checked, isManaged, isSaving, note, onChange }) => {
+    const { t } = useLingui();
+    const switchId = useId();
+    const detailsId = useId();
+    const noteId = useId();
+
+    return (
+        <SettingsCard
+            description={
+                <span
+                    id={detailsId}
+                >{t`The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default.`}</span>
+            }
+            title={<Label className="text-[15px] font-semibold" htmlFor={switchId}>{t`Keep sensitive terms out of image, video, music and speech`}</Label>}
+        >
+            <div className="flex items-start justify-end gap-4 py-3">
+                <Switch
+                    aria-describedby={note ? `${detailsId} ${noteId}` : detailsId}
+                    checked={checked}
+                    disabled={isSaving || isManaged}
+                    id={switchId}
+                    onCheckedChange={onChange}
+                />
+            </div>
+            {note && (
+                <p className="text-muted-foreground pb-3 text-xs" id={noteId}>
+                    {note}
+                </p>
+            )}
+        </SettingsCard>
+    );
+};
+
 const ToolPermissionsSettings: FC = () => {
     const { t } = useLingui();
     const crpc = useCRPC();
@@ -302,6 +346,8 @@ const ToolPermissionsSettings: FC = () => {
     const { isPending: isSaving, mutate: setToolPermission } = useMutation(crpc.chat.tool_permissions.setToolPermission.mutationOptions());
 
     const { isPending: isSavingQuickCheck, mutate: setQuickCheck } = useMutation(crpc.chat.tool_permissions.setAutoApproveLowRisk.mutationOptions());
+
+    const { isPending: isSavingMediaMask, mutate: setMediaMask } = useMutation(crpc.chat.sensitive_terms_store.setSensitiveTermsInMedia.mutationOptions());
 
     const { isPending: isRevoking, mutate: revokeGrant } = useMutation(crpc.chat.tool_permissions.revokeToolPermissionGrant.mutationOptions());
 
@@ -330,6 +376,18 @@ const ToolPermissionsSettings: FC = () => {
             { enabled },
             {
                 onError: (error) => showError(error instanceof Error ? error : t`Failed to update the quick check`),
+                onSettled: () => {
+                    void queryClient.invalidateQueries({ queryKey: settingsOptions.queryKey });
+                },
+            },
+        );
+    };
+
+    const handleMediaMask = (enabled: boolean) => {
+        setMediaMask(
+            { enabled },
+            {
+                onError: (error) => showError(error instanceof Error ? error : t`Failed to update the image, video, music and speech setting`),
                 onSettled: () => {
                     void queryClient.invalidateQueries({ queryKey: settingsOptions.queryKey });
                 },
@@ -385,6 +443,15 @@ const ToolPermissionsSettings: FC = () => {
                 isSaving={isSavingQuickCheck}
                 note={managed.note("autoApproveLowRisk")}
                 onChange={handleQuickCheck}
+            />
+
+            <MediaMaskSetting
+                checked={managed.value("sensitiveTermsInMedia", settings?.sensitiveTermsInMediaStored) === true}
+                // Until the stored value has loaded, the switch shows nothing it could be wrong about: it stays read-only.
+                isManaged={managed.readOnly("sensitiveTermsInMedia") || settings === undefined}
+                isSaving={isSavingMediaMask}
+                note={settings === undefined ? t`Could not load this setting. Reload the page to try again.` : managed.note("sensitiveTermsInMedia")}
+                onChange={handleMediaMask}
             />
 
             <TimedAllows grants={settings?.grants ?? {}} isRevoking={isRevoking} onRevoke={handleRevoke} />

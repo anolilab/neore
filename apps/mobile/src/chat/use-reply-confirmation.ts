@@ -11,6 +11,12 @@ interface ReplyConfirmationOptions {
      * sees its result. The checks go on from where they were when it is shown again.
      */
     isPaused?: boolean;
+
+    /**
+     * How the checks of a confirmation that `announces` ended: its reply was `confirmed` in the chat, or could not be (given up
+     * after the last check). Called once for each such confirmation.
+     */
+    onAnnounce?: (outcome: "confirmed" | "unconfirmed") => void;
     /** A reply's checks ended, whether it settled or was given up: the screen can clear what it was waiting on. */
     onEnded: () => void;
     /** The chat can no longer be read: the screen clears it and forgets its saved copy. */
@@ -22,7 +28,7 @@ interface ReplyConfirmationOptions {
  * The checks after each send. Each send's reply is checked on a timer until its server copy is final. A later send does
  * not end an earlier one's checks. The history is re-read while a reply's checks wait, and again when they settle.
  */
-export const useReplyConfirmation = ({ fetchPage, isPaused = false, onEnded, onRefused, threadId }: ReplyConfirmationOptions) => {
+export const useReplyConfirmation = ({ fetchPage, isPaused = false, onAnnounce, onEnded, onRefused, threadId }: ReplyConfirmationOptions) => {
     const [confirmations, setConfirmations] = useState<Confirmation[]>([]);
     const [confirmTick, setConfirmTick] = useState(0);
     // Checks made so far for each reply, by message id: kept here so a new send does not restart an earlier reply's count.
@@ -71,6 +77,12 @@ export const useReplyConfirmation = ({ fetchPage, isPaused = false, onEnded, onR
                 onEnded();
             }
 
+            for (const { confirmation, state } of outcomes) {
+                if (confirmation.announces === true && ended.has(confirmation.messageId)) {
+                    onAnnounce?.(state === "settled" ? "confirmed" : "unconfirmed");
+                }
+            }
+
             if (ended.size > 0 || holdEnds.size > 0) {
                 setConfirmations((current) =>
                     current
@@ -97,7 +109,7 @@ export const useReplyConfirmation = ({ fetchPage, isPaused = false, onEnded, onR
             isActive = false;
             clearInterval(timer);
         };
-    }, [confirmations, fetchPage, isPaused, onEnded, onRefused, threadId]);
+    }, [confirmations, fetchPage, isPaused, onAnnounce, onEnded, onRefused, threadId]);
 
     const addConfirmation = useCallback((confirmation: Confirmation) => {
         setConfirmations((current) => [...current, confirmation]);

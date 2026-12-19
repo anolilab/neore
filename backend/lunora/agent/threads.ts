@@ -12,7 +12,9 @@ import { ERASE_DRAIN_ROWS, eraseThreadPinsAndRoutesBatch } from "../chat/gdpr";
 import { deleteFollowRowsOfThread } from "../chat/follows/functions";
 import { dropQueuedSteersForThread } from "../chat/lib/steer-cleanup";
 import { revokeGuestLinksForThread, withdrawGuestLinksForThread } from "../chat/lib/guest-link-store";
+import { scheduleEndSnapshotsForThread, snapshotsEndedAtFor } from "../chat/lib/snapshot-store";
 import { followupDispatchInFlight } from "./followup-suggestions";
+import { threadSharedWithOthers } from "./live-grant";
 import { revokeOrgShare, THREAD_ROWS } from "./org-share";
 import { endShareCard } from "./share-card";
 import { revokeThreadGrants } from "./sharing";
@@ -25,6 +27,7 @@ import { deleteGoalsForThread, endActiveGoals, hasLiveStream } from "../chat/goa
  * Migrated from `@neore/backend-agent` component.
  */
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
+import { tombstoneStartClaimsOfThread } from "../chat/start-claim";
 import { omit } from "../lib/collections";
 import { assert } from "../lib/error-helpers";
 import { patchById, patchRow, withoutUndefined } from "../lib/patch";
@@ -65,6 +68,8 @@ export const publicThread = (thread: Doc<"threads">): ThreadDoc => {
         "mergeOwed",
         "mergeOwedScan",
         "shareCard",
+        // When sharing last ended: the snapshot read's bookkeeping (`chat/snapshots.ts#threadStillShareable`), no client reads it.
+        "snapshotsEndedAt",
     ]);
 
     // `vThreadDoc` types `projectId` as a plain string, and `Id<"projects">` is a
@@ -111,6 +116,24 @@ export const listThreadItem = (thread: Doc<"threads">): ThreadDoc =>
 
 /** The full row, unchecked — shared by both procedures below, which differ only in who may see it. */
 const getThreadRow = async (ctx: QueryContext, threadId: Id<"threads">) => await ctx.db.get("threads", threadId);
+
+/**
+ * Whether the thread is shared beyond its owner: a grant still in force, an organization share, or a public link (whose readers
+ * are anonymous and never restore a masked row). Writers of a shared thread mask their text with the author's terms before it is
+ * stored (`chat/lib/shared-thread-mask.ts`); a private thread keeps its text as it is.
+ */
+export const isThreadSharedWithOthers = internalQuery
+    .input({ threadId: v.id("threads") })
+    .output(v.boolean())
+    .query(async ({ args, ctx }) => {
+        const thread = await getThreadRow(ctx, args.threadId);
+
+        if (!thread) {
+            return false;
+        }
+
+        return thread.isPublic === true || (await threadSharedWithOthers(ctx, thread, thread.userId ?? "", Date.now()));
+    });
 
 /**
  * Server-side twin of `getThread`: the FULL row, no caller check.
@@ -668,6 +691,12 @@ export const deleteAllForThreadIdAsync = internalMutation
             }
 
             await deleteThreadSummaries(ctx, args.threadId);
+
+            // Its saved send claims hold its thread and message ids: they must not outlive it, but each claim stays as a "gone" record.
+            if (await tombstoneStartClaimsOfThread(ctx, args.threadId)) {
+                await runAfterWithRetry(ctx.scheduler, 0, internal.chat.start_claim.tombstoneStartClaims, { threadId: args.threadId }, CLEANUP_RETRY);
+            }
+
             // A chat deleted for good without passing the trash keeps no grant either, nor any grant's revision.
             // The purge's first page ended the organization share (and set `deletingAt`, which sharing refuses), so the grants'
             // revoke does not end it again: that would spend global statements this page has already planned for the pin routes.
@@ -790,6 +819,9 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
         if (!(await revokeGuestLinksForThread(context, args.threadId))) {
             return { cursor: messages.continueCursor, isDone: false };
         }
+
+        // The row is deleted last, so every link made so far ends with it; no stamp is needed on a row that goes.
+        await scheduleEndSnapshotsForThread(context, args.threadId, context.now);
 
         // Steered messages still waiting on a run of this thread have nobody left to take them.
         // Here, after every batched removal (file links, guest links): this page re-runs once per batch.
@@ -1046,9 +1078,14 @@ export const softDeleteThread = internalMutation
             throw new LunoraError("CONFLICT", "A pull request watch is waking this chat. Try again in a moment.");
         }
 
+        // `snapshotsEndedAt` is the durable end of the chat's snapshot links: a restore makes it shareable again but never
+        // revives the links of this stretch (`chat/snapshots.ts#threadStillShareable`), whether or not the job below has run.
+        const snapshotsEndedAt = snapshotsEndedAtFor(oldThread, ctx.now);
+
         await ctx.db.patch("threads", args.threadId, {
             deleted: true,
             deletedAt: ctx.now,
+            snapshotsEndedAt,
             updatedAt: ctx.now,
         });
 
@@ -1069,6 +1106,8 @@ export const softDeleteThread = internalMutation
         await endHostThread(ctx, oldThread, ctx.now);
         await endActiveGoals(ctx, args.threadId, "user");
         await withdrawGuestLinksForThread(ctx, args.threadId);
+        // Nor does a public snapshot of it: the job reclaims the rows of the links the stamp above ended.
+        await scheduleEndSnapshotsForThread(ctx, args.threadId, snapshotsEndedAt);
         // A deleted chat is no one else's to read, its memories' quotes included.
         await revokeThreadGrants(ctx, args.threadId);
         const newThread = (await ctx.db.get("threads", args.threadId))!;
@@ -1519,9 +1558,10 @@ export const checkThreadAccessBatch = internalQuery
  */
 export const checkThreadAccessBatchHandler = async (
     context: QueryContext,
-    args: { requiredPermission?: ThreadPermission; threadId: Id<"threads">; unlockProof?: string | null; userId: string },
+    args: { primary?: boolean; requiredPermission?: ThreadPermission; threadId: Id<"threads">; unlockProof?: string | null; userId: string },
 ) => {
-    const access = await resolveThreadReadAccess(context, args.threadId, args.userId, args.unlockProof);
+    // `primary`: for a caller about to write on the strength of the grant (a snapshot link), so a withdrawn grant a replica still holds is not access.
+    const access = await resolveThreadReadAccess(context, args.threadId, args.userId, args.unlockProof, { primary: args.primary === true });
 
     if (access?.kind !== "full" || !meetsThreadPermission(access.permission, args.requiredPermission ?? "read")) {
         return { hasAccess: false as const, permission: null, thread: null };
@@ -1610,15 +1650,24 @@ export const insertTemporaryThread = async (
         userId: thread?.userId,
     });
 
+    let snapshotsEndedAt = ctx.now;
+
     // Denormalize isTemporary onto thread for efficient filtering
     if (thread) {
-        await ctx.db.patch("threads", args.threadId, { isTemporary: true, ...(args.capOrganizationId && { capOrganizationId: args.capOrganizationId }) });
+        // `snapshotsEndedAt`: a link made before it never serves the chat again, even if the chat is later made permanent.
+        snapshotsEndedAt = snapshotsEndedAtFor(thread, ctx.now);
+        await ctx.db.patch("threads", args.threadId, {
+            isTemporary: true,
+            snapshotsEndedAt,
+            ...(args.capOrganizationId && { capOrganizationId: args.capOrganizationId }),
+        });
         // A temporary chat is shared with no one: its organization share ends with it (`agent/org-share.ts`).
         await revokeOrgShare(ctx, args.threadId);
     }
 
     // A temporary chat takes no guest posts: a link already given out is withdrawn with its notes, as archiving does.
     await withdrawGuestLinksForThread(ctx, args.threadId);
+    await scheduleEndSnapshotsForThread(ctx, args.threadId, snapshotsEndedAt);
 };
 
 export const getTemporaryThreads = query

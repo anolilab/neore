@@ -5,6 +5,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx as MutationContext, type QueryCtx as QueryContext } from "../_generated/server";
 import { query } from "../lib/crpc";
 import { getAuthUserIdentity } from "../auth";
+import { getSessionUserForQuery } from "../lib/crpc-auth-helpers";
 
 /**
  * Streaming message operations.
@@ -13,6 +14,7 @@ import { getAuthUserIdentity } from "../auth";
 import { deleteFollowRowsOfThread } from "../chat/follows/functions";
 import { pick } from "../lib/collections";
 import { admittedThreadDb } from "./admitted-thread-db";
+import { liveTextVisibleTo } from "../chat/lib/shared-thread-live";
 import { orgReaderDelta, orgReaderStreamRow } from "./org-reader-projection";
 import { resolveThreadReadAccess } from "./thread-read-access";
 import { patchThread } from "./table-writes";
@@ -81,7 +83,15 @@ export const listDeltas = query
             return [];
         }
 
-        const deltas = await listDeltasHandler(ctx, args);
+        // The deltas of a reply being written hold its author's text restored: in a thread others read, they are the author's alone
+        // (`chat/lib/shared-thread-live.ts`), as the stream's chunks are.
+        const session = await getSessionUserForQuery(ctx);
+        const viewer = session && !session.impersonatedBy ? session.userId : null;
+        const deltas = await listDeltasHandler(
+            ctx,
+            args,
+            async (inner) => await liveTextVisibleTo(ctx, access.thread, inner.userId ?? undefined, viewer, Date.now()),
+        );
 
         // The finish part of a step carries what the gateway charged for it: not the reader's to see.
         return access.via === "organization" ? deltas.map((delta) => orgReaderDelta(delta)) : deltas;
@@ -94,6 +104,8 @@ export const listDeltas = query
 export const listDeltasHandler = async (
     context: QueryContext,
     args: { cursors: { cursor: number; streamId: Id<"streamingMessages"> }[]; threadId: Id<"threads">; unlockProof?: string },
+    /** Whether the caller may read this stream's deltas; absent reads them all. */
+    mayRead?: (innerStream: Doc<"streamingMessages">) => Promise<boolean>,
 ): Promise<StreamDelta[]> => {
     // A locked thread's live output is not read without its proof, by any caller.
     if (await isLockedWithoutProof(context, args.threadId, args.unlockProof)) {
@@ -112,7 +124,7 @@ export const listDeltasHandler = async (
         // belonging to private threads and read the streaming output.
         const innerStream = await context.db.get("streamingMessages", cursor.streamId);
 
-        if (!innerStream || innerStream.threadId !== args.threadId) {
+        if (!innerStream || innerStream.threadId !== args.threadId || (mayRead && !(await mayRead(innerStream)))) {
             continue;
         }
 

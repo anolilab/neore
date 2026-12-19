@@ -11,6 +11,7 @@ import { internal } from "../_generated/internal";
 import type { Doc } from "../_generated/dataModel";
 import { authAction, authQuery, rateLimit } from "../lib/crpc";
 import { MAX_CONNECTORS } from "../lib/read-limits";
+import { backsDevelop } from "./lib/backs-develop";
 import { isConnectorConfigured } from "./lib/client-config";
 import { revokeStoredGrant } from "./lib/grant-runtime";
 import { vConnectorStatus } from "./lib/validators";
@@ -118,7 +119,7 @@ export const listConnectorCatalog = authQuery
 export const disconnectConnector = authAction
     .use(rateLimit("connectors/oauth"))
     .input({ connectorId: v.id("userConnectors") })
-    .output(v.object({ revoked: v.boolean(), success: v.boolean() }))
+    .output(v.object({ backsDevelop: v.boolean(), ownerId: v.optional(v.string()), revoked: v.boolean(), success: v.boolean() }))
     .action(async ({ args: { connectorId }, ctx }) => {
         const grant = await ctx.runQuery(internal.connectors.store.getOwnedConnectorGrant, { connectorId, userId: ctx.user.userId });
 
@@ -132,5 +133,8 @@ export const disconnectConnector = authAction
 
         ctx.log.event("connectors.disconnect_connector", { revoked });
 
-        return { revoked, success: true };
+        // The account the disconnect was authenticated under, so a page can drop what it cached for that account whatever its own session says.
+        // And whether the connector is the one Develop reads its host through, so a page purges what it cached for that host only
+        // (or for a connector whose definition is gone, which cannot be told apart from it).
+        return { backsDevelop: backsDevelop(grant.connectorSlug), ownerId: ctx.user.userId, revoked, success: true };
     });

@@ -39,6 +39,7 @@ import { gatewayFetch } from "../lib/services";
 import { currentUserShard } from "../lib/shard-context";
 import { isThreadLocked } from "../lib/thread-lock";
 import { getUtilityModel } from "../lib/utility-model";
+import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { readMemoryEnabled } from "../memory/functions";
 import { hasPrivacyMarker } from "../memory/gate";
 import {
@@ -332,7 +333,11 @@ export const generateScheduleIdeas = internalAction
                 return null;
             }
 
-            const model = await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId });
+            const model = await withUserSensitiveTerms(
+                ctx,
+                userId,
+                await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId }),
+            );
 
             // Model selection takes time: a switch turned off, or a source chat locked or deleted, meanwhile must stop that
             // text before it is sent.

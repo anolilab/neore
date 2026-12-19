@@ -316,13 +316,18 @@ const judgePrompt = (routine: string, looks: ReadonlyArray<ChangedLook>): string
 export const makeModelJudge =
     (ctx: ActionCtx, userId: string) =>
     async (input: { prompt: string; system: string }): Promise<unknown> => {
-        const [{ generateText, Output }, { loadModelFilterRules }, { gatewayFetch }, { getUtilityModel }] = await Promise.all([
+        const [{ generateText, Output }, { loadModelFilterRules }, { gatewayFetch }, { getUtilityModel }, { withUserSensitiveTerms }] = await Promise.all([
             import("ai"),
             import("../chat/lib/model-filter-rules"),
             import("../lib/services"),
             import("../lib/utility-model"),
+            import("../chat/lib/sensitive-terms-read"),
         ]);
-        const model = await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId });
+        const model = await withUserSensitiveTerms(
+            ctx,
+            userId,
+            await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId }),
+        );
         const result = await generateText({
             abortSignal: AbortSignal.timeout(JUDGE_TIMEOUT_MS),
             maxOutputTokens: 200,

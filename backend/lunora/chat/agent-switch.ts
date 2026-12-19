@@ -58,6 +58,7 @@ import { createRatelimit } from "../lib/rate-limiter";
 import { systemDb } from "../lib/rls/scope";
 import { gatewayFetch } from "../lib/services";
 import { getUtilityModel, NO_ALLOWED_UTILITY_MODEL_MESSAGE, NoAllowedUtilityModelError } from "../lib/utility-model";
+import { withUserSensitiveTerms } from "./lib/sensitive-terms-read";
 import { loadSharedModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE, ModelFilterRulesUnavailableError } from "./lib/model-filter-rules";
 import { MAX_LENGTH } from "../lib/validators";
 import { chargeRound, hasRoundAllowance, loadTaskAccount } from "../tasks/account";
@@ -566,7 +567,7 @@ export const summariseWith =
             }
 
             const rules = await loadSharedModelFilterRules(ctx, who.userId, thread.userId);
-            const model = await getUtilityModel(gatewayFetch(ctx), { ...who, rules });
+            const model = await withUserSensitiveTerms(ctx, who.userId, await getUtilityModel(gatewayFetch(ctx), { ...who, rules }));
             const { text } = await generateText({
                 maxOutputTokens: (limits ?? DEFAULT_HANDOFF_LIMITS).summaryMaxTokens,
                 model,
