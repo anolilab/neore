@@ -18,6 +18,7 @@ import { patchThread } from "../agent/table-writes";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { gatewayFetch } from "../lib/services";
 import { getUtilityModel } from "../lib/utility-model";
+import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { logRedaction, redactMemoryFacts } from "./redact";
 import { MEMORY_TYPE_GUIDE, MEMORY_TYPES } from "./taxonomy";
 import { factDatesOf, hasFactDates } from "./dates";
@@ -249,11 +250,15 @@ export const compressThreadMemories = internalAction
         let usage: { inputTokens?: number; outputTokens?: number };
 
         try {
-            const model = await getUtilityModel(gatewayFetch(ctx), {
-                rules: await loadModelFilterRules(ctx, args.userId),
-                threadId: args.threadId,
-                userId: args.userId,
-            });
+            const model = await withUserSensitiveTerms(
+                ctx,
+                args.userId,
+                await getUtilityModel(gatewayFetch(ctx), {
+                    rules: await loadModelFilterRules(ctx, args.userId),
+                    threadId: args.threadId,
+                    userId: args.userId,
+                }),
+            );
             const result = await generateText({
                 model,
                 output: Output.object({

@@ -16,6 +16,7 @@ import { resolveGithubToken } from "../connectors/lib/github-token";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { gatewayFetch } from "../lib/services";
 import { getUtilityModel } from "../lib/utility-model";
+import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { MAX_LENGTH } from "../lib/validators";
 import { DEVELOP_DRIVER } from "./develop-driver";
 import { buildGuide, readPullRequestForGuide } from "./guide-generate";
@@ -98,7 +99,11 @@ export const runCloudGuide = internalAction
             const { object } = await generateObject({
                 abortSignal: AbortSignal.timeout(GUIDE_TIMEOUT_MS),
                 maxOutputTokens: GUIDE_MAX_OUTPUT_TOKENS,
-                model: await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId }),
+                model: await withUserSensitiveTerms(
+                    ctx,
+                    userId,
+                    await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId }),
+                ),
                 prompt,
                 schema: guideOutputSchema,
                 system,

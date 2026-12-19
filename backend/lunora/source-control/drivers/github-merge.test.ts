@@ -4,7 +4,7 @@
  * auto-merge), not live GitHub. The last block runs the driver through `writeToHost` to
  * show what a person is told when the host refuses.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { HostApiError } from "../origin-fetch";
 import type { HostRequest, HostRequestOptions } from "../origin-fetch";
@@ -333,6 +333,42 @@ describe("mergePullRequest", () => {
         expect(sent).toEqual([{ json: { merge_method: "squash", sha: SHA }, method: "PUT", path: `${REPO}/pulls/7/merge` }]);
     });
 
+    it("runs the caller's check immediately before the merge PUT, and sends nothing when it refuses", async () => {
+        const { request, sent } = host({ [`${REPO}/pulls/7/merge`]: { merged: true, sha: "b".repeat(40) } });
+        let seenAtCheck = -1;
+
+        await expect(
+            githubDriver.mergePullRequest(request, REF, { headSha: SHA, method: "merge" }, async () => {
+                seenAtCheck = sent.length;
+
+                throw new Error("retargeted");
+            }),
+        ).rejects.toThrow("retargeted");
+
+        expect(seenAtCheck).toBe(0);
+        expect(sent).toHaveLength(0);
+    });
+
+    it("runs the caller's check before the merge PUT, and then sends it", async () => {
+        const { request, sent } = host({ [`${REPO}/pulls/7/merge`]: { merged: true, sha: "b".repeat(40) } });
+        let seenAtCheck = -1;
+
+        await githubDriver.mergePullRequest(request, REF, { headSha: SHA, method: "merge" }, async () => {
+            seenAtCheck = sent.length;
+        });
+
+        expect(seenAtCheck).toBe(0);
+        expect(sent).toHaveLength(1);
+    });
+
+    it("does not run the caller's check for a head that is not a commit id", async () => {
+        const { request } = host({});
+        const check = vi.fn();
+
+        await expect(githubDriver.mergePullRequest(request, REF, { headSha: "nope", method: "merge" }, check)).rejects.toMatchObject({ status: 404 });
+        expect(check).not.toHaveBeenCalled();
+    });
+
     it("counts a 2xx with a null sha as merged", async () => {
         const { request } = host({ [`${REPO}/pulls/7/merge`]: { merged: true, sha: null } });
 
@@ -457,6 +493,24 @@ describe("setAutoMerge", () => {
         expect(String(sent.at(-1)?.json.query)).toContain("enablePullRequestAutoMerge");
     });
 
+    it("runs the caller's check after the node lookup and before the enabling mutation, and sends nothing when it refuses", async () => {
+        const { request, sent } = graphql(() => {
+            return { data: { enablePullRequestAutoMerge: { pullRequest: { autoMergeRequest: { enabledAt: "2026-10-30T10:00:00Z" } } } } };
+        });
+        let seenAtCheck = 0;
+
+        await expect(
+            githubDriver.setAutoMerge(request, REF, true, "merge", SHA, async () => {
+                seenAtCheck = sent.length;
+
+                throw new Error("retargeted");
+            }),
+        ).rejects.toThrow("retargeted");
+
+        expect(seenAtCheck).toBe(1);
+        expect(sent).toHaveLength(1);
+    });
+
     it("refuses a head that is not a commit id before any request when turning it on", async () => {
         const { request, sent } = graphql(() => {
             return {};
@@ -474,6 +528,20 @@ describe("setAutoMerge", () => {
         await githubDriver.setAutoMerge(request, REF, false, "merge", SHA);
 
         expect(sent.at(-1)?.json.variables).toEqual({ pullRequestId: "PR_node" });
+    });
+
+    it("tells the caller the lookup succeeded, right before the mutation, when turning it off, and sends nothing when the caller refuses", async () => {
+        const { request, sent } = graphql(() => {
+            return { data: { disablePullRequestAutoMerge: { pullRequest: { autoMergeRequest: null } } } };
+        });
+
+        await expect(
+            githubDriver.setAutoMerge(request, REF, false, "merge", SHA, async () => {
+                throw new Error("stop");
+            }),
+        ).rejects.toThrow("stop");
+
+        expect(sent).toHaveLength(1);
     });
 
     it("does not call it done when the host answers without the state asked for", async () => {

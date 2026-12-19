@@ -79,3 +79,46 @@ export const sweepRoutePage = async (
 
     return { owners: [...fenced], shardCalls, unfinished: null };
 };
+
+/** An owner shard that holds an erased account's claims, with the id they are tagged with (the account's, or a merged guest's). */
+export type ClaimRoute = { ownerId: string; senderId: string };
+
+export type ClaimSweepCalls = {
+    /** Takes the route to this owner shard away: its claims of the sender are gone. */
+    dropRoute: (route: ClaimRoute) => Promise<void>;
+    /** One erase batch of the sender's saved send claims on this owner's shard. Its `hasMore` asks for another batch. */
+    eraseBatch: (route: ClaimRoute) => Promise<{ hasMore: boolean }>;
+};
+
+/**
+ * Sweeps the owner shards that hold an erased collaborator's saved send claims, within `budget` calls. An owner starts only if one erase
+ * batch and its route drop fit; one with more batches stops between batches once the next would not fit. Returns the owner it stopped at
+ * (null when every owner is done): its route is still there, so the next action starts it again.
+ */
+export const sweepClaimOwners = async (
+    owners: ReadonlyArray<ClaimRoute>,
+    calls: ClaimSweepCalls,
+    { budget }: { budget: number },
+): Promise<{ shardCalls: number; unfinished: ClaimRoute | null }> => {
+    let shardCalls = 0;
+
+    for (const route of owners) {
+        let more = true;
+
+        while (more) {
+            if (shardCalls + 2 > budget) {
+                return { shardCalls, unfinished: route };
+            }
+
+            const batch = await calls.eraseBatch(route);
+
+            shardCalls += 1;
+            more = batch.hasMore;
+        }
+
+        await calls.dropRoute(route);
+        shardCalls += 1;
+    }
+
+    return { shardCalls, unfinished: null };
+};

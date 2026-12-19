@@ -63,6 +63,7 @@ import { Route as publicInviteInviteTokenRouteImport } from './routes/(public)/i
 import { Route as publicModelsIndexRouteImport } from './routes/(public)/models/index'
 import { Route as publicModelsModelSlugRouteImport } from './routes/(public)/models/$modelSlug'
 import { Route as publicPTokenRouteImport } from './routes/(public)/p/$token'
+import { Route as publicSnapshotTokenRouteImport } from './routes/(public)/snapshot/$token'
 import { Route as publicThreadTokenRouteImport } from './routes/(public)/thread/$token'
 import { Route as publicTutorialsIndexRouteImport } from './routes/(public)/tutorials/index'
 import { Route as publicUseCasesIndexRouteImport } from './routes/(public)/use-cases/index'
@@ -348,6 +349,11 @@ const publicPTokenRoute = publicPTokenRouteImport.update({
   path: '/p/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const publicSnapshotTokenRoute = publicSnapshotTokenRouteImport.update({
+  id: '/(public)/snapshot/$token',
+  path: '/snapshot/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const publicThreadTokenRoute = publicThreadTokenRouteImport.update({
   id: '/(public)/thread/$token',
   path: '/thread/$token',
@@ -482,6 +488,7 @@ export interface FileRoutesByFullPath {
   '/invite/$inviteToken': typeof publicInviteInviteTokenRoute
   '/models/$modelSlug': typeof publicModelsModelSlugRoute
   '/p/$token': typeof publicPTokenRoute
+  '/snapshot/$token': typeof publicSnapshotTokenRoute
   '/thread/$token': typeof publicThreadTokenRoute
   '/use-cases/$useCaseSlug': typeof publicUseCasesUseCaseSlugRoute
   '/pages/$pageId': typeof ShortcutPagesPageIdRoute
@@ -546,6 +553,7 @@ export interface FileRoutesByTo {
   '/invite/$inviteToken': typeof publicInviteInviteTokenRoute
   '/models/$modelSlug': typeof publicModelsModelSlugRoute
   '/p/$token': typeof publicPTokenRoute
+  '/snapshot/$token': typeof publicSnapshotTokenRoute
   '/thread/$token': typeof publicThreadTokenRoute
   '/use-cases/$useCaseSlug': typeof publicUseCasesUseCaseSlugRoute
   '/pages/$pageId': typeof ShortcutPagesPageIdRoute
@@ -619,6 +627,7 @@ export interface FileRoutesById {
   '/(public)/invite/$inviteToken': typeof publicInviteInviteTokenRoute
   '/(public)/models/$modelSlug': typeof publicModelsModelSlugRoute
   '/(public)/p/$token': typeof publicPTokenRoute
+  '/(public)/snapshot/$token': typeof publicSnapshotTokenRoute
   '/(public)/thread/$token': typeof publicThreadTokenRoute
   '/(public)/use-cases/$useCaseSlug': typeof publicUseCasesUseCaseSlugRoute
   '/_shortcut/pages/$pageId': typeof ShortcutPagesPageIdRoute
@@ -691,6 +700,7 @@ export interface FileRouteTypes {
     | '/invite/$inviteToken'
     | '/models/$modelSlug'
     | '/p/$token'
+    | '/snapshot/$token'
     | '/thread/$token'
     | '/use-cases/$useCaseSlug'
     | '/pages/$pageId'
@@ -755,6 +765,7 @@ export interface FileRouteTypes {
     | '/invite/$inviteToken'
     | '/models/$modelSlug'
     | '/p/$token'
+    | '/snapshot/$token'
     | '/thread/$token'
     | '/use-cases/$useCaseSlug'
     | '/pages/$pageId'
@@ -827,6 +838,7 @@ export interface FileRouteTypes {
     | '/(public)/invite/$inviteToken'
     | '/(public)/models/$modelSlug'
     | '/(public)/p/$token'
+    | '/(public)/snapshot/$token'
     | '/(public)/thread/$token'
     | '/(public)/use-cases/$useCaseSlug'
     | '/_shortcut/pages/$pageId'
@@ -869,6 +881,7 @@ export interface RootRouteChildren {
   publicInviteInviteTokenRoute: typeof publicInviteInviteTokenRoute
   publicModelsModelSlugRoute: typeof publicModelsModelSlugRoute
   publicPTokenRoute: typeof publicPTokenRoute
+  publicSnapshotTokenRoute: typeof publicSnapshotTokenRoute
   publicThreadTokenRoute: typeof publicThreadTokenRoute
   publicUseCasesUseCaseSlugRoute: typeof publicUseCasesUseCaseSlugRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -1258,6 +1271,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof publicPTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/(public)/snapshot/$token': {
+      id: '/(public)/snapshot/$token'
+      path: '/snapshot/$token'
+      fullPath: '/snapshot/$token'
+      preLoaderRoute: typeof publicSnapshotTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/(public)/thread/$token': {
       id: '/(public)/thread/$token'
       path: '/thread/$token'
@@ -1572,6 +1592,7 @@ const rootRouteChildren: RootRouteChildren = {
   publicInviteInviteTokenRoute: publicInviteInviteTokenRoute,
   publicModelsModelSlugRoute: publicModelsModelSlugRoute,
   publicPTokenRoute: publicPTokenRoute,
+  publicSnapshotTokenRoute: publicSnapshotTokenRoute,
   publicThreadTokenRoute: publicThreadTokenRoute,
   publicUseCasesUseCaseSlugRoute: publicUseCasesUseCaseSlugRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

@@ -8,7 +8,7 @@
  * rather than through `saveConnectorGrant`, whose definition lookup is D1.
  */
 import { lunoraTest } from "@lunora/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
 import {
@@ -123,6 +123,72 @@ describe("grant lifecycle", () => {
 
         expect(row).toMatchObject({ status: "connected", tokenExpiresAt: 5000 });
         expect(row.lastError).toBeUndefined();
+    });
+
+    it("names the connector's slug beside its grant, so a disconnect can say which connector it ended", async () => {
+        const definitionId = await harness.run(
+            async (context: any) =>
+                await context.db.insert("connectorDefinitions", {
+                    capabilities: [],
+                    category: "dev",
+                    description: "d",
+                    isBuiltIn: true,
+                    isPremium: false,
+                    mcpProtocol: "http",
+                    mcpWorkerUrl: "https://mcp.example.com",
+                    name: "Example",
+                    oauthProvider: "example",
+                    oauthScopes: [],
+                    requiresOAuth: true,
+                    slug: "example",
+                    status: "active",
+                    toolCategories: [],
+                }),
+        );
+        const connectorId = await harness.run(
+            async (context: any) =>
+                await context.db.insert("userConnectors", {
+                    connectedAt: 1,
+                    connectorDefinitionId: definitionId,
+                    encryptedTokens: "c1:first",
+                    oauthClient,
+                    scopes: [],
+                    status: "connected",
+                    userId: "alice",
+                }),
+        );
+
+        await expect(read(harness, getOwnedConnectorGrant, { connectorId, userId: "alice" })).resolves.toMatchObject({ connectorSlug: "example" });
+    });
+
+    it("names no slug when the grant's definition row is gone, which a disconnect treats as possibly backing Develop", async () => {
+        const connectorId = await seedGrant();
+        const grant = await read(harness, getOwnedConnectorGrant, { connectorId, userId: "alice" });
+
+        expect(grant).not.toBeNull();
+        expect(grant.connectorSlug).toBeUndefined();
+    });
+
+    it("still hands over the verified grant, without a slug, when the catalog cannot be read, so a disconnect revokes and clears it", async () => {
+        const connectorId = await seedGrant();
+        const event = vi.fn();
+        const grant = await harness.run(async (context: any) => {
+            context.log.event = event;
+
+            const lookup = vi.spyOn(context.db.connectorDefinitions, "findFirst").mockRejectedValue(new Error("catalog down"));
+            const found = await context.runQuery(getOwnedConnectorGrant, { connectorId, userId: "alice" });
+
+            expect(lookup).toHaveBeenCalledTimes(1);
+
+            return found;
+        });
+
+        expect(grant).toMatchObject({ encryptedTokens: "c1:first" });
+        expect(grant.connectorSlug).toBeUndefined();
+        // The failure is logged with the account and connector, not swallowed.
+        expect(event).toHaveBeenCalledExactlyOnceWith("connectors.grant_definition_read_failed", { connectorId, userId: "alice" });
+        await expect(mutate(harness, clearConnectorGrant, { connectorId, userId: "alice" })).resolves.toBe(true);
+        await expect(rowOf(connectorId)).resolves.toMatchObject({ status: "disconnected" });
     });
 
     it("disconnect drops every secret, and only for the owner", async () => {

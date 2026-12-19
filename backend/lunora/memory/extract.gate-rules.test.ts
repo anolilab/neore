@@ -52,6 +52,7 @@ let harness: ReturnType<typeof lunoraTest>;
 let threadId: string;
 
 beforeAll(async () => {
+    registerModule(registry, "chat_sensitive_terms_store", await import("../chat/sensitive-terms-store"));
     registerModule(registry, "memory_functions", await import("./functions"));
     registerModule(registry, "lib_action_cache", await import("../lib/action-cache"));
 });

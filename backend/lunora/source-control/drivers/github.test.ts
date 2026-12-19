@@ -651,3 +651,11 @@ describe("github driver: comparing a head with its base", () => {
         expect(calls).toEqual([]);
     });
 });
+
+describe("githubDriver.readComparison", () => {
+    it("reads a pull request that names no base commit, with an empty base commit instead of failing the lists", async () => {
+        const { request } = fakeHost({ "/repos/octo/hello/pulls/7": () => pullBody() });
+
+        await expect(githubDriver.readComparison(request, REF)).resolves.toEqual({ baseBranch: "main", baseSha: "", headSha: SHA });
+    });
+});

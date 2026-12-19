@@ -1,6 +1,9 @@
 import type { ModelMessage, GenerateObjectResult, StepResult, ToolSet } from "ai";
 
 import { internal } from "../../_generated/internal";
+import type { Id } from "../../_generated/dataModel";
+import { maskStoredRow } from "../../chat/lib/sensitive-terms";
+import { sharedBatchMaskFor } from "../../chat/lib/shared-thread-mask";
 import { serializeMessage, serializeNewMessagesInStep, serializeObjectResult } from "../mapping";
 import { getModelName, getProviderName } from "../shared";
 import type { Message, MessageDoc, MessageWithMetadata, MessageWithMetadataInternal } from "../validators";
@@ -137,10 +140,13 @@ export async function saveStepFor<CustomContext extends object, AgentTools exten
         },
         mediaOwner ? { threadId: args.threadId, userId: mediaOwner } : undefined,
     );
+    // A shared thread's rows are stored masked with the author's terms, and their embeddings are made from the masked text too.
+    const shared = await sharedBatchMaskFor(ctx, asId<"threads">(args.threadId), mediaOwner);
+    const stored = shared ? messages.map((m) => maskStoredRow(m, shared.mask)) : messages;
     const embeddings = await agent.generateEmbeddings(
         ctx,
         { threadId: args.threadId, userId: args.userId },
-        messages.map((m) => m.message),
+        stored.map((m) => m.message),
     );
 
     return ctx.runMutation(internal.agent.messages.addMessages, {
@@ -150,7 +156,8 @@ export async function saveStepFor<CustomContext extends object, AgentTools exten
         // The serializers produce the public `MessageWithMetadata` whose
         // `fileIds` are bare strings; `addMessages` takes the internal shape
         // with branded `Id<"chatFiles">`. Only the brand differs.
-        messages: messages as MessageWithMetadataInternal[],
+        messages: stored as MessageWithMetadataInternal[],
+        ...(shared && { maskOwner: shared.owner }),
         promptMessageId: asId<"messages">(args.promptMessageId),
         threadId: asId<"threads">(args.threadId),
         // The owner the media was stored for (`addMessages` would read the same one off the thread).
@@ -178,10 +185,12 @@ export async function saveObjectFor<CustomContext extends object, AgentTools ext
         model: args.model ?? args.metadata?.model ?? getModelName(agent.options.languageModel),
         provider: args.provider ?? args.metadata?.provider ?? getProviderName(agent.options.languageModel),
     });
+    const shared = await sharedBatchMaskFor(ctx, asId<"threads">(args.threadId), args.userId);
+    const stored = shared ? messages.map((m) => maskStoredRow(m, shared.mask)) : messages;
     const embeddings = await agent.generateEmbeddings(
         ctx,
         { threadId: args.threadId, userId: args.userId },
-        messages.map((m) => m.message),
+        stored.map((m) => m.message),
     );
 
     return ctx.runMutation(internal.agent.messages.addMessages, {
@@ -190,11 +199,19 @@ export async function saveObjectFor<CustomContext extends object, AgentTools ext
         failPendingSteps: false,
         // See `saveStep`: only the `fileIds` brand differs between the
         // public and internal message shapes.
-        messages: messages as MessageWithMetadataInternal[],
+        messages: stored as MessageWithMetadataInternal[],
+        ...(shared && { maskOwner: shared.owner }),
         promptMessageId: asId<"messages">(args.promptMessageId),
         threadId: asId<"threads">(args.threadId),
         userId: args.userId,
     });
+}
+
+/** The mask for a row's new content when the row sits in a shared thread: the thread's mask for the row's author. */
+async function sharedMaskOfRow(ctx: ActionContext, messageId: Id<"messages">) {
+    const [row] = await ctx.runQuery(internal.agent.messages.getMessagesByIdsUnfiltered, { messageIds: [messageId] });
+
+    return row ? await sharedBatchMaskFor(ctx, row.threadId as Id<"threads">, row.userId) : undefined;
 }
 
 /**
@@ -213,13 +230,16 @@ export async function updateMessageFor(
     },
 ): Promise<void> {
     const { fileIds, message } = await serializeMessage(ctx, args.patch.message);
+    // A row of a shared thread keeps its author's terms masked, as `saveMessages` stores them. Only an action can read them.
+    const shared = "runAction" in ctx ? await sharedMaskOfRow(ctx as ActionContext, asId<"messages">(args.messageId)) : undefined;
 
     await ctx.runMutation(internal.agent.messages.updateMessage, {
         messageId: asId<"messages">(args.messageId),
         patch: {
             error: args.patch.error,
             fileIds: asOptionalIdArray<"chatFiles">(args.patch.fileIds ? [...args.patch.fileIds, ...(fileIds ?? [])] : fileIds),
-            message,
+            message: shared ? maskStoredRow({ message }, shared.mask).message : message,
+            ...(shared && { maskOwner: shared.owner }),
             status: args.patch.status === "success" ? "success" : "failed",
         },
     });

@@ -726,7 +726,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
             first,
             goal: { ...options.goal },
             review: async ({ round, transcript }) =>
-                await reviewRound({ gateway: gatewayFetch(ctx), goal: goalText, round, rules: modelFilterRules, threadId, transcript, userId }),
+                await reviewRound({ ctx, gateway: gatewayFetch(ctx), goal: goalText, round, rules: modelFilterRules, threadId, transcript, userId }),
             // A further round continues this run, so it reads the run's own turns: only the first generation starts fresh.
             // A round's instruction is the app's, like the interactive goal's continuation (`GOAL_CONTINUATION_AGENT`).
             runRound: async (instruction) =>

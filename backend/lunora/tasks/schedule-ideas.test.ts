@@ -164,6 +164,7 @@ const idea = (overrides: Record<string, unknown> = {}) => {
 };
 
 beforeAll(async () => {
+    registerModule(registry, "chat_sensitive_terms_store", await import("../chat/sensitive-terms-store"));
     registerModule(registry, "tasks_schedule_ideas", await import("./schedule-ideas"));
     registerModule(registry, "tasks_suggestions", await import("./suggestions"));
 });

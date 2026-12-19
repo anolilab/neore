@@ -119,4 +119,10 @@ describe("locked thread projection", () => {
         expect(stub).toEqual({ _creationTime: 1, _id: "t1", lockedAt: NOW, status: "active" });
         expect(JSON.stringify(stub)).not.toMatch(LEAKED_FIELD);
     });
+
+    it("keeps that a locked thread's delete has started, so a list can drop it like any deleting chat", () => {
+        const stub = toLockedThreadStub({ _creationTime: 1, _id: "t1", deletingAt: NOW + 5, lockedAt: NOW, status: "active", title: "Private" });
+
+        expect(stub).toEqual({ _creationTime: 1, _id: "t1", deletingAt: NOW + 5, lockedAt: NOW, status: "active" });
+    });
 });

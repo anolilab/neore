@@ -10,6 +10,8 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
+import { sweepClaimOwners } from "../gdpr/owner-sweep";
+import { deleteAllForThreadIdAsync } from "../agent/threads";
 import { createThreadWithInitialMessage, gateThreadActionHandler } from "./functions";
 import { startGoal } from "./goals/internal";
 import { runChatStart } from "./http";
@@ -23,9 +25,16 @@ import {
     CHAT_START_SCOPE,
     chatStartFingerprint,
     claimChatStart,
+    recordStartSaved,
     recordStartTitlesScheduled,
     releaseChatStart,
     saveStartPrompt,
+    savedStartOf,
+    backfillStartClaimRoutesPage,
+    dropStartClaimRoute,
+    listStartClaimRoutesToOwner,
+    eraseStartClaimsOfUser,
+    listStartClaimRoutes,
 } from "./start-claim";
 import { createStreamWithMessage } from "./streaming";
 
@@ -36,12 +45,16 @@ const state = vi.hoisted(() => {
         charges: 0,
         /** The next queue submission fails, once. */
         enqueueFails: false,
+        /** Accounts whose erasure has finished: their user row is gone. */
+        erasedUsers: new Set<string>(),
         /** What `startGoal` reads of the account: an anonymous one is refused a goal. */
         goalAccountAnonymous: false,
         /** The next goal start fails, once: the send dies between its save and its goal. */
         goalFails: false,
         /** The ids of every prompt the no-id path saved from the HTTP action. */
         legacySaves: 0,
+        /** The thread this id names is locked just before its stream is made: a lock that lands after the send's gate. */
+        lockBeforeStream: undefined as string | undefined,
         /** The next save of a prompt (into a thread, or with a new chat) fails, once: after the charge, before anything is saved. */
         saveFails: false,
         /** The references the HTTP scheduler was handed. */
@@ -63,9 +76,9 @@ const state = vi.hoisted(() => {
 vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../auth/lib/better-auth-queries")>()),
-        getUser: async (_ctx: unknown, userId: string) => {
-            return { _id: userId, isAnonymous: state.goalAccountAnonymous };
-        },
+        getUser: async (_ctx: unknown, userId: string) =>
+            // An erased account's user row is gone.
+            state.erasedUsers.has(userId) ? null : { _id: userId, isAnonymous: state.goalAccountAnonymous },
     };
 });
 vi.mock("../auth/lib/helper", () => {
@@ -239,6 +252,13 @@ const HANDLERS: Record<string, (args: any) => Promise<unknown>> = {
             throw new Error("the stream could not be made");
         }
 
+        if (state.lockBeforeStream !== undefined) {
+            const locked = state.lockBeforeStream;
+
+            state.lockBeforeStream = undefined;
+            await run(async (ctx) => await ctx.db.patch("threads", locked, { lockedAt: Date.now() }));
+        }
+
         return await run(async (ctx) => await (createStreamWithMessage as any).handler(withoutNestedMutations(ctx), args));
     },
     "lib_rate_limiter_mutations:applyRateLimit": async (args) => await run(async (ctx) => await ctx.runMutation(applyRateLimit, args)),
@@ -264,7 +284,7 @@ const send = async (body: Record<string, unknown>): Promise<{ json: any; status:
     return { json: await response.json(), status: response.status };
 };
 
-const countRows = async (table: "messages" | "persistentStreams" | "threadGoals" | "threads") =>
+const countRows = async (table: "messages" | "persistentStreams" | "startClaimRoutes" | "threadGoals" | "threads") =>
     await run(async (ctx) => (await ctx.db.query(table).collect()).length);
 
 /** What the send's claim recorded. */
@@ -304,6 +324,8 @@ afterEach(() => {
     vi.useRealTimers();
     harness.close();
 });
+
+const LOCKED_ERROR = /locked/iu;
 
 describe("/chat/start with clientMessageId", () => {
     it("saves a resend into an existing thread once and answers it with the first send's ids and a token for its stream", async () => {
@@ -536,6 +558,20 @@ describe("/chat/start with clientMessageId", () => {
         expect(resumed.status).toBe(200);
         expect(await startRecord("late")).toMatchObject({ messageId: resumed.json.messageId, streamId: resumed.json.streamId });
         expect(await countRows("messages")).toBe(1);
+    });
+
+    it("answers a resend of a saved send with its first ids after the claim window, and saves nothing again", async () => {
+        const first = await send({ clientMessageId: "old-send", threadId });
+
+        // Past the day a client's retries were first expected in: the app may still hold the prompt in memory.
+        vi.setSystemTime(Date.now() + CHAT_START_CLAIM_TTL_MS + 60_000);
+
+        const second = await send({ clientMessageId: "old-send", threadId });
+
+        expect(second.status).toBe(200);
+        expect(second.json).toMatchObject({ duplicate: true, messageId: first.json.messageId, threadId });
+        expect(await countRows("messages")).toBe(1);
+        expect(state.charges).toBe(1);
     });
 
     it("runs a resumed send on the model its first try saved its prompt with, though the thread's agent changed since", async () => {
@@ -782,6 +818,521 @@ describe("/chat/start with clientMessageId", () => {
         expect((await send({ clientMessageId: "untitled" })).status).toBe(200);
         expect(state.scheduled).toContain("chat_functions:createTitleChat");
         expect(await countRows("threads")).toBe(2);
+    });
+
+    it("refuses a resend of a new chat's saved send once that chat is locked, and makes no stream for it", async () => {
+        state.streamFails = true;
+
+        await expect(send({ clientMessageId: "locked-later" })).rejects.toThrow();
+
+        // The new chat is the thread the first try saved its prompt in; the owner locks it before the resend.
+        await run(async (ctx) => {
+            const created = (await ctx.db.query("threads").collect()).find((thread: { _id: string }) => thread._id !== threadId);
+
+            await ctx.db.patch("threads", created._id, { lockedAt: Date.now() });
+        });
+        vi.setSystemTime(Date.now() + CHAT_START_LEASE_MS);
+
+        const resent = await send({ clientMessageId: "locked-later" });
+
+        expect(resent.status).toBe(403);
+        expect(await countRows("persistentStreams")).toBe(0);
+    });
+
+    it("takes nothing over for a refused resend, so an unlock right after is not told the send is in progress", async () => {
+        state.streamFails = true;
+
+        await expect(send({ clientMessageId: "locked-lease" })).rejects.toThrow();
+
+        const created = await run(async (ctx) => {
+            const row = (await ctx.db.query("threads").collect()).find((thread: { _id: string }) => thread._id !== threadId);
+
+            await ctx.db.patch("threads", row._id, { lockedAt: Date.now() });
+
+            return row._id;
+        });
+
+        vi.setSystemTime(Date.now() + CHAT_START_LEASE_MS);
+        expect((await send({ clientMessageId: "locked-lease" })).status).toBe(403);
+
+        // The owner unlocks at once: the refused resend left no lease behind.
+        await run(async (ctx) => {
+            await ctx.db.patch("threads", created, { lockedAt: null });
+        });
+
+        expect((await send({ clientMessageId: "locked-lease" })).status).toBe(200);
+    });
+
+    it("refuses a resend of a new chat's saved send once that chat is in the trash", async () => {
+        state.streamFails = true;
+
+        await expect(send({ clientMessageId: "trashed" })).rejects.toThrow();
+        await run(async (ctx) => {
+            const row = (await ctx.db.query("threads").collect()).find((thread: { _id: string }) => thread._id !== threadId);
+
+            await ctx.db.patch("threads", row._id, { deleted: true, deletedAt: Date.now() });
+        });
+        vi.setSystemTime(Date.now() + CHAT_START_LEASE_MS);
+
+        expect((await send({ clientMessageId: "trashed" })).status).toBe(404);
+        expect(await countRows("persistentStreams")).toBe(0);
+    });
+
+    it("refuses to make a stream for a claimed send when a lock landed after its gate passed", async () => {
+        const first = await send({ clientMessageId: "lock-race", threadId });
+        const claim = { claimedAt: 1, key: "unused" };
+
+        await run(async (ctx) => {
+            await ctx.db.patch("threads", threadId, { lockedAt: Date.now() });
+        });
+
+        await expect(
+            run(
+                async (ctx) =>
+                    await (createStreamWithMessage as any).handler(withoutNestedMutations(ctx), {
+                        messageId: first.json.messageId,
+                        startClaim: claim,
+                        streamingConfig: { contentType: "text", model: MODEL },
+                        threadId,
+                        userId: OWNER,
+                    }),
+            ),
+        ).rejects.toThrow(LOCKED_ERROR);
+        expect(await countRows("persistentStreams")).toBe(1);
+    });
+
+    it("drops a deleted chat's saved ids but keeps its claim, so a resend after the delete creates nothing", async () => {
+        const otherThread = await run(async (ctx) => await ctx.db.insert("threads", { model: MODEL, status: "active", title: "Other", userId: OWNER }));
+        const created = await send({ clientMessageId: "doomed-new" });
+
+        await send({ clientMessageId: "kept", threadId: otherThread });
+
+        const claims = async (): Promise<Record<string, { result?: string; threadId?: string | null }>> =>
+            await run(async (ctx) =>
+                Object.fromEntries(
+                    (await ctx.db.query("idempotencyClaims").collect())
+                        .filter((claim: { scope: string }) => claim.scope === CHAT_START_SCOPE)
+                        .map((claim: { key: string }) => [claim.key, claim]),
+                ),
+            );
+
+        await run(async (ctx) => await ctx.runMutation(deleteAllForThreadIdAsync, { threadId: created.json.threadId }));
+
+        const after = await claims();
+
+        // The deleted chat's ids are gone from its claim; the live chat's claim is untouched.
+        expect(after[`${OWNER}:doomed-new`]?.result).not.toContain(created.json.threadId);
+        expect(after[`${OWNER}:doomed-new`]?.result).not.toContain(created.json.messageId);
+        expect(after[`${OWNER}:doomed-new`]?.threadId ?? null).toBeNull();
+        expect(after[`${OWNER}:kept`]?.threadId).toBe(otherThread);
+
+        // A resend of the lost send does not make the chat again: it is told the chat is gone.
+        const threadsBefore = await countRows("threads");
+        const resent = await send({ clientMessageId: "doomed-new" });
+
+        expect(resent.status).toBe(404);
+        expect(await countRows("threads")).toBe(threadsBefore);
+    });
+
+    it("tells a client that lost the answer of a new chat's send where it went, and that its chat has been locked since", async () => {
+        const lookup = async (clientMessageId: string): Promise<any> => await run(async (ctx) => await savedStartOf(ctx, OWNER, clientMessageId));
+
+        state.streamFails = true;
+        await expect(send({ clientMessageId: "lost-answer" })).rejects.toThrow();
+
+        const found = await lookup("lost-answer");
+
+        expect(found).toMatchObject({ outcome: "ok" });
+
+        await run(async (ctx) => await ctx.db.patch("threads", found.threadId, { lockedAt: Date.now() }));
+        expect(await lookup("lost-answer")).toStrictEqual({ outcome: "locked", threadId: found.threadId });
+        expect(await lookup("never-sent")).toStrictEqual({ outcome: "none" });
+    });
+
+    it("answers 403 when a lock lands after the send's gate and its stream is refused, whatever the error carries", async () => {
+        state.lockBeforeStream = threadId;
+
+        const response = await send({ clientMessageId: "late-lock", threadId });
+
+        expect(response.status).toBe(403);
+        expect(await countRows("persistentStreams")).toBe(0);
+    });
+
+    it("leaves a deleted chat's tombstone alone when a late send gives its claim back, and a resend still creates nothing", async () => {
+        const created = await send({ clientMessageId: "tomb" });
+        const row = async () =>
+            await run(async (ctx) => (await ctx.db.query("idempotencyClaims").collect()).find((claim: { key: string }) => claim.key === `${OWNER}:tomb`));
+        const fence = { claimedAt: (await row()).claimedAt, key: `${OWNER}:tomb` };
+
+        await run(async (ctx) => await ctx.runMutation(deleteAllForThreadIdAsync, { threadId: created.json.threadId }));
+
+        // A late send that still holds the fence it was handed gives it back.
+        await run(async (ctx) => await ctx.runMutation(releaseChatStart, { claim: fence }));
+
+        expect(await row()).toBeDefined();
+
+        const threadsBefore = await countRows("threads");
+
+        expect((await send({ clientMessageId: "tomb" })).status).toBe(404);
+        expect(await countRows("threads")).toBe(threadsBefore);
+    });
+
+    it("erases a collaborator's saved claims on the owner's shard when the account is erased, and only theirs", async () => {
+        for (const userId of ["collaborator", "other-collaborator"]) {
+            await run(
+                async (ctx) => await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId, userId }),
+            );
+        }
+
+        await send({ clientMessageId: "own", threadId });
+        state.userId = "collaborator";
+        await send({ clientMessageId: "theirs", threadId });
+        state.userId = "other-collaborator";
+        await send({ clientMessageId: "someone-elses", threadId });
+        state.userId = OWNER;
+
+        const keys = async (): Promise<string[]> =>
+            await run(async (ctx) =>
+                (await ctx.db.query("idempotencyClaims").collect())
+                    .filter((claim: { scope: string }) => claim.scope === CHAT_START_SCOPE)
+                    .map((claim: { key: string }) => claim.key)
+                    .toSorted((left: string, right: string) => left.localeCompare(right, "en")),
+            );
+
+        expect(await keys()).toStrictEqual(["collaborator:theirs", "other-collaborator:someone-elses", `${OWNER}:own`]);
+
+        // The routes say which owner shards hold the collaborator's claims: one for each collaborator, none for the owner.
+        const routes = await run(async (ctx) => await ctx.db.query("startClaimRoutes").collect());
+
+        expect(
+            routes
+                .map((route: { ownerId: string; userId: string }) => `${route.userId}>${route.ownerId}`)
+                .toSorted((left: string, right: string) => left.localeCompare(right, "en")),
+        ).toStrictEqual([`collaborator>${OWNER}`, `other-collaborator>${OWNER}`]);
+
+        // The erasure's sweep, with each owner shard call answered by the real mutation.
+        const swept = await sweepClaimOwners(
+            [{ ownerId: "owner-user", senderId: "collaborator" }],
+            {
+                dropRoute: async ({ ownerId, senderId }) => await run(async (ctx) => await ctx.runMutation(dropStartClaimRoute, { ownerId, userId: senderId })),
+                eraseBatch: async ({ senderId }) => await run(async (ctx) => await ctx.runMutation(eraseStartClaimsOfUser, { userId: senderId })),
+            },
+            { budget: 10 },
+        );
+
+        expect(swept.unfinished).toBeNull();
+        expect(await keys()).toStrictEqual(["other-collaborator:someone-elses", `${OWNER}:own`]);
+
+        const left = await run(async (ctx) => await ctx.db.query("startClaimRoutes").collect());
+
+        expect(left.map((route: { userId: string }) => route.userId)).toStrictEqual(["other-collaborator"]);
+    });
+
+    it("refuses to save a send of an account that is being erased, so no claim or route is made after the sweep reads them", async () => {
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId, userId: "collaborator" }),
+        );
+        await run(async (ctx) => await ctx.db.insert("accountMoves", { createdAt: Date.now(), kind: "erasing", userId: "collaborator" }));
+        state.userId = "collaborator";
+
+        await expect(send({ clientMessageId: "racing", threadId })).rejects.toThrow();
+
+        expect(await countRows("messages")).toBe(0);
+        expect(await countRows("startClaimRoutes")).toBe(0);
+    });
+
+    it("backfills more legacy claims than one page holds across several runs, each saving its place", async () => {
+        for (let index = 0; index < 20; index += 1) {
+            await run(
+                async (ctx) =>
+                    await ctx.db.insert("idempotencyClaims", {
+                        claimedAt: 1,
+                        expiresAt: Date.now() + CHAT_START_CLAIM_TTL_MS,
+                        key: `c-${String(index).padStart(2, "0")}:old`,
+                        result: JSON.stringify({ fingerprint: "f", messageId: "m1", threadId }),
+                        scope: CHAT_START_SCOPE,
+                        userId: `c-${String(index).padStart(2, "0")}`,
+                    }),
+            );
+        }
+
+        const first = await run(async (ctx) => await backfillStartClaimRoutesPage(ctx, "many"));
+
+        expect(first.isDone).toBe(false);
+
+        const second = await run(async (ctx) => await backfillStartClaimRoutesPage(ctx, "many"));
+
+        expect(second.isDone).toBe(true);
+
+        const linked = (await run(async (ctx) => await ctx.db.query("idempotencyClaims").collect())).filter(
+            (claim: { scope: string; threadId?: string }) => claim.scope === CHAT_START_SCOPE && claim.threadId === threadId,
+        );
+
+        expect(linked).toHaveLength(20);
+        expect(await countRows("startClaimRoutes")).toBe(20);
+    });
+
+    it("sweeps the claims a merged guest made when the account they merged into is erased", async () => {
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId, userId: "guest-a" }),
+        );
+        state.userId = "guest-a";
+        await send({ clientMessageId: "as-a-guest", threadId });
+        state.userId = OWNER;
+
+        // The guest merged into an account: the route follows it (`startClaimRoutes.accountId`, re-pointed by the merge's global pass).
+        await run(async (ctx) => {
+            const [route] = await ctx.db.query("startClaimRoutes").collect();
+
+            await ctx.db.patch("startClaimRoutes", route._id, { accountId: "account-n" });
+        });
+
+        const listed = await run(async (ctx) => await ctx.runQuery(listStartClaimRoutes, { limit: 10, userId: "account-n" }));
+
+        expect(listed).toStrictEqual([{ ownerId: OWNER, senderId: "guest-a" }]);
+
+        await run(async (ctx) => await ctx.runMutation(eraseStartClaimsOfUser, { userId: "guest-a" }));
+
+        const left = await run(async (ctx) => await ctx.db.query("idempotencyClaims").collect());
+
+        expect(left.some((claim: { userId?: string }) => claim.userId === "guest-a")).toBe(false);
+    });
+
+    it("backfills the route and chat link of a collaborator's claim saved before routes existed, and none for an owner's", async () => {
+        const legacy = (key: string, userId: string) =>
+            run(
+                async (ctx) =>
+                    await ctx.db.insert("idempotencyClaims", {
+                        claimedAt: 1,
+                        expiresAt: Date.now() + CHAT_START_CLAIM_TTL_MS,
+                        key,
+                        result: JSON.stringify({ fingerprint: "f", messageId: "m1", threadId }),
+                        scope: CHAT_START_SCOPE,
+                        userId,
+                    }),
+            );
+
+        await legacy("collaborator:old", "collaborator");
+        await legacy(`${OWNER}:old`, OWNER);
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("idempotencyClaims", {
+                    claimedAt: 1,
+                    expiresAt: Date.now() + 1000,
+                    key: "x:unsaved",
+                    result: JSON.stringify({ fingerprint: "f" }),
+                    scope: CHAT_START_SCOPE,
+                    userId: "x",
+                }),
+        );
+
+        const first = await run(async (ctx) => await backfillStartClaimRoutesPage(ctx, "shard"));
+
+        expect(first.isDone).toBe(true);
+
+        const claims = await run(async (ctx) => await ctx.db.query("idempotencyClaims").collect());
+        const withThread = claims.filter((claim: { scope: string; threadId?: string }) => claim.scope === CHAT_START_SCOPE && claim.threadId === threadId);
+
+        expect(withThread.map((claim: { key: string }) => claim.key).toSorted((left: string, right: string) => left.localeCompare(right, "en"))).toStrictEqual([
+            "collaborator:old",
+            `${OWNER}:old`,
+        ]);
+
+        const routes = await run(async (ctx) => await ctx.db.query("startClaimRoutes").collect());
+
+        expect(routes.map((route: { ownerId: string; userId: string }) => `${route.userId}>${route.ownerId}`)).toStrictEqual([`collaborator>${OWNER}`]);
+
+        // Done once: a second run does nothing, and writes no second route.
+        expect((await run(async (ctx) => await backfillStartClaimRoutesPage(ctx, "shard"))).isDone).toBe(true);
+        expect(await countRows("startClaimRoutes")).toBe(1);
+    });
+
+    it("saves nothing, and records no claim or route, for a sender whose erasure has already finished", async () => {
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId, userId: "collaborator" }),
+        );
+        // The erasure is over: its marker is gone, and so is the account.
+        state.erasedUsers.add("collaborator");
+        state.userId = "collaborator";
+
+        await expect(send({ clientMessageId: "after-erasure", threadId })).rejects.toMatchObject({
+            code: "CONFLICT",
+            message: expect.stringContaining("erased"),
+        });
+
+        expect(await countRows("messages")).toBe(0);
+        expect(await countRows("startClaimRoutes")).toBe(0);
+        state.erasedUsers.clear();
+    });
+
+    it("a second pass of the sweep removes the claim and route a send recorded after the first pass read the routes", async () => {
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId, userId: "collaborator" }),
+        );
+
+        const pass = async () => {
+            const routes = await run(async (ctx) => await ctx.runQuery(listStartClaimRoutes, { limit: 10, userId: "collaborator" }));
+
+            return await sweepClaimOwners(
+                routes,
+                {
+                    dropRoute: async ({ ownerId, senderId }) =>
+                        await run(async (ctx) => await ctx.runMutation(dropStartClaimRoute, { ownerId, userId: senderId })),
+                    eraseBatch: async ({ senderId }) => await run(async (ctx) => await ctx.runMutation(eraseStartClaimsOfUser, { userId: senderId })),
+                },
+                { budget: 10 },
+            );
+        };
+        const claimsOf = async () =>
+            await run(
+                async (ctx) =>
+                    (await ctx.db.query("idempotencyClaims").collect()).filter(
+                        (claim: { scope: string; userId?: string }) => claim.scope === CHAT_START_SCOPE && claim.userId === "collaborator",
+                    ).length,
+            );
+
+        // The first pass reads no route: the send has not saved yet.
+        await pass();
+
+        // The send passed its marker check before the erasure began, and saves now.
+        state.userId = "collaborator";
+        await send({ clientMessageId: "in-flight", threadId });
+        state.userId = OWNER;
+
+        expect(await claimsOf()).toBe(1);
+
+        // The second pass, after the grace the workflow waits, finds its route and removes it.
+        await pass();
+
+        expect(await claimsOf()).toBe(0);
+        expect(await countRows("startClaimRoutes")).toBe(0);
+    });
+
+    it("tags a guest's route with the account the guest is merging into, so that account's erasure finds the claim", async () => {
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId, userId: "guest-b" }),
+        );
+        // The merge has marked the guest as merging into an account (`merged-guest`), and the guest's send is still admitted.
+        await run(async (ctx) => await ctx.db.insert("shardRoutes", { createdAt: 1, key: "merged-guest:guest-b", ownerId: "account-m" }));
+        state.userId = "guest-b";
+
+        await send({ clientMessageId: "guest-send", threadId });
+
+        const routes = await run(async (ctx) => await ctx.db.query("startClaimRoutes").collect());
+
+        expect(routes.map((route: { accountId: string; userId: string }) => [route.accountId, route.userId])).toStrictEqual([["account-m", "guest-b"]]);
+    });
+
+    it("saves nothing for a guest merging into an account whose erasure has started, so no claim or route follows it", async () => {
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId, userId: "guest-c" }),
+        );
+        await run(async (ctx) => await ctx.db.insert("shardRoutes", { createdAt: 1, key: "merged-guest:guest-c", ownerId: "account-e" }));
+        await run(async (ctx) => await ctx.db.insert("accountMoves", { createdAt: Date.now(), kind: "erasing", userId: "account-e" }));
+        state.userId = "guest-c";
+
+        await expect(send({ clientMessageId: "late-guest", threadId })).rejects.toThrow();
+
+        expect(await countRows("messages")).toBe(0);
+        expect(await countRows("startClaimRoutes")).toBe(0);
+    });
+
+    it("lists the collaborators routed to an erasing owner's shard, and no other, so their claims go before their routes", async () => {
+        await run(async (ctx) => {
+            await ctx.db.insert("startClaimRoutes", { accountId: "c1", createdAt: 1, ownerId: "erased-owner", userId: "c1" });
+            await ctx.db.insert("startClaimRoutes", { accountId: "c2", createdAt: 1, ownerId: "other-owner", userId: "c2" });
+        });
+
+        const listed = await run(async (ctx) => await ctx.runQuery(listStartClaimRoutesToOwner, { limit: 10, ownerId: "erased-owner" }));
+
+        expect(listed).toStrictEqual([{ ownerId: "erased-owner", senderId: "c1" }]);
+        expect(await countRows("startClaimRoutes")).toBe(2);
+    });
+
+    it("tells a trashed chat from a deleted one in the saved-start lookup, which the owner can undo", async () => {
+        state.streamFails = true;
+        await expect(send({ clientMessageId: "to-trash" })).rejects.toThrow();
+
+        const lookup = async (): Promise<any> => await run(async (ctx) => await savedStartOf(ctx, OWNER, "to-trash"));
+        const found = await lookup();
+
+        await run(async (ctx) => await ctx.db.patch("threads", found.threadId, { deleted: true, deletedAt: Date.now() }));
+        expect((await lookup()).outcome).toBe("trashed");
+
+        await run(async (ctx) => await ctx.db.patch("threads", found.threadId, { deletingAt: Date.now() }));
+        expect((await lookup()).outcome).toBe("gone");
+    });
+
+    it("records nothing, and extends no claim, for a send that lands after its chat was deleted", async () => {
+        const other = await run(async (ctx) => await ctx.db.insert("threads", { model: MODEL, status: "active", title: "Doomed", userId: OWNER }));
+        const fingerprint = await chatStartFingerprint({ contentType: "text", prompt: "late", threadId: other });
+        const claimed = await run(
+            async (ctx) => await ctx.runMutation(claimChatStart, { clientMessageId: "after-delete", fingerprint, streams: true, userId: OWNER }),
+        );
+
+        expect(claimed.outcome).toBe("claimed");
+
+        const before = await run(async (ctx) =>
+            (await ctx.db.query("idempotencyClaims").collect()).find((claim: { key: string }) => claim.key === `${OWNER}:after-delete`),
+        );
+
+        // The chat is deleted for good before the send reaches its save.
+        await run(async (ctx) => await ctx.db.patch("threads", other, { deletingAt: Date.now() }));
+
+        await expect(
+            run(async (ctx) => await recordStartSaved({ db: ctx.db, now: Date.now() }, claimed.claim, { messageId: "m1", model: MODEL, threadId: other })),
+        ).rejects.toThrow();
+
+        const after = await run(async (ctx) =>
+            (await ctx.db.query("idempotencyClaims").collect()).find((claim: { key: string }) => claim.key === `${OWNER}:after-delete`),
+        );
+
+        expect(after.expiresAt).toBe(before.expiresAt);
+        expect(after.result).not.toContain("m1");
+        expect(after.threadId).toBeUndefined();
+    });
+
+    it("does not relink a legacy claim of an account that was erased before the backfill reached it, and removes the claim", async () => {
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("idempotencyClaims", {
+                    claimedAt: 1,
+                    expiresAt: Date.now() + CHAT_START_CLAIM_TTL_MS,
+                    key: "erased-one:old",
+                    result: JSON.stringify({ fingerprint: "f", messageId: "m1", threadId }),
+                    scope: CHAT_START_SCOPE,
+                    userId: "erased-one",
+                }),
+        );
+        state.erasedUsers.add("erased-one");
+
+        await run(async (ctx) => await backfillStartClaimRoutesPage(ctx, "shard-erased"));
+
+        expect(await countRows("startClaimRoutes")).toBe(0);
+
+        const left = await run(async (ctx) => await ctx.db.query("idempotencyClaims").collect());
+
+        expect(left.some((claim: { userId?: string }) => claim.userId === "erased-one")).toBe(false);
+        state.erasedUsers.clear();
+    });
+
+    it("answers a late resend of a saved send with no stream when its stream row is gone, so the client reads the saved reply", async () => {
+        const first = await send({ clientMessageId: "purged", threadId });
+
+        await run(async (ctx) => {
+            await ctx.db.delete("persistentStreams", first.json.streamId);
+        });
+
+        const again = await send({ clientMessageId: "purged", threadId });
+
+        expect(again.json).toMatchObject({ duplicate: true, messageId: first.json.messageId, streamId: null, streaming: false });
+        expect(again.json).not.toHaveProperty("streamToken");
     });
 
     it("stamps a new chat's prompt with the agent that runs it: the model, a custom endpoint's id, or the fallback for a model outside the registry", async () => {

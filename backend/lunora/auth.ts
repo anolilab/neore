@@ -65,7 +65,7 @@ import {
     TURNSTILE_SITE_KEY,
 } from "./env";
 import { parseOidcIssuer } from "./lib/env-validation";
-import { handOverGuestMerge } from "./lib/guest-merge-hand-over";
+import { handOverGuestMerge, UnrecoverableHandOverError, withRetryRecord } from "./lib/guest-merge-hand-over";
 import { enqueueJob } from "./lib/job-queue";
 import { authLogger } from "./lib/logger";
 import type { ApiKeyAuthApi } from "./public-api/identity";
@@ -398,14 +398,36 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                 // guest's shard: move them to the new user's (`lib/account-merge.ts`).
                 // The plugin deletes the guest right after this returns: the one better-auth user delete we let through
                 // (`auth/user-delete-guard.ts`). The allowance is granted AFTER the hand-over, so its clock covers only the gap to
-                // that delete, however long the hand-over takes. A failed hand-over is swallowed here as before, and the delete
-                // still follows, so the allowance is granted then too and nothing is left over from before the await.
-                onLinkAccount: async ({ anonymousUser, newUser }) => {
+                // that delete, however long the hand-over takes. A failed hand-over is swallowed here (the retry record finishes it), unless no retry record could be written either: that throws and fails the sign-in. Either way no allowance is granted, so the guest is kept.
+                onLinkAccount: async ({ anonymousUser, ctx, newUser }) => {
+                    const guestId = String(anonymousUser.user.id);
+                    const destinationId = String(newUser.user.id);
+                    const adapter = ctx.context.internalAdapter;
+
                     try {
-                        await hooks.onGuestConverted?.(String(anonymousUser.user.id), String(newUser.user.id));
+                        // Retry records first: a hand-over that fails is handed over again at the destination's next sign-in
+                        // (`auth/guest-conversion.ts`), and the cleanup keeps the guest meanwhile (`admin/cleanup.ts`).
+                        await withRetryRecord(
+                            {
+                                create: async (row) => await adapter.createVerificationValue(row),
+                                remove: async (identifier) => await adapter.deleteVerificationByIdentifier(identifier),
+                            },
+                            guestId,
+                            destinationId,
+                            authLogger,
+                            async () => await hooks.onGuestConverted?.(guestId, destinationId),
+                        );
                     } catch (error) {
-                        // The account itself is created; losing the guest's history must not fail the sign-up.
-                        authLogger.error(`[auth] queueing the move of guest ${String(anonymousUser.user.id)} failed:`, error);
+                        // The account itself is created; losing the guest's history must not fail the sign-up. But the guest is not let go:
+                        // the delete that follows is refused (no allowance below), so its rows stay where the merge can still find them.
+                        authLogger.error(`[auth] queueing the move of guest ${String(anonymousUser.user.id)} failed; the guest is kept:`, error);
+
+                        // No retry record either: nothing would finish the hand-over, so the sign-in fails and the user signs in again.
+                        if (error instanceof UnrecoverableHandOverError) {
+                            throw error;
+                        }
+
+                        return;
                     }
 
                     allowGuestDelete(anonymousUser, newUser);
@@ -716,6 +738,8 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
                     async () => {
                         await enqueueJob(internal.lib.account_merge.runGuestMerge, { from: guestId, to: userId }, { shardKey: userId });
                     },
+                    // Only when the record could not be written: the guest's marker alone, before the job is queued.
+                    async () => await shard.call(internal.lib.account_merge.markGuestHandedOver, { from: guestId }, { shardKey: guestId }),
                 );
             },
         }),

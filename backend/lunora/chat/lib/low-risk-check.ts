@@ -13,6 +13,7 @@ import { internal } from "../../_generated/internal";
 import type { ActionCtx } from "../../_generated/server";
 import { gatewayFetch } from "../../lib/services";
 import { getUtilityModel } from "../../lib/utility-model";
+import { withUserSensitiveTerms } from "./sensitive-terms-read";
 import { loadModelFilterRules } from "./model-filter-rules";
 import type { AutoApprovals, LowRiskCheck } from "./low-risk-approval";
 import { createLowRiskApprover, LOW_RISK_DEADLINE_MS, LOW_RISK_SYSTEM_PROMPT } from "./low-risk-approval";
@@ -49,7 +50,14 @@ export const createRunLowRiskCheck = (
         }
 
         modelPromise ??= loadModelFilterRules(ctx, userId)
-            .then(async (rules) => await getUtilityModel(gatewayFetch(ctx), { rules, threadId, userId }, LOW_RISK_MODEL, { strict: true }))
+            .then(
+                async (rules) =>
+                    await withUserSensitiveTerms(
+                        ctx,
+                        userId,
+                        await getUtilityModel(gatewayFetch(ctx), { rules, threadId, userId }, LOW_RISK_MODEL, { strict: true }),
+                    ),
+            )
             .then((model) => {
                 stalled = false;
 

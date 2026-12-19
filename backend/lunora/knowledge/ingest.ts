@@ -361,8 +361,13 @@ export const ingestFile = internalAction
 
             try {
                 const { getUtilityModel } = await import("../lib/utility-model");
+                const { withUserSensitiveTerms } = await import("../chat/lib/sensitive-terms-read");
                 // Attributed to the owner, so the gateway meters it on their account.
-                const model = await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, args.userId), userId: args.userId });
+                const model = await withUserSensitiveTerms(
+                    ctx,
+                    args.userId,
+                    await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, args.userId), userId: args.userId }),
+                );
 
                 const summaryResult = await generateText({
                     model,

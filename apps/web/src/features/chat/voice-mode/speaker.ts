@@ -32,6 +32,8 @@ export interface TtsOptions {
 }
 
 export interface SpeakOptions {
+    /** The person's saved sensitive terms: a cloud voice piece never splits one, so the speech model sees each whole. */
+    keepTogether?: ReadonlyArray<string>;
     /** Language of the reply, when known (thread language). */
     lang?: string;
     /** Registry TTS; without it the browser voice speaks. */
@@ -156,15 +158,15 @@ const speakWithBrowser = (chunks: ReadonlyArray<string>, options: Pick<SpeakOpti
     return handle;
 };
 
-/** Plain text → TTS pieces: a short first one, then pieces up to {@link TTS_CHUNK_CHARS}. */
-export const splitForTts = (text: string): string[] => {
-    const [first, ...others] = splitForSpeech(text, TTS_FIRST_CHUNK_CHARS);
+/** Plain text → TTS pieces: a short first one, then pieces up to {@link TTS_CHUNK_CHARS}. No piece splits a kept term. */
+export const splitForTts = (text: string, keepTogether: ReadonlyArray<string> = []): string[] => {
+    const [first, ...others] = splitForSpeech(text, TTS_FIRST_CHUNK_CHARS, keepTogether);
 
     if (first === undefined) {
         return [];
     }
 
-    return [first, ...splitForSpeech(others.join(" "), TTS_CHUNK_CHARS)].map((chunk) => chunk.slice(0, TTS_CHUNK_CHARS));
+    return [first, ...splitForSpeech(others.join(" "), TTS_CHUNK_CHARS, keepTogether)].map((chunk) => chunk.slice(0, TTS_CHUNK_CHARS));
 };
 
 const toObjectUrl = ({ audio, mimeType }: { audio: string; mimeType: string }): string => {
@@ -282,7 +284,9 @@ export const speakReply = (markdown: string, options: SpeakOptions = {}): Speech
 
     const text = toSpeakableText(markdown);
     const handle =
-        options.tts && isAudioSupported() ? speakWithTts(splitForTts(text), { ...options, tts: options.tts }) : speakWithBrowser(splitForSpeech(text), options);
+        options.tts && isAudioSupported()
+            ? speakWithTts(splitForTts(text, options.keepTogether), { ...options, tts: options.tts })
+            : speakWithBrowser(splitForSpeech(text), options);
 
     current.handle = handle;
     void handle.done.finally(() => {

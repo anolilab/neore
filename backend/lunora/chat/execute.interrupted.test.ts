@@ -226,6 +226,14 @@ beforeAll(async () => {
     registerModule(registry, "chat_streaming_persistent_interrupted", await import("./streaming/persistent/interrupted"));
     registerModule(registry, "chat_streaming_persistent_interrupted_watch", await import("./streaming/persistent/interrupted-watch"));
     registerModule(registry, "chat_mcp_tool_labels", await import("./mcp-tool-labels"));
+    // The person's sensitive terms are encrypted, and these tests save none: a run gets no mask.
+    registry.set(
+        "chat_sensitive_terms_store:getSensitiveTermsQuery",
+        internalQuery
+            .input({ userId: v.string() })
+            .output(v.array(v.string()))
+            .query(async () => []),
+    );
     registry.set(
         "chat_functions:getThreadSettings",
         internalQuery.input({ threadId: v.string() }).query(async () => null),

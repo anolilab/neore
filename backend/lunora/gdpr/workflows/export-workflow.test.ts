@@ -16,6 +16,8 @@ import { GRANT_REVISIONS_EXPORT_PAGES } from "../../agent/export-pages";
 import { TASK_SUGGESTIONS_EXPORT_PAGES } from "../../tasks/export-pages";
 import { dataExportWorkflowConfig, exportFailureMessage } from "./export-workflow";
 
+const REVOCATION_PAGE_256 = /event-webhook-revocations-256\.json$/u;
+const EXPORT_INSTANCE_ID = /^export-request-1-[0-9a-f]{12}$/u;
 const PARAMS = { requestId: "request-1", userEmail: "user@example.com", userId: "user-1" };
 /** The usage object of the run `request-1`: its key is derived from the request, so another run's object does not match. */
 const RUN_USAGE_KEY = usageObjectKey("request-1:instance-1");
@@ -35,7 +37,7 @@ const refOf = (reference: unknown): string => (reference as { __lunoraRef: strin
 /** Per-test replacements for a call's result, or for what the call does instead. */
 let stubs: Partial<Record<string, () => unknown>> = {};
 
-const resultOf = (ref: string): unknown => {
+const resultOf = (ref: string, args: Record<string, unknown> = {}): unknown => {
     const stub = stubs[ref];
 
     if (stub) {
@@ -48,6 +50,12 @@ const resultOf = (ref: string): unknown => {
         }
         case "gdpr_steps:prepareUsageForExport": {
             return "gdpr-exports/usage-test.json";
+        }
+        case "public_api_gdpr:appendRevocationsExportFile": {
+            // Each step takes up to 40 pages (`REVOCATION_PAGES_PER_STEP`); the last one names the file.
+            const nextPage = Math.min(Number(args["pages"]), Number(args["fromPage"]) + 40);
+
+            return { ...(nextPage >= Number(args["pages"]) && { key: "gdpr-exports/user-1/removed.json" }), nextPage, state: args["state"] };
         }
         case "usage_activity:verifyUsageTitles": {
             return { bytes: 0, done: true, next: 0, titles: 0 };
@@ -75,16 +83,16 @@ const resultOf = (ref: string): unknown => {
     }
 };
 
-const execute = async (): Promise<void> => {
+const execute = async (params: Record<string, unknown> = PARAMS): Promise<void> => {
     const context = {
         event: { instanceId: "instance-1" },
-        params: PARAMS,
+        params,
         run: async (reference: unknown, args: Record<string, unknown>, options?: { dedupId?: string }) => {
             const ref = refOf(reference);
 
             calls.push({ args, dedupId: options?.dedupId, ref });
 
-            return resultOf(ref);
+            return resultOf(ref, args);
         },
         step: {
             do: async (name: string, callback: () => Promise<unknown>) => {
@@ -115,6 +123,140 @@ describe("data export workflow: coding-agent history", () => {
         expect(ran("acp_gdpr:collectAcpSessionsForExport")).toHaveLength(0);
         expect(stepNames.filter((name) => name.startsWith("collect-acp-sessions"))).toEqual([]);
         expect(ran("gdpr_steps:generateExportFile")[0]?.args).not.toHaveProperty("acpSessions");
+    });
+});
+
+describe("data export workflow: removed callback hosts", () => {
+    const ref = "public_api_gdpr:storeEventWebhookRevocationsExportPage";
+
+    it("stores every page of the removed hosts, a step each, and hands the export file their count, not the rows", async () => {
+        let page = 0;
+
+        stubs[ref] = () => {
+            page += 1;
+
+            return page < 3 ? { next: `c${String(page)}` } : {};
+        };
+
+        await execute();
+
+        const stores = ran(ref);
+
+        expect(stepNames.filter((name) => name.startsWith("collect-event-webhook-revocations-"))).toEqual([
+            "collect-event-webhook-revocations-0",
+            "collect-event-webhook-revocations-1",
+            "collect-event-webhook-revocations-2",
+        ]);
+        expect(stores.map((call) => call.args["cursor"])).toEqual([undefined, "c1", "c2"]);
+        expect(new Set(stores.map((call) => call.dedupId)).size).toBe(3);
+        expect(stores.map((call) => String(call.args["key"]).split("/").pop())).toEqual([
+            "event-webhook-revocations-0.json",
+            "event-webhook-revocations-1.json",
+            "event-webhook-revocations-2.json",
+        ]);
+
+        const generated = ran("gdpr_steps:generateExportFile")[0]?.args;
+
+        expect(ran("public_api_gdpr:appendRevocationsExportFile")[0]?.args).toMatchObject({ fromPage: 0, pages: 3 });
+        expect(generated).not.toHaveProperty("eventWebhookRevocationPages");
+        expect(generated?.["eventWebhooks"]).not.toHaveProperty("revocations");
+        expect(generated?.["eventWebhooks"]).not.toHaveProperty("revocationsTruncated");
+    });
+
+    it("stores more pages than any fixed count, one step each, and the export still completes", async () => {
+        const pages = 130;
+        let page = 0;
+
+        stubs[ref] = () => {
+            page += 1;
+
+            return page < pages ? { next: `c${String(page)}` } : {};
+        };
+
+        await execute();
+
+        expect(ran(ref)).toHaveLength(pages);
+        expect(new Set(ran(ref).map((call) => call.dedupId)).size).toBe(pages);
+        expect(progressWith("failed")).toHaveLength(0);
+        expect(ran("public_api_gdpr:appendRevocationsExportFile").map((call) => call.args["fromPage"])).toStrictEqual([0, 40, 80, 120]);
+    });
+});
+
+describe("data export workflow: removed callback hosts, successor run", () => {
+    const ref = "public_api_gdpr:storeEventWebhookRevocationsExportPage";
+
+    it("hands the rest of the pages to a successor run at the step budget, without failing or generating anything", async () => {
+        stubs[ref] = () => {
+            return { next: "more" };
+        };
+
+        await execute();
+
+        expect(ran(ref)).toHaveLength(256);
+        expect(progressWith("failed")).toHaveLength(0);
+        expect(ran("gdpr_steps:generateExportFile")).toHaveLength(0);
+        // The run's record is opened before the first page is stored, so the sweep can find the pages; nothing else of the export was begun.
+        expect(ran("usage_gdpr:openUsageExportRun")).toHaveLength(1);
+        expect(stepNames.indexOf("open-export-run")).toBeLessThan(stepNames.indexOf("collect-event-webhook-revocations-0"));
+        expect(stepNames).toContain("continue-export-in-new-run");
+
+        const successor = ran("gdpr_workflow_actions:startExportWorkflow");
+
+        expect(successor).toHaveLength(1);
+        expect(successor[0]?.args).toMatchObject({ requestId: PARAMS.requestId, resume: { cursor: "more", nextPage: 256 }, userId: PARAMS.userId });
+        expect(String(successor[0]?.args["instanceId"])).toMatch(EXPORT_INSTANCE_ID);
+    });
+
+    it("goes on in the successor from the next page, repeats none, and assembles the file from every page", async () => {
+        stubs[ref] = () => {
+            return {};
+        };
+
+        await execute({ ...PARAMS, resume: { cursor: "c256", nextPage: 256 } });
+
+        const stores = ran(ref);
+
+        expect(stores).toHaveLength(1);
+        expect(stores[0]?.args["cursor"]).toBe("c256");
+        expect(String(stores[0]?.args["key"])).toMatch(REVOCATION_PAGE_256);
+        // The file is assembled once, from the pages of both runs: 256 stored before, one now.
+        expect(ran("public_api_gdpr:appendRevocationsExportFile")[0]?.args).toMatchObject({ pages: 257 });
+        expect(progressWith("failed")).toHaveLength(0);
+        expect(progressWith("completed")).toHaveLength(1);
+    });
+});
+
+describe("data export workflow: a failed assembly step", () => {
+    it("aborts the upload the step opened, deletes nothing it did not write, and fails the export", async () => {
+        stubs["public_api_gdpr:appendRevocationsExportFile"] = () => {
+            return { failed: true, nextPage: 0, state: { parts: [], uploadId: "upload-9", written: 0 } };
+        };
+
+        await execute();
+
+        expect(ran("public_api_gdpr:abortRevocationsExportUpload")[0]?.args).toMatchObject({ uploadId: "upload-9" });
+        expect(progressWith("failed")).toHaveLength(1);
+        expect(ran("gdpr_steps:generateExportFile")).toHaveLength(0);
+    });
+});
+
+describe("data export workflow: a duplicate run of a completed request", () => {
+    it("never deletes the final removed-hosts file by key when its assembly step is refused with CONFLICT", async () => {
+        stubs["public_api_gdpr:appendRevocationsExportFile"] = () => {
+            throw new LunoraError("CONFLICT", "The export has stopped");
+        };
+        // A completed request refuses the failed write, as `updateRequestProgress` does.
+        stubs["gdpr_functions:updateRequestProgress"] = () => false;
+
+        await execute();
+
+        const deleted = ran("public_api_gdpr:deleteRevocationsExportFile");
+
+        // The delete goes through the guard, which keeps the file of a completed request; the planned key is never deleted directly.
+        expect(deleted).toHaveLength(1);
+        expect(deleted[0]?.args).toStrictEqual({ requestId: "request-1", userId: "user-1" });
+        expect(ran("gdpr_steps:deleteUsageJson").every((call) => call.args["key"] === RUN_USAGE_KEY)).toBe(true);
+        expect(ran("gdpr_steps:generateExportFile")).toHaveLength(0);
     });
 });
 
@@ -327,7 +469,7 @@ describe("data export workflow: replay", () => {
 
                     if (!cache.has(options.dedupId)) {
                         effects.push(`${ref}#${options.dedupId}`);
-                        cache.set(options.dedupId, resultOf(ref));
+                        cache.set(options.dedupId, resultOf(ref, _args));
                     }
 
                     return cache.get(options.dedupId);

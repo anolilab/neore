@@ -18,7 +18,9 @@ interface SharedThreadLoaderData {
 const SharedThreadRoute = () => {
     const { status, thread } = Route.useLoaderData();
 
-    return <SharedThreadPage status={status} thread={thread} />;
+    const { token } = Route.useParams();
+
+    return <SharedThreadPage status={status} thread={thread} token={token} />;
 };
 
 export const Route = createFileRoute("/(public)/thread/$token")({

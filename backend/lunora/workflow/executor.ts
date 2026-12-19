@@ -20,6 +20,7 @@ import { GatewayLanguageModel } from "../chat/lib/gateway-language-model";
 import { loadModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE, ModelFilterRulesUnavailableError } from "../chat/lib/model-filter-rules";
 import { authAction, internalAction, rateLimit } from "../lib/crpc";
 import { gatewayFetch, type ServiceFetch } from "../lib/services";
+import { callModelFor } from "../chat/lib/sensitive-terms-read";
 import { defaultModelUnderRules } from "../lib/utility-model";
 import {
     accumulateUsage,
@@ -97,15 +98,19 @@ const generateOnGateway = async (ctx: Pick<ActionContext, "runQuery">, gateway: 
     return await generateText({
         abortSignal: AbortSignal.timeout(GATEWAY_NODE_TIMEOUT_MS),
         maxOutputTokens: request.maxTokens,
-        model: new GatewayLanguageModel({
-            gateway,
-            modelApiId: definition.modelApiId,
-            modelFilterRules: hasActiveFilters(rules) ? rules : undefined,
-            modelId: definition.id,
-            orgId: request.orgId,
-            provider: definition.provider,
-            userId: request.userId,
-        }),
+        model: await callModelFor(
+            ctx,
+            request.userId,
+            new GatewayLanguageModel({
+                gateway,
+                modelApiId: definition.modelApiId,
+                modelFilterRules: hasActiveFilters(rules) ? rules : undefined,
+                modelId: definition.id,
+                orgId: request.orgId,
+                provider: definition.provider,
+                userId: request.userId,
+            }),
+        ),
         prompt: request.prompt,
         system: request.system,
         temperature: request.temperature,
@@ -276,7 +281,7 @@ const executeAINode = async (
 
         const result = await generateText({
             maxOutputTokens: nodeMaxTokens(data.maxTokens),
-            model: languageModel,
+            model: await callModelFor(run.ctx, run.userId, languageModel),
             prompt,
             system: systemPromptFor(node, context),
             temperature: data.temperature,
@@ -347,6 +352,7 @@ const executeImageNode = async (
             imageSize: data.aspectRatio ?? "1:1",
             model: resolveWorkflowModel("image", data.model),
             numImages: count,
+            organizationId: context.orgId ?? null,
             prompt,
             threadId: "workflow",
             userId,
@@ -392,6 +398,7 @@ const executeImg2ImgNode = async (
             imageUrl,
             model: resolveWorkflowModel("img2img", data.model),
             negativePrompt: data.negativePrompt,
+            organizationId: context.orgId ?? null,
             prompt: data.prompt,
             strength: data.strength ?? 0.75,
             threadId: "workflow",
@@ -494,6 +501,7 @@ const executeInpaintNode = async (
             maskUrl,
             model: resolveWorkflowModel("inpaint", data.model),
             negativePrompt: data.negativePrompt,
+            organizationId: context.orgId ?? null,
             prompt: data.prompt,
             threadId: "workflow",
             userId,
@@ -550,6 +558,7 @@ const executeCharacterRefNode = async (
             mode: data.mode ?? "face",
             model: data.model,
             negativePrompt: data.negativePrompt,
+            organizationId: context.orgId ?? null,
             prompt: data.prompt,
             referenceImages,
             strength: data.strength ?? 0.8,
@@ -612,6 +621,7 @@ const executeStyleRefNode = async (
             contentImageUrl,
             model: data.model,
             negativePrompt: data.negativePrompt,
+            organizationId: context.orgId ?? null,
             preserveContent: data.preserveContent ?? true,
             prompt: data.prompt,
             strength: data.strength ?? 0.8,
@@ -666,6 +676,7 @@ const executeParallelCompareNode = async (
             aspectRatio: data.aspectRatio,
             models,
             negativePrompt: data.negativePrompt,
+            organizationId: context.orgId ?? null,
             prompt,
             threadId: "workflow",
             userId,
@@ -728,6 +739,7 @@ const executeAudioNode = async (
         await charge(1);
         const result = await actionContext.runAction(internal.chat.functions.generateAudio, {
             model: resolveWorkflowModel("tts", data.model),
+            organizationId: context.orgId ?? null,
             prompt: text,
             threadId: "workflow",
             userId,
@@ -822,6 +834,7 @@ const executeOutpaintNode = async (
             imageUrl,
             model: data.model,
             negativePrompt: data.negativePrompt,
+            organizationId: context.orgId ?? null,
             prompt: data.prompt,
             threadId: "workflow",
             userId,
@@ -924,6 +937,7 @@ const executeObjectEditorNode = async (
             mode: data.mode ?? "remove",
             model: resolveWorkflowModel(data.mode === "add" ? "inpaint" : "objectRemove", data.model),
             negativePrompt: data.negativePrompt,
+            organizationId: context.orgId ?? null,
             prompt: data.prompt,
             threadId: "workflow",
             userId,
@@ -976,6 +990,7 @@ const executeControlNetNode = async (
             endPercent: data.endPercent,
             imageUrl,
             model: resolveWorkflowModel("controlnet", data.model),
+            organizationId: context.orgId ?? null,
             preprocessor: data.preprocessor,
             prompt,
             startPercent: data.startPercent,

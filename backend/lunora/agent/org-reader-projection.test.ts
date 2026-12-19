@@ -525,6 +525,8 @@ beforeEach(async () => {
         status: "streaming",
         text: "partial",
         toolProgress: [{ progress: 1, serverName: "Owner Connector", toolCallId: "tc", toolName: "search" }],
+        // The stream's author, as the stream library's query returns it; `getStreamBody` decides on it and never sends it.
+        userId: OWNER,
     } as never);
     ids = await seed();
     sharer = undefined;

@@ -30,6 +30,7 @@ import useWorker from "@/features/sub-agents/hooks/use-worker";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import OrganizationShare from "./organization-share";
+import SnapshotShare from "./snapshot-share";
 
 interface ThreadShareButtonProperties {
     classes?: {
@@ -389,7 +390,7 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                             </>
                         )}
                     </TabsContent>
-                    <TabsContent className="px-4 py-2" value="public">
+                    <TabsContent className="flex flex-col gap-3 px-4 py-2" value="public">
                         <div className="flex items-center justify-between">
                             <div>
                                 <p className="font-medium">{t`Public Access`}</p>
@@ -413,6 +414,7 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                                 </div>
                             </Field.Root>
                         )}
+                        {actualThreadId && threadAccess.permission === "admin" && <SnapshotShare key={actualThreadId} threadId={actualThreadId} />}
                     </TabsContent>
                     {showGuests && actualThreadId && (
                         <TabsContent className="px-4 py-2" value="guests">

@@ -49,7 +49,12 @@ export const resummarizeFile = internalAction
 
         try {
             const { getUtilityModel } = await import("../lib/utility-model");
-            const model = await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, file.userId), userId: file.userId });
+            const { withUserSensitiveTerms } = await import("../chat/lib/sensitive-terms-read");
+            const model = await withUserSensitiveTerms(
+                ctx,
+                file.userId,
+                await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, file.userId), userId: file.userId }),
+            );
 
             const result = await generateText({
                 model,
@@ -131,7 +136,12 @@ export const summarizeCollection = internalAction
 
         try {
             const { getUtilityModel } = await import("../lib/utility-model");
-            const model = await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId });
+            const { withUserSensitiveTerms } = await import("../chat/lib/sensitive-terms-read");
+            const model = await withUserSensitiveTerms(
+                ctx,
+                userId,
+                await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId }),
+            );
 
             const result = await generateText({
                 model,

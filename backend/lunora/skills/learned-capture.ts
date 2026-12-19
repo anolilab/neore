@@ -21,6 +21,7 @@ import { claimFence } from "../lib/claim-once";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { gatewayFetch } from "../lib/services";
 import { getUtilityModel, NoAllowedUtilityModelError } from "../lib/utility-model";
+import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { MAX_LENGTH } from "../lib/validators";
 import { containsSecret } from "../lib/secret-redaction";
 import { DRAFTER_SYSTEM_PROMPT, drafterPrompt, MAX_STEPS_READ, MAX_TYPED_CHARS, parseDraft, toolKind, worthDrafting } from "./learned-capture-logic";
@@ -184,11 +185,17 @@ export const captureLearnedProcedure = internalAction
         let text: string;
 
         try {
-            const model = await getUtilityModel(gatewayFetch(ctx), {
-                rules: await loadModelFilterRules(ctx, args.userId),
-                threadId: args.threadId,
-                userId: args.userId,
-            });
+            // The draft is JSON read from the text, so a term with quotes is escaped to keep it parseable.
+            const model = await withUserSensitiveTerms(
+                ctx,
+                args.userId,
+                await getUtilityModel(gatewayFetch(ctx), {
+                    rules: await loadModelFilterRules(ctx, args.userId),
+                    threadId: args.threadId,
+                    userId: args.userId,
+                }),
+                true,
+            );
 
             // The chat may have been locked or shared, or an opt-in turned off, since the claim: then the words are not sent.
             if (

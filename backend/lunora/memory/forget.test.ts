@@ -74,6 +74,7 @@ const REPLY = "stream-1";
 let harness: ReturnType<typeof lunoraTest>;
 
 beforeAll(async () => {
+    registerModule(registry, "chat_sensitive_terms_store", await import("../chat/sensitive-terms-store"));
     registerModule(registry, "memory_functions", await import("./functions"));
     registerModule(registry, "memory_forget", await import("./forget"));
     registerModule(registry, "memory_retrieve", await import("./retrieve"));

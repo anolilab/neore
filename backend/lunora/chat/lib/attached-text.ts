@@ -16,7 +16,9 @@ const DOCUMENT_LABEL_PREFIX = "[Document:";
 
 /** The text part that carries one attached document's extracted text into the user message. */
 export const documentTextPart = (filename: string | undefined, extractedText: string): { text: string; type: "text" } => {
-    const label = filename ? `${DOCUMENT_LABEL_PREFIX} ${filename}]` : ATTACHED_DOCUMENT_LABEL;
+    // One line, so a stored label can be told from typed text by its shape (`isStoredAttachmentText`).
+    const name = filename?.replaceAll(/\s+/gu, " ").trim();
+    const label = name ? `${DOCUMENT_LABEL_PREFIX} ${name}]` : ATTACHED_DOCUMENT_LABEL;
 
     return { text: `${label}\n\n${extractedText}`, type: "text" };
 };
@@ -30,6 +32,24 @@ export const isAttachedLine = (line: string): boolean => {
 
 /** A label at the start of any line: an attachment can follow typed text in the same string (messenger). */
 export const isAttachedContentText = (text: string): boolean => text.split("\n").some((line) => isAttachedLine(line));
+
+/** A document label as it is stored (`documentTextPart`, messenger's `[Document: name]`): the whole line, closed. */
+const isDocumentLabelLine = (line: string): boolean => {
+    const trimmed = line.trim();
+
+    return (
+        trimmed === ATTACHED_DOCUMENT_LABEL ||
+        (trimmed.startsWith(`${DOCUMENT_LABEL_PREFIX} `) && trimmed.endsWith("]") && trimmed.length > DOCUMENT_LABEL_PREFIX.length + 2)
+    );
+};
+
+/**
+ * Whether a text holds an attachment's stored label, for a reader that REPLACES the text (a snapshot). Stricter than
+ * {@link isAttachedContentText}, which only refuses to trust a message: a line that merely starts with `[Document:` and
+ * has no closing bracket is typed text and stays, so a prompt that quotes the label is not erased.
+ */
+export const isStoredAttachmentText = (text: string): boolean =>
+    text.split("\n").some((line) => isDocumentLabelLine(line) || line.trimStart().startsWith(PAGE_CONTEXT_LABEL));
 
 interface MessageLike {
     content?: unknown;

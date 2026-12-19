@@ -91,10 +91,14 @@ const statusOf = async (id: string): Promise<unknown> =>
         return (row as { status?: unknown } | null)?.status;
     });
 
-const stop = (streamId: string, args: { continuation?: boolean; order?: number; pendingReasoning?: string; pendingText: string; promptMessageId: string }) =>
+const stop = (
+    streamId: string,
+    args: { continuation?: boolean; maskOwner?: string; order?: number; pendingReasoning?: string; pendingText: string; promptMessageId: string },
+) =>
     run(async (context) => {
         const { stopped } = await context.runMutation(finishStoppedReply, {
             continuation: args.continuation ?? false,
+            ...(args.maskOwner !== undefined && { maskOwner: args.maskOwner }),
             order: args.order ?? 1,
             pendingReasoning: args.pendingReasoning ?? "",
             pendingText: args.pendingText,
@@ -126,6 +130,17 @@ describe("finishStoppedReply", () => {
         expect(assistant[0]?.status).toBe("success");
         expect(assistant[0]?.message.content).toStrictEqual([{ text: "Answer.", type: "text" }]);
         expect(await statusOf(threadId)).toBe("active");
+    });
+
+    it("names the person whose terms masked the owed text on the row it saves", async () => {
+        const { pendingId, promptId, streamId, threadId } = await seed("done", { pendingRow: true });
+
+        await stop(streamId, { maskOwner: OWNER, pendingText: "Hello ⟦N0a1b2c3d⟧.", promptMessageId: promptId });
+
+        const saved = await run(async (context) => await context.db.get("messages", pendingId as never));
+
+        expect((saved as { maskOwner?: string }).maskOwner).toBe(OWNER);
+        expect(await assistantRowsOf(threadId)).toHaveLength(1);
     });
 
     it("a continuation with no pending row gets one new row at its own order, and nothing else is added", async () => {

@@ -17,11 +17,21 @@ import { internal } from "../_generated/internal";
 import { resolveGithubToken } from "../connectors/lib/github-token";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
+import { SUBMIT_POST_BY_MS } from "./draft-logic";
 import { DEVELOP_DRIVER } from "./develop-driver";
+import { requireComparison } from "./files-read";
+import { HostApiError } from "./origin-fetch";
 import { readFromHost } from "./read-host";
 import { submitDraft } from "./submit-review";
 import { vDiffSide, vFailed, vWriteFailed } from "./validators";
 import { writeToHost } from "./write-host";
+
+/** The comparison the reviewer saw. Never an empty base commit: one the reviewer did not see cannot hold a write to a revision. */
+const vExpectedComparison = v.object({
+    baseBranch: v.string().max(MAX_LENGTH.short),
+    baseSha: v.string().min(1).max(MAX_LENGTH.short),
+    headSha: v.string().max(MAX_LENGTH.short),
+});
 
 const vThreadComment = v.object({ authorLogin: v.string(), body: v.string(), createdAt: v.number(), id: v.string(), url: v.optional(v.string()) });
 
@@ -100,15 +110,37 @@ export const getViewedFiles = authAction
 /** Marks a file viewed (or not) on the host, so it follows the user to the host's own page. */
 export const setFileViewed = authAction
     .use(rateLimit("sourceControl/write"))
-    .input({ ...vRef, path: v.string().max(MAX_LENGTH.key), viewed: v.boolean() })
+    .input({
+        ...vRef,
+        // The comparison the reviewer saw the file at: when the pull request is no longer at it, the mark is refused, not applied to changes unseen.
+        // Required: a mark queued by an earlier client without it is refused here, before any host call, instead of sent unchecked.
+        expected: vExpectedComparison,
+        path: v.string().max(MAX_LENGTH.key),
+        viewed: v.boolean(),
+    })
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
         const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
-            await DEVELOP_DRIVER.setViewed(request, args, args.path, args.viewed);
+        // Whether the driver got as far as the mutation: only a failure from then on may have been taken by the host.
+        let mutationSent = false;
+        const written = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
+            const { expected } = args;
+
+            mutationSent = false;
+
+            // GitHub's mark takes no revision, so it cannot be held to one there. The pull request's node id is looked up first and the
+            // comparison is checked right before the mutation, so only that one request is left for a push or retarget to land in.
+            await DEVELOP_DRIVER.setViewed(request, args, args.path, args.viewed, async () => {
+                await requireComparison(DEVELOP_DRIVER, request, args, expected);
+
+                mutationSent = true;
+            });
 
             return {};
         });
+        // A server error from the lookup or the comparison read comes before anything was written: the mark was not sent, so it is a plain
+        // host error to try again, not an unconfirmed write the reviewer should go and check.
+        const outcome = !mutationSent && written.status === "unconfirmed" ? ({ status: "host_error" } as const) : written;
 
         ctx.log.event("source_control.set_viewed", { status: outcome.status, viewed: args.viewed });
 
@@ -159,7 +191,10 @@ export const setReviewThreadResolved = authAction
  */
 export const submitReview = authAction
     .use(rateLimit("sourceControl/write"))
-    .input(vRef)
+    // The comparison the reviewer confirmed: required, so a post queued by an earlier client without it is refused before any claim.
+    // `confirmedBy` is the account that confirmed it: a post that waited (paused offline) and resumes under another sign-in is refused, since
+    // the draft is picked by whoever authenticates the call.
+    .input({ ...vRef, confirmedBy: v.string().max(MAX_LENGTH.id), expected: vExpectedComparison })
     .output(
         v.union(
             v.object({ reviewUrl: v.union(v.string(), v.null()), status: v.literal("ok") }),
@@ -169,8 +204,25 @@ export const submitReview = authAction
     )
     .action(async ({ args, ctx }) => {
         const { userId } = ctx.user;
+
+        // Before any claim or host call: another account's draft is never claimed for this confirmation.
+        if (args.confirmedBy !== userId) {
+            ctx.log.event("source_control.submit_review", { status: "account_changed" });
+
+            return { reason: "You were signed in to another account when you confirmed this review. Nothing was posted.", status: "rejected" as const };
+        }
+
         const address = { number: args.number, repository: args.repository, userId };
         const token = await resolveGithubToken(ctx, userId);
+        // Whether the post got as far as the host's review call: only a failure from then on may have been taken by the host.
+        let postSent = false;
+        // Taken before the claim, so it is never later than the lease the claim writes.
+        const claimStartedAt = Date.now();
+        const assertWithinLease = (): void => {
+            if (Date.now() - claimStartedAt > SUBMIT_POST_BY_MS) {
+                throw new HostApiError("The submission took too long to start", 504);
+            }
+        };
         const outcome = await submitDraft({
             claim: async () => await ctx.runMutation(internal.source_control.review_internal.claimDraftForSubmit, address),
             finish: async (revision, sent, lease) => {
@@ -183,10 +235,34 @@ export const submitReview = authAction
                         throw error;
                     });
             },
-            post: async (submission) =>
-                await writeToHost(DEVELOP_DRIVER, token, async (request) => {
-                    return { review: await DEVELOP_DRIVER.submitReview(request, args, submission) };
-                }),
+            post: async (submission) => {
+                const written = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
+                    // Each attempt starts afresh: a retry after a token renewal must not inherit the first attempt's "sent".
+                    postSent = false;
+
+                    // The claim's lease is SUBMIT_LEASE_MS: past the cutoff another tab may claim and post the same draft, so no post starts then.
+                    // Refused as a gateway timeout, which nothing was sent for (a host error below), and the claim is released.
+                    assertWithinLease();
+
+                    // The host's review call names only the commit its comments sit on, so a retarget with the same head is caught here, right
+                    // before the call, and the draft is kept. Still a read followed by a write: a retarget in between is not caught host-side.
+                    await requireComparison(DEVELOP_DRIVER, request, args, args.expected);
+
+                    // The comparison read may itself have been slow.
+                    assertWithinLease();
+
+                    postSent = true;
+
+                    // A review with no inline comments has no line to pin it to an earlier commit: it is posted on the head just verified, not
+                    // on the one the draft happened to be stored at. One with comments stays on the commit its coordinates were written against.
+                    const onHead = submission.comments.length === 0 ? { ...submission, commitId: args.expected.headSha } : submission;
+
+                    return { review: await DEVELOP_DRIVER.submitReview(request, args, onHead) };
+                });
+
+                // A server error from the comparison read comes before anything was sent: a plain host error, not a review to go and check.
+                return !postSent && written.status === "unconfirmed" ? ({ status: "host_error" } as const) : written;
+            },
             release: async (lease) => {
                 await ctx.runMutation(internal.source_control.review_internal.releaseDraftSubmit, { ...address, lease });
             },

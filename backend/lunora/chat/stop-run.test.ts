@@ -46,6 +46,34 @@ vi.mock("../auth", async (importOriginal) => {
     };
 });
 
+// A read replica that still holds a grant the primary no longer has: every grant read that does not ask for the primary
+// gets `replica.grant` while it is set, the way a lagging replica answers after the owner removed a writer.
+const { replica } = vi.hoisted(() => {
+    return { replica: {} as { grant?: Record<string, unknown> } };
+});
+
+vi.mock("../agent/thread-read-access", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../agent/thread-read-access")>();
+    const lagging = (context: any): any => {
+        const findMany = async (query: { consistency?: string }) =>
+            query.consistency !== "primary" && replica.grant !== undefined
+                ? { continueCursor: null, isDone: true, page: [replica.grant] }
+                : await context.db.threadAccess.findMany(query);
+        const db = new Proxy(context.db, {
+            get: (target, key) =>
+                key === "threadAccess" ? new Proxy(target.threadAccess, { get: (table, name) => (name === "findMany" ? findMany : table[name]) }) : target[key],
+        });
+
+        return new Proxy(context, { get: (target, key) => (key === "db" ? db : target[key]) });
+    };
+
+    return {
+        ...original,
+        resolveThreadReadAccess: async (context: any, ...rest: Parameters<typeof original.resolveThreadReadAccess> extends [unknown, ...infer R] ? R : never) =>
+            await original.resolveThreadReadAccess(lagging(context), ...rest),
+    };
+});
+
 vi.mock("../lib/rate-limiter", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../lib/rate-limiter")>()),
@@ -363,6 +391,27 @@ describe("stopRun", () => {
 
         await expect(stopAs(OWNER, { streamId: elsewhere, threadId })).resolves.toStrictEqual({ outcome: "not_found", stopped: false });
         expect(await fieldOf(elsewhere, "status")).toBe("streaming");
+    });
+
+    it("answers a writer whose grant was revoked as not found, though a replica still holds the grant", async () => {
+        const threadId = await runningThread();
+        const streamId = await insertStream(threadId, "streaming");
+        const grant = await run(async (context) => {
+            await context.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "write", threadId, userId: STRANGER });
+
+            return await context.db.threadAccess.findFirst({ where: { threadId, userId: STRANGER } });
+        });
+
+        // The owner removes the grant on the primary; the replica the first read goes to has not seen it yet.
+        await run(async (context) => await context.db.delete("threadAccess", grant._id));
+        replica.grant = grant;
+
+        try {
+            await expect(stopAs(STRANGER, { streamId, threadId })).rejects.toMatchObject({ code: "NOT_FOUND" });
+            expect(await fieldOf(streamId, "status")).toBe("streaming");
+        } finally {
+            delete replica.grant;
+        }
     });
 
     it("answers a caller who cannot write the thread as not found", async () => {

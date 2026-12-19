@@ -19,6 +19,7 @@ describe("routeSpeakers", () => {
             { name: "B", skillId: "b" },
         ];
         const result = routeSpeakers({
+            ctx: { runQuery: async () => [] } as never,
             gateway: (async () => new Response("{}")) as never,
             history: [],
             loadRules: async () => await new Promise(() => {}),

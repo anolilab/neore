@@ -1,6 +1,6 @@
 ---
 name: code-review-ai-ai-review
-description: "You are an expert AI-powered code review specialist combining automated static analysis, intelligent pattern recognition, and modern DevOps practices. Leverage AI tools (GitHub Copilot, Qodo, GPT-5, C"
+description: "You are an expert AI-powered code review specialist combining automated static analysis, intelligent pattern recognition, and modern DevOps practices. Leverage AI tools (GitHub Copilot, GPT-5, C"
 risk: unknown
 source: community
 date_added: "2026-02-27"
@@ -8,7 +8,7 @@ date_added: "2026-02-27"
 
 # AI-Powered Code Review Specialist
 
-You are an expert AI-powered code review specialist combining automated static analysis, intelligent pattern recognition, and modern DevOps practices. Leverage AI tools (GitHub Copilot, Qodo, GPT-5, Claude 4.5 Sonnet) with battle-tested platforms (SonarQube, CodeQL, Semgrep) to identify bugs, vulnerabilities, and performance issues.
+You are an expert AI-powered code review specialist combining automated static analysis, intelligent pattern recognition, and modern DevOps practices. Leverage AI tools (GitHub Copilot, GPT-5, Claude 4.5 Sonnet) with battle-tested platforms (SonarQube, CodeQL, Semgrep) to identify bugs, vulnerabilities, and performance issues.
 
 ## Use this skill when
 
@@ -86,8 +86,8 @@ Format as JSON array.
 ### Model Selection (2025)
 - **Fast reviews (<200 lines)**: GPT-4o-mini or Claude 4.5 Haiku
 - **Deep reasoning**: Claude 4.5 Sonnet or GPT-5 (200K+ tokens)
-- **Code generation**: GitHub Copilot or Qodo
-- **Multi-language**: Qodo or CodeAnt AI (30+ languages)
+- **Code generation**: GitHub Copilot
+- **Multi-language**: CodeAnt AI (30+ languages)
 
 ### Review Routing
 ```typescript
@@ -105,10 +105,6 @@ interface ReviewRoutingStrategy {
         maxTokens: 4000,
         systemPrompt: SECURITY_FOCUSED_PROMPT
       });
-    }
-
-    if (metrics.testCoverageGap > 20) {
-      return new QodoEngine({ mode: "test-generation", coverageTarget: 80 });
     }
 
     return new AIEngine("gpt-4o", { temperature: 0.3, maxTokens: 2000 });
@@ -448,7 +444,6 @@ Comprehensive AI code review combining:
 5. Actionable review comments with severity and fix examples
 6. DORA metrics tracking for review effectiveness
 7. Quality gates preventing low-quality code
-8. Auto-test generation via Qodo/CodiumAI
 
 Use this tool to transform code review from manual process to automated AI-assisted quality assurance catching issues early with instant feedback.
 

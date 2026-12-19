@@ -32,6 +32,8 @@ const SYSTEM_DB_IMPORTERS = [
     "pages/access.ts",
     // Bearer tokens: the token is the capability.
     "chat/sharing.ts",
+    // A public chat named by its token, found on the owner's shard, then decided by `resolveThreadReadAccess` like any other read.
+    "chat/copy-shared-chat.ts",
     "pages/sharing.ts",
     // Child row by id → its parent's key → decide on the parent.
     "chat/streaming/index.ts",
@@ -52,6 +54,12 @@ const SYSTEM_DB_IMPORTERS = [
     "chat/group/functions.ts",
     // The caller's own grants on the chats of their own list page (`by_owner`), for the sidebar's participant faces: a name and picture, never an e-mail.
     "chat/lib/thread-participants.ts",
+    // A shared thread's grants and the named author's own preferences, which RLS hides from the reader: only a yes/no (is this live text
+    // visible to the viewer) leaves, never a grant row or a term.
+    "chat/lib/shared-thread-live.ts",
+    // The same two reads for one named author, to mask the rows they save; a hidden row must not read as "no terms". The terms are decrypted
+    // and applied here, never returned.
+    "chat/sensitive-terms-store.ts",
     // Decisions only: a lock check drops rows the caller already passed RLS for; the proof check reads a passcode row to verify it.
     "agent/messages.ts",
     "agent/org-share-read.ts",
@@ -61,6 +69,8 @@ const SYSTEM_DB_IMPORTERS = [
     "agent/thread-passcode.ts",
     // The thread OWNER's id, read to record where a collaborator's pin lives: no thread row is returned, and the route written is the caller's own.
     "chat/pins/functions.ts",
+    // The chat a caller's own saved send went into, to say whether it still takes their write: a decision read through the write gate, never handed back as a row.
+    "chat/start-claim.ts",
     // A document's versions, read after `historyDocument` admitted the caller (its own author, or a member with the thread's read grant).
     "agent/document-history.ts",
     "chat/functions.ts",
@@ -92,6 +102,9 @@ const SYSTEM_DB_IMPORTERS = [
     // The owner's human-check ask, for a caller the same thread decision gave full read access: its site and state,
     // and the one answer (`resolution`), for a writer it admitted.
     "browser/human-check-card.ts",
+    // Snapshot links: the token's hash is the capability; owner and maker are checked in each procedure.
+    "chat/snapshots.ts",
+    "chat/lib/snapshot-store.ts",
 ].toSorted(byName);
 
 /** `relative()` with POSIX separators, so the keys below hold on Windows too. */
