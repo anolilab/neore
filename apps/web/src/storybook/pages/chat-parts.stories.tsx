@@ -1,7 +1,7 @@
 import type { ReturnOf } from "@lunora/react";
 import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, screen, userEvent } from "storybook/test";
+import { expect, screen, userEvent, waitFor } from "storybook/test";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import usePresentationViewerStore from "@/features/slides/hooks/use-presentation-viewer-store";
@@ -9,12 +9,12 @@ import { Route as ThreadRoute } from "@/routes/(chat)/chat/$threadId";
 import { Route as ChatLayoutRoute } from "@/routes/(chat)/route";
 import { ago, DAY, HOUR, MINUTE } from "@/storybook/clock";
 import type { ChatMessage } from "@/storybook/fixtures/chat";
-import { assistantMessage, chatFixtures, THREAD_IDS, userMessage } from "@/storybook/fixtures/chat";
+import { assistantMessage, chatFixtures, STREAM_ID, THREAD_IDS, userMessage } from "@/storybook/fixtures/chat";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { OWNER } from "@/storybook/fixtures/owner";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
-import { lunora, lunoraHandlers } from "@/storybook/lunora";
+import { lunora, lunoraAnswered, lunoraHandlers } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
 
 const PAGE_WAIT = { timeout: 8000 } as const;
@@ -160,6 +160,78 @@ export const ToolCalls: Story = {
             { state: "input-available", input: { query: "rate limits" }, toolCallId: "call_run", type: "tool-searchDocs" },
         ]),
     ]),
+};
+
+const TEAMMATE = "user_free";
+
+/** The chat's people list as the owner reads it: one teammate with write access. Names only matter here; the address stays out of the page. */
+const sharedWith = (name: string) =>
+    lunora(api.chat.sharing.getThreadAccess, {
+        isOwner: true,
+        isPublic: false,
+        permission: "admin",
+        users: [{ email: "teammate@example.test", grantedAt: ago(DAY), name, permission: "write", userId: TEAMMATE }],
+    } as unknown as ReturnOf<typeof api.chat.sharing.getThreadAccess>);
+
+const teammateThread = (): ChatMessage[] => [
+    userMessage("Help me plan the Q1 launch.", 0),
+    assistantMessage("Here is a plan: scope, build, harden.", 0),
+    { ...userMessage("Can you add owners to each track?", 1), userId: TEAMMATE } as ChatMessage,
+    assistantMessage("Each track now has an owner and a due date.", 1, { userId: TEAMMATE } as Partial<ChatMessage>),
+];
+
+const SENT_BY = /^Sent by/;
+const RUN_BY = /^Run by/;
+const LONG_NAME = "Maximiliana Alexandrovna Featherstonehaugh-Wolfeschlegelstein";
+
+/** A prompt a teammate wrote and the reply it started: the author is named, and so is the account the reply ran on. */
+export const TeammatePromptAndReply: Story = {
+    parameters: withMessages(teammateThread(), sharedWith("Sam Rivera")),
+    play: async ({ canvas }) => {
+        // The names come from the chat's people list, which can answer after the rows first render.
+        await lunoraAnswered(api.chat.sharing.getThreadAccess);
+        const sentBy = await canvas.findByText(SENT_BY, undefined, PAGE_WAIT);
+        const runBy = await canvas.findByText(RUN_BY, undefined, PAGE_WAIT);
+
+        await waitFor(() => expect(sentBy.textContent).toBe("Sent by Sam Rivera"), PAGE_WAIT);
+        await waitFor(() => expect(runBy.textContent).toBe("Run by Sam Rivera, on their account"), PAGE_WAIT);
+        // Only the owner's own prompt keeps the label that says it is theirs.
+        await expect(canvas.getAllByText("Your message:", { exact: false })).toHaveLength(1);
+    },
+};
+
+/** A name too long for a phone: it is cut to one line inside the sentence, which still reads in full to a screen reader. */
+export const TeammateWithLongName: Story = {
+    parameters: withMessages(teammateThread(), sharedWith(LONG_NAME)),
+    play: async ({ canvas }) => {
+        await lunoraAnswered(api.chat.sharing.getThreadAccess);
+        const runBy = await canvas.findByText(RUN_BY, undefined, PAGE_WAIT);
+
+        await waitFor(() => expect(runBy.textContent).toBe(`Run by ${LONG_NAME}, on their account`), PAGE_WAIT);
+        // The prompt and the reply both name them.
+        const names = canvas.getAllByText(LONG_NAME, { selector: "bdi" });
+
+        for (const name of names) {
+            await expect(name).toHaveAttribute("dir", "auto");
+        }
+    },
+};
+
+/** The owner watches a reply a teammate started: whose account it is on stands beside the stop button. */
+export const TeammateReplyRunning: Story = {
+    parameters: withMessages(
+        [userMessage("Help me plan the Q1 launch.", 0), { ...userMessage("Can you add owners to each track?", 1), userId: TEAMMATE } as ChatMessage],
+        sharedWith("Sam Rivera"),
+        lunora(api.chat.streaming.getActiveStreamForThread, { startedBy: TEAMMATE, streamId: STREAM_ID } as unknown as ReturnOf<
+            typeof api.chat.streaming.getActiveStreamForThread
+        >),
+    ),
+    play: async ({ canvas }) => {
+        await lunoraAnswered(api.chat.sharing.getThreadAccess);
+        const status = await canvas.findByRole("group", { name: "Composer status" }, PAGE_WAIT);
+
+        await waitFor(() => expect(status).toHaveTextContent("Run by Sam Rivera, on their account"), PAGE_WAIT);
+    },
 };
 
 /** The canvas side panel with a code document, next to the thread that made it. */

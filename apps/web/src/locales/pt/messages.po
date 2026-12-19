@@ -30710,6 +30710,10 @@ msgstr "Executar novamente"
 msgid "Run as bot (optional)"
 msgstr "Executar como bot (opcional)"
 
+#: src/features/chat/thread/message-author.tsx
+msgid "Run by <0/>, on their account"
+msgstr "Executado por <0/>, na conta dessa pessoa"
+
 #: src/features/marketing/components/tutorials-page.tsx
 msgid "Run code in a sandboxed environment with shell access, file operations, and persistent sessions."
 msgstr "Execute código em um ambiente isolado com acesso ao shell, operações de arquivos e sessões persistentes."
@@ -32139,6 +32143,10 @@ msgstr "Termos sensíveis"
 msgid "Sent"
 msgstr "Enviado"
 
+#: src/features/chat/thread/message-author.tsx
+msgid "Sent by <0/>"
+msgstr "Enviado por <0/>"
+
 #: src/features/sub-agents/components/worker-run-log.tsx
 msgid "Sent by a messenger reply"
 msgstr "Enviado por uma resposta do mensageiro"
@@ -33407,6 +33415,7 @@ msgid "Some steps had no pricing data; the total is a minimum."
 msgstr "Algumas etapas não tinham dados de preço; o total é um valor mínimo."
 
 #: src/features/chat/thread-list/thread-participants.tsx
+#: src/features/chat/thread/message-author.tsx
 msgid "Someone"
 msgstr "Alguém"
 
@@ -42628,7 +42637,7 @@ msgstr "Sua mensagem contém conteúdo impróprio e não pode ser enviada."
 msgid "Your message waits for the owner of this conversation. Nothing happens until they send it."
 msgstr "Sua mensagem aguarda o proprietário desta conversa. Nada acontece até que ele a envie."
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-author.tsx
 msgid "Your message:"
 msgstr "Sua mensagem:"
 

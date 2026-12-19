@@ -30710,6 +30710,10 @@ msgstr "再次运行"
 msgid "Run as bot (optional)"
 msgstr "以机器人身份运行（可选）"
 
+#: src/features/chat/thread/message-author.tsx
+msgid "Run by <0/>, on their account"
+msgstr "由 <0/> 使用其账户运行"
+
 #: src/features/marketing/components/tutorials-page.tsx
 msgid "Run code in a sandboxed environment with shell access, file operations, and persistent sessions."
 msgstr "在沙盒环境中运行代码，支持 shell 访问、文件操作和持久会话。"
@@ -32139,6 +32143,10 @@ msgstr "敏感词"
 msgid "Sent"
 msgstr "已发送"
 
+#: src/features/chat/thread/message-author.tsx
+msgid "Sent by <0/>"
+msgstr "发送者：<0/>"
+
 #: src/features/sub-agents/components/worker-run-log.tsx
 msgid "Sent by a messenger reply"
 msgstr "由消息应用回复发送"
@@ -33407,6 +33415,7 @@ msgid "Some steps had no pricing data; the total is a minimum."
 msgstr "部分步骤缺少价格数据；总额为最低值。"
 
 #: src/features/chat/thread-list/thread-participants.tsx
+#: src/features/chat/thread/message-author.tsx
 msgid "Someone"
 msgstr "某人"
 
@@ -42628,7 +42637,7 @@ msgstr "你的消息包含不当内容，无法发送。"
 msgid "Your message waits for the owner of this conversation. Nothing happens until they send it."
 msgstr "你的消息正在等待此对话的所有者。在对方发送之前不会有任何操作。"
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-author.tsx
 msgid "Your message:"
 msgstr "你的消息："
 

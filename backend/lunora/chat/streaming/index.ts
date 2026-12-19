@@ -294,6 +294,12 @@ export const getActiveStreamForThread = optionalAuthQuery
                 hostState: v.optional(vHostState),
                 /** The run is waiting out a provider's rate limit and resumes by itself at `retryAt` (`lib/rate-limit-pause.ts`). */
                 pause: v.optional(vRunPause),
+                /**
+                 * Whose account the run is on, when it is not the viewer's: a collaborator's reply in a shared chat runs as that
+                 * collaborator. The web names them beside the stop button through the chat's own people list. Only the owner and
+                 * grantees see it, never an organization reader (`getThreadAccess` tells those no one else's identity).
+                 */
+                startedBy: v.optional(v.string()),
                 streamId: v.id("persistentStreams"),
             }),
             v.null(),
@@ -328,6 +334,10 @@ export const getActiveStreamForThread = optionalAuthQuery
             streamId: stream._id,
             ...(delivered.length > 0 && { deliveredSteerIds: delivered }),
             ...(stream.hostState !== undefined && { hostState: stream.hostState }),
+            ...(access.kind === "full" &&
+                access.via !== "organization" &&
+                stream.userId !== undefined &&
+                stream.userId !== ctx.user?.userId && { startedBy: stream.userId }),
             // Only a rate-limit wait is shown (and offers "Retry now"); an interrupted run's resume is queued at once.
             ...(stream.pause &&
                 stream.pauseCause === undefined && {

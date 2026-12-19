@@ -11,11 +11,21 @@ import ComposerStatusLine from "./composer-status-line";
 const THREAD_ID = "k57abcdefghjkmnpqrstvwxyz0123456";
 
 const env = vi.hoisted(() => {
-    return { cachedPin: undefined as { maxRounds: number; text: string } | undefined, impersonating: false, local: false, permission: "supervised" };
+    return {
+        cachedPin: undefined as { maxRounds: number; text: string } | undefined,
+        impersonating: false,
+        local: false,
+        ownerId: "owner-1",
+        permission: "supervised",
+        runStartedBy: undefined as string | undefined,
+        users: [{ email: "ana@example.test", name: "Ana Writer", userId: "writer-1" }],
+        viewerId: "owner-1",
+    };
 });
 
 vi.mock("@lingui/react/macro", () => {
     return {
+        Trans: ({ children }: { children: unknown }) => children,
         useLingui: () => {
             return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
         },
@@ -27,7 +37,15 @@ vi.mock("@neore/client-runtime", () => {
 vi.mock("@tanstack/react-query", () => {
     return {
         skipToken: Symbol("skipToken"),
-        useQuery: () => {
+        useQuery: (options: { kind?: string }) => {
+            if (options.kind === "stream") {
+                return { data: env.runStartedBy === undefined ? null : { startedBy: env.runStartedBy, streamId: "s1" } };
+            }
+
+            if (options.kind === "access") {
+                return { data: { users: env.users } };
+            }
+
             return { data: env.cachedPin };
         },
     };
@@ -37,6 +55,20 @@ vi.mock("@/lib/lunora/crpc", () => {
         useCRPC: () => {
             return {
                 chat: {
+                    sharing: {
+                        getThreadAccess: {
+                            queryOptions: () => {
+                                return { kind: "access" };
+                            },
+                        },
+                    },
+                    streaming: {
+                        getActiveStreamForThread: {
+                            queryOptions: () => {
+                                return { kind: "stream" };
+                            },
+                        },
+                    },
                     goals: {
                         functions: {
                             getPinnedGoal: {
@@ -51,6 +83,13 @@ vi.mock("@/lib/lunora/crpc", () => {
         },
     };
 });
+vi.mock("@/features/auth/hooks/use-auth-session", () => {
+    return {
+        useAuthSession: () => {
+            return { data: { user: { id: env.viewerId } } };
+        },
+    };
+});
 vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
     return { useImpersonating: () => env.impersonating };
 });
@@ -60,7 +99,7 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
             return { isLocalModel: env.local, sseStreamState: undefined };
         },
         useChatThread: () => {
-            return { threadId: THREAD_ID };
+            return { thread: { userId: env.ownerId }, threadId: THREAD_ID };
         },
     };
 });
@@ -93,6 +132,7 @@ vi.mock("./composer-search-mode", () => {
 });
 
 const GOAL = "Goal: run until done";
+const RUN_BY = /Run by/;
 const renderLine = () => render(<ComposerStatusLine researchDepth={"standard" as never} searchMode="chat" textMode />);
 
 beforeEach(() => {
@@ -100,6 +140,8 @@ beforeEach(() => {
     env.impersonating = false;
     env.local = false;
     env.permission = "supervised";
+    env.runStartedBy = undefined;
+    env.viewerId = "owner-1";
     useGoalComposer.setState({ enabled: false });
     setPinOverride(THREAD_ID, undefined);
     useChatUIStore.setState({ composerAttachments: [], composerText: "" });
@@ -157,6 +199,27 @@ describe(ComposerStatusLine, () => {
         env.local = true;
         env.permission = "full";
         const { container } = render(<ComposerStatusLine researchDepth={"standard" as never} searchMode="web" textMode />);
+
+        expect(container.textContent).toBe("");
+    });
+
+    it("names whose account a running reply is on when a teammate started it", () => {
+        env.runStartedBy = "writer-1";
+        renderLine();
+
+        expect(screen.getByText(RUN_BY).textContent).toBe("Run by Ana Writer, on their account");
+    });
+
+    it("says nothing of a reply the viewer started or one on the owner's own account", () => {
+        env.runStartedBy = "writer-1";
+        env.viewerId = "writer-1";
+        const { container, rerender } = renderLine();
+
+        expect(container.textContent).toBe("");
+
+        env.viewerId = "writer-2";
+        env.runStartedBy = "owner-1";
+        rerender(<ComposerStatusLine researchDepth={"standard" as never} searchMode="chat" textMode />);
 
         expect(container.textContent).toBe("");
     });
