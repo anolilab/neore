@@ -3367,10 +3367,12 @@ export const searchThreads = liteAuthQuery
                 };
             }
 
-            // Use search indexes — single query, no temporary thread lookup needed (isTemporary filtered in agent)
-            // Locked chats are dropped here, after the index match: a result is never shown for one.
+            // Use search indexes. The organization and temporary rules are the scan's, applied by the query after the index match.
+            // Locked chats are dropped here too: a result is never shown for one.
             const searchMatches = await context.runQuery(api.agent.threads.searchThreadsByTitleAndSummary, {
+                excludeTemporary,
                 limit: paginationOpts.numItems * 2,
+                organizationId,
                 query: searchQuery,
                 userId,
             });

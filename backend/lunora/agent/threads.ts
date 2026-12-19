@@ -185,6 +185,18 @@ const listThreadsByUserIdArgs = {
     userId: v.optional(v.string().max(MAX_LENGTH.id)),
 };
 
+/** A thread the sidebar list leaves out: a trashed one, and a temporary one when the caller excludes them. */
+const isHiddenFromThreadList = (thread: Pick<Doc<"threads">, "deleted" | "isTemporary">, excludeTemporary: boolean | undefined): boolean =>
+    Boolean(thread.deleted) || (excludeTemporary === true && Boolean(thread.isTemporary));
+
+/**
+ * Whether a thread is filed under the organization context a list names: `null` is the personal space (no organization),
+ * `undefined` is every context. The in-memory twin of the `by_user_and_organization` clause `listThreadsForUserHandler` reads
+ * by, for a path that cannot read through that index (the title and summary search).
+ */
+const isInOrganizationScope = (thread: Pick<Doc<"threads">, "organizationId">, organizationId: string | null | undefined): boolean =>
+    organizationId === undefined || (thread.organizationId ?? null) === organizationId;
+
 /** Lists one user's threads. WHOSE is the caller's decision — see the two procedures below. */
 const listThreadsForUserHandler = async (ctx: QueryContext, args: InferArgs<typeof listThreadsByUserIdArgs>, resolvedUserId: string) => {
     // Determine which index to use based on filters
@@ -227,11 +239,7 @@ const listThreadsForUserHandler = async (ctx: QueryContext, args: InferArgs<type
     // Filter by status if provided, filter out deleted and optionally temporary threads
     const filteredPage = threads.page
         .filter((t) => {
-            if (t.deleted) {
-                return false;
-            }
-
-            if (args.excludeTemporary && t.isTemporary) {
+            if (isHiddenFromThreadList(t, args.excludeTemporary)) {
                 return false;
             }
 
@@ -1573,7 +1581,11 @@ export const checkThreadAccessBatchHandler = async (
 
 export const searchThreadsByTitleAndSummary = query
     .input({
+        /** As the list: temporary chats stay out unless the caller says `false`. Absent = out. */
+        excludeTemporary: v.optional(v.boolean()),
         limit: v.number(),
+        /** As the list: `null` is the personal space, a string that organization, absent every context. */
+        organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         query: v.string().max(MAX_LENGTH.long),
         userId: v.string().max(MAX_LENGTH.id),
     })
@@ -1597,12 +1609,17 @@ export const searchThreadsByTitleAndSummary = query
                 .take(args.limit),
         ]);
 
+        // The rule of the list the short-query scan reads: the same trashed, temporary and organization filters.
+        const excludeTemporary = args.excludeTemporary ?? true;
+        const listed = (t: Doc<"threads">) =>
+            !isHiddenFromThreadList(t, excludeTemporary) && isInOrganizationScope(t, args.organizationId) && !isThreadLocked(t);
+
         // Deduplicate by _id, title matches first
         const seen = new Set<string>();
         const combined: Doc<"threads">[] = [];
 
         for (const t of titleMatches) {
-            if (t.deleted || t.isTemporary || isThreadLocked(t)) {
+            if (!listed(t)) {
                 continue;
             }
 
@@ -1611,7 +1628,7 @@ export const searchThreadsByTitleAndSummary = query
         }
 
         for (const t of summaryMatches) {
-            if (!seen.has(t._id) && !t.deleted && !t.isTemporary && !isThreadLocked(t)) {
+            if (!seen.has(t._id) && listed(t)) {
                 combined.push(t);
             }
         }
