@@ -280,7 +280,7 @@ describe("reading a chat whose stored rows spend the budget", () => {
 
 describe("the maker's cap across shards", () => {
     /** The grantee holds admin access on `threadId`; `count` live links of theirs on another owner's chat each hold a place (0 … count - 1). */
-    const grantAdminWithLinks = async (count: number, extra: { expiresAt?: number; skip?: number } = {}) => {
+    const grantAdminWithLinks = async (count: number, extra: { expiresAt?: number; lapsedIndex?: number } = {}) => {
         await harness.run(
             async (ctx: any) => await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "admin", threadId, userId: ADMIN }),
         );
@@ -293,7 +293,7 @@ describe("the maker's cap across shards", () => {
                 {
                     createdAt: NOW,
                     createdBy: ADMIN,
-                    ...(index === extra.skip && extra.expiresAt !== undefined && { expiresAt: extra.expiresAt }),
+                    ...(index === extra.lapsedIndex && extra.expiresAt !== undefined && { expiresAt: extra.expiresAt }),
                     ownerId: STRANGER,
                     slot: index,
                     tokenHash: `made-${String(index)}`,
@@ -374,7 +374,7 @@ describe("the maker's cap across shards", () => {
 
     it("stays within the Worker's 50 `.global()` statements in its worst case: three rounds for a place, an expired holder, the back-out", async () => {
         await seedChat();
-        await grantAdminWithLinks(48, { expiresAt: NOW - 1, skip: 20 });
+        await grantAdminWithLinks(48, { expiresAt: NOW - 1, lapsedIndex: 20 });
 
         // The two free places (48, 49) are each taken just before it writes, so it goes a third round and takes the expired link's (20), whose
         // row it deletes; the maker's grant is then withdrawn, so it backs out the three rows it wrote.
@@ -396,7 +396,7 @@ describe("the maker's cap across shards", () => {
 
     it("gives the place of a link that has lapsed to the next create, before the sweep has taken it", async () => {
         await seedChat();
-        await grantAdminWithLinks(50, { expiresAt: NOW - 1, skip: 7 });
+        await grantAdminWithLinks(50, { expiresAt: NOW - 1, lapsedIndex: 7 });
 
         await expect(createAsAdmin()).resolves.toMatchObject({ token: expect.any(String) });
 

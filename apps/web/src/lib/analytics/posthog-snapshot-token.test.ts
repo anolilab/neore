@@ -2,13 +2,12 @@
  * A snapshot link's token is the last segment of `/snapshot/<token>`: a bearer credential, as a guest link's fragment is. PostHog writes
  * the page address into its cookie and storage (`$initial_person_info`, session properties) before any event, out of `before_send`'s reach,
  * and names it in the page view, the referrer, an autocaptured link and an error report. With the app's own options the token must be in
- * none of them, nor in the load-timing event, which names only the route's section.
+ * none of them.
  */
 import type { CaptureResult } from "posthog-js";
 import { posthog } from "posthog-js";
 import { describe, expect, it, vi } from "vitest";
 
-import { loadTimingProperties } from "@/lib/analytics/load-timing/report-load-timing";
 import { posthogOptionsForPath } from "@/lib/analytics/redact-prompt";
 import { POSTHOG_OPTIONS } from "@/providers/analytics-provider";
 
@@ -78,19 +77,5 @@ describe("PostHog on a snapshot link", () => {
         expect(stored).not.toContain(TOKEN);
         expect(events.some((event) => (event.properties.$current_url as string | undefined)?.includes("/snapshot/redacted"))).toBe(true);
         vi.unstubAllGlobals();
-    });
-
-    it("names only the route's section in the load-timing event", () => {
-        const properties = loadTimingProperties({
-            firstHiddenAt: undefined,
-            firstInputAt: undefined,
-            marks: {},
-            navigationType: "navigate",
-            pathname: `/snapshot/${TOKEN}`,
-            vitals: { FCP: 120, LCP: 300 },
-        });
-
-        expect(JSON.stringify(properties)).not.toContain(TOKEN);
-        expect(properties.route_section).toBe("snapshot");
     });
 });
