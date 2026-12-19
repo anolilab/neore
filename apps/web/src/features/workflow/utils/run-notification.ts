@@ -60,7 +60,8 @@ export const requestRunNotificationPermission = (): void => {
     }
 };
 
-export const announceRunFinished = ({ tag, title }: { tag: string; title: string }): void => {
+/** `path` is the in-app page a click on the native notification opens. */
+export const announceRunFinished = ({ path, tag, title }: { path?: string; tag: string; title: string }): void => {
     const channel = runNotificationChannel({
         browserPermission: currentPermission(),
         documentHidden: document.hidden,
@@ -68,7 +69,7 @@ export const announceRunFinished = ({ tag, title }: { tag: string; title: string
     });
 
     if (channel === "native") {
-        void notifyNative({ title });
+        void notifyNative({ path, title });
 
         return;
     }

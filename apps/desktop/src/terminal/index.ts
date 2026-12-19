@@ -47,6 +47,8 @@ interface Launch {
 }
 
 interface Entry {
+    /** Held in memory only: a shell on a server may write the clipboard (OSC 52) once the user allowed it. Gone with the shell. */
+    clipboardGrant: boolean;
     closed: boolean;
     /** The folder of a local shell; the home folder, which ssh starts in, for one on a server. */
     cwd: string;
@@ -180,6 +182,7 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
         /* eslint-disable no-param-reassign -- an entry is this window's mutable record */
         entry.epoch += 1;
         entry.starting = false;
+        entry.clipboardGrant = false;
         entry.session?.kill();
         entry.session = undefined;
         /* eslint-enable no-param-reassign */
@@ -235,7 +238,7 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
             width: 780,
         });
         const { webContents } = window;
-        const entry: Entry = { closed: false, cwd, epoch: 0, ssh, starting: false, window };
+        const entry: Entry = { clipboardGrant: false, closed: false, cwd, epoch: 0, ssh, starting: false, window };
 
         entries.set(webContents, entry);
         byFolder.set(key, entry);
@@ -386,6 +389,7 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
         let exited = false;
 
         entry.starting = true;
+        entry.clipboardGrant = false;
 
         try {
             // A local shell starts at once: awaiting first would let a quit or a reload slip in before its host exists.
@@ -410,6 +414,7 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
 
                     exited = true;
                     entry.session = undefined;
+                    entry.clipboardGrant = false;
                     send(target, TERMINAL_EVENT.exit, entry.ssh === undefined ? info : { ...info, host: entry.ssh.label });
                 },
                 spawn: { args: launch.args, cols, cwd: entry.cwd, env: launch.env, file: launch.file, rows },
@@ -447,6 +452,26 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
 
     // The page has no clipboard of its own (no permission, no `clipboard` module in a sandboxed preload).
     handle(TERMINAL_CHANNEL.copy, (_entry, text) => clipboard.writeText(readCopy(text)));
+
+    // A program's copy (OSC 52) is the one write nobody at the keyboard asked for. On a server it needs the user's grant for this shell.
+    handle(TERMINAL_CHANNEL.programCopy, (entry, text) => {
+        if (entry.ssh !== undefined && !entry.clipboardGrant) {
+            return false;
+        }
+
+        clipboard.writeText(readCopy(text));
+
+        return true;
+    });
+
+    handle(TERMINAL_CHANNEL.allowProgramCopy, (entry) => {
+        if (entry.ssh === undefined || entry.session === undefined) {
+            throw new Error("terminal: there is no server session to allow");
+        }
+
+        // eslint-disable-next-line no-param-reassign -- an entry is this window's mutable record
+        entry.clipboardGrant = true;
+    });
 
     handle(TERMINAL_CHANNEL.paste, () => clipboard.readText());
 
