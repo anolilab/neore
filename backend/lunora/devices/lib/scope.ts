@@ -5,24 +5,17 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
+import { inBatches } from "../../lib/id-batches";
 
 /** The thread's project is the one that counts, and a thread without one is outside every project scope. */
 export const isDeviceInScope = (device: Pick<Doc<"devices">, "projectIds">, threadProjectId: Id<"projects"> | undefined): boolean =>
     device.projectIds === undefined || (threadProjectId !== undefined && device.projectIds.includes(threadProjectId));
 
-/** D1 caps bound parameters per statement at 100; each read leaves room for `userId` and the query's own. */
-const IDS_PER_READ = 90;
-
 /** The titles of those of `ids` that are projects of `userId` and still exist: a few reads through the `.global()` facade, in batches D1 accepts. */
 export const ownProjectTitles = async (ctx: Pick<QueryCtx, "db">, userId: string, ids: Iterable<Id<"projects">>): Promise<Map<Id<"projects">, string>> => {
-    const unique = [...new Set(ids)];
-    const batches: Id<"projects">[][] = [];
-
-    for (let start = 0; start < unique.length; start += IDS_PER_READ) {
-        batches.push(unique.slice(start, start + IDS_PER_READ));
-    }
-
-    const pages = await Promise.all(batches.map(async (batch) => await ctx.db.projects.findMany({ where: { _id: { in: batch }, userId } })));
+    const pages = await Promise.all(
+        inBatches([...new Set(ids)]).map(async (batch) => await ctx.db.projects.findMany({ where: { _id: { in: batch }, userId } })),
+    );
 
     return new Map(pages.flatMap(({ page }) => page.map((project) => [project._id, project.title] as const)));
 };
