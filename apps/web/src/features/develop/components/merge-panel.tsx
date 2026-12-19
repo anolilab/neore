@@ -8,7 +8,7 @@ import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert"
 import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { methodToUse } from "../lib/merge";
 import type { PullRequestAddress } from "../lib/use-develop";
@@ -27,16 +27,24 @@ type Feedback = { kind: "error"; text: string } | { kind: "success"; text: strin
  */
 const MergePanel = ({
     address,
+    baseBranch,
+    baseSha,
     capabilities,
     headSha,
     hostLabel,
     requestNoun,
+    stale = false,
 }: {
     address: PullRequestAddress;
+    /** The base branch and commit the page names: the merge is held to them, so a retarget with the same head is refused. */
+    baseBranch: string;
+    baseSha: string;
     capabilities: HostCapabilityReportInput;
     headSha: string;
     hostLabel: string;
     requestNoun: string;
+    /** The pull request on screen is the last one the host confirmed, and a refresh was refused: it may have been retargeted since, so nothing merges from it. */
+    stale?: boolean;
 }) => {
     const { t } = useLingui();
     const titleId = useId();
@@ -48,6 +56,24 @@ const MergePanel = ({
     const [chosen, setChosen] = useState<MergeMethod | null>(null);
     const [pending, setPending] = useState<Pending | null>(null);
     const [feedback, setFeedback] = useState<Feedback | null>(null);
+
+    const panel = useRef<HTMLElement>(null);
+    const hadConfirmation = useRef(false);
+
+    // A refresh that starts while a confirmation is open closes it and disables the button that opened it: focus goes to the panel.
+    useEffect(() => {
+        if (stale && hadConfirmation.current) {
+            panel.current?.focus();
+        }
+
+        hadConfirmation.current = pending !== null && pending !== "autoOff";
+    }, [pending, stale]);
+
+    // A confirmation that was open when the page went stale is closed, and is not opened again by a later refresh: it is asked for anew.
+    // This runs before the early returns below, so a refused or pending status read cannot leave it open for a later refresh.
+    if (stale && pending !== null && pending !== "autoOff") {
+        setPending(null);
+    }
 
     if ((!canMerge && !canAutoMerge) || status.isPending) {
         return null;
@@ -82,7 +108,8 @@ const MergePanel = ({
         unknown: "",
         unstable: t`Checks that are not required are failing.`,
     };
-    const busy = actions.merge.isPending || actions.autoMerge.isPending;
+    const working = actions.merge.isPending || actions.autoMerge.isPending;
+    const busy = working || stale;
 
     const run = async () => {
         const action = pending;
@@ -90,8 +117,19 @@ const MergePanel = ({
         setPending(null);
         setFeedback(null);
 
+        // The page may have gone stale after the dialog opened (a refresh was refused): what it would merge is not confirmed.
+        // Turning auto-merge off is allowed on a stale page: it only stops a merge, whatever the base is now.
+        if (stale && action !== "autoOff") {
+            setFeedback({ kind: "error", text: t`This page may be out of date, so nothing was merged. Reload it and try again.` });
+
+            return;
+        }
+
+        // The comparison this confirmation was given for: the host checks it when the write runs, which may be after a reconnect.
+        const expected = { baseBranch, baseSha, headSha };
+
         if (action === "merge") {
-            const outcome = await actions.merge.mutateAsync({ headSha, method }).catch(() => undefined);
+            const outcome = await actions.merge.mutateAsync({ expected, headSha, method }).catch(() => undefined);
 
             if (outcome === undefined) {
                 setFeedback({ kind: "error", text: t`Could not confirm that this was merged. Check on ${hostLabel} before you try again.` });
@@ -105,7 +143,7 @@ const MergePanel = ({
         }
 
         const enabled = action === "auto";
-        const outcome = await actions.autoMerge.mutateAsync({ enabled, headSha, method }).catch(() => undefined);
+        const outcome = await actions.autoMerge.mutateAsync({ enabled, expected, headSha, method }).catch(() => undefined);
 
         if (outcome === undefined) {
             setFeedback({ kind: "error", text: t`Could not confirm the change to auto-merge. Check on ${hostLabel} before you try again.` });
@@ -136,11 +174,16 @@ const MergePanel = ({
     const dialog = pending === null ? null : dialogs[pending];
 
     return (
-        <section aria-labelledby={titleId} className="surface-raised space-y-3 rounded-xl p-4">
+        <section aria-labelledby={titleId} className="surface-raised space-y-3 rounded-xl p-4" ref={panel} tabIndex={-1}>
             <h3 className="text-[15px] font-semibold" id={titleId}>
                 {t`Merge`}
             </h3>
             {stateHints[state] !== "" && <p className="text-muted-foreground text-xs">{stateHints[state]}</p>}
+            {stale && (
+                <p className="text-muted-foreground text-xs" role="status">
+                    {t`Merging waits for the latest state of this ${requestNoun}.`}
+                </p>
+            )}
             {allowedMethod === null && (
                 <p className="text-muted-foreground text-xs">{t`${hostLabel} does not show which ways of merging this repository allows to your account.`}</p>
             )}
@@ -162,17 +205,18 @@ const MergePanel = ({
             )}
             <div className="flex flex-wrap items-center gap-2">
                 {canMerge && allowedMethod !== null && (
-                    <Button disabled={busy} onClick={() => setPending("merge")}>
+                    // Focusable while disabled, as the other panels' buttons are: a refresh that starts under a keyboard user does not drop focus to the document.
+                    <Button disabled={busy} focusableWhenDisabled onClick={() => setPending("merge")}>
                         {actions.merge.isPending ? t`Merging…` : methodLabels[method]}
                     </Button>
                 )}
                 {canAutoMerge && allowedMethod !== null && autoMergeAllowed && !autoMergeEnabled && (
-                    <Button disabled={busy} onClick={() => setPending("auto")} variant="outline">
+                    <Button disabled={busy} focusableWhenDisabled onClick={() => setPending("auto")} variant="outline">
                         {t`Merge when ready`}
                     </Button>
                 )}
                 {canAutoMerge && autoMergeEnabled && (
-                    <Button disabled={busy} onClick={() => setPending("autoOff")} variant="outline">
+                    <Button disabled={working} onClick={() => setPending("autoOff")} variant="outline">
                         {t`Turn off auto-merge`}
                     </Button>
                 )}

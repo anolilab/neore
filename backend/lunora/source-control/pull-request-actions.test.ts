@@ -6,7 +6,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
-import { editPullRequest, requestReviewers, revertPullRequest } from "./pull-request-actions";
+import { changedSinceRead, editPullRequest, requestReviewers, revertPullRequest } from "./pull-request-actions";
 
 const { capable, resolveToken, sessionFrom } = vi.hoisted(() => {
     return {
@@ -102,5 +102,26 @@ describe("a valid request", () => {
 
     it("lets a full-length title with trailing spaces through, since it is sent trimmed", async () => {
         await expect(call(editPullRequest, { title: `${"x".repeat(256)}  ` })).resolves.toMatchObject({ status: "not_connected" });
+    });
+});
+
+describe("changedSinceRead", () => {
+    const current = { body: "Their text", bodyTruncated: false, title: "Their title" };
+
+    it("sees a changed field another editor changed, and ignores a field the editor did not change", () => {
+        expect(changedSinceRead({ title: "Old title" }, current, { title: "Mine" })).toBe(true);
+        expect(changedSinceRead({ body: "Old text" }, current, { body: "Mine" })).toBe(true);
+        // The title is the editor's only change: a different description on the host is not a conflict.
+        expect(changedSinceRead({ title: "Their title " }, current, { title: "Mine" })).toBe(false);
+        expect(changedSinceRead({ body: "Their text" }, { ...current, body: "Their text" }, { body: "Mine" })).toBe(false);
+        expect(changedSinceRead({ title: "Old title" }, current, { body: "Mine" })).toBe(false);
+    });
+
+    it("compares a description the host cuts short: one lengthened or changed since the read is a conflict, one that still reads the same is not", () => {
+        const cut = { body: "x".repeat(100), bodyTruncated: true, title: "Their title" };
+
+        expect(changedSinceRead({ body: "Short text" }, cut, { body: "Mine" })).toBe(true);
+        expect(changedSinceRead({ body: "y".repeat(100) }, cut, { body: "Mine" })).toBe(true);
+        expect(changedSinceRead({ body: "x".repeat(100) }, cut, { body: "Mine" })).toBe(false);
     });
 });

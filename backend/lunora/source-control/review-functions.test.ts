@@ -7,7 +7,9 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
-import { getReviewThreads } from "./review-functions";
+import { DEVELOP_DRIVER } from "./develop-driver";
+import { HostApiError } from "./origin-fetch";
+import { getReviewThreads, setFileViewed, submitReview } from "./review-functions";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -37,7 +39,21 @@ vi.mock("../connectors/lib/github-token", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../connectors/lib/github-token")>()),
         resolveGithubToken: async () => {
-            return { accessToken: "token" };
+            const renewed = { accessToken: "renewed", renew: async () => renewed };
+
+            return { accessToken: "token", renew: async () => renewed };
+        },
+    };
+});
+
+// The claim and release are internal mutations the in-process harness cannot reach: the port wiring under test is the post, so the draft's
+// lifecycle (kept on any refusal, cleared on a confirmed review) is left to `submit-review.test.ts` and the draft is a fixed one here.
+vi.mock("./submit-review", () => {
+    return {
+        submitDraft: async (ports: { post: (submission: unknown) => Promise<{ review?: { url: string | null }; status: string }> }) => {
+            const outcome = await ports.post({ body: "Looks fine", comments: [], commitId: "a".repeat(40), verdict: "approve" });
+
+            return outcome.status === "ok" ? { reviewUrl: outcome.review?.url ?? null, status: "ok" } : outcome;
         },
     };
 });
@@ -88,5 +104,244 @@ describe("the review conversation read", () => {
             .action(getReviewThreads as never, { number: 7, repository: "octo/hello" } as never);
 
         expect(result).toMatchObject({ status: "ok", threads: [{ commentCount: 500, commentsComplete: false, id: "t" }] });
+    });
+});
+
+describe("a viewed mark made against the comparison the reviewer saw", () => {
+    const seen = { baseBranch: "main", baseSha: "base1", headSha: "head1" };
+    const mark = async (expected: typeof seen) =>
+        (await harness
+            .withIdentity({ userId: "user-a" })
+            .action(setFileViewed as never, { expected, number: 7, path: "a.ts", repository: "octo/hello", viewed: true } as never)) as any;
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("is refused, and not applied, once the pull request has moved on from it", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue({ ...seen, headSha: "head2" });
+
+        const mutation = vi.fn();
+
+        vi.spyOn(DEVELOP_DRIVER, "setViewed").mockImplementation(async (_request, _ref, _path, _viewed, beforeWrite) => {
+            await beforeWrite?.();
+            mutation();
+        });
+
+        expect(await mark(seen)).toMatchObject({ status: "rejected" });
+        expect(mutation).not.toHaveBeenCalled();
+    });
+
+    it("is refused, and no mutation is sent, when the base commit it names is empty and the host names none either", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue({ ...seen, baseSha: "" });
+
+        const setViewed = vi.spyOn(DEVELOP_DRIVER, "setViewed").mockImplementation(async (_request, _ref, _path, _viewed, beforeWrite) => {
+            await beforeWrite?.();
+        });
+
+        await expect(mark({ ...seen, baseSha: "" })).rejects.toThrow();
+        expect(setViewed).not.toHaveBeenCalled();
+    });
+
+    it("is applied once while the pull request is still at that comparison, checked after its node is looked up and right before the mutation", async () => {
+        const order: string[] = [];
+
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockImplementation(async () => {
+            order.push("check");
+
+            return seen;
+        });
+        const setViewed = vi.spyOn(DEVELOP_DRIVER, "setViewed").mockImplementation(async (_request, _ref, _path, _viewed, beforeWrite) => {
+            order.push("lookup");
+            await beforeWrite?.();
+            order.push("mutation");
+        });
+
+        expect(await mark(seen)).toMatchObject({ status: "ok" });
+        expect(setViewed).toHaveBeenCalledTimes(1);
+        expect(order).toEqual(["lookup", "check", "mutation"]);
+    });
+
+    it("is a host error, not an unconfirmed write, when the comparison read fails with a server error: nothing was sent", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockRejectedValue(new HostApiError("bad gateway", 502));
+
+        const mutation = vi.fn();
+
+        vi.spyOn(DEVELOP_DRIVER, "setViewed").mockImplementation(async (_request, _ref, _path, _viewed, beforeWrite) => {
+            await beforeWrite?.();
+            mutation();
+        });
+
+        expect(await mark(seen)).toEqual({ status: "host_error" });
+        expect(mutation).not.toHaveBeenCalled();
+    });
+
+    it("is still unconfirmed when the mutation itself fails with a server error after the check passed", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
+        vi.spyOn(DEVELOP_DRIVER, "setViewed").mockImplementation(async (_request, _ref, _path, _viewed, beforeWrite) => {
+            await beforeWrite?.();
+
+            throw new HostApiError("bad gateway", 502);
+        });
+
+        expect(await mark(seen)).toEqual({ status: "unconfirmed" });
+    });
+
+    it("is refused before any host call when it carries no comparison, as a mark queued by an earlier client does", async () => {
+        const comparison = vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
+        const setViewed = vi.spyOn(DEVELOP_DRIVER, "setViewed").mockImplementation(async (_request, _ref, _path, _viewed, beforeWrite) => {
+            await beforeWrite?.();
+        });
+
+        await expect(
+            harness
+                .withIdentity({ userId: "user-a" })
+                .action(setFileViewed as never, { number: 7, path: "a.ts", repository: "octo/hello", viewed: true } as never),
+        ).rejects.toThrow();
+
+        expect(setViewed).not.toHaveBeenCalled();
+        expect(comparison).not.toHaveBeenCalled();
+    });
+});
+
+describe("a review posted against the comparison the reviewer confirmed", () => {
+    const seen = { baseBranch: "main", baseSha: "base1", headSha: "a".repeat(40) };
+    const pull = { number: 7, repository: "octo/hello" };
+    const submit = async (expected: typeof seen) =>
+        (await harness.withIdentity({ userId: "user-a" }).action(submitReview as never, { ...pull, confirmedBy: "user-a", expected } as never)) as any;
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("is refused, and nothing is posted, after a retarget with the same head", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue({ ...seen, baseBranch: "release" });
+
+        const posting = vi.spyOn(DEVELOP_DRIVER, "submitReview");
+
+        expect(await submit(seen)).toMatchObject({ status: "rejected" });
+        expect(posting).not.toHaveBeenCalled();
+    });
+
+    it("posts once, after the comparison is checked, while the pull request is still at it", async () => {
+        const order: string[] = [];
+
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockImplementation(async () => {
+            order.push("check");
+
+            return seen;
+        });
+        vi.spyOn(DEVELOP_DRIVER, "submitReview").mockImplementation(async () => {
+            order.push("post");
+
+            return { id: "1", url: "https://example.test/r" };
+        });
+
+        expect(await submit(seen)).toMatchObject({ status: "ok" });
+        expect(order).toEqual(["check", "post"]);
+    });
+
+    it("posts a draft without comments on the head it verified, not on the commit the draft was stored at", async () => {
+        const moved = { ...seen, headSha: "c".repeat(40) };
+
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(moved);
+
+        const posting = vi.spyOn(DEVELOP_DRIVER, "submitReview").mockResolvedValue({ id: "1", url: "https://example.test/r" });
+
+        expect(await submit(moved)).toMatchObject({ status: "ok" });
+        expect(posting).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ commitId: "c".repeat(40) }));
+    });
+
+    it("is a host error, not an unconfirmed review, when the comparison read fails with a server error: nothing was sent", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockRejectedValue(new HostApiError("bad gateway", 502));
+
+        const posting = vi.spyOn(DEVELOP_DRIVER, "submitReview");
+
+        expect(await submit(seen)).toEqual({ status: "host_error" });
+        expect(posting).not.toHaveBeenCalled();
+    });
+
+    it("is refused before any host call when it carries no comparison, as a post queued by an earlier client does", async () => {
+        const comparison = vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
+
+        await expect(harness.withIdentity({ userId: "user-a" }).action(submitReview as never, pull as never)).rejects.toThrow();
+        expect(comparison).not.toHaveBeenCalled();
+    });
+
+    it("is refused, before any comparison read or post, when it resumes under another account than the one that confirmed it", async () => {
+        const comparison = vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
+        const posting = vi.spyOn(DEVELOP_DRIVER, "submitReview");
+
+        const outcome = (await harness
+            .withIdentity({ userId: "user-b" })
+            .action(submitReview as never, { ...pull, confirmedBy: "user-a", expected: seen } as never)) as any;
+
+        expect(outcome).toMatchObject({ status: "rejected" });
+        expect(comparison).not.toHaveBeenCalled();
+        expect(posting).not.toHaveBeenCalled();
+    });
+
+    it("is a host error, and posts nothing more, when the first post is refused with a 401 and the retry's comparison read fails with a server error", async () => {
+        // The first attempt reached the review call (a 401: the host did nothing); the retry after the token renewal never gets that far.
+        const comparison = vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValueOnce(seen).mockRejectedValueOnce(new HostApiError("bad gateway", 502));
+        const posting = vi.spyOn(DEVELOP_DRIVER, "submitReview").mockRejectedValueOnce(new HostApiError("bad credentials", 401));
+
+        expect(await submit(seen)).toEqual({ status: "host_error" });
+        expect(comparison).toHaveBeenCalledTimes(2);
+        expect(posting).toHaveBeenCalledTimes(1);
+    });
+
+    describe("held to the claim's lease", () => {
+        // The clock the action sees, moved on by the host calls that "take" time.
+        let skew = 0;
+
+        beforeEach(() => {
+            const real = Date.now.bind(Date);
+
+            skew = 0;
+            vi.spyOn(Date, "now").mockImplementation(() => real() + skew);
+        });
+
+        it("starts no post when the comparison read has used up the time the lease leaves", async () => {
+            vi.spyOn(DEVELOP_DRIVER, "readComparison").mockImplementation(async () => {
+                skew += 45_000;
+
+                return seen;
+            });
+
+            const posting = vi.spyOn(DEVELOP_DRIVER, "submitReview");
+
+            // Nothing was sent, so it is a plain host error and the claim is released: another tab cannot post the same draft meanwhile.
+            expect(await submit(seen)).toEqual({ status: "host_error" });
+            expect(posting).not.toHaveBeenCalled();
+        });
+
+        it("starts no second attempt after a token renewal when the first one has used up the time the lease leaves", async () => {
+            const comparison = vi.spyOn(DEVELOP_DRIVER, "readComparison").mockImplementation(async () => {
+                skew += 20_000;
+
+                return seen;
+            });
+            const posting = vi.spyOn(DEVELOP_DRIVER, "submitReview").mockImplementation(async () => {
+                skew += 25_000;
+
+                throw new HostApiError("bad credentials", 401);
+            });
+
+            expect(await submit(seen)).toEqual({ status: "host_error" });
+            expect(comparison).toHaveBeenCalledTimes(1);
+            expect(posting).toHaveBeenCalledTimes(1);
+        });
+
+        it("still posts when the time the lease leaves is not used up", async () => {
+            vi.spyOn(DEVELOP_DRIVER, "readComparison").mockImplementation(async () => {
+                skew += 10_000;
+
+                return seen;
+            });
+            vi.spyOn(DEVELOP_DRIVER, "submitReview").mockResolvedValue({ id: "1", url: "https://example.test/r" });
+
+            expect(await submit(seen)).toMatchObject({ status: "ok" });
+        });
     });
 });

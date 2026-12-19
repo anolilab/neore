@@ -42,17 +42,23 @@ export const vPollStatus = v.union(
     v.literal("rate_limited"),
 );
 
+const vFailedStatus = v.union(
+    v.literal("forbidden"),
+    v.literal("host_error"),
+    v.literal("needs_reconnect"),
+    v.literal("not_connected"),
+    v.literal("not_found"),
+    v.literal("rate_limited"),
+);
+
 /** What a person can act on when a host call does not succeed. */
-export const vFailed = v.object({
-    status: v.union(
-        v.literal("forbidden"),
-        v.literal("host_error"),
-        v.literal("needs_reconnect"),
-        v.literal("not_connected"),
-        v.literal("not_found"),
-        v.literal("rate_limited"),
-    ),
-});
+export const vFailed = v.object({ status: vFailedStatus });
+
+/**
+ * A refused read that says which account it was made under, as a page that succeeded does: a page cannot tell from the refusal alone
+ * whether it was the account it is showing that was refused, or the one whose sign-in the server still held.
+ */
+export const vReadFailed = v.object({ readAs: v.optional(v.string()), status: vFailedStatus });
 
 /** A write failed in a way a read cannot: the host refused it, or may have taken it without telling us. */
 export const vWriteFailed = v.union(

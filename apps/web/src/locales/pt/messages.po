@@ -1188,6 +1188,10 @@ msgstr "{hostLabel} não está conectado."
 msgid "{hostLabel} lists only part of this change; {0} files are not in the guide."
 msgstr "{hostLabel} lista apenas parte desta alteração; {0} arquivos não estão no guia."
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "{hostLabel} now shortens this description, so your description cannot be saved here. The title can still be saved."
+msgstr "{hostLabel} agora encurta esta descrição, então a sua descrição não pode ser salva aqui. O título ainda pode ser salvo."
+
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "{hostLabel} opens a new {requestNoun} that undoes the merged change. It is a separate change for you to review and merge."
 msgstr "{hostLabel} abre um novo {requestNoun} que desfaz a alteração mesclada. É uma alteração separada para você revisar e mesclar."
@@ -3057,6 +3061,7 @@ msgstr "Adicionar aos favoritos"
 msgid "Add to my review"
 msgstr "Adicionar à minha revisão"
 
+#: src/features/develop/components/files-tab.tsx
 #: src/features/develop/components/review-diff.tsx
 msgid "Add to review"
 msgstr "Adicionar à revisão"
@@ -4040,6 +4045,14 @@ msgstr "Um chat arquivado não pode iniciar um chat lateral."
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "An attached image was not accepted. Remove it or attach a PNG, JPEG, WebP or GIF image."
 msgstr "Uma imagem anexada não foi aceita. Remova-a ou anexe uma imagem PNG, JPEG, WebP ou GIF."
+
+#: src/features/develop/components/files-tab.tsx
+msgid "An earlier revision is shown while the latest loads…"
+msgstr "Uma revisão anterior é exibida enquanto a mais recente carrega…"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "An earlier revision is shown; the latest could not be loaded."
+msgstr "É apresentada uma revisão anterior; não foi possível carregar a mais recente."
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "An Encrypt Key is required: Feishu only signs events when one is set, and unsigned events are refused."
@@ -6698,6 +6711,10 @@ msgstr "Alterado"
 msgid "Changed by an admin"
 msgstr "Alterado por um administrador"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Changed on {hostLabel}"
+msgstr "Alterado em {hostLabel}"
+
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "Changes from the last refinement"
 msgstr "Alterações do último refinamento"
@@ -7958,10 +7975,15 @@ msgstr "Comentar em {0}, linhas {rangeLabel}"
 msgid "Comment on file"
 msgstr "Comentar no arquivo"
 
+#. placeholder {0}: strandedComposer.line
 #. placeholder {0}: target.line
 #: src/features/develop/components/review-diff.tsx
 msgid "Comment on line {0}"
 msgstr "Comentar na linha {0}"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Comment on line {line} of {path}"
+msgstr "Comentário na linha {line} de {path}"
 
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on lines {rangeLabel}"
@@ -7981,6 +8003,10 @@ msgstr "Comentários"
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "Comments for the agent"
 msgstr "Comentários para o agente"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Comments whose original comparison could not be verified"
+msgstr "Comentários cuja comparação original não pôde ser verificada"
 
 #: src/features/marketing/data/models-data.ts
 msgid "commercial"
@@ -9203,6 +9229,30 @@ msgstr "Copiar último bloco de código"
 msgid "Copy Last Code Block"
 msgstr "Copiar último bloco de código"
 
+#. placeholder {0}: check.name
+#: src/features/develop/components/checks-tab.tsx
+msgid "Copy link to {0}"
+msgstr "Copiar link para {0}"
+
+#. placeholder {0}: check.name
+#. placeholder {1}: check.id
+#: src/features/develop/components/checks-tab.tsx
+msgid "Copy link to {0} (run {1})"
+msgstr "Copiar ligação para {0} (execução {1})"
+
+#. placeholder {0}: shortSha(commit.sha)
+#: src/features/develop/components/commits-tab.tsx
+msgid "Copy link to commit {0}"
+msgstr "Copiar link para o commit {0}"
+
+#: src/features/develop/components/copy-link-button.tsx
+msgid "Copy link to the new file, line {line}"
+msgstr "Copiar link para o arquivo novo, linha {line}"
+
+#: src/features/develop/components/copy-link-button.tsx
+msgid "Copy link to the old file, line {line}"
+msgstr "Copiar link para o arquivo antigo, linha {line}"
+
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 msgid "Copy message"
 msgstr "Copiar mensagem"
@@ -9486,6 +9536,10 @@ msgstr "Não foi possível confirmar isso. Verifique em {hostLabel} antes de ten
 msgid "Could not confirm the change to auto-merge. Check on {hostLabel} before you try again."
 msgstr "Não foi possível confirmar a alteração da mesclagem automática. Verifique em {hostLabel} antes de tentar novamente."
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Could not confirm which version of this {requestNoun} you are editing. Reload the page and try again."
+msgstr "Não foi possível confirmar qual versão deste {requestNoun} você está editando. Recarregue a página e tente novamente."
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not connect to the server."
 msgstr "Não foi possível conectar ao servidor."
@@ -9501,6 +9555,10 @@ msgstr "Não foi possível copiar automaticamente. Link de convite: {inviteLink}
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Could not copy automatically. Public link: {publicLink}"
 msgstr "Não foi possível copiar automaticamente. Link público: {publicLink}"
+
+#: src/features/develop/components/copy-link-button.tsx
+msgid "Could not copy the link"
+msgstr "Não foi possível copiar o link"
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Could not copy the prompt"
@@ -19555,6 +19613,10 @@ msgstr "Manter o histórico completo"
 msgid "Keep it"
 msgstr "Manter"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Keep my text"
+msgstr "Manter meu texto"
+
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 msgid "Keep part of the video. The kept part is re-encoded as MP4 in this browser, which can take a moment."
 msgstr "Mantenha uma parte do vídeo. A parte mantida é recodificada como MP4 neste navegador, o que pode levar um momento."
@@ -20403,6 +20465,7 @@ msgstr "Link ativo até {expiresAt}"
 msgid "Link at most {MAX_PULL_REQUESTS_PER_ATTACH} pull requests at a time."
 msgstr "Vincule no máximo {MAX_PULL_REQUESTS_PER_ATTACH} pull requests por vez."
 
+#: src/features/develop/components/copy-link-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Link copied"
 msgstr "Link copiado"
@@ -21975,6 +22038,10 @@ msgstr "Mesclada com uma memória semelhante"
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merged on {hostLabel}."
 msgstr "Mesclado em {hostLabel}."
+
+#: src/features/develop/components/merge-panel.tsx
+msgid "Merging waits for the latest state of this {requestNoun}."
+msgstr "A integração aguarda o estado mais recente deste {requestNoun}."
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merging…"
@@ -30225,6 +30292,7 @@ msgstr "Tentar novamente com observação"
 msgid "Retrying now"
 msgstr "Tentando agora"
 
+#: src/features/develop/components/pull-request-view.tsx
 #: src/features/home/components/home-page.tsx
 msgid "Retrying…"
 msgstr "Tentando novamente…"
@@ -30909,6 +30977,10 @@ msgstr "Salvar procedimentos aprendidos"
 msgid "Save login"
 msgstr "Salvar login"
 
+#: src/features/develop/components/review-diff.tsx
+msgid "Save or discard your earlier comment on this file before you start another."
+msgstr "Guarde ou descarte o seu comentário anterior neste ficheiro antes de começar outro."
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "Save or discard your rule file changes first."
 msgstr "Salve ou descarte primeiro as alterações nos arquivos de regras."
@@ -30998,6 +31070,10 @@ msgstr "Salvo em {hostLabel}."
 msgid "Saved procedures"
 msgstr "Procedimentos salvos"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Saved the title on {hostLabel}. The description was not saved."
+msgstr "Título salvo em {hostLabel}. A descrição não foi salva."
+
 #. placeholder {0}: chosen.name
 #: src/features/evals/components/save-eval-case-action.tsx
 msgid "Saved to \"{0}\""
@@ -31010,6 +31086,10 @@ msgstr "Salvar bloqueia este procedimento: o assistente não o reescreverá e el
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Saving tools…"
 msgstr "Salvando ferramentas…"
+
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Saving waits for the latest state of this {requestNoun}."
+msgstr "Salvar aguarda o estado mais recente deste {requestNoun}."
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Saving your answer…"
@@ -31031,6 +31111,7 @@ msgid "Saving..."
 msgstr "Salvando..."
 
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/deliver-to-select.tsx
@@ -33947,6 +34028,10 @@ msgstr "Iniciando o agente de código…"
 msgid "Starting voice input…"
 msgstr "Iniciando a entrada de voz…"
 
+#: src/features/develop/components/work-on-pull-request.tsx
+msgid "Starting work waits for the latest state of this {requestNoun}."
+msgstr "Iniciar o trabalho aguarda o estado mais recente deste {requestNoun}."
+
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "Starting…"
 msgstr "Iniciando…"
@@ -34601,6 +34686,10 @@ msgstr "enviar"
 #: src/features/develop/components/review-panel.tsx
 msgid "Submit review"
 msgstr "Enviar revisão"
+
+#: src/features/develop/components/review-panel.tsx
+msgid "Submitting waits for the latest state of this {requestNoun}."
+msgstr "Enviar aguarda o estado mais recente deste {requestNoun}."
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Submitting…"
@@ -35978,6 +36067,10 @@ msgstr "O assistente precisa de um segredo"
 msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
 msgstr "O assistente guarda os passos que descobriu, usando apenas o que você digitou, e os sugere em conversas futuras. Você pode ver, editar, arquivar ou excluir cada um."
 
+#: src/features/develop/components/review-panel.tsx
+msgid "The base of this {requestNoun} is not confirmed. Reload the page, then submit again. Your review is kept."
+msgstr "A base deste {requestNoun} não está confirmada. Recarregue a página e envie de novo. Sua revisão foi mantida."
+
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "The bot and its computer are removed. Its chats stay, as plain chats."
 msgstr "O bot e o computador dele são removidos. Os chats dele permanecem, como chats comuns."
@@ -36214,6 +36307,10 @@ msgstr "A descrição está cortada."
 #: src/features/projects/components/project-rule-files.tsx
 msgid "The description of \"{name}\" must be at most {limit} characters on one line."
 msgstr "A descrição de \"{name}\" deve ter no máximo {limit} caracteres em uma linha."
+
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "The description was not saved: {hostLabel} shortened it, so it cannot be sent from here. Copy your text if you need it, then select Cancel to close."
+msgstr "A descrição não foi salva: {hostLabel} a encurtou, então ela não pode ser enviada daqui. Copie seu texto se precisar e depois selecione Cancelar para fechar."
 
 #: src/features/download/components/download-page.tsx
 msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."
@@ -36916,6 +37013,10 @@ msgstr "A conversa sai da sua lista ativa até lá. Uma aprovação, uma pergunt
 msgid "The title could not be saved. Try again."
 msgstr "Não foi possível salvar o título. Tente novamente."
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "The title or description changed on {hostLabel} while you were editing. Saving now would replace the newer text."
+msgstr "O título ou a descrição foram alterados em {hostLabel} enquanto você editava. Salvar agora substituiria o texto mais recente."
+
 #: src/features/evals/components/run-dialog.tsx
 msgid "The token budget must be a whole number of tokens."
 msgstr "O orçamento de tokens deve ser um número inteiro de tokens."
@@ -37220,6 +37321,10 @@ msgstr "Esta alteração é grande demais para escrever um guia."
 msgid "This change took effect in this tab, but this browser did not save it. It will be lost when you reload."
 msgstr "A alteração foi aplicada neste separador, mas o navegador não a guardou. Será perdida ao recarregar a página."
 
+#: src/features/develop/components/review-panel.tsx
+msgid "This change was updated while your review was saving. Look over the new version, then submit again."
+msgstr "Esta alteração foi atualizada enquanto a sua revisão era salva. Veja a nova versão e envie novamente."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change, or your instructions, are too large for that computer to take in one message."
 msgstr "Esta alteração, ou suas instruções, é grande demais para esse computador receber em uma única mensagem."
@@ -37375,6 +37480,14 @@ msgstr "Esta coleção foi compartilhada com você por um membro da sua organiza
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "This command name is reserved"
 msgstr "Este nome de comando é reservado"
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This comment was written against another base branch, so its line may not be in the current diff and it cannot be added here. Copy its text and comment again on the current diff."
+msgstr "Este comentário foi escrito sobre outro ramo base, a sua linha pode não estar no diff atual e não pode ser adicionado aqui. Copie o texto e comente de novo no diff atual."
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This comment was written on an earlier revision, and your review is on another one. Copy its text and comment again on the current diff."
+msgstr "Este comentário foi escrito numa revisão anterior e a sua revisão está noutra. Copie o texto e comente de novo no diff atual."
 
 #: src/features/chat/thread/composer-permission-mode.tsx
 msgid "This comparison's mode applies to every column. Change it on the comparison."
@@ -37752,6 +37865,14 @@ msgstr "Esta página não existe ou pode ter sido movida."
 #: src/features/pages/components/public-page-view.tsx
 msgid "This page is not available"
 msgstr "Esta página não está disponível"
+
+#: src/features/develop/components/merge-panel.tsx
+msgid "This page may be out of date, so nothing was merged. Reload it and try again."
+msgstr "Esta página pode estar desatualizada, por isso nada foi integrado. Volte a carregá-la e tente de novo."
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This page may be out of date, so the comment was not added. Reload it and try again."
+msgstr "Esta página pode estar desatualizada, por isso o comentário não foi adicionado. Volte a carregá-la e tente de novo."
 
 #: src/features/skills/components/skill-list.tsx
 msgid "This permanently deletes the skill and its history. Anyone who installed it loses access."
@@ -38914,7 +39035,9 @@ msgstr "Tente ajustar os termos da pesquisa."
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
+#: src/features/develop/components/commits-tab.tsx
 #: src/features/develop/components/files-tab.tsx
+#: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
@@ -39470,6 +39593,10 @@ msgstr "Não lido"
 msgid "Unsaved changes"
 msgstr "Alterações não salvas"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Unsaved comments on files this list shows no diff for"
+msgstr "Comentários não guardados em ficheiros cujo diff esta lista não mostra"
+
 #: src/features/chat/split/pane-tab-strip.tsx
 msgid "Unsent draft"
 msgstr "Rascunho não enviado"
@@ -40014,6 +40141,10 @@ msgstr "Usar o texto do agente"
 #: src/features/marketing/components/tutorials-page.tsx
 msgid "Use the AI memory system to remember preferences, facts, and context across conversations."
 msgstr "Use o sistema de memória da IA para lembrar preferências, fatos e contexto entre conversas."
+
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Use the latest text"
+msgstr "Usar o texto mais recente"
 
 #: src/features/auth/components/team/team-settings-dialog.tsx
 msgid "Use the organization's allowed models"
@@ -41678,6 +41809,10 @@ msgstr "Escreva textos longos em um editor de canvas lado a lado. Vá do chat ao
 msgid "Write some code for me..."
 msgstr "Escreva um código para mim..."
 
+#: src/features/develop/components/comment-composer.tsx
+msgid "Write some text first: the button stays off while the box is empty."
+msgstr "Escreva primeiro algo: o botão fica desligado enquanto a caixa estiver vazia."
+
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Write something"
 msgstr "Escrever algo"
@@ -41914,6 +42049,10 @@ msgstr "Você está offline. Reconecte-se e tente novamente."
 msgid "You are offline. Try again when the connection returns."
 msgstr "Você está offline. Tente novamente quando a conexão voltar."
 
+#: src/features/develop/components/new-comment-card.tsx
+msgid "You are offline. This comment is kept only until you reload the page."
+msgstr "Está offline. Este comentário só é mantido até recarregar a página."
+
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "You are offline. Your message stays here; send it once you are back online."
@@ -42077,6 +42216,10 @@ msgstr "Você paga o plano Team destas organizações. Excluir sua conta o cance
 msgid "You signed in with"
 msgstr "Você entrou com"
 
+#: src/features/develop/components/review-panel.tsx
+msgid "You were signed in to another account when you confirmed this review. Nothing was posted."
+msgstr "Você estava conectado a outra conta quando confirmou esta revisão. Nada foi publicado."
+
 #: src/features/auth/components/team/leave-team-dialog.tsx
 msgid "You will need to be added back by a team manager."
 msgstr "Você precisará ser adicionado novamente por um gerente da equipe."
@@ -42187,6 +42330,10 @@ msgstr "Sua resposta:"
 msgid "Your API key has been created successfully. Make sure to copy it now as you won't be able to see it again."
 msgstr "Sua chave de API foi criada com sucesso. Copie agora, porque você não poderá vê-la novamente."
 
+#: src/features/develop/components/review-panel.tsx
+msgid "Your approval was given on an earlier version of this change. Choose Approve again to approve the new version."
+msgstr "Sua aprovação foi dada em uma versão anterior desta alteração. Escolha Aprovar novamente para aprovar a nova versão."
+
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Your Azure OpenAI resource: endpoint, API version and deployment names."
 msgstr "Seu recurso do Azure OpenAI: ponto de extremidade, versão da API e nomes de implantação."
@@ -42238,6 +42385,18 @@ msgid "Your clicks, typing and scrolling in the view go to the browser. The agen
 msgstr "Seus cliques, digitação e rolagem na visualização vão para o navegador. O agente espera até você devolvê-lo."
 
 #: src/features/develop/components/review-diff.tsx
+msgid "Your comments from an earlier revision ({earlierCommit}); their line numbers refer to that revision, not to this diff"
+msgstr "Seus comentários de uma revisão anterior ({earlierCommit}); os números de linha se referem a essa revisão, não a este diff"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your comments on lines of the old file were written against another base branch; their line numbers refer to that comparison, not to this diff"
+msgstr "Os seus comentários em linhas do ficheiro antigo foram escritos contra outro ramo base; os números das linhas referem-se a essa comparação, não a este diff"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your comments on lines of the old file: the comparison they were written against could not be verified, so they are not placed on a line"
+msgstr "Os seus comentários em linhas do ficheiro antigo: não foi possível verificar a comparação contra a qual foram escritos, por isso não são colocados numa linha"
+
+#: src/features/develop/components/review-diff.tsx
 msgid "Your comments on lines this diff does not show"
 msgstr "Seus comentários em linhas que este diff não mostra"
 
@@ -42276,6 +42435,10 @@ msgstr "Não foi possível carregar seus computadores."
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Your connected accounts could not be loaded."
 msgstr ""
+
+#: src/features/develop/components/review-panel.tsx
+msgid "Your connection ended before this review was posted. Nothing was posted."
+msgstr "Sua conexão terminou antes de esta revisão ser publicada. Nada foi publicado."
 
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Your connectors and MCP tools set to \"Auto\""
@@ -42547,10 +42710,12 @@ msgstr "Não foi possível carregar seus servidores, conectores e computadores."
 msgid "Your servers, connectors and computers could not be loaded. Retry above to add one by name."
 msgstr "Não foi possível carregar seus servidores, conectores e computadores. Tente novamente acima para adicionar um pelo nome."
 
+#: src/features/develop/components/failure-notice.tsx
 #: src/lib/toast.ts
 msgid "Your session has expired"
 msgstr "Sua sessão expirou"
 
+#: src/features/develop/components/failure-notice.tsx
 #: src/routes/auth/extension.tsx
 msgid "Your session has expired. Reload the page and sign in again."
 msgstr "Sua sessão expirou. Recarregue a página e entre novamente."
@@ -42603,6 +42768,14 @@ msgstr "Seu fuso horário (identificador de fuso horário IANA)."
 #: src/features/auth/components/settings/account/update-username-card.tsx
 msgid "Your unique username for your account"
 msgstr "Seu nome de usuário único na conta"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Your unsaved comment on line {line} of {path} was written on an earlier revision ({commit}); this change shows no diff for that file now"
+msgstr "O seu comentário não guardado na linha {line} de {path} foi escrito numa revisão anterior ({commit}); esta alteração já não mostra um diff desse ficheiro"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your unsaved comment on line {strandedLine} was written on an earlier revision ({strandedCommit}); this diff no longer shows that line"
+msgstr "O seu comentário não guardado na linha {strandedLine} foi escrito numa revisão anterior ({strandedCommit}); este diff já não mostra essa linha"
 
 #: src/features/pages/components/page-kept-draft.tsx
 msgid "Your unsaved version"

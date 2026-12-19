@@ -6,9 +6,11 @@ import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabil
 import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert";
 import { useId, useRef, useState } from "react";
 
+import type { Held } from "../lib/held-state";
 import type { Feedback } from "../lib/pull-request-action-feedback";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { usePullRequestActions } from "../lib/use-pull-request-actions";
+import type { EditDraft, Expected } from "./pull-request-edit-action";
 import EditPullRequestAction from "./pull-request-edit-action";
 import RevertPullRequestAction from "./pull-request-revert-action";
 import ReviewersPullRequestAction from "./pull-request-reviewers-action";
@@ -28,6 +30,12 @@ const PullRequestActionsPanel = ({
         body: string;
         /** The host cut the description short: saving it would write the cut text back, so it stays as it is. */
         bodyTruncated: boolean;
+        /** The title and description edit in progress, held by the page so a denial that replaces the page does not lose the typed text. */
+        editing?: Held<EditDraft | null>;
+        /** The head, base branch and base commit the page shows; an edit is held to them on the host. */
+        expected?: Expected;
+        /** The page is the last one the host confirmed and a refresh of it is refused, failed or under way: the edit waits for a current one. */
+        stale?: boolean;
         state: "closed" | "merged" | "open";
         title: string;
     };
@@ -61,9 +69,12 @@ const PullRequestActionsPanel = ({
                         body={pull.body}
                         bodyTruncated={pull.bodyTruncated}
                         busy={busy}
+                        editing={pull.editing}
+                        expected={pull.expected}
                         hostLabel={host.label}
                         onFeedback={setFeedback}
                         requestNoun={host.noun}
+                        stale={pull.stale}
                         title={pull.title}
                     />
                 )}

@@ -17,6 +17,7 @@ import type {
     RevertPullRequestResult,
     CursorPage,
     FilePage,
+    PullComparison,
     HostView,
     InboxPage,
     InboxSection,
@@ -76,7 +77,8 @@ export interface HostDriver {
      */
     createPullRequest?: (request: HostRequest, input: CreatePullRequestInput) => Promise<CreatedPullRequest>;
     /** Changes the title and/or description; a field left out stays as it is. */
-    editPullRequest: (request: HostRequest, ref: PullRequestRef, edit: PullRequestEdit) => Promise<void>;
+    /** `beforeWrite` runs after the node lookup, right before the mutation: the caller's last check, and the point from which the write may have happened. */
+    editPullRequest: (request: HostRequest, ref: PullRequestRef, edit: PullRequestEdit, beforeWrite?: () => Promise<void>) => Promise<void>;
     /**
      * The open pull request already made from `head` (a branch of `repository`), if any. Asked before a create, so a
      * create whose answer was lost and is retried records the pull request the host holds instead of opening another.
@@ -103,8 +105,11 @@ export interface HostDriver {
     listThreads: (request: HostRequest, ref: PullRequestRef, after: string | null) => Promise<CursorPage<ReviewThread>>;
     /** Which files the reviewer has marked viewed on the host. */
     listViewed: (request: HostRequest, ref: PullRequestRef, after: string | null) => Promise<CursorPage<ViewedFile>>;
-    /** Merges now, in ONE host call that names the head the person saw; the host's rules may refuse it. */
-    mergePullRequest: (request: HostRequest, ref: PullRequestRef, merge: MergeRequest) => Promise<MergedPullRequest>;
+    /**
+     * Merges now, in ONE host call that names the head the person saw; the host's rules may refuse it. The call checks only the head, so
+     * `beforeWrite` runs immediately before it (after the head is validated): the caller's base check, which narrows the window to the write.
+     */
+    mergePullRequest: (request: HostRequest, ref: PullRequestRef, merge: MergeRequest, beforeWrite?: () => Promise<void>) => Promise<MergedPullRequest>;
     /**
      * The repository address in the form the host's API takes (`owner/name`), or `null` when it is not one. Nothing
      * is checked against the host: whether the user can see the repository is the first poll's answer.
@@ -118,6 +123,8 @@ export interface HostDriver {
     pollReviewRequests: (request: HostRequest, repo: string, known: { etag: string | null; login: string | null }) => Promise<RepoPoll>;
     /** The part of one check's log that says why it failed, cut to `maxChars`. The caller picks the check from `listChecks` of the head it read. */
     readCheckLog: (request: HostRequest, ref: PullRequestRef, checkId: string, maxChars: number, timeoutMs?: number) => Promise<CheckLog>;
+    /** The comparison the pull request is at right now (its head commit and its base branch and commit): what a files read is checked against. */
+    readComparison: (request: HostRequest, ref: PullRequestRef) => Promise<PullComparison>;
     /** Posts a reply to the thread `commentId` belongs to, at once. */
     replyToThread: (request: HostRequest, ref: PullRequestRef, commentId: string, body: string) => Promise<{ id: string }>;
     /** Adds reviewers by login to the ones already requested. */
@@ -144,10 +151,24 @@ export interface HostDriver {
      * from a deleted one, and to order the listed reviews against it.
      */
     reviewSubmittedAt: (request: HostRequest, ref: PullRequestRef, reviewId: string) => Promise<number>;
-    /** Turns auto-merge on (merging `headSha` with `method` once the host's rules are met) or off. */
-    setAutoMerge: (request: HostRequest, ref: PullRequestRef, enabled: boolean, method: MergeMethod, headSha: string) => Promise<void>;
+    /**
+     * Turns auto-merge on (merging `headSha` with `method` once the host's rules are met) or off. The host's enabling mutation checks only
+     * the head, so `beforeWrite` runs after the lookup the mutation needs and immediately before it (turning it on or off).
+     */
+    setAutoMerge: (
+        request: HostRequest,
+        ref: PullRequestRef,
+        enabled: boolean,
+        method: MergeMethod,
+        headSha: string,
+        beforeWrite?: () => Promise<void>,
+    ) => Promise<void>;
     setThreadResolved: (request: HostRequest, threadId: string, resolved: boolean) => Promise<void>;
-    setViewed: (request: HostRequest, ref: PullRequestRef, path: string, viewed: boolean) => Promise<void>;
+    /**
+     * Marks a file viewed or not. The host's mutation names no revision, so it cannot be held to one host-side: `beforeWrite` runs after
+     * every lookup the mutation needs and immediately before it, so a check made there leaves one request's time for the pull request to move.
+     */
+    setViewed: (request: HostRequest, ref: PullRequestRef, path: string, viewed: boolean, beforeWrite?: () => Promise<void>) => Promise<void>;
     /** Posts the whole review in ONE host call, and returns it only when the host confirmed it. */
     submitReview: (request: HostRequest, ref: PullRequestRef, submission: ReviewSubmission) => Promise<SubmittedReview>;
     /** What a UI needs to word and gate this host, without naming it. */

@@ -27,6 +27,7 @@ import type {
     CursorPage,
     DiffSide,
     FilePage,
+    PullComparison,
     FileStatus,
     InboxPage,
     InboxSection,
@@ -343,7 +344,7 @@ const pollReviewRequests = async (request: HostRequest, repo: string, known: { e
 
 const pullSchema = z.object({
     additions: z.number(),
-    base: z.object({ ref: z.string(), repo: z.object({ id: z.number() }).optional() }),
+    base: z.object({ ref: z.string(), repo: z.object({ id: z.number() }).optional(), sha: z.string().optional() }),
     body: z.string().nullable(),
     changed_files: z.number(),
     commits: z.number(),
@@ -390,6 +391,7 @@ const getPullRequest = async (request: HostRequest, ref: PullRequestRef): Promis
         additions: pull.additions,
         authorLogin: pull.user?.login ?? "ghost",
         baseBranch: pull.base.ref,
+        ...(pull.base.sha !== undefined && { baseSha: pull.base.sha }),
         body: body.slice(0, BODY_MAX_CHARS),
         bodyTruncated: body.length > BODY_MAX_CHARS,
         changedFiles: pull.changed_files,
@@ -499,6 +501,15 @@ const toFile = (value: unknown): PullRequestFile | undefined => {
         previousPath: data.previous_filename ?? null,
         status: (FILE_STATUSES.has(data.status) ? data.status : "changed") as FileStatus,
     };
+};
+
+const pullIdentitySchema = z.object({ base: z.object({ ref: z.string(), sha: z.string().optional() }), head: z.object({ sha: z.string() }) });
+
+const readComparison = async (request: HostRequest, ref: PullRequestRef): Promise<PullComparison> => {
+    const pull = parse(pullIdentitySchema, await readJson(await request(`${repoPath(ref)}/pulls/${ref.number}`)));
+
+    // A host that names no base commit leaves it empty: the lists still read, but no base commit is verified for them.
+    return { baseBranch: pull.base.ref, baseSha: pull.base.sha ?? "", headSha: pull.head.sha };
 };
 
 const listFiles = async (request: HostRequest, ref: PullRequestRef, page: number): Promise<FilePage> => {
@@ -1021,8 +1032,11 @@ const pullNodeId = async (request: HostRequest, ref: PullRequestRef): Promise<st
     return pullRequestOf(data.repository).id;
 };
 
-const setViewed = async (request: HostRequest, ref: PullRequestRef, path: string, viewed: boolean): Promise<void> => {
+const setViewed = async (request: HostRequest, ref: PullRequestRef, path: string, viewed: boolean, beforeWrite?: () => Promise<void>): Promise<void> => {
     const pullRequestId = await pullNodeId(request, ref);
+
+    // The mutation takes only the pull request's node id and the path, no revision: the caller's check runs as late as it can.
+    await beforeWrite?.();
 
     // The mutation's own field must come back: a null or empty `data` is a call the host did not act on.
     await graphqlRequest(
@@ -1705,10 +1719,18 @@ const alreadyMerged = async (request: HostRequest, ref: PullRequestRef, headSha:
 };
 
 /** One `PUT .../merge` naming the head the person saw: the host merges that commit or refuses, with its reason. */
-const mergePullRequest = async (request: HostRequest, ref: PullRequestRef, merge: MergeRequest): Promise<MergedPullRequest> => {
+const mergePullRequest = async (
+    request: HostRequest,
+    ref: PullRequestRef,
+    merge: MergeRequest,
+    beforeWrite?: () => Promise<void>,
+): Promise<MergedPullRequest> => {
     if (!SHA.test(merge.headSha)) {
         throw new HostApiError("Not a commit id", 404);
     }
+
+    // The merge names only the head: the caller's base check runs here, immediately before the PUT.
+    await beforeWrite?.();
 
     let response: Response;
 
@@ -1754,13 +1776,25 @@ const DISABLE_AUTO_MERGE = `mutation ($pullRequestId: ID!) {
 
 const autoMergeResultSchema = z.object({ pullRequest: z.object({ autoMergeRequest: z.unknown().nullable() }) });
 
-const setAutoMerge = async (request: HostRequest, ref: PullRequestRef, enabled: boolean, method: MergeMethod, headSha: string): Promise<void> => {
+const setAutoMerge = async (
+    request: HostRequest,
+    ref: PullRequestRef,
+    enabled: boolean,
+    method: MergeMethod,
+    headSha: string,
+    beforeWrite?: () => Promise<void>,
+): Promise<void> => {
     // Turning it on names the head the person looked at, so a branch that moved since is not merged unseen.
     if (enabled && !SHA.test(headSha)) {
         throw new HostApiError("Not a commit id", 404);
     }
 
     const pullRequestId = await pullNodeId(request, ref);
+
+    // The enabling mutation checks only the head: the caller's comparison check runs after the node lookup, right before it. For both
+    // directions the caller learns here that the lookup succeeded and the mutation is next.
+    await beforeWrite?.();
+
     const data = await graphqlRequest(
         request,
         enabled ? ENABLE_AUTO_MERGE : DISABLE_AUTO_MERGE,
@@ -1808,9 +1842,11 @@ const confirmedOrUnknown = async <T>(mutation: () => Promise<T>): Promise<T> => 
 
 const editedSchema = z.object({ pullRequest: z.object({ body: z.string().nullable(), id: z.string(), title: z.string() }).nullable() }).nullable();
 
+export const DESCRIPTION_CHANGED_REASON = "The description changed on the host since you opened it.";
+
 export const BODY_TOO_LONG_REASON = "This description is too long to edit here; edit it on the host.";
 
-const editPullRequest = async (request: HostRequest, ref: PullRequestRef, edit: PullRequestEdit): Promise<void> => {
+const editPullRequest = async (request: HostRequest, ref: PullRequestRef, edit: PullRequestEdit, beforeWrite?: () => Promise<void>): Promise<void> => {
     // The title is compared after the host's own trimming, so a stray space does not read as a change the host did not keep.
     const title = edit.title?.trim();
 
@@ -1822,7 +1858,15 @@ const editPullRequest = async (request: HostRequest, ref: PullRequestRef, edit: 
         throw new HostApiError("The description is too long to edit", 422, false, { detail: BODY_TOO_LONG_REASON });
     }
 
+    // A description another editor changed since the caller read it is theirs to keep: the caller offers the choice.
+    if (current !== null && edit.bodyAtRead !== undefined && current.body.replaceAll(CRLF, "\n") !== edit.bodyAtRead.replaceAll(CRLF, "\n")) {
+        throw new HostApiError("The description changed since it was read", 409, false, { detail: DESCRIPTION_CHANGED_REASON });
+    }
+
     const pullRequestId = await pullNodeId(request, ref);
+
+    await beforeWrite?.();
+
     const data = await confirmedOrUnknown(
         async () =>
             await graphqlRequest(
@@ -1921,6 +1965,7 @@ export const githubDriver: HostDriver = {
     normalizeRepository: normalizeRepo,
     pollReviewRequests,
     readCheckLog,
+    readComparison,
     replyToThread,
     requestReviewers,
     rerunCheck,
