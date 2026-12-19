@@ -285,6 +285,9 @@ export const GLOBAL_USER_COLUMNS: Readonly<Record<string, ReadonlyArray<string>>
     sharedPinRoutes: ["ownerId"],
     skillRatings: ["userId"],
     skills: ["userId"],
+    // The account a guest's saved send claims belong to follows the merge, so the account's erasure sweeps them; `userId` is the tag the
+    // claims on the owner shards carry and stays (`chat/start-claim.ts`).
+    startClaimRoutes: ["accountId"],
     // `userId` is moved by `mergeGrantsPage` before the loop below: a grant takes a revision past the merged count.
     threadAccess: ["ownerId", "grantedBy"],
     // Moved by the grant steps before the loop below, each a page sized to the invocation's D1 queries: `userId` by

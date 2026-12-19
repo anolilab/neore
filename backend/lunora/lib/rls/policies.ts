@@ -544,6 +544,8 @@ export const UNPOLICED_TABLES: Record<string, string> = {
     skillHistory: "`userId` is the EDITOR (an org admin edits another member's skill); read under the skill's rule",
     skillRatings: "public ratings of public skills, aggregated across users",
     skillStats: "per-skill counters with no owner, bumped by any user of a public skill",
+    startClaimRoutes:
+        "the owner shards that hold an erased collaborator's saved send claims: written by the claim's writer, read only by the erasure sweep (internal); no client reads it",
     streamDeltas: "no owner column; read by `streamId` only after the parent `streamingMessages` row passed its policy",
     team: "better-auth teams; org-scoped",
     teamMember: "better-auth team membership; org-scoped",

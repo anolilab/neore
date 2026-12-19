@@ -437,6 +437,20 @@ const workerThreadResponse = (): Response =>
 /** The answer to a request that writes into a locked thread without a valid proof. */
 const threadLockedResponse = (): Response => Response.json({ code: THREAD_LOCKED_CODE, error: "This chat is locked." }, { status: 403 });
 
+/** The code of a 404 for a thread the caller may not reach, so a client tells it from an endpoint that does not exist. */
+const THREAD_NOT_FOUND_CODE = "THREAD_NOT_FOUND";
+
+/** The answer for the error a stream's own gate throws when the chat refused the write after the send's gate passed. */
+const startRefusalOf = (error: unknown): Response | undefined => {
+    if ((error as { data?: { code?: unknown } } | null)?.data?.code === THREAD_LOCKED_CODE) {
+        return threadLockedResponse();
+    }
+
+    return (error as { code?: unknown } | null)?.code === "NOT_FOUND"
+        ? Response.json({ code: THREAD_NOT_FOUND_CODE, error: "Thread not found" }, { status: 404 })
+        : undefined;
+};
+
 /** The answer to an attach whose safe window closed before its save: a conflict the client can retry, not a server error. */
 const attachWindowExpiredResponse = (): Response => Response.json({ error: ATTACH_WINDOW_EXPIRED_MESSAGE }, { status: 409 });
 
@@ -501,7 +515,7 @@ const beginThreadAttach = async (
         }
 
         if (claim.outcome === "denied" || claim.claimedAt === undefined) {
-            return { refusal: Response.json({ error: "Thread not found" }, { status: 404 }), release: async () => undefined };
+            return { refusal: Response.json({ code: THREAD_NOT_FOUND_CODE, error: "Thread not found" }, { status: 404 }), release: async () => undefined };
         }
 
         const { claimedAt } = claim;
@@ -1102,7 +1116,7 @@ const runChatStartOnShard = async (
     }
 
     if (access && access.outcome !== "ok" && !isRegenerate) {
-        return Response.json({ error: "Thread not found" }, { status: 404 });
+        return Response.json({ code: THREAD_NOT_FOUND_CODE, error: "Thread not found" }, { status: 404 });
     }
 
     if (access?.isWorker) {
@@ -1304,8 +1318,19 @@ const runChatStartOnShard = async (
                   clientMessageId: body.clientMessageId,
                   fingerprint: startFingerprint,
                   streams: contentType === "text",
+                  ...(body.unlockProof !== undefined && { unlockProof: body.unlockProof }),
                   userId,
+                  ...(validThreadId === undefined && { withoutThread: true }),
               });
+
+    // A saved send of a new chat (it named no thread) whose chat no longer takes the sender's write: nothing was taken over.
+    if (startOutcome?.outcome === "locked") {
+        return threadLockedResponse();
+    }
+
+    if (startOutcome?.outcome === "denied") {
+        return Response.json({ code: THREAD_NOT_FOUND_CODE, error: "Thread not found" }, { status: 404 });
+    }
 
     if (startOutcome?.outcome === "mismatch") {
         return startMismatchResponse();
@@ -1843,14 +1868,48 @@ const runChatStartOnShard = async (
                 goalId = started.goalId;
             }
 
-            streamId = await context.runMutation(internal.chat.streaming.createStreamWithMessage, {
-                ...(goalId && { goalId }),
-                messageId,
-                ...(startClaim !== undefined && { startClaim }),
-                streamingConfig,
-                threadId,
-                userId,
-            });
+            const startRefusalByGate = async (): Promise<Response | undefined> => {
+                const gate = await context
+                    .runQuery(internal.chat.functions.gateThreadAction, {
+                        level: "write",
+                        threadId: threadId as Id<"threads">,
+                        unlockProof: body.unlockProof,
+                        userId,
+                    })
+                    .catch(() => undefined);
+
+                if (gate?.outcome === "locked") {
+                    return threadLockedResponse();
+                }
+
+                return gate?.outcome === "denied" ? Response.json({ code: THREAD_NOT_FOUND_CODE, error: "Thread not found" }, { status: 404 }) : undefined;
+            };
+
+            try {
+                streamId = await context.runMutation(internal.chat.streaming.createStreamWithMessage, {
+                    ...(goalId && { goalId }),
+                    messageId,
+                    ...(startClaim !== undefined && { startClaim }),
+                    streamingConfig,
+                    threadId,
+                    ...(body.unlockProof !== undefined && { unlockProof: body.unlockProof }),
+                    userId,
+                });
+            } catch (error) {
+                // A lock or a revoked share that landed after the send's gate passed: the stream's own check refused it.
+                // The worker may rebuild the error without its `data`, so the code is not the only way to know: the chat's own gate says.
+                const refusal = startRefusalOf(error) ?? (await startRefusalByGate());
+
+                if (refusal !== undefined) {
+                    await releaseStartClaim();
+                    // The prompt is saved (and a goal may have started): what waits on a new message in this chat is settled as for any save.
+                    await afterSave(threadId);
+
+                    return refusal;
+                }
+
+                throw error;
+            }
 
             streamToken = await createStreamToken(streamId!, userId, threadId, signingSecret);
 

@@ -9,16 +9,16 @@ import { describe, expect, it } from "vitest";
 
 const screen = readFileSync(fileURLToPath(new URL("../../app/chat/[threadId].tsx", import.meta.url)), "utf8");
 const STOPS_AFTER_START = /if \(isStoppedAfterStart\(\{ controller, ids: \{ assistant: assistantId, user: userId \}, sendSession \}\)\) \{\s*return;\s*\}/u;
-const MOVES_ROUTE_ONLY_UNSTOPPED = /if \(shouldMoveRoute\(routeThreadId, controller\.signal\)\) \{\s*router\.setParams\(\{ threadId: started\.threadId \}\);/u;
+const MOVES_ROUTE_ONLY_UNSTOPPED = /if \(shouldMoveRoute\(routeThreadId, started\.threadId, controller\.signal\)\) \{\s*router\.setParams\(\{ threadId: started\.threadId \}\);/u;
 
 describe("the chat screen's send", () => {
     it("sends the composer as the last write left it, not as the render saw it", () => {
-        expect(screen).toContain("const prompt = draft.get().trim();");
+        expect(screen).toContain("const prompt = from ? from.prompt : draft.get().trim();");
         expect(screen).not.toContain("const prompt = draft.trim();");
     });
 
     it("moves no route for a send stopped before its start answered", () => {
-        expect(screen).toContain("const shouldMoveRoute = (routeThreadId: string, signal: AbortSignal): boolean => routeThreadId === NEW_THREAD && !signal.aborted;");
+        expect(screen).toContain("const shouldMoveRoute = (routeThreadId: string, startedThreadId: string, signal: AbortSignal): boolean => routeThreadId !== startedThreadId && !signal.aborted;");
         expect(screen).toMatch(MOVES_ROUTE_ONLY_UNSTOPPED);
     });
 

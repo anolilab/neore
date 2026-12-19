@@ -23,13 +23,23 @@ import type { Infer } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { internal } from "../_generated/internal";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { claimFence, claimRow, recordClaimResult } from "../lib/claim-once";
+import { currentUserShard } from "../lib/shard-context";
 import { sha256Hex } from "../lib/crypto";
+import { getUser } from "../auth/lib/better-auth-queries";
+import { isErasing } from "../lib/account-moves";
+import { mergedGuestTarget } from "../lib/shard-routes";
+import { authQuery } from "../lib/crpc";
+import { systemDb } from "../lib/rls/scope";
 import { patchRow } from "../lib/patch";
+import { runAfterWithRetry } from "../lib/shard-scheduler";
+import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
 import { MAX_LENGTH } from "../lib/validators";
 import { savePromptInTransaction } from "./lib/save-prompt";
+import { threadGateOutcome } from "./lib/thread-gate";
 import type { StartTitleJob } from "./lib/start-title-jobs";
 import { startTitleJobs } from "./lib/start-title-jobs";
 import { canClaimStreamRun } from "./streaming/persistent/library";
@@ -39,6 +49,13 @@ export const CHAT_START_SCOPE = "chat-start";
 
 /** A day: covers any client's retries of one send, and the cron purge removes the row after. */
 export const CHAT_START_CLAIM_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * How long the claim of a send that SAVED its prompt lives (from its save, and from a takeover): a client may keep the id of
+ * a send whose answer it lost for as long as the app runs, and a resend after the first day must still be answered with the
+ * saved ids, never saved again. A send with nothing saved keeps the day above: it holds no message to duplicate.
+ */
+export const CHAT_START_SAVED_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 
 /** How long a send may take from its claim to its save before a retry counts it as dead and takes the claim over. */
 export const CHAT_START_LEASE_MS = 2 * 60 * 1000;
@@ -114,6 +131,8 @@ interface StartRecord {
     fingerprint: string;
     /** The goal the send started: a resumed send runs it, and starts no second one. */
     goalId?: string;
+    /** The chat was deleted for good: its ids are gone from this record, and the id answers "not found" so a resend makes nothing again. */
+    gone?: boolean;
     messageId?: string;
     /** The model the prompt was saved with: a resend runs on it, whatever the thread's agent resolves to by then. */
     model?: string;
@@ -134,6 +153,9 @@ const vClaimOutcome = v.union(
     v.object({ outcome: v.literal("in_progress") }),
     // The id was used for a different send.
     v.object({ outcome: v.literal("mismatch") }),
+    // A saved send's chat refuses the sender's write now (locked without a proof, gone, or in the trash): nothing was taken over.
+    v.object({ outcome: v.literal("locked") }),
+    v.object({ outcome: v.literal("denied") }),
     // The send's goal was refused after its save: the caller answers with the same 400, and makes no stream or run.
     v.object({ error: v.string(), outcome: v.literal("refused") }),
     v.object({
@@ -177,10 +199,6 @@ const recordOf = (result: string | undefined): StartRecord | undefined => (resul
 
 const isSaved = (record: StartRecord | undefined): record is SavedRecord => record?.messageId !== undefined && record.threadId !== undefined;
 
-/** Whether a stream recorded on a claim still waits for its run. */
-const streamUnclaimed = async (ctx: Pick<MutationCtx, "db">, streamId: string): Promise<boolean> =>
-    canClaimStreamRun(await ctx.db.get("persistentStreams", streamId as Id<"persistentStreams">));
-
 /**
  * Takes the send, or says why not: `mismatch` when the id was used for a different send, `duplicate` with what the first
  * send recorded, `in_progress` while the first send is within its lease and has not finished (saved, and for a text turn
@@ -199,15 +217,77 @@ export const peekChatStart = internalQuery
         return { saved: isSaved(recordOf(existing?.result)) };
     });
 
+/**
+ * Where a send whose answer the client never received ended up, for the caller's own `clientMessageId`: the chat its first try
+ * saved the prompt into, and whether that chat still takes the caller's write. A client with a returned prompt of a new chat
+ * (it never got a thread id) asks this before resending, so the prompt is linked to its chat and a lock or a delete on it is
+ * applied to the item first. Read-only; `none` when nothing was saved under the id (or the chat is gone).
+ */
+/**
+ * `gone`: deleted for good or being deleted. `trashed`: in the trash, which its owner can undo. `denied`: the caller may not write
+ * to it now. `locked`: locked without a proof. `ok`: it takes the caller's write.
+ */
+type SavedStart = { outcome: "none" } | { outcome: "denied" | "gone" | "locked" | "ok" | "trashed"; threadId: string };
+
+export const savedStartOf = async (ctx: Pick<QueryCtx, "db">, userId: string, clientMessageId: string): Promise<SavedStart> => {
+    const existing = await claimRow(ctx, CHAT_START_SCOPE, startKey(userId, clientMessageId));
+    const record = recordOf(existing?.result);
+
+    if (!isSaved(record)) {
+        return { outcome: "none" };
+    }
+
+    // Read past row-level security: a collaborator is not the thread row's reader, and a guarded read would call a shared chat gone.
+    const thread = await systemDb(ctx).get("threads", record.threadId as Id<"threads">);
+
+    if (thread === null || thread.deletingAt !== undefined) {
+        return { outcome: "gone", threadId: record.threadId };
+    }
+
+    if (thread.deleted === true) {
+        return { outcome: "trashed", threadId: record.threadId };
+    }
+
+    const outcome = await threadGateOutcome(ctx, { level: "write", primary: true, threadId: record.threadId as Id<"threads">, userId });
+
+    return { outcome, threadId: record.threadId };
+};
+
+export const lookupSavedStart = authQuery
+    .input({ clientMessageId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.union(
+            v.object({ outcome: v.literal("none") }),
+            v.object({
+                outcome: v.union(v.literal("denied"), v.literal("gone"), v.literal("locked"), v.literal("ok"), v.literal("trashed")),
+                threadId: v.string(),
+            }),
+        ),
+    )
+    .query(async ({ args: { clientMessageId }, ctx }) => {
+        const saved = await savedStartOf(ctx, ctx.user.userId, clientMessageId);
+
+        ctx.log.event("chat.lookup_saved_start", { outcome: saved.outcome });
+
+        return saved;
+    });
+
 export const claimChatStart = internalMutation
     .input({
         clientMessageId: v.string().max(MAX_LENGTH.id),
         fingerprint: v.string().max(MAX_LENGTH.short),
         streams: v.boolean(),
+        /**
+         * Set by a request that named no thread (a new chat's resend): the write gate never saw the chat its first try saved into,
+         * so a saved send is answered or taken over only while that chat still takes the sender's write, decided in this same
+         * transaction as the takeover.
+         */
+        unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
         userId: v.string().max(MAX_LENGTH.id),
+        withoutThread: v.optional(v.boolean()),
     })
     .output(vClaimOutcome)
-    .mutation(async ({ args: { clientMessageId, fingerprint, streams, userId }, ctx }) => {
+    .mutation(async ({ args: { clientMessageId, fingerprint, streams, unlockProof, userId, withoutThread }, ctx }) => {
         const key = startKey(userId, clientMessageId);
         const existing = await claimRow(ctx, CHAT_START_SCOPE, key);
         const record = recordOf(existing?.result);
@@ -216,13 +296,32 @@ export const claimChatStart = internalMutation
             return { outcome: "mismatch" as const };
         }
 
+        if (record?.gone === true) {
+            return { outcome: "denied" as const };
+        }
+
         if (record?.refused !== undefined) {
             return { error: record.refused.error, outcome: "refused" as const };
         }
 
+        if (withoutThread === true && isSaved(record)) {
+            const thread = await ctx.db.get("threads", record.threadId as Id<"threads">);
+            const outcome =
+                thread === null || thread.deleted === true || thread.deletingAt !== undefined
+                    ? "denied"
+                    : await threadGateOutcome(ctx, { level: "write", primary: true, threadId: record.threadId as Id<"threads">, unlockProof, userId });
+
+            if (outcome !== "ok") {
+                return { outcome };
+            }
+        }
+
         if (isSaved(record) && (!streams || record.streamId !== undefined)) {
             const { messageId, model, newThread, streamId, threadId } = record;
-            const unclaimed = streamId !== undefined && (await streamUnclaimed(ctx, streamId));
+            // A stream row the retention sweep has removed is gone, not unstarted: the reply is read from the thread.
+            const streamRow = streamId === undefined ? null : await ctx.db.get("persistentStreams", streamId as Id<"persistentStreams">);
+            const liveStreamId = streamRow === null ? undefined : streamId;
+            const unclaimed = streamRow !== null && canClaimStreamRun(streamRow);
             // A text turn's title jobs that no try recorded scheduled: whatever became of the run, a try that died or failed to
             // schedule one leaves it to the next resend.
             const scheduled = record.titleJobsScheduled ?? [];
@@ -234,7 +333,7 @@ export const claimChatStart = internalMutation
                 ...(existing !== null &&
                     pendingTitleJobs.length > 0 && { titleJobs: { claim: { claimedAt: existing.claimedAt, key }, jobs: pendingTitleJobs } }),
                 outcome: "duplicate" as const,
-                ...(streamId !== undefined && { streamId, ...(unclaimed && { streamUnclaimed: true }) }),
+                ...(liveStreamId !== undefined && { streamId: liveStreamId, ...(unclaimed && { streamUnclaimed: true }) }),
                 threadId,
             };
         }
@@ -246,7 +345,10 @@ export const claimChatStart = internalMutation
         if (existing && isSaved(record)) {
             // A new fence: the dead sender's goal or stream, if it ever comes, finds the claim moved and refuses. A new day
             // with it, so a takeover late in the first one still finds its claim when it makes the goal and the stream.
-            await patchRow(ctx.db, "idempotencyClaims", existing, { claimedAt: ctx.now, expiresAt: ctx.now + CHAT_START_CLAIM_TTL_MS });
+            await patchRow(ctx.db, "idempotencyClaims", existing, {
+                claimedAt: ctx.now,
+                expiresAt: Math.max(existing.expiresAt, ctx.now + CHAT_START_CLAIM_TTL_MS),
+            });
 
             return {
                 claim: { claimedAt: ctx.now, key },
@@ -275,6 +377,210 @@ export const claimChatStart = internalMutation
         return { claim: { claimedAt, key }, outcome: "claimed" as const };
     });
 
+/** Claims rewritten per call when a chat is deleted: bounded writes, the rest follow in a scheduled call. */
+const TOMBSTONE_BATCH = 200;
+
+/**
+ * Takes the thread and message ids out of a deleted chat's claims, so they never outlive it, but keeps each claim (its key and
+ * request fingerprint) as a "gone" record: a resend of a send whose answer was lost must be told the chat is gone, not make a
+ * new chat of the prompt. Returns whether more claims are left than one batch covers.
+ */
+export const tombstoneStartClaimsOfThread = async (ctx: Pick<MutationCtx, "db">, threadId: string): Promise<boolean> => {
+    const rows = await ctx.db
+        .query("idempotencyClaims")
+        .withIndex("by_scope_threadId", (q) => q.eq("scope", CHAT_START_SCOPE).eq("threadId", threadId))
+        .take(TOMBSTONE_BATCH);
+
+    await Promise.all(
+        rows.map(async (row) => {
+            const record = recordOf(row.result);
+
+            await patchRow(ctx.db, "idempotencyClaims", row, {
+                result: JSON.stringify({ fingerprint: record?.fingerprint ?? "", gone: true } satisfies StartRecord),
+                threadId: undefined,
+            });
+        }),
+    );
+
+    return rows.length === TOMBSTONE_BATCH;
+};
+
+/** Whether the sender's account is being erased (its marker is set) or erased (its user row is gone). */
+const isSenderErased = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<boolean> =>
+    (await isErasing(ctx, userId)) || (await getUser(ctx, userId)) === null;
+
+/** Records that `userId` has claims on `ownerId`'s shard, for the account erasure's sweep. Idempotent. */
+const ensureStartClaimRoute = async (ctx: Pick<MutationCtx, "db" | "now">, ownerId: string, userId: string): Promise<void> => {
+    const route = await ctx.db.startClaimRoutes.findFirst({ consistency: "primary", where: { ownerId, userId } });
+
+    if (route === null) {
+        // A guest that is merging into an account is that account's sender: its erasure sweeps the claims, whichever id they carry.
+        const accountId = (await mergedGuestTarget(ctx, userId)) ?? userId;
+
+        await ctx.db.insert("startClaimRoutes", { accountId, createdAt: ctx.now, ownerId, userId });
+    }
+};
+
+/** Claims one erasure call deletes on an owner's shard: bounded writes, the caller repeats while `hasMore`. */
+const ERASE_CLAIMS_BATCH = 200;
+
+/**
+ * Runs on a chat owner's shard during an account erasure (`gdpr/steps.ts#eraseStartClaimsOnOwnerShards`): deletes a batch of the erased
+ * user's claims there, the saved sends they made as a collaborator with their thread and message ids. Every claim tagged with the user
+ * goes, whatever its scope, as `deleteUserIntegrations` does on the user's own shard.
+ */
+export const eraseStartClaimsOfUser = internalMutation
+    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ hasMore: v.boolean() }))
+    .mutation(async ({ args: { userId }, ctx }) => {
+        const rows = await ctx.db
+            .query("idempotencyClaims")
+            .withIndex("by_userId", (q) => q.eq("userId", userId))
+            .take(ERASE_CLAIMS_BATCH);
+
+        await Promise.all(rows.map((row) => ctx.db.delete("idempotencyClaims", row._id)));
+
+        return { hasMore: rows.length === ERASE_CLAIMS_BATCH };
+    });
+
+/**
+ * The owner shards that hold the claims of an erased account, each with the id its claims are tagged with (the account's own, or a
+ * guest's that merged into it), a page at a time: a route is dropped as it is swept, so each call reads the first.
+ */
+export const listStartClaimRoutes = internalQuery
+    .input({ limit: v.number(), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.array(v.object({ ownerId: v.string(), senderId: v.string() })))
+    .query(async ({ args: { limit, userId }, ctx }) => {
+        const { page } = await ctx.db.startClaimRoutes.findMany({ consistency: "primary", limit, where: { accountId: userId } });
+
+        return page.map((route) => {
+            return { ownerId: route.ownerId, senderId: route.userId };
+        });
+    });
+
+/**
+ * The collaborators whose saved send claims sit on an erasing chat owner's shard, a page at a time. Their claims are erased there
+ * before their route goes (`gdpr/steps.ts#eraseStartClaimsOnOwnerShards`), so a collaborator's own later erasure never loses the
+ * way to a claim that outlived the owner: a route is dropped as it is swept, so each call reads the first.
+ */
+export const listStartClaimRoutesToOwner = internalQuery
+    .input({ limit: v.number(), ownerId: v.string().max(MAX_LENGTH.id) })
+    .output(v.array(v.object({ ownerId: v.string(), senderId: v.string() })))
+    .query(async ({ args: { limit, ownerId }, ctx }) => {
+        const { page } = await ctx.db.startClaimRoutes.findMany({ consistency: "primary", limit, where: { ownerId } });
+
+        return page.map((route) => {
+            return { ownerId: route.ownerId, senderId: route.userId };
+        });
+    });
+
+/** Takes the route to an owner shard away once that shard's claims of the sender are gone. */
+export const dropStartClaimRoute = internalMutation
+    .input({ ownerId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args: { ownerId, userId }, ctx }) => {
+        const { page } = await ctx.db.startClaimRoutes.findMany({ consistency: "primary", limit: 10, where: { ownerId, userId } });
+
+        await Promise.all(page.map((route) => ctx.db.delete("startClaimRoutes", route._id)));
+
+        return null;
+    });
+
+/**
+ * Claims one backfill step reads. A legacy collaborator claim costs up to three global statements (the owner's account for a guest, the
+ * route read, the route insert), and a Free-plan Worker allows 50 per invocation, so a page stays well under it and the cursor is saved.
+ */
+const BACKFILL_CLAIMS_PAGE = 15;
+
+/** A backfill marker never expires on its own within the window that matters: a year, as the claims it covers could outlive a day. */
+const BACKFILL_MARKER_TTL_MS = 365 * 24 * 60 * 60 * 1000;
+
+/** The claim scope of a shard's one-time backfill; its key is the shard's id, its `result` the place it stopped at, or `done`. */
+const BACKFILL_SCOPE = "start-claim-routes-backfill";
+
+/**
+ * Gives the saved send claims written before routes and the `threadId` link existed what they would have had: the chat link (so a
+ * chat's delete reaches them) and, for a collaborator's claim, the route to this owner shard (so the account erasure does). A
+ * one-time, budgeted walk of this shard's `chat-start` claims, a page per call from where the last stopped. Those claims live a
+ * day, so the walk matters only around the deployment. Returns whether the shard is done.
+ */
+export const backfillStartClaimRoutesPage = async (ctx: Pick<MutationCtx, "db" | "now">, shardKey: string): Promise<{ isDone: boolean }> => {
+    const marker = await claimRow(ctx, BACKFILL_SCOPE, shardKey);
+
+    if (marker?.result === "done") {
+        return { isDone: true };
+    }
+
+    const claimedAt = marker?.claimedAt ?? (await claimFence(ctx, BACKFILL_SCOPE, shardKey, { ttlMs: BACKFILL_MARKER_TTL_MS }));
+
+    if (claimedAt === null) {
+        return { isDone: false };
+    }
+
+    const after = marker?.result ?? "";
+    const rows = await ctx.db
+        .query("idempotencyClaims")
+        .withIndex("by_scope_key", (q) => q.eq("scope", CHAT_START_SCOPE).gt("key", after))
+        .take(BACKFILL_CLAIMS_PAGE);
+
+    for (const row of rows) {
+        const record = recordOf(row.result);
+
+        if (row.threadId !== undefined || !isSaved(record)) {
+            continue;
+        }
+
+        // An account erased (or being erased) before the walk reached its claim must not get a route again: the claim goes with it.
+
+        if (row.userId !== undefined && (await isSenderErased(ctx, row.userId))) {
+            await ctx.db.delete("idempotencyClaims", row._id);
+
+            continue;
+        }
+
+        const thread = await ctx.db.get("threads", record.threadId as Id<"threads">);
+
+        await patchRow(ctx.db, "idempotencyClaims", row, { threadId: record.threadId });
+
+        if (thread?.userId !== undefined && row.userId !== undefined && thread.userId !== row.userId) {
+            await ensureStartClaimRoute(ctx, thread.userId, row.userId);
+        }
+    }
+
+    const isDone = rows.length < BACKFILL_CLAIMS_PAGE;
+
+    await recordClaimResult(ctx, BACKFILL_SCOPE, shardKey, claimedAt, isDone ? "done" : (rows.at(-1)?.key ?? after));
+
+    return { isDone };
+};
+
+/** The shard housekeeping's step of the backfill above (`lib/shard-housekeeping.ts`): a no-op once the shard is done. */
+export const sweepStartClaimRoutes = internalMutation
+    .input({})
+    .output(v.null())
+    .mutation(async ({ ctx }) => {
+        const shardKey = currentUserShard();
+
+        if (shardKey !== undefined) {
+            await backfillStartClaimRoutesPage(ctx, shardKey);
+        }
+
+        return null;
+    });
+
+/** The rest of a deleted chat's claims, one batch per call, until none is left. */
+export const tombstoneStartClaims = internalMutation
+    .input({ threadId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args: { threadId }, ctx }) => {
+        if (await tombstoneStartClaimsOfThread(ctx, threadId)) {
+            // Retried without a cap, as the thread purge's own chain is: once the thread row is gone nothing else would find what is left.
+            await runAfterWithRetry(ctx.scheduler, 0, internal.chat.start_claim.tombstoneStartClaims, { threadId }, CLEANUP_RETRY);
+        }
+
+        return null;
+    });
+
 /** After a try scheduled some of a send's title jobs (its first, a resume or a resend): no resend schedules those again. Throws when the claim moved. */
 export const recordStartTitlesScheduled = internalMutation
     .input({ claim: vStartClaim, jobs: v.array(vStartTitleJob), messageId: v.string().max(MAX_LENGTH.id) })
@@ -300,7 +606,8 @@ export const releaseChatStart = internalMutation
     .mutation(async ({ args: { claim }, ctx }) => {
         const existing = await claimRow(ctx, CHAT_START_SCOPE, claim.key);
 
-        if (existing?.claimedAt === claim.claimedAt && !isSaved(recordOf(existing.result))) {
+        // A "gone" record is the deletion's tombstone, not a claim to give back: a late refusal must not undo it.
+        if (existing?.claimedAt === claim.claimedAt && !isSaved(recordOf(existing.result)) && recordOf(existing.result)?.gone !== true) {
             await ctx.db.delete("idempotencyClaims", existing._id);
         }
 
@@ -312,7 +619,8 @@ const heldClaim = async (ctx: Pick<MutationCtx, "db">, claim: StartClaim) => {
     const existing = await claimRow(ctx, CHAT_START_SCOPE, claim.key);
     const record = recordOf(existing?.result);
 
-    if (!existing || !record || existing.claimedAt !== claim.claimedAt) {
+    // A "gone" record (its chat was deleted) holds nothing: no late save, goal or stream may write under it.
+    if (!existing || !record || record.gone === true || existing.claimedAt !== claim.claimedAt) {
         throw new LunoraError("CONFLICT", "This message was already sent.");
     }
 
@@ -330,13 +638,48 @@ export const assertStartClaimHeld = async (ctx: Pick<MutationCtx, "db">, claim: 
 
 /** In the save's transaction, after it wrote: what a resend of this send answers with. */
 export const recordStartSaved = async (
-    ctx: Pick<MutationCtx, "db">,
+    ctx: Pick<MutationCtx, "db" | "now">,
     claim: StartClaim,
     saved: { messageId: string; model: string; newThread?: boolean; threadId: string },
 ): Promise<void> => {
     const { existing, record } = await heldClaim(ctx, claim);
 
-    await patchRow(ctx.db, "idempotencyClaims", existing, { result: JSON.stringify({ ...record, ...saved } satisfies StartRecord) });
+    // The marker is read from a global table and the writes below go to this shard and another table: the platform has no fence across them,
+    // so a send whose read precedes an erasure can commit after its second sweep (anolilab/lunora#1883, `docs/agents/lunora-upstream.md`).
+    // An account being erased saves nothing new: the erasure's sweep of its claims has read their routes already, or is about to, and a
+    // route or claim written after it would outlive the account. The same marker the pin writes check in their own transaction.
+    // A finished erasure has no marker left, so the account's absence says it: its user row is gone.
+    // The account the claim will belong to, when the sender is a guest merging into one, is checked too: its erasure sweeps the route.
+    const owningAccount = existing.userId === undefined ? undefined : ((await mergedGuestTarget(ctx, existing.userId)) ?? existing.userId);
+
+    if (
+        existing.userId !== undefined &&
+        ((await isSenderErased(ctx, existing.userId)) || (owningAccount !== existing.userId && (await isSenderErased(ctx, owningAccount!))))
+    ) {
+        throw new LunoraError("CONFLICT", "This account is erased or being erased, so nothing is saved for it.");
+    }
+
+    // A collaborator's claim sits on the owner's shard, out of reach of their own account erasure: the route recorded here is how the
+    // erasure finds it (`eraseStartClaimsOfUser`). The owner's own claims are erased with their shard.
+    // Read past row-level security, as the lookup is: a collaborator's guarded read of a shared chat would find nothing.
+    const thread = await systemDb(ctx).get("threads", saved.threadId as Id<"threads">);
+
+    // A chat deleted, being deleted or in the trash, or gone, takes no record: a send landing after the delete would leave its ids for a
+    // year. The send is refused as a resend of a tombstoned claim is (`gone`).
+    if (thread === null || thread.deleted === true || thread.deletingAt !== undefined) {
+        throw new LunoraError("NOT_FOUND", "Thread not found");
+    }
+
+    if (thread.userId !== undefined && existing.userId !== undefined && thread.userId !== existing.userId) {
+        await ensureStartClaimRoute(ctx, thread.userId, existing.userId);
+    }
+
+    await patchRow(ctx.db, "idempotencyClaims", existing, {
+        expiresAt: Math.max(existing.expiresAt, ctx.now + CHAT_START_SAVED_TTL_MS),
+        result: JSON.stringify({ ...record, ...saved } satisfies StartRecord),
+        // Indexed by chat, so deleting the chat for good takes its saved ids with it (`purgeClaimsOfThread`).
+        threadId: saved.threadId,
+    });
 };
 
 /**

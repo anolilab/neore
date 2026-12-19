@@ -108,6 +108,8 @@ interface ReadInput {
     /** Reads the newest pages. `startedAt` stamps the rows: it is when this read began, not when it ended. */
     fetchRows: (startedAt: number) => Promise<{ olderCursor: string | null; rows: MessageRow[] }>;
     gate: MessageReadGate;
+    /** Whether the chat is refused as this read lands (deleted, or locked since it began): its rows are then not saved. */
+    isRefused?: () => boolean;
     now?: () => number;
     /** Called as soon as the server refuses the chat, before its saved copy is dropped. */
     onRefusal?: () => void;
@@ -119,7 +121,7 @@ interface ReadInput {
  * with the moment the read began), a refusal of the chat drops the saved copy, and a read that a newer one overtook
  * does neither and says so.
  */
-export const readThreadMessages = async ({ cache, fetchRows, gate, now = Date.now, onRefusal, threadId }: ReadInput): Promise<MessageReadResult> => {
+export const readThreadMessages = async ({ cache, fetchRows, gate, isRefused, now = Date.now, onRefusal, threadId }: ReadInput): Promise<MessageReadResult> => {
     const isCurrent = gate.begin();
     const startedAt = now();
 
@@ -130,7 +132,10 @@ export const readThreadMessages = async ({ cache, fetchRows, gate, now = Date.no
             return { kind: "superseded" };
         }
 
-        settleQuietly(cache?.saveMessages(threadId, rows.slice(-MAX_MESSAGES_PER_THREAD), { syncedAt: startedAt }));
+        // A chat the server deleted (or refused after this read began) leaves nothing on the device: its page is not written back.
+        if (isRefused?.() !== true) {
+            settleQuietly(cache?.saveMessages(threadId, rows.slice(-MAX_MESSAGES_PER_THREAD), { syncedAt: startedAt }));
+        }
 
         return { kind: "rows", olderCursor, rows };
     } catch (error: unknown) {

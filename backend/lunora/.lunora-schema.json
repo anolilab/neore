@@ -11674,6 +11674,12 @@
           "optional": false,
           "unique": false
         },
+        "threadId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "userId": {
           "kind": "string",
           "nullable": false,
@@ -11698,6 +11704,13 @@
           "fields": [
             "scope",
             "key"
+          ],
+          "unique": false
+        },
+        "by_scope_threadId": {
+          "fields": [
+            "scope",
+            "threadId"
           ],
           "unique": false
         },
@@ -29833,6 +29846,59 @@
           "table": "userSkills"
         }
       },
+      "shardMode": "global:d1"
+    },
+    "startClaimRoutes": {
+      "commitOrdered": false,
+      "fields": {
+        "accountId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "createdAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "ownerId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "by_account": {
+          "fields": [
+            "accountId"
+          ],
+          "unique": false
+        },
+        "by_owner": {
+          "fields": [
+            "ownerId"
+          ],
+          "unique": false
+        },
+        "by_user_and_owner": {
+          "fields": [
+            "userId",
+            "ownerId"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
       "shardMode": "global:d1"
     },
     "streamDeltas": {

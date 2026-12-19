@@ -9,7 +9,13 @@ repo-relative. Project-wide rules stay in the root `AGENTS.md`.
 closed out. Open from us: [#687](https://github.com/anolilab/lunora/issues/687)
 (cloud spend cap prices 35 meters against one observed; non-blocking), and
 [#1709](https://github.com/anolilab/lunora/issues/1709) (codegen 443: `where` on an optional column rejects `null`;
-`agent/files.ts` filters with `{ isNull: true }` instead). Closed upstream and no longer held: [#1666](https://github.com/anolilab/lunora/issues/1666),
+`agent/files.ts` filters with `{ isNull: true }` instead), and
+[#1883](https://github.com/anolilab/lunora/issues/1883) (a read of a global marker is not a fence for a later shard write:
+`recordStartSaved`, `backend/lunora/chat/start-claim.ts`, reads the account's `erasing` marker from `accountMoves` and then writes the
+claim on the chat owner's shard and a route in a global table, two stores in two transactions. The erasure sweeps saved send claims
+twice, with the grace the pins wait, which closes a send admitted before the marker; open is a send whose read precedes the erasure
+and whose shard write commits after the second sweep. A transaction across the global table and an owner shard, or a fence the shard
+write can check itself, would close it). Closed upstream and no longer held: [#1666](https://github.com/anolilab/lunora/issues/1666),
 [#1667](https://github.com/anolilab/lunora/issues/1667), [#1668](https://github.com/anolilab/lunora/issues/1668),
 [#1702](https://github.com/anolilab/lunora/issues/1702) (`LunoraPayment` drops `adapter`, `scoped()` replaces it),
 [#1703](https://github.com/anolilab/lunora/issues/1703) (advisor false positives, `advisor.accept`),

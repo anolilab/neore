@@ -1813,9 +1813,12 @@ export const schema = defineSchema({
         // What the guarded work produced, for a retry to pick up instead of doing it again (a title run's model answer).
         result: v.optional(v.string()),
         scope: v.string(),
+        // The chat a saved `chat-start` claim holds the ids of: erased with it (`purgeClaimsOfThread`), so the ids never outlive it.
+        threadId: v.optional(v.string()),
         userId: v.optional(v.string()),
     })
         .index("by_scope_key", ["scope", "key"])
+        .index("by_scope_threadId", ["scope", "threadId"])
         .index("by_expiresAt", ["expiresAt"])
         .index("by_leaseExpiresAt", ["leaseExpiresAt"])
         .index("by_userId", ["userId"]),
@@ -3828,6 +3831,25 @@ export const schema = defineSchema({
                 skill: r.one("skills", { field: "skillId" }),
             };
         }),
+
+    /**
+     * Where a collaborator's saved send claims live: the chat owner's shard. A collaborator's send is claimed on the owner's shard
+     * (`chat/start-claim.ts`), out of reach of the collaborator's own account erasure, so the claim's writer records the route here
+     * and the erasure sweeps each owner shard it names (`gdpr/steps.ts#eraseStartClaimsOnOwnerShards`). One row per pair.
+     */
+    startClaimRoutes: defineTable({
+        // The account the sender is: the sender's own id at first, and the account a guest merged into after a guest merge
+        // (`lib/account-merge.ts` re-points it), so the erasure of that account finds the claims the guest made.
+        accountId: v.string(),
+        createdAt: v.number(),
+        ownerId: v.string(),
+        // The id the claims on the owner's shard are tagged with: it never changes.
+        userId: v.string(),
+    })
+        .global()
+        .index("by_account", ["accountId"])
+        .index("by_owner", ["ownerId"])
+        .index("by_user_and_owner", ["userId", "ownerId"]),
 
     streamDeltas: defineTable({
         end: v.number(),

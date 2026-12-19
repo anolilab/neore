@@ -1,3 +1,4 @@
+import { returnedPrompts } from "../chat/returned-prompts";
 import type { ScopedCache } from "./cache";
 import { isNetworkFailure } from "./connectivity";
 import { mergeRows } from "./merge";
@@ -8,8 +9,10 @@ export const OFFLINE_EMPTY_NOTICE = "You are offline and nothing is saved on thi
 
 export interface ThreadPage {
     continueCursor: string | null;
+    /** Threads whose delete has started: refused for good, and forgotten like a locked one. */
+    deletedIds?: ReadonlySet<string>;
     isDone: boolean;
-    /** Locked threads are listed as stubs: their title is content, so they are never saved. */
+    /** Locked threads are listed as stubs: their title is content, so they are never saved. Threads being deleted are in it too: nothing of them stays. */
     lockedIds: ReadonlySet<string>;
     rows: ThreadRow[];
 }
@@ -39,8 +42,19 @@ export const loadCachedThreads = async (cache: ScopedCache | undefined): Promise
  * nothing, but one missing from the complete list is gone from the server.
  */
 export const persistThreadPage = (cache: ScopedCache | undefined, page: ThreadPage, { isComplete, startedAt }: { isComplete: boolean; startedAt: number }): void => {
-    settleQuietly(cache?.saveThreads(page.rows.filter((thread) => !page.lockedIds.has(thread.id)), { syncedAt: startedAt }));
-    settleQuietly(cache?.forgetThreads([...page.lockedIds]));
+    settleQuietly(cache?.saveThreads(page.rows.filter((thread) => !page.lockedIds.has(thread.id) && !page.deletedIds?.has(thread.id)), { syncedAt: startedAt }));
+    settleQuietly(cache?.forgetThreads([...page.lockedIds, ...page.deletedIds ?? []]));
+
+    // A locked chat shows no content, and a prompt kept for it is content: it goes too, until a read of the chat succeeds.
+    for (const lockedId of page.lockedIds) {
+        returnedPrompts.forget(lockedId, startedAt);
+    }
+
+    const deletedIds = page.deletedIds ?? new Set<string>();
+
+    for (const deletedId of deletedIds) {
+        returnedPrompts.forget(deletedId, startedAt, { isGone: true });
+    }
 
     if (isComplete) {
         settleQuietly(cache?.pruneThreads(page.rows.map((thread) => thread.id), { readStartedAt: startedAt }));

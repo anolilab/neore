@@ -19,10 +19,10 @@ import {
 } from "../agent/export-pages";
 import { USAGE_EXPORT_BYTES } from "../usage/gdpr";
 import { callOnShard } from "../lib/cross-shard";
-import { SWEEP_CALL_BUDGET, SWEEP_ROUTES_PER_ACTION, sweepRoutePage } from "./owner-sweep";
+import type { ClaimRoute } from "./owner-sweep";
+import { SWEEP_CALL_BUDGET, SWEEP_ROUTES_PER_ACTION, sweepClaimOwners, sweepRoutePage } from "./owner-sweep";
 import { collectOrganizationReplyPages } from "../usage/organization";
 import { collectAcpSessionPages } from "../acp/gdpr";
-import { revocationsExportFileName } from "../public-api/export-pages";
 import { BROWSER_EXPORT_BYTES, browserExportPageKey, readAllBrowserPages } from "../browser/export-pages";
 import { readAllTaskSuggestionPages, taskSuggestionsExportPageKey, taskSuggestionsSectionBudget } from "../tasks/export-pages";
 import { collectAllFeedback } from "../feedback/gdpr";
@@ -50,6 +50,9 @@ import { queueEmail } from "../email/mailer";
 import { SITE_URL } from "../env";
 import { withDependency } from "../lib/dependency";
 import { storedPage, storedRows } from "../lib/stored-row";
+
+/** Owner shards one claim-sweep action reads: each costs at least two calls (an erase batch and its route drop), under the budget. */
+const SWEEP_CLAIM_OWNERS_PER_ACTION = 15;
 
 /**
  * The organization ledger the export holds, in bytes. Past it the oldest rows are cut and the file says so (`organizationRepliesCut`), so
@@ -580,6 +583,38 @@ export const erasePinsOnOwnerShards = internalAction
     });
 
 /**
+ * Erases an account's saved send claims on the shards of the chats it sent into as a collaborator (`chat/start-claim.ts`): a claim sits
+ * on the chat owner's shard, tagged with the sender, where only this sweep reaches it. The owners come from the routes the claims' writer
+ * recorded; each owner shard is swept and its route dropped, a page of owners per call within `SWEEP_CALL_BUDGET` shard calls.
+ */
+export const eraseStartClaimsOnOwnerShards = internalAction
+    .input({ userId: v.string() })
+    .output(v.object({ hasMore: v.boolean() }))
+    .action(async ({ args: { userId }, ctx: context }) => {
+        // The collaborators' claims on this account's own shard go first, each with its route: a route dropped before its claims would leave
+        // the collaborator's later erasure no way to find them. The routes that remain name a shard that is going.
+        const owned = await context.runQuery(internal.chat.start_claim.listStartClaimRoutesToOwner, { limit: SWEEP_CLAIM_OWNERS_PER_ACTION, ownerId: userId });
+        const calls = {
+            dropRoute: async ({ ownerId, senderId }: ClaimRoute) => {
+                await context.runMutation(internal.chat.start_claim.dropStartClaimRoute, { ownerId, userId: senderId });
+            },
+            eraseBatch: async ({ ownerId, senderId }: ClaimRoute) =>
+                await callOnShard(internal.chat.start_claim.eraseStartClaimsOfUser, { userId: senderId }, { shardKey: ownerId }),
+        };
+        const ownedSweep = await sweepClaimOwners(owned, calls, { budget: SWEEP_CALL_BUDGET - 1 });
+        const owners = await context.runQuery(internal.chat.start_claim.listStartClaimRoutes, { limit: SWEEP_CLAIM_OWNERS_PER_ACTION, userId });
+        const { unfinished } = await sweepClaimOwners(owners, calls, { budget: SWEEP_CALL_BUDGET - 1 - ownedSweep.shardCalls });
+
+        return {
+            hasMore:
+                ownedSweep.unfinished !== null ||
+                owned.length === SWEEP_CLAIM_OWNERS_PER_ACTION ||
+                unfinished !== null ||
+                owners.length === SWEEP_CLAIM_OWNERS_PER_ACTION,
+        };
+    });
+
+/**
  * Lifts the erasure's fences on the owner shards (`gdpr/workflows/deletion-workflow.ts`), before the routes are drained: the owners are
  * read from those routes, so a fresh instance could not find them afterwards. A pin write is still refused once lifted, since the erasing
  * marker is live until the erasure ends. The workflow calls it in batches of owners.
@@ -819,8 +854,6 @@ export const generateExportFile = internalAction
         // Eval datasets, cases, runs and results (`evals/gdpr.ts`). Optional for
         // the same in-flight-replay reason as `threadTags`.
         evals: v.optional(v.any()),
-        // How many pages of removed callback hosts the workflow stored under `browserPrefix` (`public-api/export-pages.ts`), every one of
-        // them, read here. Optional for the same in-flight-replay reason.
         // The owner's Events webhook hosts, subscriptions, deliveries and verifications, without their secrets (`public-api/gdpr.ts`).
         // Optional for the same reason.
         eventWebhooks: v.optional(v.any()),
@@ -1137,8 +1170,6 @@ export const generateExportFile = internalAction
             },
             devices: args.devices ?? { calls: [], devices: [] },
             evals: args.evals ?? { datasets: [] },
-            // The removed callback hosts are a file of their own, beside this one (`public-api/gdpr.ts`): this names it.
-            eventWebhookRevocationsFile: revocationsExportFileName(args.requestId),
             eventWebhooks: args.eventWebhooks ?? {
                 deliveries: [],
                 deliveriesTruncated: false,

@@ -2278,6 +2278,37 @@ describe("reassignGlobalRows", () => {
         }
     });
 
+    it("re-points the account a guest's saved send claims belong to when the guest merges, so the account's erasure finds them", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                await context.db.insert("startClaimRoutes", { accountId: "guest-a", createdAt: 1, ownerId: "owner", userId: "guest-a" });
+            });
+
+            const { generation } = (await harness.run(
+                async (context: any) => await context.runMutation(acquireMergeLease, { from: "guest-a", to: "account-n" }),
+            )) as { generation: number };
+
+            for (let call = 1; call <= 20; call += 1) {
+                const { done } = (await harness.run(
+                    async (context: any) => await context.runMutation(reassignGlobalRows, { from: "guest-a", generation, to: "account-n" }),
+                )) as { done: boolean };
+
+                if (done) {
+                    break;
+                }
+            }
+
+            const rows = await harness.run(async (context: any) => await context.db.startClaimRoutes.findMany({ where: { ownerId: "owner" } }));
+
+            // The account owns the route now; the claims on the owner's shard are still tagged with the guest's id (`userId`).
+            expect(rows.page.map((row: any) => [row.accountId, row.userId])).toStrictEqual([["account-n", "guest-a"]]);
+        } finally {
+            harness.close();
+        }
+    });
+
     it("re-points an owner's shared-pin routes to the new account when the owner moves, so a collaborator's route still finds the thread", async () => {
         const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
 

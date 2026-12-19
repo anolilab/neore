@@ -63,6 +63,24 @@ describe("a refused read", () => {
         expect(await scoped.loadThreads()).toEqual([]);
     });
 
+    it("writes nothing back for a chat that is refused as its page lands", async () => {
+        const scoped = await setup();
+        const lateRow = { createdAt: 1, id: "m1", role: "user", shareText: "late", status: "success", syncedAt: 1, text: "late", threadId: "t1", updatedAt: 1 };
+
+        const result = await readThreadMessages({
+            cache: scoped,
+            fetchRows: async () => {
+                return { olderCursor: null, rows: [lateRow] };
+            },
+            gate: createMessageReadGate(),
+            isRefused: () => true,
+            threadId: "t1",
+        });
+
+        expect(result.kind).toBe("rows");
+        expect(await scoped.loadMessages("t1")).toEqual([]);
+    });
+
     it("keeps the saved copy when the server never answered", async () => {
         const scoped = await setup();
 
