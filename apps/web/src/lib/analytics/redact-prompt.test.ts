@@ -254,8 +254,8 @@ describe(redactPromptFromEvent, () => {
 });
 
 describe("posthogOptionsForPath", () => {
-    it("keeps a page load that starts on a snapshot link in memory and out of recordings, and no other page", () => {
-        const memoryOnly = { disable_session_recording: true, persistence: "memory" };
+    it("keeps a page load that starts on a snapshot link in memory, out of recordings and without a stored first address, and no other page", () => {
+        const memoryOnly = { disable_session_recording: true, persistence: "memory", save_campaign_params: false, save_referrer: false };
 
         expect(posthogOptionsForPath("/snapshot/abc123")).toStrictEqual(memoryOnly);
         expect(posthogOptionsForPath("/snapshot")).toStrictEqual(memoryOnly);

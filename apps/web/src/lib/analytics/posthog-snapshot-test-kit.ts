@@ -1,0 +1,72 @@
+/**
+ * Shared start-up for the `posthog-snapshot-*.test.ts` files: PostHog started with the app's own options on a given page, nothing sent over
+ * the network, every event it would send (after `before_send`) and every request it makes recorded. The files stay separate because each
+ * runs against the one `posthog` singleton and must pass alone.
+ */
+import type { CaptureResult } from "posthog-js";
+import { posthog } from "posthog-js";
+import { vi } from "vitest";
+
+import { posthogOptionsForPath } from "@/lib/analytics/redact-prompt";
+import { POSTHOG_OPTIONS } from "@/providers/analytics-provider";
+
+export interface StartedPostHog {
+    /** Every event `before_send` let through, as it would be sent. */
+    events: CaptureResult[];
+    /** Every request PostHog handed to its transport (events, flags, config): where it goes and what it carries. */
+    requests: { body: unknown; url: string }[];
+}
+
+export interface StartOptions {
+    /** The `document.referrer` of the page load. */
+    referrer?: string;
+}
+
+/** The text of everything the page keeps or sends: its cookie, both storages, the events and the request bodies. */
+export const everythingStoredOrSent = ({ events, requests }: StartedPostHog): string =>
+    [
+        document.cookie,
+        JSON.stringify({ ...globalThis.localStorage }),
+        JSON.stringify({ ...globalThis.sessionStorage }),
+        JSON.stringify(events),
+        JSON.stringify(requests),
+    ].join("\n");
+
+/** The bodies of the requests PostHog made to its feature-flag endpoint. */
+export const flagRequestBodies = ({ requests }: StartedPostHog): unknown[] =>
+    requests.filter((request) => request.url.includes("/flags/")).map((request) => request.body);
+
+/** Loads the page at `path` and starts PostHog the way `AnalyticsProvider` does, with the measurement consent given. */
+export const startPostHogOn = (path: string, { referrer }: StartOptions = {}): StartedPostHog => {
+    const started: StartedPostHog = { events: [], requests: [] };
+
+    globalThis.history.replaceState(null, "", path);
+
+    if (referrer !== undefined) {
+        Object.defineProperty(document, "referrer", { configurable: true, value: referrer });
+    }
+
+    posthog.init("phc_test", {
+        ...POSTHOG_OPTIONS,
+        ...posthogOptionsForPath(globalThis.location.pathname),
+        api_host: "https://posthog.test",
+        before_send: (event) => {
+            const sent = POSTHOG_OPTIONS.before_send(event);
+
+            if (sent) {
+                started.events.push(sent);
+            }
+
+            return sent;
+        },
+    });
+    // Nothing leaves the test: every request is recorded at the transport's door and answered as an empty success.
+    vi.spyOn(posthog, "_send_request").mockImplementation((options) => {
+        started.requests.push({ body: options.data, url: options.url });
+        options.callback?.({ json: {}, statusCode: 200 });
+    });
+    // As the app does once measurement consent is given (`PostHogConsentSync`).
+    posthog.opt_in_capturing();
+
+    return started;
+};

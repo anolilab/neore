@@ -90,16 +90,28 @@ const ENCODED_REDIRECT_FRAGMENT = new RegExp(
 const ENCODED_TOKEN_CHARACTER = /%(?:25)*(?:3\d|[46][1-9A-F]|[57][\dA]|5F|2D)/u;
 const SNAPSHOT_TOKEN = new RegExp(String.raw`((?:/|%(?:25)*2F)snapshot(?:/|%(?:25)*2F))(?:[\w-]|${ENCODED_TOKEN_CHARACTER.source})+`, "giu");
 
+/** What `posthogOptionsForPath` returns: the start-up options PostHog takes for a page that holds a bearer address. */
+interface BearerPageOptions {
+    disable_session_recording?: true;
+    persistence?: "memory";
+    save_campaign_params?: false;
+    save_referrer?: false;
+}
+
 /**
  * The options PostHog starts with on the page at `pathname`, beyond the app's own (`POSTHOG_OPTIONS`). `before_send` redacts every
- * event, but PostHog also writes the page address and the referrer into its cookie and storage (`$initial_person_info`, the session's
- * properties) when a person or a session starts, out of its reach and with no option to name a path. A page load that starts on a
- * snapshot link therefore keeps what PostHog holds in memory: nothing of the token is written anywhere, and the next page load starts
- * from what the browser already stored. A link reached by navigating inside the app lands in a session that has started already.
- * Nor is the page recorded, whatever PostHog's remote settings say: a recording holds the page's text, which is the shared chat.
+ * event, but PostHog also holds the page address and the referrer outside its reach, with no option to name a path: it writes them into
+ * its cookie and storage (`$initial_person_info`, the session's properties) when a person or a session starts, and sends them in the
+ * person properties of its feature-flag request, which `identify` and `group` trigger for a signed-in viewer.
+ *
+ * On a snapshot link PostHog keeps what it holds in memory, so nothing of the token is written anywhere, and does not save the referrer
+ * or the campaign parameters at all: it records the first page address only when one of those is on, so with both off no `$initial_*`
+ * address exists to be sent. The cost is first-touch attribution for a page load that starts on a snapshot link. A link reached by
+ * navigating inside the app lands in a session that has started already. Nor is the page recorded, whatever PostHog's remote settings
+ * say: a recording holds the page's text, which is the shared chat.
  */
-export const posthogOptionsForPath = (pathname: string): { disable_session_recording?: true; persistence?: "memory" } =>
-    isSnapshotPath(pathname) ? { disable_session_recording: true, persistence: "memory" } : {};
+export const posthogOptionsForPath = (pathname: string): BearerPageOptions =>
+    isSnapshotPath(pathname) ? { disable_session_recording: true, persistence: "memory", save_campaign_params: false, save_referrer: false } : {};
 
 /** Each prompt parameter keeps its name; its value is replaced. Every address loses its fragment. */
 const redactString = (value: string): string =>
