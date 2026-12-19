@@ -95,6 +95,7 @@ describe("securityMiddleware", () => {
         expect(await referrerPolicy("https://app.example/auth/sign-in?redirectTo=%2Fsnapshot%2Fabc123")).toBe("no-referrer");
         expect(await referrerPolicy("https://app.example/auth/sign-in?redirectTo=%252Fsnapshot%252Fabc123")).toBe("no-referrer");
         expect(await referrerPolicy("https://app.example/de/auth/sign-in?redirectTo=%2Fsnapshot%2Fabc123")).toBe("no-referrer");
+        expect(await referrerPolicy("https://app.example/auth/sign-in?redirectTo=%22%5Cu002fsnapshot%5Cu002fabc123%22")).toBe("no-referrer");
         expect(await referrerPolicy("https://app.example/auth/sign-in?redirectTo=%2Fchat%2Fthread-1")).toBe("strict-origin-when-cross-origin");
         expect(await referrerPolicy("https://app.example/auth/sign-in")).toBe("strict-origin-when-cross-origin");
     });

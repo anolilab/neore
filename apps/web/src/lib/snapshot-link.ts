@@ -44,10 +44,28 @@ const redirectValue = (search: SearchInput): string | undefined => {
 
 const JSON_QUOTES = /^"|"$/gu;
 
-/** One layer of percent-encoding off, and the quotes the router's JSON reading of a value takes off (`redirectTo=%22%2Fsnapshot%2F…%22`). */
+/**
+ * A value as the router's search parser reads it: a JSON string (`"\u002fsnapshot\u002f…"`) becomes the text it spells, escapes included.
+ * Anything that is not a valid JSON string keeps its text, minus the quotes at its ends.
+ */
+const readAsRouter = (value: string): string => {
+    try {
+        const parsed: unknown = JSON.parse(value);
+
+        if (typeof parsed === "string") {
+            return parsed;
+        }
+    } catch {
+        // not JSON: an ordinary or malformed value
+    }
+
+    return value.replaceAll(JSON_QUOTES, "");
+};
+
+/** One layer of percent-encoding off, then the router's reading of the result (`redirectTo=%22%2Fsnapshot%2F…%22`). */
 const decodeOnce = (value: string): string => {
     try {
-        return decodeURIComponent(value).replaceAll(JSON_QUOTES, "");
+        return readAsRouter(decodeURIComponent(value));
     } catch {
         return value;
     }
@@ -67,7 +85,8 @@ const parseTarget = (target: string): URL | undefined => {
  * in its query is as much a credential as the link itself: PostHog would record it, and a link followed from it would send it as the referrer.
  */
 export const redirectsToSnapshot = (search: SearchInput = "", nesting = 0): boolean => {
-    let candidate = redirectValue(search)?.replaceAll(JSON_QUOTES, "");
+    const raw = redirectValue(search);
+    let candidate = raw === undefined ? undefined : readAsRouter(raw);
 
     for (let level = 0; candidate !== undefined && level < MAX_DECODES; level += 1) {
         const target = parseTarget(candidate);

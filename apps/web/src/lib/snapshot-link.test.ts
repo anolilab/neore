@@ -24,6 +24,16 @@ describe("redirectsToSnapshot", () => {
         expect(redirectsToSnapshot(`?redirectTo=%22%252Fsnapshot%252F${TOKEN}%22`)).toBe(true);
     });
 
+    it("sees a destination the router would read as a JSON string with Unicode escapes, and leaves malformed or ordinary text alone", () => {
+        expect(redirectsToSnapshot(`?redirectTo=%22%5Cu002fsnapshot%5Cu002f${TOKEN}%22`)).toBe(true);
+        expect(redirectsToSnapshot(`?redirectTo=%22%5C%2Fsnapshot%5C%2F${TOKEN}%22`)).toBe(true);
+        expect(redirectsToSnapshot(`?redirectTo=%2522%255Cu002fsnapshot%255Cu002f${TOKEN}%2522`)).toBe(true);
+        expect(redirectsToSnapshot({ redirectTo: `"\\u002fsnapshot\\u002f${TOKEN}"` })).toBe(true);
+        expect(redirectsToSnapshot(`?redirectTo=%22%5Cu002fchat%5Cu002fthread-1%22`)).toBe(false);
+        expect(redirectsToSnapshot(`?redirectTo=%22%5Cu00%22`)).toBe(false);
+        expect(redirectsToSnapshot(`?redirectTo=%22%2Fchat`)).toBe(false);
+    });
+
     it("sees a destination with a locale prefix, a query or a fragment, and an absolute one", () => {
         expect(redirectsToSnapshot(`?redirectTo=%2Fde%2Fsnapshot%2F${TOKEN}`)).toBe(true);
         expect(redirectsToSnapshot(`?redirectTo=%2Fsnapshot%2F${TOKEN}%3Fa%3D1%23top`)).toBe(true);

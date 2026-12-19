@@ -27,6 +27,7 @@ describe("posthogOptionsForPath", () => {
 
         expect(posthogOptionsForPath("/auth/sign-in", "?redirectTo=%2Fsnapshot%2Fabc123")).toStrictEqual(memoryOnly);
         expect(posthogOptionsForPath("/de/auth/sign-in", "?redirectTo=%252Fsnapshot%252Fabc123")).toStrictEqual(memoryOnly);
+        expect(posthogOptionsForPath("/auth/sign-in", "?redirectTo=%22%5Cu002fsnapshot%5Cu002fabc123%22")).toStrictEqual(memoryOnly);
         expect(posthogOptionsForPath("/auth/sign-in", "?redirectTo=%2Fchat%2Fthread-1")).toStrictEqual({});
         expect(posthogOptionsForPath("/auth/sign-in", "")).toStrictEqual({});
     });

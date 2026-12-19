@@ -255,6 +255,9 @@ const AnalyticsProvider: FC<PropsWithChildren> = ({ children }) => {
                             : undefined,
                     ...POSTHOG_OPTIONS,
                     ...pageOptions,
+                    // And read again now, for the other direction: a viewer who reached a snapshot link while the chunk loaded. Every option
+                    // either read returns is restrictive, so spreading both lets whichever page held a bearer address win.
+                    ...posthogOptionsForPath(globalThis.location.pathname, globalThis.location.search),
                     loaded: onPostHogLoaded,
                 });
             }
