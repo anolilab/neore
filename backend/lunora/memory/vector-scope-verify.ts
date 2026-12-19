@@ -23,7 +23,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { ActionCtx, MutationCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
-import { deleteVectorRow, setMemoryVectorBucket, setMemoryVectorOwnerKey } from "../agent/table-writes";
+import { deleteVectorRow, patchMemoryVectorKeys } from "../agent/table-writes";
 import { insertVector, vectorFilterKey } from "../agent/vector/index";
 import { newMemoryBucket } from "../agent/vector/memory-bucket";
 import { getVectorIndexName, vVectorId } from "../agent/vector/tables";
@@ -58,13 +58,14 @@ export const GET_BY_IDS_CHUNK = 20;
 export const RUN_CALL_BUDGET = 40;
 
 /**
- * Vectors one batch reads back and probes. A batch costs a `getByIds`, a filtered query per vector (the probe), and, for what it
- * repairs, the requeue mutation and the write it queues for each (a second one for a row the mutation also patches, which has no
- * probe to pay for): at most {@link BATCH_CALLS}. A run starts a batch only with that
- * much of its budget left, so a batch is never cut short, and the position within a page is saved at a batch boundary.
+ * Vectors one batch reads back and probes. A batch costs a `getByIds`, a filtered query per vector (the probe) and, for what it
+ * repairs, the requeue mutation and one write per vector (the mutation's explicit upsert, or the sync of the row it patched, never
+ * both); a forced vector skips the probe. At worst a vector pays a probe and a write: at most {@link BATCH_CALLS}. A run starts a
+ * batch only with that much of its budget left, so a batch is never cut short, and the position within a page is saved at a batch
+ * boundary.
  */
 export const PROBE_BATCH = 5;
-export const BATCH_CALLS = 4 + 2 * PROBE_BATCH;
+export const BATCH_CALLS = 2 + 2 * PROBE_BATCH;
 
 const INDEX_NAME = getVectorIndexName(1024);
 
@@ -210,8 +211,12 @@ const indexMetadata = (row: Doc<"embeddings_1024">, key: string, userId: string,
  * (`ctx.vectors.upsert`, which runs after this commit) in one step, so the write is ordered with a memory's own delete, whose
  * index delete is queued the same way. A vector whose memory is gone, or no longer points to it, or is being erased, is not
  * written. A row with no probe bucket (written before the field) is given one, and a merged guest's owner key is corrected, in that
- * same transaction, so the row and the index agree and no vector is written outside this order. Whatever the queued write does is
- * read back by the next pass, since a failed after-commit write is not reported here. The ids written.
+ * same transaction, so the row and the index agree and no vector is written outside this order: the patch is then the only write
+ * queued for the row, and the explicit upsert is for a row that needed no patch. Whatever the queued write does is read back by the
+ * next pass, since a failed after-commit write is not reported here. Open: a memory deleted after a write was accepted but before
+ * the vector is readable can leave it in the index, as a namespaced index delete skips an id it cannot read yet, and the binding
+ * cannot list index ids to find it; filed upstream as https://github.com/anolilab/lunora/issues/1882, no sweep is built here.
+ * The ids written (queued, by either route).
  */
 export const requeueMemoryVectors = async (ctx: MutationCtx, userId: string, ids: ReadonlyArray<string>): Promise<string[]> => {
     if (await isAccountDeletionUnderway(ctx, userId)) {
@@ -238,40 +243,65 @@ export const requeueMemoryVectors = async (ctx: MutationCtx, userId: string, ids
             continue;
         }
 
-        // A guest merge re-points only a column equal to the raw guest id, so a merged vector's owner key can still name the guest:
-        // the row is corrected in this same transaction as the index write, so the row and the index agree.
+        // A guest merge re-points only a column equal to the raw guest id, so a merged vector's owner key can still name the guest, and
+        // a vector written before the probe bucket has none: the row is given the right one in this same transaction.
         const ownerKey = vectorFilterKey(row.model, "memories", userId);
+        const bucket = row.memory_bucket ?? newMemoryBucket();
+        const fields = {
+            ...(row.model_table_userId !== ownerKey && { model_table_userId: ownerKey }),
+            ...(row.memory_bucket === undefined && { memory_bucket: bucket }),
+        };
 
-        if (row.model_table_userId !== ownerKey) {
-            await setMemoryVectorOwnerKey(ctx.db, row._id, ownerKey);
+        if (Object.keys(fields).length > 0) {
+            // The patch queues the index write itself (Lunora's sync after the commit, from the row's columns), so no explicit upsert
+            // follows: the same vector would be written twice for one commit.
+            await patchMemoryVectorKeys(ctx.db, row, fields);
+        } else {
+            await ctx.vectors.upsert(INDEX_NAME as Parameters<typeof ctx.vectors.upsert>[0], {
+                embed: () => row.vector,
+                id,
+                input: encodeVector(row.vector),
+                metadata: indexMetadata(row, key, userId, bucket),
+            });
         }
 
-        let bucket = row.memory_bucket;
-
-        if (bucket === undefined) {
-            bucket = newMemoryBucket();
-            await setMemoryVectorBucket(ctx.db, row._id, bucket);
-        }
-
-        await ctx.vectors.upsert(INDEX_NAME as Parameters<typeof ctx.vectors.upsert>[0], {
-            embed: () => row.vector,
-            id,
-            input: encodeVector(row.vector),
-            metadata: indexMetadata(row, key, userId, bucket),
-        });
         written.push(id);
     }
 
     return written;
 };
 
+/** Which run's claim a mutation acts for: the scope its token lives in. */
+const claimScopeOf = (recheck: boolean | undefined) => (recheck === true ? RECHECK_CLAIM : VERIFIED_CLAIM);
+
+/** The run a repair belongs to: its claim, token and mode, as the scheduler handed them over. */
+export interface RunClaim {
+    claimedAt: number;
+    recheck?: boolean;
+    token?: string;
+}
+
+/**
+ * Runs {@link requeueMemoryVectors} for the run that holds the verification claim. A superseded job (late, redelivered, or of a walk a
+ * guest merge restarted) writes nothing, neither a corrected row nor a queued index write. Returns the ids written.
+ */
+export const requeueMemoryVectorsForRun = async (ctx: MutationCtx, userId: string, run: RunClaim, ids: ReadonlyArray<string>): Promise<string[]> =>
+    (await isCurrentVerifyRun(ctx, userId, run.claimedAt, run.token, claimScopeOf(run.recheck))) ? await requeueMemoryVectors(ctx, userId, ids) : [];
+
 export const requeueMemoryVectorsStep = internalMutation
-    .input({ ids: v.array(vVectorId) })
+    .input({ claimedAt: v.number(), ids: v.array(vVectorId), recheck: v.optional(v.boolean()), token: v.optional(v.string().max(MAX_LENGTH.id)) })
     .output(v.array(v.string()))
     .mutation(async ({ args, ctx }) => {
         const userId = currentUserShard();
 
-        return userId === undefined ? [] : await requeueMemoryVectors(ctx, userId, args.ids);
+        return userId === undefined
+            ? []
+            : await requeueMemoryVectorsForRun(
+                  ctx,
+                  userId,
+                  { claimedAt: args.claimedAt, ...(args.recheck === true && { recheck: true }), ...(args.token !== undefined && { token: args.token }) },
+                  args.ids,
+              );
     });
 
 /** Tries and pause of the readiness canary (Vectorize takes a moment to serve a write). */
@@ -285,9 +315,6 @@ export const CANARY_CALLS = 3 + READINESS_TRIES;
 const CANARY_SCOPE = "b:memory-bucket-ready";
 const CANARY_BUCKET = "0";
 const CANARY_VECTOR: number[] = Array.from({ length: 1024 }, (_, index) => (index === 0 ? 1 : 0));
-
-/** Which run's claim a readiness mutation acts for: the scope its token lives in. */
-const claimScopeOf = (recheck: boolean | undefined) => (recheck === true ? RECHECK_CLAIM : VERIFIED_CLAIM);
 
 /**
  * Writes the readiness canary: one memory vector of the owner's, in a scope no chat reads, with a known probe bucket, synced to the
@@ -433,7 +460,7 @@ const spend = (budget: Budget, calls = 1): boolean => {
  * mutation. The forced ones skip both. How many were queued (a queued write that fails is not reported). The caller has checked
  * the batch fits the run's budget ({@link BATCH_CALLS}).
  */
-const repairBatch = async (ctx: ActionCtx, entries: Entry[], budget: Budget): Promise<number> => {
+const repairBatch = async (ctx: ActionCtx, run: RunClaim, entries: Entry[], budget: Budget): Promise<number> => {
     const missing: Entry[] = entries.filter((entry) => entry.force);
     const toRead = entries.filter((entry) => !entry.force);
 
@@ -487,11 +514,11 @@ const repairBatch = async (ctx: ActionCtx, entries: Entry[], budget: Budget): Pr
     }
 
     // One mutation for the batch: the rows are re-read and queued for the index in the shard's own transaction. It costs a call, and
-    // one more for each write it queues, and another for a forced row, which the mutation may also patch (a bucket, an owner key) and
-    // so queue the patch's own write. A forced row skipped the probe, so a batch still fits {@link BATCH_CALLS}.
-    spend(budget, 1 + missing.length + missing.filter((entry) => entry.force).length);
+    // one more for each write it queues (a row it patches is written by the patch's own sync, not twice).
+    spend(budget, 1 + missing.length);
 
     const written = await ctx.runMutation(internal.memory.vector_scope_verify.requeueMemoryVectorsStep, {
+        ...run,
         ids: missing.map((entry) => entry.vectorId as Id<"embeddings_1024">),
     });
 
@@ -646,7 +673,12 @@ export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string,
                 break;
             }
 
-            const queued = await repairBatch(ctx, batch, budget);
+            const queued = await repairBatch(
+                ctx,
+                { claimedAt, ...(start?.recheck === true && { recheck: true }), ...(start?.token !== undefined && { token: start.token }) },
+                batch,
+                budget,
+            );
 
             repaired += queued;
             dirty ||= queued > 0;

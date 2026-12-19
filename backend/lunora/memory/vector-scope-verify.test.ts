@@ -33,6 +33,7 @@ import {
     PROBE_BATCH,
     READINESS_TRIES,
     requeueMemoryVectors,
+    requeueMemoryVectorsForRun,
     RUN_CALL_BUDGET,
     VERIFY_PAGE,
     verifyMemoryVectorScopeRun,
@@ -63,12 +64,34 @@ beforeAll(async () => {
     registry.set(
         "memory_vector_scope_verify:requeueMemoryVectorsStep",
         internalMutation
-            .input({ ids: v.array(v.string()) })
+            .input({ claimedAt: v.number(), ids: v.array(v.string()), recheck: v.optional(v.boolean()), token: v.optional(v.string()) })
             .output(v.array(v.string()))
             .mutation(async ({ args, ctx }) => {
-                await currentIndex?.beforeRequeue?.(ctx);
+                const index = currentIndex;
 
-                return await requeueMemoryVectors(Object.create(ctx, { vectors: { value: currentIndex?.vectors } }), currentUserShard() as string, args.ids);
+                await index?.beforeRequeue?.(ctx);
+
+                const upsertedBefore = index?.upserts.length ?? 0;
+                const written = await requeueMemoryVectorsForRun(
+                    Object.create(ctx, { vectors: { value: index?.vectors } }),
+                    currentUserShard() as string,
+                    { claimedAt: args.claimedAt, ...(args.recheck === true && { recheck: true }), ...(args.token !== undefined && { token: args.token }) },
+                    args.ids,
+                );
+                const upserted = new Set((index?.upserts.slice(upsertedBefore) ?? []).map((upsert) => upsert.id));
+
+                // The platform's sync of a row the mutation patched (it queues that row's index write itself): the harness has none.
+                const patched = written.filter((written_) => !upserted.has(written_));
+
+                for (const id of patched) {
+                    const row = await ctx.db.get("embeddings_1024", id as never);
+
+                    if (row !== null) {
+                        index?.sync(row);
+                    }
+                }
+
+                return written;
             }),
     );
 });
@@ -134,7 +157,10 @@ const claimWalkDone = async (ctx: any): Promise<number> => {
 interface Upsert {
     embed?: (input: string) => ReadonlyArray<number>;
     id: string;
+    input?: string;
     metadata?: Record<string, unknown>;
+    /** What the embedding callback returned: the vector the index would store. */
+    values?: ReadonlyArray<number>;
 }
 
 /** Vectorize with the ids it holds and the key each has; `upsertNow` stores, `getByIds` answers what it holds. */
@@ -160,6 +186,8 @@ const fakeIndex = (
     const holder: { ctx?: any } = {};
     const deletes: string[] = [];
     const upserts: Upsert[] = [];
+    // The rows the platform's sync wrote to the index after a patch (no explicit upsert), by id.
+    const syncs: string[] = [];
     const calls: string[][] = [];
 
     return {
@@ -168,6 +196,20 @@ const fakeIndex = (
         deletes,
         holder,
         queries,
+        sync: (row: { _id: string; memory_bucket?: string; memory_scope?: string; model_table_userId?: string }) => {
+            syncs.push(row._id);
+
+            // A write the index never applied: the vector stays as it was.
+            if (options.dropUpserts === true) {
+                return;
+            }
+
+            uncovered.delete(row._id);
+            held[row._id] = row.memory_scope;
+            userKeys[row._id] = row.model_table_userId as string;
+            buckets[row._id] = row.memory_bucket as string;
+        },
+        syncs,
         upserts,
         vectors: {
             deleteByIds: async (_index: string, ids: string[]) => {
@@ -241,12 +283,14 @@ const fakeIndex = (
                 return { count: matches.length, matches };
             },
             upsert: async (_index: string, input: Upsert) => {
-                // Vectorize rejects a write without a vector of the index's width: the stub does too.
-                if (input.embed?.("")?.length !== 1024) {
+                // Vectorize rejects a write without a vector of the index's width: the stub does too. The values it was given are kept.
+                const values = input.embed?.("");
+
+                if (values?.length !== 1024) {
                     throw new Error("the write carries no 1024-wide vector");
                 }
 
-                upserts.push(input);
+                upserts.push({ ...input, values });
 
                 // A write the mutation queued and the index never applied (a failed after-commit write is not reported).
                 if (options.dropUpserts === true) {
@@ -423,11 +467,13 @@ describe("a late walk whose index upsert failed", () => {
 
             return { claimedAt: await claimWalkDone(ctx), memoryId: memory._id, vectorId: seeded };
         });
+        let reached = 0;
         // The memory (and its vector row) is deleted after the scan read it and before the repair writes.
         const index = fakeIndex(
             {},
             {
                 beforeRequeue: async (ctx) => {
+                    reached += 1;
                     await ctx.db.delete("memories", memoryId);
                     await ctx.db.delete("embeddings_1024", vectorId);
                 },
@@ -436,7 +482,17 @@ describe("a late walk whose index upsert failed", () => {
 
         await verify(index, claimedAt);
 
+        // The repair mutation ran, and the rows were deleted in it; neither the index write nor a delete followed.
+        expect(reached).toBe(1);
+
+        const { memory, vector } = await run(async (ctx) => {
+            return { memory: await ctx.db.get("memories", memoryId), vector: await ctx.db.get("embeddings_1024", vectorId) };
+        });
+
+        expect(memory).toBeNull();
+        expect(vector).toBeNull();
         expect(index.upserts).toEqual([]);
+        expect(index.syncs).toEqual([]);
         expect(index.deletes).toEqual([]);
     });
 
@@ -596,16 +652,17 @@ describe("a late walk whose index upsert failed", () => {
         });
         const index = fakeIndex({ [vectorId]: "u" });
 
-        // Held by the index without a bucket, so it is queued again with one: one write, through the requeue.
+        // Held by the index without a bucket: the row is patched in the requeue, whose sync is the one write queued for it.
         expect(await verify(index, claimedAt)).toMatchObject({ repaired: 1, verified: false });
-        expect(index.upserts.map((upsert) => upsert.id)).toEqual([vectorId]);
+        expect(index.upserts).toEqual([]);
+        expect(index.syncs).toEqual([vectorId]);
 
         const row = await run(async (ctx) => await ctx.db.get("embeddings_1024", vectorId));
 
         expect(row.memory_bucket).toMatch(BUCKET);
-        expect(index.upserts[0]?.metadata).toMatchObject({ memory_bucket: row.memory_bucket });
         expect(await verify(index, claimedAt)).toMatchObject({ repaired: 0, verified: true });
-        expect(index.upserts).toHaveLength(1);
+        expect(index.syncs).toHaveLength(1);
+        expect(index.upserts).toEqual([]);
     });
 
     it("queues the bucketless vector again on the next pass when the write was dropped, and verifies the shard after it", async () => {
@@ -615,11 +672,13 @@ describe("a late walk whose index upsert failed", () => {
             return { claimedAt: await claimWalkDone(ctx), vectorId: seeded };
         });
         const held: Record<string, string | undefined> = { [vectorId]: "u" };
+        // The index holds the vector under a bucket the row will never draw, so the difference shows whichever bucket it is given.
+        const buckets: Record<string, string> = { [vectorId]: "none" };
 
-        expect(await verify(fakeIndex(held, { dropUpserts: true }), claimedAt)).toMatchObject({ repaired: 1, verified: false });
+        expect(await verify(fakeIndex(held, { buckets, dropUpserts: true }), claimedAt)).toMatchObject({ repaired: 1, verified: false });
 
         // The row has its bucket now, the index does not: the read-back finds the difference and queues it again.
-        const retry = fakeIndex(held);
+        const retry = fakeIndex(held, { buckets });
 
         expect(await verify(retry, claimedAt)).toMatchObject({ repaired: 1, verified: false });
         expect(retry.upserts).toHaveLength(1);
@@ -642,7 +701,7 @@ describe("a late walk whose index upsert failed", () => {
 
         // Observed: queries and mutations the run called, `getByIds`, probes and writes queued. The run keeps two calls for its own
         // progress save and scheduling, which the count above already includes the save of.
-        const observedTotal = observed.calls + index.calls.length + index.queries.length + index.upserts.length;
+        const observedTotal = observed.calls + index.calls.length + index.queries.length + index.upserts.length + index.syncs.length;
 
         expect(index.upserts).toHaveLength(PROBE_BATCH);
         expect(index.queries.length).toBeGreaterThanOrEqual(PROBE_BATCH);
@@ -959,35 +1018,6 @@ describe("a merged guest memory's stored owner key", () => {
     const GUEST_KEY = "bge-m3|memories|guest-old";
     const OWNER_KEY = `bge-m3|memories|${OWNER}`;
 
-    it("is corrected to the receiving account's in the repair, and a second repair has nothing to change", async () => {
-        const index = fakeIndex({});
-        const { first, firstPatches, second, secondPatches, stored } = await run(async (ctx) => {
-            const vectorId = await seedMemory(ctx);
-
-            await ctx.db.patch("embeddings_1024", vectorId, { model_table_userId: GUEST_KEY });
-
-            const wrapped = Object.create(ctx, { vectors: { value: index.vectors } });
-            const patch = vi.spyOn(ctx.db, "patch");
-            const firstWritten = await requeueMemoryVectors(wrapped, OWNER, [vectorId]);
-            const firstCount = patch.mock.calls.filter((call) => call[0] === "embeddings_1024").length;
-            const row = await ctx.db.get("embeddings_1024", vectorId);
-
-            patch.mockClear();
-
-            const secondWritten = await requeueMemoryVectors(wrapped, OWNER, [vectorId]);
-            const secondCount = patch.mock.calls.filter((call) => call[0] === "embeddings_1024").length;
-
-            return { first: firstWritten, firstPatches: firstCount, second: secondWritten, secondPatches: secondCount, stored: row.model_table_userId };
-        });
-
-        expect(first).toHaveLength(1);
-        expect(firstPatches).toBe(1);
-        expect(stored).toBe(OWNER_KEY);
-        // The write is still queued for the index (it is asked for), but the row is not written again.
-        expect(second).toHaveLength(1);
-        expect(secondPatches).toBe(0);
-    });
-
     it("is flagged by the scan, so a pass repairs it even when the index already holds the right key, and then finds nothing", async () => {
         const { claimedAt, vectorId } = await run(async (ctx) => {
             const seeded = await seedMemory(ctx);
@@ -1102,6 +1132,57 @@ describe("before the index serves the bucket filter", () => {
 });
 
 describe("a superseded job", () => {
+    const GUEST_KEY = "bge-m3|memories|guest-old";
+    const OWNER_KEY = `bge-m3|memories|${OWNER}`;
+
+    it("writes no corrected row and queues no index write for a job whose token is no longer the claim's", async () => {
+        const index = fakeIndex({});
+        const result = await run(async (ctx) => {
+            const vectorId = await seedMemory(ctx);
+
+            await ctx.db.patch("embeddings_1024", vectorId, { model_table_userId: GUEST_KEY });
+
+            const claimedAt = await claimWalkDone(ctx);
+            const claim = await ctx.db
+                .query("idempotencyClaims")
+                .withIndex("by_scope_key", (q: any) => q.eq("scope", VERIFIED_CLAIM).eq("key", OWNER))
+                .first();
+
+            await ctx.db.patch("idempotencyClaims", claim._id, {
+                result: JSON.stringify({ attempts: 2, dirty: false, leaseUntil: Date.now() + 1000, token: "t2" }),
+            });
+
+            const wrapped = Object.create(ctx, { vectors: { value: index.vectors } });
+            const stale = await requeueMemoryVectorsForRun(wrapped, OWNER, { claimedAt, token: "t1" }, [vectorId]);
+            const afterStale = await ctx.db.get("embeddings_1024", vectorId);
+            const current = await requeueMemoryVectorsForRun(wrapped, OWNER, { claimedAt, token: "t2" }, [vectorId]);
+            const afterCurrent = await ctx.db.get("embeddings_1024", vectorId);
+
+            return { afterCurrent: afterCurrent.model_table_userId, afterStale: afterStale.model_table_userId, current, stale };
+        });
+
+        expect(result.stale).toEqual([]);
+        expect(result.afterStale).toBe(GUEST_KEY);
+        expect(index.upserts).toEqual([]);
+        expect(result.current).toHaveLength(1);
+        expect(result.afterCurrent).toBe(OWNER_KEY);
+    });
+
+    it("writes nothing for a job of a walk a guest merge restarted since: its claim is gone", async () => {
+        const index = fakeIndex({});
+        const written = await run(async (ctx) => {
+            const vectorId = await seedMemory(ctx);
+            const claimedAt = await claimWalkDone(ctx);
+
+            await restartMemoryVectorScope(ctx, OWNER);
+
+            return await requeueMemoryVectorsForRun(Object.create(ctx, { vectors: { value: index.vectors } }), OWNER, { claimedAt }, [vectorId]);
+        });
+
+        expect(written).toEqual([]);
+        expect(index.upserts).toEqual([]);
+    });
+
     it("repairs nothing: its token no longer matches the claim, so no page is served", async () => {
         const { claimedAt } = await run(async (ctx) => {
             await seedMemory(ctx);
@@ -1126,20 +1207,95 @@ describe("a superseded job", () => {
         expect(index.upserts).toEqual([]);
         expect(index.calls).toEqual([]);
     });
+});
 
-    it("writes the owner's key as the vector's user metadata, not the stored column of a merged guest", async () => {
-        const { claimedAt } = await run(async (ctx) => {
-            const id = await seedMemory(ctx);
+describe("a repair that patches the row", () => {
+    const GUEST_KEY = "bge-m3|memories|guest-old";
 
-            await ctx.db.patch("embeddings_1024", id, { model_table_userId: "bge-m3|memories|guest-old" });
+    it("queues one index write for it, the patch's own sync, and fills in the vector text the sync reads", async () => {
+        const { bucketless, claimedAt, guest } = await run(async (ctx) => {
+            const first = await seedMemory(ctx);
+            const second = await seedMemory(ctx, {}, OWNER, { memory_bucket: undefined });
 
-            return { claimedAt: await claimWalkDone(ctx) };
+            await ctx.db.patch("embeddings_1024", first, { model_table_userId: GUEST_KEY });
+
+            return { bucketless: second, claimedAt: await claimWalkDone(ctx), guest: first };
+        });
+        const index = fakeIndex({ [bucketless]: "u", [guest]: "u" });
+
+        expect(await verify(index, claimedAt)).toMatchObject({ read: 2, repaired: 2, verified: false });
+        // One write per row, by the sync of its patch: the explicit upsert is for a row that needed none.
+        expect(index.upserts).toEqual([]);
+        expect(new Set(index.syncs)).toEqual(new Set([bucketless, guest]));
+        expect(index.syncs).toHaveLength(2);
+
+        const rows = await run(async (ctx) => await Promise.all([ctx.db.get("embeddings_1024", guest), ctx.db.get("embeddings_1024", bucketless)]));
+
+        expect(rows[0].model_table_userId).toBe(`bge-m3|memories|${OWNER}`);
+        expect(rows[1].memory_bucket).toMatch(BUCKET);
+
+        // The sync reads `vectorText`: a row without it would be deleted from the index, so the patch carries it.
+        for (const row of rows) {
+            expect(JSON.parse(row.vectorText as string)).toHaveLength(1024);
+        }
+
+        expect(await verify(index, claimedAt)).toMatchObject({ repaired: 0, verified: true });
+    });
+
+    it("keeps the explicit upsert for a row that needs no patch, and a run with a whole page of patched rows stays inside its budget", async () => {
+        const { claimedAt, ids } = await run(async (ctx) => {
+            const seeded: string[] = [];
+
+            for (let n = 0; n < VERIFY_PAGE; n += 1) {
+                const id = await seedMemory(ctx);
+
+                await ctx.db.patch("embeddings_1024", id, { model_table_userId: GUEST_KEY });
+                seeded.push(id);
+            }
+
+            return { claimedAt: await claimWalkDone(ctx), ids: seeded };
+        });
+        const index = fakeIndex(Object.fromEntries(ids.map((id) => [id, "u"])));
+
+        await verify(index, claimedAt, { callBudget: RUN_CALL_BUDGET, dirty: false });
+
+        // Mutations and queries the run made, plus the index reads and the writes queued (each patched row's sync is one write).
+        const observedTotal = observed.calls + index.calls.length + index.queries.length + index.upserts.length + index.syncs.length;
+
+        expect(index.syncs.length).toBeGreaterThan(0);
+        expect(index.upserts).toEqual([]);
+        expect(observedTotal).toBeLessThanOrEqual(RUN_CALL_BUDGET);
+
+        // A row the walk wrote long ago but that needs no patch is written by an explicit upsert, once.
+        const plain = await run(async (ctx) => await seedMemory(ctx));
+        const otherIndex = fakeIndex({});
+
+        await run(async (ctx) => {
+            otherIndex.holder.ctx = ctx;
+            currentIndex = otherIndex;
+
+            return await requeueMemoryVectors(Object.create(ctx, { vectors: { value: otherIndex.vectors } }), OWNER, [plain]);
+        });
+        expect(otherIndex.upserts.map((upsert) => upsert.id)).toEqual([plain]);
+    });
+});
+
+describe("what a repair writes to the index", () => {
+    it("is the stored embedding of the vector, not any other", async () => {
+        // A distinctive embedding: no two positions alike, so a repair that sent another (an empty one, the probe's) would differ.
+        const distinct = Array.from({ length: 1024 }, (_, index) => (index % 17) / 17 + index / 100_000);
+        const { claimedAt, vectorId } = await run(async (ctx) => {
+            const seeded = await seedMemory(ctx, {}, OWNER, { vector: distinct });
+
+            return { claimedAt: await claimWalkDone(ctx), vectorId: seeded };
         });
         const index = fakeIndex({});
 
-        await verify(index, claimedAt);
-
-        expect(index.upserts[0]?.metadata).toMatchObject({ model_table_userId: `bge-m3|memories|${OWNER}` });
+        expect(await verify(index, claimedAt)).toMatchObject({ repaired: 1 });
+        expect(index.upserts).toHaveLength(1);
+        expect(index.upserts[0]?.id).toBe(vectorId);
+        expect(index.upserts[0]?.values).toEqual(distinct);
+        expect(JSON.parse(String(index.upserts[0]?.input))).toEqual(distinct);
     });
 });
 

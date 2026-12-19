@@ -10,7 +10,7 @@ How (`backend/lunora/memory/vector-scope-verify.ts`, state in `vector-scope.ts`)
   and for the ones of a batch the index lacks or holds with another key calls one internal mutation on the user's shard
   (`requeueMemoryVectorsStep`). The mutation re-reads the row and its memory in its own transaction and queues the index write
   after that commit (`ctx.vectors.upsert`), the way a memory's own delete queues its index delete. A vector whose memory is gone
-  or unlinked, or of an account being erased, is not written. The mutation costs the run one call per batch plus one per queued write (two for a row it also patches).
+  or unlinked, or of an account being erased, is not written. The mutation costs the run one call per batch plus one per queued write. A row it has to patch (a missing bucket, a merged guest's owner key) is written by the sync of its own patch, which queues the index write after the commit, so no second, explicit write follows; the patch carries `vectorText` when the row lacks it, since a sync of a row without one would delete the vector from the index. The mutation takes the run's claim, token and mode and writes nothing for a job that no longer holds them (a late job, or a walk a guest merge restarted).
 - What the tests prove: the repair writes nothing for a row that is already gone when the mutation runs, nothing for an unlinked
   vector or an account being erased, and a queued write that the index drops is found by the next read-back pass, which does not
   record the shard verified until the vector is in the index. What is assumed, not proven: that queued writes of one shard reach
@@ -27,7 +27,7 @@ How (`backend/lunora/memory/vector-scope-verify.ts`, state in `vector-scope.ts`)
   the filtered query never finds it. So a vector `getByIds` returns is also probed with the filtered query retrieval uses (its
   scope and its owning user); one the query does not return is queued for the index again. A full answer (100 hits) that lacks the vector proves nothing, since identical embeddings tie and a rewrite leaves the tie, so only a short answer counts as missing. **Cost: one query per vector** on every pass, a
   `getByIds` per batch of 5 on top. A run (40 calls) therefore reads back about 25 vectors, so a shard of 1000 vectors takes
-  about 40 runs per pass, and a re-check repeats that weekly. A run starts a batch only with 14 calls of its budget left and saves
+  about 40 runs per pass, and a re-check repeats that weekly. A run starts a batch only with 12 calls of its budget left and saves
   its place inside the page (the page's cursor and the last vector handled, by creation time and id), so no vector is skipped or
   probed twice and a deleted row cannot shift the place.
 - Probe bucket: every memory vector carries `memory_bucket` (one of 16 values, random at insert, stored on the row and written to
@@ -45,7 +45,10 @@ How (`backend/lunora/memory/vector-scope-verify.ts`, state in `vector-scope.ts`)
   finds it missing and the pass rewrites it.
 - A repair also corrects a guest-merged memory's stored `model_table_userId` (the merge re-points only a column equal to the raw
   guest id, so the composite `model|table|<owner>` key can still name the guest): the scan flags such a row, and the repair
-  mutation patches it to the receiving account's key in the same transaction as the index write, so the row and the index agree.
+  mutation patches it to the receiving account's key in the same transaction, so the row and the index agree. The account merge
+  (`lib/account-merge.ts`) treats that key as a derived field of `embeddings_1024`: it is left out of the row digests its import
+  markers hold, so a corrected key is no edit and the guest's later delete still takes the copy back; an inserted copy is still
+  written whole, and a marker recorded before the change is accepted by its old digest too.
 - The scan pages the user's vector rows (`embeddings_1024.by_userId`, ordered by the row's creation), not the memories: an edit
   of a memory's type, bot or project moves it in every memory index, and would move it behind the cursor.
 - Each scheduled run carries a token stored in the claim; only the run holding the current token advances the pass or records the
