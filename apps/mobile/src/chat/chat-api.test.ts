@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Fetch } from "../auth/grant";
-import { CHAT_START_TIMEOUT_MS, isClientMessageIdReused, isStartInProgress, startChat } from "./chat-api";
+import { CHAT_START_TIMEOUT_MS, ChatError, isClientMessageIdReused, isStartInProgress, isThreadRefusal, startChat } from "./chat-api";
 
 /** What `started` rejects with. */
 const failureOf = async (started: Promise<unknown>): Promise<unknown> => {
@@ -102,5 +102,19 @@ describe("startChat", () => {
 
         expect(failure).toMatchObject({ code: "client_message_id_reused", isRefusal: true, message: "This message id was already used for a different message." });
         expect(isClientMessageIdReused(failure)).toBe(true);
+    });
+});
+
+describe(isThreadRefusal, () => {
+    it("takes a locked chat and a chat the caller may not reach, by code", () => {
+        expect(isThreadRefusal(new ChatError("This chat is locked.", { code: "thread_locked", isRefusal: true, status: 403 }))).toBe(true);
+        expect(isThreadRefusal(new ChatError("Thread not found", { code: "thread_not_found", isRefusal: true, status: 404 }))).toBe(true);
+    });
+
+    it("takes a backend's older plain 404 for a thread, but not another 404 or a rate limit", () => {
+        expect(isThreadRefusal(new ChatError("Thread not found", { isRefusal: true, status: 404 }))).toBe(true);
+        expect(isThreadRefusal(new ChatError("Not found", { isRefusal: true, status: 404 }))).toBe(false);
+        expect(isThreadRefusal(new ChatError("Slow down", { code: "rate_limited", isRefusal: true, status: 429 }))).toBe(false);
+        expect(isThreadRefusal(new Error("boom"))).toBe(false);
     });
 });

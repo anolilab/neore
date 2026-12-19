@@ -20,6 +20,7 @@ import { authAction, rateLimit } from "../lib/crpc";
 import { chatLogger } from "../lib/logger";
 import { gatewayFetch } from "../lib/services";
 import { getUtilityModel } from "../lib/utility-model";
+import { withUserSensitiveTerms } from "./lib/sensitive-terms-read";
 import { loadModelFilterRules } from "./lib/model-filter-rules";
 import { autocompleteContext, buildAutocompletePrompt, cleanCompletion, MAX_AUTOCOMPLETE_ARG_CHARS, MIN_AUTOCOMPLETE_CHARS } from "./lib/autocomplete";
 
@@ -71,7 +72,11 @@ export const suggestCompletion = authAction
                 abortSignal: AbortSignal.timeout(AUTOCOMPLETE_TIMEOUT_MS),
                 maxOutputTokens: MAX_OUTPUT_TOKENS,
                 maxRetries: 0,
-                model: await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId }),
+                model: await withUserSensitiveTerms(
+                    ctx,
+                    userId,
+                    await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId }),
+                ),
                 prompt,
                 system,
                 temperature: 0.2,

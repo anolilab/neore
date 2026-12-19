@@ -631,8 +631,9 @@ export const vMessageDoc = v.object(vMessageDocFields);
  * Message columns no client reads: `publicMessage` (`agent/messages.ts`) leaves them out of every message read and stream, so
  * `vMessageDocFields` does not declare them. `typedText` is the prompt search's index column (`schema.ts`); the search
  * reads it through {@link vTypedPromptRow} only. `copiedFromMessageId` is the fork copy's link to its source row (`cloneMessageBatch`).
+ * `maskOwner` names whose terms a shared row's placeholders stand for: the server restores them and no client reads it.
  */
-export const SERVER_ONLY_MESSAGE_COLUMNS = ["copiedFromMessageId", "typedText"] as const;
+export const SERVER_ONLY_MESSAGE_COLUMNS = ["copiedFromMessageId", "maskOwner", "typedText"] as const;
 
 /**
  * A row of the typed-words index as the composer's prompt search reads it (`agent/messages.ts#typedTextSearch`,
@@ -643,6 +644,8 @@ export const vTypedPromptRow = v.object({
     _id: v.string(),
     agentName: v.optional(v.string()),
     createdAt: v.optional(v.number()),
+    /** The row holds a shared chat's placeholders (it has a `maskOwner`): only such a prompt is restored with its author's terms. */
+    masked: v.optional(v.boolean()),
     message: v.optional(vMessage),
     order: v.number(),
     stepOrder: v.number(),
@@ -791,6 +794,9 @@ export const vThreadDocFields = {
     searchRefusedAt: v.optional(v.number()),
     // Written only by `agent/share-card.ts` and its trigger job, so not a create or patch field.
     shareCard: v.optional(v.number()),
+    // Written only by the writes that end a chat's sharing (lock, trash, make temporary), so not a create or patch field
+    // (`chat/snapshots.ts#threadStillShareable`).
+    snapshotsEndedAt: v.optional(v.number()),
     // The newest snooze ordering, a choice or a wake (`agent/table-writes.ts#setThreadSnooze`, `#patchThread`).
     snoozeChosenAt: v.optional(v.number()),
     // Written only by `chat/thread-state.ts` (snooze / unsnooze), which checks the caller owns the thread.

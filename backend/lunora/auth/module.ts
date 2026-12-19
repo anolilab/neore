@@ -9,6 +9,7 @@ export default defineModule({
         "apikey",
         "deviceCode",
         "eventWebhookHosts",
+        "eventWebhookRevocations",
         "gatewayUsageDeductions",
         "invitation",
         "jwks",

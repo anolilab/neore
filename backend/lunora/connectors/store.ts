@@ -290,6 +290,7 @@ export const getOwnedConnectorGrant = internalQuery
     .output(
         v.union(
             v.object({
+                connectorSlug: v.optional(v.string()),
                 encryptedTokens: v.optional(v.string()),
                 oauthClient: v.optional(vOAuthClientRecord),
             }),
@@ -303,7 +304,23 @@ export const getOwnedConnectorGrant = internalQuery
             return null;
         }
 
-        return { ...(row.encryptedTokens && { encryptedTokens: row.encryptedTokens }), ...(row.oauthClient && { oauthClient: row.oauthClient }) };
+        // The slug only says which connector this is. The grant was verified above and clearing it needs no catalog, so a catalog that
+        // cannot be read leaves the slug out (which a disconnect treats as possibly backing Develop) instead of keeping the credentials.
+        let definition: { slug: string } | null = null;
+
+        try {
+            definition = await ctx.db.connectorDefinitions.findFirst({ where: { _id: row.connectorDefinitionId } });
+        } catch {
+            // The slug stays unknown, but a catalog that keeps failing must leave a trace: every disconnect over it treats the grant as
+            // possibly backing Develop.
+            ctx.log.event("connectors.grant_definition_read_failed", { connectorId, userId });
+        }
+
+        return {
+            ...(definition && { connectorSlug: definition.slug }),
+            ...(row.encryptedTokens && { encryptedTokens: row.encryptedTokens }),
+            ...(row.oauthClient && { oauthClient: row.oauthClient }),
+        };
     });
 
 /** Every grant a user holds — connectors and their own MCP servers — for GDPR revocation. */

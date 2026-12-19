@@ -7,6 +7,7 @@ import { Route as ChatIndexRoute } from "@/routes/(chat)/chat/index";
 import { Route as ChatLayoutRoute } from "@/routes/(chat)/route";
 import { apiKeyHandlers } from "@/storybook/fixtures/api-keys";
 import { chatFixtures } from "@/storybook/fixtures/chat";
+import { eventWebhookHostsFixtures } from "@/storybook/fixtures/event-webhook-hosts";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
@@ -32,7 +33,7 @@ const meta = {
             handlers: {
                 apiKeys: apiKeyHandlers(),
                 gateway: gatewayModelsHandler(),
-                lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures()),
+                lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures(), ...eventWebhookHostsFixtures()),
             },
         },
     },

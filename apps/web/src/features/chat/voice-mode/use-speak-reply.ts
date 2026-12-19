@@ -1,13 +1,13 @@
 "use client";
 
 import { api } from "@neore/backend/api";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useCallback, useRef } from "react";
 
 import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
-import { useLunoraActionOptions } from "@/lib/lunora/crpc";
+import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 
 import type { SkillVoiceEntry, SpeakableMessage } from "./reply-speech";
 import { findSkillVoice, promptBefore, skillSlugFromPrompt } from "./reply-speech";
@@ -50,8 +50,15 @@ const useSpeakReply = ({ registryTts = false }: { registryTts?: boolean } = {}):
     const { data: userSettings } = useUserSettings();
     const { mutateAsync: getSkills } = useMutation(useLunoraActionOptions(api.skills.functions.getSkills));
     const { mutateAsync: synthesizeSpeech } = useMutation(useLunoraActionOptions(api.voice.speech.synthesizeSpeech));
+    const crpc = useCRPC();
+    // The person's own saved terms, read only for the cloud voice: no piece it sends may split one.
+    const { data: savedTerms } = useQuery({
+        ...crpc.chat.sensitive_terms_store.getSensitiveTerms.queryOptions({}),
+        enabled: registryTts && !isAnonymous,
+    });
     const skillsRef = useRef<Promise<SkillVoiceEntry[]> | null>(null);
     const lang = thread?.language;
+    const threadId = thread?._id;
     const defaultVoice = userSettings?.voiceModeVoice;
 
     return useCallback(
@@ -91,13 +98,13 @@ const useSpeakReply = ({ registryTts = false }: { registryTts?: boolean } = {}):
                                   ttsPause.until = Date.now() + pause;
                               }
                           },
-                          synthesize: synthesizeSpeech,
+                          synthesize: (input) => synthesizeSpeech({ ...input, threadId }),
                           voice: isSpeechVoice(skillVoice) ? skillVoice.trim() : defaultVoice,
                       };
 
-            return speakReply(reply.text, { lang, tts, voice: isSpeechVoice(skillVoice) ? undefined : skillVoice });
+            return speakReply(reply.text, { keepTogether: savedTerms?.terms, lang, tts, voice: isSpeechVoice(skillVoice) ? undefined : skillVoice });
         },
-        [defaultVoice, getSkills, isAnonymous, lang, registryTts, synthesizeSpeech],
+        [defaultVoice, getSkills, isAnonymous, lang, registryTts, savedTerms, synthesizeSpeech, threadId],
     );
 };
 

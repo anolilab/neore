@@ -16,7 +16,8 @@ import { MAX_LENGTH } from "../../lib/validators";
 import { throwThreadLocked } from "../../lib/thread-lock";
 import { deliveredSteerIds, type SteerEntry } from "../lib/steer-queue";
 import { discardPausedThreadSecrets } from "../lib/secret-requests";
-import { lockedAfterCreation, streamLockedAfterStart } from "../lib/thread-gate";
+import { liveTextVisibleTo } from "../lib/shared-thread-live";
+import { lockedAfterCreation, streamLockedAfterStart, threadGateOutcome, throwUnlessGranted } from "../lib/thread-gate";
 import { recordStartStream, vStartClaim } from "../start-claim";
 import { insertPersistentStream } from "./persistent/library";
 
@@ -155,7 +156,10 @@ export const getStreamBody = optionalAuthQuery
             return throwThreadLocked();
         }
 
-        const body = await persistentTextStreaming.getStreamBody(ctx, input.streamId as StreamId);
+        const { userId: authorId, ...streamBody } = await persistentTextStreaming.getStreamBody(ctx, input.streamId as StreamId);
+        // A reply being written is its author's until it is saved masked: another viewer of a shared thread sees it running, with no words.
+        const viewer = ctx.user && !ctx.user.impersonatedBy ? ctx.user.userId : null;
+        const body = (await liveTextVisibleTo(ctx, access.thread, authorId, viewer, Date.now())) ? streamBody : { ...streamBody, reasoning: "", text: "" };
 
         // What a coding agent runs and prints is its owner's: a viewer the thread is shared with sees the reply, not the activity.
         if (access.kind === "full") {
@@ -190,13 +194,21 @@ export const createStreamWithMessage = internalMutation
         startClaim: v.optional(vStartClaim),
         streamingConfig: vStreamingConfig,
         threadId: v.string(),
+        /** The request's passcode proof: a send under a claim re-checks the chat's lock in this transaction, as the claim was taken. */
+        unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
         userId: v.string(),
     })
     // `StreamId` is a branded string. Declaring the output keeps codegen from
     // inferring the brand into `api.ts`, where it landed as a bare name with no
     // import.
     .output(v.string())
-    .mutation(async ({ args: { goalId, messageId, startClaim, streamingConfig, threadId, userId }, ctx: context }) => {
+    .mutation(async ({ args: { goalId, messageId, startClaim, streamingConfig, threadId, unlockProof, userId }, ctx: context }) => {
+        // A lock that landed after the send passed its gate must not get a stream the worker would treat as proven: it is
+        // refused here, in the transaction that would insert it, and the claim is not recorded either.
+        if (startClaim) {
+            throwUnlessGranted(await threadGateOutcome(context, { level: "write", primary: true, threadId: threadId as Id<"threads">, unlockProof, userId }));
+        }
+
         // A new message in a thread ends the goal it was working toward (a goal's own rounds never come through here).
         // A goal-starting message skips it: `startGoal` ended the others with its insert, and a late stream must not end a later goal.
         if (!goalId) {

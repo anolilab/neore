@@ -35,6 +35,7 @@ import z from "zod/v4";
 import { LunoraError } from "lunorash/server";
 
 import { internal } from "../../_generated/internal";
+import { withSensitiveTerms } from "../lib/sensitive-terms-model";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import type { ResearchDepth } from "../../agent/client/create-tool";
@@ -45,6 +46,7 @@ import { streamLogger } from "../../lib/logger";
 import { gatewayFetch, type ServiceFetch } from "../../lib/services";
 import { onUserShard } from "../lib/daily-limit";
 import { defaultModelUnderRules, getUtilityModel, readsImagesAndCallsTools } from "../../lib/utility-model";
+import { readSensitiveTermMask } from "../lib/sensitive-terms-read";
 import { resolveReasoningEffort, resolveSkillModel } from "../../skills/slash-command";
 import type { AwaitingInput, RunContext } from "../lib/agent-run";
 import {
@@ -206,6 +208,8 @@ const loadHistory = async (ctx: Pick<ActionCtx, "runQuery">, threadId: string, u
  * nobody picked — is an empty list; the caller falls back to the rotation.
  */
 export const routeSpeakers = async (args: {
+    /** The calling action, which reads the person's sensitive terms. */
+    ctx: Pick<ActionCtx, "runQuery">;
     /** The calling action's gateway binding. */
     gateway: ServiceFetch;
     history: ReadonlyArray<GroupHistoryRow>;
@@ -224,8 +228,9 @@ export const routeSpeakers = async (args: {
     try {
         // The rules read is under the same deadline as the routing call: a stalled read falls back to the rotation.
         let timer: ReturnType<typeof setTimeout> | undefined;
-        const rules = await Promise.race([
-            loadRules(),
+        // The sensitive-terms read shares the deadline too: a stalled read must not hold the turn before the rotation.
+        const [rules, mask] = await Promise.race([
+            Promise.all([loadRules(), readSensitiveTermMask(args.ctx, userId)]),
             new Promise<never>((_resolve, reject) => {
                 timer = setTimeout(() => {
                     reject(new Error("Reading the model filter rules ran out of time"));
@@ -234,12 +239,12 @@ export const routeSpeakers = async (args: {
         ]).finally(() => {
             clearTimeout(timer);
         });
-        const model = await getUtilityModel(gateway, { rules, threadId, userId });
+        const model = withSensitiveTerms(await getUtilityModel(gateway, { rules, threadId, userId }), mask);
         const result = await generateText({
             abortSignal: AbortSignal.timeout(ROUTER_TIMEOUT_MS),
             model,
             output: Output.object({ schema: z.object({ speakers: z.array(z.string()) }) }),
-            prompt: buildRouterPrompt({ cap: MAX_SPEAKERS_PER_TURN, history, participants }),
+            prompt: buildRouterPrompt({ cap: MAX_SPEAKERS_PER_TURN, history, mask, participants }),
         });
 
         return parseRoutingDecision(result.output, participants);
@@ -445,6 +450,7 @@ const runSpeaker = async (
                 stop: stopping,
                 streamId: turn.streamId,
                 threadId: turn.threadId,
+                userId: turn.userId,
             });
 
             await markSpeaker([...stoppedIds, ...(result.savedMessages ?? []).map((m) => m._id as string)]);
@@ -841,6 +847,7 @@ export const runGroupTurn = async (ctx: ActionCtx, input: GroupTurnInput, config
         queue = plan.speakers;
     } else if (plan.kind === "route") {
         queue = await routeSpeakers({
+            ctx,
             gateway: gatewayFetch(ctx),
             history,
             loadRules: async () => await loadModelFilterRules(ctx, userId),

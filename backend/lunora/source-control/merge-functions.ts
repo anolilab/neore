@@ -7,7 +7,8 @@
  * call the driver never offered.
  *
  * A merge names the head commit the person looked at, so the host refuses it when
- * the branch moved since. When the host's rules refuse a merge the answer is
+ * the branch moved since. The host's call names no base, so the base branch and commit
+ * the person saw are checked against the host right before it. When the host's rules refuse a merge the answer is
  * `rejected` with the host's own reason. The token is used for the call and never
  * returned.
  */
@@ -22,10 +23,14 @@ import { MAX_LENGTH } from "../lib/validators";
 import { isHostCapabilityAvailable } from "./capabilities";
 import { requireCapability } from "./capability-gate";
 import { DEVELOP_DRIVER } from "./develop-driver";
+import { requireComparison } from "./files-read";
+import type { HostRequest } from "./origin-fetch";
+import { HostApiError } from "./origin-fetch";
 import { recordMergedPullRequest } from "./pr-merged";
 import { MERGE_TIME_PRECISION_MS } from "./pr-thread-links";
 import { readFromHost } from "./read-host";
 import { vFailed, vMergeMethod, vWriteFailed } from "./validators";
+import type { WriteOutcome } from "./write-host";
 import { writeToHost } from "./write-host";
 
 const vOk = v.object({ status: v.literal("ok") });
@@ -34,6 +39,17 @@ const vRef = {
     number: v.number(),
     repository: v.string().max(MAX_LENGTH.short),
 };
+
+/**
+ * The comparison the reviewer confirmed against: the head commit and the base branch with its commit. A merge that waited (offline,
+ * paused) is held to it, so a retarget with the same head is refused instead of merged into a branch nobody confirmed. A base commit
+ * the host never named is empty here, and `requireComparison` refuses an empty one: it cannot hold a merge to a revision.
+ */
+const vExpected = v.object({
+    baseBranch: v.string().max(MAX_LENGTH.short),
+    baseSha: v.string().max(MAX_LENGTH.short),
+    headSha: v.string().max(MAX_LENGTH.short),
+});
 
 /** What the host says of mergeability, and which merge methods and auto-merge the repository allows. */
 export const getMergeStatus = authAction
@@ -122,10 +138,37 @@ const hostMergedAt = async (token: Parameters<typeof readFromHost>[1], ref: { nu
     }
 };
 
+/**
+ * Whether the host says the pull request is merged at exactly this head into the base branch the reviewer confirmed, and when (from the
+ * same read, so the time is the one that confirmed it; `undefined` when the host named none). A read that fails answers no (`undefined`
+ * for the whole answer): the caller keeps its refusal.
+ */
+const mergedAtHead = async (
+    token: Parameters<typeof readFromHost>[1],
+    ref: { expected: { baseBranch: string }; headSha: string; number: number; repository: string },
+): Promise<{ mergedAt: number | undefined } | undefined> => {
+    try {
+        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
+            const detail = await DEVELOP_DRIVER.getPullRequest(request, ref);
+
+            return { baseBranch: detail.baseBranch, headSha: detail.headSha, mergedAt: detail.mergedAt, state: detail.state };
+        });
+
+        // Merged into another branch (a retarget before the merge) is not the merge the reviewer confirmed.
+        return outcome.status === "ok" && outcome.state === "merged" && outcome.headSha === ref.headSha && outcome.baseBranch === ref.expected.baseBranch
+            ? { mergedAt: outcome.mergedAt }
+            : undefined;
+    } catch (error) {
+        console.error("[source-control] could not tell whether a pull request was merged at its head", error);
+
+        return undefined;
+    }
+};
+
 /** Merges now. The host's rules may refuse it: that is a `rejected` answer carrying the host's reason. */
 export const mergePullRequest = authAction
     .use(rateLimit("sourceControl/write"))
-    .input({ ...vRef, headSha: v.string().max(MAX_LENGTH.short), method: vMergeMethod })
+    .input({ ...vRef, expected: vExpected, headSha: v.string().max(MAX_LENGTH.short), method: vMergeMethod })
     .output(v.union(v.object({ sha: v.union(v.string(), v.null()), status: v.literal("ok") }), vWriteFailed))
     .action(async ({ args, ctx }) => {
         requireCapability("merge.now");
@@ -133,11 +176,42 @@ export const mergePullRequest = authAction
         const token = await resolveGithubToken(ctx, ctx.user.userId);
         // Taken before the merge is asked for, so it is never later than the host's merge time.
         const requestedAt = Date.now();
-        const outcome = await writeToHost(
-            DEVELOP_DRIVER,
-            token,
-            async (request) => await DEVELOP_DRIVER.mergePullRequest(request, args, { headSha: args.headSha, method: args.method }),
-        );
+        // Whether the driver got as far as the merge call: only a failure from then on may have been taken by the host.
+        let mergeSent = false;
+        // Whether the comparison check refused the merge: a base that moved on may be this very head merged meanwhile.
+        let comparisonRefused = false;
+        const written = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
+            mergeSent = false;
+            comparisonRefused = false;
+
+            // The host's merge names only the head, so a retarget with the same head is caught by the comparison. The driver validates the
+            // head and then runs this check immediately before the merge call, with no lookup in between, so one read is enough.
+            // Still a read followed by a write.
+            return await DEVELOP_DRIVER.mergePullRequest(request, args, { headSha: args.headSha, method: args.method }, async () => {
+                try {
+                    await requireComparison(DEVELOP_DRIVER, request, args, args.expected);
+                } catch (error) {
+                    comparisonRefused = error instanceof HostApiError && error.status === 409;
+
+                    throw error;
+                }
+
+                mergeSent = true;
+            });
+        });
+        // A second tab that merged this head moved the base on, so the comparison refuses what the host has already done: when the host says
+        // the pull request is merged at this head, that is the merge done (recorded below as any merge is), not a refusal. A read that fails
+        // says nothing, so the refusal stands.
+        const recovered = written.status === "rejected" && comparisonRefused ? await mergedAtHead(token, args) : undefined;
+        const reconciled = recovered !== undefined;
+        // A server error from the comparison read comes before anything was sent: a plain host error, not a merge to go and check.
+        let outcome: WriteOutcome<{ sha: string | null }> = written;
+
+        if (reconciled) {
+            outcome = { sha: null, status: "ok" };
+        } else if (!mergeSent && written.status === "unconfirmed") {
+            outcome = { status: "host_error" };
+        }
 
         ctx.log.event("source_control.merge", { method: args.method, status: outcome.status });
 
@@ -148,16 +222,19 @@ export const mergePullRequest = authAction
         // merge that can archive needs it to order against the opt-in. Otherwise the merge is recorded at the request time.
         // A failed settings lookup must not fail a merge the host already made: it reads the host's time, the conservative path.
         const archiveOn = outcome.status === "ok" ? await mergedArchiveOnOrUnknown(ctx, ctx.user.userId) : false;
-        const hostAt = outcome.status === "unconfirmed" || (outcome.status === "ok" && archiveOn) ? await hostMergedAt(token, ref) : undefined;
+        // A merge another tab made is recorded with the host's own time from the read that confirmed it, never the time of this request.
+        const readsHostTime = !reconciled && (outcome.status === "unconfirmed" || (outcome.status === "ok" && archiveOn));
+        const hostAt = readsHostTime ? await hostMergedAt(token, ref) : recovered?.mergedAt;
 
-        if (outcome.status === "ok" || (outcome.status === "unconfirmed" && hostAt !== undefined)) {
+        // A merge another tab made, whose time the host did not give, is not recorded: the next status read records it with the host's time.
+        if ((outcome.status === "ok" && (!reconciled || hostAt !== undefined)) || (outcome.status === "unconfirmed" && hostAt !== undefined)) {
             // The host's time is whole seconds, so the merge lies in the second it names; the request time is precise and never
             // after the merge. The later of the two orders a merge this request completed against the owner's opt-in (a merge after
             // opt-in inside the same second still archives). A pull request that had merged clearly before this request (a retry of an
             // old merge) keeps its historical time, so it is judged as it was. The upper bound is the end of the host's second.
             const historical = hostAt !== undefined && hostAt + MERGE_TIME_PRECISION_MS <= requestedAt ? hostAt : undefined;
-            // An unconfirmed answer is ordered by the host's second alone: the merge may have come before this request.
-            const mergedAt = outcome.status === "unconfirmed" ? hostAt : (historical ?? Math.max(hostAt ?? 0, requestedAt));
+            // An unconfirmed answer, or a merge another tab made, is ordered by the host's second alone: it may have come before this request.
+            const mergedAt = outcome.status === "unconfirmed" || reconciled ? hostAt : (historical ?? Math.max(hostAt ?? 0, requestedAt));
             // Without the host's time the merge may have come at any point from the request onward, so a link made after the request is
             // not counted as predating it. That leaves a link made in that window unarchived now; the next status read of the pull request
             // records the merge with the host's time and then counts it.
@@ -172,17 +249,46 @@ export const mergePullRequest = authAction
 /** Turns auto-merge on (merge `headSha` with `method` once the host's rules are met) or off. */
 export const setAutoMerge = authAction
     .use(rateLimit("sourceControl/write"))
-    .input({ ...vRef, enabled: v.boolean(), headSha: v.string().max(MAX_LENGTH.short), method: vMergeMethod })
+    // `expected` is optional in the input so a tab opened before the comparison was required can still turn auto-merge off; turning it on without one is refused below.
+    .input({ ...vRef, enabled: v.boolean(), expected: v.optional(vExpected), headSha: v.string().max(MAX_LENGTH.short), method: vMergeMethod })
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
         requireCapability("merge.auto");
 
         const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
-            await DEVELOP_DRIVER.setAutoMerge(request, args, args.enabled, args.method, args.headSha);
+        const { expected } = args;
+        let sent = false;
+        const holdToComparison = async (request: HostRequest): Promise<void> => {
+            // Only turning it on is held to a comparison, and a comparison nobody confirmed holds nothing: refused as a changed one is.
+            if (expected === undefined) {
+                throw new HostApiError("No comparison was confirmed", 409, false, {
+                    detail: "No comparison was confirmed for this page. Reload it and try again.",
+                });
+            }
+
+            await requireComparison(DEVELOP_DRIVER, request, args, expected);
+        };
+        const written = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
+            sent = false;
+
+            // Turning it off only stops a merge, whatever the base is now: only turning it on is held to the comparison. The early check
+            // refuses before any host lookup; the driver repeats it after its node lookup, right before the mutation, which checks only the head.
+            if (args.enabled) {
+                await holdToComparison(request);
+            }
+
+            // The driver calls this after its node lookup, right before the mutation: a failure before it sent nothing, turning it off included.
+            await DEVELOP_DRIVER.setAutoMerge(request, args, args.enabled, args.method, args.headSha, async () => {
+                if (args.enabled) {
+                    await holdToComparison(request);
+                }
+
+                sent = true;
+            });
 
             return {};
         });
+        const outcome = !sent && written.status === "unconfirmed" ? ({ status: "host_error" } as const) : written;
 
         ctx.log.event("source_control.set_auto_merge", { enabled: args.enabled, status: outcome.status });
 

@@ -5,13 +5,17 @@
  * same list, newest first.
  */
 import { lunoraTest } from "@lunora/testing";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { registeredApi, registerModule } from "../../test/registered-api";
 
 import { addMessagesHandler } from "../agent/messages";
 import { deleteAllForThreadIdAsync } from "../agent/threads";
 import { insertThread } from "../agent/table-writes";
 
 import schema from "../schema";
+import { HostApiError } from "./origin-fetch";
+import { DEVELOP_DRIVER } from "./develop-driver";
 import { GITHUB_WEB_ORIGIN } from "./drivers/github";
 import { getForThread, listForPullRequest, recordOpenedPullRequest, startWorkOnPullRequest } from "./pr-threads";
 
@@ -39,6 +43,25 @@ vi.mock("../auth", async (importOriginal) => {
     };
 });
 
+const { registry } = vi.hoisted(() => {
+    return { registry: new Map<string, unknown>() };
+});
+
+// The action reaches the thread write by reference: resolve it to the registered procedure.
+vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
+vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
+
+vi.mock("../connectors/lib/github-token", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../connectors/lib/github-token")>()),
+        resolveGithubToken: async () => {
+            const renewed = { accessToken: "renewed", renew: async () => renewed };
+
+            return { accessToken: "token", renew: async () => renewed };
+        },
+    };
+});
+
 const A = "user-a";
 const B = "user-b";
 const PULL = { number: 7, repository: "octo/hello" };
@@ -46,18 +69,27 @@ const URL = `${GITHUB_WEB_ORIGIN}/octo/hello/pull/7`;
 
 let harness: ReturnType<typeof lunoraTest>;
 
+beforeAll(async () => {
+    registerModule(registry, "source_control_pr_threads", await import("./pr-threads"));
+});
+
+/** The comparison the person confirmed, and the one the host reports until a test moves it. */
+const SEEN = { baseBranch: "main", baseSha: "base1", headSha: "head1" };
+
 beforeEach(() => {
     harness = lunoraTest(schema as never);
+    vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(SEEN);
 });
 
 afterEach(() => {
     harness.close();
+    vi.restoreAllMocks();
 });
 
 const as = (userId: string) => harness.withIdentity({ userId });
 
 const start = async (userId: string, overrides: Record<string, unknown> = {}): Promise<any> =>
-    await as(userId).mutation(startWorkOnPullRequest as never, { ...PULL, ...overrides } as never);
+    await as(userId).action(startWorkOnPullRequest as never, { ...PULL, confirmedBy: userId, expected: SEEN, ...overrides } as never);
 
 const listing = async (userId: string, overrides: Record<string, unknown> = {}): Promise<any[]> =>
     await as(userId).query(listForPullRequest as never, { ...PULL, ...overrides } as never);
@@ -138,6 +170,87 @@ describe("starting work on a pull request", () => {
         expect(b.threadId).not.toBe(a.threadId);
         expect(await listing(B)).toEqual([expect.objectContaining({ kind: "attached", threadId: b.threadId })]);
         expect(await listing(A)).toEqual([expect.objectContaining({ kind: "attached", threadId: a.threadId })]);
+    });
+
+    it("stores the base branch the person confirmed", async () => {
+        await start(A);
+
+        expect(await links()).toEqual([expect.objectContaining({ baseBranch: "main" })]);
+    });
+
+    it("refuses, and creates no thread, message or link, when the pull request was retargeted after the base was confirmed", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue({ ...SEEN, baseBranch: "release" });
+
+        await expect(start(A)).rejects.toBeDefined();
+
+        expect(await links()).toHaveLength(0);
+        expect(await harness.run(async (ctx: any) => await ctx.db.query("threads").collect())).toHaveLength(0);
+        expect(await harness.run(async (ctx: any) => await ctx.db.query("messages").collect())).toHaveLength(0);
+    });
+
+    it("names a refused host read as that, not as a pull request that moved", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockRejectedValue(new HostApiError("no access", 403));
+
+        await expect(start(A)).rejects.toMatchObject({ data: { code: "host_forbidden" } });
+        expect(await links()).toHaveLength(0);
+    });
+
+    it("tells a host outage from a moved pull request, in an error the page receives", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockRejectedValue(new HostApiError("bad gateway", 502));
+
+        await expect(start(A)).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE", data: { code: "host_host_error" } });
+        expect(await links()).toHaveLength(0);
+    });
+
+    it("refuses, and records nothing, a source branch the host does not report", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue({ headBranch: "topic" } as never);
+
+        await expect(start(A, { headBranch: "other" })).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await links()).toHaveLength(0);
+    });
+
+    it("refuses, and records nothing, when the pull request is retargeted between the two host reads", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue({
+            baseBranch: "release",
+            baseSha: "base1",
+            headBranch: "topic",
+            headSha: "head1",
+        } as never);
+
+        await expect(start(A, { headBranch: "topic" })).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await links()).toHaveLength(0);
+    });
+
+    it("stores the source branch when the host reports the same one", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue({ baseBranch: "main", baseSha: "base1", headBranch: "topic", headSha: "head1" } as never);
+
+        await start(A, { headBranch: "topic" });
+
+        expect(await links()).toEqual([expect.objectContaining({ headBranch: "topic" })]);
+    });
+
+    it("refuses, and records nothing, when the final host read names no base commit", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue({ baseBranch: "main", headBranch: "topic", headSha: "head1" } as never);
+
+        await expect(start(A, { headBranch: "topic" })).rejects.toMatchObject({ code: "CONFLICT" });
+
+        vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue({ baseBranch: "main", baseSha: "", headBranch: "topic", headSha: "head1" } as never);
+
+        await expect(start(A, { headBranch: "topic" })).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await links()).toHaveLength(0);
+    });
+
+    it("creates nothing when a start confirmed by one account resumes under another", async () => {
+        const comparison = vi.mocked(DEVELOP_DRIVER.readComparison);
+
+        await expect(start(B, { confirmedBy: A })).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(comparison).not.toHaveBeenCalled();
+        expect(await links()).toHaveLength(0);
+    });
+
+    it("refuses a start that names no base commit", async () => {
+        await expect(start(A, { expected: { ...SEEN, baseSha: "" } })).rejects.toBeDefined();
+        expect(await links()).toHaveLength(0);
     });
 
     it.each([

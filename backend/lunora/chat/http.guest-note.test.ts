@@ -50,6 +50,16 @@ vi.mock("../auth/lib/helper", () => {
         },
     };
 });
+// `user` is a `.global()` (D1) table the in-memory harness cannot write: the sender's account is looked up here, and exists
+// (`recordStartSaved` refuses a sender whose account is gone, as after an erasure).
+vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../auth/lib/better-auth-queries")>()),
+        getUser: async (_ctx: unknown, userId: string) => {
+            return { _id: userId, isAnonymous: false };
+        },
+    };
+});
 vi.mock("../lib/thread-shard", () => {
     return { threadShardFor: async () => "shard" };
 });

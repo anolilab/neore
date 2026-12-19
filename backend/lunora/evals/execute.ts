@@ -28,6 +28,7 @@ import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import { internalAction } from "../_generated/server";
+import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { gatewayFetch, type ServiceFetch } from "../lib/services";
 import { sumMessageCosts } from "../agent/message-cost";
@@ -82,6 +83,8 @@ const judgeSchema = z.object({
 
 /** One structured judge call on the utility model. Unreadable output scores 0 (see `parseJudgeOutput`); an unreachable model throws. */
 const judge = async (input: {
+    /** The calling action, which reads the person's sensitive terms. */
+    ctx: Pick<ActionCtx, "runQuery">;
     /** The calling action's gateway binding. */
     gateway: ServiceFetch;
     prompt: string;
@@ -92,7 +95,11 @@ const judge = async (input: {
     userId: string;
 }): Promise<{ costMicrodollars?: number; tokens?: number; verdict: JudgeVerdict }> => {
     const { getUtilityModel } = await import("../lib/utility-model");
-    const model = await getUtilityModel(input.gateway, { rules: input.rules, threadId: input.threadId, userId: input.userId });
+    const model = await withUserSensitiveTerms(
+        input.ctx,
+        input.userId,
+        await getUtilityModel(input.gateway, { rules: input.rules, threadId: input.threadId, userId: input.userId }),
+    );
 
     try {
         const result = await generateText({
@@ -288,7 +295,15 @@ const evaluateCase = async (ctx: ActionCtx, claim: Claim, onThread: (threadId: s
 
         if (wantsCorrectness) {
             const prompt = buildCorrectnessPrompt({ answer, expectedAnswer: claim.expectedAnswer, input: claim.input, rubric: claim.rubric });
-            const verdict = await judge({ gateway: gatewayFetch(ctx), prompt, rules, system: CORRECTNESS_JUDGE_SYSTEM_PROMPT, threadId: run.threadId, userId });
+            const verdict = await judge({
+                ctx,
+                gateway: gatewayFetch(ctx),
+                prompt,
+                rules,
+                system: CORRECTNESS_JUDGE_SYSTEM_PROMPT,
+                threadId: run.threadId,
+                userId,
+            });
 
             correctness = verdict.verdict;
             spend.add(verdict, prompt);
@@ -297,6 +312,7 @@ const evaluateCase = async (ctx: ActionCtx, claim: Claim, onThread: (threadId: s
         if (claim.judgeEnabled && retrieved && retrieved.chunks.length > 0) {
             const prompt = buildFaithfulnessPrompt({ answer, contexts: retrieved.chunks, question: claim.input });
             const verdict = await judge({
+                ctx,
                 gateway: gatewayFetch(ctx),
                 prompt,
                 rules,

@@ -163,7 +163,7 @@ export const resolveChatModel = (requested: string | undefined): string => {
  * Translate `runChatStart`'s bespoke error bodies — written for the web client —
  * into the public error shape.
  */
-const chatStartError = (status: number, body: { error?: string; message?: string; retryAfter?: number }): PublicApiError => {
+const chatStartError = (status: number, body: { code?: string; error?: string; message?: string; retryAfter?: number }): PublicApiError => {
     if (status === 403 && body.error?.startsWith("DAILY_")) {
         return new PublicApiError("daily_limit_reached", body.message ?? "Daily limit reached.", {
             limit: body.error,
@@ -188,7 +188,7 @@ const chatStartError = (status: number, body: { error?: string; message?: string
         return new PublicApiError("unauthenticated", "The API key's user could not be resolved.");
     }
 
-    if (status === 404) {
+    if (status === 404 || (status === 403 && body.code === THREAD_LOCKED_CODE)) {
         return new PublicApiError("not_found", "Thread not found.");
     }
 
@@ -261,6 +261,7 @@ const startChat = async (
         "outside_agent",
     );
     const body = (await response.json()) as {
+        code?: string;
         duplicate?: boolean;
         error?: string;
         message?: string;
@@ -270,6 +271,15 @@ const startChat = async (
         streamToken?: string;
         threadId?: string;
     };
+
+    // A retry of a send whose run's stream the retention sweep has removed: the prompt is saved and nothing is left to follow, so it
+    // answers as an interrupted reply, which the caller reads from the thread.
+    if (response.ok && body.duplicate === true && body.threadId && body.messageId && !body.streamId) {
+        return {
+            data: { duplicate: true, messageId: body.messageId, reasoning: "", status: INTERRUPTED, text: "", threadId: body.threadId },
+            status: 200,
+        };
+    }
 
     if (!response.ok || !body.threadId || !body.messageId || !body.streamId || !body.streamToken) {
         throw chatStartError(response.ok ? 500 : response.status, body);

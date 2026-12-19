@@ -85,7 +85,16 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { isMergeDestination, mergeSourceState } from "../auth/lib/merge-destination";
 import { mergeSkippedSteps } from "../auth/lib/setup-step-limits";
-import { beginAccountMove, endAccountMove, hasAccountMove, isErasing, MERGE_MARKER_MAX_AGE_MS, pinWritesInFlightUntil } from "./account-moves";
+import {
+    beginAccountMove,
+    CLEANUP_ADMISSION_MS,
+    endAccountMove,
+    erasureStateOf,
+    hasAccountMove,
+    MERGE_MARKER_MAX_AGE_MS,
+    reclaimStaleCleanupCandidates,
+    pinWritesInFlightUntil,
+} from "./account-moves";
 import { AUDIT_TABLES } from "./audit-triggers";
 import { hasClaimWithPrefix, prefixEnd, releaseClaimsWithPrefix } from "./claim-once";
 import { authLogger } from "./logger";
@@ -174,7 +183,14 @@ const NOT_MOVED = new Set(["cronRuns", "idempotencyClaims", "rateLimits"]);
  * scan position: its rows are made by the `threads` triggers as the guest's threads are imported, and the guest's "complete" mark
  * says nothing about the new account's own threads, so it is never carried over.
  */
-const NOT_COPIED = new Set(["eventWebhookDeliveries", "eventWebhookSubscriptions", "groupChatSkillIndex", "groupChatSkills", "pullRequestStateScans"]);
+const NOT_COPIED = new Set([
+    "eventWebhookDeliveries",
+    "eventWebhookRevocations",
+    "eventWebhookSubscriptions",
+    "groupChatSkillIndex",
+    "groupChatSkills",
+    "pullRequestStateScans",
+]);
 
 /**
  * The tables whose rows live on a user's shard — everything but `.global()` — sorted, but `threads` just before
@@ -218,11 +234,20 @@ const threadOnNewShard = async (db: ReturnType<typeof rawDb>, data: string): Pro
 /**
  * Per table, the fields each shard keeps itself and the merge never compares or carries over a row it replaces: the
  * thread's user-turn count (the messages triggers, which count down as the clear deletes the guest's messages and up as
- * the import adds them on the new shard) and the palette sync's vector ids, claim and refusal. A change to one is no
- * edit: they stay out of every digest ({@link rowDigest}), a replaced row keeps the new shard's values, and an inserted
- * thread's count is the new shard's own ({@link countUserTurns}).
+ * the import adds them on the new shard) and the palette sync's vector ids, claim and refusal; and a memory vector's owner key
+ * (`model|table|<owner>`, `model_table_userId`), which the memory read-back corrects on the new shard to the receiving account's
+ * (`memory/vector-scope-verify.ts`) when the merge copied it with the guest's. A change to one is no edit: they stay out of
+ * every digest ({@link rowDigest}), a replaced row keeps the new shard's values, and an inserted thread's count is the new
+ * shard's own ({@link countUserTurns}). An inserted row is written whole, the owner key with it. The key is a function of
+ * the row's model, table and owner, so leaving it out of a digest hides no edit of the account's.
  */
-const DERIVED_FIELDS: Readonly<Record<string, ReadonlyArray<string>>> = { threads: SEARCH_INTERNAL_FIELDS };
+const DERIVED_FIELDS: Readonly<Record<string, ReadonlyArray<string>>> = { embeddings_1024: ["model_table_userId"], threads: SEARCH_INTERNAL_FIELDS };
+
+/**
+ * Tables whose {@link DERIVED_FIELDS} grew after merges had already recorded import markers: such a marker holds the digest
+ * of the row with those fields in it, which {@link markerMatches} accepts too.
+ */
+const LEGACY_DIGEST_TABLES: ReadonlySet<string> = new Set(["embeddings_1024"]);
 
 const withoutDerived = (table: string, row: Record<string, unknown>): Record<string, unknown> => {
     const derived = DERIVED_FIELDS[table];
@@ -242,6 +267,8 @@ const derivedOf = (table: string, row: Record<string, unknown>): Record<string, 
 export const GLOBAL_USER_COLUMNS: Readonly<Record<string, ReadonlyArray<string>>> = {
     botOwners: ["ownerId"],
     chatFileAccess: ["userId"],
+    // A link is its chat's: it follows the owner, and the maker (an admin grantee) when that account is the one merged.
+    chatSnapshots: ["ownerId", "createdBy"],
     feedback: ["userId"],
     // Without this a guest's collection stays the guest's: the files that moved
     // point at it, and `requireOwnCollectionId` refuses the new owner.
@@ -267,6 +294,9 @@ export const GLOBAL_USER_COLUMNS: Readonly<Record<string, ReadonlyArray<string>>
     sharedPinRoutes: ["ownerId"],
     skillRatings: ["userId"],
     skills: ["userId"],
+    // The account a guest's saved send claims belong to follows the merge, so the account's erasure sweeps them; `userId` is the tag the
+    // claims on the owner shards carry and stays (`chat/start-claim.ts`).
+    startClaimRoutes: ["accountId"],
     // `userId` is moved by `mergeGrantsPage` before the loop below: a grant takes a revision past the merged count.
     threadAccess: ["ownerId", "grantedBy"],
     // Moved by the grant steps before the loop below, each a page sized to the invocation's D1 queries: `userId` by
@@ -284,6 +314,8 @@ export const GLOBAL_USER_TABLES_NOT_REASSIGNED: Readonly<Record<string, string>>
     account: "better-auth links the anonymous user itself",
     accountMoves:
         "the move marker of the account being merged or erased: it refuses pin writes from that account and names no content, and that account ends with the move, so nothing re-points it",
+    chatSnapshotBodies:
+        "carries its owner and maker only so a body whose link was never written is erased with them and swept at its own expiry (`chat/snapshots.ts`): the links, which are re-pointed, are what a merged account sees, and the rest lapses within 30 days",
     deviceCode: "a guest cannot approve a code, and a pending one lapses in 30 minutes",
     documentHistory: "an audit trail records who acted; it is not re-attributed",
     member: "a guest joins no organization",
@@ -326,6 +358,8 @@ export const NOT_USER_REFERENCE_FIELDS: Readonly<Record<string, string>> = {
     dispatchedBy: "a dispatch source",
     isAdvancedUser: "a flag",
     lastUserMessageAt: "a time",
+    maskOwner:
+        "the person whose sensitive terms masked the row: the guest's own preferences are not carried, so it keeps naming the guest and the row stays masked",
     pauseResetUnreported: "a flag: the provider gave no reset time for a rate-limit pause",
     platformUserId: "the person's id on a messenger platform",
     platformUsername: "the person's name on a messenger platform",
@@ -532,8 +566,22 @@ export const canonicalValue = (value: unknown): string => {
  * A row's content as it is stored ({@link canonicalValue} of its own fields, without the {@link DERIVED_FIELDS} of its
  * table), so a change between two reads shows.
  */
-const rowDigest = async (table: string, row: Record<string, unknown>): Promise<string> =>
-    hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonicalValue(withoutDerived(table, ownFields(row)))))));
+const digestOf = async (content: Record<string, unknown>): Promise<string> =>
+    hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonicalValue(content)))));
+
+const rowDigest = async (table: string, row: Record<string, unknown>): Promise<string> => await digestOf(withoutDerived(table, ownFields(row)));
+
+/** A row's digest with every field in it, as markers of tables in {@link LEGACY_DIGEST_TABLES} were recorded before their derived fields grew. */
+export const legacyRowDigest = async (row: Record<string, unknown>): Promise<string> => await digestOf(ownFields(row));
+
+/**
+ * Whether an import marker's digest (`marker`) is this row's: its current digest, or for a table in {@link LEGACY_DIGEST_TABLES} the
+ * digest a marker recorded before the change holds. A marker with no digest matches nothing.
+ */
+const markerMatches = async (table: string, row: Record<string, unknown>, marker: string | null | undefined): Promise<boolean> =>
+    marker !== null &&
+    marker !== undefined &&
+    (marker === (await rowDigest(table, row)) || (LEGACY_DIGEST_TABLES.has(table) && marker === (await legacyRowDigest(row))));
 
 /**
  * `rows` from the first, cut where their {@link canonicalValue} passes {@link CLEAR_PAGE_BYTES}; never fewer than one.
@@ -1246,6 +1294,27 @@ export const recordGuestMerge = internalMutation
     .mutation(async ({ args, ctx }) => {
         await recordMergeStart(ctx, args.from, args.to, ctx.now);
 
+        // The guest's `merging` marker, set before the job is queued: `accountMoves` is global, so the guest's side sees it from here. Until the
+        // job takes its first lease and marks the guest itself (`markGuestMerging`), an admin cleanup would otherwise find nothing and set its
+        // erasing marker, and the job would then stop and drop its progress before copying a row. A merge with no record (finished or stopped
+        // for good) gets none, and one whose job never runs lapses with the marker's age (`MERGE_MARKER_MAX_AGE_MS`).
+        if ((await storedClaim(ctx.db, MERGE_PROGRESS_SCOPE, args.from)) !== null) {
+            await beginAccountMove(ctx, args.from, "merging", ctx.now);
+        }
+
+        return null;
+    });
+
+/**
+ * The guest's `merging` marker alone, for a hand-over whose progress record could not be written (`lib/guest-merge-hand-over.ts`): the same
+ * marker, and so the same expiry, as {@link recordGuestMerge} writes, so a job that never runs lapses it all the same.
+ */
+export const markGuestHandedOver = internalMutation
+    .input({ from: v.string() })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        await beginAccountMove(ctx, args.from, "merging", ctx.now);
+
         return null;
     });
 
@@ -1319,10 +1388,19 @@ export const resumeStalledMerges = async (ctx: MutationCtx): Promise<{ dropped: 
             continue;
         }
 
+        if (to !== undefined) {
+            await reclaimStaleCleanupCandidates(ctx, to, now);
+        }
+
+        await reclaimStaleCleanupCandidates(ctx, from, now);
+
         const finished = to !== undefined && (await mergeFinished(ctx.db, from, now)) && !(await mergeCleanupPending(ctx, from, to));
         const stopped =
             !finished &&
-            (to === undefined || (progress !== null && progress.run >= MAX_MERGE_RUNS) || (await isErasing(ctx, to)) || (await isErasing(ctx, from)));
+            (to === undefined ||
+                (progress !== null && progress.run >= MAX_MERGE_RUNS) ||
+                (await erasureStateOf(ctx, to, now)) === "erasing" ||
+                (await erasureStateOf(ctx, from, now)) === "erasing");
 
         if (stopped) {
             // Its markers end with the record, so a merge that stopped here (the run cap, an erasure) no longer refuses the
@@ -1427,7 +1505,13 @@ const ERASURE_CHECK_STATEMENTS = 2;
  * wrote before the erasure's marker was visible to it stays the new account's (`docs/agents/guest-merge.md`).
  */
 const stoppedForErasure = async (ctx: Pick<MutationCtx, "db">, from: string, to: string, now: number): Promise<boolean> => {
-    if (!(await isErasing(ctx, from)) && !(await isErasing(ctx, to))) {
+    // A cleanup candidate never confirmed and gone stale is a dead run's: removed, so it is neither an erasure nor a reason to stop.
+    await reclaimStaleCleanupCandidates(ctx, from, now);
+    await reclaimStaleCleanupCandidates(ctx, to, now);
+
+    // Only an erasure stops the merge: an account deletion's marker, or a confirmed cleanup's. An unconfirmed candidate is the merge's own
+    // marker making the cleanup take it back, so the merge goes on and keeps its progress.
+    if ((await erasureStateOf(ctx, from, now)) !== "erasing" && (await erasureStateOf(ctx, to, now)) !== "erasing") {
         return false;
     }
 
@@ -1533,6 +1617,16 @@ const olderVersionOfDeleted = async (ctx: Pick<MutationCtx, "db">, from: string,
     }
 
     return (await storedClaim(ctx.db, IMPORT_MARKER_SCOPE, markerKey(from, "memories", newer))) !== null;
+};
+
+/**
+ * Whether the account removed this host from its allowlist: an incoming merge does not copy the guest's approval of it, whenever the
+ * guest made it. Only the account approving the host again (which clears the removal) restores it.
+ */
+const hostRevokedOn = async (ctx: Pick<MutationCtx, "db">, userId: string, host: string): Promise<boolean> => {
+    const { page } = await ctx.db.eventWebhookRevocations.findMany({ consistency: "primary", where: { host, userId } });
+
+    return page.length > 0;
 };
 
 /**
@@ -1752,7 +1846,11 @@ export const importShardRows = internalMutation
                 // No marker: never here. A marker: the merge wrote it and the new account deleted it since.
                 write = written === null;
 
-                const skipped = write && (filteredDigest === null || (args.table === "memories" && (await olderVersionOfDeleted(ctx, args.from, row))));
+                const skipped =
+                    write &&
+                    (filteredDigest === null ||
+                        (args.table === "memories" && (await olderVersionOfDeleted(ctx, args.from, row))) ||
+                        (args.table === "eventWebhookHosts" && (await hostRevokedOn(ctx, args.to, String(row["host"])))));
 
                 if (skipped) {
                     // An older version of a memory the account deleted after the merge copied it (the delete's walk ran before this
@@ -1779,7 +1877,7 @@ export const importShardRows = internalMutation
                 if (current === wanted) {
                     // Already the guest's row: remember it, so a later guest edit may still follow.
                     write = written !== wanted;
-                } else if (written === current) {
+                } else if (await markerMatches(args.table, existing, written)) {
                     await db.replace(args.table, id, { ...withoutDerived(args.table, ownFields(reowned)), ...derivedOf(args.table, existing) });
                     write = true;
                 } else if (written === null) {
@@ -2012,7 +2110,7 @@ export const dropRowsGoneFromGuest = internalMutation
                 .withIndex("by_scope_key", (q) => q.eq("scope", IMPORT_MARKER_SCOPE).eq("key", markerKey(args.from, args.table, id)))
                 .first();
 
-            if (marker !== null && marker.result === (await rowDigest(args.table, existing))) {
+            if (marker !== null && (await markerMatches(args.table, existing, marker.result))) {
                 // The thread's Events were copied with it. Its id is the guest's, so the new account holds those Events only as the
                 // merge's copies. One batch per call: the rest goes to `drainTakenBackThread`, on the new shard, without this merge's
                 // lease, since the merge can finish before the drain runs.
@@ -2937,7 +3035,19 @@ export const beginMergeRun = internalMutation
         await markGuestMerging(ctx, args.from, args.to, now);
         await beginImporting(ctx, args.from, args.to, now);
 
-        if ((await isErasing(ctx, args.to)) || (await isErasing(ctx, args.from))) {
+        // A cleanup candidate that was never confirmed and has gone stale is a dead run's: it is removed, so it is neither an erasure nor a wait.
+        await reclaimStaleCleanupCandidates(ctx, args.to, now);
+        await reclaimStaleCleanupCandidates(ctx, args.from, now);
+
+        const states = new Set([await erasureStateOf(ctx, args.from, now), await erasureStateOf(ctx, args.to, now)]);
+
+        // A cleanup's marker still within its admission is only a candidate: the marker this merge has just written makes the cleanup take it
+        // back. The merge waits and tries again, with its progress and its markers, instead of ending for an erasure that is not going to be.
+        if (!states.has("erasing") && states.has("admitting")) {
+            return { cleanup: false, finished: false, pinWritesUntil: now + CLEANUP_ADMISSION_MS, stopped: false, superseded: false };
+        }
+
+        if (states.has("erasing")) {
             await endImporting(ctx, args.from, args.to, now);
             await endGuestMerging(ctx, args.from);
             // The merge ends here: nothing is left for the stalled-merge sweep to restart.
@@ -3427,7 +3537,7 @@ const STEPS: Readonly<Record<MergePhase, (context: MergeContext, state: MergeSta
         }
 
         state.calls -= 1;
-        const { erasing, hasMore }: { erasing?: boolean; hasMore: boolean } = await call(
+        const { deferred, erasing, hasMore }: { deferred?: boolean; erasing?: boolean; hasMore: boolean } = await call(
             references.reassignPins,
             { from, threadId: route.threadId, to },
             route.ownerId,
@@ -3435,6 +3545,13 @@ const STEPS: Readonly<Record<MergePhase, (context: MergeContext, state: MergeSta
 
         if (erasing === true) {
             return await stopKeepingGuest(context, state);
+        }
+
+        // A cleanup candidate within its admission: the merge waits and calls again, with its progress.
+        if (deferred === true) {
+            state.deferMs = PLUGIN_BUSY_RECHECK_MS;
+
+            return false;
         }
 
         if (!hasMore) {
@@ -3553,7 +3670,7 @@ const STEPS: Readonly<Record<MergePhase, (context: MergeContext, state: MergeSta
         }
 
         state.calls -= 1;
-        const { erasing, hasMore }: { erasing?: boolean; hasMore: boolean } = await call(
+        const { deferred, erasing, hasMore }: { deferred?: boolean; erasing?: boolean; hasMore: boolean } = await call(
             references.reassignPins,
             { from, threadId: route.threadId, to },
             route.ownerId,
@@ -3561,6 +3678,13 @@ const STEPS: Readonly<Record<MergePhase, (context: MergeContext, state: MergeSta
 
         if (erasing === true) {
             return await stopKeepingGuest(context, state);
+        }
+
+        // A cleanup candidate within its admission: the merge waits and calls again, with its progress.
+        if (deferred === true) {
+            state.deferMs = PLUGIN_BUSY_RECHECK_MS;
+
+            return false;
         }
 
         if (!hasMore && route.ownerId !== from && route.ownerId !== to) {

@@ -20,6 +20,7 @@ import { threadSearchMessageTriggers, threadSearchTriggers } from "./agent/threa
 import { vGoalRunConfig, vGoalStatus as vThreadGoalStatus, vGoalStopReason, vGoalVerdict, vPinnedGoal } from "./chat/goals/validators";
 import { groupSkillIndexTriggers } from "./chat/group/skill-index";
 import { vGroupChat } from "./chat/group/validators";
+import { vSnapshotMessage } from "./chat/lib/snapshot-validators";
 import { runStreamingAgentFields } from "./chat/lib/streaming-run-args";
 import { vToolRunConfig } from "./chat/lib/tool-run-config";
 import { vCodingAgentAssignment, vCodingAgentId, vCodingAgentRunStatus } from "./coding-agents/validators";
@@ -181,12 +182,28 @@ export const schema = defineSchema({
      * for a user, that user cannot add pins (`lib/account-moves.ts`). Global, so every shard reads it; written before the move starts.
      */
     accountMoves: defineTable({
+        // When a cleanup's erasing marker was confirmed (`lib/account-moves.ts#confirmCleanupMarker`): from then on it is an erasure a merge
+        // stops for. Unset while the marker is only a candidate, which a merge waits out.
+        admittedAt: v.optional(v.number()),
+        // Set to the account's id on the admin cleanup's erasing marker, and unique: a second cleanup's insert for the same account is
+        // refused by the database, which is the one exclusive admission a global table gives (its statements share no transaction).
+        cleanupKey: v.optional(v.string()),
         createdAt: v.number(),
+        // When the cleanup pass that holds this erasing marker began to delete the guest (`lib/account-moves.ts#markCleanupDeletionBegun`). Set on
+        // the row, so it outlasts a pass that defers, a lost reply and a takeover: a marker with it set is only ever kept or taken on by the
+        // next pass, never released, so no merge copies a partly erased guest.
+        deletionBegunAt: v.optional(v.number()),
         kind: v.union(v.literal("erasing"), v.literal("importing"), v.literal("merging")),
+        // The run that set an erasing marker for the admin cleanup (`admin/cleanup.ts`); absent on the account deletion's marker. A run
+        // releases only the marker that names it, and the orphan sweep (`lib/account-moves-sweep.ts`) touches only markers that carry it.
+        leaseId: v.optional(v.string()),
         userId: v.string(),
     })
         .global()
-        .index("by_user", ["userId"]),
+        .index("by_user", ["userId"])
+        // The orphan sweep pages the erasing markers (`lib/account-moves-sweep.ts`): a kind index reads them alone, never the other kinds.
+        .index("by_kind", ["kind"])
+        .index("by_cleanup_key", ["cleanupKey"], { unique: true }),
 
     // One coding-agent session on a paired device (`acp/`): the thread it runs
     // in, which agent and folder (labels only; paths never leave the desktop) and
@@ -353,6 +370,14 @@ export const schema = defineSchema({
         searchIncludeSourcesByDefault: v.optional(v.boolean()),
         searchProvider: v.optional(v.string()),
         selectedModel: v.optional(v.string()),
+        /**
+         * The person's sensitive terms (`chat/lib/sensitive-terms.ts`): one ciphertext (`lib/encryption.ts`, `sensitive-terms`) of a
+         * JSON list. Server-only, like `mcpSecretHeaders`: `redactPreferences` removes it from every client view and the audit
+         * history leaves it out. A chat run reads it where it builds the model's input (`chat/sensitive-terms-store.ts`).
+         */
+        sensitiveTermsEncrypted: v.optional(v.string()),
+        // Mask the person's sensitive terms in image and video prompts too (`chat/sensitive-terms-store.ts`). Absent = off.
+        sensitiveTermsInMedia: v.optional(v.boolean()),
         showTimestamps: v.optional(v.boolean()),
         // Per-tool permission overrides, keyed `builtin:<tool>` / `mcp:<server>:<tool>`
         // (see chat/lib/tool-permissions.ts). Absent key = the tool's default mode.
@@ -802,6 +827,50 @@ export const schema = defineSchema({
         .index("by_user_and_status", ["userId", "status"])
         .index("by_user_and_createdAt", ["userId", "createdAt"]),
 
+    /**
+     * The frozen messages of one `chatSnapshots` row, read only by id once the row has passed its checks, and deleted with it. It
+     * carries its own owner, maker and expiry so a body whose row was never written (the two inserts have no transaction between them,
+     * and a worker can stop between them) is still reached by the expiry sweep and by erasure, which otherwise start from the row.
+     */
+    chatSnapshotBodies: defineTable({
+        createdBy: v.string(),
+        expiresAt: v.number(),
+        messages: v.array(vSnapshotMessage),
+        ownerId: v.string(),
+    })
+        .global()
+        .index("by_createdBy", ["createdBy"])
+        .index("by_expiresAt", ["expiresAt"])
+        .index("by_ownerId", ["ownerId"]),
+
+    /**
+     * A reviewed, frozen, expiring public copy of a chat's active path (`chat/snapshots.ts`). This row is the metadata the owner's list,
+     * the expiry check and the sweep read; the messages are in `chatSnapshotBodies` behind `bodyId`, so none of those reads pays for a
+     * body. The link's token is never stored, only its SHA-256. `.global()`: an anonymous reader finds the row by the token's hash with
+     * no shard to route to. `ownerId` is the chat's owner, `createdBy` whoever made the link (an admin grantee may); the owner and the
+     * maker can both list and revoke it.
+     */
+    chatSnapshots: defineTable({
+        audience: v.union(v.literal("anyone"), v.literal("organization")),
+        bodyId: v.id("chatSnapshotBodies"),
+        createdAt: v.number(),
+        createdBy: v.string(),
+        expiresAt: v.number(),
+        includesToolDetails: v.boolean(),
+        messageCount: v.number(),
+        organizationId: v.optional(v.string()),
+        ownerId: v.string(),
+        threadId: v.id("threads"),
+        title: v.optional(v.string()),
+        tokenHash: v.string(),
+    })
+        .global()
+        .index("by_tokenHash", ["tokenHash"])
+        .index("by_thread", ["threadId"])
+        .index("by_owner", ["ownerId"])
+        .index("by_createdBy", ["createdBy"])
+        .index("by_expiresAt", ["expiresAt"]),
+
     cleanupConfigs: defineTable({
         batchSize: v.number(),
         isEnabled: v.boolean(),
@@ -1158,6 +1227,7 @@ export const schema = defineSchema({
 
     embeddings_128: defineTable({
         archived: v.optional(v.boolean()),
+        memory_bucket: v.optional(v.string()),
         memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
@@ -1182,6 +1252,7 @@ export const schema = defineSchema({
 
     embeddings_256: defineTable({
         archived: v.optional(v.boolean()),
+        memory_bucket: v.optional(v.string()),
         memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
@@ -1206,6 +1277,7 @@ export const schema = defineSchema({
 
     embeddings_512: defineTable({
         archived: v.optional(v.boolean()),
+        memory_bucket: v.optional(v.string()),
         memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
@@ -1230,6 +1302,7 @@ export const schema = defineSchema({
 
     embeddings_768: defineTable({
         archived: v.optional(v.boolean()),
+        memory_bucket: v.optional(v.string()),
         memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
@@ -1255,6 +1328,7 @@ export const schema = defineSchema({
     embeddings_1024: defineTable({
         // Thread title/summary vectors only (`agent/thread-search.ts`): whether the thread is archived, for a filter on it.
         archived: v.optional(v.boolean()),
+        memory_bucket: v.optional(v.string()),
         memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
@@ -1275,12 +1349,13 @@ export const schema = defineSchema({
             index: "embeddings-1024",
             // `archived` only here: thread vectors live in this table alone (bge-m3, `agent/thread-search-plan.ts`).
             // `memory_scope` only here too: memory vectors are bge-m3 (`memory/dedup.ts`), so they live in this table alone.
-            metadata: ["model_table_userId", "model_table_threadId", "archived", "memory_scope"],
+            metadata: ["model_table_userId", "model_table_threadId", "archived", "memory_scope", "memory_bucket"],
             metric: "cosine",
         }),
 
     embeddings_1408: defineTable({
         archived: v.optional(v.boolean()),
+        memory_bucket: v.optional(v.string()),
         memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
@@ -1305,6 +1380,7 @@ export const schema = defineSchema({
 
     embeddings_1536: defineTable({
         archived: v.optional(v.boolean()),
+        memory_bucket: v.optional(v.string()),
         memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
@@ -1457,6 +1533,19 @@ export const schema = defineSchema({
 
     // The owner's approved callback hosts for Events webhooks (`auth/event-webhook-hosts.ts`). Written only from the owner's session.
     eventWebhookHosts: defineTable({
+        createdAt: v.number(),
+        host: v.string(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_userId_createdAt", ["userId", "createdAt"])
+        .index("by_userId_host", ["userId", "host"])
+        // The removal of a host reads its rows newest first (`auth/event-webhook-hosts.ts`).
+        .index("by_userId_host_createdAt", ["userId", "host", "createdAt"]),
+
+    // A host the owner removed: a merge that resumes after the removal skips it rather than copy the approval back. Cleared when the owner
+    // approves the host again (`auth/event-webhook-hosts.ts`).
+    eventWebhookRevocations: defineTable({
         createdAt: v.number(),
         host: v.string(),
         userId: v.string(),
@@ -1663,6 +1752,8 @@ export const schema = defineSchema({
         progress: v.optional(v.number()),
         requestedAt: v.number(),
         requestType: v.union(v.literal("export"), v.literal("deletion"), v.literal("access")),
+        // An export's second file, the removed callback hosts (`public-api/gdpr.ts`); expires and is erased with `storageId`.
+        revocationsStorageId: v.optional(v.string()),
         status: v.union(v.literal("pending"), v.literal("processing"), v.literal("completed"), v.literal("failed"), v.literal("cancelled")),
         storageId: v.optional(v.string()),
         userEmail: v.string(),
@@ -1730,9 +1821,12 @@ export const schema = defineSchema({
         // What the guarded work produced, for a retry to pick up instead of doing it again (a title run's model answer).
         result: v.optional(v.string()),
         scope: v.string(),
+        // The chat a saved `chat-start` claim holds the ids of: erased with it (`purgeClaimsOfThread`), so the ids never outlive it.
+        threadId: v.optional(v.string()),
         userId: v.optional(v.string()),
     })
         .index("by_scope_key", ["scope", "key"])
+        .index("by_scope_threadId", ["scope", "threadId"])
         .index("by_expiresAt", ["expiresAt"])
         .index("by_leaseExpiresAt", ["leaseExpiresAt"])
         .index("by_userId", ["userId"]),
@@ -2173,6 +2267,10 @@ export const schema = defineSchema({
         // Whether the run that wrote this row ran on the device, stamped when the run finishes (`agent/followup-suggestions.ts`).
         // Unset on rows from before the stamp, which fall back to the endpoint's current type.
         localRun: v.optional(v.boolean()),
+        // In a shared thread, the person whose sensitive terms the row's text was masked with (`chat/lib/sensitive-terms.ts`): the row
+        // holds placeholders, and only that person's own reads restore them. Server-only (`SERVER_ONLY_MESSAGE_COLUMNS`); unset on a private
+        // thread's rows and on every row written before the field.
+        maskOwner: v.optional(v.string()),
         message: v.optional(v.any()),
         model: v.optional(v.string()),
         order: v.number(),
@@ -3746,6 +3844,25 @@ export const schema = defineSchema({
             };
         }),
 
+    /**
+     * Where a collaborator's saved send claims live: the chat owner's shard. A collaborator's send is claimed on the owner's shard
+     * (`chat/start-claim.ts`), out of reach of the collaborator's own account erasure, so the claim's writer records the route here
+     * and the erasure sweeps each owner shard it names (`gdpr/steps.ts#eraseStartClaimsOnOwnerShards`). One row per pair.
+     */
+    startClaimRoutes: defineTable({
+        // The account the sender is: the sender's own id at first, and the account a guest merged into after a guest merge
+        // (`lib/account-merge.ts` re-points it), so the erasure of that account finds the claims the guest made.
+        accountId: v.string(),
+        createdAt: v.number(),
+        ownerId: v.string(),
+        // The id the claims on the owner's shard are tagged with: it never changes.
+        userId: v.string(),
+    })
+        .global()
+        .index("by_account", ["accountId"])
+        .index("by_owner", ["ownerId"])
+        .index("by_user_and_owner", ["userId", "ownerId"]),
+
     streamDeltas: defineTable({
         end: v.number(),
         parts: v.array(v.any()),
@@ -4510,6 +4627,10 @@ export const schema = defineSchema({
         // Set once the chat has a share card (`agent/share-card.ts`): the gate of the card trigger, and the due time of its pending
         // activity sync (0 = none pending). Written only by the card writers and the trigger's job; never a client field.
         shareCard: v.optional(v.number()),
+        // When this chat last stopped being shareable (locked, trashed, made temporary): a snapshot link made at or before it is dead
+        // for good, whatever state the chat is in now or what the removal job does (`chat/snapshots.ts#threadStillShareable`).
+        // Only ever moved forward, by the write that ends sharing; restore and passcode removal never clear it.
+        snapshotsEndedAt: v.optional(v.number()),
         // The newest snooze ordering: an owner's choice time (client clock, capped at the server's) or a wake's server time.
         // A queued snooze or unsnooze chosen before it changes nothing (`agent/table-writes.ts#setThreadSnooze`).
         snoozeChosenAt: v.optional(v.number()),
@@ -4688,6 +4809,10 @@ export const schema = defineSchema({
         pauseId: v.optional(v.string()),
         // When the one reminder push for this pending request went out (`lib/approval-reminder.ts`). Absent until it does.
         reminderSentAt: v.optional(v.number()),
+        // The reply the request belongs to: `config.replyKey`, else the stream that answered it (`replyKeyOfStream` resolves the
+        // same). Indexed so a stop that names a reply reads only that reply's pending requests. Absent on rows written before it
+        // existed (`backfill-approval-reply-key`); `discardPausedThreadSecrets` still reads those through the pending index.
+        replyKey: v.optional(v.string()),
         resolvedAt: v.optional(v.number()),
         resolvedBy: v.optional(v.string()),
         // Whether the request is a `requestSecret` card (false: a plain approval or a question). Absent on rows written before it
@@ -4701,6 +4826,10 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_approvalId", ["approvalId"])
         .index("by_threadId", ["threadId"])
+        // The reply a stream belongs to (`replyKeyOfStream`): one stream's snapshots, not the thread's whole history.
+        .index("by_threadId_streamId", ["threadId", "streamId"])
+        // A named stop's pending requests of one reply (`discardPausedThreadSecrets`).
+        .index("by_threadId_status_replyKey", ["threadId", "status", "replyKey"])
         // Auto-archive's "does this thread still wait on a person" (`agent/auto-archive.ts`).
         .index("by_threadId_status_createdAt", ["threadId", "status", "createdAt"])
         .index("by_status_createdAt", ["status", "createdAt"])

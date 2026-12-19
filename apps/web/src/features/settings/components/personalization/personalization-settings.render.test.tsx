@@ -52,6 +52,11 @@ vi.mock("sonner", () => {
     return { toast: { error: vi.fn(), success: vi.fn() } };
 });
 
+// The terms editor has its own test (`sensitive-terms-settings.render.test.tsx`); this page's test is about the profile fields.
+vi.mock("./sensitive-terms-settings", () => {
+    return { default: () => null };
+});
+
 vi.mock("@/lib/analytics", () => {
     return { trackEvent: vi.fn() };
 });

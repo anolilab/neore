@@ -4,6 +4,8 @@ import type { PaginationOptions, PaginationResult } from "lunorash/server";
 import { internal } from "../../_generated/internal";
 import type { Id } from "../../_generated/dataModel";
 import { parse } from "../../lib/validators";
+import { sharedBatchMaskFor } from "../../chat/lib/shared-thread-mask";
+import { maskStoredRow } from "../../chat/lib/sensitive-terms";
 import { serializeMessage } from "../mapping";
 import { toUIMessages, type UIMessage } from "../ui-messages";
 import type { MessageDoc } from "../validators";
@@ -167,11 +169,16 @@ export const saveMessages = async (
         }
     }
 
+    // A shared thread's rows are stored masked with their author's terms. Only an action can read another shard's terms, so a
+    // mutation (no `runAction`) stores its rows as they are.
+    const shared = "runAction" in context && args.threadId ? await sharedBatchMaskFor(context, args.threadId as Id<"threads">, args.userId) : undefined;
+
     const result = await context.runMutation(internal.agent.messages.addMessages, {
         agentName: args.agentName,
         embeddings,
         failPendingSteps: args.failPendingSteps ?? false,
         ...(args.fromUser === true && { fromUser: true }),
+        ...(shared && { maskOwner: shared.owner }),
         messages: (await Promise.all(
             args.messages.map(async (m, i) => {
                 const { fileIds, message } = await serializeMessage(context, m);
@@ -182,11 +189,18 @@ export const saveMessages = async (
                     allFileIds.push(...fileIds);
                 }
 
-                return parse(vMessageWithMetadata, {
+                const row = parse(vMessageWithMetadata, {
                     ...base,
                     message,
                     ...(allFileIds.length > 0 && { fileIds: allFileIds }),
                 });
+
+                if (!shared) {
+                    return row;
+                }
+
+                // `maskOwner` travels once for the batch (`addMessages`), not per row.
+                return maskStoredRow(row, shared.mask);
             }),
         )) as any, // Messages with string IDs cast to proper schema
         pendingMessageId: args.pendingMessageId as Id<"messages"> | undefined,

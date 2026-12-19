@@ -18,6 +18,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { resolveLeafRow } from "../agent/branch-rows";
 import { addMessagesHandler, getMaxMessage } from "../agent/messages";
+import { maskRowsOnThisShard } from "../chat/sensitive-terms-store";
 import { callerSignInStanding } from "../auth/lib/caller-session";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { enqueueJob } from "../lib/job-queue";
@@ -1469,9 +1470,20 @@ export const postRunResult = internalMutation
         // An unbranched one needs no explicit parent (the previous row is it).
         const leaf = thread.activeLeafMessageId ? await resolveLeafRow(ctx, thread._id, thread.activeLeafMessageId) : null;
 
+        // The agent's report can quote what it read in the owner's files, terms included: in a shared thread it is stored masked with the
+        // owner's. The thread is theirs, so their terms are on this shard and the `null` only satisfies the type.
+        const masked = await maskRowsOnThisShard(ctx, thread, args.userId, [
+            { message: { content: args.text, role: "assistant" as const }, status: "success" as const },
+        ]);
+
+        if (!masked) {
+            return null;
+        }
+
         await addMessagesHandler(ctx, {
             agentName: args.agentName,
-            messages: [{ message: { content: args.text, role: "assistant" }, status: "success" }],
+            ...(masked.maskOwner !== undefined && { maskOwner: masked.maskOwner }),
+            messages: masked.rows,
             overrideOrder: (last?.order ?? -1) + 1,
             ...(leaf && { parentMessageId: leaf._id }),
             threadId: thread._id,

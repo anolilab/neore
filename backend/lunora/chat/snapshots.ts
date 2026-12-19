@@ -1,0 +1,609 @@
+/**
+ * Snapshot links: a reviewed, FROZEN, EXPIRING public copy of a chat's active path, as the alternative to the live public link.
+ *
+ * - `previewSnapshot` shows the owner exactly what a reader will see (redacted, files as placeholders, tool details only if asked) and a
+ *   digest of it. `createSnapshot` rebuilds the same content and refuses (`CONFLICT`) if its digest is not the one reviewed, so a message
+ *   that landed in between never rides along unreviewed.
+ * - The copy is stored in `chatSnapshotBodies`; the row a reader finds by the token's SHA-256 is `chatSnapshots`, which carries the
+ *   expiry and the audience. The live chat is not exposed by the link.
+ * - `getSnapshot` is the one anonymous read. An unknown, expired, revoked, deleted-with-its-chat or wrong-audience token answers
+ *   `null` alike, and expiry is decided on every read, not by the sweep.
+ * - Who may make one: the chat's owner or an admin grantee, on a chat that is not locked, trashed, deleted, temporary or host-run.
+ *   Both may list and revoke the links they made; the owner also the ones a grantee made on their chat.
+ */
+import { LunoraError, v } from "lunorash/server";
+
+import type { Doc, Id } from "../_generated/dataModel";
+import { internal } from "../_generated/internal";
+import { internalMutation, internalQuery } from "../_generated/server";
+import { isOrgMember } from "../agent/org-share";
+import { callOnShard } from "../lib/cross-shard";
+import { ONE_DAY_MS } from "../lib/constants";
+import { authMutation, authQuery, publicAction, rateLimit } from "../lib/crpc";
+import { getSessionUser } from "../lib/crpc-auth-helpers";
+import { rateLimitGuard, shareLinkBucket } from "../lib/rate-limiter";
+import { systemDb } from "../lib/rls/scope";
+import { MAX_LENGTH } from "../lib/validators";
+import { SNAPSHOT_MAX_PER_OWNER, SNAPSHOT_MAX_PER_THREAD } from "./lib/snapshot";
+import { buildSnapshotDraft, makerMayStillShare, notShareable, snapshotRefusal } from "./lib/snapshot-draft";
+import { SNAPSHOT_ERROR_CODES } from "./lib/snapshot-error-codes";
+import {
+    deleteSnapshotRows,
+    hashSnapshotToken,
+    newSnapshotToken,
+    SNAPSHOT_REMOVAL_BATCH,
+    SNAPSHOT_TOKEN_MAX_LENGTH,
+    snapshotsOfThread,
+} from "./lib/snapshot-store";
+import { vAudience, vSnapshotMessage } from "./lib/snapshot-validators";
+
+/** What an owner's list shows of a link: never the token (only its hash is kept, so a link cannot be shown again) and never the content. */
+const vSnapshotListed = v.object({
+    audience: vAudience,
+    createdAt: v.number(),
+    expiresAt: v.number(),
+    id: v.string(),
+    includesToolDetails: v.boolean(),
+    messageCount: v.number(),
+    threadId: v.string(),
+    title: v.optional(v.string()),
+});
+
+const SNAPSHOT_EXPORT_PAGE = 50;
+
+/**
+ * The most links the owner's list reads of each kind (made, owned). A named ceiling well above the caps, not the cap itself: the caps
+ * are enforced on create, but a list cut at the cap would leave a person over it (an old row, a race) unable to see, and so to revoke,
+ * the rest. Revoking brings the remainder into view.
+ */
+const SNAPSHOT_LIST_CEILING = 500;
+
+const vDays = v.union(v.literal(1), v.literal(7), v.literal(30));
+
+const vDraft = v.object({
+    canUseOrganization: v.boolean(),
+    digest: v.string(),
+    messages: v.array(vSnapshotMessage),
+    organizationId: v.optional(v.string()),
+    ownerId: v.string(),
+    title: v.optional(v.string()),
+});
+
+/** The draft as an internal query, for `createSnapshot` (a mutation reads through it, as `toggleThreadVisibility` reads access). */
+export const readDraft = internalQuery
+    .input({ includeToolDetails: v.boolean(), threadId: v.id("threads"), userId: v.string().max(MAX_LENGTH.id) })
+    .output(vDraft)
+    .query(async ({ args, ctx: context }) => await buildSnapshotDraft(context, args));
+
+/** The create's last look at the maker's access (`lib/snapshot-draft.ts#makerMayStillShare`), once its rows are in. */
+export const makerMayShare = internalQuery
+    .input({ organizationId: v.optional(v.string().max(MAX_LENGTH.id)), threadId: v.id("threads"), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.boolean())
+    .query(async ({ args, ctx: context }) => await makerMayStillShare(context, args));
+
+/**
+ * What the owner reviews before creating: every message a reader will see and the digest to send back. Nothing of the chat's owner or
+ * organization leaves here beyond whether the organization audience is open to the caller and, only then (the caller and the owner are
+ * both members, so it is theirs to know), which organization it is: the one the review names and the digest is bound to.
+ */
+export const previewSnapshot = authQuery
+    .input({ includeToolDetails: v.boolean(), threadId: v.id("threads") })
+    .output(
+        v.object({
+            canUseOrganization: v.boolean(),
+            digest: v.string(),
+            messages: v.array(vSnapshotMessage),
+            organizationId: v.optional(v.string()),
+            title: v.optional(v.string()),
+        }),
+    )
+    .query(async ({ args, ctx: context }) => {
+        const { canUseOrganization, digest, messages, organizationId, title } = await buildSnapshotDraft(context, { ...args, userId: context.user.userId });
+
+        return {
+            canUseOrganization,
+            digest,
+            messages,
+            ...(canUseOrganization && organizationId !== undefined && { organizationId }),
+            ...(title !== undefined && { title }),
+        };
+    });
+
+export const createSnapshot = authMutation
+    .use(rateLimit("sharing/create"))
+    .input({
+        audience: vAudience,
+        days: vDays,
+        digest: v.string().max(MAX_LENGTH.short),
+        includeToolDetails: v.boolean(),
+        threadId: v.id("threads"),
+    })
+    .output(v.object({ expiresAt: v.number(), id: v.string(), token: v.string() }))
+    .mutation(async ({ args, ctx: context }) => {
+        const { impersonatedBy, userId } = context.user;
+
+        // A public link is the person's own act: an admin acting as them makes none.
+        if (impersonatedBy) {
+            throw new LunoraError("FORBIDDEN", "A snapshot cannot be shared while impersonating");
+        }
+
+        const draft = await context.runQuery(internal.chat.snapshots.readDraft, {
+            includeToolDetails: args.includeToolDetails,
+            threadId: args.threadId,
+            userId,
+        });
+
+        if (draft.digest !== args.digest) {
+            throw new LunoraError("CONFLICT", "This chat changed since you reviewed it. Review it again.");
+        }
+
+        if (args.audience === "organization" && (!draft.canUseOrganization || draft.organizationId === undefined)) {
+            throw notShareable("This chat is not in an organization you belong to.");
+        }
+
+        const db = systemDb(context);
+        // Unexpired rows only, in the query: expired ones still waiting for the sweep must neither fill the page nor count against the caps.
+        // Three caps: the chat's, its owner's, and the maker's own (an admin grantee's links on other people's chats count against the
+        // other owner's cap, not theirs, so without this a person could hold more links than their list can show and revoke).
+        const [ownerRows, threadRows, madeRows] = await Promise.all([
+            db.chatSnapshots.findMany({
+                consistency: "primary",
+                limit: SNAPSHOT_MAX_PER_OWNER,
+                where: { expiresAt: { gt: context.now }, ownerId: draft.ownerId },
+            }),
+            db.chatSnapshots.findMany({
+                consistency: "primary",
+                limit: SNAPSHOT_MAX_PER_THREAD,
+                where: { expiresAt: { gt: context.now }, threadId: args.threadId },
+            }),
+            db.chatSnapshots.findMany({
+                consistency: "primary",
+                limit: SNAPSHOT_MAX_PER_OWNER,
+                where: { createdBy: userId, expiresAt: { gt: context.now } },
+            }),
+        ]);
+
+        if (
+            ownerRows.page.length >= SNAPSHOT_MAX_PER_OWNER ||
+            threadRows.page.length >= SNAPSHOT_MAX_PER_THREAD ||
+            madeRows.page.length >= SNAPSHOT_MAX_PER_OWNER
+        ) {
+            throw new LunoraError("BAD_REQUEST", "There are too many snapshot links. Revoke one first.", { data: { code: SNAPSHOT_ERROR_CODES.tooMany } });
+        }
+
+        const token = newSnapshotToken();
+        const expiresAt = context.now + args.days * ONE_DAY_MS;
+        const tokenHash = await hashSnapshotToken(token);
+        const bodyId = await db.insert("chatSnapshotBodies", { createdBy: userId, expiresAt, messages: draft.messages, ownerId: draft.ownerId });
+        let id: Id<"chatSnapshots"> | undefined;
+
+        // The two inserts are `.global()` statements with no transaction between them: whatever fails after the body is in must take it
+        // (and the row, once there) back out, or its messages stay in a row no revoke, sweep or erasure starts from.
+        try {
+            id = await db.insert("chatSnapshots", {
+                audience: args.audience,
+                bodyId,
+                createdAt: context.now,
+                createdBy: userId,
+                expiresAt,
+                includesToolDetails: args.includeToolDetails,
+                messageCount: draft.messages.length,
+                ...(args.audience === "organization" && { organizationId: draft.organizationId }),
+                ownerId: draft.ownerId,
+                threadId: args.threadId,
+                ...(draft.title !== undefined && { title: draft.title }),
+                tokenHash,
+            });
+
+            // The owner's and the chat's caps are decided on the chat's owner's shard, where creates are serialized. The maker's is not:
+            // an admin grantee's creates on different owners' chats run on different shards and can both read "49" above. So count again
+            // now that this link is in. Whichever create counts last sees every link inserted before it, so two cannot both stay over the
+            // cap (at worst both back out and one retry succeeds).
+            const afterInsert = await db.chatSnapshots.findMany({
+                consistency: "primary",
+                limit: SNAPSHOT_MAX_PER_OWNER + 1,
+                where: { createdBy: userId, expiresAt: { gt: context.now } },
+            });
+
+            if (afterInsert.page.length > SNAPSHOT_MAX_PER_OWNER) {
+                throw new LunoraError("BAD_REQUEST", "There are too many snapshot links. Revoke one first.", { data: { code: SNAPSHOT_ERROR_CODES.tooMany } });
+            }
+
+            // There is no lock between this create and an account's erasure, which removes the maker's grant on the chat and then drains the
+            // snapshot rows it made. A create that passed the check above before the grant went, and inserted after the drain, would leave
+            // rows naming an erased account until they expire. Whichever order they ran in, the grant is gone before the drain ends, so
+            // asking again now, with the rows in, either sees the access (the drain, still to come, takes the rows) or backs them out.
+            // An organization link is asked the same for the maker's membership: it is what let them offer that audience.
+            const organizationId = args.audience === "organization" ? draft.organizationId : undefined;
+
+            if (
+                !(await context.runQuery(internal.chat.snapshots.makerMayShare, {
+                    ...(organizationId !== undefined && { organizationId }),
+                    threadId: args.threadId,
+                    userId,
+                }))
+            ) {
+                throw new LunoraError("FORBIDDEN", "Admin access required to share a snapshot of this chat");
+            }
+        } catch (error) {
+            if (id === undefined) {
+                await db.delete("chatSnapshotBodies", bodyId);
+            } else {
+                await deleteSnapshotRows(context, [{ _id: id, bodyId }]);
+            }
+
+            throw error;
+        }
+
+        context.log.event("chat.create_snapshot", {
+            audience: args.audience,
+            days: args.days,
+            includesToolDetails: args.includeToolDetails,
+            messages: draft.messages.length,
+        });
+
+        return { expiresAt, id: id as string, token };
+    });
+
+/**
+ * The live links the caller made or owns, newest first, with no token and no content. Each kind is read up to
+ * {@link SNAPSHOT_LIST_CEILING}, far above the {@link SNAPSHOT_MAX_PER_OWNER} cap `createSnapshot` holds them to, so a person past the
+ * cap can still see every link and revoke them.
+ */
+export const listSnapshots = authQuery
+    .input({})
+    .output(v.array(vSnapshotListed))
+    .query(async ({ ctx: context }) => {
+        const { userId } = context.user;
+        const db = systemDb(context);
+        const [made, owned] = await Promise.all([
+            db.chatSnapshots.findMany({ limit: SNAPSHOT_LIST_CEILING, where: { createdBy: userId, expiresAt: { gt: context.now } } }),
+            db.chatSnapshots.findMany({ limit: SNAPSHOT_LIST_CEILING, where: { expiresAt: { gt: context.now }, ownerId: userId } }),
+        ]);
+        const byId = new Map<string, Doc<"chatSnapshots">>();
+
+        for (const row of [...made.page, ...owned.page]) {
+            byId.set(row._id as string, row);
+        }
+
+        return [...byId.values()]
+            .toSorted((a, b) => b.createdAt - a.createdAt)
+            .map((row) => {
+                return {
+                    audience: row.audience,
+                    createdAt: row.createdAt,
+                    expiresAt: row.expiresAt,
+                    id: row._id as string,
+                    includesToolDetails: row.includesToolDetails,
+                    messageCount: row.messageCount,
+                    threadId: row.threadId as string,
+                    ...(row.title !== undefined && { title: row.title }),
+                };
+            });
+    });
+
+export const revokeSnapshot = authMutation
+    .use(rateLimit("sharing/update"))
+    .input({ snapshotId: v.id("chatSnapshots") })
+    .output(v.null())
+    .mutation(async ({ args, ctx: context }) => {
+        const { impersonatedBy, userId } = context.user;
+
+        if (impersonatedBy) {
+            throw new LunoraError("FORBIDDEN", "A snapshot cannot be revoked while impersonating");
+        }
+
+        const row = await systemDb(context).chatSnapshots.findFirst({ consistency: "primary", where: { _id: args.snapshotId } });
+
+        // Another person's link is no more findable than a missing one.
+        if (!row || (row.ownerId !== userId && row.createdBy !== userId)) {
+            throw new LunoraError("NOT_FOUND", "Snapshot not found");
+        }
+
+        await deleteSnapshotRows(context, [row]);
+
+        context.log.event("chat.revoke_snapshot", {});
+
+        return null;
+    });
+
+const vReadable = v.union(
+    v.object({
+        audience: vAudience,
+        bodyId: v.id("chatSnapshotBodies"),
+        createdAt: v.number(),
+        expiresAt: v.number(),
+        ownerId: v.string(),
+        threadId: v.id("threads"),
+        title: v.optional(v.string()),
+    }),
+    v.null(),
+);
+
+/**
+ * The anonymous read's first half: the row by the token's hash, past expiry and audience. Read on the primary, so a revoke is
+ * effective on the next request. `viewerId` comes from the action's own session, never from a client.
+ */
+export const resolveSnapshot = internalQuery
+    .input({ tokenHash: v.string().max(MAX_LENGTH.short), viewerId: v.optional(v.string().max(MAX_LENGTH.id)) })
+    .output(vReadable)
+    .query(async ({ args, ctx: context }) => {
+        const row = await systemDb(context).chatSnapshots.findFirst({ consistency: "primary", where: { tokenHash: args.tokenHash } });
+
+        if (!row || row.expiresAt <= context.now) {
+            return null;
+        }
+
+        // As a chat shared with its organization: the reader AND the chat's owner are both still members, read now. An owner who left
+        // takes the link with them.
+        if (
+            row.audience === "organization" &&
+            (args.viewerId === undefined ||
+                row.organizationId === undefined ||
+                !(await isOrgMember(context, row.organizationId, args.viewerId, { primary: true })) ||
+                !(await isOrgMember(context, row.organizationId, row.ownerId, { primary: true })))
+        ) {
+            return null;
+        }
+
+        return {
+            audience: row.audience,
+            bodyId: row.bodyId,
+            createdAt: row.createdAt,
+            expiresAt: row.expiresAt,
+            ownerId: row.ownerId,
+            threadId: row.threadId,
+            ...(row.title !== undefined && { title: row.title }),
+        };
+    });
+
+/**
+ * ON THE CHAT'S SHARD: whether a link made at `createdAt` may still show the chat. The chat must be one a link may show (not locked,
+ * trashed, being deleted, gone or temporary), AND the link must have been made after the last time its sharing ended
+ * (`threads.snapshotsEndedAt`, stamped by the lock, trash and make-temporary writes): a chat unlocked or restored since is shareable
+ * again, but the links of the earlier stretch stay dead, whether or not the removal job has run.
+ */
+export const threadStillShareable = internalQuery
+    .input({ createdAt: v.number(), threadId: v.id("threads") })
+    .output(v.boolean())
+    .query(async ({ args, ctx: context }) => {
+        const thread = await systemDb(context).get("threads", args.threadId);
+
+        return thread !== null && snapshotRefusal(thread) === null && (thread.snapshotsEndedAt === undefined || args.createdAt > thread.snapshotsEndedAt);
+    });
+
+export const readSnapshotBody = internalQuery
+    .input({ bodyId: v.id("chatSnapshotBodies") })
+    .output(v.union(v.array(vSnapshotMessage), v.null()))
+    .query(async ({ args, ctx: context }) => {
+        const body = await systemDb(context).chatSnapshotBodies.findFirst({ consistency: "primary", where: { _id: args.bodyId } });
+
+        return body?.messages ?? null;
+    });
+
+const vSnapshotPage = v.object({
+    audience: vAudience,
+    createdAt: v.number(),
+    expiresAt: v.number(),
+    messages: v.array(vSnapshotMessage),
+    title: v.optional(v.string()),
+});
+
+/**
+ * The anonymous read of `/snapshot/$token`. Nothing but the frozen messages, the title and the two dates leaves: no owner or chat
+ * id, system prompt, model or private field. Every refusal is `null`.
+ */
+export const getSnapshot = publicAction
+    .input({ token: v.string().max(MAX_LENGTH.short) })
+    .use(rateLimit("share/view"))
+    .output(v.from(v.union(vSnapshotPage, v.null())))
+    .action(async ({ args: { token }, ctx: context }) => {
+        if (token.length === 0 || token.length > SNAPSHOT_TOKEN_MAX_LENGTH) {
+            return null;
+        }
+
+        // Signed in or not: an organization link needs to know who asks. A visitor with no session is `null`; a failed read is an error
+        // (the page shows its error state), never "not signed in", or a member with a valid link would be told it is unavailable.
+        const viewer = await getSessionUser(context as never);
+        const tokenHash = await hashSnapshotToken(token);
+        const found = await context.runQuery(internal.chat.snapshots.resolveSnapshot, { tokenHash, ...(viewer && { viewerId: viewer.userId }) });
+
+        if (!found) {
+            return null;
+        }
+
+        // The chat lives on its owner's shard: a chat locked, trashed, deleted or made temporary since is no longer shown.
+        const shareable = await callOnShard(
+            internal.chat.snapshots.threadStillShareable,
+            { createdAt: found.createdAt, threadId: found.threadId },
+            { shardKey: found.ownerId },
+        );
+
+        if (!shareable) {
+            context.log.event("chat.get_snapshot", { found: false });
+
+            return null;
+        }
+
+        // Per-link bucket, once the link is known to be live AND shows its chat: a rate-limit row is written only for a real link, and an
+        // ended link answers `null` however busy it was, as an unknown token does.
+        await rateLimitGuard({ ...context, identifier: await shareLinkBucket(token), rateLimitKey: "share/view", user: null } as never);
+
+        const messages = await context.runQuery(internal.chat.snapshots.readSnapshotBody, { bodyId: found.bodyId });
+
+        context.log.event("chat.get_snapshot", { found: messages !== null });
+
+        if (!messages) {
+            return null;
+        }
+
+        return {
+            audience: found.audience,
+            createdAt: found.createdAt,
+            expiresAt: found.expiresAt,
+            messages,
+            ...(found.title !== undefined && { title: found.title }),
+        };
+    });
+
+/**
+ * Reclaims the snapshots of a chat whose sharing ended at `endedAt` (locked, trashed, deleted or made temporary): only links made at
+ * or before it, so one made after the chat was restored or unlocked and shared again is never touched, on any page
+ * (`lib/snapshot-store.ts#scheduleEndSnapshotsForThread`).
+ */
+export const endThreadSnapshots = internalMutation
+    .input({ endedAt: v.number(), threadId: v.id("threads") })
+    .output(v.null())
+    .mutation(async ({ args, ctx: context }) => {
+        const rows = await snapshotsOfThread(context, args.threadId, args.endedAt);
+
+        await deleteSnapshotRows(context, rows);
+
+        // A full page may have left more (expired ones the sweep has not taken): the next page is its own job, with the same cutoff.
+        if (rows.length > SNAPSHOT_MAX_PER_THREAD) {
+            await context.scheduler.runAfter(0, internal.chat.snapshots.endThreadSnapshots, { endedAt: args.endedAt, threadId: args.threadId });
+        }
+
+        return null;
+    });
+
+/**
+ * Rows past their expiry, reclaimed on the cron tick (reads already refuse them). Also the bodies past their own expiry that no link
+ * row reaches (a create that stopped between its two inserts): a body's expiry is its link's, so one past it is dead whatever else holds.
+ */
+export const sweepExpiredSnapshots = internalMutation
+    .input({})
+    .output(v.number())
+    .mutation(async ({ ctx: context }) => {
+        const db = systemDb(context);
+        const { page } = await db.chatSnapshots.findMany({
+            consistency: "primary",
+            limit: SNAPSHOT_REMOVAL_BATCH,
+            where: { expiresAt: { lt: context.now } },
+        });
+
+        await deleteSnapshotRows(context, page);
+
+        // What a link batch leaves of the call's statement budget goes to bodies (one delete each, against two a link).
+        const room = SNAPSHOT_REMOVAL_BATCH - page.length;
+        const bodies =
+            room > 0 ? await db.chatSnapshotBodies.findMany({ consistency: "primary", limit: room, where: { expiresAt: { lt: context.now } } }) : { page: [] };
+
+        for (const body of bodies.page) {
+            await db.delete("chatSnapshotBodies", body._id);
+        }
+
+        if (page.length === SNAPSHOT_REMOVAL_BATCH || (room > 0 && bodies.page.length === room)) {
+            await context.scheduler.runAfter(0, internal.chat.snapshots.sweepExpiredSnapshots, {});
+        }
+
+        return page.length + bodies.page.length;
+    });
+
+/**
+ * One page of the links the user made on OTHER people's chats (an admin grantee's), for the data export (`gdpr/steps.ts#collectMadeSnapshots`):
+ * what the maker did, not what the chat holds. Each is its id, the chat's id, the audience, when it was made and lapses, how many messages
+ * and whether tool details are in it. Never the token's hash, the frozen messages or the chat's title: the transcript is the owner's data
+ * and is in the owner's export. The links on the user's own chats are in `listSnapshotsForExport`. Expired rows still waiting for the
+ * sweep are the maker's data too.
+ */
+export const listMadeSnapshotsForExport = internalQuery
+    .input({ cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()), userId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.object({
+            continueCursor: v.union(v.string(), v.null()),
+            isDone: v.boolean(),
+            page: v.array(
+                v.object({
+                    audience: vAudience,
+                    createdAt: v.number(),
+                    expiresAt: v.number(),
+                    id: v.string(),
+                    includesToolDetails: v.boolean(),
+                    messageCount: v.number(),
+                    threadId: v.string(),
+                }),
+            ),
+        }),
+    )
+    .query(async ({ args, ctx: context }) => {
+        const result = await systemDb(context).chatSnapshots.findMany({
+            consistency: "primary",
+            cursor: args.cursor,
+            limit: SNAPSHOT_EXPORT_PAGE,
+            orderBy: [{ _id: "asc" }],
+            where: { createdBy: args.userId },
+        });
+
+        return {
+            continueCursor: result.continueCursor,
+            isDone: result.isDone,
+            // A link on the maker's own chat is in the conversation it belongs to.
+            page: result.page
+                .filter((row) => row.ownerId !== args.userId)
+                .map((row) => {
+                    return {
+                        audience: row.audience,
+                        createdAt: row.createdAt,
+                        expiresAt: row.expiresAt,
+                        id: row._id as string,
+                        includesToolDetails: row.includesToolDetails,
+                        messageCount: row.messageCount,
+                        threadId: row.threadId as string,
+                    };
+                }),
+        };
+    });
+
+/**
+ * One page of the snapshot links on the user's own chats for the data export (`gdpr/steps.ts#collectConversations`), read by owner so the
+ * export makes one `.global()` read per page and not one per chat: when each was made and lapses, and the `bodyId` the export reads the
+ * frozen content by, within its own byte budget (`gdpr/steps.ts#collectConversations`). Never the token's hash. Expired rows still waiting
+ * for the sweep are the owner's data too.
+ */
+export const listSnapshotsForExport = internalQuery
+    .input({ cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()), userId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.object({
+            continueCursor: v.union(v.string(), v.null()),
+            isDone: v.boolean(),
+            page: v.array(
+                v.object({
+                    audience: vAudience,
+                    bodyId: v.id("chatSnapshotBodies"),
+                    createdAt: v.number(),
+                    expiresAt: v.number(),
+                    includesToolDetails: v.boolean(),
+                    messageCount: v.number(),
+                    threadId: v.string(),
+                    title: v.optional(v.string()),
+                }),
+            ),
+        }),
+    )
+    .query(async ({ args, ctx: context }) => {
+        const result = await systemDb(context).chatSnapshots.findMany({
+            consistency: "primary",
+            cursor: args.cursor,
+            limit: SNAPSHOT_EXPORT_PAGE,
+            orderBy: [{ _id: "asc" }],
+            where: { ownerId: args.userId },
+        });
+
+        return {
+            continueCursor: result.continueCursor,
+            isDone: result.isDone,
+            page: result.page.map((row) => {
+                return {
+                    audience: row.audience,
+                    bodyId: row.bodyId,
+                    createdAt: row.createdAt,
+                    expiresAt: row.expiresAt,
+                    includesToolDetails: row.includesToolDetails,
+                    messageCount: row.messageCount,
+                    threadId: row.threadId as string,
+                    ...(row.title !== undefined && { title: row.title }),
+                };
+            }),
+        };
+    });

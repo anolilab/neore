@@ -31,6 +31,8 @@ export const CONFIRM_READ_INTERVAL_MS = 2000;
 
 /** A send whose reply is still being checked. `holdsSend` keeps the composer shut while the checks run. */
 export interface Confirmation {
+    /** Say how the checks ended (`onAnnounce`): for a send that followed no reply stream, whose reply is only known from the checks. */
+    announces?: boolean;
     holdsSend: boolean;
     messageId: string;
     /** The steer messages this send was given: its reply runs across them, and they are user messages. */

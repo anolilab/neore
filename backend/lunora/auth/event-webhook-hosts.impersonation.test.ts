@@ -49,8 +49,10 @@ describe("the owner's callback hosts while impersonated", () => {
         try {
             const as = harness.withIdentity({ sessionId: "impersonated", userId: USER } as never);
 
-            await expect(as.mutation(addEventWebhookHost as never, { host: "hooks.example.com" } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
-            expect(await as.query(listEventWebhookHosts as never, {} as never)).toStrictEqual({ hosts: [] });
+            await expect(as.mutation(addEventWebhookHost as never, { host: "hooks.example.com", userId: USER } as never)).rejects.toMatchObject({
+                code: "FORBIDDEN",
+            });
+            expect(await as.query(listEventWebhookHosts as never, { userId: USER } as never)).toStrictEqual({ continueCursor: null, hosts: [], isDone: true });
         } finally {
             harness.close();
         }
@@ -63,13 +65,13 @@ describe("the owner's callback hosts while impersonated", () => {
         try {
             const owner = harness.withIdentity({ sessionId: "owner", userId: USER } as never);
 
-            await owner.mutation(addEventWebhookHost as never, { host: "hooks.example.com" } as never);
+            await owner.mutation(addEventWebhookHost as never, { host: "hooks.example.com", userId: USER } as never);
             session.current = { ...(session.current as object), impersonatedBy: "admin-1" };
 
-            await expect(owner.mutation(removeEventWebhookHost as never, { host: "hooks.example.com" } as never)).rejects.toMatchObject({
+            await expect(owner.mutation(removeEventWebhookHost as never, { host: "hooks.example.com", userId: USER } as never)).rejects.toMatchObject({
                 code: "FORBIDDEN",
             });
-            expect(await owner.query(listEventWebhookHosts as never, {} as never)).toStrictEqual({
+            expect(await owner.query(listEventWebhookHosts as never, { userId: USER } as never)).toMatchObject({
                 hosts: [{ createdAt: expect.any(Number), host: "hooks.example.com" }],
             });
         } finally {

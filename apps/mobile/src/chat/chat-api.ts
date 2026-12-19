@@ -36,13 +36,30 @@ export class ChatError extends Error {
      */
     public readonly isRefusal: boolean;
 
-    public constructor(message: string, options: { code?: string; isRefusal?: boolean } = {}) {
+    /** The HTTP status of the answer, when there was one. */
+    public readonly status: number | undefined;
+
+    public constructor(message: string, options: { code?: string; isRefusal?: boolean; status?: number } = {}) {
         super(message);
         this.name = "ChatError";
         this.code = options.code;
         this.isRefusal = options.isRefusal ?? false;
+        this.status = options.status;
     }
 }
+
+/** The codes of a locked chat and of one the caller may not reach, lower-cased as `ChatError.code` holds them. */
+const THREAD_REFUSAL_CODES = new Set(["thread_locked", "thread_not_found"]);
+
+/** What a backend that does not send `THREAD_NOT_FOUND` yet answers for a chat the caller may not reach. */
+const LEGACY_THREAD_NOT_FOUND = "Thread not found";
+
+/**
+ * A start into an existing chat the server will not take: it is locked, gone or no longer shared. Another 404 (an endpoint
+ * that does not exist) and a rate limit are not: the prompt stays a returned prompt.
+ */
+export const isThreadRefusal = (error: unknown): boolean =>
+    error instanceof ChatError && (THREAD_REFUSAL_CODES.has(error.code ?? "") || (error.status === 404 && error.message === LEGACY_THREAD_NOT_FOUND));
 
 /** The send's first try is still being saved: the same send, sent again shortly, gets its ids. */
 export const isStartInProgress = (error: unknown): boolean => error instanceof ChatError && error.code === START_IN_PROGRESS_CODE;
@@ -108,13 +125,19 @@ export const startChat = async (input: { body: StartChatBody; fetch: Fetch; gate
                 // A body that is not JSON keeps the status-based message.
             }
 
-            const { code, message } = errorDetails(body);
+            const details = errorDetails(body);
+            // A locked chat answers `{ code: "THREAD_LOCKED", error: "<sentence>" }`: the code is its own field.
+            // A code a mutation threw (a lock that landed after the send's check) sits under `data.code` instead.
+            const bodyCode = (body as { code?: unknown }).code ?? (body as { data?: { code?: unknown } }).data?.code;
+            const code = details.code ?? (isErrorCode(bodyCode) ? bodyCode.toLowerCase() : undefined);
+            const { message } = details;
 
             // A 5xx can come after the backend saved the prompt (a failed stream setup, a lost relay), and a 409
             // `chat_start_in_progress` is the first try still saving it: neither is a refusal.
             throw new ChatError(message ?? `Could not send (${response.status}).`, {
                 ...code !== undefined && { code },
                 isRefusal: response.status < 500 && code !== START_IN_PROGRESS_CODE,
+                status: response.status,
             });
         }
 

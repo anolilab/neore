@@ -21,6 +21,7 @@
     "add-run-args-system-context",
     "add-steer-text-length",
     "backfill-approval-organization",
+    "backfill-approval-reply-key",
     "backfill-memory-retired-at",
     "backfill-message-typed-text",
     "backfill-pull-request-watch-active",
@@ -143,10 +144,28 @@
     "accountMoves": {
       "commitOrdered": false,
       "fields": {
+        "admittedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "cleanupKey": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "createdAt": {
           "kind": "number",
           "nullable": false,
           "optional": false,
+          "unique": false
+        },
+        "deletionBegunAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
           "unique": false
         },
         "kind": {
@@ -178,6 +197,12 @@
             }
           ]
         },
+        "leaseId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "userId": {
           "kind": "string",
           "nullable": false,
@@ -186,6 +211,18 @@
         }
       },
       "indexes": {
+        "by_cleanup_key": {
+          "fields": [
+            "cleanupKey"
+          ],
+          "unique": true
+        },
+        "by_kind": {
+          "fields": [
+            "kind"
+          ],
+          "unique": false
+        },
         "by_user": {
           "fields": [
             "userId"
@@ -3985,6 +4022,18 @@
           "optional": true,
           "unique": false
         },
+        "sensitiveTermsEncrypted": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "sensitiveTermsInMedia": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "showTimestamps": {
           "kind": "boolean",
           "nullable": false,
@@ -5968,6 +6017,352 @@
       "relations": {},
       "shardMode": "shardBy:userId"
     },
+    "chatSnapshotBodies": {
+      "commitOrdered": false,
+      "fields": {
+        "createdBy": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "expiresAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "messages": {
+          "kind": "array",
+          "nullable": false,
+          "optional": false,
+          "unique": false,
+          "of": {
+            "kind": "object",
+            "nullable": false,
+            "optional": false,
+            "unique": false,
+            "fields": {
+              "createdAt": {
+                "kind": "number",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              },
+              "id": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              },
+              "parts": {
+                "kind": "array",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "of": {
+                  "kind": "union",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "members": [
+                    {
+                      "kind": "object",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "fields": {
+                        "input": {
+                          "kind": "string",
+                          "nullable": false,
+                          "optional": true,
+                          "unique": false
+                        },
+                        "output": {
+                          "kind": "string",
+                          "nullable": false,
+                          "optional": true,
+                          "unique": false
+                        },
+                        "toolName": {
+                          "kind": "string",
+                          "nullable": false,
+                          "optional": false,
+                          "unique": false
+                        },
+                        "type": {
+                          "kind": "literal",
+                          "nullable": false,
+                          "optional": false,
+                          "unique": false,
+                          "literal": "\"tool\""
+                        }
+                      }
+                    },
+                    {
+                      "kind": "object",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "fields": {
+                        "mediaType": {
+                          "kind": "string",
+                          "nullable": false,
+                          "optional": true,
+                          "unique": false
+                        },
+                        "type": {
+                          "kind": "literal",
+                          "nullable": false,
+                          "optional": false,
+                          "unique": false,
+                          "literal": "\"attachment\""
+                        }
+                      }
+                    },
+                    {
+                      "kind": "object",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "fields": {
+                        "text": {
+                          "kind": "string",
+                          "nullable": false,
+                          "optional": false,
+                          "unique": false
+                        },
+                        "type": {
+                          "kind": "literal",
+                          "nullable": false,
+                          "optional": false,
+                          "unique": false,
+                          "literal": "\"text\""
+                        }
+                      }
+                    },
+                    {
+                      "kind": "object",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "fields": {
+                        "title": {
+                          "kind": "string",
+                          "nullable": false,
+                          "optional": true,
+                          "unique": false
+                        },
+                        "type": {
+                          "kind": "literal",
+                          "nullable": false,
+                          "optional": false,
+                          "unique": false,
+                          "literal": "\"source-url\""
+                        },
+                        "url": {
+                          "kind": "string",
+                          "nullable": false,
+                          "optional": false,
+                          "unique": false
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "role": {
+                "kind": "union",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "members": [
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "literal": "\"assistant\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "literal": "\"user\""
+                  }
+                ]
+              },
+              "speakerName": {
+                "kind": "string",
+                "nullable": false,
+                "optional": true,
+                "unique": false
+              }
+            }
+          }
+        },
+        "ownerId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "by_createdBy": {
+          "fields": [
+            "createdBy"
+          ],
+          "unique": false
+        },
+        "by_expiresAt": {
+          "fields": [
+            "expiresAt"
+          ],
+          "unique": false
+        },
+        "by_ownerId": {
+          "fields": [
+            "ownerId"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "global:d1"
+    },
+    "chatSnapshots": {
+      "commitOrdered": false,
+      "fields": {
+        "audience": {
+          "kind": "union",
+          "nullable": false,
+          "optional": false,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"anyone\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"organization\""
+            }
+          ]
+        },
+        "bodyId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": false,
+          "unique": false,
+          "ref": "chatSnapshotBodies"
+        },
+        "createdAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "createdBy": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "expiresAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "includesToolDetails": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "messageCount": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "organizationId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "ownerId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "threadId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": false,
+          "unique": false,
+          "ref": "threads"
+        },
+        "title": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "tokenHash": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "by_createdBy": {
+          "fields": [
+            "createdBy"
+          ],
+          "unique": false
+        },
+        "by_expiresAt": {
+          "fields": [
+            "expiresAt"
+          ],
+          "unique": false
+        },
+        "by_owner": {
+          "fields": [
+            "ownerId"
+          ],
+          "unique": false
+        },
+        "by_thread": {
+          "fields": [
+            "threadId"
+          ],
+          "unique": false
+        },
+        "by_tokenHash": {
+          "fields": [
+            "tokenHash"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "global:d1"
+    },
     "cleanupConfigs": {
       "commitOrdered": false,
       "fields": {
@@ -7848,6 +8243,12 @@
           "optional": true,
           "unique": false
         },
+        "memory_bucket": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "memory_scope": {
           "kind": "string",
           "nullable": false,
@@ -7934,6 +8335,12 @@
       "fields": {
         "archived": {
           "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "memory_bucket": {
+          "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false
@@ -8028,6 +8435,12 @@
           "optional": true,
           "unique": false
         },
+        "memory_bucket": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "memory_scope": {
           "kind": "string",
           "nullable": false,
@@ -8114,6 +8527,12 @@
       "fields": {
         "archived": {
           "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "memory_bucket": {
+          "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false
@@ -8208,6 +8627,12 @@
           "optional": true,
           "unique": false
         },
+        "memory_bucket": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "memory_scope": {
           "kind": "string",
           "nullable": false,
@@ -8298,6 +8723,12 @@
           "optional": true,
           "unique": false
         },
+        "memory_bucket": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "memory_scope": {
           "kind": "string",
           "nullable": false,
@@ -8384,6 +8815,12 @@
       "fields": {
         "archived": {
           "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "memory_bucket": {
+          "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false
@@ -9828,6 +10265,56 @@
         }
       },
       "indexes": {
+        "by_userId_createdAt": {
+          "fields": [
+            "userId",
+            "createdAt"
+          ],
+          "unique": false
+        },
+        "by_userId_host": {
+          "fields": [
+            "userId",
+            "host"
+          ],
+          "unique": false
+        },
+        "by_userId_host_createdAt": {
+          "fields": [
+            "userId",
+            "host",
+            "createdAt"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "shardBy:userId"
+    },
+    "eventWebhookRevocations": {
+      "commitOrdered": false,
+      "fields": {
+        "createdAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "host": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
         "by_userId_host": {
           "fields": [
             "userId",
@@ -10869,6 +11356,12 @@
           "optional": false,
           "unique": false
         },
+        "revocationsStorageId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "status": {
           "kind": "union",
           "nullable": false,
@@ -11194,6 +11687,12 @@
           "optional": false,
           "unique": false
         },
+        "threadId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "userId": {
           "kind": "string",
           "nullable": false,
@@ -11218,6 +11717,13 @@
           "fields": [
             "scope",
             "key"
+          ],
+          "unique": false
+        },
+        "by_scope_threadId": {
+          "fields": [
+            "scope",
+            "threadId"
           ],
           "unique": false
         },
@@ -13401,6 +13907,12 @@
         },
         "localRun": {
           "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "maskOwner": {
+          "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false
@@ -29355,6 +29867,59 @@
       },
       "shardMode": "global:d1"
     },
+    "startClaimRoutes": {
+      "commitOrdered": false,
+      "fields": {
+        "accountId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "createdAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "ownerId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "by_account": {
+          "fields": [
+            "accountId"
+          ],
+          "unique": false
+        },
+        "by_owner": {
+          "fields": [
+            "ownerId"
+          ],
+          "unique": false
+        },
+        "by_user_and_owner": {
+          "fields": [
+            "userId",
+            "ownerId"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "global:d1"
+    },
     "streamDeltas": {
       "commitOrdered": false,
       "fields": {
@@ -33856,6 +34421,12 @@
           "optional": true,
           "unique": false
         },
+        "snapshotsEndedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "snoozeChosenAt": {
           "kind": "number",
           "nullable": false,
@@ -34809,6 +35380,12 @@
           "optional": true,
           "unique": false
         },
+        "replyKey": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "resolvedAt": {
           "kind": "number",
           "nullable": false,
@@ -34907,6 +35484,21 @@
             "threadId",
             "status",
             "createdAt"
+          ],
+          "unique": false
+        },
+        "by_threadId_status_replyKey": {
+          "fields": [
+            "threadId",
+            "status",
+            "replyKey"
+          ],
+          "unique": false
+        },
+        "by_threadId_streamId": {
+          "fields": [
+            "threadId",
+            "streamId"
           ],
           "unique": false
         },

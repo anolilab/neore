@@ -103,6 +103,7 @@ const remainingChars = async (userId: string): Promise<number> =>
 beforeAll(async () => {
     registerModule(registry, "auth_functions", await import("../auth/functions"));
     registerModule(registry, "lib_rate_limiter_mutations", await import("../lib/rate-limiter-mutations"));
+    registerModule(registry, "chat_sensitive_terms_store", await import("../chat/sensitive-terms-store"));
     // Decrypting real BYOK ciphertext is not under test: answer with plaintext keys.
     registry.set(
         "auth_functions:getDecryptedProviderKeysQuery",
@@ -208,5 +209,44 @@ describe("synthesizeSpeech", () => {
         binding.fetch = async () => Response.json({ error: "boom" }, { status: 502 });
 
         await expect(speak(MEMBER, "Hello")).rejects.toThrow("Speech gateway error");
+    });
+});
+
+const SPOKEN_PLACEHOLDER = /^⟦N[0-9a-f]{8}⟧ says hi\.$/u;
+const TOO_LONG_ONCE_HIDDEN = /too long to speak once the sensitive terms are hidden/u;
+
+describe("synthesizeSpeech and the person's sensitive terms", () => {
+    let store: typeof import("../chat/sensitive-terms-store");
+
+    beforeAll(async () => {
+        store = await import("../chat/sensitive-terms-store");
+    });
+
+    const configure = async (userId: string, terms: string[], mediaOn: boolean): Promise<void> => {
+        await harness.withIdentity({ userId } as never).mutation(store.setSensitiveTerms as never, { terms } as never);
+        await harness.withIdentity({ userId } as never).mutation(store.setSensitiveTermsInMedia as never, { enabled: mediaOn } as never);
+    };
+
+    it("speaks a placeholder for each of the person's terms when the media setting is on", async () => {
+        await configure(MEMBER, ["Anna Müller"], true);
+
+        await speak(MEMBER, "Anna Müller says hi.");
+
+        expect(gatewayCalls[0]?.body.text).toMatch(SPOKEN_PLACEHOLDER);
+    });
+
+    it("speaks the text as written when the media setting is off", async () => {
+        await configure(MEMBER, ["Anna Müller"], false);
+
+        await speak(MEMBER, "Anna Müller says hi.");
+
+        expect(gatewayCalls[0]?.body.text).toBe("Anna Müller says hi.");
+    });
+
+    it("refuses, before anything is sent, a text whose masked form is longer than the gateway's cap", async () => {
+        await configure(MEMBER, ["ab"], true);
+
+        await expect(speak(MEMBER, "ab".repeat(450))).rejects.toThrow(TOO_LONG_ONCE_HIDDEN);
+        expect(gatewayCalls).toHaveLength(0);
     });
 });

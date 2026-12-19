@@ -25,6 +25,7 @@ import { syncActiveAgent } from "../agent/agent-switch";
 import { getThreadRow } from "../agent/branch-rows";
 import { saveEditedSiblingHandler } from "../agent/branches";
 import { addMessagesHandler } from "../agent/messages";
+import { maskRowsOnThisShard } from "./sensitive-terms-store";
 import { insertThread, patchThread, takeThreadRunSeq } from "../agent/table-writes";
 import { authMutation, rateLimit } from "../lib/crpc";
 import { callerRestrictsFull, ownerNewChatMode } from "./lib/new-chat-mode";
@@ -177,6 +178,19 @@ export const saveLocalTurnHandler = async (
         }
     }
 
+    // The turn is the owner's own text and their local model's reply, saved into a chat others may read: stored masked with their terms.
+    const shared = await ctx.db.get("threads", threadId);
+    const maskTurn = async <ROW extends { message?: unknown; reasoning?: string; text?: string }>(
+        rows: ROW[],
+    ): Promise<{ maskOwner?: string; rows: ROW[] }> => {
+        const masked = shared ? await maskRowsOnThisShard(ctx, shared, userId, rows) : { rows };
+
+        if (!masked) {
+            throw new LunoraError("INTERNAL", "The turn was not saved: the chat owner's terms are not on this shard");
+        }
+
+        return masked;
+    };
     const notTyped = mergeNotTypedMarks(sessionMarks, notTypedMarksOfDraftFrom(args.draftFrom));
     const userMessage = { ...buildLocalPromptMessage(prompt), message: { content: userTextContent(prompt, notTyped), role: "user" as const } };
     const replyMessage = buildLocalReplyMessage({
@@ -207,7 +221,14 @@ export const saveLocalTurnHandler = async (
                     ? { content: userTextContent(prompt, marks), role: "user" as const }
                     : { content: [withNotTypedMarks(guestTextPart(prompt, guestNoteId), marks)], role: "user" as const };
 
-            promptId = await saveEditedSiblingHandler(ctx, { message, originalMessageId: promptId, userId });
+            const maskedEdit = await maskTurn([{ message }]);
+
+            promptId = await saveEditedSiblingHandler(ctx, {
+                ...(maskedEdit.maskOwner !== undefined && { maskOwner: maskedEdit.maskOwner }),
+                message: maskedEdit.rows[0]!.message,
+                originalMessageId: promptId,
+                userId,
+            });
         } else {
             // As the gateway's regenerate: the new reply is then the prompt's latest
             // child, and `addMessagesHandler` advances the leaf onto it.
@@ -220,7 +241,15 @@ export const saveLocalTurnHandler = async (
 
         // `failPendingSteps` marks a fresh reply to an existing prompt — what makes
         // it a sibling of the earlier reply rather than its child (`resolveBranchParent`).
-        const { messages } = await addMessagesHandler(ctx, { failPendingSteps: true, messages: [replyMessage], promptMessageId: promptId, threadId, userId });
+        const maskedReply = await maskTurn([replyMessage]);
+        const { messages } = await addMessagesHandler(ctx, {
+            failPendingSteps: true,
+            ...(maskedReply.maskOwner !== undefined && { maskOwner: maskedReply.maskOwner }),
+            messages: maskedReply.rows,
+            promptMessageId: promptId,
+            threadId,
+            userId,
+        });
         const [replyRow] = messages;
 
         if (!replyRow) {
@@ -233,7 +262,14 @@ export const saveLocalTurnHandler = async (
     // A fresh local turn is a newer reply too, for a stop by id of an earlier run.
     await takeThreadRunSeq(ctx.db, threadId as Id<"threads">);
 
-    const { messages } = await addMessagesHandler(ctx, { fromUser: true, messages: [userMessage, replyMessage], threadId, userId });
+    const maskedTurn = await maskTurn([userMessage, replyMessage]);
+    const { messages } = await addMessagesHandler(ctx, {
+        fromUser: true,
+        ...(maskedTurn.maskOwner !== undefined && { maskOwner: maskedTurn.maskOwner }),
+        messages: maskedTurn.rows,
+        threadId,
+        userId,
+    });
     const [userRow, assistantRow] = messages;
 
     if (!userRow || !assistantRow) {

@@ -9,6 +9,7 @@ import { internalMutation, internalQuery, type QueryCtx as QueryContext } from "
 import { getUser } from "../auth/lib/better-auth-queries";
 import { claimFence, claimRow, holdClaim, holdTtlFrom, releaseClaim } from "../lib/claim-once";
 import { isThreadLocked } from "../lib/thread-lock";
+import { viewText } from "../chat/lib/sensitive-terms";
 import { isLocalBrowserModel, LOCAL_BROWSER_PROVIDER, loadCustomProviders } from "../chat/lib/local-turn";
 import { contextResetOf } from "./context-reset-read";
 import { loadActivePathTail } from "./branch-rows";
@@ -121,6 +122,14 @@ export const replyAnchorRow = <Row extends ReplyAnchorRow>(turnRows: ReadonlyArr
 
     return anchor;
 };
+
+/**
+ * What the model answered, as the chips show it: trimmed, blanks dropped (a blank shows nothing, so it is neither counted, charged nor
+ * cached). The model reads a shared chat's stored placeholders as they are and may echo one, and the cache is read by everyone who can
+ * open the chat, so a placeholder reads as the label.
+ */
+export const suggestionTexts = (suggestions: ReadonlyArray<string>): string[] =>
+    suggestions.map((suggestion) => viewText(suggestion.trim())).filter((suggestion) => suggestion.length > 0);
 
 /**
  * The rows the suggestion model reads: the reply's whole turn, its user prompt included, then the older rows of the first page.

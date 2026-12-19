@@ -3,6 +3,7 @@ import { type FlexibleSchema, getErrorMessage, type InferSchema } from "@ai-sdk/
 import type { CallWarning, GenerateObjectResult, LanguageModelRequestMetadata, LanguageModelUsage, ToolSet } from "ai";
 import { generateText, Output as AIOutput, streamText as streamTextAI } from "ai";
 
+import { maskCallModel, readSensitiveTermMask } from "../../chat/lib/sensitive-terms-read";
 import type { StreamObjectCompatResult } from "./agent-types";
 import type { Agent } from "./index";
 import type { ActionCtx as ActionContext, AgentPrompt, GenerateObjectArgs, GenerationOutputMetadata, ObjectMode, Options, StreamObjectArgs } from "./types";
@@ -23,7 +24,15 @@ export async function generateObjectFor<
     generateObjectArgs: AgentPrompt & GenerateObjectArgs<SCHEMA, OUTPUT, RESULT>,
     options?: Options,
 ): Promise<GenerateObjectResult<RESULT> & GenerationOutputMetadata> {
-    const { args, fail, getSavedMessages, order, promptMessageId, save } = await agent.start(context, generateObjectArgs, { ...threadOptions, ...options });
+    const {
+        args,
+        fail,
+        getSavedMessages,
+        order,
+        promptMessageId,
+        save,
+        userId: resolvedUserId,
+    } = await agent.start(context, generateObjectArgs, { ...threadOptions, ...options });
 
     try {
         // Extract schema/enum from args and determine the Output type
@@ -55,9 +64,13 @@ export async function generateObjectFor<
             output = AIOutput.json();
         }
 
+        // The person's sensitive terms (`chat/lib/sensitive-terms.ts`) mask the call's model, as every agent call's is.
+        const sensitiveMask = resolvedUserId ? await readSensitiveTermMask(context, resolvedUserId) : undefined;
+
         // Call generateText with the Output API
         const textResult = await generateText({
             ...restArgs,
+            model: maskCallModel(sensitiveMask, restArgs.model),
             output,
         });
 

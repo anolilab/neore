@@ -142,9 +142,12 @@ export const fetchRecentAndSearchMessages = async (
             threadId: args.threadId as Id<"threads">,
             upToAndIncludingMessageId: targetMessageId as Id<"messages"> | undefined,
         };
+        // The model reads another person's masked rows in a shared thread as the label, never as a placeholder it cannot read: the run's own
+        // person is named so their rows stay as stored (`labelOthersRows`). A run with no person names nobody and gets the rows as stored.
+        const forRun = args.userId === undefined ? {} : { forRunOf: args.userId };
         const { page } = args.admittedRun
-            ? await context.runQuery(internal.agent.messages.listMessagesByThreadIdAdmitted, recentArgs)
-            : await context.runQuery(internal.agent.messages.listMessagesByThreadIdInternal, { ...recentArgs, unlockProof: args.unlockProof });
+            ? await context.runQuery(internal.agent.messages.listMessagesByThreadIdAdmitted, { ...recentArgs, ...forRun })
+            : await context.runQuery(internal.agent.messages.listMessagesByThreadIdInternal, { ...recentArgs, ...forRun, unlockProof: args.unlockProof });
 
         return page;
     };

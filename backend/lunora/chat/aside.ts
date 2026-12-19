@@ -48,6 +48,7 @@ import { resolveLeafRow } from "../agent/branch-rows";
 import { listActivePathPage } from "../agent/branches";
 import { sumMessageCosts } from "../agent/message-cost";
 import { addMessagesHandler, getMaxMessage, listMessagesByThreadIdHandler } from "../agent/messages";
+import { maskRowsOnThisShard } from "./sensitive-terms-store";
 import { isContextResetRow } from "../agent/context-reset-shape";
 import { extractText } from "../agent/shared";
 import { patchThread } from "../agent/table-writes";
@@ -61,6 +62,7 @@ import { DEFAULT_SKILL_KEY, usageDayOf } from "../usage/activity-logic";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { isAgentRunError, loadUserProviderKeys, resolveRunModel } from "./lib/agent-run";
 import { defaultModelUnderRules, readsImagesAndCallsTools } from "../lib/utility-model";
+import { callModelFor } from "./lib/sensitive-terms-read";
 import {
     getUtilityModelForUser,
     loadSharedModelFilterRules,
@@ -88,6 +90,7 @@ import {
     verifyAsideAnswer,
 } from "./lib/aside";
 import { chargeDailyLimit } from "./lib/daily-limit";
+import { liveTextVisibleTo } from "./lib/shared-thread-live";
 import getAgent from "./lib/get-agent";
 import { throwUnlessGranted, threadGateOutcome } from "./lib/thread-gate";
 import { isHostRunThread } from "../acp/lib/host-thread";
@@ -238,7 +241,8 @@ export const readAsideSnapshot = internalQuery
         const newestFirst = await readPathRows(ctx, thread, unlockProof);
         const rows = fitAsideRows(newestFirst.slice(0, ASIDE_CONTEXT_ROWS).toReversed());
         const live = await findLiveStream(ctx, threadId, ctx.now);
-        const liveReply = live ? await readLiveReply(ctx, live) : undefined;
+        // The reply being written is its author's alone in a shared thread (`shared-thread-live.ts`).
+        const liveReply = live && (await liveTextVisibleTo(ctx, thread, live.userId, userId, ctx.now)) ? await readLiveReply(ctx, live) : undefined;
 
         return { ...(liveReply !== undefined && { liveReply }), rows, running: live !== undefined };
     });
@@ -381,7 +385,8 @@ export const askAside = authAction
                 userProviderKeys,
             });
 
-            model = agent.options.languageModel as LanguageModel;
+            // The thread's own model reads the whole transcript, so the person's sensitive terms mask it like any other call.
+            model = await callModelFor(ctx, userId, agent.options.languageModel as LanguageModel);
             timezone = prefs.timezone;
         } else {
             // The thread's messages are the owner's, so the owner's filters pick the model for a collaborator's question too; the call is metered to, and graded by the plan of, the caller.
@@ -531,9 +536,19 @@ export const addAsideToThread = authMutation
             throw new LunoraError("CONFLICT", "This side question is already in the thread", { data: { code: ASIDE_ALREADY_ADDED_CODE } });
         }
 
+        // The question and its answer hold the owner's terms (the answer was restored for them): kept masked where others can read it.
+        const masked = await maskRowsOnThisShard(ctx, thread, userId, [
+            { message: { content: formatAsideMessage(question, answer), role: "assistant" as const }, status: "success" as const },
+        ]);
+
+        if (!masked) {
+            throw new LunoraError("INTERNAL", "The answer was not added: the chat owner's terms are not on this shard");
+        }
+
         const { messages } = await addMessagesHandler(ctx, {
             agentName: ASIDE_AGENT_NAME,
-            messages: [{ message: { content: formatAsideMessage(question, answer), role: "assistant" }, status: "success" }],
+            ...(masked.maskOwner !== undefined && { maskOwner: masked.maskOwner }),
+            messages: masked.rows,
             overrideOrder: (last?.order ?? -1) + 1,
             ...(leaf && { parentMessageId: leaf._id }),
             threadId,

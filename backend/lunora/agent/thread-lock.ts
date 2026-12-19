@@ -20,6 +20,7 @@ import { hashPasscode, isAcceptablePasscode, isThreadLocked, mintUnlockProof, ne
 import { scheduleGranteeRedaction } from "../notifications/locked-redact";
 
 import { withdrawGuestLinksForThread } from "../chat/lib/guest-link-store";
+import { scheduleEndSnapshotsForThread, snapshotsEndedAtFor } from "../chat/lib/snapshot-store";
 import { scheduleFileLinkBackfill } from "./file-link-backfill";
 import { deleteThreadSummaries } from "./thread-summaries";
 import { fileAttachInFlight, fileAttachInThread } from "./file-attach-claim";
@@ -176,11 +177,19 @@ export const enableThreadLock = authMutation
             updatedAt: now,
             userId,
         });
-        await patchRow(context.db, "threads", thread, { lockedAt: now, updatedAt: now });
+        // `snapshotsEndedAt` is the durable end of its snapshot links: removing the passcode later makes the chat shareable again, but
+        // the links of this stretch stay dead (`chat/snapshots.ts#threadStillShareable`), whether or not the job below has run. Taken
+        // after the passcode hash (about 0.6 s, with the shard free to run other requests), not at the mutation's start: a link whose
+        // review passed in that gap is made at a time after `now` and must still fall at or before the stamp.
+        const endedAt = snapshotsEndedAtFor(thread, Math.max(now, Date.now()));
+
+        await patchRow(context.db, "threads", thread, { lockedAt: now, snapshotsEndedAt: endedAt, updatedAt: now });
         // A locked chat is shared with no one, and a share whose shard commit failed (a row and a card with no field) must not outlive it.
         await endShareForLock(context, thread._id);
         // A locked chat refuses every guest post: a link already given out is withdrawn with its notes.
         await withdrawGuestLinksForThread(context, thread._id);
+        // The job reclaims the rows of the links that ended.
+        await scheduleEndSnapshotsForThread(context, thread._id, endedAt);
         // Condensed copies of its content made before the lock are not kept (`thread-summaries.ts`).
         await deleteThreadSummaries(context, threadId);
         // Nor are title answers recorded for a run whose write has not settled (`agent/thread-title.ts`).
@@ -247,9 +256,14 @@ export const lockThread = authMutation
 
         // `lockedAt` moves too: a stream or background run started under the earlier proof is "created before the lock" and stops (`lockedAfterCreation`).
         await patchRow(context.db, "threadPasscodes", row, { epoch: newPasscodeEpoch(), updatedAt: now });
-        await patchRow(context.db, "threads", thread, { lockedAt: now, updatedAt: now });
+        // The cutoff only moves forward (`enableThreadLock` stamps a time taken after its passcode hash, later than this mutation's `now`).
+        const snapshotsEndedAt = snapshotsEndedAtFor(thread, now);
+
+        await patchRow(context.db, "threads", thread, { lockedAt: now, snapshotsEndedAt, updatedAt: now });
         // A locked chat refuses every guest post: a link already given out is withdrawn with its notes.
         await withdrawGuestLinksForThread(context, thread._id);
+        // Links made before this lock end with it (`snapshotsEndedAt`); the job reclaims their rows.
+        await scheduleEndSnapshotsForThread(context, thread._id, snapshotsEndedAt);
 
         const backfillScheduled = row.filesIndexedAt === undefined;
 
@@ -370,10 +384,13 @@ export const inheritPasscodeHandler = async (ctx: MutationCtx, args: { sourceThr
         updatedAt: now,
         userId: ownerId,
     });
-    await patchRow(ctx.db, "threads", target, { lockedAt: now, updatedAt: now });
+    const endedAt = snapshotsEndedAtFor(target, now);
+
+    await patchRow(ctx.db, "threads", target, { lockedAt: now, snapshotsEndedAt: endedAt, updatedAt: now });
     // A locked chat is shared with no one: a branch that inherits the lock carries no organization share.
     await endShareForLock(ctx, target._id);
     await withdrawGuestLinksForThread(ctx, target._id);
+    await scheduleEndSnapshotsForThread(ctx, target._id, endedAt);
     await scheduleFileLinkBackfill(ctx, args.targetThreadId, ownerId);
 
     return null;

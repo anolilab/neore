@@ -37,7 +37,6 @@ import { noteShardActivity } from "../lib/shard-housekeeping";
 import { deleteShardRoute, deleteShardRoutesOf } from "../lib/shard-routes";
 import { dropPushDevicesOf } from "../notifications/push-device-writes";
 import { deleteEventSubscriptionsOf } from "../public-api/gdpr";
-import { deleteEventWebhookHostsOf } from "./gdpr";
 
 /** Emails in the `ADMIN` allowlist, trimmed and lowercased. */
 export const adminEmails = (): string[] =>
@@ -96,11 +95,19 @@ export const promoteVerifiedAdmin = internalMutation.input({ userId: v.id("user"
     }
 });
 
-/** Cascade-delete everything keyed to a user that better-auth does not own. */
+/**
+ * Cascade-delete everything keyed to a user that better-auth does not own. The approved callback hosts and their revocations are not
+ * in it: they go a batch per call (`gdpr/steps/deletion-steps.ts#deleteUserEventWebhookHosts`), so one transaction never carries
+ * them all, and the caller runs those batches first (the deletion workflow, the admin cleanup).
+ */
+export const cascadeDeleteUserNow = async (ctx: MutationCtx, userId: Id<"user">): Promise<void> => {
+    await cascadeDelete(ctx, userId);
+
+    await deleteEventSubscriptionsOf(ctx, userId, ctx.now);
+};
+
 export const cascadeDeleteUser = internalMutation.input({ userId: v.id("user") }).mutation(async ({ args, ctx }) => {
-    await cascadeDelete(ctx, args.userId);
-    await deleteEventWebhookHostsOf(ctx, args.userId);
-    await deleteEventSubscriptionsOf(ctx, args.userId, ctx.now);
+    await cascadeDeleteUserNow(ctx, args.userId);
 });
 
 const cascadeDelete = async (ctx: MutationCtx, user: Id<"user">): Promise<void> => {
@@ -308,6 +315,9 @@ export const deleteMergedGuest = internalMutation
  * Delete the `user` row itself — the last step of the admin cleanup of an
  * inactive anonymous user (`admin_cleanup.executeCleanup`), after
  * {@link cascadeDeleteUser}. Here because this module owns `user`.
+ *
+ * Only the record: `user` and `accountMoves` are global tables, whose statements do not share a transaction, so the cleanup releases its
+ * erasing marker in a call of its own after this one (`admin/cleanup.ts`).
  */
 export const deleteUserRecord = internalMutation
     .input({ userDocId: v.id("user") })

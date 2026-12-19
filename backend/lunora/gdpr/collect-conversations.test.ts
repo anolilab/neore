@@ -15,12 +15,13 @@ import { describe, expect, it, vi } from "vitest";
 import { registeredApi } from "../../test/registered-api";
 
 import { listGuestLinksForExport, listGuestNotesForExport } from "../chat/guest-links";
+import { listMadeSnapshotsForExport, listSnapshotsForExport, readSnapshotBody } from "../chat/snapshots";
 import { listPinsForExport, listSharedPinRoutesForExport } from "../chat/pins/functions";
 import { listMessagesByThreadIdAdmitted } from "../agent/messages";
 import { listThreadSummariesForExport } from "../agent/thread-summaries";
 import { getThreadInternal, listThreadsByUserIdInternal } from "../agent/threads";
 import schema from "../schema";
-import { collectConversations, collectSharedPins, collectThreadTags } from "./steps";
+import { collectConversations, collectMadeSnapshots, collectSharedPins, collectThreadTags } from "./steps";
 
 /**
  * The harness's `ctx.runQuery` takes the REGISTERED procedure object, not a
@@ -53,6 +54,23 @@ vi.mock("../lib/cross-shard", () => {
 const THREADS = 3;
 const MESSAGES_PER_THREAD = 12;
 
+const insertSnapshot = async (context: any, threadId: string, ownerId: string, tag: number) => {
+    const bodyId = await context.db.insert("chatSnapshotBodies", { createdBy: ownerId, expiresAt: 4, messages: [], ownerId });
+
+    await context.db.insert("chatSnapshots", {
+        audience: "anyone",
+        bodyId,
+        createdAt: 3,
+        createdBy: ownerId,
+        expiresAt: 4,
+        includesToolDetails: false,
+        messageCount: tag,
+        ownerId,
+        threadId,
+        tokenHash: `token-hash-${threadId}-${String(tag)}`,
+    });
+};
+
 describe("collectConversations", () => {
     it("exports all messages of all the user's threads, and nobody else's", async () => {
         registry.set("agent_messages:listMessagesByThreadIdAdmitted", listMessagesByThreadIdAdmitted);
@@ -61,6 +79,8 @@ describe("collectConversations", () => {
         registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
         registry.set("chat_guest_links:listGuestNotesForExport", listGuestNotesForExport);
         registry.set("chat_guest_links:listGuestLinksForExport", listGuestLinksForExport);
+        registry.set("chat_snapshots:listSnapshotsForExport", listSnapshotsForExport);
+        registry.set("chat_snapshots:readSnapshotBody", readSnapshotBody);
         registry.set("chat_pins_functions:listPinsForExport", listPinsForExport);
 
         const harness = lunoraTest(schema as never);
@@ -98,7 +118,13 @@ describe("collectConversations", () => {
                         });
 
                         await context.db.insert("threadPins", { createdAt: 9, messageRole: "user", threadId, updatedAt: 9, userId: "user-2" });
+                        await insertSnapshot(context, threadId, "user-1", 11);
                     } else if (t === 1) {
+                        // More than one export page of snapshot links, read by owner.
+                        for (let n = 0; n < 51; n += 1) {
+                            await insertSnapshot(context, threadId, "user-1", n);
+                        }
+
                         // A link no guest has written on yet is still the owner's data.
                         await context.db.insert("threadGuestLinks", { createdAt: 5, expiresAt: 6, linkHash: "h1", threadId, userId: "user-1" });
                     }
@@ -120,6 +146,8 @@ describe("collectConversations", () => {
                 }
 
                 const otherThread = await context.db.insert("threads", { status: "active", title: "Not mine", userId: "user-2" });
+
+                await insertSnapshot(context, otherThread, "user-2", 99);
 
                 await context.db.insert("messages", {
                     order: 0,
@@ -167,6 +195,15 @@ describe("collectConversations", () => {
             expect((first as { guestLinks?: unknown[] } | undefined)?.guestLinks).toEqual([{ createdAt: 0, expiresAt: 1 }]);
             expect(exported.find((conversation) => conversation.messages[0]?.text === "t1-m0")).toMatchObject({ guestLinks: [{ createdAt: 5, expiresAt: 6 }] });
 
+            // The snapshot links of each chat go with it, past one page of them, without their token hashes, and never another owner's.
+            expect((first as { snapshots?: unknown[] } | undefined)?.snapshots).toEqual([
+                { audience: "anyone", createdAt: 3, expiresAt: 4, includesToolDetails: false, messageCount: 11, messages: [] },
+            ]);
+            expect(
+                (exported.find((conversation) => conversation.messages[0]?.text === "t1-m0") as { snapshots?: unknown[] } | undefined)?.snapshots,
+            ).toHaveLength(51);
+            expect(JSON.stringify(exported)).not.toContain("token-hash");
+
             for (const conversation of exported) {
                 // Ascending, complete, in order.
                 expect(conversation.messages.map((message) => message.text?.split("-", 2)[1])).toEqual(
@@ -177,6 +214,64 @@ describe("collectConversations", () => {
             harness.close();
         }
     });
+    it("exports the frozen messages of a snapshot link within a budget, and says which links went without", async () => {
+        registry.set("agent_messages:listMessagesByThreadIdAdmitted", listMessagesByThreadIdAdmitted);
+        registry.set("agent_threads:listThreadsByUserIdInternal", listThreadsByUserIdInternal);
+        registry.set("gdpr_steps:collectThreadTags", collectThreadTags);
+        registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
+        registry.set("chat_guest_links:listGuestNotesForExport", listGuestNotesForExport);
+        registry.set("chat_guest_links:listGuestLinksForExport", listGuestLinksForExport);
+        registry.set("chat_snapshots:listSnapshotsForExport", listSnapshotsForExport);
+        registry.set("chat_snapshots:readSnapshotBody", readSnapshotBody);
+        registry.set("chat_pins_functions:listPinsForExport", listPinsForExport);
+
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                const threadId = await context.db.insert("threads", { status: "active", title: "Shared", userId: "user-b" });
+
+                // Nine links of about 1 MB each: eight fit the 8 MiB the export keeps for them, the ninth does not.
+                for (let n = 0; n < 9; n += 1) {
+                    const bodyId = await context.db.insert("chatSnapshotBodies", {
+                        createdBy: "user-b",
+                        expiresAt: 4,
+                        messages: [{ createdAt: 1, id: "m0", parts: [{ text: "x".repeat(1_000_000), type: "text" }], role: "user" }],
+                        ownerId: "user-b",
+                    });
+
+                    await context.db.insert("chatSnapshots", {
+                        audience: "anyone",
+                        bodyId,
+                        createdAt: 3,
+                        createdBy: "user-b",
+                        expiresAt: 4,
+                        includesToolDetails: false,
+                        messageCount: 1,
+                        ownerId: "user-b",
+                        threadId,
+                        title: "Title as frozen",
+                        tokenHash: `token-hash-${String(n)}`,
+                    });
+                }
+            });
+
+            const exported = (await harness.action(async (context: any) => await context.runAction(collectConversations, { userId: "user-b" }))) as {
+                snapshots: { contentOmitted?: boolean; messages?: unknown[]; title?: string }[];
+            }[];
+            const snapshots = exported[0]?.snapshots ?? [];
+
+            expect(snapshots).toHaveLength(9);
+            // The title the link froze, which is not the chat's current one.
+            expect(snapshots.every((snapshot) => snapshot.title === "Title as frozen")).toBe(true);
+            expect(snapshots.filter((snapshot) => snapshot.messages !== undefined)).toHaveLength(8);
+            expect(snapshots.filter((snapshot) => snapshot.contentOmitted === true && snapshot.messages === undefined)).toHaveLength(1);
+            expect(JSON.stringify(exported)).not.toContain("token-hash");
+        } finally {
+            harness.close();
+        }
+    });
+
     it("exports each thread's context summaries with it, and only that thread's", async () => {
         registry.set("agent_messages:listMessagesByThreadIdAdmitted", listMessagesByThreadIdAdmitted);
         registry.set("agent_threads:listThreadsByUserIdInternal", listThreadsByUserIdInternal);
@@ -184,6 +279,8 @@ describe("collectConversations", () => {
         registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
         registry.set("chat_guest_links:listGuestNotesForExport", listGuestNotesForExport);
         registry.set("chat_guest_links:listGuestLinksForExport", listGuestLinksForExport);
+        registry.set("chat_snapshots:listSnapshotsForExport", listSnapshotsForExport);
+        registry.set("chat_snapshots:readSnapshotBody", readSnapshotBody);
         registry.set("chat_pins_functions:listPinsForExport", listPinsForExport);
 
         const harness = lunoraTest(schema as never);
@@ -237,6 +334,8 @@ describe("collectConversations", () => {
         registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
         registry.set("chat_guest_links:listGuestNotesForExport", listGuestNotesForExport);
         registry.set("chat_guest_links:listGuestLinksForExport", listGuestLinksForExport);
+        registry.set("chat_snapshots:listSnapshotsForExport", listSnapshotsForExport);
+        registry.set("chat_snapshots:readSnapshotBody", readSnapshotBody);
         registry.set("chat_pins_functions:listPinsForExport", listPinsForExport);
 
         const harness = lunoraTest(schema as never);
@@ -457,6 +556,8 @@ describe("collectConversations: a locked chat", () => {
         registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
         registry.set("chat_guest_links:listGuestNotesForExport", listGuestNotesForExport);
         registry.set("chat_guest_links:listGuestLinksForExport", listGuestLinksForExport);
+        registry.set("chat_snapshots:listSnapshotsForExport", listSnapshotsForExport);
+        registry.set("chat_snapshots:readSnapshotBody", readSnapshotBody);
         registry.set("chat_pins_functions:listPinsForExport", listPinsForExport);
     };
 
@@ -511,6 +612,82 @@ describe("collectConversations: a locked chat", () => {
             }[];
 
             expect(conversations.map((conversation) => conversation.thread.title)).toEqual(["Mine"]);
+        } finally {
+            harness.close();
+        }
+    });
+});
+
+describe("collectMadeSnapshots", () => {
+    it("exports the links a person made on other people's chats, past one page, with no token, body or title", async () => {
+        registry.set("chat_snapshots:listMadeSnapshotsForExport", listMadeSnapshotsForExport);
+
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                const theirs = await context.db.insert("threads", { status: "active", title: "Their private chat", userId: "user-owner" });
+                const mine = await context.db.insert("threads", { status: "active", title: "Mine", userId: "user-maker" });
+                const link = async (threadId: string, ownerId: string, createdBy: string, tag: number) => {
+                    const bodyId = await context.db.insert("chatSnapshotBodies", {
+                        createdBy,
+                        expiresAt: 4,
+                        messages: [{ createdAt: 1, id: "m1", parts: [{ text: "the owner's words", type: "text" }], role: "user" }],
+                        ownerId,
+                    });
+
+                    await context.db.insert("chatSnapshots", {
+                        audience: "organization",
+                        bodyId,
+                        createdAt: 3,
+                        createdBy,
+                        expiresAt: 4,
+                        includesToolDetails: true,
+                        messageCount: tag,
+                        organizationId: "org-1",
+                        ownerId,
+                        threadId,
+                        title: "Their private chat",
+                        tokenHash: `token-hash-${threadId}-${String(tag)}-${createdBy}`,
+                    });
+                };
+
+                // More than two export pages of links the maker made on someone else's chat.
+                for (let n = 0; n < 120; n += 1) {
+                    await link(theirs, "user-owner", "user-maker", n);
+                }
+
+                // A link on the maker's own chat belongs to that conversation's export; one the owner made is the owner's.
+                await link(mine, "user-maker", "user-maker", 500);
+                await link(theirs, "user-owner", "user-owner", 600);
+            });
+
+            const made = (await harness.action(async (context: any) => await context.runAction(collectMadeSnapshots, { userId: "user-maker" }))) as Record<
+                string,
+                unknown
+            >[];
+
+            expect(made).toHaveLength(120);
+            expect(new Set(made.map((row) => row.id)).size).toBe(120);
+            expect(made.every((row) => row.audience === "organization" && row.createdAt === 3 && row.expiresAt === 4 && row.includesToolDetails === true)).toBe(
+                true,
+            );
+            expect(Object.keys(made[0] ?? {}).toSorted((a, b) => a.localeCompare(b))).toEqual([
+                "audience",
+                "createdAt",
+                "expiresAt",
+                "id",
+                "includesToolDetails",
+                "messageCount",
+                "threadId",
+            ]);
+
+            const text = JSON.stringify(made);
+
+            expect(text).not.toContain("token-hash");
+            expect(text).not.toContain("the owner's words");
+            expect(text).not.toContain("Their private chat");
+            expect(text).not.toContain("bodyId");
         } finally {
             harness.close();
         }
