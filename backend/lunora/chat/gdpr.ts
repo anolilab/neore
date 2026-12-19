@@ -102,9 +102,6 @@ export const materializePendingPinRoutesBatch = async (ctx: MutationCtx, userId:
     return { hasMore: page.length === MATERIALIZE_ROWS };
 };
 
-/** Places one erasure call deletes: after its five reads, 21 deletes counted twice stay inside the 50-statement budget (47). */
-const SNAPSHOT_SLOT_ERASURE_BATCH = SNAPSHOT_REMOVAL_DELETES;
-
 /**
  * One batch of the snapshot links the user owns or made (`chat/snapshots.ts`), as many as the call's global-statement budget allows; the
  * deletion workflow calls again while rows remain. A link a grantee made on the user's chat is the grantee's as well as the owner's, so
@@ -140,15 +137,15 @@ export const eraseChatSnapshotsBatch = async (ctx: MutationCtx, userId: string):
     }
 
     // Last the maker's places (`chatSnapshotSlots`): a link's own are freed with it above, so these are the ones no link reached (a create
-    // that stopped before its link) and the ones of links another account's erasure took. One delete each; the reads before this left
-    // room for a full page of them.
-    const slots = await ctx.db.chatSnapshotSlots.findMany({ consistency: "primary", limit: SNAPSHOT_SLOT_ERASURE_BATCH, where: { createdBy: userId } });
+    // that stopped before its link) and the ones of links another account's erasure took. One delete each, counted twice: after the five reads before this,
+    // a full page of `SNAPSHOT_REMOVAL_DELETES` stays inside the 50-statement budget (47).
+    const slots = await ctx.db.chatSnapshotSlots.findMany({ consistency: "primary", limit: SNAPSHOT_REMOVAL_DELETES, where: { createdBy: userId } });
 
     for (const slot of slots.page) {
         await ctx.db.delete("chatSnapshotSlots", slot._id);
     }
 
-    return { hasMore: slots.page.length >= SNAPSHOT_SLOT_ERASURE_BATCH };
+    return { hasMore: slots.page.length >= SNAPSHOT_REMOVAL_DELETES };
 };
 
 /**

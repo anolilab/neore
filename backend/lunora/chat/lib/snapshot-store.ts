@@ -14,15 +14,18 @@ import { systemDb } from "../../lib/rls/scope";
 import { currentShard, ROOT_SHARD_KEY } from "../../lib/shard-context";
 import { runAfterOnShard } from "../../lib/shard-scheduler";
 
+/** Deletes a link takes: its body, its row, its place (`deleteSnapshotRows`). */
+export const SNAPSHOT_DELETES_PER_LINK = 3;
+
 /**
- * Links one sweep or erasure batch removes: a link takes three deletes (its body, its row, its place), each counted twice (a `.global()`
+ * Links one sweep or erasure batch removes: each takes {@link SNAPSHOT_DELETES_PER_LINK} deletes, each counted twice (a `.global()`
  * delete reads, then writes), so seven links are 42 of the invocation's 50 `.global()` statements, and the one or two reads that find
  * them 44.
  */
 export const SNAPSHOT_REMOVAL_BATCH = 7;
 
-/** Rows one call may delete, a link's three counted: the room a sweep or erasure page of bodies and places is sized by. */
-export const SNAPSHOT_REMOVAL_DELETES = SNAPSHOT_REMOVAL_BATCH * 3;
+/** Rows one call may delete, a link's deletes counted: the room a sweep or erasure page of bodies and places is sized by. */
+export const SNAPSHOT_REMOVAL_DELETES = SNAPSHOT_REMOVAL_BATCH * SNAPSHOT_DELETES_PER_LINK;
 
 export const SNAPSHOT_TOKEN_MAX_LENGTH = 128;
 

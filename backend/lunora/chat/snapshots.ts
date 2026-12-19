@@ -33,6 +33,7 @@ import {
     deleteSnapshotRows,
     hashSnapshotToken,
     newSnapshotToken,
+    SNAPSHOT_DELETES_PER_LINK,
     SNAPSHOT_REMOVAL_BATCH,
     SNAPSHOT_REMOVAL_DELETES,
     SNAPSHOT_TOKEN_MAX_LENGTH,
@@ -503,9 +504,9 @@ export const sweepExpiredSnapshots = internalMutation
 
         await deleteSnapshotRows(context, page);
 
-        // What the links leave of the call's delete budget (three a link: its body, its row, its place) goes to bodies, then places, one
+        // What the links leave of the call's delete budget (`SNAPSHOT_DELETES_PER_LINK` a link) goes to bodies, then places, one
         // delete each. A body is read whole, up to `SNAPSHOT_MAX_BYTES` of messages, so a call reads no more of them than one batch of links.
-        let room = SNAPSHOT_REMOVAL_DELETES - page.length * 3;
+        let room = SNAPSHOT_REMOVAL_DELETES - page.length * SNAPSHOT_DELETES_PER_LINK;
         const bodyRoom = Math.min(room, SNAPSHOT_REMOVAL_BATCH);
         const bodies =
             bodyRoom > 0
