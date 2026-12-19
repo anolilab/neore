@@ -206,6 +206,11 @@ export interface MergedPullRequest {
     sha: string | null;
 }
 
+/** Longest title the host accepts once trimmed. */
+export const PULL_REQUEST_TITLE_MAX_CHARS = 256;
+/** Longest description the host accepts (GitHub's limit). */
+export const PULL_REQUEST_BODY_MAX_CHARS = 65_536;
+
 /** The fields a person may change on a pull request; an omitted field is left as it is. */
 export interface PullRequestEdit {
     body?: string;

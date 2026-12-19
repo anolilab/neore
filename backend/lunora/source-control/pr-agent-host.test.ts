@@ -7,11 +7,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LOG_EXCERPT_MAX_CHARS } from "./check-log";
 import { githubDriver } from "./drivers/github";
+import { HostApiError } from "./origin-fetch";
 import type { LinkedPullRequest, PullRequestAgentDependencies } from "./pr-agent-host";
 import {
     AGENT_LOG_READ_BUDGET_MS,
     AGENT_MAX_THREAD_PAGES,
+    AGENT_PR_BODY_MAX_CHARS,
     AGENT_REVIEW_COMMENTS_BUDGET_CHARS,
+    editForAgent,
     mergeForAgent,
     pickLinkedPullRequest,
     readFailingChecksForAgent,
@@ -21,6 +24,7 @@ import {
     readThreadsWithin,
     watchPullRequestForAgent,
 } from "./pr-agent-host";
+import { PULL_REQUEST_TITLE_MAX_CHARS } from "./types";
 
 const SHA = "b".repeat(40);
 const API = "https://api.github.com/repos/octo/hello";
@@ -520,6 +524,7 @@ describe("a pull request that is not linked to the thread", () => {
         await expect(readFailingChecksForAgent(dependencies(), { number: 7, repository: "octo/other" })).resolves.toMatchObject({ status: "not_linked" });
         await expect(rerunFailedForAgent(dependencies(), other, undefined)).resolves.toMatchObject({ status: "not_linked" });
         await expect(mergeForAgent(dependencies(), other, SHA, "squash")).resolves.toMatchObject({ status: "not_linked" });
+        await expect(editForAgent(dependencies(), other, { title: "New" })).resolves.toMatchObject({ status: "not_linked" });
         await expect(readPullRequestForAgent(dependencies([]), {})).resolves.toMatchObject({ status: "none_linked" });
         expect(seen).toHaveLength(0);
     });
@@ -729,5 +734,77 @@ describe("re-running checks of a linked pull request", () => {
 
         expect(outcome).toMatchObject({ notRerun: ["11", "12"], status: "ok" });
         expect("rerun" in outcome && outcome.rerun).toHaveLength(10);
+    });
+});
+
+describe("editing a linked pull request", () => {
+    const sends = async (_request: unknown, _ref: unknown, _edit: unknown, beforeWrite?: () => Promise<void>) => {
+        await beforeWrite?.();
+    };
+    const editing = (edit = vi.fn(sends)) => {
+        return { dependencies: { ...dependencies(), driver: { ...githubDriver, editPullRequest: edit } }, edit };
+    };
+
+    it("calls the driver's edit once with the trimmed title, the description and the description it read", async () => {
+        const seen = stubHost({ [`GET ${API}/pulls/7`]: () => Response.json(pull) });
+        const { dependencies: agent, edit } = editing();
+
+        await expect(editForAgent(agent, {}, { body: "New body", title: "  New title " })).resolves.toStrictEqual({ status: "ok" });
+        expect(edit).toHaveBeenCalledTimes(1);
+        expect(edit).toHaveBeenCalledWith(
+            expect.anything(),
+            { number: 7, repository: "octo/hello" },
+            { body: "New body", bodyAtRead: "Adds sum()", title: "New title" },
+            expect.any(Function),
+        );
+        expect(seen.map((call) => `${call.method} ${call.url}`)).toStrictEqual([`GET ${API}/pulls/7`]);
+    });
+
+    it("sends only the field it was given, and reads nothing when only the title changes", async () => {
+        const seen = stubHost({});
+        const { dependencies: agent, edit } = editing();
+
+        await editForAgent(agent, {}, { title: "Only a title" });
+
+        expect(edit).toHaveBeenCalledWith(expect.anything(), expect.anything(), { title: "Only a title" }, expect.any(Function));
+        expect(seen).toHaveLength(0);
+    });
+
+    it("refuses an empty edit, a title of spaces and a title past the limit once trimmed, without a host call", async () => {
+        const seen = stubHost({});
+        const { dependencies: agent, edit } = editing();
+
+        await expect(editForAgent(agent, {}, {})).resolves.toStrictEqual({ status: "empty_edit" });
+        await expect(editForAgent(agent, {}, { title: " ".repeat(3) })).resolves.toStrictEqual({ status: "empty_title" });
+        await expect(editForAgent(agent, {}, { title: "x".repeat(PULL_REQUEST_TITLE_MAX_CHARS + 1) })).resolves.toStrictEqual({ status: "title_too_long" });
+        expect(edit).not.toHaveBeenCalled();
+        expect(seen).toHaveLength(0);
+    });
+
+    it("does not rewrite a description longer than what an agent reads", async () => {
+        stubHost({ [`GET ${API}/pulls/7`]: () => Response.json({ ...pull, body: "d".repeat(AGENT_PR_BODY_MAX_CHARS + 1) }) });
+        const { dependencies: agent, edit } = editing();
+
+        await expect(editForAgent(agent, {}, { body: "short" })).resolves.toStrictEqual({ status: "description_too_long" });
+        expect(edit).not.toHaveBeenCalled();
+    });
+
+    it("calls an edit unconfirmed only once it was sent: a failure in the driver's reads before it wrote nothing", async () => {
+        const lost = new HostApiError("lost", 0, false, { unconfirmed: true });
+        const afterSending = editing(
+            vi.fn(async (...call: Parameters<typeof sends>) => {
+                await sends(...call);
+
+                throw lost;
+            }),
+        );
+        const beforeSending = editing(
+            vi.fn(async () => {
+                throw lost;
+            }),
+        );
+
+        await expect(editForAgent(afterSending.dependencies, {}, { title: "New" })).resolves.toStrictEqual({ status: "unconfirmed" });
+        await expect(editForAgent(beforeSending.dependencies, {}, { title: "New" })).resolves.toStrictEqual({ status: "host_error" });
     });
 });

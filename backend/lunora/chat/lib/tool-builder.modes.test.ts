@@ -30,6 +30,7 @@ vi.mock("../tools", () => {
         "deepResearch",
         "delegateToCodingAgent",
         "delegateToSubAgent",
+        "editPullRequest",
         "fileOperations",
         "findPlace",
         "flightTracker",

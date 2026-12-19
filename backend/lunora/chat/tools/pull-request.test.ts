@@ -1,5 +1,5 @@
 /**
- * The pull request tools under the permission layer: the reads run unasked, reply and re-run ask by default, and a
+ * The pull request tools under the permission layer: the reads run unasked, reply, re-run and edit ask by default, and a
  * merge is never run without a person approving it — not with the tool set to Auto, not under a time-boxed allow, and
  * not in a run nobody is at.
  */
@@ -9,8 +9,15 @@ import { describe, expect, it } from "vitest";
 import type { ToolCtx } from "../../agent/client/create-tool";
 import { wrapTools } from "../../agent/client/create-tool";
 import { isGrantableKey } from "../lib/tool-permission-grants";
-import { applyToolPermissions, resolveToolPermission, toolPermissionKey } from "../lib/tool-permissions";
-import { mergePullRequestTool, readFailingChecksTool, readPullRequestTool, replyToReviewCommentTool, rerunFailedChecksTool } from "./pull-request";
+import { applyToolPermissions, isAlwaysAllowRefused, resolveToolPermission, toolPermissionKey } from "../lib/tool-permissions";
+import {
+    editPullRequestTool,
+    mergePullRequestTool,
+    readFailingChecksTool,
+    readPullRequestTool,
+    replyToReviewCommentTool,
+    rerunFailedChecksTool,
+} from "./pull-request";
 
 const builtin = (name: string) => {
     return { key: toolPermissionKey("builtin", name), source: "builtin" as const };
@@ -31,6 +38,7 @@ const asks = async (tool: ToolSet[string]): Promise<boolean> => {
 };
 
 const SET: ToolSet = {
+    editPullRequest: editPullRequestTool,
     mergePullRequest: mergePullRequestTool,
     readFailingChecks: readFailingChecksTool,
     readPullRequest: readPullRequestTool,
@@ -44,6 +52,7 @@ describe("pull request tool defaults", () => {
         expect(resolveToolPermission(builtin("readFailingChecks"), undefined)).toBe("auto");
         expect(resolveToolPermission(builtin("replyToReviewComment"), undefined)).toBe("ask");
         expect(resolveToolPermission(builtin("rerunFailedChecks"), undefined)).toBe("ask");
+        expect(resolveToolPermission(builtin("editPullRequest"), undefined)).toBe("ask");
         expect(resolveToolPermission(builtin("mergePullRequest"), undefined)).toBe("ask");
     });
 
@@ -52,6 +61,23 @@ describe("pull request tool defaults", () => {
 
         expect(await asks(tools.replyToReviewComment!)).toBe(false);
         expect(await asks(tools.rerunFailedChecks!)).toBe(false);
+    });
+});
+
+describe("an edit of a pull request", () => {
+    it('asks by default, and is not covered by an "always allow"', async () => {
+        const { tools } = applyToolPermissions(SET, () => undefined, {});
+
+        expect(await asks(tools.editPullRequest!)).toBe(true);
+        expect(isAlwaysAllowRefused("builtin:editPullRequest")).toBe(true);
+        expect(isGrantableKey("builtin:editPullRequest")).toBe(true);
+    });
+
+    it("is removed from a run nobody is at while it is on its default", () => {
+        const { removed, tools } = applyToolPermissions(SET, () => undefined, {}, { headless: true });
+
+        expect(removed).toContain("editPullRequest");
+        expect(tools.editPullRequest).toBeUndefined();
     });
 });
 

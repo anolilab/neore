@@ -25,6 +25,7 @@ import fileOperationsTool from "./file-operations";
 import flightTrackerTool from "./flight-tracker";
 import githubSearchTool from "./github-search";
 import {
+    editPullRequestTool,
     mergePullRequestTool,
     readFailingChecksTool,
     readPullRequestTool,
@@ -119,6 +120,7 @@ export { default as movieTvSearchTool } from "./movie-tv-search";
 export { default as musicGenerationTool } from "./music-generation";
 export { default as peopleSearchTool } from "./people-search";
 export {
+    editPullRequestTool,
     mergePullRequestTool,
     readFailingChecksTool,
     readPullRequestTool,
@@ -218,6 +220,8 @@ export enum ToolName {
     DelegateToCodingAgent = "delegateToCodingAgent",
     // Sub-agent Delegation
     DelegateToSubAgent = "delegateToSubAgent",
+    // Pull requests linked to the thread
+    EditPullRequest = "editPullRequest",
     FileOperations = "fileOperations",
     // Location Tools
     FindPlace = "findPlace",
@@ -371,6 +375,7 @@ export const getAllTools = () => {
         [ToolName.DeepResearch]: deepResearchTool,
         [ToolName.DelegateToCodingAgent]: delegateToCodingAgentTool,
         [ToolName.DelegateToSubAgent]: delegateToSubAgentTool,
+        [ToolName.EditPullRequest]: editPullRequestTool,
         [ToolName.FileOperations]: fileOperationsTool,
         [ToolName.FindPlace]: findPlaceTool,
         [ToolName.FlightTracker]: flightTrackerTool,
