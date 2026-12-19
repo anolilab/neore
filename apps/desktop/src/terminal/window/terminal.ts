@@ -11,6 +11,9 @@ import { SCROLLBACK_LINES } from "../scrollback";
 import { MAX_COPY_CHARS, MAX_INPUT_CHARS } from "../validate";
 import type { TerminalExit } from "./api";
 import { createInputHold } from "./input-hold";
+import { parseOsc52 } from "./osc52";
+
+const OSC_SET_CLIPBOARD = 52;
 
 const $ = (id: string): HTMLElement => {
     const element = document.querySelector<HTMLElement>(`#${id}`);
@@ -191,6 +194,20 @@ const start = async (): Promise<void> => {
     }
 };
 
+// OSC 52 (tmux, vim, anything over SSH): write only, and never answered. It writes whichever window the shell is in, focused or
+// not, because the program that asked is the user's own and the copy changes nothing on screen.
+term.parser.registerOscHandler(OSC_SET_CLIPBOARD, (data) => {
+    const action = parseOsc52(data, MAX_COPY_CHARS);
+
+    if (action.kind === "copy") {
+        quietly(api.copy(action.text));
+    } else if (action.kind === "too-large") {
+        showNotice("A program asked to copy more than 1 MiB, so nothing was copied.");
+    }
+
+    // Handled in every case: no other handler sees the sequence, and the clipboard is never read back to the program.
+    return true;
+});
 term.attachCustomKeyEventHandler(handleKey);
 term.onData((data) => {
     if (state.running) {
