@@ -220,7 +220,8 @@ term.parser.registerOscHandler(OSC_SET_CLIPBOARD, (data) => {
     if (action.kind === "copy") {
         quietly(copyFromProgram(action.text));
     } else if (action.kind === "too-large") {
-        showNotice("A program asked to copy more than 1 MiB, so nothing was copied.");
+        // The cap counts characters, not bytes, so "1 MiB" would undersell what fits: text outside ASCII takes up to 3 bytes each.
+        showNotice(`A program asked to copy more than ${MAX_COPY_CHARS.toLocaleString("en-US")} characters, so nothing was copied.`);
     }
 
     // Handled in every case: no other handler sees the sequence, and the clipboard is never read back to the program.
