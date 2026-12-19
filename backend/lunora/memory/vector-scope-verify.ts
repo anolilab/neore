@@ -23,8 +23,8 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { ActionCtx, MutationCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
-import { setMemoryVectorBucket, setMemoryVectorOwnerKey } from "../agent/table-writes";
-import { vectorFilterKey } from "../agent/vector/index";
+import { deleteVectorRow, setMemoryVectorBucket, setMemoryVectorOwnerKey } from "../agent/table-writes";
+import { insertVector, vectorFilterKey } from "../agent/vector/index";
 import { newMemoryBucket } from "../agent/vector/memory-bucket";
 import { getVectorIndexName, vVectorId } from "../agent/vector/tables";
 import { encodeVector } from "../embed";
@@ -33,7 +33,17 @@ import { currentUserShard } from "../lib/shard-context";
 import { MAX_LENGTH } from "../lib/validators";
 import { claimRow } from "../lib/claim-once";
 import { memoryScopeKey, rowScope } from "./retrieve-ranking";
-import { isCurrentVerifyRun, readMemoryVectorRow, RECHECK_CLAIM, SCOPE_CLAIM, saveMemoryVectorVerifyProgress, VERIFIED_CLAIM } from "./vector-scope";
+import { MEMORY_EMBEDDING_MODEL_NAME } from "./dedup";
+import {
+    deferMemoryVectorVerify,
+    isCurrentVerifyRun,
+    markBucketIndexReady,
+    readMemoryVectorRow,
+    RECHECK_CLAIM,
+    SCOPE_CLAIM,
+    saveMemoryVectorVerifyProgress,
+    VERIFIED_CLAIM,
+} from "./vector-scope";
 
 /** Memories one page reads (a vector row each). */
 export const VERIFY_PAGE = 20;
@@ -264,6 +274,90 @@ export const requeueMemoryVectorsStep = internalMutation
         return userId === undefined ? [] : await requeueMemoryVectors(ctx, userId, args.ids);
     });
 
+/** Tries and pause of the readiness canary (Vectorize takes a moment to serve a write). */
+export const READINESS_TRIES = 4;
+export const READINESS_RETRY_MS = 2000;
+
+/** Calls the canary check makes at most: writing it, one query per try, removing it and recording the answer. */
+export const CANARY_CALLS = 3 + READINESS_TRIES;
+
+/** The canary's scope (no chat reads it), probe bucket and vector: a unit vector of the memory model's width. */
+const CANARY_SCOPE = "b:memory-bucket-ready";
+const CANARY_BUCKET = "0";
+const CANARY_VECTOR: number[] = Array.from({ length: 1024 }, (_, index) => (index === 0 ? 1 : 0));
+
+/** Which run's claim a readiness mutation acts for: the scope its token lives in. */
+const claimScopeOf = (recheck: boolean | undefined) => (recheck === true ? RECHECK_CLAIM : VERIFIED_CLAIM);
+
+/**
+ * Writes the readiness canary: one memory vector of the owner's, in a scope no chat reads, with a known probe bucket, synced to the
+ * index like any other write. Nothing for an account being erased or a run that no longer holds the claim. Its id, or `null`.
+ */
+export const writeBucketCanaryStep = internalMutation
+    .input({ claimedAt: v.number(), recheck: v.optional(v.boolean()), token: v.optional(v.string().max(MAX_LENGTH.id)) })
+    .output(v.union(v.string(), v.null()))
+    .mutation(async ({ args, ctx }) => {
+        const userId = currentUserShard();
+
+        if (
+            userId === undefined ||
+            (await isAccountDeletionUnderway(ctx, userId)) ||
+            !(await isCurrentVerifyRun(ctx, userId, args.claimedAt, args.token, claimScopeOf(args.recheck)))
+        ) {
+            return null;
+        }
+
+        const id = await insertVector(ctx, 1024, {
+            memory_bucket: CANARY_BUCKET,
+            memory_scope: CANARY_SCOPE,
+            model: MEMORY_EMBEDDING_MODEL_NAME,
+            table: "memories",
+            userId,
+            vector: CANARY_VECTOR,
+        });
+
+        return id as string;
+    });
+
+/** Removes the canary again, only the owner's own canary (its scope), so no other vector can be named here. */
+export const removeBucketCanaryStep = internalMutation
+    .input({ id: vVectorId })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const userId = currentUserShard();
+        const row = userId === undefined ? null : await readMemoryVectorRow(ctx.db, args.id);
+
+        if (row !== null && row.userId === userId && row.memory_scope === CANARY_SCOPE) {
+            await deleteVectorRow(ctx.db, row._id, "embeddings_1024");
+        }
+
+        return null;
+    });
+
+/** Records that the index served the bucket filter, for the account that is not being erased (a claim written behind the erasure would outlive it). */
+export const markBucketIndexReadyStep = internalMutation
+    .input({})
+    .output(v.null())
+    .mutation(async ({ ctx }) => {
+        const userId = currentUserShard();
+
+        if (userId !== undefined && !(await isAccountDeletionUnderway(ctx, userId))) {
+            await markBucketIndexReady(ctx, userId, ctx.now);
+        }
+
+        return null;
+    });
+
+/** Puts the run off until the index serves the bucket filter, giving its counted attempt back (see `deferMemoryVectorVerify`). */
+export const deferMemoryVectorVerifyStep = internalMutation
+    .input({ claimedAt: v.number(), recheck: v.optional(v.boolean()), token: v.optional(v.string().max(MAX_LENGTH.id)) })
+    .output(v.boolean())
+    .mutation(async ({ args, ctx }) => {
+        const userId = currentUserShard();
+
+        return userId === undefined ? false : await deferMemoryVectorVerify(ctx, userId, args.claimedAt, args.token, claimScopeOf(args.recheck), ctx.now);
+    });
+
 /** Saves where the run stopped, or that its pass is over (verified, or a new pass), unless the walk was restarted or the account is being erased since it began. */
 export const saveMemoryVectorVerifyProgressStep = internalMutation
     .input({
@@ -404,6 +498,61 @@ const repairBatch = async (ctx: ActionCtx, entries: Entry[], budget: Budget): Pr
     return written.length;
 };
 
+const pause = async (milliseconds: number): Promise<void> => {
+    await new Promise<void>((resolve) => {
+        setTimeout(resolve, milliseconds);
+    });
+};
+
+/**
+ * Whether the index serves a filter on the probe bucket: the canary vector written now is asked for by that filter, up to
+ * {@link READINESS_TRIES} times. Found means the metadata index exists and covers a write made after it. Not found (the index is
+ * still being built, or is slow) says nothing is lost: the run is put off, with no attempt spent. The canary is removed again.
+ * `null` when nothing was written (the account is being erased, or the run was superseded).
+ */
+const bucketIndexServesFilter = async (
+    ctx: ActionCtx,
+    userId: string,
+    start: Pick<VerifyStart, "recheck" | "token"> & { claimedAt: number },
+    sleep: (milliseconds: number) => Promise<void>,
+): Promise<boolean | null> => {
+    const canary = await ctx.runMutation(internal.memory.vector_scope_verify.writeBucketCanaryStep, {
+        claimedAt: start.claimedAt,
+        ...(start.recheck === true && { recheck: true }),
+        ...(start.token !== undefined && { token: start.token }),
+    });
+
+    if (canary === null) {
+        return null;
+    }
+
+    let found = false;
+
+    try {
+        for (let attempt = 0; attempt < READINESS_TRIES && !found; attempt += 1) {
+            if (attempt > 0) {
+                await sleep(READINESS_RETRY_MS);
+            }
+
+            const answer = await ctx.vectors.query(INDEX_NAME as Parameters<typeof ctx.vectors.query>[0], {
+                filter: {
+                    memory_bucket: CANARY_BUCKET,
+                    memory_scope: { $in: [CANARY_SCOPE] },
+                    model_table_userId: vectorFilterKey(MEMORY_EMBEDDING_MODEL_NAME, "memories", userId),
+                },
+                topK: 5,
+                vector: CANARY_VECTOR,
+            });
+
+            found = answer.matches.some((match) => match.id === canary);
+        }
+    } finally {
+        await ctx.runMutation(internal.memory.vector_scope_verify.removeBucketCanaryStep, { id: canary as Id<"embeddings_1024"> });
+    }
+
+    return found;
+};
+
 /** Hits a probe asks for (the most Vectorize returns without values): duplicates of the same text rank beside the vector itself. */
 const PROBE_TOP_K = 100;
 
@@ -413,12 +562,16 @@ export interface VerifyStart {
     after?: string;
     /** The one-time backfill pass of the first verification (see {@link memoryVectorEntriesPage}). */
     backfill?: boolean;
+    /** The shard already saw the index serve the bucket filter (its claim says so): the run does not check again. */
+    bucketReady?: boolean;
     /** The run's call budget: {@link RUN_CALL_BUDGET}, unless a test says otherwise. */
     callBudget?: number;
     cursor?: string;
     dirty: boolean;
     /** The periodic re-check of a verified shard, not the first verification. */
     recheck?: boolean;
+    /** The pause between the canary's tries; a test replaces it. */
+    sleep?: (milliseconds: number) => Promise<void>;
     /** The token of the run the claim names: a job whose token is no longer the claim's exits without writing. */
     token?: string;
 }
@@ -432,6 +585,30 @@ export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string,
     let read = 0;
     let repaired = 0;
     let complete = false;
+
+    // Before a bucket is probed or written, the index has to serve a filter on it: a probe against an index still being built answers
+    // nothing for every vector, and each of them would be rewritten and the shard's attempts used up. Not ready puts the run off.
+    if (start?.bucketReady !== true) {
+        spend(budget, CANARY_CALLS);
+
+        const served = await bucketIndexServesFilter(ctx, userId, { claimedAt, ...start }, start?.sleep ?? pause);
+
+        if (served !== true) {
+            const deferred =
+                served === false &&
+                (await ctx.runMutation(internal.memory.vector_scope_verify.deferMemoryVectorVerifyStep, {
+                    claimedAt,
+                    ...(start?.recheck === true && { recheck: true }),
+                    ...(start?.token !== undefined && { token: start.token }),
+                }));
+
+            ctx.log.event("memory.vector_scope_verified", { bucketIndexReady: false, deferred, verified: false });
+
+            return { read, repaired, verified: false };
+        }
+
+        await ctx.runMutation(internal.memory.vector_scope_verify.markBucketIndexReadyStep, {});
+    }
 
     // A page read, then batches of it while the budget holds room for one more.
     while (budget.calls + 1 + BATCH_CALLS <= budget.limit) {
@@ -514,6 +691,7 @@ export const verifyMemoryVectorScope = internalAction
     .input({
         after: v.optional(v.string().max(MAX_LENGTH.id)),
         backfill: v.optional(v.boolean()),
+        bucketReady: v.optional(v.boolean()),
         claimedAt: v.number(),
         cursor: v.optional(v.string().max(MAX_LENGTH.cursor)),
         dirty: v.optional(v.boolean()),
@@ -528,6 +706,7 @@ export const verifyMemoryVectorScope = internalAction
             recheck: args.recheck === true,
             ...(args.after !== undefined && { after: args.after }),
             ...(args.backfill === true && { backfill: true }),
+            ...(args.bucketReady === true && { bucketReady: true }),
             ...(args.token !== undefined && { token: args.token }),
             ...(args.cursor !== undefined && { cursor: args.cursor }),
         });

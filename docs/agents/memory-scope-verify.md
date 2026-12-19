@@ -34,9 +34,15 @@ How (`backend/lunora/memory/vector-scope-verify.ts`, state in `vector-scope.ts`)
   the index as metadata, with its own metadata index declared in `alchemy.run.ts`). The probe adds it to its filter, so 120
   identical embeddings split to about 8 per query and a short answer proves a vector missing. A vector written before the field has
   none: the scan forces it, and the repair mutation gives it a bucket in the same transaction as its queued write, so no vector is
-  written outside the commit order. A write the index drops is found by the next pass, as for any other repair. Order the deploy
-  relies on: the metadata index is created in the deploy before the backend that writes the field is updated (Vectorize indexes a
-  property only for vectors written after its index exists); no operator step beyond the deploy.
+  written outside the commit order. A write the index drops is found by the next pass, as for any other repair.
+  **Readiness gate:** the deploy declares the bucket's metadata index before the backend, but Cloudflare builds it asynchronously
+  and the deploy cannot wait for it, so declaration order proves nothing. Before a run probes or writes a bucket, it writes a canary
+  vector (a memory vector of the owner's in a scope no chat reads, with a known bucket), asks the index for it by the bucket filter
+  (4 tries, 2 s apart) and removes it. Found means the index serves the filter for a write made after it; the shard records that
+  (`memory-vector-bucket-ready`) and does not check again. Not found puts the run off for 30 minutes and gives back the attempt its
+  arming counted, so an index still being built cannot use up a shard's attempts; the sweep arms the run again from the same place.
+  The check costs up to 7 calls of the first run's budget. A vector written before the index exists is not covered by it: the probe
+  finds it missing and the pass rewrites it.
 - A repair also corrects a guest-merged memory's stored `model_table_userId` (the merge re-points only a column equal to the raw
   guest id, so the composite `model|table|<owner>` key can still name the guest): the scan flags such a row, and the repair
   mutation patches it to the receiving account's key in the same transaction as the index write, so the row and the index agree.

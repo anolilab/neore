@@ -12,6 +12,8 @@ import { currentUserShard, runInShard } from "../lib/shard-context";
 import schema from "../schema";
 import { countOlderMemoryVectors, getMemoryRetrievalGate } from "./functions";
 import {
+    BUCKET_INDEX_RETRY_MS,
+    BUCKET_READY_CLAIM,
     isMemoryVectorScopeDone,
     RECHECK_CLAIM,
     RECHECK_INTERVAL_MS,
@@ -24,7 +26,17 @@ import {
     VERIFIED_CLAIM,
     VERIFY_MAX_ATTEMPTS,
 } from "./vector-scope";
-import { memoryVectorEntriesPage, PROBE_BATCH, requeueMemoryVectors, RUN_CALL_BUDGET, VERIFY_PAGE, verifyMemoryVectorScopeRun } from "./vector-scope-verify";
+import {
+    BATCH_CALLS,
+    CANARY_CALLS,
+    memoryVectorEntriesPage,
+    PROBE_BATCH,
+    READINESS_TRIES,
+    requeueMemoryVectors,
+    RUN_CALL_BUDGET,
+    VERIFY_PAGE,
+    verifyMemoryVectorScopeRun,
+} from "./vector-scope-verify";
 
 const { registry } = vi.hoisted(() => {
     return { registry: new Map<string, unknown>() };
@@ -33,6 +45,8 @@ const { registry } = vi.hoisted(() => {
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
 const OWNER = "owner-verify";
+const CANARY_SCOPE = "b:memory-bucket-ready";
+const READY_TIME = /^ready:\d+$/;
 const BUCKET = /^(?:\d|1[0-5])$/;
 const VERIFIED_TIME = /^verified:\d+$/;
 const OTHER = "someone-else";
@@ -128,6 +142,8 @@ const fakeIndex = (
     held: Record<string, string | undefined>,
     options: {
         beforeRequeue?: (ctx: any) => Promise<void>;
+        /** False: the metadata index on the probe bucket is not built yet, so no filter on it finds a vector. */
+        bucketIndexReady?: boolean;
         buckets?: Record<string, string>;
         dropUpserts?: boolean;
         failGet?: boolean;
@@ -193,6 +209,21 @@ const fakeIndex = (
             ) => {
                 queries.push(input);
 
+                // The readiness canary is a row the sync would write to the index: found when the bucket index serves the filter.
+                if (input.filter.memory_scope?.$in?.includes(CANARY_SCOPE)) {
+                    const rows = (await holder.ctx.db.query("embeddings_1024").collect()) as { _id: string; memory_bucket?: string; memory_scope?: string }[];
+                    const canaries =
+                        options.bucketIndexReady === false
+                            ? []
+                            : rows
+                                  .filter((row) => row.memory_scope === CANARY_SCOPE && row.memory_bucket === input.filter.memory_bucket)
+                                  .map((row) => {
+                                      return { id: row._id, score: 1 };
+                                  });
+
+                    return { count: canaries.length, matches: canaries };
+                }
+
                 const matches = Object.keys(held)
                     .filter(
                         (id) =>
@@ -251,6 +282,11 @@ const verify = async (
             .withIndex("by_scope_key", (q: any) => q.eq("scope", start?.recheck === true ? RECHECK_CLAIM : VERIFIED_CLAIM).eq("key", OWNER))
             .first();
         const token = start?.token ?? (JSON.parse(row?.result?.startsWith("{") === true ? row.result : "{}") as { token?: string }).token;
+        // As the scheduler hands it over: the shard's claim says whether the index was seen serving the bucket filter.
+        const ready = await ctx.db
+            .query("idempotencyClaims")
+            .withIndex("by_scope_key", (q: any) => q.eq("scope", BUCKET_READY_CLAIM).eq("key", OWNER))
+            .first();
 
         // Every call the run makes to the platform is counted as it is made, not by a total typed in by the test.
         const counted = Object.create(ctx, {
@@ -274,6 +310,8 @@ const verify = async (
         return await verifyMemoryVectorScopeRun(counted, OWNER, claimedAt, {
             // The call budget is the real one only in the tests that are about it.
             callBudget: 10_000,
+            ...(ready?.result?.startsWith("ready:") === true && { bucketReady: true }),
+            sleep: async () => undefined,
             ...start,
             dirty: start?.dirty ?? false,
             ...(token !== undefined && { token }),
@@ -966,6 +1004,100 @@ describe("a merged guest memory's stored owner key", () => {
 
         expect(row.model_table_userId).toBe(OWNER_KEY);
         expect(await verify(index, claimedAt)).toMatchObject({ repaired: 0, verified: true });
+    });
+});
+
+describe("before the index serves the bucket filter", () => {
+    const canaryRows = async (): Promise<number> =>
+        await run(async (ctx) => {
+            const rows = (await ctx.db.query("embeddings_1024").collect()) as { memory_scope?: string }[];
+
+            return rows.filter((row) => row.memory_scope === CANARY_SCOPE).length;
+        });
+
+    const verifyState = async () => JSON.parse(String(await claimResult(VERIFIED_CLAIM))) as { attempts: number; leaseUntil: number };
+
+    it("probes and writes no bucket, spends no attempt and puts the run off for a retry interval", async () => {
+        const { claimedAt, ids } = await run(async (ctx) => {
+            const seeded = [await seedMemory(ctx, {}, OWNER, { memory_bucket: undefined }), await seedMemory(ctx)];
+
+            return { claimedAt: await claimWalkDone(ctx), ids: seeded };
+        });
+        const index = fakeIndex(Object.fromEntries(ids.map((id) => [id, "u"])), { bucketIndexReady: false });
+        const before = await verifyState();
+        const result = await verify(index, claimedAt);
+
+        expect(result).toEqual({ read: 0, repaired: 0, verified: false });
+        // Only the canary was asked for, `READINESS_TRIES` times; no vector was read back, probed or written.
+        expect(index.queries).toHaveLength(READINESS_TRIES);
+        expect(index.calls).toEqual([]);
+        expect(index.upserts).toEqual([]);
+
+        const row = await run(async (ctx) => await ctx.db.get("embeddings_1024", ids[0] as string));
+
+        expect(row.memory_bucket).toBeUndefined();
+        expect(await canaryRows()).toBe(0);
+
+        // The attempt the arming counted is given back, and the lease says when the sweep may arm it again.
+        const after = await verifyState();
+
+        expect(after.attempts).toBe(before.attempts - 1);
+        expect(after.leaseUntil).toBeGreaterThanOrEqual(Date.now() + BUCKET_INDEX_RETRY_MS - 60_000);
+        expect(await filterOn()).toBe(false);
+    });
+
+    it("never uses up a shard's attempts however many times the index is found not ready", async () => {
+        const { claimedAt, id } = await run(async (ctx) => {
+            const seeded = await seedMemory(ctx);
+
+            return { claimedAt: await claimWalkDone(ctx), id: seeded };
+        });
+        const index = fakeIndex({ [id]: "u" }, { bucketIndexReady: false });
+
+        for (let round = 0; round < VERIFY_MAX_ATTEMPTS + 3; round += 1) {
+            // The lease lapsed: the sweep arms a run (one attempt counted), which finds the index not ready and gives it back.
+            await run(async (ctx) => {
+                const row = await ctx.db
+                    .query("idempotencyClaims")
+                    .withIndex("by_scope_key", (q: any) => q.eq("scope", VERIFIED_CLAIM).eq("key", OWNER))
+                    .first();
+
+                await ctx.db.patch("idempotencyClaims", row._id, { result: JSON.stringify({ ...JSON.parse(row.result), leaseUntil: 0 }) });
+                await ctx.runMutation(sweepMemoryVectorScope, {});
+            });
+            await verify(index, claimedAt);
+        }
+
+        const state = await verifyState();
+
+        expect(state.attempts).toBeLessThan(VERIFY_MAX_ATTEMPTS - 1);
+    });
+
+    it("goes on once the canary is found, records it, and does not write a canary in the runs after", async () => {
+        const { claimedAt, ids } = await run(async (ctx) => {
+            const seeded = [await seedMemory(ctx), await seedMemory(ctx)];
+
+            return { claimedAt: await claimWalkDone(ctx), ids: seeded };
+        });
+        const index = fakeIndex(Object.fromEntries(ids.map((id) => [id, "u"])));
+        const first = await verify(index, claimedAt);
+
+        expect(first).toMatchObject({ read: 2, repaired: 0, verified: true });
+        expect(await canaryRows()).toBe(0);
+        expect(String(await claimResult(BUCKET_READY_CLAIM))).toMatch(READY_TIME);
+
+        const canaryQueries = () =>
+            index.queries.filter((query) => (query as { filter: { memory_scope?: { $in: string[] } } }).filter.memory_scope?.$in.includes(CANARY_SCOPE));
+
+        expect(canaryQueries()).toHaveLength(1);
+
+        // A later run reads the readiness from the claim: no second canary.
+        await verify(index, claimedAt);
+        expect(canaryQueries()).toHaveLength(1);
+    });
+
+    it("leaves room in a run's budget for the canary check and one batch", () => {
+        expect(2 + CANARY_CALLS + 1 + BATCH_CALLS).toBeLessThanOrEqual(RUN_CALL_BUDGET);
     });
 });
 

@@ -63,6 +63,17 @@ const VERIFY_FIRST_DELAY_MS = 60 * 1000;
 /** The wait before a pass that follows a repair: the index shows an upsert a moment later, so an immediate pass would read the old state. */
 const VERIFY_REPAIR_DELAY_MS = 5 * 60 * 1000;
 
+/**
+ * Claim scope of the shard's check that the index serves a filter on the probe bucket (`memory_bucket`): `ready:<ms>` once a canary
+ * vector written now was found by that filter. Vectorize builds a metadata index asynchronously and indexes a property only for
+ * vectors written after it, and a deploy cannot wait for either, so the read-back asks the index itself before it probes or writes a
+ * bucket. The index is shared, so the answer holds for every shard, but each shard records its own.
+ */
+export const BUCKET_READY_CLAIM = "memory-vector-bucket-ready";
+
+/** How long a run that found the bucket index not ready leaves the shard alone: it is tried again after this, and no attempt is spent. */
+export const BUCKET_INDEX_RETRY_MS = 30 * 60 * 1000;
+
 /** Claim scope of the index verification (`vector-scope-verify.ts`); the key is the shard's user id. */
 export const VERIFIED_CLAIM = "memory-vector-scope-verified";
 
@@ -183,6 +194,28 @@ export const restartMemoryVectorScope = async (ctx: Pick<MutationCtx, "db">, use
     }
 };
 
+/** Whether the shard has seen the index serve a filter on the probe bucket (`ready:<ms>`). One indexed read. */
+export const isBucketIndexReady = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<boolean> => {
+    const claim = await claimRow(ctx, BUCKET_READY_CLAIM, userId);
+
+    return claim?.result?.startsWith("ready:") === true;
+};
+
+/** Records that the index served a filter on the probe bucket, once. */
+export const markBucketIndexReady = async (ctx: Pick<MutationCtx, "db">, userId: string, now: number): Promise<void> => {
+    const existing = await claimRow(ctx, BUCKET_READY_CLAIM, userId);
+
+    if (existing?.result?.startsWith("ready:") === true) {
+        return;
+    }
+
+    const claimedAt = existing?.claimedAt ?? (await claimFence(ctx, BUCKET_READY_CLAIM, userId, { ttlMs: SCOPE_CLAIM_TTL_MS, userId }));
+
+    if (claimedAt !== null) {
+        await recordClaimResult(ctx, BUCKET_READY_CLAIM, userId, claimedAt, `ready:${String(now)}`);
+    }
+};
+
 /** Whether this shard's vectors have been read back from the index with their keys (`verified:<ms>`). One indexed read. */
 export const isMemoryVectorScopeVerified = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<boolean> => {
     const claim = await claimRow(ctx, VERIFIED_CLAIM, userId);
@@ -244,6 +277,35 @@ export const isCurrentVerifyRun = async (
     return claim?.claimedAt === claimedAt && parseVerifyState(claim.result).token === token;
 };
 
+/**
+ * Puts a run off because the index does not serve a filter on the probe bucket yet: the attempt its arming counted is given back
+ * (so an index still being built cannot use up a shard's attempts) and the lease is set to {@link BUCKET_INDEX_RETRY_MS}, after
+ * which the sweep arms the run again from the same place. Only for the run holding the claim's current token. Whether it did.
+ */
+export const deferMemoryVectorVerify = async (
+    ctx: Pick<MutationCtx, "db">,
+    userId: string,
+    claimedAt: number,
+    token: string | undefined,
+    scope: VerifyScope,
+    now: number,
+): Promise<boolean> => {
+    if (!(await isCurrentVerifyRun(ctx, userId, claimedAt, token, scope))) {
+        return false;
+    }
+
+    const existing = await claimRow(ctx, scope, userId);
+    const state = parseVerifyState(existing?.result);
+
+    return await recordClaimResult(
+        ctx,
+        scope,
+        userId,
+        claimedAt,
+        JSON.stringify({ ...state, attempts: Math.max(state.attempts - 1, 0), leaseUntil: now + BUCKET_INDEX_RETRY_MS }),
+    );
+};
+
 /** Saves the pass's place under a fresh lease and schedules the action run that reads from it. */
 const scheduleVerify = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,
@@ -269,6 +331,8 @@ const scheduleVerify = async (
             recheck: scope === RECHECK_CLAIM,
             token,
             ...(state.backfill === true && { backfill: true }),
+            // Known from the claim, so the run does not check the index again (a call each run).
+            ...((await isBucketIndexReady(ctx, userId)) && { bucketReady: true }),
             userId,
         },
         userId,
