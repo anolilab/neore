@@ -7,7 +7,9 @@ repo-relative. Project-wide rules stay in the root `AGENTS.md`.
 
 **Every defect from the migration audit is fixed or declined** — that batch is
 closed out. Open from us: [#687](https://github.com/anolilab/lunora/issues/687)
-(cloud spend cap prices 35 meters against one observed; non-blocking), and
+(cloud spend cap prices 35 meters against one observed; non-blocking),
+[#1882](https://github.com/anolilab/lunora/issues/1882) (a namespaced `deleteByIds` silently skips ids it cannot read yet, and the
+binding cannot list index ids; `docs/agents/memory-scope-verify.md` lives with the leftover vector this allows), and
 [#1709](https://github.com/anolilab/lunora/issues/1709) (codegen 443: `where` on an optional column rejects `null`;
 `agent/files.ts` filters with `{ isNull: true }` instead), and
 [#1883](https://github.com/anolilab/lunora/issues/1883) (a read of a global marker is not a fence for a later shard write:

@@ -234,11 +234,20 @@ const threadOnNewShard = async (db: ReturnType<typeof rawDb>, data: string): Pro
 /**
  * Per table, the fields each shard keeps itself and the merge never compares or carries over a row it replaces: the
  * thread's user-turn count (the messages triggers, which count down as the clear deletes the guest's messages and up as
- * the import adds them on the new shard) and the palette sync's vector ids, claim and refusal. A change to one is no
- * edit: they stay out of every digest ({@link rowDigest}), a replaced row keeps the new shard's values, and an inserted
- * thread's count is the new shard's own ({@link countUserTurns}).
+ * the import adds them on the new shard) and the palette sync's vector ids, claim and refusal; and a memory vector's owner key
+ * (`model|table|<owner>`, `model_table_userId`), which the memory read-back corrects on the new shard to the receiving account's
+ * (`memory/vector-scope-verify.ts`) when the merge copied it with the guest's. A change to one is no edit: they stay out of
+ * every digest ({@link rowDigest}), a replaced row keeps the new shard's values, and an inserted thread's count is the new
+ * shard's own ({@link countUserTurns}). An inserted row is written whole, the owner key with it. The key is a function of
+ * the row's model, table and owner, so leaving it out of a digest hides no edit of the account's.
  */
-const DERIVED_FIELDS: Readonly<Record<string, ReadonlyArray<string>>> = { threads: SEARCH_INTERNAL_FIELDS };
+const DERIVED_FIELDS: Readonly<Record<string, ReadonlyArray<string>>> = { embeddings_1024: ["model_table_userId"], threads: SEARCH_INTERNAL_FIELDS };
+
+/**
+ * Tables whose {@link DERIVED_FIELDS} grew after merges had already recorded import markers: such a marker holds the digest
+ * of the row with those fields in it, which {@link markerMatches} accepts too.
+ */
+const LEGACY_DIGEST_TABLES: ReadonlySet<string> = new Set(["embeddings_1024"]);
 
 const withoutDerived = (table: string, row: Record<string, unknown>): Record<string, unknown> => {
     const derived = DERIVED_FIELDS[table];
@@ -555,8 +564,22 @@ export const canonicalValue = (value: unknown): string => {
  * A row's content as it is stored ({@link canonicalValue} of its own fields, without the {@link DERIVED_FIELDS} of its
  * table), so a change between two reads shows.
  */
-const rowDigest = async (table: string, row: Record<string, unknown>): Promise<string> =>
-    hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonicalValue(withoutDerived(table, ownFields(row)))))));
+const digestOf = async (content: Record<string, unknown>): Promise<string> =>
+    hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonicalValue(content)))));
+
+const rowDigest = async (table: string, row: Record<string, unknown>): Promise<string> => await digestOf(withoutDerived(table, ownFields(row)));
+
+/** A row's digest with every field in it, as markers of tables in {@link LEGACY_DIGEST_TABLES} were recorded before their derived fields grew. */
+export const legacyRowDigest = async (row: Record<string, unknown>): Promise<string> => await digestOf(ownFields(row));
+
+/**
+ * Whether an import marker's digest (`marker`) is this row's: its current digest, or for a table in {@link LEGACY_DIGEST_TABLES} the
+ * digest a marker recorded before the change holds. A marker with no digest matches nothing.
+ */
+const markerMatches = async (table: string, row: Record<string, unknown>, marker: string | null | undefined): Promise<boolean> =>
+    marker !== null &&
+    marker !== undefined &&
+    (marker === (await rowDigest(table, row)) || (LEGACY_DIGEST_TABLES.has(table) && marker === (await legacyRowDigest(row))));
 
 /**
  * `rows` from the first, cut where their {@link canonicalValue} passes {@link CLEAR_PAGE_BYTES}; never fewer than one.
@@ -1852,7 +1875,7 @@ export const importShardRows = internalMutation
                 if (current === wanted) {
                     // Already the guest's row: remember it, so a later guest edit may still follow.
                     write = written !== wanted;
-                } else if (written === current) {
+                } else if (await markerMatches(args.table, existing, written)) {
                     await db.replace(args.table, id, { ...withoutDerived(args.table, ownFields(reowned)), ...derivedOf(args.table, existing) });
                     write = true;
                 } else if (written === null) {
@@ -2085,7 +2108,7 @@ export const dropRowsGoneFromGuest = internalMutation
                 .withIndex("by_scope_key", (q) => q.eq("scope", IMPORT_MARKER_SCOPE).eq("key", markerKey(args.from, args.table, id)))
                 .first();
 
-            if (marker !== null && marker.result === (await rowDigest(args.table, existing))) {
+            if (marker !== null && (await markerMatches(args.table, existing, marker.result))) {
                 // The thread's Events were copied with it. Its id is the guest's, so the new account holds those Events only as the
                 // merge's copies. One batch per call: the rest goes to `drainTakenBackThread`, on the new shard, without this merge's
                 // lease, since the merge can finish before the drain runs.

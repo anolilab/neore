@@ -21,6 +21,7 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { encodeVector } from "../embed";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { agentSwitchRowContent } from "./agent-switch-logic";
 import { contextResetRowContent } from "./context-reset-shape";
@@ -397,11 +398,19 @@ export const markRuleFilesSaving = async (db: Database, projectId: Id<"projects"
 };
 
 /**
- * Sets the probe bucket of a memory's vector row (`memory/vector-scope-verify.ts`): the `memory_bucket` metadata field a vector
- * written before it existed lacks. The caller has read the row and checked it is its memory's own vector.
+ * Sets, on a memory's vector row, the fields the memory read-back repairs (`memory/vector-scope-verify.ts`): the owner key
+ * `model|table|<owner>` that the memory search filters on (a guest merge re-points only a column equal to the raw guest id, so a
+ * merged vector's composite key can still name the guest), and the probe bucket (`agent/vector/memory-bucket.ts`) a vector written
+ * before the field lacks. Lunora's vector sync queues the index write of the patched row after the commit, from its `vectorText`:
+ * a row without one is given it in the same patch, as a sync of a row with no source would delete the vector from the index. The
+ * caller has read the row and checked it is its memory's own vector.
  */
-export const setMemoryVectorBucket = async (db: Database, vectorId: Id<"embeddings_1024">, bucket: string): Promise<void> => {
-    await db.patch("embeddings_1024", vectorId, { memory_bucket: bucket });
+export const patchMemoryVectorKeys = async (
+    db: Database,
+    row: Pick<Doc<"embeddings_1024">, "_id" | "vector" | "vectorText">,
+    fields: { memory_bucket?: string; model_table_userId?: string },
+): Promise<void> => {
+    await db.patch("embeddings_1024", row._id, { ...fields, ...(row.vectorText === undefined && { vectorText: encodeVector(row.vector) }) });
 };
 
 /**
