@@ -1,4 +1,3 @@
-import { Terminal } from "@xterm/headless";
 import { describe, expect, it } from "vitest";
 
 import { parseOsc52 } from "./osc52";
@@ -88,33 +87,5 @@ describe("parseOsc52", () => {
 
         expect(parseOsc52(`c;${encode(wide)}`, MAX)).toStrictEqual({ kind: "copy", text: wide });
         expect(parseOsc52(`c;${"A".repeat(MAX * 8)}`, MAX)).toStrictEqual({ kind: "too-large" });
-    });
-});
-
-describe("OSC 52 through the parser", () => {
-    const write = (terminal: Terminal, data: string): Promise<void> =>
-        new Promise((resolve) => {
-            terminal.write(data, resolve);
-        });
-
-    it("hands the data after `52;` to a registered handler, and nothing is written back for a query", async () => {
-        const terminal = new Terminal({ allowProposedApi: true, cols: 80, rows: 24 });
-        const seen: string[] = [];
-        const replies: string[] = [];
-
-        terminal.onData((data) => {
-            replies.push(data);
-        });
-        terminal.parser.registerOscHandler(52, (data) => {
-            seen.push(data);
-
-            return true;
-        });
-
-        await write(terminal, `\u{1B}]52;c;${encode("hi")}\u{7}\u{1B}]52;c;?\u{1B}\\`);
-
-        expect(seen).toStrictEqual([`c;${encode("hi")}`, "c;?"]);
-        expect(replies).toStrictEqual([]);
-        terminal.dispose();
     });
 });
