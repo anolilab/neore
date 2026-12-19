@@ -173,7 +173,7 @@ vi.mock("@/features/chat/core/stores/prompt-queue-store", () => {
     return {
         usePromptQueueStore: {
             getState: () => {
-                return { setPaused: () => {} };
+                return { queues: {}, setPaused: () => {} };
             },
         },
     };

@@ -138,6 +138,7 @@ const HANDLERS: Record<string, (args: any) => Promise<unknown>> = {
         return { organizationId: null };
     },
     "chat_functions:gateThreadAction": async (args) => await run(async (ctx) => await gateThreadActionHandler(ctx, args)),
+    "chat_functions:ownerRequestOpenFor": async () => false,
     "chat_guest_links:claimGuestNoteSend": async (args) => await run(async (ctx) => await ctx.runMutation(claimGuestNoteSend, args)),
     "chat_guest_links:getGuestNoteForSend": async (args) => await run(async (ctx) => await ctx.runQuery(getGuestNoteForSend, args)),
     "chat_guest_links:recordGuestNoteSent": async (args) => {

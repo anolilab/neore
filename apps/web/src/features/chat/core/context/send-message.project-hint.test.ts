@@ -70,6 +70,7 @@ const envWith = (pending: PendingSettings | null) => {
             bannedContent: () => "banned",
             guestNoteNotLocal: () => "hosted only",
             localTextOnly: () => "text only",
+            ownerRequestOpen: () => "owner request open",
             sessionNotReady: () => "no session",
         },
         threadDataRef: { current: undefined },

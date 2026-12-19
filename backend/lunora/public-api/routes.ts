@@ -59,6 +59,8 @@ import { collectStream, INTERRUPTED, pollStream, toNdjsonStream } from "./stream
 import { shardContext } from "../lib/http-shard";
 import { httpLogger } from "../lib/logger";
 import { threadShardFor } from "../lib/thread-shard";
+import { OWNER_REQUEST_OPEN_CODE, OWNER_RUN_CODE } from "../chat/lib/owner-guard-codes";
+import { isOwnerRunError, OWNER_RUN_MESSAGE } from "../chat/lib/owner-run-guard";
 import { isThreadLocked, THREAD_LOCKED_CODE } from "../lib/thread-lock";
 import { collectUnlockedThreads } from "./thread-page";
 
@@ -178,6 +180,13 @@ const chatStartError = (status: number, body: { code?: string; error?: string; m
 
     if (status === 422 && body.error === "CLIENT_MESSAGE_ID_REUSED") {
         return new PublicApiError("client_message_id_reused", body.message ?? "This message id was already used for a different message.");
+    }
+
+    // A collaborator's send while the owner has a request open that only the owner can answer (`chat/lib/owner-run-guard.ts`).
+    if (status === 409 && body.code === OWNER_REQUEST_OPEN_CODE) {
+        return new PublicApiError("conflict", body.message ?? "The owner has a request open in this chat that only they can answer.", {
+            code: OWNER_REQUEST_OPEN_CODE,
+        });
     }
 
     if (status === 409 && body.error === "HOST_RUN_THREAD") {
@@ -595,6 +604,7 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         description:
             "Sends a prompt, creating a thread unless `threadId` is given. Counts against the same daily message limit as the app. With `stream: true` (default) answers 202 with a `streamToken` for POST /chat/stream; with `stream: false` blocks until the reply is complete (up to 5 minutes).",
         handler: async (input) => await startChat(input, input.body as z.infer<typeof zChatRequestSchema>),
+        mayConflict: true,
         mayRefuseHostThread: true,
         mcp: [
             {
@@ -771,7 +781,16 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
             }
 
             // A lock that lands after the read above is refused by the procedure: not found too, as a locked thread is.
-            const result = await notFoundIfShardRefused(() => notFoundIfLocked(() => ctx.runMutation(api.chat.functions.stopRun, { streamId, threadId })));
+            const result = await notFoundIfShardRefused(() =>
+                notFoundIfLocked(() => ctx.runMutation(api.chat.functions.stopRun, { streamId, threadId })).catch((error: unknown) => {
+                    // A key that is not the thread's owner cannot stop the owner's run: 409, as the app words it.
+                    if (isOwnerRunError(error)) {
+                        throw new PublicApiError("conflict", OWNER_RUN_MESSAGE, { code: OWNER_RUN_CODE });
+                    }
+
+                    throw error;
+                }),
+            );
 
             if (result.outcome === "not_found") {
                 throw new PublicApiError("not_found", "No run with this id in this thread.");

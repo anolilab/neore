@@ -90,6 +90,7 @@ import { patchBrowserSession } from "../browser/session-writes";
 import { authAction, authMutation, authQuery, liteAuthQuery, optionalAuthQuery, publicQuery, rateLimit } from "../lib/crpc";
 import { throwBadRequest, throwForbidden, throwThreadNotFound, throwUnauthorized } from "../lib/error-helpers";
 import { paginationOptionsValidator, MAX_LENGTH } from "../lib/validators";
+import { keepOwnerRunCode, ownerRequestOpen, protectedOwnerOf } from "./lib/owner-run-guard";
 import { cancelSubAgentRunsForStop, isWorkerThread } from "../sub-agents/functions";
 import { storedRetentionHours } from "../lib/temporary-retention";
 import { chatLogger, streamLogger } from "../lib/logger";
@@ -875,6 +876,20 @@ export const gateThreadAction = internalQuery
         }),
     )
     .query(async ({ args, ctx: context }) => await gateThreadActionHandler(context, args));
+
+/**
+ * Whether `userId`, who is not the thread's owner, would send past a request the owner has open that only they can answer (see
+ * `ownerRequestOpen`). Asked by `/chat/start` beside the access gate, which decides whether the caller may send at all; false for
+ * the owner themself, whose own message moves past their request, and for a thread that is gone.
+ */
+export const ownerRequestOpenFor = internalQuery
+    .input({ threadId: v.id("threads"), userId: v.string() })
+    .output(v.boolean())
+    .query(async ({ args, ctx: context }) => {
+        const thread = await context.db.get("threads", args.threadId);
+
+        return thread !== null && protectedOwnerOf(thread, args.userId) !== undefined && (await ownerRequestOpen(context, thread, Date.now()));
+    });
 
 export const getThreadTemporaryStatus = liteAuthQuery
     .input({
@@ -5905,7 +5920,7 @@ export const abortStreamByMessageId = authMutation
                 return [];
             });
         const message = messages[0];
-        let legacy = false;
+        let order: number | undefined;
 
         if (message) {
             // Verify the message belongs to this thread
@@ -5914,23 +5929,40 @@ export const abortStreamByMessageId = authMutation
             }
 
             // Get the order - streams are associated with the order of the user message
-            const { order } = message;
+            ({ order } = message);
 
             if (order === undefined || order < 0) {
                 throw new LunoraError("BAD_REQUEST", `Cannot determine order for message ${messageId}`);
             }
-
-            legacy = await context.runMutation(internal.agent.streams.abortByOrder, {
-                order,
-                reason: "Aborted by user",
-                threadId: threadId as Id<"threads">,
-            });
         }
 
         // Persistent replies (the normal path) have no streamingMessages row to find by order. The id always goes
         // along: it stops its own reply when a live stream carries it, and a placeholder key (a new thread's first
         // reply) or a failed lookup matches none, so the thread's replies stop. A failed lookup is logged below.
-        const persistent = await context.runMutation(internal.chat.streaming.persistent.library.stopActiveForThread, { messageId, threadId });
+        // This stop goes FIRST and decides for the legacy rows too (`legacyScope`): another person's stop of the owner's
+        // reply is refused here, before anything is ended, since each mutation commits on its own.
+        const persistent = await keepOwnerRunCode(
+            async () =>
+                await context.runMutation(internal.chat.streaming.persistent.library.stopActiveForThread, {
+                    // An edit at the prompt's order. A placeholder id or a failed lookup names no order, so no edit is ended and none is checked.
+                    ...(order !== undefined && { legacyScope: order }),
+                    messageId,
+                    refuseOwnerRunFor: userId,
+                    threadId,
+                }),
+        );
+        const legacy =
+            order === undefined
+                ? false
+                : await keepOwnerRunCode(
+                      async () =>
+                          await context.runMutation(internal.agent.streams.abortByOrder, {
+                              order,
+                              reason: "Aborted by user",
+                              refuseOwnerRunFor: userId,
+                              threadId: threadId as Id<"threads">,
+                          }),
+                  );
         // After the reply is stopped, so the sub-agents' post-backs do not wait on it. See `cancelSubAgentRunsForStop`.
         const subAgents = await cancelSubAgentRunsForStop(context, threadId, userId);
         const aborted = legacy || persistent || subAgents > 0;
@@ -5954,9 +5986,23 @@ export const abortThreadStream = authMutation
 
         throwUnlessGranted(await threadGateOutcome(context, { level: "write", threadId, unlockProof, userId }), "Write access denied to this thread");
 
-        // Legacy streamingMessages runs and persistent (edge-streamed) replies both count.
-        const legacy = await context.runMutation(internal.agent.streams.abortActiveForThread, { threadId: threadId as Id<"threads"> });
-        const persistent = await context.runMutation(internal.chat.streaming.persistent.library.stopActiveForThread, { threadId });
+        // Legacy streamingMessages runs and persistent (edge-streamed) replies both count. The persistent stop goes first and decides
+        // for both (`legacyScope`): another person's stop of the owner's reply is refused before anything is ended.
+        const persistent = await keepOwnerRunCode(
+            async () =>
+                await context.runMutation(internal.chat.streaming.persistent.library.stopActiveForThread, {
+                    legacyScope: "all",
+                    refuseOwnerRunFor: userId,
+                    threadId,
+                }),
+        );
+        const legacy = await keepOwnerRunCode(
+            async () =>
+                await context.runMutation(internal.agent.streams.abortActiveForThread, {
+                    refuseOwnerRunFor: userId,
+                    threadId: threadId as Id<"threads">,
+                }),
+        );
         // A sub-agent's own thread stops its run; any other thread stops the runs it delegated. See `cancelSubAgentRunsForStop`.
         const subAgents = await cancelSubAgentRunsForStop(context, threadId, userId);
         const aborted = legacy || persistent || subAgents > 0;
@@ -5990,7 +6036,14 @@ export const stopRun = authMutation
         // that a replica still holds cannot stop a run.
         throwUnlessGranted(await threadGateOutcome(context, { level: "write", primary: true, threadId, userId }));
 
-        const stopped = await context.runMutation(internal.chat.streaming.persistent.library.stopActiveForThread, { streamId, threadId });
+        const stopped = await keepOwnerRunCode(
+            async () =>
+                await context.runMutation(internal.chat.streaming.persistent.library.stopActiveForThread, {
+                    refuseOwnerRunFor: userId,
+                    streamId,
+                    threadId,
+                }),
+        );
 
         if (!stopped) {
             const state = await readRunStopOutcome(context, threadId, streamId);

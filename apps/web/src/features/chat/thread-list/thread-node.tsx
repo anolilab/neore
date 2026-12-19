@@ -59,7 +59,7 @@ import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useStat
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import { DEFAULT_PAGINATION_OPTS } from "@/features/chat/core/constants/query-options";
-import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
+import { pauseQueueForStop, useStopErrorToast } from "@/features/chat/core/utils/owner-run-refusal";
 import type { ThreadLockMode } from "@/features/chat/lock/thread-lock-dialog";
 import { ThreadLockDialog } from "@/features/chat/lock/thread-lock-dialog";
 import { opensWithNavigation } from "@/features/chat/split/open-route";
@@ -78,7 +78,7 @@ import { useHasOpened } from "@/hooks/use-has-opened";
 import { LOAD_MARKS, useLoadMarkWhenVisible } from "@/lib/analytics/load-marks";
 import { createLunoraQueryOptions, useCRPC, useLunora } from "@/lib/lunora/crpc";
 import { openThreadWindow, supportsThreadWindows } from "@/lib/native/bridge";
-import { showError, showWarning } from "@/lib/toast";
+import { showWarning } from "@/lib/toast";
 
 import { useIsKeyboardSelected } from "./contexts/keyboard-selection-context";
 import { useGroupProjectId, useThreadRowHints } from "./contexts/thread-row-hints-context";
@@ -274,6 +274,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const queryClient = useQueryClient();
     const { mutateAsync: convertToPermanent } = useMutation(crpc.chat.functions.convertTemporaryToPermanent.mutationOptions());
     const { isPending: isStopping, mutate: stopThreadStream } = useMutation(crpc.chat.functions.abortThreadStream.mutationOptions());
+    const toastStopError = useStopErrorToast();
     const [isConverting, setIsConverting] = useState(false);
     const [showMoveToProjectDialog, setShowMoveToProjectDialog] = useState(false);
     // Mounted on first open only: rendered closed in every row, the lazy dialog loaded on first paint.
@@ -747,10 +748,16 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                     e.stopPropagation();
 
                                     // Same as the composer's stop: queued prompts wait for the user instead of sending on their own.
-                                    usePromptQueueStore.getState().setPaused(node.threadId, true);
+                                    const resumeQueue = pauseQueueForStop(node.threadId);
+
                                     stopThreadStream(
                                         { threadId: node.threadId as Id<"threads"> },
-                                        { onError: () => showError(t`Could not stop the reply. Please try again.`) },
+                                        {
+                                            onError: (error) => {
+                                                resumeQueue(error);
+                                                toastStopError(error);
+                                            },
+                                        },
                                     );
                                 }}
                                 size="icon-sm"

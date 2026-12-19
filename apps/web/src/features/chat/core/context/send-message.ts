@@ -1,5 +1,6 @@
 import { stripHiddenText } from "@neore/ai/utils";
 import { api } from "@neore/backend/api";
+import { OWNER_REQUEST_OPEN_CODE } from "@neore/backend/chat/owner-guard-codes";
 import type { Id } from "@neore/backend/dataModel";
 import { currentUnlockProof, withUnlockProofBody } from "@neore/client-runtime";
 import type { QueryClient } from "@tanstack/react-query";
@@ -26,6 +27,7 @@ import { trackEvent } from "@/lib/analytics";
 import { AppError } from "@/lib/errors";
 import { providerLogger } from "@/lib/logger";
 import type { useCRPC, useLunora } from "@/lib/lunora/crpc";
+import { showWarning } from "@/lib/toast";
 
 import { DEFAULT_MESSAGE_OPTS } from "../constants/query-options";
 import { fetchWithDeadline } from "../lib/fetch-with-deadline";
@@ -96,6 +98,8 @@ export interface SendMessageTexts {
     guestNoteNotSendable: () => string;
     guestNoteSessionNotReady: () => string;
     localTextOnly: () => string;
+    /** The owner has a request open that only they can answer (`OWNER_REQUEST_OPEN`): the message stays in the composer. */
+    ownerRequestOpen: () => string;
     sessionNotReady: () => string;
 }
 
@@ -457,6 +461,24 @@ const runSendMessageBody = async (
         });
     };
 
+    // A send that did not go through hands the draft back: the composer was cleared with its files and references before the request,
+    // so the whole draft returns (unless a new one is there), with the pending settings, and the thinking state ends. A guest's note
+    // has no composer draft. Each failure adds its own notice and report.
+    const handBackDraft = ({ textOnly = false }: { textOnly?: boolean } = {}) => {
+        setIsRegenerating(false);
+        setOptimisticMessages(withoutMessage(optimisticId));
+
+        if (guestMessageId === undefined && sameSession()) {
+            if (textOnly) {
+                restoreTextFor(owner, text, draftFrom);
+            } else {
+                restoreComposerFor(owner, { attachedReferences, composerAttachments: attachments ?? [], composerDraftFrom: draftFrom, composerText: text });
+            }
+        }
+
+        restoreSettings();
+    };
+
     try {
         // For new threads: send all pending settings
         // For existing threads: only send settings that have changed from cached values
@@ -629,14 +651,7 @@ const runSendMessageBody = async (
             // A guest's note is not in the composer, so its refusal shows as an error, not as the composer's banner.
             if (guestMessageId === undefined && errorData.error === "BANNED_CONTENT") {
                 // Restore composer text so the user can edit their message
-                setIsRegenerating(false);
-                setOptimisticMessages(withoutMessage(optimisticId));
-
-                if (sameSession()) {
-                    restoreTextFor(owner, text, draftFrom);
-                }
-
-                restoreSettings();
+                handBackDraft({ textOnly: true });
 
                 // The notice sits on the live composer, so it shows only when the chat that sent the text still owns it.
                 if (isOwnerLive(owner)) {
@@ -646,6 +661,16 @@ const runSendMessageBody = async (
                     });
                 }
 
+                report.refused();
+
+                return;
+            }
+
+            // A collaborator's message while the owner has a request open that only they can answer: nothing was saved, so the text
+            // goes back to the composer to send once the owner has answered.
+            if (guestMessageId === undefined && errorData.error === OWNER_REQUEST_OPEN_CODE) {
+                handBackDraft();
+                showWarning(texts.ownerRequestOpen());
                 report.refused();
 
                 return;
@@ -767,23 +792,15 @@ const runSendMessageBody = async (
             }
         }
     } catch (error_) {
-        // Remove optimistic message on send failure and undo optimistic state
-        setIsRegenerating(false);
-        setOptimisticMessages(withoutMessage(optimisticId));
-
         trackEvent("stream_error", {
             error_type: streamErrorType(error_),
             model,
         });
 
-        // The composer was cleared before the request; hand the draft back unless a new one is there. After a
-        // deadline the backend may still have saved the prompt, so the draft returns for the user to resend on
-        // purpose (never automatically) and the timeout message says to check the conversation first.
-        if (guestMessageId === undefined && sameSession()) {
-            restoreComposerFor(owner, { attachedReferences, composerAttachments: attachments ?? [], composerDraftFrom: draftFrom, composerText: text });
-        }
-
-        restoreSettings();
+        // Removes the optimistic message on a send failure and hands the draft back. After a deadline the backend may still
+        // have saved the prompt, so the draft returns for the user to resend on purpose (never automatically) and the
+        // timeout message says to check the conversation first.
+        handBackDraft();
 
         // A guest note's failure goes to the Guests tab in the app's words, never to the chat's error banner: its Retry reruns
         // the owner's last reply.
