@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { APPEARANCE_FILE, SHOW_FALLBACK_MS } from "./appearance.js";
 import { CAPABILITIES_ARG } from "./channels.js";
@@ -56,6 +56,7 @@ interface Fake {
     accentColor: string;
     appHandlers: Map<string, (...args: unknown[]) => void>;
     applicationMenu?: { template: { label?: string; role?: string; submenu?: { click?: () => void; label?: string }[] }[] };
+    copied: string[];
     focusedWindow: FakeWindow | null;
     ipc: Map<string, (event: unknown, payload?: unknown) => unknown>;
     /** What a window's `loadURL` rejects with, while set. */
@@ -72,6 +73,8 @@ interface Fake {
     payloads: { channel: string; payload: unknown; window: number }[];
     permissionCheck?: (wc: unknown, permission: string, requestingOrigin: string, details?: unknown) => boolean;
     permissionRequest?: (wc: unknown, permission: string, callback: (isAllowed: boolean) => void, details: { mediaTypes?: string[]; requestingUrl: string }) => void;
+    /** The templates of the context menus popped up, and the text copied to the clipboard. */
+    popped: { click?: () => void; label?: string; role?: string }[][];
     shortcuts: Map<string, () => void>;
     /** `nativeTheme.shouldUseDarkColors`. */
     systemDark: boolean;
@@ -90,6 +93,7 @@ vi.mock("electron", () => {
         accentChangedListeners: [],
         accentColor: "0a84ffff",
         appHandlers: new Map(),
+        copied: [],
         focusedWindow: null,
         ipc: new Map(),
         macNotifications: [],
@@ -99,6 +103,7 @@ vi.mock("electron", () => {
         opened: [],
         pageDark: true,
         payloads: [],
+        popped: [],
         shortcuts: new Map(),
         systemDark: true,
         themeListeners: [],
@@ -263,6 +268,11 @@ vi.mock("electron", () => {
             setAsDefaultProtocolClient: () => true,
         },
         BrowserWindow: FakeBrowserWindow,
+        clipboard: {
+            writeText: (text: string) => {
+                fakeElectron.copied.push(text);
+            },
+        },
         fakeElectron,
         globalShortcut: {
             register: (accelerator: string, listener: () => void) => {
@@ -276,8 +286,13 @@ vi.mock("electron", () => {
             on: (channel: string, listener: (event: unknown, payload?: unknown) => unknown) => fakeElectron.ipc.set(channel, listener),
         },
         Menu: {
-            buildFromTemplate: (template: unknown) => {
-                return { template };
+            buildFromTemplate: (template: Fake["popped"][number]) => {
+                return {
+                    popup: () => {
+                        fakeElectron.popped.push(template);
+                    },
+                    template,
+                };
             },
             setApplicationMenu: (menu: Fake["applicationMenu"]) => {
                 fakeElectron.applicationMenu = menu;
@@ -1183,6 +1198,99 @@ describe("look and application menu", () => {
             { channel: "neore:menu-command", payload: "new-chat", window: win.id },
             { channel: "neore:menu-command", payload: "settings", window: win.id },
         ]);
+    });
+
+    describe("right-click menu", () => {
+        beforeEach(() => {
+            fake().popped.length = 0;
+            fake().opened.length = 0;
+            fake().copied.length = 0;
+        });
+
+        const rightClick = (win: FakeWindow, over: object, frameUrl: string | null = `${SITE}/chat`) =>
+            (guardOf(win, "context-menu") as unknown as (event: object, params: object) => void)(
+                { preventDefault: () => {} },
+                {
+                    dictionarySuggestions: [],
+                    editFlags: { canCopy: true, canCut: true, canDelete: true, canEditRichly: true, canPaste: true, canRedo: false, canSelectAll: true, canUndo: true },
+                    frame: frameUrl === null ? null : { url: frameUrl },
+                    frameURL: "",
+                    isEditable: false,
+                    linkURL: "",
+                    misspelledWord: "",
+                    selectionText: "",
+                    ...over,
+                },
+            );
+
+        it("pops a menu up on the site: a link opens in the system browser and its address is copied", () => {
+            const win = onSite();
+
+            rightClick(win, { linkURL: "https://example.org/x" });
+            expect(fake().popped).toHaveLength(1);
+
+            const [menu] = fake().popped;
+
+            menu.find((item) => item.label === "Copy Link Address")?.click?.();
+            menu.find((item) => item.label === "Open Link in Browser")?.click?.();
+            expect(fake().copied).toStrictEqual(["https://example.org/x"]);
+            expect(fake().opened).toStrictEqual(["https://example.org/x"]);
+        });
+
+        it("hands a mailto: link to the system's mail app, and a page cannot reach that path", () => {
+            const win = onSite();
+
+            rightClick(win, { linkURL: "mailto:a@example.org?subject=Hi" });
+
+            const [menu] = fake().popped;
+
+            menu.find((item) => item.label === "Copy Email Address")?.click?.();
+            menu.find((item) => item.label === "Open in Mail App")?.click?.();
+            expect(fake().copied).toStrictEqual(["a@example.org"]);
+            expect(fake().opened).toStrictEqual(["mailto:a@example.org?subject=Hi"]);
+
+            // A navigation the page starts to a mailto: link is still not handed on: the web-link policy is unchanged.
+            fake().opened.length = 0;
+            guardOf(win, "will-navigate")?.({ preventDefault: () => {} }, "mailto:a@example.org");
+            expect(fake().opened).toStrictEqual([]);
+        });
+
+        it.each([
+            ["a sandboxed preview of the site", `${SITE}/artifact-preview#abc`, ""],
+            ["a srcdoc frame", "about:srcdoc", ""],
+            ["a frame with no URL", "", ""],
+            ["a frame that is gone, with no URL either", null, ""],
+            ["a frame of another origin", "https://example.org/embed", ""],
+        ])("lets a link in %s be copied but never opens it", (_name, frameUrl, frameURL) => {
+            const win = onSite();
+
+            for (const linkURL of ["https://example.org/x", "mailto:a@example.org"]) {
+                fake().popped.length = 0;
+                rightClick(win, { frameURL, linkURL }, frameUrl);
+
+                const [menu] = fake().popped;
+
+                expect(menu.map((item) => item.label)).toStrictEqual([linkURL.startsWith("mailto") ? "Copy Email Address" : "Copy Link Address"]);
+            }
+        });
+
+        it("falls back to the frame's URL when the frame object is gone", () => {
+            const win = onSite();
+
+            rightClick(win, { frameURL: `${SITE}/chat`, linkURL: "https://example.org/x" }, null);
+            expect(fake().popped[0].map((item) => item.label)).toStrictEqual(["Open Link in Browser", "Copy Link Address"]);
+        });
+
+        it("pops nothing up when there is nothing to act on, and nothing on a local page", () => {
+            const win = onSite();
+
+            rightClick(win, {});
+            expect(fake().popped).toStrictEqual([]);
+
+            navigate(win, "file:///recovery.html");
+            rightClick(win, { isEditable: true });
+            expect(fake().popped).toStrictEqual([]);
+        });
     });
 
     it("sends the commands held during a link click the shell cancelled to the page that stayed, once", () => {

@@ -86,10 +86,10 @@
   `bringForward`, which applies the saved maximized state. A window closed before its reveal stays hidden until
   `bringForward`. An unrequested reveal (main window at launch) uses `showInactive`; a window the user opened is shown with
   `focusOnReveal`. A failed load reveals at the recovery page's `did-finish-load` (`ready-to-show` fires once).
-  Vibrancy needs a fully transparent `backgroundColor`. The live accent event is `accent-color-changed` on Windows and
-  Linux; macOS needs `subscribeNotification("AppleColorPreferencesChangedNotification")`. The pre-paint fill follows
-  `<userData>/appearance.json`. Menu commands wait for the page's `menu-commands-ready` (per document); 2 s after a load
-  without it, New Chat opens a NEW site window and the rest is dropped. ⌘N is `registerAccelerator: false`: the site binds it.
+  Vibrancy needs a fully transparent `backgroundColor`. The live accent event is `accent-color-changed` on Windows and Linux; macOS needs `subscribeNotification("AppleColorPreferencesChangedNotification")`.
+  The pre-paint fill follows `<userData>/appearance.json`. Menu commands wait for the page's `menu-commands-ready` (per document); 2 s after a load without it, New Chat opens a NEW site window and the rest is dropped. ⌘N is `registerAccelerator: false`: the site binds it.
+
+- **Right-click menu** (`context-menu.ts`, set in `guardSiteWindow`): only while the window shows the site. The open actions (browser, mail app) need the CLICKED frame to pass `isTrustedUrl`; a link in a sandboxed preview can only be copied. The openers keep their own scheme checks.
 
 - **A prompt typed on this computer, and a file-event hook's** (`acp/manager.ts#sendLocal`, `acp/hooks/runner.ts`): asks the backend
   about a fork of the chat (`POST /hosts/fork-hold`, also for a session whose open is not answered yet) and reserves the session as taking a
