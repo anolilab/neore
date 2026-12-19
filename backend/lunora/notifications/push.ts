@@ -144,6 +144,7 @@ export const loadPushNotification = internalQuery
             v.object({
                 approvalId: v.optional(v.string()),
                 body: v.optional(v.string()),
+                dedupeKey: v.optional(v.string()),
                 link: v.optional(v.string()),
                 outcome: v.optional(v.union(v.literal("success"), v.literal("failure"))),
                 title: v.string(),
@@ -170,6 +171,7 @@ export const loadPushNotification = internalQuery
         return {
             title: shown.title,
             ...(notification.approvalId !== undefined && { approvalId: notification.approvalId }),
+            ...(notification.dedupeKey !== undefined && { dedupeKey: notification.dedupeKey }),
             type: shown.type,
             ...(shown.body !== undefined && { body: shown.body }),
             ...(shown.link !== undefined && { link: shown.link }),

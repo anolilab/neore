@@ -15,6 +15,8 @@ import { hasPhone } from "./notify";
 import {
     checkPushReceipts,
     deliverToPhones,
+    HOST_PERMISSION_CATEGORY,
+    HOST_PERMISSION_DENY_ONLY_CATEGORY,
     listPushDevicesForUser,
     phoneMessage,
     RECEIPT_DELAY_MS,
@@ -39,6 +41,7 @@ vi.mock("./expo-push", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("./expo-push")>()), getExpoReceipts: vi.fn(), sendExpoMessages: vi.fn() };
 });
 
+const SECRET_TEXT = /rm -rf|the-secret-folder|customer-ledger|private-notes|the-secret-option|ShellRunner/u;
 const USER = "user-a";
 const OTHER = "user-b";
 const PHONE = "ExponentPushToken[phone-a]";
@@ -229,7 +232,7 @@ describe("phoneMessage", () => {
     it("never makes a tool approval mutable, so the extension cannot rewrite it", () => {
         const message = phoneMessage(
             { platform: "ios", token: PHONE },
-            { approval: { approvalId: "a1", teammate: "Mira", tool: "shell" }, notificationId: "n1", urgency: "high" },
+            { actionable: { approvalId: "a1", kind: "approval", teammate: "Mira", tool: "shell" }, notificationId: "n1", urgency: "high" },
         );
 
         expect(message).not.toHaveProperty("mutableContent");
@@ -247,7 +250,7 @@ describe("phoneMessage", () => {
     it("keeps a tool approval notification-style on an Android phone that builds its own alerts", () => {
         const message = phoneMessage(
             { buildsAlert: true, platform: "android", token: PHONE },
-            { approval: { approvalId: "a1", teammate: "Mira", tool: "shell" }, notificationId: "n1", urgency: "high" },
+            { actionable: { approvalId: "a1", kind: "approval", teammate: "Mira", tool: "shell" }, notificationId: "n1", urgency: "high" },
         );
 
         expect(message).toMatchObject({ body: "Mira", title: "shell" });
@@ -445,6 +448,107 @@ describe("sendPhonePush", () => {
         await (sendPhonePush as unknown as Handler<null>).handler(ctx, { notificationId: "n2", userId: USER });
 
         expect(sendExpoMessages).not.toHaveBeenCalled();
+    });
+
+    describe("a host-run thread's permission pause", () => {
+        const KEY = "host_permission:stream-1:4";
+
+        /** The phone job against a host row: the notification it reads, and what the host-request loader answers. */
+        const sendFor = async (found: unknown, row?: Record<string, unknown>) => {
+            const notification = row ?? { dedupeKey: KEY, link: "/chat/t1", title: "Release run", type: "tool_approval" };
+            const runQuery = vi.fn(async (reference: unknown) => {
+                if (reference === internal.notifications.push.loadPushNotification) {
+                    return notification;
+                }
+
+                return reference === internal.notifications.phone_content.loadHostPermissionForPush
+                    ? found
+                    : { ended: [], live: [{ id: "d1", language: "en", platform: "ios", sessionId: "s1", token: PHONE }] };
+            });
+            const ctx = { log: { event: vi.fn() }, runMutation: vi.fn(async () => null), runQuery, scheduler: { runAfter: vi.fn(async () => "job") } };
+
+            vi.mocked(sendExpoMessages).mockResolvedValueOnce([{ id: "r1", status: "ok" }]);
+
+            await (sendPhonePush as unknown as Handler<null>).handler(ctx, { notificationId: "n1", userId: USER });
+
+            return { ctx, sent: vi.mocked(sendExpoMessages).mock.calls[0]?.[1]?.[0] };
+        };
+
+        it("offers Approve and Deny for a request that can be allowed, naming the teammate under a fixed title in the phone's language", async () => {
+            const { ctx, sent } = await sendFor({ canApprove: true, requestId: "req-1", teammate: "Ada" });
+
+            expect(ctx.runQuery).toHaveBeenCalledWith(internal.notifications.phone_content.loadHostPermissionForPush, {
+                streamId: "stream-1",
+                threadId: "t1",
+                userId: USER,
+            });
+            expect(sent).toMatchObject({
+                body: "Ada",
+                categoryId: HOST_PERMISSION_CATEGORY,
+                data: { hostRequestId: "req-1", notificationId: "n1", threadId: "t1" },
+                title: "A tool",
+            });
+            // A cloud approval's id is never claimed: the phone must not answer this one through `respondToToolApproval`.
+            expect(sent?.data).not.toHaveProperty("approvalId");
+        });
+
+        it("offers Deny alone for a request that can only be declined from the phone", async () => {
+            const { sent } = await sendFor({ canApprove: false, requestId: "req-1", teammate: "Ada" });
+
+            expect(sent?.categoryId).toBe(HOST_PERMISSION_DENY_ONLY_CATEGORY);
+        });
+
+        it("sends nothing once no request is pending, or for a chat that is foreign, gone or archived (the loader answers null)", async () => {
+            const { sent } = await sendFor(null);
+
+            expect(sent).toBeUndefined();
+        });
+
+        it("sends the generic alert for a locked chat, which names no request", async () => {
+            const { sent } = await sendFor({ locked: true });
+
+            expect(sent).toMatchObject({ body: "You have a new notification", data: { notificationId: "n1", threadId: "t1" }, title: "Neore" });
+            expect(sent?.categoryId).toBeUndefined();
+            expect(sent?.data).not.toHaveProperty("hostRequestId");
+        });
+
+        it("sends the generic alert for a pause whose request cannot be read, which names no request", async () => {
+            const { sent } = await sendFor({ generic: true });
+
+            expect(sent).toMatchObject({ body: "You have a new notification", data: { notificationId: "n1", threadId: "t1" }, title: "Neore" });
+            expect(sent?.categoryId).toBeUndefined();
+            expect(sent?.data).not.toHaveProperty("hostRequestId");
+        });
+
+        it.each([
+            ["a key that is not this shape", { dedupeKey: "host_permission:stream-1", link: "/chat/t1", title: "Run", type: "tool_approval" }],
+            ["a key of another kind of row", { dedupeKey: "something-else:stream-1:4", link: "/chat/t1", title: "Run", type: "tool_approval" }],
+            ["a row with no key", { link: "/chat/t1", title: "Run", type: "tool_approval" }],
+            ["a row that links to no chat", { dedupeKey: KEY, link: "/tasks", title: "Run", type: "tool_approval" }],
+            ["another type of row with such a key", { dedupeKey: KEY, link: "/chat/t1", title: "Run", type: "task_complete" }],
+        ])("keeps the generic alert for %s, and reads no request", async (_name, row) => {
+            const { ctx, sent } = await sendFor({ canApprove: true, requestId: "req-1", teammate: "Ada" }, row);
+
+            expect(ctx.runQuery).not.toHaveBeenCalledWith(internal.notifications.phone_content.loadHostPermissionForPush, expect.anything());
+            expect(sent).toMatchObject({ body: "You have a new notification", title: "Neore" });
+            expect(sent?.data).not.toHaveProperty("hostRequestId");
+        });
+
+        it("carries nothing the agent wrote about the request, though the inbox row's title and body hold it", async () => {
+            const { sent } = await sendFor(
+                { canApprove: true, requestId: "req-1", teammate: "Ada" },
+                {
+                    body: "customer-ledger in private-notes",
+                    dedupeKey: KEY,
+                    link: "/chat/t1",
+                    title: "ShellRunner: rm -rf the-secret-folder",
+                    type: "tool_approval",
+                },
+            );
+
+            expect(sent?.categoryId).toBe("host_permission");
+            expect(JSON.stringify(sent)).not.toMatch(SECRET_TEXT);
+        });
     });
 });
 

@@ -72,7 +72,7 @@ import { savedSessionFor } from "./lib/reattach";
 import { endSessionRow, sessionOfThread } from "./lib/sessions";
 import { offerOf, startFailureMessage, webSessionId } from "./lib/start";
 import { openHostSession } from "./lib/start-session";
-import { liveHostStream } from "./remote";
+import { liveHostStream } from "./lib/waiting-requests";
 import { isWorkerThread } from "../sub-agents/worker-thread";
 
 type Device = Doc<"devices">;

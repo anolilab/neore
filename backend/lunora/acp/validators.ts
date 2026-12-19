@@ -269,6 +269,8 @@ export const vHostEvent = v.union(
         requestId: v.string().max(128),
         target: v.optional(v.string().max(2000)),
         tool: v.string().max(500),
+        // The kind the agent gave the tool call (`execute`, `edit` ...); absent from an older desktop.
+        toolKind: v.optional(v.string().max(64)),
     }),
     v.object({
         kind: v.literal("permission_resolved"),
@@ -359,4 +361,6 @@ export const vPendingPermission = v.object({
     tainted: v.optional(v.boolean()),
     target: v.optional(v.string().max(2000)),
     tool: v.string().max(500),
+    /** The kind the agent gave the tool call, when the computer sent it: an `execute` one is never allowed from the phone's alert. */
+    toolKind: v.optional(v.string().max(64)),
 });

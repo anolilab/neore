@@ -43,6 +43,14 @@ describe("capPermissionRequest", () => {
         expect(longTarget.target).toHaveLength(2000);
     });
 
+    it("carries the tool kind, cut to the backend's limit, and none when the request has none", () => {
+        const long = request({ toolKind: "k".repeat(100) });
+
+        expect(capPermissionRequest(request({ toolKind: "execute" })).toolKind).toBe("execute");
+        expect(capPermissionRequest(long).toolKind).toHaveLength(64);
+        expect(capPermissionRequest(request())).not.toHaveProperty("toolKind");
+    });
+
     it("keeps a request incomplete that the session already found incomplete", () => {
         expect(capPermissionRequest(request({ command: "ls", complete: false })).complete).toBe(false);
     });

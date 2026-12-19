@@ -12,6 +12,7 @@ import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { ActionCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
+import { parseHostPermissionKey } from "../acp/lib/host-permission-key";
 import { APPROVED_IN_THE_CHAT } from "../chat/lib/approved-in-the-chat";
 import type { ExpoMessage, ExpoOutcome } from "./expo-push";
 import { getExpoReceipts, isDeviceGone, sendExpoMessages } from "./expo-push";
@@ -139,15 +140,40 @@ export const TOOL_APPROVAL_CATEGORY = "tool_approval";
  */
 export const TOOL_DENY_ONLY_CATEGORY = "tool_approval_deny_only";
 
+/**
+ * The action sets for a host-run thread's permission pause: approve and deny, or deny alone when the request can only be declined
+ * from the phone. Their own ids, apart from the cloud approval's: an app that has not registered them shows no actions, where an old
+ * build handed `tool_approval` would show buttons it cannot answer (they carry no approval id). Must match the phone app's.
+ */
+export const HOST_PERMISSION_CATEGORY = "host_permission";
+export const HOST_PERMISSION_DENY_ONLY_CATEGORY = "host_permission_deny_only";
+
 /** Longest tool name a lock screen shows; a longer one is cut. */
 const APPROVAL_TITLE_MAX = 100;
 
+/** What an alert with action buttons is about: a cloud tool approval, or a host-run thread's permission pause. */
+export type PhoneActionable =
+    | {
+          /** A tool approval still pending on its chat. The lock screen shows the tool's name and the teammate's name, and nothing else of the request: never its arguments. */
+          approvalId: string;
+          kind: "approval";
+          teammate: string;
+          tool: string | null;
+      }
+    | {
+          /**
+           * A host-run thread's pause with a request pending. The lock screen shows the teammate's name under the phone's fixed title,
+           * and nothing the agent wrote: the request's id travels in `data` so a tap answers that request, never another.
+           */
+          canApprove: boolean;
+          kind: "host";
+          requestId: string;
+          teammate: string;
+      };
+
 export interface PhonePushMessage {
-    /**
-     * A tool approval still pending on its chat. The lock screen shows the tool's name and the teammate's name, and nothing
-     * else of the request: never its arguments.
-     */
-    approval?: { approvalId: string; teammate: string; tool: string | null };
+    /** The alert's action buttons; without it the alert is the generic one. */
+    actionable?: PhoneActionable;
     notificationId: string;
     /** The chat a tap opens, when the notification is about one. */
     threadId?: string;
@@ -167,18 +193,32 @@ export const phoneMessage = (
     const data = {
         notificationId: message.notificationId,
         ...(message.threadId !== undefined && { threadId: message.threadId }),
-        ...(message.approval && { approvalId: message.approval.approvalId }),
     };
+    const { actionable } = message;
 
-    if (message.approval) {
+    if (actionable?.kind === "host") {
         return {
-            body: message.approval.teammate,
-            categoryId: message.approval.tool !== null && APPROVED_IN_THE_CHAT.has(message.approval.tool) ? TOOL_DENY_ONLY_CATEGORY : TOOL_APPROVAL_CATEGORY,
-            data,
+            body: actionable.teammate,
+            categoryId: actionable.canApprove ? HOST_PERMISSION_CATEGORY : HOST_PERMISSION_DENY_ONLY_CATEGORY,
+            data: { ...data, hostRequestId: actionable.requestId },
+            priority: message.urgency,
+            sound: "default",
+            // The agent's own title for the request can hold file names, so the alert says only that a tool waits, in the phone's language.
+            title: approvalToolFallback(device.language),
+            to: device.token,
+            ttl: PUSH_TTL_SECONDS,
+        };
+    }
+
+    if (actionable?.kind === "approval") {
+        return {
+            body: actionable.teammate,
+            categoryId: actionable.tool !== null && APPROVED_IN_THE_CHAT.has(actionable.tool) ? TOOL_DENY_ONLY_CATEGORY : TOOL_APPROVAL_CATEGORY,
+            data: { ...data, approvalId: actionable.approvalId },
             priority: message.urgency,
             sound: "default",
             // A call whose name cannot be read back is titled in the phone's own language, as the generic alert is.
-            title: (message.approval.tool ?? approvalToolFallback(device.language)).slice(0, APPROVAL_TITLE_MAX),
+            title: (actionable.tool ?? approvalToolFallback(device.language)).slice(0, APPROVAL_TITLE_MAX),
             to: device.token,
             ttl: PUSH_TTL_SECONDS,
         };
@@ -302,6 +342,36 @@ const SUB_AGENT_WAIT_MS = 30_000;
 const SUB_AGENT_WAIT_ATTEMPTS = 10;
 
 /**
+ * The alert for a host-run thread's pause (`acp/ingest.ts`): a tool approval with no approval id, whose key names the stream. It gets
+ * the approve and deny alert only while that stream still waits on a request; once nothing is pending (answered on the computer, the
+ * turn or session ended), or for a foreign or archived chat, `"skip"`: nothing is sent. A locked chat, a live pause whose request cannot be
+ * read, a row whose key or link is not readable and any other notification give `undefined`: the generic alert.
+ */
+const hostRequestForPush = async (
+    ctx: ActionCtx,
+    notification: { approvalId?: string; dedupeKey?: string; type: string },
+    threadId: string | undefined,
+    userId: string,
+): Promise<"skip" | undefined | { canApprove: boolean; requestId: string; teammate: string }> => {
+    const hostPause =
+        notification.type === "tool_approval" && notification.approvalId === undefined && notification.dedupeKey !== undefined
+            ? parseHostPermissionKey(notification.dedupeKey)
+            : undefined;
+
+    if (hostPause === undefined || threadId === undefined) {
+        return undefined;
+    }
+
+    const found = await ctx.runQuery(internal.notifications.phone_content.loadHostPermissionForPush, { streamId: hostPause.streamId, threadId, userId });
+
+    if (!found) {
+        return "skip";
+    }
+
+    return "locked" in found || "generic" in found ? undefined : found;
+};
+
+/**
  * The phone half of a notification's push, its own job beside the browsers' (`push.ts`), so each is retried on its
  * own. Only the ids and the urgency are read from the notification; its title and text never leave here.
  */
@@ -316,7 +386,17 @@ export const sendPhonePush = internalAction
         }
 
         const threadId = threadIdOfLink(notification.link);
-        let approval: PhonePushMessage["approval"];
+        const host = await hostRequestForPush(ctx, notification, threadId, args.userId);
+
+        if (host === "skip") {
+            return null;
+        }
+
+        let actionable: PhonePushMessage["actionable"];
+
+        if (host !== undefined) {
+            actionable = { kind: "host", ...host };
+        }
 
         // A tool approval that names its approval gets the approve and deny alert, and only while it is still pending on its
         // chat: an answered one, a locked chat or a foreign one gets no push. Any other notification, including one queued
@@ -370,14 +450,14 @@ export const sendPhonePush = internalAction
             // A locked chat still tells the owner a run waits for them, with the generic alert that names nothing.
             if (!("locked" in found)) {
                 // The approval the names belong to: the one asked, or a sibling still pending once that one is answered.
-                approval = { approvalId: found.approvalId, teammate: found.teammate, tool: found.tool };
+                actionable = { approvalId: found.approvalId, kind: "approval", teammate: found.teammate, tool: found.tool };
             }
         }
 
         await deliverToPhones(ctx, args.userId, {
             notificationId: args.notificationId,
             urgency: pushUrgency(notification.type),
-            ...(approval && { approval }),
+            ...(actionable && { actionable }),
             ...(threadId !== undefined && { threadId }),
         });
 

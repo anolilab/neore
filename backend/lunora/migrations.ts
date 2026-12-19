@@ -217,6 +217,18 @@ export const addAgentCommandsToChunks = defineMigration({
 });
 
 /**
+ * A stored `permission_request` event gained an optional `toolKind` (the kind the agent gave the tool call), which the phone's alert
+ * reads to keep Approve off an execute request. A request stored before it has none and is judged by its `command` alone, as
+ * before: nothing is rewritten, so the migration only records the added optional key in the baseline.
+ */
+export const addToolKindToPermissionChunks = defineMigration({
+    id: "add-tool-kind-permission-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
  * A delivered steer gained `textLength`, so a recovered reply can split a combined row into its steers. A row written
  * before it has none: recovery falls back to the row's own time for those steers (`chat/lib/recover-finished-reply.ts`).
  * Nothing is rewritten, so the old rows keep their meaning and the new key is optional.

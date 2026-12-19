@@ -29,7 +29,7 @@ import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
 import { isWorkerThread } from "../sub-agents/worker-thread";
 import { readCappedBody } from "./http";
-import { liveHostStream } from "./remote";
+import { liveHostStream } from "./lib/waiting-requests";
 import { isHostRunThread } from "./lib/host-thread";
 import { hostContextForTurn } from "./lib/host-context-send";
 import { hasOpenCommit } from "./lib/open-commit";

@@ -21,6 +21,8 @@ export interface PermissionRequestEvent {
     requestId: string;
     target?: string;
     tool: string;
+    /** The kind the agent gave the tool call (`execute`, `edit` ...): the backend never offers Approve on the phone for an `execute` one, whatever its `command` says. */
+    toolKind?: string;
 }
 
 export type PermissionOutcomeKind = "allowed" | "cancelled" | "declined";
@@ -235,6 +237,7 @@ const MAX_PROMPT_CHARS = 100_000;
 const MAX_OPTIONS = 16;
 const MAX_COMMAND_CHARS = 10_000;
 const MAX_TARGET_CHARS = 2000;
+const MAX_TOOL_KIND_CHARS = 64;
 
 /** The most UTF-8 bytes of an agent's own session id the core accepts in a start (`acp_call.rs#NATIVE_ID_MAX`); a JS length counts code units. */
 const MAX_NATIVE_ID_BYTES = 256;
@@ -272,6 +275,7 @@ export const capPermissionRequest = (request: PermissionRequestEvent): Permissio
         ...(request.folder !== undefined && { folder: request.folder.slice(0, 500) }),
         ...(request.command !== undefined && { command: request.command.slice(0, MAX_COMMAND_CHARS) }),
         ...(request.target !== undefined && { target: request.target.slice(0, MAX_TARGET_CHARS) }),
+        ...(request.toolKind !== undefined && { toolKind: request.toolKind.slice(0, MAX_TOOL_KIND_CHARS) }),
     };
 };
 

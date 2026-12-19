@@ -20,6 +20,7 @@
     "add-run-args-impersonated",
     "add-run-args-system-context",
     "add-steer-text-length",
+    "add-tool-kind-permission-chunks",
     "backfill-approval-organization",
     "backfill-approval-reply-key",
     "backfill-memory-retired-at",
@@ -22425,6 +22426,13 @@
                   "kind": "string",
                   "nullable": false,
                   "optional": false,
+                  "unique": false,
+                  "refined": true
+                },
+                "toolKind": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
                   "unique": false,
                   "refined": true
                 }
