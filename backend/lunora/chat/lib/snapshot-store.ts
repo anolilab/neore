@@ -21,6 +21,9 @@ import { runAfterOnShard } from "../../lib/shard-scheduler";
  */
 export const SNAPSHOT_REMOVAL_BATCH = 7;
 
+/** Rows one call may delete, a link's three counted: the room a sweep or erasure page of bodies and places is sized by. */
+export const SNAPSHOT_REMOVAL_DELETES = SNAPSHOT_REMOVAL_BATCH * 3;
+
 export const SNAPSHOT_TOKEN_MAX_LENGTH = 128;
 
 /** The token's SHA-256 is all that is stored. */

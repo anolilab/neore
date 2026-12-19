@@ -7,7 +7,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { dropGuestLinkRoutes } from "./lib/guest-link-store";
-import { deleteSnapshotRows, SNAPSHOT_REMOVAL_BATCH } from "./lib/snapshot-store";
+import { deleteSnapshotRows, SNAPSHOT_REMOVAL_BATCH, SNAPSHOT_REMOVAL_DELETES } from "./lib/snapshot-store";
 import { BATCH, type BatchResult, deleteParentsWithChildren } from "../gdpr/batch";
 
 /**
@@ -102,8 +102,8 @@ export const materializePendingPinRoutesBatch = async (ctx: MutationCtx, userId:
     return { hasMore: page.length === MATERIALIZE_ROWS };
 };
 
-/** Places one erasure call deletes: after its four reads, 21 deletes counted twice stay inside the 50-statement budget (47). */
-const SNAPSHOT_SLOT_ERASURE_BATCH = SNAPSHOT_REMOVAL_BATCH * 3;
+/** Places one erasure call deletes: after its five reads, 21 deletes counted twice stay inside the 50-statement budget (47). */
+const SNAPSHOT_SLOT_ERASURE_BATCH = SNAPSHOT_REMOVAL_DELETES;
 
 /**
  * One batch of the snapshot links the user owns or made (`chat/snapshots.ts`), as many as the call's global-statement budget allows; the

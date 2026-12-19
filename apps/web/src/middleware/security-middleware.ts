@@ -3,6 +3,7 @@ import { createMiddleware } from "@tanstack/react-start";
 import { createPreviewShellResponse, isArtifactPreviewRequest } from "@/features/canvas/lib/preview-shell";
 import env from "@/lib/env";
 import { OFFLINE_SHELL_PATH } from "@/lib/offline-shell";
+import { isSnapshotPath } from "@/lib/snapshot-link";
 
 import { applyDefaultCacheControl } from "./cache-headers";
 
@@ -196,13 +197,12 @@ export const buildCSPDirectives = (nonce: string, isDevelopment: boolean = impor
 };
 
 const DEFAULT_REFERRER_POLICY = "strict-origin-when-cross-origin";
-const SNAPSHOT_PATH = /^\/snapshot(?:\/|$)/u;
 
 /**
  * A snapshot link's address is a bearer credential: a page that is there sends no referrer at all, so neither a link followed from it
  * nor a request it makes (an image or a font) names the address, to this origin or to any other. Every other page keeps the default.
  */
-export const referrerPolicyFor = (pathname: string): string => (SNAPSHOT_PATH.test(pathname) ? "no-referrer" : DEFAULT_REFERRER_POLICY);
+export const referrerPolicyFor = (pathname: string): string => (isSnapshotPath(pathname) ? "no-referrer" : DEFAULT_REFERRER_POLICY);
 
 /**
  * Copies `response` with the app's security headers applied. A `fetch`-made

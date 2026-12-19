@@ -861,7 +861,7 @@ export const schema = defineSchema({
         organizationId: v.optional(v.string()),
         ownerId: v.string(),
         // The maker's place this link holds (`chatSnapshotSlots`): freed with the link by every removal. Absent on a link made before the
-        // slots existed, which `createSnapshot` counts against the cap by itself.
+        // slots existed, which `claimMakerSlot` (`chat/lib/snapshot-slots.ts`) counts against the cap by itself.
         slotId: v.optional(v.id("chatSnapshotSlots")),
         threadId: v.id("threads"),
         title: v.optional(v.string()),

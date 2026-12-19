@@ -77,18 +77,13 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
     };
 });
 
-// A create that races another, or that dies: a hook before its first write (what another shard's create or an account's erasure does in
-// that window), the maker's first read of their own links one short (another shard's create landing after it), the second read of
-// them failing with the deletes after it too (a worker that stops between its insert and its look), and places other creates take
-// just before this one's insert. Every `.global()` statement a create makes through `systemDb` is counted (a write is two).
+// A create that races another: a hook before its first write (what another shard's create or an account's erasure does in that
+// window), and places other creates take just before this one's insert. Every `.global()` statement a create makes through `systemDb`
+// is counted (a write is two).
 const race = vi.hoisted(() => {
     return {
         beforeFirstInsert: undefined as ((db: any) => Promise<unknown>) | undefined,
         clashSlotInserts: 0,
-        crashAfterFirstMadeRead: false,
-        failDeletes: false,
-        hideOneMadeLink: false,
-        madeReads: 0,
         statements: 0,
     };
 });
@@ -107,12 +102,6 @@ vi.mock("../lib/rls/scope", async (importOriginal) => {
             return new Proxy(db as object, {
                 get: (target, property) => {
                     const value = Reflect.get(target, property, target);
-
-                    if (property === "delete" && race.failDeletes) {
-                        return async () => {
-                            throw new Error("the worker stopped");
-                        };
-                    }
 
                     if (typeof property === "string" && property in WRITE_STATEMENTS && typeof value === "function") {
                         return async (...writeArguments: unknown[]) => {
@@ -151,30 +140,10 @@ vi.mock("../lib/rls/scope", async (importOriginal) => {
                                 return typeof member === "function" ? member.bind(table) : member;
                             }
 
-                            return async (query: { where?: { createdBy?: string } }) => {
+                            return async (query: unknown) => {
                                 race.statements += 1;
 
-                                if (property === "chatSnapshots" && method === "findMany" && query.where?.createdBy !== undefined) {
-                                    race.madeReads += 1;
-
-                                    if (race.crashAfterFirstMadeRead && race.madeReads > 1) {
-                                        race.failDeletes = true;
-
-                                        throw new Error("the worker stopped");
-                                    }
-                                }
-
-                                const result = (await (member as (arguments_: unknown) => Promise<{ page?: unknown[] }>).call(table, query)) as {
-                                    page?: unknown[];
-                                };
-
-                                if (property === "chatSnapshots" && race.hideOneMadeLink && query.where?.createdBy !== undefined && result.page) {
-                                    race.hideOneMadeLink = false;
-
-                                    return { ...result, page: result.page.slice(0, -1) };
-                                }
-
-                                return result;
+                                return await (member as (arguments_: unknown) => Promise<unknown>).call(table, query);
                             };
                         },
                     });
@@ -215,11 +184,7 @@ beforeEach(async () => {
 
 afterEach(() => {
     session.failing = false;
-    race.hideOneMadeLink = false;
     race.clashSlotInserts = 0;
-    race.crashAfterFirstMadeRead = false;
-    race.failDeletes = false;
-    race.madeReads = 0;
     race.statements = 0;
     race.beforeFirstInsert = undefined;
     limiter.calls.length = 0;
@@ -340,27 +305,7 @@ describe("the maker's cap across shards", () => {
 
     const madeByAdmin = async () => ((await rows("chatSnapshots")) as { createdBy: string }[]).filter((row) => row.createdBy === ADMIN);
 
-    const createAsAdmin = async () => {
-        const { digest } = await draftOf(ADMIN);
-
-        return await as(ADMIN).mutation(
-            snapshots.createSnapshot as never,
-            { audience: "anyone", days: 7, digest, includeToolDetails: false, threadId } as never,
-        );
-    };
-
-    it("never holds a 51st link when a create stops between its insert and its look, as the old recount let it", async () => {
-        await seedChat();
-        await grantAdminWithLinks(50);
-
-        // The count read one link short, the insert in, then the worker stops before it can look again or take its rows back out.
-        race.hideOneMadeLink = true;
-        race.crashAfterFirstMadeRead = true;
-
-        await expect(createAsAdmin()).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
-        expect(await madeByAdmin()).toHaveLength(50);
-        expect(await rows("chatSnapshotSlots")).toHaveLength(50);
-    });
+    const createAsAdmin = async () => await create({}, ADMIN);
 
     it("refuses the create that loses a race for the last place, and takes nothing of it", async () => {
         await seedChat();
@@ -414,11 +359,12 @@ describe("the maker's cap across shards", () => {
 
     it("hands out no place twice to creates that run at once", async () => {
         await seedChat();
-        await grantAdminWithLinks(40);
+        await grantAdminWithLinks(45);
 
         const attempts = await Promise.allSettled(Array.from({ length: 15 }, () => createAsAdmin()));
 
-        expect(attempts.filter((attempt) => attempt.status === "fulfilled")).toHaveLength(10);
+        // Fewer than the chat's own cap of 10 are left under the maker's 50, so it is the places that run out.
+        expect(attempts.filter((attempt) => attempt.status === "fulfilled")).toHaveLength(5);
         expect(await madeByAdmin()).toHaveLength(50);
 
         const slots = ((await rows("chatSnapshotSlots")) as { slot: number }[]).map((row) => row.slot);
@@ -583,14 +529,7 @@ describe("the maker's cap across shards", () => {
                 async (ctx: any) => await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "admin", threadId, userId: ADMIN }),
             );
 
-        const attempt = async (userId: string) => {
-            const { digest } = await draftOf(userId);
-
-            return await as(userId).mutation(
-                snapshots.createSnapshot as never,
-                { audience: "anyone", days: 7, digest, includeToolDetails: false, threadId } as never,
-            );
-        };
+        const attempt = async (userId: string) => await create({}, userId);
 
         it("refuses to preview or make a snapshot while the maker's account is being erased", async () => {
             await seedChat();

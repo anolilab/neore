@@ -2827,7 +2827,7 @@ export const reassignGlobalRows = internalMutation
             }
 
             // One read a table, whatever its number of user columns: a row naming the guest in two of them (a link the guest owns and
-            // made) is found once and moved in one write. A read per column was one query more for each, and the call's reads and writes
+            // made) is found once and moved in one write, since the call's reads and writes
             // are bounded by an invocation's 50 D1 queries.
             const named = columns.map((column) => {
                 return { [column]: args.from };

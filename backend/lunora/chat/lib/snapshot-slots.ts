@@ -53,8 +53,8 @@ export const claimMakerSlot = async (
     for (let round = 0; round < SLOT_CLAIM_ROUNDS; round += 1) {
         // At most one row a place, so at most the cap's worth: the page is the whole of the maker's places.
         const { page } = await db.chatSnapshotSlots.findMany({ consistency: "primary", limit: SNAPSHOT_MAX_PER_MAKER, where: { createdBy: makerId } });
-        const own = new Set<string>(page.map((row) => row._id as string));
-        const unplaced = live.page.filter((link) => link.slotId === undefined || !own.has(link.slotId as string)).length;
+        const own = new Set(page.map((row) => row._id));
+        const unplaced = live.page.filter((link) => link.slotId === undefined || !own.has(link.slotId)).length;
         const range = SNAPSHOT_MAX_PER_MAKER - unplaced;
 
         // A place held above the range (a merge shrank it after the place was claimed): no free place below is safe to hand out.

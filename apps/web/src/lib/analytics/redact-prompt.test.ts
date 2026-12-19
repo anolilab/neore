@@ -259,6 +259,7 @@ describe("posthogOptionsForPath", () => {
 
         expect(posthogOptionsForPath("/snapshot/abc123")).toStrictEqual(memoryOnly);
         expect(posthogOptionsForPath("/snapshot")).toStrictEqual(memoryOnly);
+        expect(posthogOptionsForPath("/de/snapshot/abc123")).toStrictEqual(memoryOnly);
         expect(posthogOptionsForPath("/chat/thread-1")).toStrictEqual({});
         expect(posthogOptionsForPath("/snapshots-of-chat")).toStrictEqual({});
         expect(posthogOptionsForPath("/thread/abc123")).toStrictEqual({});

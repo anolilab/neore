@@ -74,10 +74,12 @@ describe("securityMiddleware", () => {
     it("sends no referrer from a snapshot link's page, and keeps the default everywhere else", async () => {
         const { result: snapshot } = await invoke("https://app.example/snapshot/abc123");
         const { result: snapshotRoot } = await invoke("https://app.example/snapshot");
+        const { result: localized } = await invoke("https://app.example/de/snapshot/abc123");
         const { result: lookalike } = await invoke("https://app.example/snapshots-of-chat");
         const { result: thread } = await invoke("https://app.example/chat/thread-1");
 
         expect((snapshot as { response: Response }).response.headers.get("Referrer-Policy")).toBe("no-referrer");
+        expect((localized as { response: Response }).response.headers.get("Referrer-Policy")).toBe("no-referrer");
         expect((snapshotRoot as { response: Response }).response.headers.get("Referrer-Policy")).toBe("no-referrer");
         expect((lookalike as { response: Response }).response.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
         expect((thread as { response: Response }).response.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");

@@ -1,5 +1,7 @@
 import type { CaptureResult, Properties } from "posthog-js";
 
+import { isSnapshotPath } from "@/lib/snapshot-link";
+
 /**
  * A prompt link (`/chat?prompt=…`) carries a person's text in its address, and the page view PostHog captures names that address
  * before the chat removes the parameter. Every event passes through `redactPromptFromEvent` (`before_send`), which replaces the
@@ -86,7 +88,6 @@ const ENCODED_REDIRECT_FRAGMENT = new RegExp(
  * href and a sign-in page's `redirectTo` (the token's slash encoded, at any depth) all name it.
  */
 const ENCODED_TOKEN_CHARACTER = /%(?:25)*(?:3\d|[46][1-9A-F]|[57][\dA]|5F|2D)/u;
-const SNAPSHOT_PATH = /^\/snapshot(?:\/|$)/u;
 const SNAPSHOT_TOKEN = new RegExp(String.raw`((?:/|%(?:25)*2F)snapshot(?:/|%(?:25)*2F))(?:[\w-]|${ENCODED_TOKEN_CHARACTER.source})+`, "giu");
 
 /**
@@ -98,7 +99,7 @@ const SNAPSHOT_TOKEN = new RegExp(String.raw`((?:/|%(?:25)*2F)snapshot(?:/|%(?:2
  * Nor is the page recorded, whatever PostHog's remote settings say: a recording holds the page's text, which is the shared chat.
  */
 export const posthogOptionsForPath = (pathname: string): { disable_session_recording?: true; persistence?: "memory" } =>
-    SNAPSHOT_PATH.test(pathname) ? { disable_session_recording: true, persistence: "memory" } : {};
+    isSnapshotPath(pathname) ? { disable_session_recording: true, persistence: "memory" } : {};
 
 /** Each prompt parameter keeps its name; its value is replaced. Every address loses its fragment. */
 const redactString = (value: string): string =>
