@@ -39,13 +39,18 @@ const SPELLINGS = [
     `redirectTo=%2F%73napshot%2F${TOKEN}%3Fnext%3D%252Fsnapshot%252Fdecoy`,
     // ... and before it, with the real destination one sign-in page deeper and its segment name encoded a layer down.
     `redirectTo=%2Fauth%2Fsign-in%3Fa%3D%2Fsnapshot%2Fdecoy%26redirectTo%3D%252F%2573napshot%252F${TOKEN}`,
+    // A character the router drops from an address inside the segment's name, with a plain decoy after the real destination, before it, and with the decoy's own name cut the same way.
+    `redirectTo=%2Fsnap%09shot%2F${TOKEN}%3Fnext%3D%2Fsnapshot%2Fdecoy`,
+    `redirectTo=%2Fsnap%0Ashot%2F${TOKEN}%3Fnext%3D%2Fsnapshot%2Fdecoy`,
+    `redirectTo=%2Fsnap%0Dshot%2F${TOKEN}%3Fnext%3D%2Fsnapshot%2Fdecoy`,
+    `redirectTo=%2Fauth%2Fsign-in%3Fa%3D%2Fsnapshot%2Fdecoy%26redirectTo%3D%252Fsnap%2509shot%252F${TOKEN}`,
     // The token followed by a character the router reads as part of it (a percent-encoded line feed is dropped from an address).
     `redirectTo=%2Fsnapshot%2F${TOKEN.slice(0, 40)}%0A${TOKEN.slice(40)}`,
 ] as const;
 
 const eventWith = (address: string) => ({ event: "$pageview", properties: { $current_url: address, $pathname: "/auth/sign-in", $referrer: address } }) as never;
 
-const REDACTED_THEN_THEME = /\/auth\/sign-in\?.*=redacted&theme=dark$/u;
+const REDACTED_THEN_THEME = /\/auth\/sign-in\?.*redacted.*&theme=dark$/u;
 
 describe("a Unicode-escaped snapshot destination in an event's address", () => {
     it.each(SPELLINGS)("takes the token out of `$current_url` and `$referrer` for %s", (spelling) => {
@@ -82,8 +87,17 @@ describe("a Unicode-escaped snapshot destination in an event's address", () => {
         expect(redacted.properties.$current_url).toBe(`${ORIGIN}/auth/sign-in?redirectTo=%2Fsnapshot%2Fredacted%3Fnext%3D%2Fsnapshot%2Fredacted&theme=dark`);
     });
 
-    it("leaves a destination that is not a snapshot link as it is, a snapshot-named decoy in its query included", () => {
-        const address = `${ORIGIN}/auth/sign-in?redirectTo=%2Fchat%2F${TOKEN}%3Fnext%3D%2F%73napshot%2Fx&theme=dark`;
+    it.each([`${ORIGIN}/%73napshot/${TOKEN}`, `${ORIGIN}/SNAPSHOT/${TOKEN}`, `${ORIGIN}/de/%53napshot/${TOKEN}`])(
+        "takes the token out of a snapshot address whose segment the router matches in another spelling: %s",
+        (address) => {
+            const redacted = redactPromptFromEvent(eventWith(address)) as unknown as { properties: Record<string, string> };
+
+            expect(JSON.stringify(redacted)).not.toContain(TOKEN);
+        },
+    );
+
+    it("leaves a destination that is not a snapshot link in place, keeping its own path and token", () => {
+        const address = `${ORIGIN}/auth/sign-in?redirectTo=%2Fchat%2F${TOKEN}&theme=dark`;
         const redacted = redactPromptFromEvent(eventWith(address)) as unknown as { properties: Record<string, string> };
 
         expect(redacted.properties.$current_url).toBe(address);

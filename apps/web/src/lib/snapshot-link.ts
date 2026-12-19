@@ -5,14 +5,11 @@
  */
 export const BEARER_PATH_SEGMENTS = ["snapshot"] as const;
 
-/** The segments as one regular-expression alternative; they are plain words, so none needs escaping. */
-export const BEARER_PATH_ALTERNATIVE = BEARER_PATH_SEGMENTS.join("|");
-
 /**
  * The router puts a locale prefix in front of the route for a visitor whose language is not the default (`/de/snapshot/<token>`), so the
  * prefix is part of the match.
  */
-const LOCALE_PREFIX = /^\/[a-z]{2}(?=\/)/iu;
+const LOCALE_PREFIX = /^\/[a-z]{2}(?=\/)/u;
 
 /** A pathname as the router matches it: percent-encoding read off once, and compared without regard to case (the router's default). */
 const decodedPathname = (pathname: string): string => {
@@ -93,15 +90,27 @@ const parseTarget = (target: string): URL | undefined => {
  * times the destination is percent-encoded and also when it sits inside another destination. A page that holds the address of a bearer link
  * in its query is as much a credential as the link itself: PostHog would record it, and a link followed from it would send it as the referrer.
  */
-export const redirectsToSnapshot = (search: SearchInput = "", nesting = 0): boolean => {
+export const redirectsToSnapshot = (search: SearchInput = "", nesting = 0): boolean => snapshotTokensOf(search, nesting).length > 0;
+
+/**
+ * The token of every snapshot link the query names as its destination, read the way {@link redirectsToSnapshot} reads it: the last
+ * segment of the path the router would open, at each decoding of the value and in each destination nested in another. The analytics
+ * redaction asks it of an address it has redacted, to see whether any token is left in what the router would still read.
+ */
+export const snapshotTokensOf = (search: SearchInput = "", nesting = 0): string[] => {
     const raw = redirectValue(search);
+    const tokens: string[] = [];
     let candidate = raw === undefined ? undefined : readAsRouter(raw);
 
     for (let level = 0; candidate !== undefined && level < MAX_DECODES; level += 1) {
         const target = parseTarget(candidate);
 
-        if (target && (isSnapshotPath(target.pathname) || (nesting < MAX_NESTING && redirectsToSnapshot(target.search, nesting + 1)))) {
-            return true;
+        if (target) {
+            if (isSnapshotPath(target.pathname)) {
+                tokens.push(target.pathname.slice(target.pathname.lastIndexOf("/") + 1));
+            } else if (nesting < MAX_NESTING) {
+                tokens.push(...snapshotTokensOf(target.search, nesting + 1));
+            }
         }
 
         const decoded = decodeOnce(candidate);
@@ -109,7 +118,7 @@ export const redirectsToSnapshot = (search: SearchInput = "", nesting = 0): bool
         candidate = decoded === candidate ? undefined : decoded;
     }
 
-    return false;
+    return tokens;
 };
 
 /**

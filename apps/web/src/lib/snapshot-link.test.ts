@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bearerReferrerMeta, isBearerPage, isSnapshotPath, redirectsToSnapshot } from "@/lib/snapshot-link";
+import { bearerReferrerMeta, isBearerPage, isSnapshotPath, redirectsToSnapshot, snapshotTokensOf } from "@/lib/snapshot-link";
 
 const TOKEN = "34".repeat(32);
 
@@ -58,6 +58,15 @@ describe("redirectsToSnapshot", () => {
         expect(redirectsToSnapshot(`?next=%2Fsnapshot%2F${TOKEN}`)).toBe(false);
         expect(redirectsToSnapshot("?redirectTo=%E0%A4%A")).toBe(false);
         expect(redirectsToSnapshot({ redirectTo: 5 })).toBe(false);
+    });
+});
+
+describe("snapshotTokensOf", () => {
+    it("names the token of the destination the router reads, whatever else the address holds", () => {
+        expect(snapshotTokensOf(`?redirectTo=%2Fsnapshot%2F${TOKEN}`)).toEqual([TOKEN]);
+        expect(snapshotTokensOf(`?redirectTo=%2Fsnap%09shot%2F${TOKEN}%3Fnext%3D%2Fsnapshot%2Fdecoy`)).toEqual([TOKEN]);
+        expect(snapshotTokensOf(`?redirectTo=%2Fchat%2F${TOKEN}`)).toEqual([]);
+        expect(snapshotTokensOf("")).toEqual([]);
     });
 });
 

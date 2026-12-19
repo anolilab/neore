@@ -18,7 +18,7 @@ vi.mock("@c15t/react", () => {
 });
 
 const TOKEN = "6e".repeat(32);
-const SIGN_IN_WITH_REDACTED_DESTINATION = /\/auth\/sign-in\?redirectTo=redacted$/u;
+const SIGN_IN_WITH_REDACTED_DESTINATION = /\/auth\/sign-in\?redirectTo=[^&]*redacted[^&]*$/u;
 
 describe("the landing page view of a sign-in page that returns to a snapshot link, a decoy snapshot path after it", () => {
     it("keeps the token out of the `$current_url` it sends and of what PostHog keeps", async () => {

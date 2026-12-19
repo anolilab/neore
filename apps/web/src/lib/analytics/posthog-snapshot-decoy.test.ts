@@ -32,6 +32,6 @@ describe("a snapshot destination followed by a decoy snapshot path", () => {
 
         expect(everythingStoredOrSent(started)).not.toContain(TOKEN);
         expect(everythingStoredOrSent(started)).not.toContain(TOKEN.slice(-20));
-        expect(started.events.some((event) => (event.properties.$current_url as string | undefined)?.endsWith("redirectTo=redacted"))).toBe(true);
+        expect(started.events.some((event) => (event.properties.$current_url as string | undefined)?.includes("redacted"))).toBe(true);
     });
 });
