@@ -89,7 +89,7 @@
   Vibrancy needs a fully transparent `backgroundColor`. The live accent event is `accent-color-changed` on Windows and Linux; macOS needs `subscribeNotification("AppleColorPreferencesChangedNotification")`.
   The pre-paint fill follows `<userData>/appearance.json`. Menu commands wait for the page's `menu-commands-ready` (per document); 2 s after a load without it, New Chat opens a NEW site window and the rest is dropped. ⌘N is `registerAccelerator: false`: the site binds it.
 
-- **Right-click menu** (`context-menu.ts`, set in `guardSiteWindow`): Electron shows none of its own. Shown only while the window shows the site; edit items and spelling always, and the open actions (`openWebLinkExternally` for http(s), `openMailLinkExternally` for `mailto:`, reachable from a menu click only) only when the CLICKED frame is trusted (`isTrustedUrl` on `params.frame.url`): a link in a sandboxed preview (`about:srcdoc`, `/artifact-preview`) can be copied, not opened. Both openers keep their own scheme check.
+- **Right-click menu** (`context-menu.ts`, set in `guardSiteWindow`): only while the window shows the site. Copy, edit and spelling items always; "Open Link in Browser" and "Open in Mail App" only when the CLICKED frame passes `isTrustedUrl`, so links in sandboxed previews (`about:srcdoc`, `/artifact-preview`) can be copied, not opened. The openers keep their own scheme checks.
 
 - **A prompt typed on this computer, and a file-event hook's** (`acp/manager.ts#sendLocal`, `acp/hooks/runner.ts`): asks the backend
   about a fork of the chat (`POST /hosts/fork-hold`, also for a session whose open is not answered yet) and reserves the session as taking a
