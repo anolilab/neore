@@ -36,6 +36,36 @@ describe("toPublicThreadRenderable", () => {
     });
 });
 
+describe("toPublicThreadRenderable tool details", () => {
+    it("carries the input and output of a snapshot's tool call, and nothing for a live public thread's", () => {
+        const { toolDetails, tools } = toPublicThreadRenderable({
+            createdAt: 1,
+            id: "m1",
+            parts: [
+                { input: '{"query":"key"}', output: '{"found":"x"}', toolName: "web_search", type: "tool" },
+                { output: "only output", toolName: "fetch", type: "tool" },
+            ],
+            role: "assistant",
+        });
+
+        expect(toolDetails).toEqual([
+            { input: '{"query":"key"}', output: '{"found":"x"}', toolName: "web_search" },
+            { output: "only output", toolName: "fetch" },
+        ]);
+        expect(tools).toEqual(["web_search", "fetch"]);
+
+        const { toolDetails: liveDetails, tools: liveTools } = toPublicThreadRenderable({
+            createdAt: 1,
+            id: "m2",
+            parts: [{ toolName: "web_search", type: "tool" }],
+            role: "assistant",
+        });
+
+        expect(liveDetails).toEqual([]);
+        expect(liveTools).toEqual(["web_search"]);
+    });
+});
+
 describe("formatToolName", () => {
     it("turns identifiers into words", () => {
         expect(formatToolName("web_search")).toBe("web search");

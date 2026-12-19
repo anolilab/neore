@@ -258,6 +258,8 @@ const derivedOf = (table: string, row: Record<string, unknown>): Record<string, 
 export const GLOBAL_USER_COLUMNS: Readonly<Record<string, ReadonlyArray<string>>> = {
     botOwners: ["ownerId"],
     chatFileAccess: ["userId"],
+    // A link is its chat's: it follows the owner, and the maker (an admin grantee) when that account is the one merged.
+    chatSnapshots: ["ownerId", "createdBy"],
     feedback: ["userId"],
     // Without this a guest's collection stays the guest's: the files that moved
     // point at it, and `requireOwnCollectionId` refuses the new owner.
@@ -300,6 +302,8 @@ export const GLOBAL_USER_TABLES_NOT_REASSIGNED: Readonly<Record<string, string>>
     account: "better-auth links the anonymous user itself",
     accountMoves:
         "the move marker of the account being merged or erased: it refuses pin writes from that account and names no content, and that account ends with the move, so nothing re-points it",
+    chatSnapshotBodies:
+        "carries its owner and maker only so a body whose link was never written is erased with them and swept at its own expiry (`chat/snapshots.ts`): the links, which are re-pointed, are what a merged account sees, and the rest lapses within 30 days",
     deviceCode: "a guest cannot approve a code, and a pending one lapses in 30 minutes",
     documentHistory: "an audit trail records who acted; it is not re-attributed",
     member: "a guest joins no organization",

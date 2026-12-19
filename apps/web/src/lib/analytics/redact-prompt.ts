@@ -81,11 +81,19 @@ const ENCODED_REDIRECT_FRAGMENT = new RegExp(
     "giu",
 );
 
+/**
+ * A snapshot link's token is the path's last segment (`/snapshot/<token>`): a bearer credential, as a page's pathname, an autocaptured
+ * href and a sign-in page's `redirectTo` (the token's slash encoded, at any depth) all name it.
+ */
+const ENCODED_TOKEN_CHARACTER = /%(?:25)*(?:3\d|[46][1-9A-F]|[57][\dA]|5F|2D)/u;
+const SNAPSHOT_TOKEN = new RegExp(String.raw`((?:/|%(?:25)*2F)snapshot(?:/|%(?:25)*2F))(?:[\w-]|${ENCODED_TOKEN_CHARACTER.source})+`, "giu");
+
 /** Each prompt parameter keeps its name; its value is replaced. Every address loses its fragment. */
 const redactString = (value: string): string =>
     value
         .replaceAll(PLAIN_PROMPT, (_match: string, name: string) => `${name}${REDACTED}`)
         .replaceAll(ENCODED_PROMPT, (_match: string, name: string) => `${name}${REDACTED}`)
+        .replaceAll(SNAPSHOT_TOKEN, (_match: string, path: string) => `${path}${REDACTED}`)
         .replaceAll(URL_FRAGMENT, (_match: string, address: string) => address)
         .replaceAll(GUEST_FRAGMENT, (_match: string, path: string) => path)
         .replaceAll(ENCODED_GUEST_FRAGMENT, (_match: string, path: string) => path)

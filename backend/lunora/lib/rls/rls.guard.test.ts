@@ -94,6 +94,9 @@ const SYSTEM_DB_IMPORTERS = [
     // The owner's human-check ask, for a caller the same thread decision gave full read access: its site and state,
     // and the one answer (`resolution`), for a writer it admitted.
     "browser/human-check-card.ts",
+    // Snapshot links: the token's hash is the capability; owner and maker are checked in each procedure.
+    "chat/snapshots.ts",
+    "chat/lib/snapshot-store.ts",
 ].toSorted(byName);
 
 /** `relative()` with POSIX separators, so the keys below hold on Windows too. */

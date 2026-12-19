@@ -41,6 +41,7 @@ import {
     triggerReadBudget,
 } from "./read-budget";
 import { collectAllThreadFollows } from "../chat/follows/export-pages";
+import { snapshotBytes } from "../chat/lib/snapshot";
 import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, internalQuery } from "../_generated/server";
@@ -256,6 +257,20 @@ const readAllPages = async <T>(readPage: (cursor: string | null) => Promise<{ co
     }
 };
 
+/** The most bytes of frozen snapshot messages one export carries (50 links of up to 700 KB would be 35 MB in one workflow step's result). */
+const SNAPSHOT_EXPORT_CONTENT_BYTES = 8 * 1024 * 1024;
+
+/**
+ * The snapshot links the user made on other people's chats (an admin grantee's): when each was made and lapses, its audience and size,
+ * never the token, the frozen messages or the chat's title. The links on their own chats are in `collectConversations`.
+ */
+export const collectMadeSnapshots = internalAction
+    .input({ userId: v.string() })
+    .action(
+        async ({ args: { userId }, ctx: context }) =>
+            await readAllPages(async (cursor) => await context.runQuery(internal.chat.snapshots.listMadeSnapshotsForExport, { cursor, userId })),
+    );
+
 export const collectConversations = internalAction.input({ userId: v.string() }).action(async ({ args: { userId }, ctx: context }) => {
     // OPTIMIZED: Use paginated approach to handle large datasets safely
     // Process threads in batches to prevent memory exhaustion and timeouts
@@ -301,6 +316,21 @@ export const collectConversations = internalAction.input({ userId: v.string() })
             selectedText?: string;
             updatedAt: number;
         }[];
+        /**
+         * The thread's snapshot links (`chat/snapshots.ts`): when each was made and lapses and the frozen messages they show (text, the
+         * placeholders and, when asked for, the redacted tool details; never a token or its hash). `contentOmitted` marks a link whose
+         * messages did not fit the export's snapshot budget ({@link SNAPSHOT_EXPORT_CONTENT_BYTES}); its text is among the messages above.
+         */
+        snapshots: {
+            audience: "anyone" | "organization";
+            contentOmitted?: boolean;
+            createdAt: number;
+            expiresAt: number;
+            includesToolDetails: boolean;
+            messageCount: number;
+            messages?: unknown[];
+            title?: string;
+        }[];
         thread: {
             _id: string;
             activeLeafMessageId?: string;
@@ -314,6 +344,27 @@ export const collectConversations = internalAction.input({ userId: v.string() })
             userTags: string[];
         };
     }[] = [];
+
+    // The user's snapshot links, one `.global()` read per page by owner (not one per chat), grouped by the chat they are on.
+    const snapshotsByThread = new Map<string, (typeof conversations)[number]["snapshots"]>();
+
+    const ownedSnapshots = await readAllPages(async (cursor) => await context.runQuery(internal.chat.snapshots.listSnapshotsForExport, { cursor, userId }));
+
+    // Each link's frozen messages, one read a link (a body is up to 700 KB, so never a page of them), until the export's snapshot budget
+    // is spent; a link past it says so instead of silently lacking its content.
+    let contentBudget = SNAPSHOT_EXPORT_CONTENT_BYTES;
+
+    for (const { bodyId, threadId, ...snapshot } of ownedSnapshots) {
+        const frozen = contentBudget > 0 ? await context.runQuery(internal.chat.snapshots.readSnapshotBody, { bodyId }) : null;
+        const bytes = frozen === null ? 0 : snapshotBytes(frozen);
+        const fits = frozen !== null && bytes <= contentBudget;
+
+        contentBudget -= fits ? bytes : 0;
+        snapshotsByThread.set(threadId, [
+            ...(snapshotsByThread.get(threadId) ?? []),
+            fits ? { ...snapshot, messages: frozen } : { ...snapshot, contentOmitted: true },
+        ]);
+    }
 
     const threadTags = await context.runQuery(internal.gdpr.steps.collectThreadTags, { userId });
     const tagNames = new Map(threadTags.map((tag) => [tag._id, tag.name]));
@@ -335,7 +386,7 @@ export const collectConversations = internalAction.input({ userId: v.string() })
 
         // Process current batch of threads
         for (const listed of threads.page) {
-            let collected: Omit<(typeof conversations)[number], "guestLinks" | "guestNotes" | "pins"> | undefined;
+            let collected: Omit<(typeof conversations)[number], "guestLinks" | "guestNotes" | "pins" | "snapshots"> | undefined;
 
             try {
                 // A locked chat is listed as its stub (no title, no model, no tags). The export
@@ -404,7 +455,7 @@ export const collectConversations = internalAction.input({ userId: v.string() })
                     async (cursor) => await context.runQuery(internal.chat.pins.functions.listPinsForExport, { cursor, threadId, userId }),
                 );
 
-                conversations.push({ ...collected, guestLinks, guestNotes, pins });
+                conversations.push({ ...collected, guestLinks, guestNotes, pins, snapshots: snapshotsByThread.get(threadId) ?? [] });
             }
         }
 
@@ -779,6 +830,8 @@ export const generateExportFile = internalAction
         grantRevisionPages: v.optional(v.number()),
         // The workflow stored the learned procedures under `browserPrefix` (`skills/gdpr.ts#storeLearnedSkillsExport`): read here.
         learnedSkillsStored: v.optional(v.boolean()),
+        // The snapshot links the user made on other people's chats (`collectMadeSnapshots`). Optional for the same in-flight-replay reason.
+        madeSnapshots: v.optional(v.any()),
         // The owner's Events log: their run and approval events (`public-api/gdpr.ts`). Optional for the same reason.
         mcpEvents: v.optional(v.any()),
         // Memories (superseded history included) and reflection digests
@@ -1101,6 +1154,7 @@ export const generateExportFile = internalAction
             grantRevisions,
             knowledgeCollections: activity?.knowledgeCollections ?? [],
             learnedSkills,
+            madeSnapshots: args.madeSnapshots ?? [],
             mcpEvents: args.mcpEvents ?? { events: [] },
             memories: args.memories ?? { digests: [], memories: [] },
             notifications: args.notifications ?? { notifications: [], pushSubscriptions: [] },

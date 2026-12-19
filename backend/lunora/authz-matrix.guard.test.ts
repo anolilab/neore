@@ -86,6 +86,7 @@ const NO_AUTH_MIDDLEWARE: Record<string, string[]> = {
     "chat/functions.ts": ["getAnonymousMessageLimit", "getMessageRateLimit", "getThread", "validateThreadExists"],
     "chat/guest-links.ts": ["getGuestView", "postGuestMessage"],
     "chat/sharing.ts": ["getPublicThread"],
+    "chat/snapshots.ts": ["getSnapshot"],
     "chat/streaming/index.ts": ["getActiveStreamForThread", "getStreamBody"],
     "pages/sharing.ts": ["getPublicPage"],
     "workflow/gallery.ts": ["browseGallery", "getFeaturedWorkflows", "getPublicWorkflow"],

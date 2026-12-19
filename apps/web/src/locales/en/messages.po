@@ -1807,6 +1807,10 @@ msgstr "$20/mo replaces ChatGPT + Midjourney + Runway + more. Free to start — 
 msgid "1 {from} in other currencies"
 msgstr "1 {from} in other currencies"
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "1 day"
+msgstr "1 day"
+
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "1 Day"
 msgstr "1 Day"
@@ -1930,6 +1934,7 @@ msgid "3. Paste its answer"
 msgstr "3. Paste its answer"
 
 #: src/features/admin/components/ban-user-dialog.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
 msgid "30 days"
 msgstr "30 days"
 
@@ -1986,6 +1991,7 @@ msgid "52-week range"
 msgstr "52-week range"
 
 #: src/features/admin/components/ban-user-dialog.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
 msgid "7 days"
 msgstr "7 days"
 
@@ -2082,6 +2088,35 @@ msgstr "A coding agent needs a repository to work on"
 msgid "A coding-agent chat runs on your computer and cannot be shared."
 msgstr "A coding-agent chat runs on your computer and cannot be shared."
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit has a message."
+msgstr "A commit has a message."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit message is plain text."
+msgstr "A commit message is plain text."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit names a folder."
+msgstr "A commit names a folder."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit names the files it stages."
+msgstr "A commit names the files it stages."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit names too many files."
+msgstr "A commit names too many files."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit runs on this computer, not on a server."
+msgstr "A commit runs on this computer, not on a server."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit stages plain paths inside the repository."
+msgstr "A commit stages plain paths inside the repository."
+
+#: src/routes/(public)/snapshot/$token.tsx
 #: src/routes/(public)/thread/$token.tsx
 msgid "A conversation shared from Neore Chat."
 msgstr "A conversation shared from Neore Chat."
@@ -2119,6 +2154,10 @@ msgstr "A few questions first"
 msgid "A file applied when files match needs at least one pattern."
 msgstr "A file applied when files match needs at least one pattern."
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "A file of this chat is staged in part, and staging it again would replace what was staged."
+msgstr "A file of this chat is staged in part, and staging it again would replace what was staged."
+
 #: src/features/auth/components/device-code-parts.tsx
 msgid "A file only its owner can read (no keychain available)"
 msgstr "A file only its owner can read (no keychain available)"
@@ -2134,6 +2173,10 @@ msgstr "A follow-up is waiting for the chat owner to approve."
 #: src/features/chat/host/host-send-errors.ts
 msgid "A fork of this chat is still opening. Try again in a moment."
 msgstr "A fork of this chat is still opening. Try again in a moment."
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "A frozen copy of this chat that expires. Later messages never appear, and the live chat is not shared."
+msgstr "A frozen copy of this chat that expires. Later messages never appear, and the live chat is not shared."
 
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "A GitHub link to a skill folder or its SKILL.md, a skills.sh link, or an npx skills add command. Only the SKILL.md is imported; scripts and other files in the skill are not."
@@ -2158,6 +2201,10 @@ msgstr "A guest's message is sent through a hosted model only. Pick one and send
 #: src/features/develop/components/guide-tab.tsx
 msgid "A guide for this {requestNoun} is already being written."
 msgstr "A guide for this {requestNoun} is already being written."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer."
+msgstr "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer."
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "A host name can contain only letters, digits, dots and hyphens."
@@ -2290,6 +2337,10 @@ msgstr "A project you cannot see"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A public http or https address. The first check only records how the page looks. Only the first 1 MiB of a page is read."
 msgstr "A public http or https address. The first check only records how the page looks. Only the first 1 MiB of a page is read."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A pull request needs a title."
+msgstr "A pull request needs a title."
 
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A question is waiting for you"
@@ -4233,6 +4284,11 @@ msgstr "Any time"
 msgid "Anyone with a guest link can leave you a message here. Nothing they write runs until you send it."
 msgstr "Anyone with a guest link can leave you a message here. Nothing they write runs until you send it."
 
+#: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Anyone with the link"
+msgstr "Anyone with the link"
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Anyone with the link can read this page. Comments are never shown. Turning it off revokes the link."
 msgstr "Anyone with the link can read this page. Comments are never shown. Turning it off revokes the link."
@@ -4388,6 +4444,10 @@ msgstr "approval"
 msgid "Approval"
 msgstr "Approval"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Approval revoked"
+msgstr "Approval revoked"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Approvals"
 msgstr "Approvals"
@@ -4430,6 +4490,10 @@ msgstr "Approve host"
 msgid "Approve runs the call once and the reply continues from its result. Deny sends a denial back to the model, which carries on without that tool."
 msgstr "Approve runs the call once and the reply continues from its result. Deny sends a denial back to the model, which carries on without that tool."
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Approve setup"
+msgstr "Approve setup"
+
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Approve the callback hosts that Events webhooks may send to."
 msgstr "Approve the callback hosts that Events webhooks may send to."
@@ -4442,22 +4506,6 @@ msgstr "Approve the request in the desktop app on {name}."
 msgid "Approved"
 msgstr "Approved"
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-msgid "Approved {0}."
-msgstr "Approved {0}."
-
-#: src/features/settings/components/privacy/data-export.tsx
-msgid "Download Removed Hosts"
-msgstr "Download Removed Hosts"
-
-#: src/features/settings/components/privacy/data-export.tsx
-msgid "Failed to download removed hosts"
-msgstr "Failed to download removed hosts"
-
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-msgid "Load more hosts to see it in the list."
-msgstr "Load more hosts to see it in the list."
-
 #: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Approved — running tool"
@@ -4467,6 +4515,14 @@ msgstr "Approved — running tool"
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Approved {0}"
 msgstr "Approved {0}"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+#~ msgid "Approved {0}."
+#~ msgstr "Approved {0}."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Approved {approvalSaved}."
+msgstr "Approved {approvalSaved}."
 
 #: src/features/develop/components/inbox-list.tsx
 msgid "Approved and not a draft. Branch protection is not checked."
@@ -4483,6 +4539,10 @@ msgstr "approved hosts"
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Approved hosts"
 msgstr "Approved hosts"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Approved repository setups"
+msgstr "Approved repository setups"
 
 #: src/features/auth/components/device-approval.tsx
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
@@ -4787,6 +4847,10 @@ msgstr "Ask something without interrupting the reply. The question and the answe
 msgid "Ask the agent to work in it"
 msgstr "Ask the agent to work in it"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Ask the agent to write the text"
+msgstr "Ask the agent to write the text"
+
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Ask your other assistant to list what it remembers, paste its answer, and choose which facts to keep. The pasted text is only read as a list of facts."
 msgstr "Ask your other assistant to list what it remembers, paste its answer, and choose which facts to keep. The pasted text is only read as a list of facts."
@@ -4824,6 +4888,7 @@ msgid "Assigned to"
 msgstr "Assigned to"
 
 #: src/features/chat/forward/forward-selection-bar.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
 msgid "Assistant"
 msgstr "Assistant"
 
@@ -4906,6 +4971,7 @@ msgid "Attachment"
 msgstr "Attachment"
 
 #: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
 msgid "Attachment (hidden)"
 msgstr "Attachment (hidden)"
 
@@ -6278,6 +6344,8 @@ msgstr "Canada"
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 #: src/features/chat/pins/pin-item.tsx
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 #: src/features/chat/thread-list/snooze-until-dialog.tsx
 #: src/features/chat/thread/composer-draw-dialog.tsx
@@ -7450,6 +7518,7 @@ msgstr "Cloning on your computer. This can take a minute."
 #: src/features/admin/components/user-sessions-dialog.tsx
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/canvas/pdf-preview-panel.tsx
+#: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-clone.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
@@ -7936,13 +8005,46 @@ msgstr "Commercial projects demanding the absolute best image quality from Black
 msgid "Commit"
 msgstr "Commit"
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Commit {shortId} approved. Start a new run to use it; this run has already started without setup."
+msgstr "Commit {shortId} approved. Start a new run to use it; this run has already started without setup."
+
 #: src/features/chat/header/commit-button.tsx
+#: src/features/chat/header/direct-commit.tsx
 msgid "Commit and open a pull request"
 msgstr "Commit and open a pull request"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Commit and open a pull request directly"
+msgstr "Commit and open a pull request directly"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Commit and push"
+msgstr "Commit and push"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Commit as me"
 msgstr "Commit as me"
+
+#: src/features/chat/header/use-host-commit.ts
+msgid "Commit did not finish"
+msgstr "Commit did not finish"
+
+#: src/features/chat/header/use-host-commit.ts
+msgid "Commit finished"
+msgstr "Commit finished"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Commit message"
+msgstr "Commit message"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Commit more changes"
+msgstr "Commit more changes"
+
+#: src/features/chat/header/use-host-commit.ts
+msgid "Commit outcome not known"
+msgstr "Commit outcome not known"
 
 #: src/features/chat/header/commit-prompt.ts
 msgid "Commit the changes you made in this chat and push them. Work through these steps and stop at the first one that fails or that you cannot do with certainty.\n"
@@ -7971,6 +8073,10 @@ msgstr "Commits"
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Commits are made under your name and email, with Neore Agent listed as co-author. Off keeps the agent as the author, and so does an account without a name or a verified email."
 msgstr "Commits are made under your name and email, with Neore Agent listed as co-author. Off keeps the agent as the author, and so does an account without a name or a verified email."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Committing and pushing…"
+msgstr "Committing and pushing…"
 
 #: src/features/settings/connectors/connector-category.ts
 #: src/features/skills/components/skill-form-dialog.tsx
@@ -8375,6 +8481,7 @@ msgstr "Confirm Password"
 msgid "Confirm password is required"
 msgstr "Confirm password is required"
 
+#. placeholder {0}: row.host
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Confirm removal of {0}"
 msgstr "Confirm removal of {0}"
@@ -8470,6 +8577,10 @@ msgstr "Connect Feishu / Lark"
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Connect GitHub in Settings → Connectors to import from a repository."
 msgstr "Connect GitHub in Settings → Connectors to import from a repository."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Connect GitHub in Settings to open the pull request. The branch is pushed."
+msgstr "Connect GitHub in Settings to open the pull request. The branch is pushed."
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Connect Gmail in Connectors first"
@@ -8944,6 +9055,7 @@ msgstr "Conversation data"
 msgid "Conversation history"
 msgstr "Conversation history"
 
+#: src/routes/(public)/snapshot/$token.tsx
 #: src/routes/(public)/thread/$token.tsx
 msgid "Conversation not available"
 msgstr "Conversation not available"
@@ -9038,6 +9150,7 @@ msgstr "Copied!"
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
 #: src/features/chat/guest-links/guest-link-panel.tsx
+#: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/chat/thread/message-item.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
@@ -9276,6 +9389,10 @@ msgstr "Could not apply the changes"
 msgid "Could not approve the host. Try again."
 msgstr "Could not approve the host. Try again."
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Could not approve the setup script."
+msgstr "Could not approve the setup script."
+
 #. placeholder {0}: failed.join(", ")
 #: src/features/chat/thread/use-ask-user-attachments.ts
 msgid "Could not attach {0}. The other files were attached; try those again."
@@ -9375,6 +9492,10 @@ msgstr "Could not confirm the change to auto-merge. Check on {hostLabel} before 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not connect to the server."
 msgstr "Could not connect to the server."
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Could not copy automatically. Copy the snapshot link below."
+msgstr "Could not copy automatically. Copy the snapshot link below."
 
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Could not copy automatically. Invite link: {inviteLink}"
@@ -9638,6 +9759,7 @@ msgstr "Could not pull {0}: {1}"
 msgid "Could not reach the server to start generating. Check your connection and try again."
 msgstr "Could not reach the server to start generating. Check your connection and try again."
 
+#: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-send-errors.ts
 msgid "Could not reach the server. Try again."
 msgstr "Could not reach the server. Try again."
@@ -10062,6 +10184,7 @@ msgstr "Create images with FLUX, Imagen, and Stable Diffusion. Generate videos w
 msgid "Create Invite"
 msgstr "Create Invite"
 
+#: src/features/chat/sharing/snapshot-review.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Create link"
 msgstr "Create link"
@@ -12030,6 +12153,7 @@ msgid "download"
 msgstr "download"
 
 #: ../../packages/ui/src/components/file-renderers/generic-file-card.tsx
+#: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: ../../packages/ui/src/components/media-preview-dialog.tsx
 #: ../../packages/ui/src/components/save-file-button.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
@@ -12055,6 +12179,7 @@ msgstr "Download {displayName}"
 
 #: ../../packages/ui/src/components/file-renderers/docx-preview.tsx
 #: ../../packages/ui/src/components/file-renderers/epub-preview.tsx
+#: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: ../../packages/ui/src/components/save-file-button.tsx
 msgid "Download {filename}"
 msgstr "Download {filename}"
@@ -12145,8 +12270,12 @@ msgid "Download PNG"
 msgstr "Download PNG"
 
 #: src/features/settings/components/privacy/data-export.tsx
-msgid "Download started"
-msgstr "Download started"
+msgid "Download Removed Hosts"
+msgstr "Download Removed Hosts"
+
+#: src/features/settings/components/privacy/data-export.tsx
+#~ msgid "Download started"
+#~ msgstr "Download started"
 
 #: src/features/chat/header/thread-download-button.tsx
 msgid "Download Text"
@@ -13227,6 +13356,10 @@ msgstr "Enter a public host name such as hooks.example.com."
 msgid "Enter a reason for the ban..."
 msgstr "Enter a reason for the ban..."
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Enter a title for the pull request."
+msgstr "Enter a title for the pull request."
+
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "Enter a title to save."
 msgstr "Enter a title to save."
@@ -13677,13 +13810,14 @@ msgstr "Event webhook hosts"
 msgid "events"
 msgstr "events"
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-#~ msgid "Events to this host will stop."
-#~ msgstr "Events to this host will stop."
-
+#. placeholder {0}: row.host
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Events to {0} will stop. Its subscriptions are deleted, and approving the host again does not restore them."
 msgstr "Events to {0} will stop. Its subscriptions are deleted, and approving the host again does not restore them."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+#~ msgid "Events to this host will stop."
+#~ msgstr "Events to this host will stop."
 
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Every {weekday} at {time} UTC"
@@ -14076,6 +14210,10 @@ msgstr "Expires"
 msgid "Expires {date}"
 msgstr "Expires {date}"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Expires {expires}"
+msgstr "Expires {expires}"
+
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Expires in {remainingTime}"
 msgstr "Expires in {remainingTime}"
@@ -14454,6 +14592,10 @@ msgstr "Failed to create preset"
 msgid "Failed to create tag"
 msgstr "Failed to create tag"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Failed to create the snapshot link"
+msgstr "Failed to create the snapshot link"
+
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Failed to create the task"
 msgstr "Failed to create the task"
@@ -14588,6 +14730,10 @@ msgstr "Failed to download export"
 #: src/features/vault/components/item-actions.tsx
 msgid "Failed to download file. Please try again."
 msgstr "Failed to download file. Please try again."
+
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Failed to download removed hosts"
+msgstr "Failed to download removed hosts"
 
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Failed to enable all models"
@@ -14814,6 +14960,14 @@ msgstr "Failed to revoke sessions"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to revoke the allow"
 msgstr "Failed to revoke the allow"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Failed to revoke the approval"
+msgstr "Failed to revoke the approval"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Failed to revoke the snapshot link"
+msgstr "Failed to revoke the snapshot link"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Failed to rotate the secret"
@@ -15592,6 +15746,11 @@ msgstr "Files cannot be attached in a locked chat."
 #: src/features/chat/thread/host-changes.tsx
 msgid "Files changed by this turn"
 msgstr "Files changed by this turn"
+
+#. placeholder {0}: paths.length
+#: src/features/chat/header/direct-commit.tsx
+msgid "Files changed in this chat: {0}"
+msgstr "Files changed in this chat: {0}"
 
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "Files dropped before the account changed were not attached. Drop them again."
@@ -16772,12 +16931,32 @@ msgstr "ghost text"
 msgid "GIF image"
 msgstr "GIF image"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "Git could not make the commit (a hook or signing may have refused it)."
+msgstr "Git could not make the commit (a hook or signing may have refused it)."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Git could not stage this chat's files."
+msgstr "Git could not stage this chat's files."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Git did not finish in time."
+msgstr "Git did not finish in time."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Git is not installed on this computer."
+msgstr "Git is not installed on this computer."
+
 #: src/features/appearance/components/appearance-controls.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 #: src/features/skills/components/skill-item.tsx
 msgid "GitHub"
 msgstr "GitHub"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "GitHub could not be reached to open the pull request. The branch is pushed."
+msgstr "GitHub could not be reached to open the pull request. The branch is pushed."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "GitHub did not answer. Try again in a moment."
@@ -16786,6 +16965,10 @@ msgstr "GitHub did not answer. Try again in a moment."
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "GitHub is limiting requests. Try again in a few minutes."
 msgstr "GitHub is limiting requests. Try again in a few minutes."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "GitHub needs to be connected again to open the pull request. The branch is pushed."
+msgstr "GitHub needs to be connected again to open the pull request. The branch is pushed."
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "GitHub-style (X-Hub-Signature-256)"
@@ -18122,6 +18305,7 @@ msgid "Image and video management with transformations"
 msgstr "Image and video management with transformations"
 
 #: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
 msgid "Image attachment (hidden)"
 msgstr "Image attachment (hidden)"
 
@@ -18653,6 +18837,10 @@ msgstr "Inception's diffusion-based language model"
 msgid "Include the page you are on"
 msgstr "Include the page you are on"
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Include tool details"
+msgstr "Include tool details"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Includes audio generation"
 msgstr "Includes audio generation"
@@ -18718,6 +18906,7 @@ msgstr "inpainting"
 
 #: ../../packages/ui/src/components/ai-elements/context.tsx
 #: src/components/model-picker/model-picker.tsx
+#: src/features/chat/sharing/shared-thread-page.tsx
 #: src/features/devices/components/device-tool-call.tsx
 #: src/features/evals/components/case-fields.tsx
 #: src/features/evals/components/dataset-panel.tsx
@@ -20221,6 +20410,10 @@ msgstr "Link at most {MAX_PULL_REQUESTS_PER_ATTACH} pull requests at a time."
 msgid "Link copied"
 msgstr "Link copied"
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Link expires in"
+msgstr "Link expires in"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Link preview"
 msgstr "Link preview"
@@ -20386,6 +20579,10 @@ msgstr "Load more files"
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Load more hosts"
 msgstr "Load more hosts"
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "Load more hosts to see it in the list."
+msgstr "Load more hosts to see it in the list."
 
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
 msgid "Load new prompt"
@@ -20648,6 +20845,10 @@ msgstr "Loading the guide"
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Loading the linked pull requests…"
 msgstr "Loading the linked pull requests…"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Loading the preview…"
+msgstr "Loading the preview…"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "Loading the sub-agent's requests…"
@@ -21864,6 +22065,10 @@ msgstr "Messages will wait for the agent's turn to end"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Messages will wait for the reply to finish"
 msgstr "Messages will wait for the reply to finish"
+
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Messages: {messageCount}"
+msgstr "Messages: {messageCount}"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Messaging apps"
@@ -23718,6 +23923,10 @@ msgstr "No feedback yet"
 msgid "No fields found."
 msgstr "No fields found."
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "No file was changed in this chat."
+msgstr "No file was changed in this chat."
+
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "No files here yet."
 msgstr "No files here yet."
@@ -24036,6 +24245,10 @@ msgstr "No remote MCP servers match your search."
 msgid "No replies recorded for this period."
 msgstr "No replies recorded for this period."
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "No repository setups are approved."
+msgstr "No repository setups are approved."
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No resolved comments."
 msgstr "No resolved comments."
@@ -24317,6 +24530,10 @@ msgstr "None (top-level task)"
 msgid "None active"
 msgstr "None active"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "None of this chat's files has a change to commit."
+msgstr "None of this chat's files has a change to commit."
+
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #~ msgid "None running"
 #~ msgstr "None running"
@@ -24352,6 +24569,10 @@ msgstr "Norwegian (Norway)"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Not approved"
 msgstr "Not approved"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Not approved on this computer."
+msgstr "Not approved on this computer."
 
 #: src/features/chat/thread/sandbox-files.tsx
 msgid "Not attached:"
@@ -24729,6 +24950,10 @@ msgstr "Older"
 msgid "Older messages are condensed for the model. Your chat is unchanged."
 msgstr "Older messages are condensed for the model. Your chat is unchanged."
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Older messages are not loaded, so the files their turns changed are not listed."
+msgstr "Older messages are not loaded, so the files their turns changed are not listed."
+
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "Older messages were summarised"
 msgstr "Older messages were summarised"
@@ -24965,6 +25190,14 @@ msgstr "Only part of this period is included."
 msgid "Only participants you @mention answer."
 msgstr "Only participants you @mention answer."
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Only people signed in to {organizationName}"
+msgstr "Only people signed in to {organizationName}"
+
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Only people signed in to my organization"
+msgstr "Only people signed in to my organization"
+
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "Only PNG, JPEG, WebP or GIF images can be attached, four at most."
 msgstr "Only PNG, JPEG, WebP or GIF images can be attached, four at most."
@@ -25114,10 +25347,6 @@ msgstr "Open"
 msgctxt "stock opening price"
 msgid "Open"
 msgstr "Open"
-
-#: src/features/settings/components/privacy/data-export.tsx
-msgid "Open the download"
-msgstr "Open the download"
 
 #: ../../packages/chat-ui/src/chat/gallery-image.tsx
 msgid "Open {alt} in the image gallery"
@@ -25356,10 +25585,18 @@ msgstr "Open the command palette and global search ({0})"
 msgid "Open the Developer tab and start the server."
 msgstr "Open the Developer tab and start the server."
 
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Open the download"
+msgstr "Open the download"
+
 #. placeholder {0}: defaultShortcut("openModelPicker")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the model picker in the composer ({0})"
 msgstr "Open the model picker in the composer ({0})"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Open the pull request"
+msgstr "Open the pull request"
 
 #. placeholder {0}: link.repository
 #. placeholder {1}: link.number
@@ -25685,6 +25922,7 @@ msgstr "Opening a pull request — progress is in the log"
 msgid "Opening a thread…"
 msgstr "Opening a thread…"
 
+#: src/features/chat/header/direct-commit.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "Opening pull request…"
 msgstr "Opening pull request…"
@@ -25915,6 +26153,10 @@ msgstr "Organization name is the same"
 msgid "Organization name updated successfully"
 msgstr "Organization name updated successfully"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Organization only"
+msgstr "Organization only"
+
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-slug-card.tsx
 msgid "Organization Slug"
@@ -25985,6 +26227,10 @@ msgstr "Other conversations"
 msgid "Other file names"
 msgstr "Other file names"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "Other files are already staged in this repository."
+msgstr "Other files are already staged in this repository."
+
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Other image models"
 msgstr "Other image models"
@@ -26029,6 +26275,7 @@ msgstr "Outpaint"
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: ../../packages/ui/src/components/ai-elements/context.tsx
 #: src/components/model-picker/model-picker.tsx
+#: src/features/chat/sharing/shared-thread-page.tsx
 #: src/features/devices/components/device-tool-call.tsx
 #: src/features/workflow/components/nodes/output-node.tsx
 #: src/features/workflow/types/index.ts
@@ -28121,6 +28368,10 @@ msgstr "Pull"
 msgid "pull request"
 msgstr "pull request"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Pull request description"
+msgstr "Pull request description"
+
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Pull request merged"
 msgstr "Pull request merged"
@@ -28132,6 +28383,10 @@ msgstr "Pull request opened"
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Pull request settings updated"
 msgstr "Pull request settings updated"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Pull request title"
+msgstr "Pull request title"
 
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/code/components/code-shell.tsx
@@ -28186,6 +28441,12 @@ msgstr "Push notifications are on for this browser"
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Push notifications on this browser"
 msgstr "Push notifications on this browser"
+
+#. placeholder {0}: state.commit.branch
+#. placeholder {1}: state.commit.sha.slice(0, 8)
+#: src/features/chat/header/direct-commit.tsx
+msgid "Pushed {0} as {1}."
+msgstr "Pushed {0} as {1}."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Put several agents with their own roles in one thread. A review panel can check a change from security and performance angles, and a debate can argue both sides before a synthesis."
@@ -28524,6 +28785,10 @@ msgstr "Read-only preview - Fork to edit"
 #: src/features/chat/sharing/shared-thread-page.tsx
 msgid "Read-only shared conversation"
 msgstr "Read-only shared conversation"
+
+#: src/features/chat/sharing/shared-thread-page.tsx
+msgid "Read-only snapshot"
+msgstr "Read-only snapshot"
 
 #: src/features/chat/thread/composer-input.tsx
 msgid "Reading \"{attachmentName}\"…"
@@ -29542,6 +29807,10 @@ msgstr "Repository"
 msgid "Repository address"
 msgstr "Repository address"
 
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Repository setups you approved a coding agent to run. Revoking applies to runs that start later, not to one already running."
+msgstr "Repository setups you approved a coding agent to run. Revoking applies to runs that start later, not to one already running."
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Repository to watch"
 msgstr "Repository to watch"
@@ -30043,6 +30312,10 @@ msgstr "Review task: {0}"
 msgid "Review the optimized prompt below. You can apply it to update your prompt or reject it to try again."
 msgstr "Review the optimized prompt below. You can apply it to update your prompt or reject it to try again."
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Review the snapshot"
+msgstr "Review the snapshot"
+
 #: src/features/develop/components/develop-page.tsx
 msgid "Review what needs you: the description, commits, files, diff and checks of each change, and your own review of it."
 msgstr "Review what needs you: the description, commits, files, diff and checks of each change, and your own review of it."
@@ -30061,7 +30334,9 @@ msgstr "Reviewer note"
 
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
+#: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/pages/components/page-share-dialog.tsx
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Revoke"
 msgstr "Revoke"
@@ -30069,6 +30344,10 @@ msgstr "Revoke"
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "Revoke All Sessions"
 msgstr "Revoke All Sessions"
+
+#: src/features/settings/components/chat/setup-approvals-settings.tsx
+msgid "Revoke approval for {label} at {shortId}"
+msgstr "Revoke approval for {label} at {shortId}"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Revoke link"
@@ -30093,6 +30372,10 @@ msgstr "Revoke the earlier guest link first, then make a new one."
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
 msgid "Revoke the guest link?"
 msgstr "Revoke the guest link?"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Revoke the snapshot link of {title}"
+msgstr "Revoke the snapshot link of {title}"
 
 #. placeholder {0}: result.revokedCount
 #: src/features/admin/components/user-sessions-dialog.tsx
@@ -31940,6 +32223,10 @@ msgstr "Settings search results"
 msgid "Settings:"
 msgstr "Settings:"
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup approved — start a new run to use it"
+msgstr "Setup approved — start a new run to use it"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Setup guide: Ollama and LM Studio"
 msgstr "Setup guide: Ollama and LM Studio"
@@ -31947,6 +32234,10 @@ msgstr "Setup guide: Ollama and LM Studio"
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 msgid "Setup required"
 msgstr "Setup required"
+
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup was skipped: commit {shortId} is not approved to run its setup script."
+msgstr "Setup was skipped: commit {shortId} is not approved to run its setup script."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Several agents in one chat"
@@ -31989,6 +32280,10 @@ msgstr "Shards that could not be measured are left out of the totals: {0}."
 #: src/features/pages/components/page-view.tsx
 msgid "Share"
 msgstr "Share"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Share a snapshot link"
+msgstr "Share a snapshot link"
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
@@ -32059,6 +32354,10 @@ msgstr "Shared Prompt"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Shared skills"
 msgstr "Shared skills"
+
+#: src/routes/(public)/snapshot/$token.tsx
+msgid "Shared snapshot"
+msgstr "Shared snapshot"
 
 #: src/features/marketing/components/landing-page.tsx
 msgid "Shared threads"
@@ -32314,6 +32613,10 @@ msgstr "Showing {firstShown} to {lastShown} of {totalRows} rows"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Shown to the assistant so it knows when the skill applies."
 msgstr "Shown to the assistant so it knows when the skill applies."
+
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Shows what the tools were asked and what they returned, with secrets hidden."
+msgstr "Shows what the tools were asked and what they returned, with secrets hidden."
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
@@ -32868,6 +33171,18 @@ msgstr "Smarter composition over o1"
 msgid "Smooth transitions"
 msgstr "Smooth transitions"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Snapshot link"
+msgstr "Snapshot link"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Snapshot link copied. It cannot be shown again, so keep it somewhere safe."
+msgstr "Snapshot link copied. It cannot be shown again, so keep it somewhere safe."
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Snapshot link revoked"
+msgstr "Snapshot link revoked"
+
 #: src/features/chat/thread-list/snooze-until-dialog.tsx
 msgid "Snooze"
 msgstr "Snooze"
@@ -32971,7 +33286,7 @@ msgid "Someone else has control of this browser."
 msgstr "Someone else has control of this browser."
 
 #: src/components/error-boundary.tsx
-#: src/components/settings/settings-modal.tsx
+#: src/components/settings/settings-tab-error.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Something went wrong"
 msgstr "Something went wrong"
@@ -33756,6 +34071,7 @@ msgstr "Stocks"
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/group/group-participant-bar.tsx
+#: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
@@ -34734,6 +35050,11 @@ msgstr "Take control, clear it, then hand the browser back."
 msgid "Take turns"
 msgstr "Take turns"
 
+#. placeholder {0}: createdAt.toLocaleDateString(i18n.locale, { dateStyle: "medium" })
+#: src/features/chat/sharing/shared-thread-page.tsx
+msgid "Taken <0>{0}</0>. Later messages do not appear and attachments are not included. This link expires on {expires}."
+msgstr "Taken <0>{0}</0>. Later messages do not appear and attachments are not included. This link expires on {expires}."
+
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Taking control is not available while impersonating."
 msgstr "Taking control is not available while impersonating."
@@ -35302,9 +35623,21 @@ msgstr "That command would make the message too long to send."
 msgid "That comment is already gone."
 msgstr "That comment is already gone."
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "That commit is not one a pull request can be opened for from here."
+msgstr "That commit is not one a pull request can be opened for from here."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "That commit message is too long."
+msgstr "That commit message is too long."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "That computer is busy. Try again in a moment."
 msgstr "That computer is busy. Try again in a moment."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "That computer is no longer paired."
+msgstr "That computer is no longer paired."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "That computer is not online."
@@ -35313,6 +35646,10 @@ msgstr "That computer is not online."
 #: src/features/develop/components/guide-tab.tsx
 msgid "That computer may only be used in some projects, and none of them lists this repository. Add the repository to one of them, or change where the computer is offered in its settings."
 msgstr "That computer may only be used in some projects, and none of them lists this repository. Add the repository to one of them, or change where the computer is offered in its settings."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "That computer may only be used in some projects, and this chat is not in one of them. Change this in the computer's settings."
+msgstr "That computer may only be used in some projects, and this chat is not in one of them. Change this in the computer's settings."
 
 #: src/features/auth/components/device-approval.tsx
 msgid "That did not go through. Try again."
@@ -35334,6 +35671,10 @@ msgstr "That folder is already shared with this server."
 msgid "That folder is not offered for this repository on that computer."
 msgstr "That folder is not offered for this repository on that computer."
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "That folder is not the top of a git repository."
+msgstr "That folder is not the top of a git repository."
+
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "That folder is the server's home folder or a folder above it. Choose a folder inside it."
 msgstr "That folder is the server's home folder or a folder above it. Choose a folder inside it."
@@ -35345,6 +35686,10 @@ msgstr "That folder was not found."
 #: src/features/chat/core/context/chat-context.tsx
 msgid "That guest link has ended."
 msgstr "That guest link has ended."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "That host's pull requests cannot be opened from here. The branch is pushed."
+msgstr "That host's pull requests cannot be opened from here. The branch is pushed."
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "That is not a repository address."
@@ -35412,6 +35757,10 @@ msgstr "That project's repositories could not be read, so the task opens without
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "That prompt is no longer available. Pick another."
 msgstr "That prompt is no longer available. Pick another."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "That repository's address could not be read here. The branch is pushed."
+msgstr "That repository's address could not be read here. The branch is pushed."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "That request is no longer waiting."
@@ -35592,9 +35941,17 @@ msgstr "The AI will lose access to {0}, and the access token is revoked at the p
 msgid "The AI will start learning fresh from your next conversation."
 msgstr "The AI will start learning fresh from your next conversation."
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "The app on that computer is out of date; update it, then try again."
+msgstr "The app on that computer is out of date; update it, then try again."
+
 #: src/features/chat/host/host-options.tsx
 msgid "the app restarted before the agent answered, so the change may or may not have been made"
 msgstr "the app restarted before the agent answered, so the change may or may not have been made"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The app restarted before the commit finished, so the commit or the push may or may not have been made."
+msgstr "The app restarted before the commit finished, so the commit or the push may or may not have been made."
 
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "The archive contains an unsafe file path."
@@ -35643,6 +36000,10 @@ msgstr "The bot's skills and home project were saved"
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "The bot's tools were saved"
 msgstr "The bot's tools were saved"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The branch name is not one this app can report."
+msgstr "The branch name is not one this app can report."
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "The browser cannot be taken over right now. Ask the agent to look at the page again if it is still needed."
@@ -35765,6 +36126,26 @@ msgstr "The command line on the computer below will be signed in as {email}, wit
 msgid "The command line was not signed in. You can close this tab."
 msgstr "The command line was not signed in. You can close this tab."
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "The commit could not be made."
+msgstr "The commit could not be made."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "The commit could not be started."
+msgstr "The commit could not be started."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "The commit message is over 4096 bytes or holds a character the computer refuses. Shorten it."
+msgstr "The commit message is over 4096 bytes or holds a character the computer refuses. Shorten it."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The commit was cancelled."
+msgstr "The commit was cancelled."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The commit was made here, but the push was refused or failed, and nothing was forced."
+msgstr "The commit was made here, but the push was refused or failed, and nothing was forced."
+
 #: src/features/evals/components/model-comparison.tsx
 msgid "The comparison could not be loaded."
 msgstr "The comparison could not be loaded."
@@ -35772,6 +36153,18 @@ msgstr "The comparison could not be loaded."
 #: src/features/chat/thread/composer-input.tsx
 msgid "The composer was locked before the paste was ready, so it was not inserted."
 msgstr "The composer was locked before the paste was ready, so it was not inserted."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The computer could not commit and push."
+msgstr "The computer could not commit and push."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The computer did not answer."
+msgstr "The computer did not answer."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "The computer did not answer. Check the repository there before trying again."
+msgstr "The computer did not answer. Check the repository there before trying again."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
@@ -35915,6 +36308,10 @@ msgstr "The file was not imported:"
 #: src/lib/native/native-bridge.tsx
 msgid "The files arrived while the account changed, so they were not attached. Drop them again."
 msgstr "The files arrived while the account changed, so they were not attached. Drop them again."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "The files below are committed on the computer this chat runs on and the branch is pushed. Nothing else is staged. Read the text first."
+msgstr "The files below are committed on the computer this chat runs on and the branch is pushed. Nothing else is staged. Read the text first."
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "The files could not be read."
@@ -36105,6 +36502,10 @@ msgid "The link could not be copied. Select it and copy it yourself."
 msgstr "The link could not be copied. Select it and copy it yourself."
 
 #: src/features/chat/sharing/shared-thread-page.tsx
+msgid "The link may be wrong, expired or revoked, or limited to people signed in to an organization. If it is, sign in and open it again."
+msgstr "The link may be wrong, expired or revoked, or limited to people signed in to an organization. If it is, sign in and open it again."
+
+#: src/features/chat/sharing/shared-thread-page.tsx
 msgid "The link may be wrong, or its owner has made the conversation private or deleted it."
 msgstr "The link may be wrong, or its owner has made the conversation private or deleted it."
 
@@ -36179,6 +36580,10 @@ msgstr "The MCP Registry is unavailable right now. Showing popular servers inste
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "The message could not be sent. Check your connection and try again."
 msgstr "The message could not be sent. Check your connection and try again."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "The message or the file names are not ones the computer will take."
+msgstr "The message or the file names are not ones the computer will take."
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "The mode each new chat with this bot starts in. You can still change it per chat. Scheduled runs use it only when it asks more."
@@ -36279,6 +36684,10 @@ msgstr "The page you opened is still loading."
 msgid "The page, every sub-page, its comments and its version history are deleted. This cannot be undone."
 msgstr "The page, every sub-page, its comments and its version history are deleted. This cannot be undone."
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "The pairing changed before the commit started, so it was not made."
+msgstr "The pairing changed before the commit started, so it was not made."
+
 #: src/features/chat/thread/composer-input.tsx
 msgid "The pasted text could not be attached and was not inserted."
 msgstr "The pasted text could not be attached and was not inserted."
@@ -36288,6 +36697,10 @@ msgstr "The pasted text could not be attached and was not inserted."
 #: src/features/canvas/use-pdf-download.ts
 msgid "The PDF could not be downloaded."
 msgstr "The PDF could not be downloaded."
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "The preview could not be loaded. Try again."
+msgstr "The preview could not be loaded. Try again."
 
 #. placeholder {0}: records.length
 #. placeholder {1}: problems.length
@@ -36324,6 +36737,10 @@ msgstr "The provider cache readings could not be loaded."
 #: src/features/admin/components/admin-provider-cache-row.tsx
 msgid "The provider cache readings could not be refreshed. The figures below are from {0}."
 msgstr "The provider cache readings could not be refreshed. The figures below are from {0}."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "The pull request could not be opened."
+msgstr "The pull request could not be opened."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The queue is paused. Send next to go on with the queued messages."
@@ -36365,6 +36782,22 @@ msgstr "The reply stopped, but the stop did not reach the computer, so the agent
 msgid "The repository could not be read."
 msgstr "The repository could not be read."
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository does not say which branch is its default, so this app cannot tell."
+msgstr "The repository does not say which branch is its default, so this app cannot tell."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository has no commits yet."
+msgstr "The repository has no commits yet."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository has no origin to push to."
+msgstr "The repository has no origin to push to."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository is on no branch; check out a branch first."
+msgstr "The repository is on no branch; check out a branch first."
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The repository or its branch was not found."
 msgstr "The repository or its branch was not found."
@@ -36372,6 +36805,10 @@ msgstr "The repository or its branch was not found."
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The repository's listing took too long to read. Try again; if it keeps happening, give the project the repository's current address, or add the file directly with Import files."
 msgstr "The repository's listing took too long to read. Try again; if it keeps happening, give the project the repository's current address, or add the file directly with Import files."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository's origin is not an https address this app will push to."
+msgstr "The repository's origin is not an https address this app will push to."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "The request could not be sent."
@@ -36690,10 +37127,6 @@ msgstr "Thinking..."
 msgid "Thinking…"
 msgstr "Thinking…"
 
-#: src/features/settings/components/privacy/data-export.tsx
-msgid "This download is no longer available."
-msgstr "This download is no longer available."
-
 #: src/features/develop/components/merge-panel.tsx
 msgid "This {requestNoun} is still a draft."
 msgstr "This {requestNoun} is still a draft."
@@ -36750,6 +37183,10 @@ msgstr "This bot's tools were changed elsewhere. Close this dialog and open it a
 msgid "This bot's tools were changed elsewhere. They are shown as saved now; make your change again."
 msgstr "This bot's tools were changed elsewhere. They are shown as saved now; make your change again."
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "This branch has commits that are not on a remote yet, and only a commit from this chat is pushed here."
+msgstr "This branch has commits that are not on a remote yet, and only a commit from this chat is pushed here."
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "This branch has conflicts with its base branch."
 msgstr "This branch has conflicts with its base branch."
@@ -36798,6 +37235,10 @@ msgstr "This chat belongs to a worker. Send it messages from its own message box
 msgid "This chat cannot be compacted."
 msgstr "This chat cannot be compacted."
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "This chat cannot be shared as a snapshot."
+msgstr "This chat cannot be shared as a snapshot."
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat cannot be shared with your organization."
 msgstr "This chat cannot be shared with your organization."
@@ -36813,6 +37254,10 @@ msgstr "This chat cannot start a new context."
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "This chat cannot start a side chat."
 msgstr "This chat cannot start a side chat."
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "This chat changed since you reviewed it. Review it again."
+msgstr "This chat changed since you reviewed it. Review it again."
 
 #: src/features/chat/host/host-send-errors.ts
 msgid "This chat could not be found."
@@ -36854,6 +37299,10 @@ msgstr "This chat is not available to you."
 msgid "This chat is not filed under an organization."
 msgstr "This chat is not filed under an organization."
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "This chat is not in an organization you belong to."
+msgstr "This chat is not in an organization you belong to."
+
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat is too long to compact."
 msgstr "This chat is too long to compact."
@@ -36861,6 +37310,14 @@ msgstr "This chat is too long to compact."
 #: src/features/chat/sharing/copy-shared-chat-button.tsx
 msgid "This chat is too long to copy."
 msgstr "This chat is too long to copy."
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "This chat is too long to share as a snapshot."
+msgstr "This chat is too long to share as a snapshot."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "This chat was locked or removed before the computer took the commit."
+msgstr "This chat was locked or removed before the computer took the commit."
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat was not found."
@@ -37037,6 +37494,10 @@ msgstr "This diff is cut short."
 msgid "This does not look right: it must start with {prefix}."
 msgstr "This does not look right: it must start with {prefix}."
 
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "This download is no longer available."
+msgstr "This download is no longer available."
+
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "This endpoint is not Ollama. Model management is available for Ollama only — in LM Studio, download models in the app."
 msgstr "This endpoint is not Ollama. Model management is available for Ollama only — in LM Studio, download models in the app."
@@ -37110,12 +37571,16 @@ msgid "This host uses {key} in ~/.ssh/config, which Neore does not support."
 msgstr "This host uses {key} in ~/.ssh/config, which Neore does not support."
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
+msgid "This host was already absent, so nothing was removed."
+msgstr "This host was already absent, so nothing was removed."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "This host was approved again since you opened this prompt. Confirm to remove that approval."
 msgstr "This host was approved again since you opened this prompt. Confirm to remove that approval."
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-msgid "This host was already absent, so nothing was removed."
-msgstr "This host was already absent, so nothing was removed."
+#: src/features/chat/header/direct-commit.tsx
+msgid "This host's pull requests cannot be opened from here. The branch is pushed."
+msgstr "This host's pull requests cannot be opened from here. The branch is pushed."
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "This image has been flagged for review"
@@ -37148,6 +37613,10 @@ msgstr "This is longer than {maxPasteChars} characters. Paste it in parts and br
 #: src/features/projects/components/project-repositories.tsx
 msgid "This is not a valid branch name."
 msgstr "This is not a valid branch name."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "This is the default branch; start a branch for this work first."
+msgstr "This is the default branch; start a branch for this work first."
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "This is too long: up to {valueMax} characters."
@@ -37374,6 +37843,10 @@ msgstr "This repository URL is too long."
 msgid "This repository was not found."
 msgstr "This repository was not found."
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "This repository's own git settings are not ones this app will run git under."
+msgstr "This repository's own git settings are not ones this app will run git under."
+
 #: src/features/chat/host/host-composer.tsx
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
 msgstr "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
@@ -37427,6 +37900,14 @@ msgstr "This session has ended. Start a new one from the desktop app."
 msgid "this session is not open"
 msgstr "this session is not open"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "This session was given content from outside your own words. You can decline this request here; to allow it, answer on your computer."
+msgstr "This session was given content from outside your own words. You can decline this request here; to allow it, answer on your computer."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
+msgstr "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
+
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This sheet appears to be empty."
 msgstr "This sheet appears to be empty."
@@ -37458,6 +37939,10 @@ msgstr "This slug is already taken"
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 msgid "This slug is available"
 msgstr "This slug is available"
+
+#: src/features/chat/sharing/shared-thread-page.tsx
+msgid "This snapshot is not available"
+msgstr "This snapshot is not available"
 
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This spreadsheet appears to be empty or could not be parsed."
@@ -37990,6 +38475,7 @@ msgid "Too many changes in a short time. Try again shortly."
 msgstr "Too many changes in a short time. Try again shortly."
 
 #: src/features/chat/sharing/organization-share.tsx
+#: src/features/chat/sharing/snapshot-share.tsx
 msgid "Too many changes. Try again in a moment."
 msgstr "Too many changes. Try again in a moment."
 
@@ -38008,6 +38494,10 @@ msgstr "Too many messages. Please try again later."
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "Too many new contexts in a short while. Try again in a minute."
 msgstr "Too many new contexts in a short while. Try again in a minute."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Too many pull requests were opened lately. The branch is pushed; try again in a while."
+msgstr "Too many pull requests were opened lately. The branch is pushed; try again in a while."
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Too many requests right now. Try again in a moment."
@@ -38044,6 +38534,11 @@ msgstr "tool calling"
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Tool Calling"
 msgstr "Tool Calling"
+
+#: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Tool details"
+msgstr "Tool details"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Tool output's share of the stored size"
@@ -38416,7 +38911,9 @@ msgstr "Try adjusting your search terms."
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 #: src/features/chat/guest-links/guest-page.tsx
+#: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
+#: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
@@ -38440,7 +38937,7 @@ msgstr "Try again"
 
 #: src/components/error-boundaries/global-error-boundary-provider.tsx
 #: src/components/error-boundaries/route-error-boundary.tsx
-#: src/components/settings/settings-modal.tsx
+#: src/components/settings/settings-tab-error.tsx
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Try Again"
 msgstr "Try Again"
@@ -39018,6 +39515,7 @@ msgstr "Until a chat is paired, the bot answers only that it is private. Send /p
 msgid "Untitled"
 msgstr "Untitled"
 
+#: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/home/components/home-page.tsx
 msgid "Untitled chat"
 msgstr "Untitled chat"
@@ -39512,6 +40010,10 @@ msgstr "Use Prompt"
 msgid "Use selected"
 msgstr "Use selected"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Use the agent's text"
+msgstr "Use the agent's text"
+
 #: src/features/marketing/components/tutorials-page.tsx
 msgid "Use the AI memory system to remember preferences, facts, and context across conversations."
 msgstr "Use the AI memory system to remember preferences, facts, and context across conversations."
@@ -39548,6 +40050,10 @@ msgstr "Used"
 #: src/features/chat/sharing/shared-thread-page.tsx
 msgid "Used {0}"
 msgstr "Used {0}"
+
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Used {toolName}"
+msgstr "Used {toolName}"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode."
@@ -40169,6 +40675,10 @@ msgstr "View Sessions"
 msgid "View steps"
 msgstr "View steps"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "View the pull request"
+msgstr "View the pull request"
+
 #: src/features/develop/components/files-tab.tsx
 msgid "Viewed"
 msgstr "Viewed"
@@ -40726,6 +41236,10 @@ msgstr "What needs you, what's running, and where you left off."
 msgid "What Neore does day to day: work that runs on a schedule, approvals before risky actions, and the chat apps you already use."
 msgstr "What Neore does day to day: work that runs on a schedule, approvals before risky actions, and the chat apps you already use."
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "What readers will see. Secrets are hidden and files are not included."
+msgstr "What readers will see. Secrets are hidden and files are not included."
+
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "What should change?"
@@ -40961,6 +41475,10 @@ msgstr "Who a pull request's commits are made as"
 msgid "Who answers"
 msgstr "Who answers"
 
+#: src/features/chat/sharing/snapshot-review.tsx
+msgid "Who can open it"
+msgstr "Who can open it"
+
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Whose usage"
 msgstr "Whose usage"
@@ -41175,6 +41693,20 @@ msgstr "Write the guide"
 msgid "Write the task for the agent before you start the fix."
 msgstr "Write the task for the agent before you start the fix."
 
+#: src/features/chat/header/commit-draft.ts
+msgid "Write the text for a commit and a pull request for the changes you made in this chat. Do not run git, do not commit and do not push: I will do that after I have read your text.\n"
+"Reply with ONE fenced json block and nothing after it, in exactly this shape:\n"
+"```json\n"
+"{ \"commit\": \"...\", \"title\": \"...\", \"body\": \"...\" }\n"
+"```\n"
+"\"commit\" is the commit message: a short subject in the imperative, a blank line, then why the change was made. \"title\" is a short pull request title. \"body\" is the pull request description in Markdown: what changed, why, and how it was tested. Describe only the changes this chat made."
+msgstr "Write the text for a commit and a pull request for the changes you made in this chat. Do not run git, do not commit and do not push: I will do that after I have read your text.\n"
+"Reply with ONE fenced json block and nothing after it, in exactly this shape:\n"
+"```json\n"
+"{ \"commit\": \"...\", \"title\": \"...\", \"body\": \"...\" }\n"
+"```\n"
+"\"commit\" is the commit message: a short subject in the imperative, a blank line, then why the change was made. \"title\" is a short pull request title. \"body\" is the pull request description in Markdown: what changed, why, and how it was tested. Describe only the changes this chat made."
+
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 msgid "Write, or type '/' for commands…"
 msgstr "Write, or type '/' for commands…"
@@ -41313,6 +41845,7 @@ msgstr "Yesterday"
 
 #: src/features/chat/forward/forward-selection-bar.tsx
 #: src/features/chat/pins/pin-item.tsx
+#: src/features/chat/sharing/snapshot-review.tsx
 msgid "You"
 msgstr "You"
 
@@ -41510,6 +42043,10 @@ msgstr "You have returned to your admin account"
 msgid "You have sent a lot of feedback recently. Please try again in an hour."
 msgstr "You have sent a lot of feedback recently. Please try again in an hour."
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "You have too many snapshot links. Revoke one first."
+msgstr "You have too many snapshot links. Revoke one first."
+
 #: src/features/chat/aside/aside-panel.tsx
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "You have used today's messages. Try again later."
@@ -41603,10 +42140,6 @@ msgstr "You've reached the rate limit. Please try again in {minutes, plural, one
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "You've successfully joined the thread. Redirecting..."
 msgstr "You've successfully joined the thread. Redirecting..."
-
-#: src/features/settings/components/privacy/data-export.tsx
-msgid "Your download is ready. If it did not open, use this link:"
-msgstr "Your download is ready. If it did not open, use this link:"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Your {hostLabel} sign-in has expired. Connect it again."
@@ -41782,6 +42315,10 @@ msgstr "Your default (off)"
 #: src/features/auth/components/settings/account/update-name-card.tsx
 msgid "Your display name for your account"
 msgstr "Your display name for your account"
+
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "Your download is ready. If it did not open, use this link:"
+msgstr "Your download is ready. If it did not open, use this link:"
 
 #: src/features/chat/core/hooks/use-prompt-link-draft.ts
 msgid "Your draft is kept. The prompt from the link was not added."
@@ -42037,6 +42574,14 @@ msgstr "Your side question"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Your skills could not be loaded."
 msgstr "Your skills could not be loaded."
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Your snapshot links"
+msgstr "Your snapshot links"
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Your snapshot links could not be loaded."
+msgstr "Your snapshot links could not be loaded."
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"
