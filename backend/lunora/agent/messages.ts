@@ -63,6 +63,7 @@ import { findVectorRow, validateVectorDimension, type VectorTableId, type Vector
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { admittedThreadDb } from "./admitted-thread-db";
 import { ownedChatFileIdsIn } from "../lib/storage-ownership";
+import { capSearchTerms } from "../chat/lib/search-terms";
 
 /**
  * A row as message reads and streams return it: without the server-only columns (`SERVER_ONLY_MESSAGE_COLUMNS`), so the
@@ -1570,7 +1571,7 @@ export const textSearch = internalQuery
         assert(args.searchAllMessagesForUserId || args.threadId, "Specify userId or threadId");
         const targetMessage = args.targetMessageId && (await ctx.db.get("messages", args.targetMessageId));
         const order = targetMessage?.order;
-        const text = args.text || targetMessage?.text;
+        const text = capSearchTerms(args.text || targetMessage?.text || "");
 
         if (!text) {
             console.warn("No text to search", targetMessage, args.text);

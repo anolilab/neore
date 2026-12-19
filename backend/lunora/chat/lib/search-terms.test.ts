@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { documentTerms, documentTermsAt } from "./search-terms";
+import { documentTerms, documentTermsAt, hasCjkPair } from "./search-terms";
 
 // Text whose terms depend on how it is normalised: case and accents, decomposed marks, final sigma, Cyrillic marks,
 // Chinese, Japanese and Korean pairs, Hangul jamo, emoji, invisible characters, an overlong word and other scripts.
@@ -31,5 +31,15 @@ describe("documentTerms and documentTermsAt", () => {
                 text,
             ).toStrictEqual(documentTerms(text));
         }
+    });
+});
+
+describe("hasCjkPair", () => {
+    it.each(["日本", "你好", "한국", "テスト", "release 日本語", "a 你好 b"])("is true for %s", (text) => {
+        expect(hasCjkPair(text)).toBe(true);
+    });
+
+    it.each(["", "ab", "go", "日", "日 本", "a日b", "deploy", "。。", "「日", "〜〜"])("is false for %s", (text) => {
+        expect(hasCjkPair(text)).toBe(false);
     });
 });
