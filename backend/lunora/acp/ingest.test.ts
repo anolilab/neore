@@ -105,6 +105,7 @@ const STOPPED_SENDING = /stopped sending output/u;
 const REMOVED = /was removed/u;
 const HEX_SIGNATURE = /^[0-9a-f]{64}$/u;
 const CANNOT_STEER = /cannot be steered/u;
+const REQUEST_TEXT = /private-notes|the-secret-folder|customer-ledger|the-secret-option|ShellRunner/u;
 
 type Harness = ReturnType<typeof lunoraTest>;
 
@@ -1240,6 +1241,171 @@ describe("a host turn", () => {
 
         await turn(device, threadId, "t1", 2, [{ kind: "permission_resolved", outcome: "allowed", requestId: "r1" }]);
         expect(await streamField("t1", "hostPendingPermissions")).toBeUndefined();
+    });
+
+    describe("the inbox row for a permission the agent waits on", () => {
+        const ask = (requestId: string, extra: Record<string, unknown> = {}) => {
+            return { kind: "permission_request", options: [{ kind: "allow_once", name: "Allow", optionId: "o1" }], requestId, tool: "Bash", ...extra };
+        };
+        const resolved = (requestId: string) => {
+            return { kind: "permission_resolved", outcome: "allowed", requestId };
+        };
+        const inbox = async (userId: string = ownerId) => await pageOf(async (ctx) => await ctx.db.notifications.findMany({ where: { userId } }));
+
+        it("writes one row for the owner, with the thread's own link and title and nothing of the request", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+            const secretLooking = {
+                command: "rm -rf the-secret-folder",
+                folder: "/home/me/customer-ledger",
+                options: [{ kind: "allow_once", name: "Allow the-secret-option", optionId: "o1" }],
+                target: "/home/me/private-notes.txt",
+                tool: "ShellRunner",
+            };
+
+            await turn(device, threadId, "t1", 0, [START(), ask("r1", secretLooking)]);
+
+            const rows = await inbox();
+            const thread = await row(threadId);
+
+            expect(rows).toHaveLength(1);
+            expect(rows[0]).toMatchObject({ link: `/chat/${threadId}`, title: thread?.title ?? "Chat", type: "tool_approval", userId: ownerId });
+            // The phone's approve and deny act on an approval id; a host request has none, so it gets the generic alert.
+            expect(rows[0]?.approvalId).toBeUndefined();
+            expect(rows[0]?.body).toBeUndefined();
+            expect(JSON.stringify(rows[0])).not.toMatch(REQUEST_TEXT);
+        });
+
+        it("writes no row for a post that carries no request", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            await turn(device, threadId, "t1", 0, [START(), TEXT("working")]);
+
+            expect(await inbox()).toHaveLength(0);
+        });
+
+        it("writes one row when the same post is delivered again, and when a post is replayed with new events after it", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            await turn(device, threadId, "t1", 0, [START(), ask("r1")]);
+            await turn(device, threadId, "t1", 0, [START(), ask("r1")]);
+            await turn(device, threadId, "t1", 0, [START(), ask("r1"), TEXT("more")]);
+
+            expect(await inbox()).toHaveLength(1);
+        });
+
+        it("writes no second row for a request made while the first still waits, in the same post or a later one", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            await turn(device, threadId, "t1", 0, [START(), ask("r1"), ask("r2")]);
+            await turn(device, threadId, "t1", 3, [ask("r3")]);
+
+            expect(await streamField("t1", "hostPendingPermissions")).toEqual(["r1", "r2", "r3"]);
+            expect(await inbox()).toHaveLength(1);
+        });
+
+        it("writes a row for each pause: one that starts after every request was answered is a new wait", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            await turn(device, threadId, "t1", 0, [START(), ask("r1")]);
+            await turn(device, threadId, "t1", 2, [resolved("r1")]);
+            await turn(device, threadId, "t1", 3, [ask("r2")]);
+            // One post that answers the open request and asks for another is a new pause as well.
+            await turn(device, threadId, "t1", 4, [resolved("r2"), ask("r3")]);
+
+            expect(await inbox()).toHaveLength(3);
+        });
+
+        it("writes no row for a request answered in the post that made it", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            await turn(device, threadId, "t1", 0, [START(), ask("r1"), resolved("r1")]);
+
+            expect(await inbox()).toHaveLength(0);
+        });
+
+        it("writes no row for a turn that ends in the post that made the request", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            await turn(device, threadId, "t1", 0, [START(), ask("r1"), { kind: "turn_end", reason: "cancelled" }]);
+
+            expect(await inbox()).toHaveLength(0);
+        });
+
+        it("names a locked chat, never its title", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { lockedAt: Date.now(), title: "Salary talks" }));
+            await turn(device, threadId, "t1", 0, [START(), ask("r1")]);
+
+            const rows = await inbox();
+
+            expect(await streamField("t1", "hostPendingPermissions")).toEqual(["r1"]);
+            expect(rows).toHaveLength(1);
+            expect(rows[0]?.title).toBe("Locked chat");
+            expect(JSON.stringify(rows[0])).not.toContain("Salary");
+        });
+
+        it("writes no row once the owner's account deletion is underway, and the post still lands", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            await harness.run(async (ctx: any) => {
+                await ctx.db.insert("gdprRequests", {
+                    requestedAt: 1,
+                    requestType: "deletion",
+                    status: "processing",
+                    userEmail: "gone@example.com",
+                    userId: ownerId,
+                });
+            });
+
+            const result = await turn(device, threadId, "t1", 0, [START(), ask("r1")]);
+
+            expect(result.status).toBe(200);
+            expect(await streamField("t1", "hostPendingPermissions")).toEqual(["r1"]);
+            expect(await inbox()).toHaveLength(0);
+        });
+
+        it("does not fail the post when the row cannot be written", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+            const guard = await import("../gdpr/deletion-guard");
+            const writeFails = vi.spyOn(guard, "isAccountDeletionUnderway").mockRejectedValueOnce(new Error("the write failed"));
+
+            const result = await turn(device, threadId, "t1", 0, [START(), ask("r1")]);
+            const warned = warn.mock.calls.some((call) => String(call[0]).includes("Failed to write a tool_approval notification"));
+
+            writeFails.mockRestore();
+            warn.mockRestore();
+
+            expect(warned).toBe(true);
+            expect(result.status).toBe(200);
+            expect(await streamField("t1", "hostPendingPermissions")).toEqual(["r1"]);
+            expect(await inbox()).toHaveLength(0);
+        });
+
+        it("writes no row for a device that is not the thread's owner's, nor a post into another user's thread", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+            const strangerId = await insertUser();
+            const foreign = await pair(strangerId);
+
+            const refused = await turn(foreign, threadId, "t1", 0, [START(), ask("r1")]);
+
+            expect(refused.status).not.toBe(200);
+            expect(await inbox()).toHaveLength(0);
+            expect(await inbox(strangerId)).toHaveLength(0);
+            expect(await streamFor("t1")).toBeNull();
+        });
     });
 });
 

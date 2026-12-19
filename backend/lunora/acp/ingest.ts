@@ -51,6 +51,7 @@ import { markReattachFailed, nativeIdFits, reattachFailureOf } from "./lib/reatt
 import { pendingHandoffOf } from "./lib/pending-handoff";
 import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
 import { recordFirstSignedUse } from "../devices/lib/state";
+import { notifyQuietly } from "../notifications/notify";
 import { verifyDeviceRequest } from "./lib/verify-device";
 import type { vAgentUsage } from "./validators";
 import { vHostEvent } from "./validators";
@@ -481,11 +482,22 @@ const applyTurnPost = async (
     let seq = next;
     let sawContent = false;
     let ended = false;
+    // The slot of the request that began a pause this post leaves open: the list went from empty to non-empty and is still there.
+    let pauseSeq: number | undefined;
 
     for (const event of fresh) {
         await appendHostChunk(ctx, stream._id, seq, chunkFor(event));
-        seq += 1;
+        const before = pending.length;
+
         pending = pendingAfter(pending, event);
+
+        if (before === 0 && pending.length > 0) {
+            pauseSeq = seq;
+        } else if (pending.length === 0) {
+            pauseSeq = undefined;
+        }
+
+        seq += 1;
 
         if (event.kind === "turn_start" && isForwardHostState(hostState, "received")) {
             hostState = "received";
@@ -550,6 +562,21 @@ const applyTurnPost = async (
         if (expiresAt !== undefined) {
             await noteShardDue(ctx, expiresAt);
         }
+    }
+
+    // One inbox row per pause, to the thread's owner, as a cloud chat's tool approval writes: the bell, the desktop alert and the
+    // phone read it. Only the thread's title is named, never the tool, command or target, which can hold file names or secrets.
+    // No `approvalId`: the phone's approve and deny act on a cloud approval, so this row gets the generic alert. The slot, not the
+    // request id, keys it (both ids may be 128 characters, past the key's cap), and a replayed post never gets here again: its
+    // events were dropped above. A pause the same post ended, or a turn that ended with it, leaves nothing to wait for.
+    if (pauseSeq !== undefined) {
+        await notifyQuietly(ctx, {
+            dedupeKey: `host_permission:${stream._id}:${String(pauseSeq)}`,
+            link: `/chat/${thread._id}`,
+            title: thread.title ?? "Chat",
+            type: "tool_approval",
+            userId: device.userId,
+        });
     }
 
     await touchSession(ctx, session, "busy", now);
