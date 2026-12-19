@@ -41,3 +41,13 @@ export const pauseQueueForStop = (threadId: string): ((error: unknown) => void) 
         }
     };
 };
+
+/**
+ * The composer pauses the queue itself before it asks the provider to stop; a stop the server refused ended nothing, so the pause it
+ * made is lifted again here.
+ */
+export const liftQueuePauseOnRefusal = (threadId: string | undefined, error: unknown): void => {
+    if (threadId !== undefined && isOwnerRunRefusal(error)) {
+        usePromptQueueStore.getState().setPaused(threadId, false);
+    }
+};

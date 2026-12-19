@@ -16,9 +16,9 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { type HostActivity, hostActivityOf } from "../../../acp/lib/activity";
 import { stopHostTurn } from "../../../acp/lib/finish";
 import { enqueueJob } from "../../../lib/job-queue";
-import { endActiveGoals, endGoalsOfStream } from "../../goals/rows";
+import { activeGoalsOf, endActiveGoals, endGoalsOfStream } from "../../goals/rows";
 import { patchRow } from "../../../lib/patch";
-import { protectedOwnerFor } from "../../lib/owner-run-guard";
+import { protectedOwnerFor, throwOwnerRun } from "../../lib/owner-run-guard";
 import { recordPausedRunUsage } from "../../lib/pause-usage";
 import { planPause, RATE_LIMIT_RESUME_SLACK_MS } from "../../lib/rate-limit-pause";
 import { assertCurrentRun, epochOf, RUN_REPLACED } from "../../lib/run-epoch";
@@ -427,6 +427,16 @@ export const stopActiveForThread = internalMutation
             streams,
             threadId: args.threadId as Id<"threads">,
         });
+
+        // Nothing of the owner's is live but their goal is working between rounds: another person's stop would do nothing, silently.
+        // It is refused like any other stop of the owner's run, so the person is told and their queue is not left waiting on it.
+        if (protectedOwner !== undefined && streams.length === 0) {
+            const goals = await activeGoalsOf(ctx, args.threadId as Id<"threads">);
+
+            if (goals.length > 0) {
+                throwOwnerRun();
+            }
+        }
 
         // Replies that stay live share a reply key with a stopped continuation when one pause started several: its
         // references are theirs too, so they are not discarded under them.

@@ -464,12 +464,16 @@ const runSendMessageBody = async (
     // A send that did not go through hands the draft back: the composer was cleared with its files and references before the request,
     // so the whole draft returns (unless a new one is there), with the pending settings, and the thinking state ends. A guest's note
     // has no composer draft. Each failure adds its own notice and report.
-    const handBackDraft = () => {
+    const handBackDraft = ({ textOnly = false }: { textOnly?: boolean } = {}) => {
         setIsRegenerating(false);
         setOptimisticMessages(withoutMessage(optimisticId));
 
         if (guestMessageId === undefined && sameSession()) {
-            restoreComposerFor(owner, { attachedReferences, composerAttachments: attachments ?? [], composerDraftFrom: draftFrom, composerText: text });
+            if (textOnly) {
+                restoreTextFor(owner, text, draftFrom);
+            } else {
+                restoreComposerFor(owner, { attachedReferences, composerAttachments: attachments ?? [], composerDraftFrom: draftFrom, composerText: text });
+            }
         }
 
         restoreSettings();
@@ -647,7 +651,7 @@ const runSendMessageBody = async (
             // A guest's note is not in the composer, so its refusal shows as an error, not as the composer's banner.
             if (guestMessageId === undefined && errorData.error === "BANNED_CONTENT") {
                 // Restore composer text so the user can edit their message
-                handBackDraft();
+                handBackDraft({ textOnly: true });
 
                 // The notice sits on the live composer, so it shows only when the chat that sent the text still owns it.
                 if (isOwnerLive(owner)) {

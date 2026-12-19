@@ -403,11 +403,21 @@ describe("a collaborator stopping the owner's reply", () => {
     });
 
     describe("the owner's goal", () => {
-        it("a collaborator's whole-thread stop between rounds leaves it running", async () => {
+        it("a collaborator's stop between rounds is refused, not silently ignored, and leaves it running", async () => {
             const goal = await activeGoal();
+
+            await expect(call(WRITER, "abortThreadStream", { threadId })).rejects.toMatchObject({ data: { code: OWNER_RUN_CODE } });
+
+            expect(await fieldOf("threadGoals", goal, "status")).toBe("active");
+        });
+
+        it("a collaborator's stop of their own live reply ends only that reply and leaves the owner's goal running", async () => {
+            const goal = await activeGoal();
+            const own = await liveStream(WRITER, "writer-prompt");
 
             await call(WRITER, "abortThreadStream", { threadId });
 
+            expect(await fieldOf("persistentStreams", own, "status")).toBe("done");
             expect(await fieldOf("threadGoals", goal, "status")).toBe("active");
         });
 
@@ -625,7 +635,7 @@ describe("the send gate's answer about the owner's open request", () => {
     });
 
     it("is not open for a collaborator's own continuation waiting on the person", async () => {
-        const continuation = await liveStream(OWNER, "writer-prompt", { pauseAwaitsPerson: true });
+        const continuation = await liveStream(OWNER, "writer-prompt", { pause: PAUSE, pauseAwaitsPerson: true });
 
         await ownerSecretRequest("reply-W", WRITER, { status: "approved", streamId: continuation });
 
@@ -673,6 +683,48 @@ describe("a collaborator stopping a group turn", () => {
         const groupChat = (await run(async (context) => await context.db.get("threads", threadId as never))) as { groupChat: { stopRequestedAt?: number } };
 
         expect(groupChat.groupChat.stopRequestedAt).toBeUndefined();
+    });
+
+    it("is refused while a speaker of the owner's turn waits on the owner's answer, with no stream live", async () => {
+        await run(async (context) => {
+            await context.db.insert("messages", {
+                message: {
+                    content: [
+                        { input: {}, toolCallId: "call-gap", toolName: "someTool", type: "tool-call" },
+                        { approvalId: "appr-gap", toolCallId: "call-gap", type: "tool-approval-request" },
+                    ],
+                    role: "assistant",
+                },
+                order: 1,
+                status: "success",
+                stepOrder: 0,
+                text: "",
+                threadId,
+                tool: false,
+                userId: OWNER,
+            });
+            await context.db.insert("toolApprovalRuns", {
+                approvalId: "appr-gap",
+                config: {
+                    autoMediaEnrichment: false,
+                    instructions: "system prompt",
+                    mcpServerNames: [],
+                    model: "m",
+                    replyKey: "reply-gap",
+                    researchDepth: "balanced",
+                    searchMode: "chat",
+                    shouldAutoContinue: true,
+                    startedBy: OWNER,
+                    toolNames: ["someTool"],
+                },
+                createdAt: Date.now(),
+                status: "pending",
+                threadId,
+                userId: OWNER,
+            });
+        });
+
+        await expect(stopTurn(WRITER)).rejects.toMatchObject({ data: { code: OWNER_RUN_CODE } });
     });
 
     it("still lets the owner stop their own turn", async () => {
