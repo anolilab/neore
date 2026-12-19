@@ -84,6 +84,8 @@ const race = vi.hoisted(() => {
     return {
         /** Runs right after the next insert into the named table, once. */
         afterInsertInto: new Map<string, () => void>(),
+        /** Runs right before the named table's next `findMany`, every time while set: what another shard writes between a claim's two reads. */
+        beforeFind: new Map<string, (db: any) => Promise<unknown>>(),
         beforeFirstInsert: undefined as ((db: any) => Promise<unknown>) | undefined,
         clashSlotInserts: 0,
         deletes: [] as string[],
@@ -155,6 +157,26 @@ vi.mock("../lib/rls/scope", async (importOriginal) => {
                         opened();
                     }
 
+                    const beforeFind = typeof property === "string" ? race.beforeFind.get(property) : undefined;
+
+                    if (beforeFind !== undefined && value !== null && typeof value === "object") {
+                        return new Proxy(value as object, {
+                            get: (table, method) => {
+                                const member = Reflect.get(table, method, table);
+
+                                if (method !== "findMany" || typeof member !== "function") {
+                                    return typeof member === "function" ? member.bind(table) : member;
+                                }
+
+                                return async (...findArguments: unknown[]) => {
+                                    await beforeFind(target as never);
+
+                                    return await (member as (...rest: unknown[]) => Promise<unknown>).apply(table, findArguments);
+                                };
+                            },
+                        });
+                    }
+
                     return typeof value === "function" ? value.bind(target) : value;
                 },
             });
@@ -204,6 +226,7 @@ afterEach(() => {
     race.failDeleteOf = undefined;
     race.beforeFirstInsert = undefined;
     race.afterInsertInto.clear();
+    race.beforeFind.clear();
     race.onOpen.clear();
     race.deletes.length = 0;
     limiter.calls.length = 0;
@@ -476,6 +499,99 @@ describe("the maker's cap across shards", () => {
         expect(await madeByAdmin()).toHaveLength(10);
         // Nothing stood in its way once the race was over: the retry succeeds without a revoke.
         await expect(createAsAdmin()).resolves.toMatchObject({ token: expect.any(String) });
+    });
+
+    describe("a revoke or another create landing between the claim's two reads", () => {
+        /** What a revoke on another shard does: the body, the place, then the link (`snapshot-store.ts#deleteSnapshotRows`). */
+        const revokeLink = async (db: any, tokenHash: string) => {
+            const { page } = await db.chatSnapshots.findMany({ consistency: "primary", limit: 60, where: { createdBy: ADMIN } });
+            const link = (page as { _id: string; bodyId: string; slotId: string; tokenHash: string }[]).find((row) => row.tokenHash === tokenHash)!;
+
+            await db.delete("chatSnapshotBodies", link.bodyId);
+            await db.delete("chatSnapshotSlots", link.slotId);
+            await db.delete("chatSnapshots", link._id);
+        };
+
+        /** What a create on another shard leaves once it is through: a place, a body and a link. */
+        const takePlace = async (db: any, slot: number) => {
+            const slotId = await db.insert("chatSnapshotSlots", { claimedAt: NOW, createdBy: ADMIN, expiresAt: NOW + 30 * DAY_MS, slot });
+            const bodyId = await db.insert("chatSnapshotBodies", { createdBy: ADMIN, expiresAt: NOW + 30 * DAY_MS, messages: [], ownerId: STRANGER });
+
+            await db.insert("chatSnapshots", {
+                audience: "anyone",
+                bodyId,
+                createdAt: NOW,
+                createdBy: ADMIN,
+                expiresAt: NOW + 30 * DAY_MS,
+                includesToolDetails: false,
+                messageCount: 0,
+                ownerId: STRANGER,
+                slotId,
+                threadId,
+                tokenHash: `raced-${String(slot)}`,
+            });
+        };
+
+        it("makes the link the create read and a revoke then removed not count against the places, so the create that fits is not refused", async () => {
+            await seedChat();
+            await grantAdminWithLinks(49);
+
+            // The create has read 49 links in places 0 … 48. Before it reads the places, another create takes 49 and a revoke removes the link
+            // and the place at 0: the places it reads are 1 … 49, and its links still name the revoked one, which holds none of them.
+            race.beforeFind.set("chatSnapshotSlots", async (db) => {
+                race.beforeFind.delete("chatSnapshotSlots");
+                await takePlace(db, 49);
+                await revokeLink(db, "made-0");
+            });
+
+            // 49 links remain (48 and the one that took 49): room for one at place 0, and a fresh attempt would have made it without a revoke.
+            await expect(createAsAdmin()).resolves.toMatchObject({ token: expect.any(String) });
+            expect(await madeByAdmin()).toHaveLength(50);
+            expect(((await rows("chatSnapshotSlots")) as { slot: number }[]).map((row) => row.slot).toSorted((a, b) => a - b)).toEqual(
+                Array.from({ length: 50 }, (_unused, index) => index),
+            );
+        });
+
+        it("answers busy, not a full cap, when the two reads keep disagreeing through every round", async () => {
+            await seedChat();
+            await grantAdminWithLinks(49);
+
+            // Each round, between the create's read of the links and of the places, a revoke removes a link and another create takes a place
+            // (49, then each place the last revoke freed): the cap stays full by the places while the links it read never match them.
+            let rounds = 0;
+
+            race.beforeFind.set("chatSnapshotSlots", async (db) => {
+                await takePlace(db, rounds === 0 ? 49 : rounds - 1);
+                await revokeLink(db, `made-${String(rounds)}`);
+                rounds += 1;
+            });
+
+            await expect(createAsAdmin()).rejects.toMatchObject({ code: "CONFLICT", data: { code: "SNAPSHOT_BUSY" } });
+            expect(rounds).toBe(3);
+
+            // Nothing is in its way once the revokes stop: the retry succeeds without another one.
+            race.beforeFind.clear();
+            await expect(createAsAdmin()).resolves.toMatchObject({ token: expect.any(String) });
+        });
+
+        it("still answers a full cap when every link the create counted as holding no place is still there", async () => {
+            await seedChat();
+            await grantAdminWithLinks(49);
+
+            const [first] = (await rows("chatSnapshots")) as { bodyId: string; slotId: string }[];
+
+            // A failed removal freed this link's place and body and left the link: it is counted, and another create takes the last place.
+            await harness.run(async (ctx: any) => {
+                await ctx.db.delete("chatSnapshotBodies", first!.bodyId);
+                await ctx.db.delete("chatSnapshotSlots", first!.slotId);
+            });
+            race.beforeFind.set("chatSnapshotSlots", async (db) => {
+                race.beforeFind.delete("chatSnapshotSlots");
+                await takePlace(db, 49);
+            });
+
+            await expect(createAsAdmin()).rejects.toMatchObject({ data: { code: "SNAPSHOT_TOO_MANY" } });
+        });
     });
 
     it("takes back a create that a guest merge pushed over the cap between its claim and its insert", async () => {

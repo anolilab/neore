@@ -34,8 +34,9 @@ import { SNAPSHOT_MAX_PER_MAKER } from "./snapshot";
 const SLOT_CLAIM_ROUNDS = 3;
 
 /**
- * What a claim came to: a place, no room (the maker is at the cap: a real refusal), or `busy`, the rounds used up on creates that took
- * the place first while some were still free (nothing is full, and a retry can succeed).
+ * What a claim came to: a place, no room (the maker is at the cap: a real refusal, answered only on a view whose links and places agree),
+ * or `busy`, the rounds used up on creates that took the place first, or on links and places that a revoke made disagree, while room was
+ * left (nothing is full, and a retry can succeed).
  */
 export type SlotClaim = { id: Id<"chatSnapshotSlots">; kind: "claimed"; slot: number } | { kind: "busy" } | { kind: "full" };
 
@@ -67,28 +68,59 @@ export const claimMakerSlot = async (
     beforeInsert: () => void = () => {},
 ): Promise<SlotClaim> => {
     const db = systemDb(ctx);
-    // The maker's live links, read once: a page as long as the cap is a maker at it, whatever their places say.
-    const live = await db.chatSnapshots.findMany({
-        consistency: "primary",
-        limit: SNAPSHOT_MAX_PER_MAKER,
-        where: { createdBy: makerId, expiresAt: { gt: ctx.now } },
-    });
+    const readLive = async () => {
+        // A page as long as the cap is a maker at it, whatever their places say.
+        const { page } = await db.chatSnapshots.findMany({
+            consistency: "primary",
+            limit: SNAPSHOT_MAX_PER_MAKER,
+            where: { createdBy: makerId, expiresAt: { gt: ctx.now } },
+        });
 
-    if (live.page.length >= SNAPSHOT_MAX_PER_MAKER) {
-        return { kind: "full" };
-    }
+        return page;
+    };
+    let live = await readLive();
+    /**
+     * Whether the links and the places read a moment apart disagree, which is the only way a full cap can be a false one: a link counted
+     * as holding no place may be one a revoke removed (its place first, then the link) between the two reads. A link that is still there
+     * after the places were read held none at that read, so the view was whole and the refusal stands; one that is gone means the view
+     * moved, and the links read again are the ones to count in the next round. One read, only on the way to a refusal.
+     */
+    const viewMoved = async (unplaced: typeof live): Promise<boolean> => {
+        if (unplaced.length === 0) {
+            return false;
+        }
+
+        const again = await readLive();
+        const present = new Set(again.map((link) => link._id));
+
+        if (unplaced.every((link) => present.has(link._id))) {
+            return false;
+        }
+
+        live = again;
+
+        return true;
+    };
 
     for (let round = 0; round < SLOT_CLAIM_ROUNDS; round += 1) {
+        if (live.length >= SNAPSHOT_MAX_PER_MAKER) {
+            return { kind: "full" };
+        }
+
         // At most one row a place, so at most the cap's worth: the page is the whole of the maker's places.
         const { page } = await db.chatSnapshotSlots.findMany({ consistency: "primary", limit: SNAPSHOT_MAX_PER_MAKER, where: { createdBy: makerId } });
         const own = new Set(page.map((row) => row._id));
-        const unplaced = live.page.filter((link) => link.slotId === undefined || !own.has(link.slotId)).length;
+        const unplaced = live.filter((link) => link.slotId === undefined || !own.has(link.slotId));
         const range = claimableRange(
-            SNAPSHOT_MAX_PER_MAKER - unplaced,
+            SNAPSHOT_MAX_PER_MAKER - unplaced.length,
             page.filter((row) => row.expiresAt > ctx.now).map((row) => row.slot),
         );
 
         if (range === 0) {
+            if (await viewMoved(unplaced)) {
+                continue;
+            }
+
             return { kind: "full" };
         }
 
@@ -113,6 +145,10 @@ export const claimMakerSlot = async (
         }
 
         if (slot === -1) {
+            if (await viewMoved(unplaced)) {
+                continue;
+            }
+
             return { kind: "full" };
         }
 
@@ -133,7 +169,8 @@ export const claimMakerSlot = async (
         }
     }
 
-    // Every round lost its place to another create, each of which took one: room was left at each look, so this is contention, not the cap.
+    // Every round lost its place to another create (each took one) or read links and places that disagreed (a revoke landed between the
+    // reads): room was left at each look, so this is contention, not the cap, and a retry settles it.
     return { kind: "busy" };
 };
 
