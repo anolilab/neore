@@ -481,6 +481,54 @@ describe("a paused reply that is abandoned", () => {
         expect(await holdsValue(ref)).toBe(false);
     });
 
+    it("keys the secret an answer saved for a keyless snapshot to the continuation, so a stop by its id clears the ciphertext", async () => {
+        const keyless: Omit<typeof CONFIG, "replyKey"> & { replyKey?: string } = { ...CONFIG, replyKey: undefined };
+        const runId = await run(
+            async (ctx) =>
+                await ctx.db.insert("toolApprovalRuns", {
+                    approvalId: "appr-keyless",
+                    config: keyless,
+                    createdAt: Date.now(),
+                    status: "approved",
+                    threadId,
+                    userId: OWNER,
+                }),
+        );
+        // The answer saves the value before the continuation's stream exists, with no key to give it.
+        const ref = await run(
+            async (ctx) =>
+                await storeRequestedSecret(ctx, {
+                    approvalId: "appr-keyless",
+                    label: "L",
+                    now: Date.now(),
+                    threadId: threadId as never,
+                    use: { kind: "provider_key", provider: "openai" },
+                    userId: OWNER,
+                    value: "sk-live-0123456789-supersecret",
+                }),
+        );
+        const continuation = await run(
+            async (ctx) =>
+                await resumeClaimedRun(ctx, {
+                    approvalId: "appr-keyless",
+                    approved: true,
+                    config: keyless,
+                    ownerId: OWNER,
+                    runId,
+                    threadId: threadId as never,
+                }),
+        );
+
+        const rows: { ref: string; replyKey?: string }[] = await run(async (ctx) => await ctx.db.query("requestedSecrets").collect());
+
+        expect(rows.find((row) => row.ref === ref)?.replyKey).toBe(continuation);
+        expect(await holdsValue(ref)).toBe(true);
+
+        await run(async (ctx) => await ctx.runMutation(stopActiveForThread, { streamId: continuation, threadId }));
+
+        expect(await holdsValue(ref)).toBe(false);
+    });
+
     it("abandons the stopped replies' pending requests when the named prompt matches no live reply", async () => {
         await insertStream("done", Date.now(), "old-prompt");
 

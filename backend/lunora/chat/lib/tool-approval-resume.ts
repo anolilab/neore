@@ -74,6 +74,21 @@ export const resumeClaimedRun = async (ctx: MutationCtx, args: ResumeClaimedRunA
 
     await ctx.db.patch("toolApprovalRuns", runId, { streamId, ...(config.replyKey === undefined && { replyKey: streamId }) });
 
+    // The answer saved its references before this stream existed, so a snapshot without a reply key left them unkeyed: key them
+    // to the reply the continuation runs as, or a Stop would skip them (`discardThreadSecrets` matches on the key).
+    if (config.replyKey === undefined) {
+        const saved = await ctx.db
+            .query("requestedSecrets")
+            .withIndex("by_threadId", (q) => q.eq("threadId", threadId))
+            .collect();
+
+        for (const row of saved) {
+            if (row.approvalId === approvalId && row.replyKey === undefined) {
+                await ctx.db.patch("requestedSecrets", row._id, { replyKey: streamId });
+            }
+        }
+    }
+
     // On the jobs queue, like the run it resumes (`lib/job-queue.ts`); it claims its stream first.
     await enqueueJob(internal.chat.execute.continueAfterToolApproval, {
         ...(answer !== undefined && { answer }),
