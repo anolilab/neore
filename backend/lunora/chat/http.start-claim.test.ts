@@ -1168,6 +1168,14 @@ describe("/chat/start with clientMessageId", () => {
         state.erasedUsers.clear();
     });
 
+    const claimsOf = async () =>
+        await run(
+            async (ctx) =>
+                (await ctx.db.query("idempotencyClaims").collect()).filter(
+                    (claim: { scope: string; userId?: string }) => claim.scope === CHAT_START_SCOPE && claim.userId === "collaborator",
+                ).length,
+        );
+
     it("a second pass of the sweep removes the claim and route a send recorded after the first pass read the routes", async () => {
         await run(
             async (ctx) =>
@@ -1187,13 +1195,6 @@ describe("/chat/start with clientMessageId", () => {
                 { budget: 10 },
             );
         };
-        const claimsOf = async () =>
-            await run(
-                async (ctx) =>
-                    (await ctx.db.query("idempotencyClaims").collect()).filter(
-                        (claim: { scope: string; userId?: string }) => claim.scope === CHAT_START_SCOPE && claim.userId === "collaborator",
-                    ).length,
-            );
 
         // The first pass reads no route: the send has not saved yet.
         await pass();
@@ -1208,6 +1209,55 @@ describe("/chat/start with clientMessageId", () => {
         // The second pass, after the grace the workflow waits, finds its route and removes it.
         await pass();
 
+        expect(await claimsOf()).toBe(0);
+        expect(await countRows("startClaimRoutes")).toBe(0);
+    });
+
+    it("drains a collaborator's claims on an erasing owner's shard before its route goes, and keeps the route when the drain fails", async () => {
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId, userId: "collaborator" }),
+        );
+        state.userId = "collaborator";
+        await send({ clientMessageId: "collab-send", threadId });
+        state.userId = OWNER;
+
+        const calls: string[] = [];
+        const sweep = async (failErase: boolean) => {
+            const owned = await run(async (ctx) => await ctx.runQuery(listStartClaimRoutesToOwner, { limit: 10, ownerId: OWNER }));
+
+            return await sweepClaimOwners(
+                owned,
+                {
+                    dropRoute: async ({ ownerId, senderId }) => {
+                        calls.push("drop");
+                        await run(async (ctx) => await ctx.runMutation(dropStartClaimRoute, { ownerId, userId: senderId }));
+                    },
+                    eraseBatch: async ({ senderId }) => {
+                        calls.push("erase");
+
+                        if (failErase) {
+                            throw new Error("shard unavailable");
+                        }
+
+                        return await run(async (ctx) => await ctx.runMutation(eraseStartClaimsOfUser, { userId: senderId }));
+                    },
+                },
+                { budget: 10 },
+            );
+        };
+
+        expect(await claimsOf()).toBe(1);
+        expect(await countRows("startClaimRoutes")).toBe(1);
+
+        // A failed drain leaves the route, so the next try still finds the claims.
+        await expect(sweep(true)).rejects.toThrow("shard unavailable");
+        expect(await claimsOf()).toBe(1);
+        expect(await countRows("startClaimRoutes")).toBe(1);
+
+        await sweep(false);
+
+        expect(calls).toStrictEqual(["erase", "erase", "drop"]);
         expect(await claimsOf()).toBe(0);
         expect(await countRows("startClaimRoutes")).toBe(0);
     });
