@@ -29,6 +29,8 @@ const SPELLINGS = [
     `redirectTo=%22%5Cu002fsnapshot%5Cu002f%5Cu0039a${TOKEN.slice(2)}%22`,
     `redirectTo=%2522%255Cu002fsnapshot%255Cu002f${TOKEN}%2522`,
     `%72edirectTo=%22%5Cu002fsnapshot%5Cu002f${TOKEN}%22`,
+    // The path is plain and one character of the token is a JSON escape: the token pattern stops at it.
+    `redirectTo=%22%2Fsnapshot%2F${TOKEN.slice(0, 2)}%5Cu0039${TOKEN.slice(3)}%22`,
     // No backslash: a letter of the segment is percent-encoded, which the router decodes to `/snapshot/<token>` all the same.
     `redirectTo=%2F%73napshot%2F${TOKEN}`,
 ] as const;
@@ -43,6 +45,8 @@ describe("a Unicode-escaped snapshot destination in an event's address", () => {
         const redacted = redactPromptFromEvent(eventWith(address)) as unknown as { properties: Record<string, string> };
 
         expect(JSON.stringify(redacted)).not.toContain(TOKEN);
+        // A token that an escape splits is not found whole: its tail must be gone too.
+        expect(JSON.stringify(redacted)).not.toContain(TOKEN.slice(-20));
         expect(JSON.stringify(redacted)).not.toContain("u0039a");
         // The rest of the address stays: only the destination goes.
         expect(redacted.properties.$current_url).toMatch(REDACTED_THEN_THEME);
