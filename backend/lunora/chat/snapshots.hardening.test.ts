@@ -1,4 +1,3 @@
-/* eslint-disable unicorn/no-await-expression-member */
 /**
  * Snapshot links under pressure, on the harness: the content of tool details (a JSON null, media), a read that spends the byte budget on
  * its last row, the maker's cap when creates on different owners' shards race, the reader's failures (a session that cannot be read,
@@ -105,9 +104,7 @@ vi.mock("../lib/rls/scope", async (importOriginal) => {
                         return async (...writeArguments: unknown[]) => {
                             if (property === "delete") {
                                 race.deletes.push(String(writeArguments[0]));
-                            }
-
-                            if (property === "insert") {
+                            } else {
                                 // The first write of a create, run after it was authorised: what an account's erasure does in that window.
                                 const hook = race.beforeFirstInsert;
 
