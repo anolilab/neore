@@ -27,6 +27,11 @@ export const hostPermissionKey = (streamId: Id<"persistentStreams">, pauseSeq: n
  * read. A stream has one open pause at a time, so every unread row of the stream is that pause's. Inside the grace
  * period there is no row, and the scheduled job finds the pause closed and writes none.
  */
-export const markHostPermissionAlertsRead = async (ctx: Pick<MutationCtx, "db">, userId: string, streamId: Id<"persistentStreams">, now: number): Promise<void> => {
+export const markHostPermissionAlertsRead = async (
+    ctx: Pick<MutationCtx, "db">,
+    userId: string,
+    streamId: Id<"persistentStreams">,
+    now: number,
+): Promise<void> => {
     await markReadByKeyPrefix(ctx, userId, hostPermissionKeyPrefix(streamId), now);
 };

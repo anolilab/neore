@@ -590,7 +590,8 @@ const applyTurnPost = async (
                 device.userId,
             );
         } catch (error) {
-            // The post is stored; a pause with no row is the cost of a failed handoff, never a failed post.
+            // A refusal inside the transaction costs this pause its row, never the post. (A handoff that fails after the commit answers
+            // the post with an error, as for the runner default above; the desktop's repeat of it is dropped by `(turnId, seq)`, so that pause has no row either.)
             logger.warn("acp: the permission alert was not scheduled", {
                 error: error instanceof Error ? error.message : String(error),
                 streamId: stream._id,

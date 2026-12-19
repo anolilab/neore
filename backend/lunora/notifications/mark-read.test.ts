@@ -19,7 +19,9 @@ afterEach(() => {
 });
 
 const insert = async (fields: Record<string, unknown>) =>
-    await harness.run(async (ctx: any) => await ctx.db.insert("notifications", { createdAt: 1, title: "Chat", type: "tool_approval", userId: USER, ...fields }));
+    await harness.run(
+        async (ctx: any) => await ctx.db.insert("notifications", { createdAt: 1, title: "Chat", type: "tool_approval", userId: USER, ...fields }),
+    );
 
 const readAtOf = async (id: unknown) => {
     const found = await harness.run(async (ctx: any) => await ctx.db.get("notifications", id));
@@ -27,8 +29,7 @@ const readAtOf = async (id: unknown) => {
     return found?.readAt as number | undefined;
 };
 
-const mark = async (userId: string, prefix: string) =>
-    await harness.run(async (ctx: any) => await markReadByKeyPrefix(ctx, userId, prefix, NOW));
+const mark = async (userId: string, prefix: string) => await harness.run(async (ctx: any) => await markReadByKeyPrefix(ctx, userId, prefix, NOW));
 
 describe("markReadByKeyPrefix", () => {
     it("reads the user's unread rows under the prefix and nothing else", async () => {

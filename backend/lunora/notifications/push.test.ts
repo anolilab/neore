@@ -146,7 +146,8 @@ describe("the push for a notification linked to a chat", () => {
     describe("a notification that was read before its push ran", () => {
         const insertRead = async (fields: Record<string, unknown>) =>
             await harness.run(
-                async (ctx: any) => await ctx.db.insert("notifications", { createdAt: 1, readAt: 2, title: "Salary", type: "tool_approval", userId: USER, ...fields }),
+                async (ctx: any) =>
+                    await ctx.db.insert("notifications", { createdAt: 1, readAt: 2, title: "Salary", type: "tool_approval", userId: USER, ...fields }),
             );
 
         it("is not pushed when it is a host-run thread's permission row", async () => {

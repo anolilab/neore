@@ -1591,7 +1591,23 @@ describe("a host turn", () => {
             expect(await inbox()).toHaveLength(0);
         });
 
-        it("does not fail the post when the job cannot be scheduled, nor the job when the row cannot be written", async () => {
+        it("does not fail the post when the job cannot be scheduled", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+            const scheduler = await import("../lib/shard-scheduler");
+            const refused = vi.spyOn(scheduler, "runAfterOnShard").mockRejectedValueOnce(new Error("the scheduler refused"));
+
+            const result = await turn(device, threadId, "t1", 0, [START(), ask("r1")]);
+
+            refused.mockRestore();
+
+            expect(result.status).toBe(200);
+            expect(await streamField("t1", "hostPendingPermissions")).toEqual(["r1"]);
+            expect(alertJobs()).toHaveLength(0);
+            expect(await inbox()).toHaveLength(0);
+        });
+
+        it("does not fail the job when the row cannot be written", async () => {
             const device = await pair(ownerId);
             const threadId = await openSession(device);
             const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
