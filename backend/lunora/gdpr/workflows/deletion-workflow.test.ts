@@ -242,6 +242,14 @@ describe("account deletion workflow: order", () => {
         before("delete-user-skill-history-final", "purge-user-document-history");
         before("delete-user-plugins-final", "purge-user-document-history");
         before("delete-user-plugins-final", "end-account-erasure");
+        // A snapshot create admitted before sign-in ended can write its rows after the first drain: the last drain runs once no
+        // session can admit another, while the erasing marker still stands (a create that looks again after its inserts backs them out
+        // when it sees the marker, and one before the marker is taken by the first drain).
+        before("begin-account-erasure", "delete-user-snapshots");
+        before("delete-user-snapshots", "delete-user-snapshots-final");
+        before("delete-auth-records", "delete-user-snapshots-final");
+        before("delete-user-snapshots-final", "purge-user-document-history");
+        before("delete-user-snapshots-final", "end-account-erasure");
     });
 
     it("erases the callback hosts a batch per workflow step, before the auth records, each batch with its own dispatch id", async () => {

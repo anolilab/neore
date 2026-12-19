@@ -227,11 +227,13 @@ export const createSnapshot = authMutation
                 tokenHash,
             });
 
-            // There is no lock between this create and an account's erasure, which removes the maker's grant on the chat and then drains the
-            // snapshot rows it made. A create that passed the check above before the grant went, and inserted after the drain, would leave
-            // rows naming an erased account until they expire. Whichever order they ran in, the grant is gone before the drain ends, so
-            // asking again now, with the rows in, either sees the access (the drain, still to come, takes the rows) or backs them out.
-            // An organization link is asked the same for the maker's membership: it is what let them offer that audience.
+            // There is no lock between this create and an account's erasure, which marks the account (`isErasing`), removes the maker's grant
+            // on the chat and then drains the snapshot rows made by or on the account. A create that passed the draft's check before the
+            // mark or the grant went, and inserted after the drain, would leave rows naming an erased account until they expire. The mark
+            // and the grant are gone before the drain starts, so asking again now, with the rows in, either sees one of them (and backs the
+            // rows out, answering that admin access is required whichever it was) or ran before the mark, so before the drain, which then
+            // takes the rows. The erasure drains once more at its end for a create that was in between. An organization link is asked the
+            // same for the maker's membership: it is what let them offer that audience.
             const organizationId = args.audience === "organization" ? draft.organizationId : undefined;
 
             if (

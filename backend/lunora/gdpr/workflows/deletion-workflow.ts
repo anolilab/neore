@@ -1119,6 +1119,19 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                 ),
         );
 
+        // The snapshot links once more, while the erasing marker still stands: a create that began before the marker, and wrote its rows
+        // after the first drain above, is taken here (a create that starts after the marker refuses, and one that looks again after its
+        // inserts backs them out: `chat/snapshots.ts#createSnapshot`). Only a create still running when this ends could leave rows.
+        await drain(
+            "delete-user-snapshots-final",
+            async (round) =>
+                await context.run(
+                    internal.gdpr.steps.deletion_steps.deleteUserSnapshots,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "delete-user-snapshots-final", round) },
+                ),
+        );
+
         // Last data step: every audited delete above wrote a `documentHistory` snapshot.
         await drain(
             "purge-user-document-history",

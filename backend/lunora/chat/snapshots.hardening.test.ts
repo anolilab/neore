@@ -574,6 +574,81 @@ describe("the maker's cap across shards", () => {
         expect(((await rows("chatSnapshotSlots")) as { slot: number }[]).map((row) => row.slot).toSorted((a, b) => a - b)).toEqual([0, 1, 2, 11]);
     });
 
+    describe("an account being erased", () => {
+        const markErasing = async (userId: string) =>
+            await harness.run(async (ctx: any) => await ctx.db.insert("accountMoves", { createdAt: NOW, kind: "erasing", userId }));
+
+        const grantAdmin = async () =>
+            await harness.run(
+                async (ctx: any) => await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "admin", threadId, userId: ADMIN }),
+            );
+
+        const attempt = async (userId: string) => {
+            const { digest } = await draftOf(userId);
+
+            return await as(userId).mutation(
+                snapshots.createSnapshot as never,
+                { audience: "anyone", days: 7, digest, includeToolDetails: false, threadId } as never,
+            );
+        };
+
+        it("refuses to preview or make a snapshot while the maker's account is being erased", async () => {
+            await seedChat();
+            await grantAdmin();
+            await markErasing(ADMIN);
+
+            await expect(draftOf(ADMIN)).rejects.toMatchObject({ data: { code: "SNAPSHOT_NOT_SHAREABLE" } });
+            await expect(
+                as(ADMIN).mutation(
+                    snapshots.createSnapshot as never,
+                    { audience: "anyone", days: 7, digest: "x", includeToolDetails: false, threadId } as never,
+                ),
+            ).rejects.toMatchObject({ data: { code: "SNAPSHOT_NOT_SHAREABLE" } });
+            expect(await rows("chatSnapshots")).toHaveLength(0);
+            expect(await rows("chatSnapshotSlots")).toHaveLength(0);
+        });
+
+        it("refuses a snapshot of a chat whose owner's account is being erased, whoever asks", async () => {
+            await seedChat();
+            await grantAdmin();
+            await markErasing(OWNER);
+
+            await expect(draftOf(ADMIN)).rejects.toMatchObject({ data: { code: "SNAPSHOT_NOT_SHAREABLE" } });
+            await expect(draftOf(OWNER)).rejects.toMatchObject({ data: { code: "SNAPSHOT_NOT_SHAREABLE" } });
+        });
+
+        it("backs out every row of a create the erasing mark overtakes after it was authorised, maker's or owner's", async () => {
+            await seedChat();
+            await grantAdmin();
+
+            for (const erased of [ADMIN, OWNER]) {
+                const { digest } = await draftOf(ADMIN);
+
+                race.beforeFirstInsert = async (db) => {
+                    await db.insert("accountMoves", { createdAt: NOW, kind: "erasing", userId: erased });
+                };
+
+                await expect(
+                    as(ADMIN).mutation(
+                        snapshots.createSnapshot as never,
+                        { audience: "anyone", days: 7, digest, includeToolDetails: false, threadId } as never,
+                    ),
+                ).rejects.toMatchObject({ code: "FORBIDDEN" });
+                expect(await rows("chatSnapshots")).toHaveLength(0);
+                expect(await rows("chatSnapshotBodies")).toHaveLength(0);
+                expect(await rows("chatSnapshotSlots")).toHaveLength(0);
+            }
+        });
+
+        it("still makes a snapshot for an account no erasure has marked", async () => {
+            await seedChat();
+            await grantAdmin();
+            await markErasing(STRANGER);
+
+            await expect(attempt(ADMIN)).resolves.toMatchObject({ token: expect.any(String) });
+        });
+    });
+
     it("backs out both rows when the maker's grant is removed after the create was authorised, as an account's erasure does", async () => {
         await seedChat();
         await harness.run(
