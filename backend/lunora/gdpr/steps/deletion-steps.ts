@@ -22,6 +22,7 @@ import {
     materializePendingPinRoutesBatch,
 } from "../../chat/gdpr";
 import { deleteFollowRowsOfUserBatch } from "../../chat/follows/functions";
+import { snapshotCreatesInFlightUntil } from "../../chat/lib/snapshot-lease";
 import { eraseVaultForUser } from "../../vault/gdpr";
 import { erasePromptsForUser } from "../../prompts/gdpr";
 import { eraseMemoriesForUser } from "../../memory/gdpr";
@@ -136,6 +137,17 @@ export const deleteUserSnapshots = internalMutation
     .input({ userId: v.string() })
     .output(vBatchResult)
     .mutation(async ({ args: { userId }, ctx: context }) => await eraseChatSnapshotsBatch(context, userId));
+
+/**
+ * The moment until which a snapshot create that began before the account's erasing marker may still write (null when none can): the
+ * erasure waits for it before its last drain of the snapshot rows (`chat/lib/snapshot-lease.ts`).
+ */
+export const snapshotCreatesInFlight = internalMutation
+    .input({ userId: v.string() })
+    .output(v.object({ until: v.union(v.number(), v.null()) }))
+    .mutation(async ({ args: { userId }, ctx: context }) => {
+        return { until: await snapshotCreatesInFlightUntil(context, userId, Date.now()) };
+    });
 
 /** Threads one {@link deleteUserThreadCascade} call visits. */
 export const THREAD_CASCADE_PAGE = 25;

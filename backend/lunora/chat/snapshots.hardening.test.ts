@@ -83,6 +83,10 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 const race = vi.hoisted(() => {
     return {
         beforeFirstInsert: undefined as ((db: any) => Promise<unknown>) | undefined,
+        /** Runs right after the next insert into the named table, once. */
+        afterInsertInto: new Map<string, () => void>(),
+        /** Runs the next time the named table is opened for a read or write, once. */
+        onOpen: new Map<string, () => void>(),
         clashSlotInserts: 0,
         deletes: [] as string[],
         /** A table whose next delete throws, as a `.global()` write that fails part-way through a removal does. */
@@ -129,8 +133,26 @@ vi.mock("../lib/rls/scope", async (importOriginal) => {
                                 }
                             }
 
-                            return await (value as (...rest: unknown[]) => Promise<unknown>).apply(target, writeArguments);
+                            const written = await (value as (...rest: unknown[]) => Promise<unknown>).apply(target, writeArguments);
+
+                            // Time passing right after a given write: a create that stalled before its next one.
+                            const stall = property === "insert" ? race.afterInsertInto.get(String(writeArguments[0])) : undefined;
+
+                            if (stall !== undefined) {
+                                race.afterInsertInto.delete(String(writeArguments[0]));
+                                stall();
+                            }
+
+                            return written;
                         };
+                    }
+
+                    // Time passing when the create first opens a table to read: a create that stalled before a claim's round.
+                    const opened = typeof property === "string" ? race.onOpen.get(property) : undefined;
+
+                    if (opened !== undefined) {
+                        race.onOpen.delete(property as string);
+                        opened();
                     }
 
                     return typeof value === "function" ? value.bind(target) : value;
@@ -145,6 +167,9 @@ const BACKED_OUT = ["chatSnapshotBodies", "chatSnapshotSlots", "chatSnapshots"];
 
 const { default: schema } = await import("../schema");
 const snapshots = await import("./snapshots");
+const { eraseChatSnapshotsBatch } = await import("./gdpr");
+const { SNAPSHOT_CREATE_LEASE_MS, SNAPSHOT_ERASE_MARGIN_MS, snapshotCreatesInFlightUntil } = await import("./lib/snapshot-lease");
+const { SNAPSHOT_REMOVAL_BATCH } = await import("./lib/snapshot-store");
 const { enableThreadLock, lockThread } = await import("../agent/thread-lock");
 const { softDeleteThread } = await import("../agent/threads");
 const { ONE_DAY_MS: DAY_MS } = await import("../lib/constants");
@@ -177,6 +202,8 @@ afterEach(() => {
     race.clashSlotInserts = 0;
     race.failDeleteOf = undefined;
     race.beforeFirstInsert = undefined;
+    race.afterInsertInto.clear();
+    race.onOpen.clear();
     race.deletes.length = 0;
     limiter.calls.length = 0;
     vi.useRealTimers();
@@ -718,6 +745,200 @@ describe("the maker's cap across shards", () => {
             await markErasing(STRANGER);
 
             await expect(attempt(ADMIN)).resolves.toMatchObject({ token: expect.any(String) });
+        });
+
+        describe("a create that began before the mark, against the erasure's last drain", () => {
+            const LAPSED = NOW + SNAPSHOT_CREATE_LEASE_MS + 1;
+            const DRAINABLE = NOW + SNAPSHOT_CREATE_LEASE_MS + SNAPSHOT_ERASE_MARGIN_MS;
+            const TABLES = ["chatSnapshotSlots", "chatSnapshotBodies", "chatSnapshots"] as const;
+
+            /** Rows of the three tables that name the account, as the erasure's drain looks for them. */
+            const naming = async (userId: string) =>
+                (
+                    await Promise.all(
+                        TABLES.map(async (table) =>
+                            ((await rows(table)) as { createdBy: string; ownerId?: string }[]).filter(
+                                (row) => row.createdBy === userId || row.ownerId === userId,
+                            ),
+                        ),
+                    )
+                ).flat();
+
+            const drain = async (userId: string) => {
+                for (let round = 0; round < 40; round += 1) {
+                    const { hasMore } = (await harness.run(async (ctx: any) => await eraseChatSnapshotsBatch(ctx, userId))) as { hasMore: boolean };
+
+                    if (!hasMore) {
+                        return;
+                    }
+                }
+
+                throw new Error("the drain never finished");
+            };
+
+            const waitUntil = async (userId: string) =>
+                (await harness.run(async (ctx: any) => await snapshotCreatesInFlightUntil(ctx, userId, Date.now()))) as number | null;
+
+            /** What a create that died after its `written`th write left: its place, then its body, then its link, as `createSnapshot` writes them. */
+            const leaveRows = async (written: 1 | 2 | 3) =>
+                await harness.run(async (ctx: any) => {
+                    const expiresAt = Date.now() + 7 * DAY_MS;
+                    const slotId = await ctx.db.insert("chatSnapshotSlots", { claimedAt: Date.now(), createdBy: ADMIN, expiresAt, slot: 0 });
+
+                    if (written === 1) {
+                        return;
+                    }
+
+                    const bodyId = await ctx.db.insert("chatSnapshotBodies", { createdBy: ADMIN, expiresAt, messages: [], ownerId: OWNER });
+
+                    if (written === 2) {
+                        return;
+                    }
+
+                    await ctx.db.insert("chatSnapshots", {
+                        audience: "anyone",
+                        bodyId,
+                        createdAt: Date.now(),
+                        createdBy: ADMIN,
+                        expiresAt,
+                        includesToolDetails: false,
+                        messageCount: 0,
+                        ownerId: OWNER,
+                        slotId,
+                        threadId,
+                        tokenHash: "late",
+                    });
+                });
+
+            it.each([
+                ["its place", "open", "chatSnapshotSlots", []],
+                ["its body", "after", "chatSnapshotSlots", ["chatSnapshotSlots"]],
+                ["its link", "after", "chatSnapshotBodies", ["chatSnapshotBodies", "chatSnapshotSlots"]],
+            ] as const)(
+                "writes nothing past its lease: stalled before %s, it takes back what it wrote and answers busy",
+                async (_label, when, table, written) => {
+                    await seedChat();
+                    await grantAdmin();
+
+                    const { digest } = await draftOf(ADMIN);
+
+                    race.deletes.length = 0;
+                    (when === "open" ? race.onOpen : race.afterInsertInto).set(table, () => vi.setSystemTime(LAPSED));
+
+                    await expect(
+                        as(ADMIN).mutation(
+                            snapshots.createSnapshot as never,
+                            { audience: "anyone", days: 7, digest, includeToolDetails: false, threadId } as never,
+                        ),
+                    ).rejects.toMatchObject({ data: { code: "SNAPSHOT_BUSY" } });
+
+                    // The create's own back-out, in the order that leaves nothing unreachable (a rollback by the harness deletes nothing through here).
+                    expect(race.deletes).toEqual(written);
+                    expect(await naming(ADMIN)).toEqual([]);
+                },
+            );
+
+            it("keeps a create that finishes inside its lease, whatever the clock did in between", async () => {
+                await seedChat();
+                await grantAdmin();
+
+                const { digest } = await draftOf(ADMIN);
+
+                race.afterInsertInto.set("chatSnapshotSlots", () => vi.setSystemTime(NOW + SNAPSHOT_CREATE_LEASE_MS - 1_000));
+
+                await expect(
+                    as(ADMIN).mutation(
+                        snapshots.createSnapshot as never,
+                        { audience: "anyone", days: 7, digest, includeToolDetails: false, threadId } as never,
+                    ),
+                ).resolves.toMatchObject({ token: expect.any(String) });
+                expect(await rows("chatSnapshots")).toHaveLength(1);
+            });
+
+            it.each([ADMIN, OWNER])(
+                "leaves no row naming %s after the erasure: the last drain waits out a create that began before the mark, whichever write it died after",
+                async (erased) => {
+                    for (const written of [1, 2, 3] as const) {
+                        await harness.run(async (ctx: any) => {
+                            for (const table of TABLES) {
+                                for (const row of await ctx.db.query(table).collect()) {
+                                    await ctx.db.delete(table, row._id);
+                                }
+                            }
+                            for (const row of await ctx.db.query("accountMoves").collect()) {
+                                await ctx.db.delete("accountMoves", row._id);
+                            }
+                        });
+                        vi.setSystemTime(NOW);
+                        await markErasing(erased);
+                        await drain(erased);
+
+                        // A create admitted before the mark writes after the first drain, and its process dies: no look, no back-out.
+                        vi.setSystemTime(NOW + 10_000);
+                        await leaveRows(written);
+
+                        // The erasure may not make its last drain yet: that create could still write.
+                        expect(await waitUntil(erased)).toBe(DRAINABLE);
+
+                        // Past the lease and the margin no create that began before the mark can write; the drain takes what is there.
+                        vi.setSystemTime(DRAINABLE);
+                        expect(await waitUntil(erased)).toBeNull();
+                        await drain(erased);
+
+                        expect(await naming(erased)).toEqual([]);
+                    }
+                },
+            );
+
+            it("waits for no account that no erasure marks, and for no longer than the earliest mark's lease and margin", async () => {
+                expect(await waitUntil(STRANGER)).toBeNull();
+
+                await markErasing(ADMIN);
+                await harness.run(async (ctx: any) => await ctx.db.insert("accountMoves", { createdAt: NOW + 30_000, kind: "erasing", userId: ADMIN }));
+
+                expect(await waitUntil(ADMIN)).toBe(DRAINABLE);
+                expect(await waitUntil(STRANGER)).toBeNull();
+
+                vi.setSystemTime(DRAINABLE - 1);
+                expect(await waitUntil(ADMIN)).toBe(DRAINABLE);
+            });
+
+            it("drains a set larger than one page, each call within the 50 `.global()` statements", async () => {
+                await seedChat();
+
+                const pages = SNAPSHOT_REMOVAL_BATCH * 3;
+
+                for (let index = 0; index < pages; index += 1) {
+                    await insertLink({ createdAt: NOW, createdBy: OWNER, ownerId: OWNER, slot: index, tokenHash: `own-${String(index)}` });
+                }
+
+                // What dead creates left: bodies and places no link names, more than a page of each.
+                await harness.run(async (ctx: any) => {
+                    for (let index = 0; index < pages; index += 1) {
+                        await ctx.db.insert("chatSnapshotBodies", { createdBy: OWNER, expiresAt: NOW + DAY_MS, messages: [], ownerId: OWNER });
+                        await ctx.db.insert("chatSnapshotSlots", { claimedAt: NOW, createdBy: OWNER, expiresAt: NOW + DAY_MS, slot: pages + index });
+                    }
+                });
+
+                const count = async () => (await Promise.all(TABLES.map(async (table) => (await rows(table)).length))).reduce((sum, length) => sum + length, 0);
+                let calls = 0;
+
+                for (;;) {
+                    const before = await count();
+                    const { cost, result } = await measureDb(async () => await harness.run(async (ctx: any) => await eraseChatSnapshotsBatch(ctx, OWNER)));
+
+                    // A delete reads the row and removes it deployed, so each row gone counts once more than the harness's single statement.
+                    expect(cost.global + (before - (await count()))).toBeLessThanOrEqual(50);
+                    calls += 1;
+
+                    if (!(result as { hasMore: boolean }).hasMore) {
+                        break;
+                    }
+                }
+
+                expect(calls).toBeGreaterThan(3);
+                expect(await naming(OWNER)).toEqual([]);
+            });
         });
     });
 

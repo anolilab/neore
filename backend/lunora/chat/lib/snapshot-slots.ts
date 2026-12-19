@@ -57,9 +57,15 @@ const claimableRange = (places: number, liveSlots: number[]): number => {
 
 /**
  * Claims the lowest free place in the maker's range. A place whose link has lapsed is free: its row is deleted here (one) and taken, so a
- * create never waits for the sweep. `expiresAt` is the link's.
+ * create never waits for the sweep. `expiresAt` is the link's. `beforeInsert` runs right before each place is inserted and throws when the
+ * create may no longer write (`snapshot-lease.ts`), so a claim that stalled in its rounds writes nothing past its create's deadline.
  */
-export const claimMakerSlot = async (ctx: Pick<MutationCtx, "db" | "now">, makerId: string, expiresAt: number): Promise<SlotClaim> => {
+export const claimMakerSlot = async (
+    ctx: Pick<MutationCtx, "db" | "now">,
+    makerId: string,
+    expiresAt: number,
+    beforeInsert: () => void = () => {},
+): Promise<SlotClaim> => {
     const db = systemDb(ctx);
     // The maker's live links, read once: a page as long as the cap is a maker at it, whatever their places say.
     const live = await db.chatSnapshots.findMany({
@@ -113,6 +119,8 @@ export const claimMakerSlot = async (ctx: Pick<MutationCtx, "db" | "now">, maker
         if (lapsed !== undefined) {
             await db.delete("chatSnapshotSlots", lapsed);
         }
+
+        beforeInsert();
 
         try {
             const id = await db.insert("chatSnapshotSlots", { claimedAt: ctx.now, createdBy: makerId, expiresAt, slot });

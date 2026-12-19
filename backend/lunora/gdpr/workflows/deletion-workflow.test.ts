@@ -250,10 +250,54 @@ describe("account deletion workflow: order", () => {
         before("delete-auth-records", "delete-user-snapshots-final");
         before("delete-user-snapshots-final", "purge-user-document-history");
         before("delete-user-snapshots-final", "end-account-erasure");
-        // The bound on a create admitted before the marker: the final drain runs after the marker AND the two-minute grace, so a create
-        // still alive at the drain has outlived both (and every step between them), which no create invocation does.
+        // The final drain also runs after the marker and the two-minute grace.
         before("begin-account-erasure", "erase-pins-grace");
         before("erase-pins-grace", "delete-user-snapshots-final");
+        // The fence: the last drain starts only once no create that began before the marker can still write (the create's lease and a
+        // margin after the marker, read from the marker itself).
+        before("begin-account-erasure", "snapshot-creates-in-flight-0");
+        before("snapshot-creates-in-flight-0", "delete-user-snapshots-final");
+    });
+
+    it("waits for a snapshot create that began before the marker to pass its lease, then drains the snapshots a last time", async () => {
+        const wait = "gdpr_steps_deletion_steps:snapshotCreatesInFlight";
+
+        // Two minute-long rounds with a create still able to write, then none.
+        answer = (ref, round) => (ref === wait ? { until: round < 3 ? Date.now() + 60_000 : null } : { cursor: null, hasMore: false, owners: [] });
+        await execute();
+
+        const names = stepNames();
+        const final = names.indexOf("delete-user-snapshots-final");
+
+        expect(names.filter((name) => name.startsWith("snapshot-creates-in-flight-"))).toEqual([
+            "snapshot-creates-in-flight-0",
+            "snapshot-creates-in-flight-1",
+            "snapshot-creates-in-flight-2",
+        ]);
+        expect(names.filter((name) => name.startsWith("snapshot-creates-wait-"))).toEqual(["snapshot-creates-wait-0", "snapshot-creates-wait-1"]);
+        expect(names.indexOf("snapshot-creates-in-flight-2")).toBeLessThan(final);
+        expect(sleeps.filter((duration) => duration === "1 minute")).toHaveLength(2);
+        expect(
+            runs()
+                .filter((entry) => entry.ref === wait)
+                .map((entry) => entry.args),
+        ).toEqual([{ userId: USER }, { userId: USER }, { userId: USER }]);
+        expect(
+            new Set(
+                runs()
+                    .filter((entry) => entry.ref === wait)
+                    .map((entry) => entry.dedupId),
+            ).size,
+        ).toBe(3);
+    });
+
+    it("does not drain the snapshots a last time, or finish the erasure, while a create that began before the marker could still write after the bound", async () => {
+        answer = (ref) =>
+            ref === "gdpr_steps_deletion_steps:snapshotCreatesInFlight" ? { until: Date.now() + 60_000 } : { cursor: null, hasMore: false, owners: [] };
+
+        await expect(execute()).rejects.toThrow(/snapshot-creates-in-flight/u);
+        expect(stepNames()).not.toContain("delete-user-snapshots-final");
+        expect(completionIndex()).toBe(-1);
     });
 
     it("erases the callback hosts a batch per workflow step, before the auth records, each batch with its own dispatch id", async () => {

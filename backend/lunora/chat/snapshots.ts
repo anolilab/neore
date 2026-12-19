@@ -28,6 +28,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { SNAPSHOT_MAX_PER_OWNER, SNAPSHOT_MAX_PER_THREAD } from "./lib/snapshot";
 import { buildSnapshotDraft, makerMayStillShare, notShareable, snapshotRefusal } from "./lib/snapshot-draft";
 import { SNAPSHOT_ERROR_CODES } from "./lib/snapshot-error-codes";
+import { snapshotCreateDeadline, snapshotCreateMayWrite } from "./lib/snapshot-lease";
 import { claimMakerSlot, makerIsOverCap } from "./lib/snapshot-slots";
 import {
     deleteSnapshotRows,
@@ -164,6 +165,16 @@ export const createSnapshot = authMutation
             throw new LunoraError("FORBIDDEN", "A snapshot cannot be shared while impersonating");
         }
 
+        // Taken before the draft reads the erasing marker: a create that sees none began before the marker, so this deadline is no later than
+        // the marker's time plus the lease, and the erasure waits that long before its last drain (`lib/snapshot-lease.ts`). Nothing is
+        // written past it.
+        const deadline = snapshotCreateDeadline();
+        const mayWrite = (): void => {
+            if (!snapshotCreateMayWrite(deadline)) {
+                throw busy();
+            }
+        };
+
         const draft = await context.runQuery(internal.chat.snapshots.readDraft, {
             includeToolDetails: args.includeToolDetails,
             threadId: args.threadId,
@@ -209,7 +220,7 @@ export const createSnapshot = authMutation
         // The place, the body and the row are `.global()` statements with no transaction between them: whatever fails after the first is in
         // must take back what is there, or its place, its messages or its row stay where no revoke, sweep or erasure starts from.
         try {
-            const claim = await claimMakerSlot(context, userId, expiresAt);
+            const claim = await claimMakerSlot(context, userId, expiresAt, mayWrite);
 
             if (claim.kind === "full") {
                 throw tooMany();
@@ -220,7 +231,9 @@ export const createSnapshot = authMutation
             }
 
             made.slotId = claim.id;
+            mayWrite();
             made.bodyId = await db.insert("chatSnapshotBodies", { createdBy: userId, expiresAt, messages: draft.messages, ownerId: draft.ownerId });
+            mayWrite();
             made.id = await db.insert("chatSnapshots", {
                 audience: args.audience,
                 bodyId: made.bodyId,
@@ -239,11 +252,11 @@ export const createSnapshot = authMutation
 
             // There is no lock between this create and an account's erasure, which marks the account (`isErasing`), removes the maker's grant
             // on the chat and then drains the snapshot rows made by or on the account. A create that passed the draft's check before the
-            // mark or the grant went, and inserted after the drain, would leave rows naming an erased account until they expire. The mark
-            // and the grant are gone before the drain starts, so asking again now, with the rows in, either sees one of them (and backs the
-            // rows out, answering that admin access is required whichever it was) or ran before the mark, so before the drain, which then
-            // takes the rows. The erasure drains once more at its end for a create that was in between. An organization link is asked the
-            // same for the maker's membership: it is what let them offer that audience.
+            // mark and inserted after a scan of the drain could leave rows naming an erased account. Two things hold that: no insert above
+            // runs past the create's deadline, which the erasure waits out before its last drain (`lib/snapshot-lease.ts`), so a create that
+            // dies at any point leaves rows that drain takes by the ids they carry; and asking again now, with the rows in, sees the mark or
+            // the removed grant when one has come (and backs the rows out, answering that admin access is required whichever it was). An
+            // organization link is asked the same for the maker's membership: it is what let them offer that audience.
             // The cap is asked again at commitment, for the links that take no place: a guest merge that landed after this create read the
             // maker's links adds some, and the create must not leave the maker over the cap because the merge came in between.
             if (await makerIsOverCap(context, userId)) {

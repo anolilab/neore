@@ -54,6 +54,9 @@ const MAX_BROWSER_PAGE_STEPS = 100;
 /** Minute-long waits for in-flight pin writes before the erasure gives up (a lease runs out within one minute). */
 const PIN_WRITE_WAIT_ROUNDS = 10;
 
+/** Minute-long waits for a snapshot create that began before the marker (the create lease and its margin are two minutes in all). */
+const SNAPSHOT_CREATE_WAIT_ROUNDS = 4;
+
 /** Scheduling the analytics retry is the only thing that finishes a failed erasure, so it gets a longer budget than a default step (30 s doubling, about an hour in total). */
 const SCHEDULE_RETRY_STEP_CONFIG = { retries: { backoff: "exponential", delay: "30 seconds", limit: 7 } } as const;
 
@@ -1119,13 +1122,38 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                 ),
         );
 
+        // A snapshot create that began before the erasing marker writes nothing past its deadline, the marker's time plus the create lease
+        // (`chat/lib/snapshot-lease.ts`). The last drain below starts only once that time and a margin have passed, so every row such a
+        // create wrote, whether or not it lived to look again or to back out, is in the tables the drain reads. The marker went up before
+        // `erase-pins-grace`, so the wait is nearly always already over; it is here so the drain does not rest on how long the steps between
+        // happened to take. A create that starts after the marker refuses (the draft reads it).
+        for (let round = 0; ; round += 1) {
+            const { until } = (await context.step.do(
+                `snapshot-creates-in-flight-${String(round)}`,
+                async () =>
+                    await context.run(
+                        internal.gdpr.steps.deletion_steps.snapshotCreatesInFlight,
+                        { userId: args.userId },
+                        { dedupId: stepDedupId(scope, "snapshot-creates-in-flight", round) },
+                    ),
+            )) as { until: number | null };
+
+            // No create left that may write answers null; anything but a time is treated the same way.
+            if (typeof until !== "number") {
+                break;
+            }
+
+            if (round >= SNAPSHOT_CREATE_WAIT_ROUNDS) {
+                throw new Error("snapshot-creates-in-flight: a snapshot create could still write after the wait");
+            }
+
+            await context.step.sleep(`snapshot-creates-wait-${String(round)}`, "1 minute");
+        }
+
         // The snapshot links once more, while the erasing marker still stands: a create that began before the marker, and wrote its rows
         // after the first drain above, is taken here (a create that starts after the marker refuses, and one that looks again after its
-        // inserts backs them out: `chat/snapshots.ts#createSnapshot`). The rows of a snapshot are `.global()` writes with no transaction
-        // across them, so this cannot fence a create: it can only run late enough that none is left. Every create admitted before the
-        // marker was admitted before `erase-pins-grace` too, so one that writes after a scan of this drain, and then dies before its look,
-        // has been running since before the marker, the grace and every step between. Such rows (a place, a body or a link) are reached
-        // by the expiry sweep (`sweepExpiredSnapshots`, by `expiresAt` whoever owns them) at the latest, 30 days after they were made.
+        // inserts backs them out: `chat/snapshots.ts#createSnapshot`). The wait above is what makes this a fence: no create that saw no
+        // marker can still write, so none can land a row after the drain's scans, and one that died holding rows left them by their ids.
         await drain(
             "delete-user-snapshots-final",
             async (round) =>
