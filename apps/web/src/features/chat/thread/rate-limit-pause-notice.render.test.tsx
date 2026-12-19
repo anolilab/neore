@@ -11,11 +11,12 @@ vi.mock("@lingui/react/macro", () => {
         },
     };
 });
-const { access, mutateSpy, queueStore } = vi.hoisted(() => {
+const { access, mutateSpy, queueStore, showError } = vi.hoisted(() => {
     return {
         access: { permission: undefined as "admin" | "read" | "write" | undefined },
         mutateSpy: vi.fn(),
-        queueStore: { setPaused: vi.fn() },
+        queueStore: { queues: {} as Record<string, { paused: boolean }>, setPaused: vi.fn() },
+        showError: vi.fn(),
     };
 });
 
@@ -69,7 +70,7 @@ vi.mock("@/features/chat/core/stores/prompt-queue-store", () => {
     return { usePromptQueueStore: { getState: () => queueStore } };
 });
 vi.mock("@/lib/toast", () => {
-    return { showError: vi.fn() };
+    return { showError };
 });
 
 const { OVERDUE_MS, RateLimitPauseNotice, RateLimitPauseNoticeView } = await import("./rate-limit-pause-notice");
@@ -329,6 +330,38 @@ describe("rate limit pause notice", () => {
             fireEvent.click(screen.getByRole("button", { name: "Stop" }));
 
             expect(queueStore.setPaused).toHaveBeenCalledWith("t1", true);
+        });
+
+        it("lifts the queue's pause again when the stop is refused because the reply is the owner's", () => {
+            access.permission = "write";
+            queueStore.queues = {};
+            wired();
+
+            fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+
+            const { onError } = mutateSpy.mock.calls.at(-1)![1] as { onError: (error: unknown) => void };
+
+            onError({ code: "CONFLICT", data: { code: "OWNER_RUN" } });
+
+            expect(queueStore.setPaused).toHaveBeenLastCalledWith("t1", false);
+            expect(showError).toHaveBeenCalledWith("The owner's reply is running. Only they can stop it.");
+        });
+
+        it("keeps a queue that was already paused paused, and says the stop failed for any other error", () => {
+            access.permission = "write";
+            queueStore.queues = { t1: { paused: true } };
+            queueStore.setPaused.mockClear();
+            wired();
+
+            fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+
+            const { onError } = mutateSpy.mock.calls.at(-1)![1] as { onError: (error: unknown) => void };
+
+            onError({ code: "CONFLICT", data: { code: "OWNER_RUN" } });
+            onError(new Error("boom"));
+
+            expect(queueStore.setPaused).toHaveBeenCalledTimes(1);
+            expect(showError).toHaveBeenLastCalledWith("Could not stop the reply. Please try again.");
         });
 
         it("gives a read-only collaborator the countdown only", () => {

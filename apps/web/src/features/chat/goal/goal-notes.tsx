@@ -8,9 +8,8 @@ import { useMutation } from "@tanstack/react-query";
 import { CheckCircle2, CircleDashed, OctagonX, Target } from "lucide-react";
 import type { FC } from "react";
 
-import { isOwnerRunRefusal } from "@/features/chat/core/utils/owner-run-refusal";
+import { useStopErrorToast } from "@/features/chat/core/utils/owner-run-refusal";
 import { useCRPC } from "@/lib/lunora/crpc";
-import { showError } from "@/lib/toast";
 
 import type { GoalVerdictView } from "./goal-view";
 import type { ThreadGoalView } from "./use-thread-goal";
@@ -54,6 +53,7 @@ export const GoalBanner: FC<{ goal: ThreadGoalView; maxWidth?: string; threadId:
     const { t } = useLingui();
     const crpc = useCRPC();
     const stopLabel = useStopLabel();
+    const toastStopError = useStopErrorToast();
     const { isPending, mutate: stop } = useMutation(crpc.chat.functions.abortThreadStream.mutationOptions());
     const nextRound = Math.min(goal.round + 1, goal.maxRounds);
 
@@ -85,19 +85,7 @@ export const GoalBanner: FC<{ goal: ThreadGoalView; maxWidth?: string; threadId:
             {goal.status === "active" && (
                 <Button
                     disabled={isPending}
-                    onClick={() =>
-                        stop(
-                            { threadId: threadId as Id<"threads"> },
-                            {
-                                onError: (error) =>
-                                    showError(
-                                        isOwnerRunRefusal(error)
-                                            ? t`The owner's reply is running. Only they can stop it.`
-                                            : t`Could not stop the reply. Please try again.`,
-                                    ),
-                            },
-                        )
-                    }
+                    onClick={() => stop({ threadId: threadId as Id<"threads"> }, { onError: toastStopError })}
                     size="sm"
                     variant="outline"
                 >
