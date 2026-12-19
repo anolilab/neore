@@ -13,6 +13,8 @@ export interface ContextMenuActions {
     copyText: (text: string) => void;
     /** Hands a URL to the system browser; the caller applies the shell's own web-link policy. */
     openLink: (url: string) => void;
+    /** Hands a `mailto:` URL to the system's mail app; the caller accepts that scheme and nothing else. */
+    openMail: (url: string) => void;
     replaceMisspelling: (word: string) => void;
 }
 
@@ -43,17 +45,39 @@ const spellingItems = ({ dictionarySuggestions, misspelledWord }: ContextMenuInp
     ];
 };
 
+/** The recipients of a `mailto:` link (what comes before any `?subject=…`), or undefined for any other link. */
+const mailAddress = (raw: string): { address: string; href: string } | undefined => {
+    const url = URL.parse(raw);
+
+    if (url?.protocol !== "mailto:" || url.pathname === "") {
+        return undefined;
+    }
+
+    try {
+        return { address: decodeURIComponent(url.pathname), href: url.href };
+    } catch {
+        return { address: url.pathname, href: url.href };
+    }
+};
+
 const linkItems = (linkURL: string, actions: ContextMenuActions): MenuItemConstructorOptions[] => {
     const href = webLink(linkURL);
 
-    if (href === undefined) {
-        return [];
+    if (href !== undefined) {
+        return [
+            { click: () => actions.openLink(href), label: "Open Link in Browser" },
+            { click: () => actions.copyText(href), label: "Copy Link Address" },
+        ];
     }
 
-    return [
-        { click: () => actions.openLink(href), label: "Open Link in Browser" },
-        { click: () => actions.copyText(href), label: "Copy Link Address" },
-    ];
+    const mail = mailAddress(linkURL);
+
+    return mail === undefined
+        ? []
+        : [
+              { click: () => actions.openMail(mail.href), label: "Open in Mail App" },
+              { click: () => actions.copyText(mail.address), label: "Copy Email Address" },
+          ];
 };
 
 const editItems = ({ editFlags, isEditable, selectionText }: ContextMenuInput): MenuItemConstructorOptions[] => {

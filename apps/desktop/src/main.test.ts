@@ -1174,6 +1174,27 @@ describe("look and application menu", () => {
             expect(fake().opened).toStrictEqual(["https://example.org/x"]);
         });
 
+        it("hands a mailto: link to the system's mail app, and a page cannot reach that path", () => {
+            const win = onSite();
+
+            fake().popped.length = 0;
+            fake().opened.length = 0;
+            fake().copied.length = 0;
+            rightClick(win, { linkURL: "mailto:a@example.org?subject=Hi" });
+
+            const [menu] = fake().popped;
+
+            menu.find((item) => item.label === "Copy Email Address")?.click?.();
+            menu.find((item) => item.label === "Open in Mail App")?.click?.();
+            expect(fake().copied).toStrictEqual(["a@example.org"]);
+            expect(fake().opened).toStrictEqual(["mailto:a@example.org?subject=Hi"]);
+
+            // A navigation the page starts to a mailto: link is still not handed on: the web-link policy is unchanged.
+            fake().opened.length = 0;
+            guardOf(win, "will-navigate")?.({ preventDefault: () => {} }, "mailto:a@example.org");
+            expect(fake().opened).toStrictEqual([]);
+        });
+
         it("pops nothing up when there is nothing to act on, and nothing on a local page", () => {
             const win = onSite();
 

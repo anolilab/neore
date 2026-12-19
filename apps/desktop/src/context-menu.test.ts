@@ -10,7 +10,7 @@ const params = (overrides: Partial<ContextMenuInput> = {}): ContextMenuInput =>
     ({ dictionarySuggestions: [], editFlags: flags, isEditable: false, linkURL: "", misspelledWord: "", selectionText: "", ...overrides }) as ContextMenuInput;
 
 const actions = () => {
-    return { addToDictionary: vi.fn(), copyText: vi.fn(), openLink: vi.fn(), replaceMisspelling: vi.fn() };
+    return { addToDictionary: vi.fn(), copyText: vi.fn(), openLink: vi.fn(), openMail: vi.fn(), replaceMisspelling: vi.fn() };
 };
 
 const build = (overrides: Partial<ContextMenuInput> = {}, given = actions()): MenuItemConstructorOptions[] => buildContextMenuTemplate(params(overrides), given);
@@ -73,8 +73,30 @@ describe(buildContextMenuTemplate, () => {
         expect(given.copyText).toHaveBeenCalledExactlyOnceWith("https://example.org/a%20b");
     });
 
+    it("gives a mailto: link Open in Mail App and Copy Email Address, which copies the recipients and not the query", () => {
+        const given = actions();
+        const items = build({ linkURL: "mailto:a%2Bb@example.org,c@example.org?subject=Hi%20there&body=x" }, given);
+
+        expect(labels(items)).toStrictEqual(["Open in Mail App", "Copy Email Address"]);
+
+        click(items, "Open in Mail App");
+        click(items, "Copy Email Address");
+        expect(given.openMail).toHaveBeenCalledExactlyOnceWith("mailto:a%2Bb@example.org,c@example.org?subject=Hi%20there&body=x");
+        expect(given.copyText).toHaveBeenCalledExactlyOnceWith("a+b@example.org,c@example.org");
+        expect(given.openLink).not.toHaveBeenCalled();
+    });
+
+    it("copies a mailto: address as written when its percent-encoding is broken, and offers nothing for an empty one", () => {
+        const given = actions();
+
+        click(build({ linkURL: "mailto:a%E0%A4%A@example.org" }, given), "Copy Email Address");
+        expect(given.copyText).toHaveBeenCalledExactlyOnceWith("a%E0%A4%A@example.org");
+        expect(build({ linkURL: "mailto:" })).toStrictEqual([]);
+        expect(build({ linkURL: "mailto:?subject=x" })).toStrictEqual([]);
+    });
+
     // eslint-disable-next-line no-script-url -- the refused scheme is the point of the case
-    it.each(["javascript:alert(1)", "file:///etc/hosts", "neore://auth/callback", "mailto:a@example.org", "not a url"])("offers nothing for the link %s", (linkURL) => {
+    it.each(["javascript:alert(1)", "file:///etc/hosts", "neore://auth/callback", "tel:+4915112345678", "not a url"])("offers nothing for the link %s", (linkURL) => {
         expect(build({ linkURL })).toStrictEqual([]);
     });
 

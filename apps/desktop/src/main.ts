@@ -195,6 +195,13 @@ const openWebLinkExternally = (url: URL | undefined): void => {
     }
 };
 
+/** The right-click menu's one non-web link: `mailto:` goes to the system's mail app, only from a menu click, never from a page. */
+const openMailLinkExternally = (url: URL | undefined): void => {
+    if (url?.protocol === "mailto:") {
+        openInBrowser(url.href);
+    }
+};
+
 /** Cancels a navigation that leaves the site and hands it elsewhere; answers whether it did. */
 const guardNavigation = (event: { preventDefault: () => void }, url: string): boolean => {
     switch (classifyUrl(origin, url)) {
@@ -551,6 +558,7 @@ const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void):
             addToDictionary: (word) => contents.session.addWordToSpellCheckerDictionary(word),
             copyText: (text) => clipboard.writeText(text),
             openLink: (url) => openWebLinkExternally(URL.parse(url) ?? undefined),
+            openMail: (url) => openMailLinkExternally(URL.parse(url) ?? undefined),
             replaceMisspelling: (word) => contents.replaceMisspelling(word),
         });
 
