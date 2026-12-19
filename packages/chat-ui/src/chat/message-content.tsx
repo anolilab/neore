@@ -655,6 +655,7 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
                                         alt={t`Code output`}
                                         className="max-w-full rounded"
                                         imageKey={codeImageKey(messageId, part.toolCallId, index)}
+                                        saveName="code-output"
                                         src={source}
                                     />
                                 </div>
@@ -787,6 +788,7 @@ const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({
                     buttonClassName="block w-full"
                     className="w-full"
                     imageKey={browserImageKey(messageId, part.toolCallId)}
+                    saveName="screenshot"
                     src={screenshotSource}
                 />
             </div>
