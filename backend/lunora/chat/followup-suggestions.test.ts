@@ -700,7 +700,7 @@ describe("the suggestion chips a reply gets", () => {
         expect(suggestionTexts(["  Is it paid? ", " ".repeat(3), ""])).toEqual(["Is it paid?"]);
     });
 
-    it("reads a placeholder the model echoed from a shared chat as the label, so no id or term reaches the cache", () => {
+    it("reads a placeholder the model echoed from a shared chat as the label, so no placeholder reaches the cache", () => {
         expect(suggestionTexts(["Write to ⟦N0a1b2c3d⟧?", "⟦N0a1b2c3d⟧"])).toEqual(["Write to [sensitive term]?", "[sensitive term]"]);
     });
 });

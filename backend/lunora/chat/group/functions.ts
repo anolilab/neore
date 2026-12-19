@@ -27,6 +27,7 @@ import { resolveThreadReadAccess } from "../../agent/thread-read-access";
 import { authMutation, authQuery, rateLimit } from "../../lib/crpc";
 import { canReadSkill, type SkillAccessSubject } from "../../skills/access";
 import { anonymousSkillId } from "../../agent/org-reader-projection";
+import { labelOthersRows } from "../sensitive-terms-store";
 import { MAX_ENABLED_SKILLS } from "../../skills/constants";
 import { prepareSkillInvocation } from "../../skills/executor";
 import { ensureTemplateSkills } from "../../skills/template-skills";
@@ -816,29 +817,33 @@ export const getGroupHistory = internalQuery
                   .order("desc")
                   .take(GROUP_HISTORY_ROWS);
 
-        return newestFirst.toReversed().flatMap((row): GroupHistoryRow[] => {
-            const role = (row.message as { role?: string } | undefined)?.role;
+        // A shared group chat holds rows other members wrote masked with their own terms: the speakers read those as the label, not as a
+        // placeholder they cannot read. The owner's own rows stay as stored, which their mask carries.
+        return labelOthersRows(newestFirst, userId)
+            .toReversed()
+            .flatMap((row): GroupHistoryRow[] => {
+                const role = (row.message as { role?: string } | undefined)?.role;
 
-            if (row.tool || (role !== "user" && role !== "assistant") || (row.status !== "success" && row.status !== "pending")) {
-                return [];
-            }
+                if (row.tool || (role !== "user" && role !== "assistant") || (row.status !== "success" && row.status !== "pending")) {
+                    return [];
+                }
 
-            const text = rowText(row);
+                const text = rowText(row);
 
-            if (!text.trim()) {
-                return [];
-            }
+                if (!text.trim()) {
+                    return [];
+                }
 
-            return [
-                {
-                    ...(role === "assistant" && row.speakerSkillId && row.agentName && { agentName: row.agentName }),
-                    id: row._id as string,
-                    role,
-                    ...(role === "assistant" && row.speakerSkillId && { speakerSkillId: row.speakerSkillId }),
-                    text,
-                },
-            ];
-        });
+                return [
+                    {
+                        ...(role === "assistant" && row.speakerSkillId && row.agentName && { agentName: row.agentName }),
+                        id: row._id as string,
+                        role,
+                        ...(role === "assistant" && row.speakerSkillId && { speakerSkillId: row.speakerSkillId }),
+                        text,
+                    },
+                ];
+            });
     });
 
 /**

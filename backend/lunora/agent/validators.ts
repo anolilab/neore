@@ -644,6 +644,8 @@ export const vTypedPromptRow = v.object({
     _id: v.string(),
     agentName: v.optional(v.string()),
     createdAt: v.optional(v.number()),
+    /** The row holds a shared chat's placeholders (it has a `maskOwner`): only such a prompt is restored with its author's terms. */
+    masked: v.optional(v.boolean()),
     message: v.optional(vMessage),
     order: v.number(),
     stepOrder: v.number(),

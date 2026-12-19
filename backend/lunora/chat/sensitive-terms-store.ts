@@ -217,16 +217,17 @@ export const labelOthersRows = <ROW extends { maskOwner?: string; message?: unkn
 /**
  * `texts` as `viewer` reads their OWN saved words (the prompt search, which lists only their own chats): a placeholder of a term they
  * hold on this shard reads as the term, any other as the label. `viewer` is `null` for an impersonating session, which reads no
- * person's terms (as `viewRowsFor`): every placeholder reads as the label. Text with no placeholder is returned as it is.
+ * person's terms (as `viewRowsFor`): every placeholder reads as the label. Text with no placeholder is returned as it is, and so is
+ * text of a row that holds none (`masked` false): a marker typed into a private prompt is the person's own words.
  */
-export const restoreOwnTexts = async (context: Pick<QueryCtx, "db">, viewer: string | null, texts: string[]): Promise<string[]> => {
-    if (texts.every((text) => !text.includes("\u{27E6}"))) {
-        return texts;
+export const restoreOwnTexts = async (context: Pick<QueryCtx, "db">, viewer: string | null, texts: { masked: boolean; text: string }[]): Promise<string[]> => {
+    if (texts.every(({ masked, text }) => !masked || !text.includes("\u{27E6}"))) {
+        return texts.map(({ text }) => text);
     }
 
     const entries = viewer === null ? [] : await readViewerEntries(context, viewer);
 
-    return entries === null ? texts : texts.map((text) => viewText(text, entries));
+    return entries === null ? texts.map(({ text }) => text) : texts.map(({ masked, text }) => (masked ? viewText(text, entries) : text));
 };
 
 /**

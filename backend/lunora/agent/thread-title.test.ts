@@ -645,6 +645,8 @@ describe("a model's answer as a title", () => {
     it("is trimmed, and an over-long one is cut at the stored title's limit so it can still be written", () => {
         expect(asTitle("  Lisbon trip \n")).toBe("Lisbon trip");
         expect(asTitle(" ".repeat(3))).toBe("");
+        // A placeholder the model echoed from a shared chat is no title: everyone who opens the chat reads it as the label.
+        expect(asTitle("About ⟦N0a1b2c3d⟧")).toBe("About [sensitive term]");
 
         const long = asTitle("x".repeat(MAX_LENGTH.long + 500));
 

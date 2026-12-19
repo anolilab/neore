@@ -85,6 +85,7 @@ const typedPromptRowOf = (message: Doc<"messages">): TypedPromptRow =>
         _id: message._id,
         agentName: message.agentName ?? undefined,
         createdAt: message.createdAt ?? undefined,
+        masked: message.maskOwner === undefined ? undefined : true,
         message: (message.message ?? undefined) as TypedPromptRow["message"],
         order: message.order,
         stepOrder: message.stepOrder,
