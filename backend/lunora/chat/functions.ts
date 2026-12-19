@@ -90,7 +90,7 @@ import { patchBrowserSession } from "../browser/session-writes";
 import { authAction, authMutation, authQuery, liteAuthQuery, optionalAuthQuery, publicQuery, rateLimit } from "../lib/crpc";
 import { throwBadRequest, throwForbidden, throwThreadNotFound, throwUnauthorized } from "../lib/error-helpers";
 import { paginationOptionsValidator, MAX_LENGTH } from "../lib/validators";
-import { keepOwnerRunCode, ownerRequestOpen } from "./lib/owner-run-guard";
+import { keepOwnerRunCode, ownerRequestOpen, protectedOwnerOf } from "./lib/owner-run-guard";
 import { cancelSubAgentRunsForStop, isWorkerThread } from "../sub-agents/functions";
 import { storedRetentionHours } from "../lib/temporary-retention";
 import { chatLogger, streamLogger } from "../lib/logger";
@@ -834,16 +834,8 @@ export const createThreadWithInitialMessage = internalMutation
  */
 export const gateThreadActionHandler = async (
     context: Pick<QueryContext, "db">,
-    args: { level: ThreadPermission; threadId: Id<"threads">; unlockProof?: string | null; userId: string; withOwnerRequest?: boolean },
-): Promise<{
-    activeAgent?: AgentRef;
-    botId?: Id<"bots">;
-    hostRun?: boolean;
-    isWorker?: boolean;
-    outcome: ThreadGateOutcome;
-    ownerId?: string;
-    ownerRequestOpen?: boolean;
-}> => {
+    args: { level: ThreadPermission; threadId: Id<"threads">; unlockProof?: string | null; userId: string },
+): Promise<{ activeAgent?: AgentRef; botId?: Id<"bots">; hostRun?: boolean; isWorker?: boolean; outcome: ThreadGateOutcome; ownerId?: string }> => {
     const outcome = await threadGateOutcome(context, args);
 
     if (outcome !== "ok") {
@@ -863,12 +855,6 @@ export const gateThreadActionHandler = async (
         outcome,
         ...(thread && { ownerId: thread.userId }),
         ...(isHostRunThread(thread) && { hostRun: true }),
-        // Asked for by `/chat/start` only: a send by someone else than the owner, while the owner has a request open that only they can answer.
-        ...(args.withOwnerRequest === true &&
-            args.level === "write" &&
-            thread &&
-            thread.userId !== args.userId &&
-            (await ownerRequestOpen(context, thread, Date.now())) && { ownerRequestOpen: true }),
     };
 };
 
@@ -878,8 +864,6 @@ export const gateThreadAction = internalQuery
         threadId: v.id("threads"),
         unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
         userId: v.string(),
-        /** `/chat/start` asks whether the owner has a request open (`ownerRequestOpen` in the answer); no other caller reads it. */
-        withOwnerRequest: v.optional(v.boolean()),
     })
     .output(
         v.object({
@@ -889,10 +873,23 @@ export const gateThreadAction = internalQuery
             isWorker: v.optional(v.boolean()),
             outcome: v.union(v.literal("denied"), v.literal("locked"), v.literal("ok")),
             ownerId: v.optional(v.string()),
-            ownerRequestOpen: v.optional(v.boolean()),
         }),
     )
     .query(async ({ args, ctx: context }) => await gateThreadActionHandler(context, args));
+
+/**
+ * Whether `userId`, who is not the thread's owner, would send past a request the owner has open that only they can answer (see
+ * `ownerRequestOpen`). Asked by `/chat/start` beside the access gate, which decides whether the caller may send at all; false for
+ * the owner themself, whose own message moves past their request, and for a thread that is gone.
+ */
+export const ownerRequestOpenFor = internalQuery
+    .input({ threadId: v.id("threads"), userId: v.string() })
+    .output(v.boolean())
+    .query(async ({ args, ctx: context }) => {
+        const thread = await context.db.get("threads", args.threadId);
+
+        return thread !== null && protectedOwnerOf(thread, args.userId) !== undefined && (await ownerRequestOpen(context, thread, Date.now()));
+    });
 
 export const getThreadTemporaryStatus = liteAuthQuery
     .input({

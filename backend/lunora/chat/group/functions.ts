@@ -42,6 +42,7 @@ import { admitSkills, systemDb } from "../../lib/rls/scope";
 import { MAX_LENGTH } from "../../lib/validators";
 import { refuseWhileWaking } from "../../source-control/pr-watch-wake-lease";
 import { callerRestrictsFull, ownerNewChatMode } from "../lib/new-chat-mode";
+import { ownerRunLive, protectedOwnerOf, throwOwnerRun } from "../lib/owner-run-guard";
 import type { ThreadPermissionMode } from "../lib/thread-permission-mode";
 
 export const DEFAULT_GROUP_TITLE = "Group chat";
@@ -662,6 +663,13 @@ export const stopGroupTurn = authMutation
         const { groupChat } = access.thread;
 
         if (groupChat) {
+            // A group turn runs for the owner, speaker after speaker: someone else's stop would end it before the speakers still to come.
+            const ownerId = protectedOwnerOf(access.thread, ctx.user.userId);
+
+            if (ownerId !== undefined && (await ownerRunLive(ctx, threadId, ownerId))) {
+                throwOwnerRun();
+            }
+
             await patchThread(ctx.db, threadId, { groupChat: { ...groupChat, stopRequestedAt: ctx.now } });
         }
 

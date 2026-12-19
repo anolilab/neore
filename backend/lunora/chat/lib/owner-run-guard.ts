@@ -47,6 +47,17 @@ export const keepOwnerRunCode = async <T>(stop: () => Promise<T>): Promise<T> =>
 /** Whether a run row is the owner's: it names them, or it names no one (an old legacy row), which counts as theirs. */
 export const isOwnersRun = (row: { userId?: string }, ownerId: string): boolean => row.userId === undefined || row.userId === ownerId;
 
+/** Whether any of the legacy (app edit) rows is the owner's: the one rule the stop mutations and the stop's own decision share. */
+export const anyOwnersRun = (rows: ReadonlyArray<{ userId?: string }>, ownerId: string): boolean => rows.some((row) => isOwnersRun(row, ownerId));
+
+/**
+ * The owner whose runs and requests are protected from `callerId`: the thread's owner when the caller is someone else, `undefined`
+ * when the caller is the owner, no one is named, or the thread has no owner. Every place that asks "is this someone else's call on
+ * the owner's thread" asks it here.
+ */
+export const protectedOwnerOf = (thread: { userId?: string } | null | undefined, callerId: string | undefined): string | undefined =>
+    callerId !== undefined && thread?.userId !== undefined && thread.userId !== callerId ? thread.userId : undefined;
+
 /**
  * Whether any of `streams` is a reply the owner started. A tool-approval continuation is created under the owner's id whoever's
  * turn it continues, so its starter is read from the answered request that created it (`config.startedBy`); a stream with no such
@@ -96,13 +107,65 @@ export const ownerLegacyRunLive = async (
         )
         .take(100);
 
-    return live.some((row) => isOwnersRun(row, ownerId));
+    return anyOwnersRun(live, ownerId);
 };
+
+/**
+ * A stop a person presses (`callerId` set) throws `OWNER_RUN` when they are not the thread's owner and any run it would end is
+ * the owner's: one of `streams` (persistent), or an app edit through the legacy table (`legacyScope`: every live edit of the
+ * thread, or those at one prompt's order; absent when the caller stops no edit). Decided before the first write, over both
+ * tables, so a refusal leaves everything running. Returns the protected owner (see `protectedOwnerOf`) for the rest of the stop,
+ * which leaves what that person waits on alone; `undefined` for the owner and for an internal caller (no `callerId`).
+ */
+export const protectedOwnerFor = async (
+    ctx: Pick<MutationCtx, "db">,
+    args: {
+        callerId: string | undefined;
+        legacyScope?: "all" | number;
+        streams: ReadonlyArray<Pick<Doc<"persistentStreams">, "_id" | "threadId" | "userId">>;
+        threadId: Id<"threads">;
+    },
+): Promise<string | undefined> => {
+    const { callerId, legacyScope, streams, threadId } = args;
+
+    if (callerId === undefined) {
+        return undefined;
+    }
+
+    const thread = await ctx.db.get("threads", threadId);
+    const ownerId = protectedOwnerOf(thread, callerId);
+
+    if (
+        ownerId !== undefined &&
+        ((await anyOwnersStream(ctx, streams, ownerId)) ||
+            (legacyScope !== undefined && (await ownerLegacyRunLive(ctx, { ownerId, threadId, ...(legacyScope !== "all" && { order: legacyScope }) }))))
+    ) {
+        throwOwnerRun();
+    }
+
+    return ownerId;
+};
+
+/** The thread's live replies (queued or running): a thread has a handful, the bound is for a runaway one. */
+const liveRepliesOf = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">): Promise<Doc<"persistentStreams">[]> => {
+    const { page } = await ctx.db.persistentStreams.findMany({
+        limit: OPEN_REQUEST_READ,
+        where: { status: { in: ["pending", "streaming"] }, threadId },
+    });
+
+    return page;
+};
+
+/** Whether a live reply of the thread is one the owner started (a group turn is one run, so this is whether the turn is theirs). */
+export const ownerRunLive = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, ownerId: string): Promise<boolean> =>
+    await anyOwnersStream(ctx, await liveRepliesOf(ctx, threadId), ownerId);
 
 /**
  * Whether the owner has a request open that only they can answer: a tool request, question or secret card that is still
  * pending, inside its answer window and on the thread's latest turn (a request the conversation has moved past is stale and
- * holds nothing), or their own reply waiting out a usage limit for them to resume. A collaborator's send is refused while it is.
+ * holds nothing), or their own reply waiting out a usage limit (by itself or by hand: a newer reply would end it at the resume).
+ * A collaborator's send is refused while it is, for as long as the request stays open: at most its answer window
+ * (`PENDING_APPROVAL_TTL_MS`, 7 days). Only the owner answering it, or the window ending, lifts it.
  */
 export const ownerRequestOpen = async (
     ctx: Pick<QueryCtx, "db">,
@@ -132,14 +195,13 @@ export const ownerRequestOpen = async (
         }
     }
 
-    const { page: live } = await ctx.db.persistentStreams.findMany({
-        limit: OPEN_REQUEST_READ,
-        where: { status: { in: ["pending", "streaming"] }, threadId: thread._id },
-    });
+    // Any live reply of theirs that waits out a usage limit, whether it resumes by itself (a job is queued for the reset) or waits for
+    // them: a newer reply from someone else would supersede it at the resume and end it.
+    const live = await liveRepliesOf(ctx, thread._id);
 
     return await anyOwnersStream(
         ctx,
-        live.filter((stream) => stream.pauseAwaitsPerson === true),
+        live.filter((stream) => stream.pause !== undefined),
         ownerId,
     );
 };

@@ -10,7 +10,7 @@ import { runAgentModelOf } from "../agent/agent-switch";
 import { enqueueJob } from "../lib/job-queue";
 import { chatLogger } from "../lib/logger";
 import schema from "../schema";
-import { gateThreadActionHandler } from "./functions";
+import { gateThreadActionHandler, ownerRequestOpenFor } from "./functions";
 import { switchThreadAgentHandler } from "./agent-switch";
 import { runChatStart } from "./http";
 
@@ -167,6 +167,9 @@ const fakeContext = (): any => {
                 }
                 case "chat_functions:gateThreadAction": {
                     return await run(async (ctx) => await gateThreadActionHandler(ctx, args));
+                }
+                case "chat_functions:ownerRequestOpenFor": {
+                    return await run(async (ctx) => await ctx.runQuery(ownerRequestOpenFor, args));
                 }
                 case "source_control_pr_watch_wake_lease:wakeLeaseHeldFor": {
                     const { wakeLeaseHeld } = await import("../source-control/pr-watch-wake-lease");

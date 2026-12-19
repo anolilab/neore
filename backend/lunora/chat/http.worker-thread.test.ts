@@ -70,7 +70,11 @@ describe("runChatStart", () => {
         expect(await response.json()).toMatchObject({ error: expect.stringContaining("worker") });
         expect(
             state.calls.filter(
-                (name) => !name.includes("gateThreadAction") && !name.includes("getSessionOrganizationForCap") && !name.includes("wakeLeaseHeldFor"),
+                (name) =>
+                    !name.includes("gateThreadAction") &&
+                    !name.includes("getSessionOrganizationForCap") &&
+                    !name.includes("ownerRequestOpenFor") &&
+                    !name.includes("wakeLeaseHeldFor"),
             ),
         ).toStrictEqual([]);
     });

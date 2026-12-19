@@ -18,7 +18,7 @@ import { stopHostTurn } from "../../../acp/lib/finish";
 import { enqueueJob } from "../../../lib/job-queue";
 import { endActiveGoals, endGoalsOfStream } from "../../goals/rows";
 import { patchRow } from "../../../lib/patch";
-import { anyOwnersStream, ownerLegacyRunLive, throwOwnerRun } from "../../lib/owner-run-guard";
+import { protectedOwnerFor } from "../../lib/owner-run-guard";
 import { recordPausedRunUsage } from "../../lib/pause-usage";
 import { planPause, RATE_LIMIT_RESUME_SLACK_MS } from "../../lib/rate-limit-pause";
 import { assertCurrentRun, epochOf, RUN_REPLACED } from "../../lib/run-epoch";
@@ -421,24 +421,12 @@ export const stopActiveForThread = internalMutation
 
         // A person other than the owner ends none of the owner's runs, and closes nothing the owner waits on. Decided before the
         // first write, over both tables, so a refusal leaves everything running (nested mutations commit apart).
-        const callerId = args.refuseOwnerRunFor;
-        const callerThread = callerId === undefined ? null : await ctx.db.get("threads", args.threadId as Id<"threads">);
-        const threadOwner = callerThread?.userId;
-        // Set only when the caller is someone else than the owner: the owner whose runs and requests are protected.
-        const protectedOwner = callerId !== undefined && threadOwner !== undefined && threadOwner !== callerId ? threadOwner : undefined;
-
-        if (
-            protectedOwner !== undefined &&
-            ((await anyOwnersStream(ctx, streams, protectedOwner)) ||
-                (args.legacyScope !== undefined &&
-                    (await ownerLegacyRunLive(ctx, {
-                        ownerId: protectedOwner,
-                        threadId: args.threadId as Id<"threads">,
-                        ...(args.legacyScope !== "all" && { order: args.legacyScope }),
-                    }))))
-        ) {
-            throwOwnerRun();
-        }
+        const protectedOwner = await protectedOwnerFor(ctx, {
+            callerId: args.refuseOwnerRunFor,
+            legacyScope: args.legacyScope,
+            streams,
+            threadId: args.threadId as Id<"threads">,
+        });
 
         // Replies that stay live share a reply key with a stopped continuation when one pause started several: its
         // references are theirs too, so they are not discarded under them.

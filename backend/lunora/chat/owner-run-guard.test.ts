@@ -9,8 +9,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registeredApi, registerModule } from "../../test/registered-api";
 import { abortActiveForThread, abortByOrder } from "../agent/streams";
 import schema from "../schema";
-import { gateThreadActionHandler } from "./functions";
+import { stopGroupTurn } from "./group/functions";
+import { ownerRequestOpenFor } from "./functions";
 import { OWNER_RUN_CODE } from "./lib/owner-guard-codes";
+import { keepOwnerRunCode, OWNER_RUN_MESSAGE } from "./lib/owner-run-guard";
 import { createStreamWithMessage } from "./streaming";
 import { insertPersistentStream } from "./streaming/persistent/library";
 
@@ -158,6 +160,38 @@ const ownerSecretRequest = async (replyKey = "reply-A", startedBy = OWNER, extra
                 threadId,
                 userId: OWNER,
                 ...extra,
+            }),
+    );
+
+/** A usage-limit wait: the reply stays live with a pause on it (a resume job is queued unless `pauseAwaitsPerson` is set too). */
+const PAUSE = {
+    from: "owner-prompt",
+    id: "pause-1",
+    reason: "rate_limit",
+    retryAt: Date.now() + 60 * 60 * 1000,
+    run: { messageId: "owner-prompt", streamId: "stream-1", streamingConfig: { contentType: "text", model: "m" }, threadId: "thread-1", userId: OWNER },
+    status: 429,
+} as const;
+
+/** The owner's goal, active between two rounds. */
+const activeGoal = async () =>
+    await run(
+        async (context) =>
+            await context.db.insert("threadGoals", {
+                config: { model: "m" },
+                costMicrodollars: 0,
+                createdAt: 1,
+                maxCostMicrodollars: 1,
+                maxRounds: 5,
+                promptMessageId: "prompt",
+                round: 1,
+                startMessageId: "prompt",
+                status: "active",
+                text: "Ship it",
+                threadId,
+                updatedAt: 1,
+                userId: OWNER,
+                verdicts: [],
             }),
     );
 
@@ -369,27 +403,6 @@ describe("a collaborator stopping the owner's reply", () => {
     });
 
     describe("the owner's goal", () => {
-        const activeGoal = async () =>
-            await run(
-                async (context) =>
-                    await context.db.insert("threadGoals", {
-                        config: { model: "m" },
-                        costMicrodollars: 0,
-                        createdAt: 1,
-                        maxCostMicrodollars: 1,
-                        maxRounds: 5,
-                        promptMessageId: "prompt",
-                        round: 1,
-                        startMessageId: "prompt",
-                        status: "active",
-                        text: "Ship it",
-                        threadId,
-                        updatedAt: 1,
-                        userId: OWNER,
-                        verdicts: [],
-                    }),
-            );
-
         it("a collaborator's whole-thread stop between rounds leaves it running", async () => {
             const goal = await activeGoal();
 
@@ -483,17 +496,27 @@ describe("a collaborator's send beside the owner's open request", () => {
 
         expect(await fieldOf("persistentStreams", streamId, "userId")).toBe(WRITER);
     });
+
+    it("leaves the owner's goal running between rounds", async () => {
+        const goal = await activeGoal();
+
+        await send(WRITER);
+
+        expect(await fieldOf("threadGoals", goal, "status")).toBe("active");
+    });
+
+    it("the owner's own message still ends their goal", async () => {
+        const goal = await activeGoal();
+
+        await send(OWNER);
+
+        expect(await fieldOf("threadGoals", goal, "status")).toBe("stopped");
+        expect(await fieldOf("threadGoals", goal, "stopReason")).toBe("superseded");
+    });
 });
 
 describe("the send gate's answer about the owner's open request", () => {
-    const gate = async (userId: string) =>
-        await run(async (context) => await gateThreadActionHandler(context, { level: "write", threadId: threadId as never, userId, withOwnerRequest: true }));
-
-    const isOpen = async (userId: string) => {
-        const { ownerRequestOpen } = await gate(userId);
-
-        return ownerRequestOpen;
-    };
+    const isOpen = async (userId: string) => await run(async (context) => await context.runQuery(ownerRequestOpenFor, { threadId: threadId as never, userId }));
 
     /** The assistant row a paused run saved: a tool call and its request, so the request is on the thread's latest turn. */
     const askOnLatestTurn = async (approvalId: string, order = 1) =>
@@ -543,14 +566,14 @@ describe("the send gate's answer about the owner's open request", () => {
         await askOnLatestTurn("appr-1");
         await pendingApproval("appr-1");
 
-        expect(await gate(WRITER)).toMatchObject({ outcome: "ok", ownerRequestOpen: true });
+        expect(await isOpen(WRITER)).toBe(true);
     });
 
     it("is never reported to the owner", async () => {
         await askOnLatestTurn("appr-1");
         await pendingApproval("appr-1");
 
-        expect(await isOpen(OWNER)).not.toBe(true);
+        expect(await isOpen(OWNER)).toBe(false);
     });
 
     it("is not open without a request, for an expired one, or once the conversation moved past it", async () => {
@@ -610,8 +633,89 @@ describe("the send gate's answer about the owner's open request", () => {
     });
 
     it("is open while the owner's reply waits out a usage limit for the owner to resume", async () => {
-        await liveStream(OWNER, "owner-prompt", { pauseAwaitsPerson: true });
+        await liveStream(OWNER, "owner-prompt", { pause: PAUSE, pauseAwaitsPerson: true });
 
-        expect(await gate(WRITER)).toMatchObject({ ownerRequestOpen: true });
+        expect(await isOpen(WRITER)).toBe(true);
+    });
+
+    it("is open while the owner's reply waits out a usage limit that resumes by itself", async () => {
+        // The default wait: a resume job is queued, no one has to resume it. A newer reply would still supersede it at the reset.
+        await liveStream(OWNER, "owner-prompt", { pause: PAUSE });
+
+        expect(await isOpen(WRITER)).toBe(true);
+    });
+
+    it("is not open for a collaborator's own paused reply, or a reply that is not paused", async () => {
+        await liveStream(WRITER, "writer-prompt", { pause: PAUSE });
+        await liveStream(OWNER, "owner-prompt");
+
+        expect(await isOpen(OTHER_WRITER)).toBe(false);
+    });
+});
+
+describe("a collaborator stopping a group turn", () => {
+    const stopTurn = async (userId: string) => await harness.withIdentity({ userId } as never).mutation(stopGroupTurn as never, { threadId } as never);
+
+    beforeEach(async () => {
+        await run(
+            async (context) =>
+                await context.db.patch("threads", threadId, {
+                    groupChat: { mode: "supervisor", participants: [{ addedAt: 1, skillId: "skill-a" }] },
+                }),
+        );
+    });
+
+    it("is refused while the turn is the owner's, and the speakers still to come are not cancelled", async () => {
+        await liveStream(OWNER, "owner-prompt");
+
+        await expect(stopTurn(WRITER)).rejects.toMatchObject({ code: "CONFLICT", data: { code: OWNER_RUN_CODE }, message: expect.stringMatching(REFUSAL) });
+
+        const groupChat = (await run(async (context) => await context.db.get("threads", threadId as never))) as { groupChat: { stopRequestedAt?: number } };
+
+        expect(groupChat.groupChat.stopRequestedAt).toBeUndefined();
+    });
+
+    it("still lets the owner stop their own turn", async () => {
+        await liveStream(OWNER, "owner-prompt");
+        await stopTurn(OWNER);
+
+        const { groupChat } = (await run(async (context) => await context.db.get("threads", threadId as never))) as { groupChat: { stopRequestedAt?: number } };
+
+        expect(groupChat.stopRequestedAt).toBeTypeOf("number");
+    });
+
+    it("still lets a collaborator stop a turn that is theirs", async () => {
+        await liveStream(WRITER, "writer-prompt");
+        await stopTurn(WRITER);
+
+        const { groupChat } = (await run(async (context) => await context.db.get("threads", threadId as never))) as { groupChat: { stopRequestedAt?: number } };
+
+        expect(groupChat.stopRequestedAt).toBeTypeOf("number");
+    });
+});
+
+describe("keepOwnerRunCode", () => {
+    it("raises the refusal again with its code on data when a nested call dropped data", async () => {
+        const dropped = Object.assign(new Error(OWNER_RUN_MESSAGE), { code: "CONFLICT" });
+
+        await expect(
+            keepOwnerRunCode(async () => {
+                throw dropped;
+            }),
+        ).rejects.toMatchObject({
+            code: "CONFLICT",
+            data: { code: OWNER_RUN_CODE },
+            message: OWNER_RUN_MESSAGE,
+        });
+    });
+
+    it("passes every other error through unchanged", async () => {
+        const other = Object.assign(new Error("Another reply is running"), { code: "CONFLICT" });
+
+        await expect(
+            keepOwnerRunCode(async () => {
+                throw other;
+            }),
+        ).rejects.toBe(other);
     });
 });

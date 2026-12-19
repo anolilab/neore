@@ -324,6 +324,8 @@ export const discardPausedThreadSecrets = async (
     ctx: Database,
     args: { keep?: ReadonlySet<string>; messageId?: string; protectedOwner?: string; replyKey?: string; threadId: Id<"threads"> },
 ): Promise<number> => {
+    const { protectedOwner } = args;
+
     // Only pending snapshots are read, never the thread's resolved history. A stop that names a reply reads that reply's only.
     const read =
         args.replyKey === undefined
@@ -333,7 +335,7 @@ export const discardPausedThreadSecrets = async (
                   .collect()
             : await pendingOfReply(ctx, { replyKey: args.replyKey, threadId: args.threadId });
     // `protectedOwner`: another person's stop or send leaves the requests of the owner's own turns as they are.
-    const pending = args.protectedOwner === undefined ? read : read.filter((run) => !isOwnersRequest(run, args.protectedOwner as string));
+    const pending = protectedOwner === undefined ? read : read.filter((run) => !isOwnersRequest(run, protectedOwner));
 
     if (pending.length === 0) {
         return 0;

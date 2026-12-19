@@ -3,7 +3,7 @@ import { v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx as MutationContext, type QueryCtx as QueryContext } from "../_generated/server";
-import { isOwnersRun, throwOwnerRun } from "../chat/lib/owner-run-guard";
+import { anyOwnersRun, protectedOwnerOf, throwOwnerRun } from "../chat/lib/owner-run-guard";
 import { query } from "../lib/crpc";
 import { getAuthUserIdentity } from "../auth";
 import { getSessionUserForQuery } from "../lib/crpc-auth-helpers";
@@ -258,10 +258,9 @@ const refuseOwnerEdits = async (ctx: MutationContext, threadId: Id<"threads">, c
         return;
     }
 
-    const thread = await ctx.db.get("threads", threadId);
-    const ownerId = thread?.userId;
+    const ownerId = protectedOwnerOf(await ctx.db.get("threads", threadId), callerId);
 
-    if (ownerId !== undefined && ownerId !== callerId && streams.some((edit) => isOwnersRun(edit, ownerId))) {
+    if (ownerId !== undefined && anyOwnersRun(streams, ownerId)) {
         throwOwnerRun();
     }
 };
