@@ -4,6 +4,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { currentUserShard } from "../lib/shard-context";
+import { type StatementBudget, spend } from "../lib/statement-budget";
 
 /** Bound parameters one D1 statement takes is capped at 100; a batch of bot ids leaves room for nothing else. */
 const BOT_OWNER_BATCH = 50;
@@ -23,21 +24,6 @@ const ORPHAN_PAGE = 200;
  * repair sends four; one with more work stops at the budget, and the next daily run takes the rest.
  */
 export const BOT_OWNER_SWEEP_STATEMENTS = 40;
-
-/** What is left of a run's statement budget; `spend` takes one and says whether there was one to take. */
-interface StatementBudget {
-    left: number;
-}
-
-const spend = (budget: StatementBudget): boolean => {
-    if (budget.left <= 0) {
-        return false;
-    }
-
-    budget.left -= 1;
-
-    return true;
-};
 
 /** Tombstones removed per sweep run; the next daily run takes the rest. */
 const TOMBSTONE_PRUNE_PAGE = 100;

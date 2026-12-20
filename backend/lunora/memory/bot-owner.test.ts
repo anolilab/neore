@@ -7,7 +7,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
-import { acquireMergeLease, reassignGlobalRows } from "../lib/account-merge";
+import {
+    acquireMergeLease,
+    GLOBAL_CALL_QUERIES,
+    GLOBAL_PRELUDE_QUERIES,
+    GLOBAL_TAIL_QUERIES,
+    globalRowQueries,
+    reassignGlobalRows,
+} from "../lib/account-merge";
 import { botOwnerRows } from "./bot-owner";
 import { listUserMemories } from "./functions";
 
@@ -138,7 +145,7 @@ describe("a bot with two owner rows", () => {
 
 describe("account conversion in batches", () => {
     it("moves a guest's many global rows over several calls, never more than a batch at a time", async () => {
-        expect.assertions(6);
+        expect.assertions(7);
 
         const guest = "guest-with-many-bots";
         const total = 250;
@@ -159,9 +166,13 @@ describe("account conversion in batches", () => {
 
         expect(calls.length).toBeGreaterThan(1);
         expect(calls.at(-1)?.done).toBe(true);
-        // Every call but the last stopped with rows left, and none moved more than a batch.
+        // Every call but the last stopped with rows left, and none moved more than its D1 queries allow: what the invocation plans for, less
+        // the prelude, the tail, the contributors' settle and the table's own read, at what a row of the table costs.
+        const perCall = Math.floor((GLOBAL_CALL_QUERIES - GLOBAL_TAIL_QUERIES - 1 - GLOBAL_PRELUDE_QUERIES - 1) / globalRowQueries("botOwners"));
+
         expect(calls.slice(0, -1).every((call) => !call.done && call.reassigned > 0)).toBe(true);
-        expect(Math.max(...calls.map((call) => call.reassigned))).toBeLessThanOrEqual(200);
+        expect(Math.max(...calls.map((call) => call.reassigned))).toBeLessThanOrEqual(perCall);
+        expect(calls.length).toBeGreaterThanOrEqual(Math.ceil(total / perCall));
         expect(calls.reduce((sum, call) => sum + call.reassigned, 0)).toBe(total);
 
         const left = await harness.run(async (ctx: any) => await ctx.db.botOwners.findMany({ where: { ownerId: guest } }));

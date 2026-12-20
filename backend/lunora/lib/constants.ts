@@ -32,3 +32,6 @@ export const RATE_LIMIT_PERIODS = {
     HOUR: ONE_HOUR_MS,
     MINUTE: 60 * 1000,
 } as const;
+
+/** D1 queries one Worker invocation may run on the Free plan; past it, every further query of the invocation fails. */
+export const INVOCATION_D1_QUERIES = 50;

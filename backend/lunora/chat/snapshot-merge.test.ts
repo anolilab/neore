@@ -515,7 +515,7 @@ describe("a guest's snapshot links merging into an account", () => {
             expect(first).toMatchObject({ done: false, moved: 1 });
 
             await harness.run(async (context: any) => {
-                const claim = await claimMakerSlot(context, "user", NOW + DAY);
+                const claim = await claimMakerSlot(context, "user", NOW + DAY, () => undefined);
 
                 expect(claim.kind).toBe("claimed");
 

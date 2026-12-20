@@ -11,6 +11,7 @@
  * the durable side of the fence, and a create that dies at any point leaves rows the drain reaches.
  */
 import type { QueryCtx } from "../../_generated/server";
+import { earliestErasingMark } from "../../lib/account-moves";
 
 /**
  * How long a create may keep writing, counted from the start of its invocation. Far above what three writes take, and the same as a pin
@@ -37,14 +38,13 @@ export const snapshotCreateMayWrite = (deadline: number): boolean => Date.now() 
  * only stands for a later time, so it never shortens the wait. Read on the primary.
  */
 export const snapshotCreatesInFlightUntil = async (context: Pick<QueryCtx, "db">, userId: string, now: number): Promise<number | null> => {
-    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
-    const marks = page.filter((row) => row.kind === "erasing").map((row) => row.createdAt);
+    const earliest = await earliestErasingMark(context, userId);
 
-    if (marks.length === 0) {
+    if (earliest === null) {
         return null;
     }
 
-    const until = Math.min(...marks) + SNAPSHOT_CREATE_LEASE_MS + SNAPSHOT_ERASE_MARGIN_MS;
+    const until = earliest + SNAPSHOT_CREATE_LEASE_MS + SNAPSHOT_ERASE_MARGIN_MS;
 
     return until > now ? until : null;
 };

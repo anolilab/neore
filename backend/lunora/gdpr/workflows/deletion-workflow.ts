@@ -91,6 +91,32 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
             });
         };
 
+        /**
+         * Waits, a minute a round, until a check answers that nothing is in flight any more. Each round is a durable step (`<check>-<round>`)
+         * and each wait another (`<wait>-<round>`), so a replay reads the answers it already has. A check that answers no time, or anything
+         * but one, means nothing is in flight; past `maxRounds` the erasure fails with `failure`.
+         */
+        const waitUntilClear = async (
+            names: { check: string; wait: string },
+            maxRounds: number,
+            failure: string,
+            run: (round: number) => Promise<unknown>,
+        ): Promise<void> => {
+            for (let round = 0; ; round += 1) {
+                const { until } = (await context.step.do(`${names.check}-${String(round)}`, async () => await run(round))) as { until: number | null };
+
+                if (typeof until !== "number") {
+                    return;
+                }
+
+                if (round >= maxRounds) {
+                    throw new Error(failure);
+                }
+
+                await context.step.sleep(`${names.wait}-${String(round)}`, "1 minute");
+            }
+        };
+
         // The successor is started by a step this run waits on, so the run ends only once the next one is accepted. Its id comes from
         // this instance's, so a retried step or a redelivered start finds the same instance instead of making a second.
         const continueInNewRun = async (): Promise<void> => {
@@ -235,28 +261,17 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
 
         // A pin write that renewed its lease before the marker may still be in flight. Its lease runs out within a minute, so the sweeps
         // below start only once none is in flight: a write that commits after a sweep would otherwise keep its pins.
-        for (let round = 0; ; round += 1) {
-            const { until } = (await context.step.do(
-                `pin-writes-in-flight-${String(round)}`,
-                async () =>
-                    await context.run(
-                        internal.lib.account_moves.eraseWaitFor,
-                        { userId: args.userId },
-                        { dedupId: stepDedupId(scope, "pin-writes-in-flight", round) },
-                    ),
-            )) as { until: number | null };
-
-            // No lease left in flight answers null; anything but a time is treated the same way.
-            if (typeof until !== "number") {
-                break;
-            }
-
-            if (round >= PIN_WRITE_WAIT_ROUNDS) {
-                throw new Error("pin-writes-in-flight: pin writes were still in flight after the wait");
-            }
-
-            await context.step.sleep(`pin-writes-wait-${String(round)}`, "1 minute");
-        }
+        await waitUntilClear(
+            { check: "pin-writes-in-flight", wait: "pin-writes-wait" },
+            PIN_WRITE_WAIT_ROUNDS,
+            "pin-writes-in-flight: pin writes were still in flight after the wait",
+            async (round) =>
+                await context.run(
+                    internal.lib.account_moves.eraseWaitFor,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "pin-writes-in-flight", round) },
+                ),
+        );
 
         // One pass over every page of owner shards. Each durable step covers up to `SWEEP_ROUTES_PER_STEP` routes, swept by repeated
         // budgeted actions (`erasePinsOnOwnerShards`, one page each), so the step count stays under the workflow's cap and no step result
@@ -1127,28 +1142,17 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
         // create wrote, whether or not it lived to look again or to back out, is in the tables the drain reads. The marker went up before
         // `erase-pins-grace`, so the wait is nearly always already over; it is here so the drain does not rest on how long the steps between
         // happened to take. A create that starts after the marker refuses (the draft reads it).
-        for (let round = 0; ; round += 1) {
-            const { until } = (await context.step.do(
-                `snapshot-creates-in-flight-${String(round)}`,
-                async () =>
-                    await context.run(
-                        internal.gdpr.steps.deletion_steps.snapshotCreatesInFlight,
-                        { userId: args.userId },
-                        { dedupId: stepDedupId(scope, "snapshot-creates-in-flight", round) },
-                    ),
-            )) as { until: number | null };
-
-            // No create left that may write answers null; anything but a time is treated the same way.
-            if (typeof until !== "number") {
-                break;
-            }
-
-            if (round >= SNAPSHOT_CREATE_WAIT_ROUNDS) {
-                throw new Error("snapshot-creates-in-flight: a snapshot create could still write after the wait");
-            }
-
-            await context.step.sleep(`snapshot-creates-wait-${String(round)}`, "1 minute");
-        }
+        await waitUntilClear(
+            { check: "snapshot-creates-in-flight", wait: "snapshot-creates-wait" },
+            SNAPSHOT_CREATE_WAIT_ROUNDS,
+            "snapshot-creates-in-flight: a snapshot create could still write after the wait",
+            async (round) =>
+                await context.run(
+                    internal.gdpr.steps.deletion_steps.snapshotCreatesInFlight,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "snapshot-creates-in-flight", round) },
+                ),
+        );
 
         // The snapshot links once more, while the erasing marker still stands: a create that began before the marker, and wrote its rows
         // after the first drain above, is taken here (a create that starts after the marker refuses, and one that looks again after its

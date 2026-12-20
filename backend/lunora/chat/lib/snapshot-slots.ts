@@ -185,12 +185,8 @@ const insertingPlace =
  * is inserted and throws when the create may no longer write (`snapshot-lease.ts`), so a claim that stalled in its rounds writes nothing
  * past its create's deadline.
  */
-export const claimMakerSlot = async (
-    ctx: Pick<MutationCtx, "db" | "now">,
-    makerId: string,
-    expiresAt: number,
-    beforeInsert: () => void = () => {},
-): Promise<SlotClaim> => await placeMakerSlot(ctx, makerId, insertingPlace(ctx, makerId, expiresAt, beforeInsert), SLOT_CLAIM_ROUNDS);
+export const claimMakerSlot = async (ctx: Pick<MutationCtx, "db" | "now">, makerId: string, expiresAt: number, beforeInsert: () => void): Promise<SlotClaim> =>
+    await placeMakerSlot(ctx, makerId, insertingPlace(ctx, makerId, expiresAt, beforeInsert), SLOT_CLAIM_ROUNDS);
 
 /**
  * One round of {@link claimMakerSlot}, for a caller with a statement budget to keep (a guest merge's link that holds no place): a place
@@ -200,6 +196,7 @@ export const claimMakerSlotOnce = async (ctx: Pick<MutationCtx, "db" | "now">, m
     await placeMakerSlot(
         ctx,
         makerId,
+        // No deadline to keep: a merge moves links that already exist, it is no create an erasure waits out (`snapshot-lease.ts`).
         insertingPlace(ctx, makerId, expiresAt, () => {}),
         1,
     );

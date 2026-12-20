@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { BackfillCall, BackfillRequest } from "../../../scripts/data-migrations";
 import { runEmailCanonicalBackfill } from "../../../scripts/data-migrations";
 import type { Id } from "../_generated/dataModel";
+import { INVOCATION_D1_QUERIES } from "../lib/constants";
 import schema from "../schema";
 import {
     checkEmailCanonical,
@@ -24,7 +25,6 @@ import {
     EMAIL_CANONICAL_SETTLE_MS,
     fillEmailCanonical,
     fillEmailCanonicalBatch,
-    INVOCATION_D1_QUERIES,
     PATCH_IF_ATTEMPTS,
 } from "./email-canonical-backfill";
 

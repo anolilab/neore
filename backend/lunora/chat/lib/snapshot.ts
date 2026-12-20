@@ -33,8 +33,8 @@ export const SNAPSHOT_TOOL_FIELD_CHARS = 4000;
 
 /**
  * Live (unexpired) snapshots one person owns, one chat holds, and one person made (an admin grantee's links on other people's chats
- * count against the maker, `chat/lib/snapshot-slots.ts`). The per-chat cap is also what keeps ending a chat's links in one job under
- * the Worker's 50 `.global()` statements, with the removal batch of `snapshot-store.ts`.
+ * count against the maker, `chat/lib/snapshot-slots.ts`). The per-chat cap is also what keeps ending a chat's links in few jobs: each job removes one
+ * batch (`snapshot-store.ts`), sized to stay under the Worker's 50 `.global()` statements, and schedules the next while links remain.
  */
 export const SNAPSHOT_MAX_PER_OWNER = 50;
 export const SNAPSHOT_MAX_PER_MAKER = 50;
