@@ -672,7 +672,10 @@ Rules in `apps/web/src/AGENTS.md`; the reasoning is here. A bearer address is a 
   memory persistence, no stored first address or referrer, no session recording.
 - **The referrer.** The page sends `no-referrer`: the response header (`security-middleware.ts#referrerPolicyFor`, built
   from the request's own `pathname` and `search`, which `withSecurityHeaders` requires) and a head meta tag for arriving by
-  navigating inside the app (`bearerReferrerMeta`; the snapshot route sets its own).
+  navigating inside the app (`bearerReferrerMeta`; the snapshot route sets its own). Start answers a protocol-relative address
+  (`//snapshot/<token>`) with a 308 before any request middleware runs, so the Worker's own entry (`src/server.ts`, named as
+  `main` in `wrangler.jsonc`; `middleware/bearer-redirect.ts`) adds the header to a redirect from a bearer path. Keep `main`
+  on that file: the package's default entry skips it.
 - **Tests.** Every spelling the checks must handle (plain, locale-prefixed, encoded at any depth, protocol-relative,
   backslash, JSON-escaped, nested, decoys) is one row of `lib/snapshot-link-test-kit.ts`. The path matcher, the destination
   reading, the referrer meta, the response header, PostHog's options and the event redaction all run the whole table, so a

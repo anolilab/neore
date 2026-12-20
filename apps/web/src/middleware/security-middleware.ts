@@ -203,7 +203,7 @@ const DEFAULT_REFERRER_POLICY = "strict-origin-when-cross-origin";
  * nor a request it makes (an image or a font) names the address, to this origin or to any other. The same goes for a page whose
  * `redirectTo` names a snapshot link (the sign-in page it is sent to): its own address holds the token. Every other page keeps the default.
  */
-const referrerPolicyFor = (pathname: string, search: string): string => (isBearerPage(pathname, search) ? "no-referrer" : DEFAULT_REFERRER_POLICY);
+export const referrerPolicyFor = (pathname: string, search: string): string => (isBearerPage(pathname, search) ? "no-referrer" : DEFAULT_REFERRER_POLICY);
 
 /**
  * Copies `response` with the app's security headers applied. A `fetch`-made

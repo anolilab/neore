@@ -80,6 +80,9 @@ vi.mock("@/lib/lunora/crpc", () => {
 
 const { default: SnapshotShare } = await import("./snapshot-share");
 
+/** The link the create mock hands back (`tok`), as the read-only box shows it. */
+const CREATED_LINK_RE = /\/snapshot\/tok$/u;
+
 const draftOf = (overrides: Record<string, unknown> = {}) => {
     return { canUseOrganization: true, digest: "digest-1", messages: [{ parts: [{ text: "hello", type: "text" }], role: "user" }], ...overrides };
 };
@@ -254,6 +257,48 @@ describe("SnapshotShare", () => {
             expect(mocks.toast.info).toHaveBeenCalledTimes(2);
         });
         expect(mocks.toast.info).toHaveBeenLastCalledWith("Could not copy automatically. Copy the snapshot link below.");
+    });
+
+    describe("after a link was made", () => {
+        const row = (id: string, title: string) => {
+            return { audience: "anyone", createdAt: 1, expiresAt: 2, id, includesToolDetails: false, messageCount: 1, threadId: "t", title };
+        };
+
+        const createLink = async () => {
+            Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
+            mocks.create.mockResolvedValue({ expiresAt: 1, id: "s1", token: "tok" });
+            setup();
+            await review();
+            fireEvent.click(screen.getByRole("button", { name: "Create link" }));
+            await screen.findByDisplayValue(CREATED_LINK_RE);
+        };
+
+        it("stops offering to copy the link once that snapshot is revoked", async () => {
+            mocks.list.mockResolvedValue([row("s1", "First")]);
+            await createLink();
+            expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+
+            fireEvent.click(await screen.findByRole("button", { name: "Revoke the snapshot link of First" }));
+
+            await waitFor(() => {
+                expect(mocks.toast.success).toHaveBeenCalledWith("Snapshot link revoked");
+            });
+            expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
+            expect(screen.queryByDisplayValue(CREATED_LINK_RE)).toBeNull();
+        });
+
+        it("keeps offering to copy the link when another snapshot is revoked", async () => {
+            mocks.list.mockResolvedValue([row("s1", "First"), row("s2", "Second")]);
+            await createLink();
+
+            fireEvent.click(await screen.findByRole("button", { name: "Revoke the snapshot link of Second" }));
+
+            await waitFor(() => {
+                expect(mocks.toast.success).toHaveBeenCalledWith("Snapshot link revoked");
+            });
+            expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+            expect(screen.getByDisplayValue(CREATED_LINK_RE)).toBeTruthy();
+        });
     });
 
     it("says the links could not be loaded, with a retry, rather than showing no links", async () => {
