@@ -101,6 +101,17 @@ describe(ThreadSelectionBar, () => {
         expect(container.textContent).toContain("4 chats selected");
     });
 
+    it("offers \"Add to collection\" only when the screen gives it, and opens the picker with it", () => {
+        expect(mount().container.textContent).not.toContain("Add to collection");
+
+        const onAddToCollection = vi.fn();
+        const { container } = mount({ addToCollectionLabel: "Add to collection", onAddToCollection });
+
+        press(container, "Add to collection");
+
+        expect(onAddToCollection).toHaveBeenCalledTimes(1);
+    });
+
     it("asks for the action that was pressed", () => {
         const { container, onAction } = mount();
 

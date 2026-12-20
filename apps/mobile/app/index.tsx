@@ -4,6 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, FlatList, Platform, Pressable, Text, View } from "react-native";
 
 import { useAuth } from "@/auth/auth-state";
+import { CollectionHeader } from "@/chat/collections/collection-header";
+import { buildListItems, shownThreadIds } from "@/chat/collections/list-items";
+import { fill } from "@/chat/collections/text";
+import type { CollectionChange } from "@/chat/collections/use-collection-controls";
+import { useCollectionControls } from "@/chat/collections/use-collection-controls";
 import { forgetLastThread, lastChatToReopen } from "@/chat/last-thread-store";
 import { canClaimLaunchReopen } from "@/chat/launch-reopen";
 import { returnedPrompts, useUnsavedChats } from "@/chat/returned-prompts";
@@ -25,8 +30,8 @@ import { isAtLeastAsNew, mergeRows } from "@/offline/merge";
 import { OfflineBanner } from "@/offline/offline-banner";
 import { useOffline, useWriteControl } from "@/offline/offline-context";
 import type { ThreadPage } from "@/offline/thread-list";
-import { combineFirstPage, listNotice, loadCachedThreads, persistThreadPage, readLiveThreadList } from "@/offline/thread-list";
-import type { ShownStatus, ThreadRow } from "@/offline/types";
+import { combineFirstPage, listNotice, loadCachedCollections, loadCachedThreads, persistThreadPage, readLiveThreadList } from "@/offline/thread-list";
+import type { CollectionRow, ShownStatus, ThreadRow } from "@/offline/types";
 import { useHostStatuses } from "@/offline/use-host-statuses";
 
 /** Threads per request. The list asks for the next page when its end comes into view. */
@@ -37,13 +42,35 @@ const MAX_PAGES_PER_LOAD = 5;
 
 const fetchThreadPage = async (cursor: string | null, startedAt: number): Promise<ThreadPage> => {
     const data = await getClient().query(api.chat.composite.getThreadListData, { paginationOpts: { cursor, numItems: PAGE_SIZE } });
+    // eslint-disable-next-line no-underscore-dangle -- `_id` is the Lunora document id, not a private field
+    const onPage = new Set(data.threads.page.map((thread) => thread._id as string));
+    // A collection's members come apart from the page, since one can sit past it. They ride the first read only: a later page that
+    // carried them would show a listed chat on a page of archived ones, and the read-through of archived pages would stop there.
+    // They pass the same checks as the page's rows.
+    const read
+        = cursor === null
+            // eslint-disable-next-line no-underscore-dangle -- `_id` is the Lunora document id, not a private field
+            ? [...data.threads.page, ...data.collectedThreads.filter((thread) => !onPage.has(thread._id as string))]
+            : data.threads.page;
 
     return {
+        collections: data.threadCollections.map((collection): CollectionRow => {
+            /* eslint-disable no-underscore-dangle -- `_id` is the Lunora document id, not a private field */
+            return {
+                color: collection.color,
+                id: collection._id,
+                name: collection.name,
+                syncedAt: startedAt,
+                updatedAt: collection.updatedAt,
+                ...collection.pinnedAt !== undefined && collection.pinnedAt !== null && { pinnedAt: collection.pinnedAt },
+            };
+            /* eslint-enable no-underscore-dangle */
+        }),
         continueCursor: data.threads.continueCursor,
         // A locked thread's title is its content: it is listed, never saved to the device.
         // A chat whose delete has started is refused for good (`deletedIds`); the server may answer a read of it until its purge ends.
         deletedIds: new Set(
-            data.threads.page
+            read
                 .filter((thread) => thread.deletingAt !== undefined && thread.deletingAt !== null)
                 // eslint-disable-next-line no-underscore-dangle -- `_id` is the Lunora document id, not a private field
                 .map((thread) => thread._id as string),
@@ -51,10 +78,10 @@ const fetchThreadPage = async (cursor: string | null, startedAt: number): Promis
         isDone: data.threads.isDone,
         lockedIds: new Set(
             // eslint-disable-next-line no-underscore-dangle -- `_id` is the Lunora document id, not a private field
-            data.threads.page.filter((thread) => thread.lockedAt !== undefined && thread.lockedAt !== null).map((thread) => thread._id as string),
+            read.filter((thread) => thread.lockedAt !== undefined && thread.lockedAt !== null).map((thread) => thread._id as string),
         ),
         // A chat whose delete has started is still on the server until its purge ends: it is gone for the person already.
-        rows: data.threads.page.filter((thread) => thread.deletingAt === undefined || thread.deletingAt === null).map((thread): ThreadRow => {
+        rows: read.filter((thread) => thread.deletingAt === undefined || thread.deletingAt === null).map((thread): ThreadRow => {
             /* eslint-disable no-underscore-dangle -- `_id` and `_creationTime` are the Lunora document fields, not private ones */
             return {
                 id: thread._id,
@@ -62,7 +89,13 @@ const fetchThreadPage = async (cursor: string | null, startedAt: number): Promis
                 syncedAt: startedAt,
                 title: thread.title || "Untitled",
                 updatedAt: thread.updatedAt ?? thread._creationTime,
+                ...thread.awaitingInput !== undefined && thread.awaitingInput !== null && { awaitingInput: thread.awaitingInput },
+                ...thread.collectionId !== undefined && thread.collectionId !== null && { collectionId: thread.collectionId },
+                ...thread.lockedAt !== undefined && thread.lockedAt !== null && { isLocked: true as const },
+                ...thread.lastReplyAt !== undefined && thread.lastReplyAt !== null && { lastReplyAt: thread.lastReplyAt },
+                ...thread.lastViewedAt !== undefined && thread.lastViewedAt !== null && { lastViewedAt: thread.lastViewedAt },
                 ...thread.runner === "host" && { runner: "host" as const },
+                ...thread.snoozedUntil !== undefined && thread.snoozedUntil !== null && { snoozedUntil: thread.snoozedUntil },
             };
             /* eslint-enable no-underscore-dangle */
         }),
@@ -101,6 +134,11 @@ const ThreadList = () => {
     const manageChats = useWriteControl("manage");
     const statuses = useHostStatuses();
     const [threads, setThreads] = useState<ThreadRow[]>([]);
+    const [collections, setCollections] = useState<CollectionRow[]>([]);
+    // The collections the person folded away: a header stays, its chats leave the list.
+    const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+    // When the list was last read, for the snoozes that have ended by then.
+    const [readAt, setReadAt] = useState(() => Date.now());
     // Once live data is in, a late read of the cache must not touch the list.
     const hasLiveData = useRef(false);
     // The same fact for the render: until live data is in, every row is a saved copy and a running one reads "Last seen".
@@ -133,11 +171,12 @@ const ThreadList = () => {
 
         // The saved list paints first. Live rows replace it when they arrive, and a cached row never replaces a newer live one.
         const showCached = async () => {
-            const cached = await loadCachedThreads(cache);
+            const [cached, cachedCollections] = await Promise.all([loadCachedThreads(cache), loadCachedCollections(cache)]);
 
             if (!isCancelled) {
                 if (!hasLiveData.current && cached.length > 0) {
                     setThreads((current) => mergeRows(current, cached));
+                    setCollections(cachedCollections);
                 }
 
                 // Not "checked" while the account's cache is still binding: nothing is known about what is saved yet.
@@ -194,6 +233,13 @@ const ThreadList = () => {
                     hasLiveData.current = true;
                     setIsLive(true);
                     setThreads(shown);
+
+                    // The answer holds the whole collection list: a collection missing from it is gone.
+                    if (result.page.collections !== undefined) {
+                        setCollections(result.page.collections);
+                    }
+
+                    setReadAt(result.startedAt);
                     // A chat the list no longer holds is not picked, so it is not picked again when a later page brings it back.
                     setPicked((current) =>
                         keepListed(
@@ -334,11 +380,49 @@ const ThreadList = () => {
     };
 
     const listed = threads.filter((thread) => isListed(thread));
-    // A refresh that removes a chat must not leave it picked: only the chats the list still holds count.
-    const selection = keepListed(
-        picked,
-        listed.map((thread) => thread.id),
-    );
+    const items = buildListItems({ collapsed, collections, now: readAt, showStatus: isLive, threads });
+    const onScreen = shownThreadIds(items);
+    // A refresh that removes a chat, or a fold that hides one, must not leave it picked: only the chats on screen count.
+    const selection = keepListed(picked, onScreen);
+
+    // An outcome is told above the rows, and read out on iOS (queued, so the new selected count does not cut it short).
+    const tell = (message: string) => {
+        setActionNotice(message);
+
+        if (Platform.OS === "ios") {
+            AccessibilityInfo.announceForAccessibilityWithOptions(message, { queue: true });
+        }
+    };
+
+    const onCollectionChange = (change: CollectionChange) => {
+        if (change.kind !== "reread") {
+            // What the call took in or archived is no longer picked; it is picked again only by a new choice.
+            setPicked((current) => without(current, change.ids));
+        }
+
+        if (change.kind === "archived") {
+            const archived = new Set(change.ids);
+
+            // After the answer, never before: the members leave their section, and stay filed (the header counts them).
+            setThreads((current) =>
+                current.map((thread) => {
+                    return { ...thread, ...archived.has(thread.id) && { status: "archived" } };
+                }),
+            );
+        }
+
+        // The list answers for what the call did to the collections and chats it did not name.
+        setRereadTick((tick) => tick + 1);
+    };
+
+    const controls = useCollectionControls({
+        canWrite: !manageChats.disabled,
+        collections,
+        notify: tell,
+        onChange: onCollectionChange,
+        selection,
+        threads,
+    });
 
     const runAction = async (action: ThreadAction) => {
         if (isActing) {
@@ -388,15 +472,8 @@ const ThreadList = () => {
             setRereadTick((tick) => tick + 1);
         }
 
-        const message = describeResult(action, result);
-
         setPicked((current) => without(current, result.done));
-        setActionNotice(message);
-
-        if (Platform.OS === "ios") {
-            // Queued, so the new selected count read out after it does not cut the result short.
-            AccessibilityInfo.announceForAccessibilityWithOptions(message, { queue: true });
-        }
+        tell(describeResult(action, result));
 
         setIsActing(false);
     };
@@ -430,7 +507,7 @@ const ThreadList = () => {
     };
     const selectEvery = () => {
         if (!isActing) {
-            setPicked(selectAll(listed.map((thread) => thread.id)));
+            setPicked(selectAll(onScreen));
         }
     };
 
@@ -447,12 +524,27 @@ const ThreadList = () => {
                 </Text>
                 )
                 : null}
+            {controls.offer
+                ? (
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: controls.isBusy }}
+                    disabled={controls.isBusy}
+                    onPress={controls.restore}
+                    style={{ minHeight: 44, paddingHorizontal: 16 }}
+                >
+                    <Text style={{ fontWeight: "600" }}>{controls.restoreLabel}</Text>
+                </Pressable>
+                )
+                : null}
             {isSelecting
                 ? (
                 <ThreadSelectionBar
+                    addToCollectionLabel={controls.text.addToCollection}
                     count={selection.size}
                     disabled={manageChats.disabled || isActing}
                     onAction={onBarAction}
+                    onAddToCollection={controls.openPicker}
                     onCancel={cancelSelection}
                     onSelectAll={selectEvery}
                     reason={manageChats.reason}
@@ -460,9 +552,9 @@ const ThreadList = () => {
                 )
                 : null}
         <FlatList
-            data={listed}
+            data={items}
             extraData={selection}
-            keyExtractor={(thread) => thread.id}
+            keyExtractor={(item) => item.key}
             ListHeaderComponent={(
                 <>
                     <OfflineBanner syncedAt={syncedAt} />
@@ -502,10 +594,39 @@ const ThreadList = () => {
               )}
             onEndReached={loadMore}
             onEndReachedThreshold={0.5}
-            renderItem={({ item }) => (
+            renderItem={({ item }) => {
+                if (item.kind === "collection") {
+                    return (
+                        <CollectionHeader
+                            collection={item.collection}
+                            isCollapsed={item.isCollapsed}
+                            onOpenMenu={isSelecting || controls.openMenu === undefined ? undefined : () => controls.openMenu?.(item.collection)}
+                            onToggle={() => {
+                                setCollapsed((current) => {
+                                    const next = new Set(current);
+
+                                    if (!next.delete(item.collection.id)) {
+                                        next.add(item.collection.id);
+                                    }
+
+                                    return next;
+                                });
+                            }}
+                            summary={item.summary}
+                            text={controls.text}
+                        />
+                    );
+                }
+
+                const { thread } = item;
+                const { isMember, isSnoozed } = item;
+
+                return (
                 <ThreadListRow
-                    href={`/chat/${item.id}`}
-                    isSelected={selection.has(item.id)}
+                    href={`/chat/${thread.id}`}
+                    isDimmed={isMember && isSnoozed}
+                    isIndented={isMember}
+                    isSelected={selection.has(thread.id)}
                     isSelecting={isSelecting}
                     onToggle={() => {
                         // The running batch settles against the picks it started with, so they stay put until it ends.
@@ -514,14 +635,19 @@ const ThreadList = () => {
                         }
 
                         hasPicked.current = true;
-                        setPicked((current) => toggleSelected(current, item.id));
+                        setPicked((current) => toggleSelected(current, thread.id));
                     }}
-                    title={item.title}
+                    title={thread.title}
                 >
-                    {statusLine(item, statuses.get(item.id), isOffline, isLive)}
+                    {statusLine(thread, statuses.get(thread.id), isOffline, isLive)}
+                    {isMember && isSnoozed
+                        ? <Text style={{ fontSize: 12 }}>{fill(controls.text.snoozedUntil, { when: new Date(thread.snoozedUntil ?? 0).toLocaleString() })}</Text>
+                        : null}
                 </ThreadListRow>
-            )}
+                );
+            }}
         />
+            {controls.overlays}
         </View>
     );
 };

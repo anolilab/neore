@@ -2,11 +2,29 @@
 export type Synced<T> = T & { syncedAt: number };
 
 export interface CachedThread {
+    /** A run is waiting for the person's answer. Saved rows from before this field read as not asking. */
+    awaitingInput?: "approval" | "question";
+    /** The collection the chat is filed in. A row saved before collections existed reads as uncollected. */
+    collectionId?: string;
     id: string;
+    /** Set on a live row the server lists as a locked stub. Never saved: a locked chat is not cached. */
+    isLocked?: true;
+    lastReplyAt?: number;
+    lastViewedAt?: number;
     /** "host" for a thread run on a paired computer. */
     runner?: "host";
+    snoozedUntil?: number;
     status: string;
     title: string;
+    updatedAt: number;
+}
+
+/** A collection of the person's own chats, as the list saves it. The name is text the person typed, like a chat title. */
+export interface CachedCollection {
+    color: string;
+    id: string;
+    name: string;
+    pinnedAt?: number;
     updatedAt: number;
 }
 
@@ -35,6 +53,7 @@ export interface CachedStatus {
 }
 
 export type ThreadRow = Synced<CachedThread>;
+export type CollectionRow = Synced<CachedCollection>;
 export type MessageRow = Synced<CachedMessage> & { updatedAt: number };
 export type StatusRow = Synced<CachedStatus>;
 /** A status as a screen shows it: `fromCache` is true until a live read has replaced the saved copy. */

@@ -31,6 +31,18 @@
   Android Auto Backup never copies the cache directory, so no backup rule is needed (the secure-store plugin owns the
   app's backup rules). `PRAGMA user_version` (`SCHEMA_VERSION` in `cache.ts`) drops and recreates the tables on a
   mismatch: bump it with any `SCHEMA` change. The screens are keyed by the signed-in account.
+- **Collections** (`src/chat/collections/`) — a person's own chats filed under a name, from `getThreadListData`'s `threadCollections`
+  and `collectedThreads` (a member can sit past the page). The saved copy holds each chat's `collectionId`, `awaitingInput`,
+  `lastReplyAt`, `lastViewedAt`, `snoozedUntil` and the collection list (`cached_collections`, replaced whole by each live answer,
+  an older read refused by its stamp); schema 3 adds the columns to a saved file and keeps its chats. A chat renders once, inside
+  its section; one whose collection is unknown renders plain. The header's state (`collectionStatusOf` from client-runtime over
+  `memberStateOf`) is shown only after a live read, never from the saved copy, and reads each root alone (no descendants are
+  loaded). Every collection write is one `onlineOnly: true` call (charged once), offered only while `canWrite`; "Archive all"
+  always asks first and changes nothing before the answer, "Restore all" is offered for 10 s and only when it archived a chat.
+  The collection's members ride the FIRST read of the list only (a later page that carried them would end the read-through of
+  archived pages early), and that read clears `collection_id` of every saved chat it does not list (`unfileThreads`): taking a chat
+  out moves no stamp, so a plain save could not. Only the chats on screen can be picked (a folded collection's are not).
+  The words are per-language tables (`text.ts`, `pickByLocale`); a count follows a colon, never a plural phrase.
 - **Sending a message** (`src/chat/start-send.ts`, `chat-api.ts`, `unsent-send.ts`):
   - One `clientMessageId` per composed message, sent on `/v1/chat` and reused on every retry: the server saves it once.
   - 409 `CHAT_START_IN_PROGRESS`: the first try is still saving. Wait and resend (past the server's 2-minute lease); not a failure.

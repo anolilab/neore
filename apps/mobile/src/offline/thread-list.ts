@@ -3,11 +3,13 @@ import type { ScopedCache } from "./cache";
 import { isNetworkFailure } from "./connectivity";
 import { mergeRows } from "./merge";
 import { settleQuietly } from "./quietly";
-import type { ThreadRow } from "./types";
+import type { CollectionRow, ThreadRow } from "./types";
 
 export const OFFLINE_EMPTY_NOTICE = "You are offline and nothing is saved on this device yet.";
 
 export interface ThreadPage {
+    /** The person's collections as this read answered them: the whole list, not a page of it. Absent for a page that carries none. */
+    collections?: CollectionRow[];
     continueCursor: string | null;
     /** Threads whose delete has started: refused for good, and forgotten like a locked one. */
     deletedIds?: ReadonlySet<string>;
@@ -36,6 +38,15 @@ export const loadCachedThreads = async (cache: ScopedCache | undefined): Promise
     }
 };
 
+/** The saved collection list. An unreadable cache is an empty one. */
+export const loadCachedCollections = async (cache: ScopedCache | undefined): Promise<CollectionRow[]> => {
+    try {
+        return await cache?.loadCollections() ?? [];
+    } catch {
+        return [];
+    }
+};
+
 /**
  * Saves one live page, stamped with the moment its read began. A locked thread is forgotten instead. Only a page
  * that is the whole list (the first page, and the end of it) may prune: a thread missing from a partial page proves
@@ -44,6 +55,11 @@ export const loadCachedThreads = async (cache: ScopedCache | undefined): Promise
 export const persistThreadPage = (cache: ScopedCache | undefined, page: ThreadPage, { isComplete, startedAt }: { isComplete: boolean; startedAt: number }): void => {
     settleQuietly(cache?.saveThreads(page.rows.filter((thread) => !page.lockedIds.has(thread.id) && !page.deletedIds?.has(thread.id)), { syncedAt: startedAt }));
     settleQuietly(cache?.forgetThreads([...page.lockedIds, ...page.deletedIds ?? []]));
+
+    // Every page answers with the whole collection list, so any read may replace the saved one (an older read is refused by its stamp).
+    if (page.collections !== undefined) {
+        settleQuietly(cache?.saveCollections(page.collections, { syncedAt: startedAt }));
+    }
 
     // A locked chat shows no content, and a prompt kept for it is content: it goes too, until a read of the chat succeeds.
     for (const lockedId of page.lockedIds) {
@@ -58,6 +74,16 @@ export const persistThreadPage = (cache: ScopedCache | undefined, page: ThreadPa
 
     if (isComplete) {
         settleQuietly(cache?.pruneThreads(page.rows.map((thread) => thread.id), { readStartedAt: startedAt }));
+    }
+};
+
+/**
+ * What only the first read of the list can say: it lists every chat that is in a collection, wherever it sits, so a saved chat it
+ * does not list is in none now (taken out here or on another device, which moves no stamp that would let the live row win).
+ */
+const unfileUnlisted = (cache: ScopedCache | undefined, page: ThreadPage, startedAt: number): void => {
+    if (page.collections !== undefined) {
+        settleQuietly(cache?.unfileThreads(page.rows.map((thread) => thread.id), { readStartedAt: startedAt }));
     }
 };
 
@@ -80,6 +106,7 @@ export const readLiveThreadList = async ({
         const page = await fetchFirstPage(startedAt);
 
         persistThreadPage(cache, page, { isComplete: page.isDone, startedAt });
+        unfileUnlisted(cache, page, startedAt);
 
         return { kind: "page", page, startedAt };
     } catch (error: unknown) {

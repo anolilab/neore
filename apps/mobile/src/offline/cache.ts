@@ -1,5 +1,5 @@
 import type { SqlDatabase, SqlParameter as SqlParametereter } from "./sql";
-import type { CachedMessage, CachedStatus, CachedThread, MessageRow, StatusRow, ThreadRow } from "./types";
+import type { CachedCollection, CachedMessage, CachedStatus, CachedThread, CollectionRow, MessageRow, StatusRow, ThreadRow } from "./types";
 
 export const MAX_MESSAGES_PER_THREAD = 50;
 export const MAX_THREADS_WITH_MESSAGES = 20;
@@ -14,6 +14,19 @@ CREATE TABLE IF NOT EXISTS cached_threads (
     title TEXT NOT NULL,
     status TEXT NOT NULL,
     runner TEXT,
+    updated_at INTEGER NOT NULL,
+    synced_at INTEGER NOT NULL,
+    awaiting_input TEXT,
+    last_reply_at INTEGER,
+    last_viewed_at INTEGER,
+    snoozed_until INTEGER,
+    collection_id TEXT
+);
+CREATE TABLE IF NOT EXISTS cached_collections (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL,
+    pinned_at INTEGER,
     updated_at INTEGER NOT NULL,
     synced_at INTEGER NOT NULL
 );
@@ -45,13 +58,25 @@ CREATE TABLE IF NOT EXISTS cached_statuses (
 // eslint-disable-next-line unicorn/no-null -- the one place `undefined` becomes a NULL column
 const orNull = <T extends number | string>(value: T | undefined): T | null => value ?? null;
 
-const TABLES = ["cached_messages", "cached_statuses", "cached_threads", "cache_meta"] as const;
+const TABLES = ["cached_messages", "cached_statuses", "cached_threads", "cached_collections", "cache_meta"] as const;
 
 /**
  * Stored in the file (`PRAGMA user_version`). A file written under an older version is only a cache: unless setUp
  * has a step for that version, its tables are dropped and recreated. Bump it whenever SCHEMA changes.
  */
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
+
+/** Columns version three added to the saved chats, all nullable: a chat saved before them reads as having none of that state. */
+const THREAD_COLUMNS_ADDED_IN_3: ReadonlyArray<readonly [name: string, type: "INTEGER" | "TEXT"]> = [
+    ["awaiting_input", "TEXT"],
+    ["last_reply_at", "INTEGER"],
+    ["last_viewed_at", "INTEGER"],
+    ["snoozed_until", "INTEGER"],
+    ["collection_id", "TEXT"],
+];
+
+/** The key in `cache_meta` that holds when the saved collection list was read. */
+const COLLECTIONS_SYNCED_KEY = "collections_synced_at";
 
 /** The version guard of every upsert: a row is replaced only by a copy that is at least as new. */
 const newerThan = (table: string) =>
@@ -95,11 +120,25 @@ const MESSAGE_ROWS_PER_STATEMENT = 100;
 const RECENT_THREAD_IDS = `SELECT id FROM cached_threads ORDER BY updated_at DESC, id DESC LIMIT ${MAX_THREADS_WITH_MESSAGES}`;
 
 interface ThreadSql {
+    awaiting_input: string | null;
+    collection_id: string | null;
     id: string;
+    last_reply_at: number | null;
+    last_viewed_at: number | null;
     runner: string | null;
+    snoozed_until: number | null;
     status: string;
     synced_at: number;
     title: string;
+    updated_at: number;
+}
+
+interface CollectionSql {
+    color: string;
+    id: string;
+    name: string;
+    pinned_at: number | null;
+    synced_at: number;
     updated_at: number;
 }
 
@@ -138,6 +177,7 @@ export interface ScopedCache {
      * that is a positive signal, unlike a thread merely missing from a page.
      */
     forgetThreads: (threadIds: ReadonlyArray<string>) => Promise<void>;
+    loadCollections: () => Promise<CollectionRow[]>;
     loadMessages: (threadId: string) => Promise<MessageRow[]>;
     loadStatuses: () => Promise<StatusRow[]>;
     loadThreads: () => Promise<ThreadRow[]>;
@@ -150,13 +190,28 @@ export interface ScopedCache {
     pruneThreads: (liveThreadIds: ReadonlyArray<string>, options: { readStartedAt: number }) => Promise<void>;
 
     /**
+     * Replaces the saved collection list with one live answer. The answer holds every collection the person has (at most 20), so
+     * a collection missing from it is gone: unlike the chats, the list is replaced whole. A read that started before the saved
+     * list's own read is older and changes nothing.
+     */
+    saveCollections: (collections: ReadonlyArray<CachedCollection>, options?: SaveOptions) => Promise<void>;
+
+    /**
      * Saves messages. A message that carries its own `syncedAt` (when the read it came from started) is stamped with
      * that, not with `options.syncedAt`: rows of different reads saved together keep their own times, so an older read's
      * copy never looks newer than a later read's.
      */
     saveMessages: (threadId: string, messages: ReadonlyArray<CachedMessage & { syncedAt?: number }>, options?: SaveOptions) => Promise<void>;
+
     saveStatuses: (statuses: ReadonlyArray<CachedStatus>, options?: SaveOptions) => Promise<void>;
     saveThreads: (threads: ReadonlyArray<CachedThread>, options?: SaveOptions) => Promise<void>;
+
+    /**
+     * Takes the saved chats a first list read does not list out of their collection: that read lists every chat that is in one, so
+     * these are in none now. Taking a chat out moves no stamp, so a save could not do it. A chat saved by a read that began later
+     * is newer than this answer and stays as it is.
+     */
+    unfileThreads: (liveThreadIds: ReadonlyArray<string>, options: { readStartedAt: number }) => Promise<void>;
 }
 
 export interface OfflineCache {
@@ -204,7 +259,9 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
 
         const [stored] = await database.getAllAsync<{ user_version: number }>("PRAGMA user_version");
 
-        if (stored?.user_version === 1) {
+        const version = stored?.user_version;
+
+        if (version === 1) {
             // Version one has the same tables without the share text column. Add the column and keep the saved chats: their
             // share text is empty until a read replaces them, so they offer no share button in the meantime.
             const columns = await database.getAllAsync<{ name: string }>("PRAGMA table_info(cached_messages)");
@@ -213,7 +270,20 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                 // Nullable with no default: the saved rows read as NULL, which marks them as having no share text yet.
                 await database.execAsync("ALTER TABLE cached_messages ADD COLUMN share_text TEXT");
             }
-        } else if (stored?.user_version !== SCHEMA_VERSION) {
+        }
+
+        if (version === 1 || version === 2) {
+            // Versions one and two lack the chat state columns of version three. Add them and keep the saved chats: they read as
+            // uncollected, not asking and not snoozed until a live read replaces them. The collection table comes from SCHEMA below.
+            const columns = await database.getAllAsync<{ name: string }>("PRAGMA table_info(cached_threads)");
+
+            for (const [name, type] of THREAD_COLUMNS_ADDED_IN_3) {
+                if (columns.every((column) => column.name !== name)) {
+                    // eslint-disable-next-line no-await-in-loop -- one statement after the other
+                    await database.execAsync(`ALTER TABLE cached_threads ADD COLUMN ${name} ${type}`);
+                }
+            }
+        } else if (version !== SCHEMA_VERSION) {
             for (const table of TABLES) {
                 // eslint-disable-next-line no-await-in-loop -- one statement after the other
                 await database.execAsync(`DROP TABLE IF EXISTS ${table}`);
@@ -302,6 +372,21 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                         }
                     });
                 }),
+            loadCollections: () =>
+                scoped<CollectionRow[]>([], async () => {
+                    const rows = await database.getAllAsync<CollectionSql>("SELECT * FROM cached_collections ORDER BY updated_at ASC, id ASC");
+
+                    return rows.map((row) => {
+                        return {
+                            color: row.color,
+                            id: row.id,
+                            name: row.name,
+                            syncedAt: row.synced_at,
+                            updatedAt: row.updated_at,
+                            ...row.pinned_at !== null && { pinnedAt: row.pinned_at },
+                        };
+                    });
+                }),
             loadMessages: (threadId) =>
                 scoped<MessageRow[]>([], async () => {
                     const rows = await database.getAllAsync<MessageSql>("SELECT * FROM cached_messages WHERE thread_id = ? ORDER BY created_at ASC, id ASC", [
@@ -350,7 +435,12 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                             syncedAt: row.synced_at,
                             title: row.title,
                             updatedAt: row.updated_at,
+                            ...row.awaiting_input !== null && { awaitingInput: row.awaiting_input === "question" ? ("question" as const) : ("approval" as const) },
+                            ...row.collection_id !== null && { collectionId: row.collection_id },
+                            ...row.last_reply_at !== null && { lastReplyAt: row.last_reply_at },
+                            ...row.last_viewed_at !== null && { lastViewedAt: row.last_viewed_at },
                             ...row.runner === "host" && { runner: "host" as const },
+                            ...row.snoozed_until !== null && { snoozedUntil: row.snoozed_until },
                         };
                     });
                 }),
@@ -367,6 +457,34 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                             // eslint-disable-next-line no-await-in-loop -- statements of one transaction run in order
                             await removeThread(id);
                         }
+                    });
+                }),
+            saveCollections: (collections, options) =>
+                scoped<undefined>(undefined, async () => {
+                    const syncedAt = options?.syncedAt ?? now();
+
+                    await database.withTransactionAsync(async () => {
+                        const [stored] = await database.getAllAsync<{ value: string }>("SELECT value FROM cache_meta WHERE key = ?", [COLLECTIONS_SYNCED_KEY]);
+
+                        // A read that began before the saved list's read is older: it must not bring back a collection deleted since.
+                        if (stored !== undefined && Number(stored.value) > syncedAt) {
+                            return;
+                        }
+
+                        await database.runAsync("DELETE FROM cached_collections");
+
+                        for (const collection of collections) {
+                            // eslint-disable-next-line no-await-in-loop -- statements of one transaction run in order
+                            await database.runAsync(
+                                "INSERT INTO cached_collections (id, name, color, pinned_at, updated_at, synced_at) VALUES (?, ?, ?, ?, ?, ?)",
+                                [collection.id, collection.name, collection.color, orNull(collection.pinnedAt), collection.updatedAt, syncedAt],
+                            );
+                        }
+
+                        await database.runAsync(
+                            "INSERT INTO cache_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                            [COLLECTIONS_SYNCED_KEY, String(syncedAt)],
+                        );
                     });
                 }),
             saveMessages: (threadId, messages, options) =>
@@ -432,11 +550,26 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                         for (const thread of threads) {
                             // eslint-disable-next-line no-await-in-loop -- statements of one transaction run in order
                             await database.runAsync(
-                                `INSERT INTO cached_threads (id, title, status, runner, updated_at, synced_at) VALUES (?, ?, ?, ?, ?, ?)
+                                `INSERT INTO cached_threads (id, title, status, runner, updated_at, synced_at, awaiting_input, last_reply_at, last_viewed_at, snoozed_until, collection_id)
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                                  ON CONFLICT(id) DO UPDATE SET title = excluded.title, status = excluded.status, runner = excluded.runner,
-                                     updated_at = excluded.updated_at, synced_at = excluded.synced_at
+                                     updated_at = excluded.updated_at, synced_at = excluded.synced_at, awaiting_input = excluded.awaiting_input,
+                                     last_reply_at = excluded.last_reply_at, last_viewed_at = excluded.last_viewed_at, snoozed_until = excluded.snoozed_until,
+                                     collection_id = excluded.collection_id
                                  ${newerThan("cached_threads")}`,
-                                [thread.id, thread.title, thread.status, orNull(thread.runner), thread.updatedAt, syncedAt],
+                                [
+                                    thread.id,
+                                    thread.title,
+                                    thread.status,
+                                    orNull(thread.runner),
+                                    thread.updatedAt,
+                                    syncedAt,
+                                    orNull(thread.awaitingInput),
+                                    orNull(thread.lastReplyAt),
+                                    orNull(thread.lastViewedAt),
+                                    orNull(thread.snoozedUntil),
+                                    orNull(thread.collectionId),
+                                ],
                             );
                         }
 
@@ -446,6 +579,15 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                         );
                         await database.runAsync(`DELETE FROM cached_messages WHERE thread_id NOT IN (${RECENT_THREAD_IDS})`);
                     });
+                }),
+            unfileThreads: (liveThreadIds, { readStartedAt }) =>
+                scoped<undefined>(undefined, async () => {
+                    const marks = liveThreadIds.map(() => "?").join(", ");
+
+                    await database.runAsync(
+                        `UPDATE cached_threads SET collection_id = NULL WHERE collection_id IS NOT NULL AND synced_at <= ? AND id NOT IN (${marks})`,
+                        [readStartedAt, ...liveThreadIds],
+                    );
                 }),
         };
     };

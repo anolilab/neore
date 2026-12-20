@@ -7,10 +7,14 @@ import type { SnoozeChoice } from "./thread-actions";
 export type BarAction = { choice: SnoozeChoice; kind: "snooze" } | { kind: "archive" | "delete" | "pin" | "unpin" | "unsnooze" };
 
 interface ThreadSelectionBarProps {
+    /** The words of the "Add to collection" button, in the phone's language. */
+    addToCollectionLabel?: string;
     count: number;
     /** The actions write to the server, so they follow the write gate: off while offline or checking the connection. */
     disabled: boolean;
     onAction: (action: BarAction) => void;
+    /** Opens the collection picker; absent while the person cannot write, which hides the button. */
+    onAddToCollection?: () => void;
     onCancel: () => void;
     onSelectAll: () => void;
     /** Why the actions are off; read out with them. */
@@ -44,7 +48,7 @@ const countLabel = (count: number): string => {
 };
 
 /** The actions for the chats picked in the list. */
-export const ThreadSelectionBar = ({ count, disabled, onAction, onCancel, onSelectAll, reason }: ThreadSelectionBarProps) => {
+export const ThreadSelectionBar = ({ addToCollectionLabel, count, disabled, onAction, onAddToCollection, onCancel, onSelectAll, reason }: ThreadSelectionBarProps) => {
     const [isChoosingSnooze, setIsChoosingSnooze] = useState(false);
 
     // Android reads the live region below; iOS has no such prop, so VoiceOver is told each new count.
@@ -66,6 +70,7 @@ export const ThreadSelectionBar = ({ count, disabled, onAction, onCancel, onSele
                 <BarButton disabled={disabled} expanded={isChoosingSnooze && !disabled} label="Snooze" onPress={() => setIsChoosingSnooze(!isChoosingSnooze)} />
                 <BarButton disabled={disabled} label="Wake" onPress={() => onAction({ kind: "unsnooze" })} />
                 <BarButton disabled={disabled} label="Archive" onPress={() => onAction({ kind: "archive" })} />
+                {onAddToCollection && addToCollectionLabel ? <BarButton disabled={disabled} label={addToCollectionLabel} onPress={onAddToCollection} /> : null}
                 <BarButton disabled={disabled} label="Delete" onPress={() => onAction({ kind: "delete" })} />
             </View>
             {isChoosingSnooze && !disabled

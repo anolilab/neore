@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { OfflineCache } from "./cache";
 import { createOfflineCache, MAX_CACHED_STATUSES, MAX_MESSAGES_PER_THREAD, MAX_THREADS_WITH_MESSAGES } from "./cache";
 import { createTestDatabase } from "./test-database";
-import type { CachedMessage, CachedStatus, CachedThread } from "./types";
+import type { CachedCollection, CachedMessage, CachedStatus, CachedThread } from "./types";
 
 const open: { close: () => void }[] = [];
 
@@ -530,7 +530,7 @@ describe("read-only by construction", () => {
 
         const rows = await database.getAllAsync<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name");
 
-        expect(rows.map((row) => row.name)).toEqual(["cache_meta", "cached_messages", "cached_statuses", "cached_threads"]);
+        expect(rows.map((row) => row.name)).toEqual(["cache_meta", "cached_collections", "cached_messages", "cached_statuses", "cached_threads"]);
     });
 });
 
@@ -566,7 +566,9 @@ describe("the version-one cache", () => {
         expect(threads.map((row) => row.title)).toEqual(["Saved chat"]);
         expect(messages.map((row) => row.text)).toEqual(["Saved reply"]);
         expect(messages[0]?.shareText).toBe("");
-        expect(version?.user_version).toBe(2);
+        expect(version?.user_version).toBe(3);
+        // The chat state columns of version three were added on the way up: the chat reads as uncollected.
+        expect(threads[0]?.collectionId).toBeUndefined();
     });
 
     it("keeps a newer empty share text against an older copy that has text", async () => {
@@ -684,5 +686,137 @@ describe("message writes", () => {
         const rows = await scoped.loadMessages("t");
 
         expect(rows.map((row) => row.text)).toStrictEqual(["second"]);
+    });
+});
+
+describe("chat state and collections", () => {
+    it("saves each chat's state and reads it back", async () => {
+        const { cache } = makeCache();
+        const scoped = await owned(cache);
+
+        await scoped.saveThreads([thread("a", 10, { awaitingInput: "question", collectionId: "c1", lastReplyAt: 8, lastViewedAt: 5, snoozedUntil: 99 }), thread("b", 5)]);
+
+        const [first, second] = await scoped.loadThreads();
+
+        expect(first).toMatchObject({ awaitingInput: "question", collectionId: "c1", lastReplyAt: 8, lastViewedAt: 5, snoozedUntil: 99 });
+        expect(second?.collectionId).toBeUndefined();
+        expect(second?.awaitingInput).toBeUndefined();
+    });
+
+    it("lets a later read take a chat out of its collection although the chat's own stamp did not move", async () => {
+        const { cache, clock } = makeCache();
+        const scoped = await owned(cache);
+
+        clock.now = 100;
+        await scoped.saveThreads([thread("a", 10, { collectionId: "c1" })]);
+        clock.now = 200;
+        await scoped.saveThreads([thread("a", 10)]);
+
+        const [saved] = await scoped.loadThreads();
+
+        expect(saved?.collectionId).toBeUndefined();
+    });
+
+    describe("unfileThreads", () => {
+        it("clears the collection of the saved chats the read does not list, and only those that read is not older than", async () => {
+            const { cache } = makeCache();
+            const scoped = await owned(cache);
+
+            await scoped.saveThreads([thread("listed", 1, { collectionId: "c1" }), thread("gone", 1, { collectionId: "c1" })], { syncedAt: 10 });
+            await scoped.saveThreads([thread("newer", 1, { collectionId: "c1" })], { syncedAt: 300 });
+            await scoped.unfileThreads(["listed"], { readStartedAt: 200 });
+
+            const saved = await scoped.loadThreads();
+
+            expect(saved.map((row) => [row.id, row.collectionId])).toEqual([
+                ["newer", "c1"],
+                ["listed", "c1"],
+                ["gone", undefined],
+            ]);
+        });
+    });
+
+    describe("a version-two file", () => {
+        it("keeps every saved chat, uncollected, and takes the new columns", async () => {
+            const database = createTestDatabase();
+
+            open.push(database);
+            await database.execAsync(`
+                CREATE TABLE cached_threads (id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, runner TEXT, updated_at INTEGER NOT NULL, synced_at INTEGER NOT NULL);
+                CREATE TABLE cached_messages (id TEXT PRIMARY KEY NOT NULL, thread_id TEXT NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, share_text TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, synced_at INTEGER NOT NULL);
+                CREATE TABLE cache_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
+                INSERT INTO cached_threads VALUES ('t1', 'Saved one', 'finish', NULL, 10, 10), ('t2', 'Saved two', 'running', 'host', 20, 20);
+                INSERT INTO cache_meta VALUES ('owner', 'u1');
+                PRAGMA user_version = 2;
+            `);
+
+            const cache = createOfflineCache(database, { now: () => 1000 });
+            const scoped = await owned(cache);
+            const saved = await scoped.loadThreads();
+
+            expect(saved.map((row) => [row.id, row.title, row.runner, row.collectionId])).toEqual([
+                ["t2", "Saved two", "host", undefined],
+                ["t1", "Saved one", undefined, undefined],
+            ]);
+
+            // The new columns work on the migrated table.
+            await scoped.saveThreads([thread("t1", 30, { collectionId: "c1", status: "finish" })]);
+
+            const migrated = await scoped.loadThreads();
+
+            expect(migrated.find((row) => row.id === "t1")?.collectionId).toBe("c1");
+        });
+    });
+
+    describe("the saved collection list", () => {
+        const collection = (id: string, updatedAt: number, overrides: Partial<CachedCollection> = {}): CachedCollection => {
+            return { color: "blue", id, name: `Collection ${id}`, updatedAt, ...overrides };
+        };
+
+        it("is replaced whole by a live answer, so a deleted collection is gone", async () => {
+            const { cache } = makeCache();
+            const scoped = await owned(cache);
+
+            await scoped.saveCollections([collection("a", 1), collection("b", 2, { pinnedAt: 7 })], { syncedAt: 100 });
+            await scoped.saveCollections([collection("b", 2, { pinnedAt: 7 })], { syncedAt: 200 });
+
+            const rows = await scoped.loadCollections();
+
+            expect(rows.map((row) => [row.id, row.name, row.pinnedAt, row.syncedAt])).toEqual([["b", "Collection b", 7, 200]]);
+        });
+
+        it("ignores an answer from a read that began before the saved one", async () => {
+            const { cache } = makeCache();
+            const scoped = await owned(cache);
+
+            await scoped.saveCollections([collection("b", 2)], { syncedAt: 200 });
+            await scoped.saveCollections([collection("a", 1), collection("b", 2)], { syncedAt: 100 });
+
+            const kept = await scoped.loadCollections();
+
+            expect(kept.map((row) => row.id)).toEqual(["b"]);
+        });
+
+        it("goes with the account: sign-out and another account's bind empty it", async () => {
+            const { cache } = makeCache();
+            const scoped = await owned(cache);
+
+            await scoped.saveCollections([collection("a", 1)], { syncedAt: 100 });
+            await cache.bindOwner("u2");
+
+            expect(await cache.forOwner("u2").loadCollections()).toEqual([]);
+
+            await cache.forOwner("u2").saveCollections([collection("z", 1)], { syncedAt: 300 });
+            await cache.clear();
+            await cache.bindOwner("u2");
+
+            expect(await cache.forOwner("u2").loadCollections()).toEqual([]);
+            // The stamp went too, so the first read of the next account is never refused as older.
+            await cache.forOwner("u2").saveCollections([collection("y", 1)], { syncedAt: 50 });
+
+            const next = await cache.forOwner("u2").loadCollections();
+
+            expect(next.map((row) => row.id)).toEqual(["y"]);
+        });
     });
 });
