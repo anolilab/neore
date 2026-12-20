@@ -32,12 +32,14 @@ import { coreGate } from "../acp/permission";
 import { acpSupported, spawnAgent } from "../acp/process";
 import { AgentRegistry } from "../acp/registry";
 import { RemoteAgents } from "../acp/remote-process";
+import { runRequestedStart } from "../acp/requested-start";
 import { ServerAgents } from "../acp/servers";
 import { coveringFor } from "../acp/session-root";
 import { AgentSignIn } from "../acp/sign-in";
 import { coreTerminals } from "../acp/terminals";
 import type { AcpUpdate, AcpView, PermissionView, SpawnPlan } from "../acp/types";
 import { registeredWorktree, removeRegistered } from "../acp/worktree-registry";
+import { startFolderOf } from "../acp/worktree-start";
 import { backendOrigin } from "../site";
 import type { TerminalOpener } from "../terminal/index";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
@@ -384,13 +386,17 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     }
 
     /** The id and label of the folder the user approved for this agent, never its path. */
-    const approvedFolder = (core: DeviceCore, agentKey: string, folder: string): { folderId: string; folderLabel: string; worktreeId?: string } | undefined => {
+    const approvedFolder = (core: DeviceCore, agentKey: string, folder: string): { folderId: string; folderLabel: string; worktreeBranch?: string; worktreeId?: string } | undefined => {
         // The approved folder, or the worktree of one: a worktree session is the approved folder's thread, so it carries the folder's id.
         const covering = coveringFor(JSON.parse(core.acpView()) as AcpView, agentKey, folder);
 
         return covering === undefined
             ? undefined
-            : { folderId: covering.consent.folderId, folderLabel: covering.consent.folderLabel, ...covering.worktree !== undefined && { worktreeId: covering.worktree.id } };
+            : {
+                  folderId: covering.consent.folderId,
+                  folderLabel: covering.consent.folderLabel,
+                  ...covering.worktree !== undefined && { worktreeBranch: covering.worktree.branch, worktreeId: covering.worktree.id },
+              };
     };
 
     /** One sleep lock for every manager on this computer and its servers: a turn anywhere keeps the computer awake. */
@@ -515,29 +521,30 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
-    /** Opens the session the backend asked for; the command's receipt stays open until it has opened or failed, and the messages held for it follow. */
+    /**
+     * Opens the session the backend asked for; the command's receipt stays open until it has opened or failed, and the messages held for it follow.
+     * A start that asks for a worktree runs in it and nowhere else: when none can be found or made the agent is not started.
+     */
     const startRequestedSession = async (
         command: Extract<AcpCommand, { kind: "start" }>,
         call: AppliedCall,
         server?: { acp: AcpManager; early: EarlySends },
     ): Promise<void> => {
-        try {
-            const sessionId = await (server?.acp ?? requireAcp()).startSession(command.agentKey, command.agentLabel, command.folderPath, {
-                ...(command.forkSessionId !== undefined && { forkSessionId: command.forkSessionId }),
-                ...(command.nativeSessionId !== undefined && { nativeSessionId: command.nativeSessionId }),
-                // The saved history this start loads or forks may hold guidance an earlier process was sent, when the switch is on.
-                guidanceMayBeHeld: contextAllowed(call.deviceId),
-                sessionId: command.sessionId,
-                threadId: command.threadId,
-            });
-
-            (server?.early ?? requireEarly()).opened(sessionId);
-        } catch (error) {
-            console.error("[neore-desktop] a requested coding agent did not start:", (error as Error).message);
-            (server?.early ?? requireEarly()).failed(command.sessionId, (error as Error).message);
-        } finally {
-            await state.commands?.finished(call.callId);
-        }
+        await runRequestedStart(command, {
+            early: () => server?.early ?? requireEarly(),
+            finished: async () => await state.commands?.finished(call.callId),
+            folderOf: async (start) => await startFolderOf(start, requireCore(), { onServer: server !== undefined }),
+            // The saved history this start loads or forks may hold guidance an earlier process was sent, when the switch is on.
+            guidanceMayBeHeld: contextAllowed(call.deviceId),
+            log: (message, error) => console.error(message, (error as Error).message),
+            manager: () => server?.acp ?? requireAcp(),
+            worktreeFailed: (sessionId, phrase) => {
+                if (server === undefined) {
+                    // Never throws, and nothing waits for it: the held messages fail now, and the backend ends the start by itself without the phrase.
+                    requireHost(requireCore()).worktreeFailed(sessionId, phrase);
+                }
+            },
+        });
     };
 
     /** The clones running now, so a cancel can reach the one it names. */

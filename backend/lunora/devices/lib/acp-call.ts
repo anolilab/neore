@@ -31,6 +31,9 @@ import { mergeTaint } from "./taint";
 
 export type AcpCallKind = "acp_cancel" | "acp_clone" | "acp_commit" | "acp_permission_answer" | "acp_send" | "acp_set_config" | "acp_start";
 
+/** What a call's input may hold: text, a flag, a list of ids, or one flat object of text (a start's `worktree`). */
+type CallInputValue = ReadonlyArray<string> | boolean | Readonly<Record<string, string | undefined>> | string;
+
 export type AcpCallResult = { callId: string } | { error: "busy" | "context_unsupported" | "ineligible" | "input_too_large" | "offline" | "outdated" };
 
 /** Slack past a window, so the check that enforces it runs after the window rather than a tick before. */
@@ -78,7 +81,7 @@ export const hasRefusedCharacter = (text: string): boolean => REFUSED_CHARACTER.
  */
 const inputRefusal = (
     kind: AcpCallKind,
-    input: Record<string, ReadonlyArray<string> | boolean | string>,
+    input: Record<string, CallInputValue>,
     json: string,
     device: Doc<"devices">,
 ): "context_unsupported" | "input_too_large" | undefined => {
@@ -109,7 +112,7 @@ export const createAcpCall = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,
     args: {
         deviceId: Id<"devices">;
-        input: Record<string, ReadonlyArray<string> | boolean | string>;
+        input: Record<string, CallInputValue>;
         kind: AcpCallKind;
         /** Untrusted content the call's text carries (`lib/taint.ts`); signed into the envelope. Absent = the user's own words. */
         taintedBy?: ReadonlyArray<DeviceTaintSource>;

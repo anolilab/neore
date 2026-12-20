@@ -164,6 +164,8 @@ export interface HostSessionInfo {
     nativeSessionId?: string;
     /** For a session the backend started with a saved session id (harness switch S4): whether the agent loaded it, and why not. */
     reattach?: { loaded: boolean; reason?: "load_failed" | "load_unsupported" };
+    /** The branch of the worktree this session works in (never a path), posted with `session_open` so the backend can show it. Absent when the session works in the approved folder itself. */
+    worktreeBranch?: string;
     /** Set when the session works in a worktree of the folder: the folder's own path is then the worktree's, for what is read from the disk. Stays on this computer: `capSessionInfo` does not post it. */
     worktreeId?: string;
 }
@@ -259,6 +261,25 @@ export const capSessionInfo = (info: HostSessionInfo): HostSessionInfo => {
         ...(info.reattach !== undefined && {
             reattach: { loaded: info.reattach.loaded, ...(info.reattach.reason !== undefined && { reason: info.reattach.reason }) },
         }),
+    };
+};
+
+/** The longest branch name the backend keeps (`WORKTREE_BRANCH_MAX`); the core accepts no longer one. */
+const MAX_BRANCH_BYTES = 100;
+
+/** What `session_open` carries: the session's labels, and the branch of the worktree it works in when it has one. */
+export type SessionOpenInfo = HostSessionInfo & { worktree?: { branch: string } };
+
+/**
+ * `session_open`'s fields: {@link capSessionInfo}, and the worktree's branch only (never its id or path, which stay on this computer). A branch the
+ * backend would refuse is left out, so the open is not refused whole; the backend then records a session that did not use a worktree.
+ */
+export const sessionOpenInfo = (info: HostSessionInfo): SessionOpenInfo => {
+    const branch = info.worktreeBranch;
+
+    return {
+        ...capSessionInfo(info),
+        ...(branch !== undefined && branch !== "" && Buffer.byteLength(branch) <= MAX_BRANCH_BYTES && { worktree: { branch } }),
     };
 };
 

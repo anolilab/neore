@@ -14,6 +14,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::acp::AcpConsent;
 use crate::actions::now_ms;
@@ -30,6 +31,13 @@ const THREAD_ID_MAX: usize = 128;
 /// A linked worktree's `.git` file is one line; anything longer is not one.
 const GIT_FILE_MAX_BYTES: u64 = 4096;
 const REFUSED: &str = "that worktree is not one this computer can register";
+/// The phrases a start that asks for a worktree is refused with. The backend keeps a fixed list of the same texts
+/// (`backend/lunora/acp/lib/worktree.ts`), pinned to this file by a test: change both together.
+pub(crate) const START_INVALID: &str = "a start's worktree is not valid";
+pub(crate) const START_ON_SERVER: &str = "worktrees are not available on a server";
+pub(crate) const START_OFF: &str = "worktrees are off for that folder";
+pub(crate) const START_TOO_MANY: &str = "too many worktrees; remove one first";
+pub(crate) const START_OTHER_THREAD: &str = "that worktree belongs to another thread";
 
 /// What the person switched on for one approved folder, set in the local window. Every switch is off by default, and an
 /// old settings file has none.
@@ -84,6 +92,22 @@ impl FolderFeaturesUpdate {
     pub(crate) fn enables(&self) -> bool {
         self.worktrees == Some(true)
     }
+}
+
+/// The worktree a start asks for, as far as the core has judged it: an id of the right shape, and the branch the thread
+/// already has when it comes back. No path: the desktop makes the folder from the approved folder and the id, then asks the
+/// core to register it. The start's own `folder_path` stays the approved folder; a session with this set never runs there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartWorktree {
+    /// The branch a new worktree starts from instead of the folder's own commit: the branch of another registered worktree of
+    /// this folder (a fork of a worktree thread starts where its source stands). Never set together with `branch`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_branch: Option<String>,
+    /// The branch this thread already has, so a folder removed since is made again from it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    pub id: String,
 }
 
 /// The approval that covers a session, and the worktree it runs in when it has one.
@@ -205,7 +229,7 @@ pub fn valid_id(id: &str) -> bool {
 }
 
 /// A branch name git takes, and a short one: `git check-ref-format` without git.
-fn valid_branch(branch: &str) -> bool {
+pub(crate) fn valid_branch(branch: &str) -> bool {
     !branch.is_empty()
         && branch.len() <= BRANCH_MAX_BYTES
         && !branch.starts_with(['-', '/', '.'])
@@ -247,6 +271,105 @@ pub(crate) fn worktree_path(consent_path: &str, id: &str) -> Result<PathBuf, Str
     container.push(CONTAINER_SUFFIX);
 
     Ok(parent.join(container).join(id))
+}
+
+/// Whether the registry may hold worktree `id` of `folder_id` for `thread_id`: the entry is this thread's own, or there is none and both caps
+/// have room. The one rule a start and a registration share, with the one set of phrases.
+fn admission(
+    settings: &Settings,
+    folder_id: &str,
+    id: &str,
+    thread_id: &str,
+) -> Result<(), &'static str> {
+    match settings
+        .acp_worktrees
+        .iter()
+        .find(|known| known.folder_id == folder_id && known.id == id)
+    {
+        Some(known) if known.thread_id != thread_id => Err(START_OTHER_THREAD),
+        Some(_) => Ok(()),
+        None => {
+            let in_folder = settings
+                .acp_worktrees
+                .iter()
+                .filter(|known| known.folder_id == folder_id)
+                .count();
+
+            if in_folder >= MAX_PER_FOLDER || settings.acp_worktrees.len() >= MAX_WORKTREES {
+                Err(START_TOO_MANY)
+            } else {
+                Ok(())
+            }
+        }
+    }
+}
+
+/// The `worktree` a start carries: absent or null is none, and anything else is judged here and never ignored (an older build
+/// that did not know the key would drop it and start in the approved folder, which is why the backend never sends it to one).
+/// Refused on a server, for a folder whose switch is off, for a malformed id or branch, past the caps, and for an id another
+/// thread already registered.
+pub(crate) fn start_worktree(
+    settings: &Settings,
+    on_server: bool,
+    input: &Value,
+    folder_id: &str,
+    thread_id: &str,
+) -> Result<Option<StartWorktree>, String> {
+    let request = match input.get("worktree") {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::Object(request)) => request,
+        Some(_) => return Err(START_INVALID.into()),
+    };
+
+    if on_server {
+        return Err(START_ON_SERVER.into());
+    }
+
+    if request
+        .keys()
+        .any(|key| !matches!(key.as_str(), "id" | "branch" | "baseBranch"))
+    {
+        return Err(START_INVALID.into());
+    }
+
+    let id = request
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| valid_id(id))
+        .ok_or(START_INVALID)?;
+    let branch = match request.get("branch") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(branch)) if valid_branch(branch) => Some(branch.clone()),
+        Some(_) => return Err(START_INVALID.into()),
+    };
+
+    let base_branch = match request.get("baseBranch") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(base)) if valid_branch(base) && branch.is_none() => Some(base.clone()),
+        Some(_) => return Err(START_INVALID.into()),
+    };
+
+    if !worktrees_on(settings, folder_id) {
+        return Err(START_OFF.into());
+    }
+
+    // Only a branch of a worktree this folder already has: the call cannot name a branch of the repository to start from.
+    if base_branch.as_ref().is_some_and(|base| {
+        !settings
+            .acp_worktrees
+            .iter()
+            .any(|known| known.folder_id == folder_id && known.branch == *base)
+    }) {
+        return Err(START_INVALID.into());
+    }
+
+    admission(settings, folder_id, id, thread_id)?;
+
+    Ok(Some(StartWorktree {
+        base_branch,
+        branch,
+        id: id.to_owned(),
+    }))
 }
 
 /// Drops what the approvals no longer back: switches and worktrees of a folder no agent is approved for. Called by every
@@ -480,7 +603,7 @@ impl DeviceState {
             .ok_or("that folder is not approved for any agent")?;
 
         if !worktrees_on(&settings, &request.folder_id) {
-            return Err("worktrees are off for that folder".into());
+            return Err(START_OFF.into());
         }
 
         let path = worktree_path(&consent.folder_path, &request.id)?;
@@ -506,32 +629,18 @@ impl DeviceState {
                     .iter()
                     .any(|consent| consent.folder_id == entry.folder_id)
             {
-                return Err("worktrees are off for that folder".into());
+                return Err(START_OFF.into());
             }
+
+            admission(settings, &entry.folder_id, &entry.id, &entry.thread_id)?;
 
             match settings
                 .acp_worktrees
                 .iter_mut()
                 .find(|known| known.folder_id == entry.folder_id && known.id == entry.id)
             {
-                Some(known) if known.thread_id != entry.thread_id => {
-                    return Err("that worktree belongs to another thread".into());
-                }
                 Some(known) => *known = entry.clone(),
-                None => {
-                    let in_folder = settings
-                        .acp_worktrees
-                        .iter()
-                        .filter(|known| known.folder_id == entry.folder_id)
-                        .count();
-
-                    if in_folder >= MAX_PER_FOLDER || settings.acp_worktrees.len() >= MAX_WORKTREES
-                    {
-                        return Err("too many worktrees; remove one first".into());
-                    }
-
-                    settings.acp_worktrees.push(entry.clone());
-                }
+                None => settings.acp_worktrees.push(entry.clone()),
             }
 
             Ok(())

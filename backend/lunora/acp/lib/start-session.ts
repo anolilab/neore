@@ -2,6 +2,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { createAcpCall, type AcpCallResult } from "../../devices/lib/acp-call";
 import { type DeviceTaintSource, mergeTaint } from "../../devices/lib/taint";
+import { type WorktreeAsk, worktreeStartFor } from "./worktree";
 
 /**
  * Opens a session for a host thread on a computer that offered the (agent, folder) pair: the `starting` session row and
@@ -25,11 +26,18 @@ export const openHostSession = async (
         taintedBy?: ReadonlyArray<DeviceTaintSource>;
         threadId: Id<"threads">;
         userId: string;
+        /**
+         * The session asks for a worktree of its own (a start the project asked for, a fork of a thread that has one). A thread that already had one asks again
+         * whatever is passed here, so this is only how a thread GETS one. A computer that cannot make it refuses the start before anything is written.
+         */
+        worktree?: WorktreeAsk;
     },
     now: number,
 ): Promise<AcpCallResult> => {
     const { device, forkOfThreadId, forkSessionId, hostSessionId, nativeSessionId, offer, threadId, userId } = args;
     const taintedBy = mergeTaint(args.taintedBy);
+    // Before the row: a refusal leaves nothing behind, and a start that needs a worktree is never sent without its key.
+    const worktree = await worktreeStartFor(ctx, { ...(args.worktree !== undefined && { ask: args.worktree }), device, folderId: offer.folderId, threadId });
 
     // lunora-advisor-exempt owner_field_from_args_not_auth -- a helper, not a procedure: `userId` is the owner each caller checked the device and thread against (`startHostSessionFor` takes `ctx.user.userId`)
     await ctx.db.insert("acpSessions", {
@@ -54,6 +62,7 @@ export const openHostSession = async (
         threadId,
         updatedAt: now,
         userId,
+        ...(worktree !== undefined && { worktreeId: worktree.id }),
     });
 
     return await createAcpCall(
@@ -68,6 +77,7 @@ export const openHostSession = async (
                 ...(nativeSessionId !== undefined && { nativeSessionId }),
                 sessionId: hostSessionId,
                 threadId: threadId as string,
+                ...(worktree !== undefined && { worktree }),
             },
             kind: "acp_start",
             // The computer marks the session at its start, so a prompt typed there before the first send is judged as the session is.

@@ -1,0 +1,315 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+import type { AcpView, AcpWorktree } from "./types";
+import type { CreateRequest, CreateResult } from "./worktree";
+import { createWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
+import type { StartFolderRequest, WorktreeStartCore, WorktreeStartRequest } from "./worktree-start";
+import { CORE_PHRASES, resolveStartFolder, startFolderOf, WorktreeStartFailed } from "./worktree-start";
+
+const ID = "0a1b2c3d";
+const OTHER_ID = "ffeeddcc";
+const GIB = 1024 ** 3;
+const roots: string[] = [];
+const roomy = { freeBytes: async () => 100 * GIB };
+const REPO = path.join(import.meta.dirname, "../../../..");
+
+let home = "";
+
+beforeAll(async () => {
+    home = await mkdtemp(path.join(tmpdir(), "worktree-start-home-"));
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("XDG_CONFIG_HOME", path.join(home, ".config"));
+});
+
+afterAll(async () => {
+    vi.unstubAllEnvs();
+    await rm(home, { force: true, recursive: true });
+});
+
+afterEach(async () => {
+    const made = [...roots];
+
+    roots.length = 0;
+    await Promise.all(made.map(async (root) => await rm(root, { force: true, recursive: true })));
+});
+
+const git = (cwd: string, ...args: string[]): string =>
+    // eslint-disable-next-line sonarjs/no-os-command-from-path -- the person's own git, run in a temp folder of the test
+    execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
+
+/** A repository named `repo` with one commit, in a temp folder of its own. */
+const makeRepo = async (options: { commit?: boolean } = {}): Promise<string> => {
+    const made = await mkdtemp(path.join(tmpdir(), "worktree-start-"));
+    const parent = await realpath(made);
+    const folder = path.join(parent, "repo");
+
+    roots.push(parent);
+    await mkdir(folder);
+    git(folder, "init", "-q", "-b", "main");
+    git(folder, "config", "user.name", "Test");
+    git(folder, "config", "user.email", "test@example.com");
+    git(folder, "config", "commit.gpgsign", "false");
+
+    if (options.commit !== false) {
+        await writeFile(path.join(folder, "a.txt"), "one\n");
+        git(folder, "add", "-A");
+        git(folder, "commit", "-q", "-m", "first");
+    }
+
+    return folder;
+};
+
+/** The registry part of a core, kept in memory the way the core keeps it: the entry's path is made from the folder and the id, and only the core says so. */
+const fakeCore = (folderPath: string, entries: AcpWorktree[] = [], failRegister?: string) => {
+    const worktrees = [...entries];
+    const core: WorktreeStartCore & { registered: unknown[]; unregistered: string[] } = {
+        acpSessionRoot: vi.fn((_agent: string, _folder: string, id?: string) => (id === undefined ? folderPath : path.join(`${folderPath}.neore-worktrees`, id))),
+        acpView: vi.fn(() => {
+            const view: AcpView = {
+                agents: [],
+                consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath }],
+                envNames: [],
+                folderFeatures: { f1: { worktrees: true } },
+                worktrees,
+            };
+
+            return JSON.stringify(view);
+        }),
+        acpWorktreeRegister: vi.fn((request: string) => {
+            if (failRegister !== undefined) {
+                throw new Error(failRegister);
+            }
+
+            core.registered.push(JSON.parse(request));
+
+            return request;
+        }),
+        acpWorktreeUnregister: vi.fn((_folder: string, id: string) => {
+            core.unregistered.push(id);
+
+            return true;
+        }),
+        registered: [],
+        unregistered: [],
+    };
+
+    return core;
+};
+
+const requestOf = (folderPath: string, worktree?: WorktreeStartRequest["worktree"], threadId = "t1"): WorktreeStartRequest => {
+    return { agentKey: "claude", folderId: "f1", folderPath, threadId, worktree: worktree ?? { id: ID } };
+};
+
+const withRoom = async (request: CreateRequest): Promise<CreateResult> => await createWorktree(request, roomy);
+
+const entry = (folderPath: string, overrides: Partial<AcpWorktree> = {}): AcpWorktree => {
+    return {
+        branch: `neore/${ID}`,
+        containerDev: "1",
+        containerIno: "2",
+        createdAt: 1,
+        folderId: "f1",
+        id: ID,
+        path: path.join(`${folderPath}.neore-worktrees`, ID),
+        threadId: "t1",
+        ...overrides,
+    };
+};
+
+describe("a start that asks for a worktree", () => {
+    it("makes it, registers it by ids alone, and runs the agent in the folder the core names for it", async () => {
+        const folder = await makeRepo();
+        const core = fakeCore(folder);
+        const result = await resolveStartFolder(requestOf(folder), core, { create: withRoom });
+
+        expect(result).toEqual({ branch: `neore/${ID}`, folder: path.join(`${folder}.neore-worktrees`, ID), kind: "worktree" });
+        expect(existsSync(path.join(`${folder}.neore-worktrees`, ID, "a.txt"))).toBe(true);
+        expect(core.registered).toHaveLength(1);
+        // The registration names ids and the branch; the path is the core's to make.
+        expect(Object.keys(core.registered[0] as object).toSorted((a, b) => a.localeCompare(b))).toEqual(["branch", "containerDev", "containerIno", "folderId", "id", "threadId"]);
+        expect(core.acpSessionRoot).toHaveBeenCalledWith("claude", "f1", ID);
+    });
+
+    it("reuses the worktree the thread already has while its folder is there, and makes nothing", async () => {
+        const folder = await makeRepo();
+        const first = fakeCore(folder);
+
+        await resolveStartFolder(requestOf(folder), first, { create: withRoom });
+
+        const registered = entry(folder, { containerDev: String((first.registered[0] as { containerDev: string }).containerDev), containerIno: String((first.registered[0] as { containerIno: string }).containerIno) });
+        const create = vi.fn(withRoom);
+        const again = await resolveStartFolder(requestOf(folder), fakeCore(folder, [registered]), { create });
+
+        expect(again).toMatchObject({ branch: `neore/${ID}`, kind: "worktree" });
+        expect(create).not.toHaveBeenCalled();
+    });
+
+    it("makes the folder again from the thread's own branch when it is gone, forgetting the stale entry first, and keeps what was committed", async () => {
+        const folder = await makeRepo();
+        const first = fakeCore(folder);
+        const made = await resolveStartFolder(requestOf(folder), first, { create: withRoom });
+
+        if (made.kind !== "worktree") {
+            throw new Error("expected a worktree");
+        }
+
+        await writeFile(path.join(made.folder, "work.txt"), "saved\n");
+        git(made.folder, "add", "work.txt");
+        git(made.folder, "commit", "-q", "-m", "work");
+        await rm(made.folder, { force: true, recursive: true });
+
+        const { containerDev, containerIno } = first.registered[0] as { containerDev: string; containerIno: string };
+        const core = fakeCore(folder, [entry(folder, { containerDev, containerIno })]);
+        const again = await resolveStartFolder(requestOf(folder), core, { create: withRoom });
+
+        expect(again).toMatchObject({ branch: `neore/${ID}`, kind: "worktree" });
+        expect(core.unregistered).toEqual([ID]);
+        expect(readFileSync(path.join(made.folder, "work.txt"), "utf8")).toBe("saved\n");
+    });
+
+    it("starts a new branch from another worktree's branch when the start names it", async () => {
+        const folder = await makeRepo();
+        const first = fakeCore(folder);
+        const source = await resolveStartFolder(requestOf(folder), first, { create: withRoom });
+
+        if (source.kind !== "worktree") {
+            throw new Error("expected a worktree");
+        }
+
+        await writeFile(path.join(source.folder, "work.txt"), "saved\n");
+        git(source.folder, "add", "work.txt");
+        git(source.folder, "commit", "-q", "-m", "work");
+
+        const { containerDev, containerIno } = first.registered[0] as { containerDev: string; containerIno: string };
+        const forked = await resolveStartFolder(
+            requestOf(folder, { baseBranch: source.branch, id: OTHER_ID }, "t2"),
+            fakeCore(folder, [entry(folder, { containerDev, containerIno })]),
+            { create: withRoom },
+        );
+
+        expect(forked).toMatchObject({ branch: `neore/${OTHER_ID}`, kind: "worktree" });
+        expect(readFileSync(path.join(`${folder}.neore-worktrees`, OTHER_ID, "work.txt"), "utf8")).toBe("saved\n");
+    });
+});
+
+describe("a start that asked for a worktree and cannot have one", () => {
+    it("never answers with the approved folder: a refusal of the engine is a failure with its fixed phrase", async () => {
+        const folder = await makeRepo();
+        const core = fakeCore(folder);
+
+        for (const reason of Object.keys(WORKTREE_PHRASES) as (keyof typeof WORKTREE_PHRASES)[]) {
+            const create = vi.fn(async () => {
+                throw new WorktreeRefused(reason);
+            });
+
+            // eslint-disable-next-line no-await-in-loop -- one reason at a time
+            await expect(resolveStartFolder(requestOf(folder), core, { create })).rejects.toMatchObject({ phrase: WORKTREE_PHRASES[reason] });
+        }
+
+        expect(core.registered).toHaveLength(0);
+    });
+
+    it("is a failure with the generic phrase for an error that is not the engine's, and its text is not kept", async () => {
+        const folder = await makeRepo();
+        const create = vi.fn(async () => {
+            throw new Error(`EACCES: permission denied, mkdir '${folder}.neore-worktrees'`);
+        });
+        let failure: unknown;
+
+        try {
+            await resolveStartFolder(requestOf(folder), fakeCore(folder), { create });
+        } catch (error) {
+            failure = error;
+        }
+
+        expect(failure).toBeInstanceOf(WorktreeStartFailed);
+        expect((failure as WorktreeStartFailed).phrase).toBe(WORKTREE_PHRASES.git_failed);
+        expect(JSON.stringify(failure)).not.toContain(folder);
+    });
+
+    it("refuses an entry that belongs to another thread, and makes nothing", async () => {
+        const folder = await makeRepo();
+        const create = vi.fn(withRoom);
+
+        const core = fakeCore(folder, [entry(folder, { threadId: "someone-else" })]);
+
+        await expect(resolveStartFolder(requestOf(folder), core, { create })).rejects.toMatchObject({
+            phrase: "that worktree belongs to another thread",
+        });
+        expect(create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["worktrees are off for that folder", "worktrees are off for that folder"],
+        ["could not read /home/me/secret", WORKTREE_PHRASES.git_failed],
+        ["container_foreign", WORKTREE_PHRASES.container_foreign],
+    ])("takes the folder away again when the core refuses to register it (%j), and says why only with a phrase it knows", async (refusal, phrase) => {
+        const folder = await makeRepo();
+
+        await expect(resolveStartFolder(requestOf(folder), fakeCore(folder, [], refusal), { create: withRoom })).rejects.toMatchObject({ phrase });
+        expect(existsSync(path.join(`${folder}.neore-worktrees`, ID))).toBe(false);
+    });
+
+    it("starts in the approved folder only for a folder that is no repository with a commit, and says so", async () => {
+        const empty = await makeRepo({ commit: false });
+
+        expect(await resolveStartFolder(requestOf(empty), fakeCore(empty), { create: withRoom })).toEqual({ folder: empty, kind: "folder", reason: "no_commits" });
+    });
+});
+
+describe("the folder a start runs in", () => {
+    const start = (folder: string, worktree?: StartFolderRequest["worktree"]): StartFolderRequest => {
+        return { agentKey: "claude", folderId: "f1", folderPath: folder, threadId: "t1", ...(worktree !== undefined && { worktree }) };
+    };
+
+    it("is the approved folder for a start that asked for no worktree, and reads nothing", async () => {
+        const core = fakeCore("/code/repo");
+
+        expect(await startFolderOf(start("/code/repo"), core)).toBe("/code/repo");
+        expect(core.acpView).not.toHaveBeenCalled();
+        expect(core.registered).toHaveLength(0);
+    });
+
+    it("is the worktree's folder for one that did", async () => {
+        const folder = await makeRepo();
+
+        expect(await startFolderOf(start(folder, { id: ID }), fakeCore(folder), { create: withRoom })).toBe(path.join(`${folder}.neore-worktrees`, ID));
+    });
+
+    it("is never the approved folder when the worktree could not be made, or for a server", async () => {
+        const folder = await makeRepo();
+        const create = vi.fn(async () => {
+            throw new WorktreeRefused("low_disk_space");
+        });
+
+        await expect(startFolderOf(start(folder, { id: ID }), fakeCore(folder), { create })).rejects.toBeInstanceOf(WorktreeStartFailed);
+        await expect(startFolderOf(start(folder, { id: ID }), fakeCore(folder), { create: withRoom, onServer: true })).rejects.toMatchObject({
+            phrase: "worktrees are not available on a server",
+        });
+        expect(existsSync(`${folder}.neore-worktrees`)).toBe(false);
+    });
+});
+
+describe("the fixed phrases", () => {
+    it("the core's refusals are the ones the Rust file defines", () => {
+        const source = readFileSync(path.join(REPO, "packages/device-core/src/acp_worktree.rs"), "utf8");
+        const defined = Array.from(source.matchAll(/pub\(crate\) const START_[A-Z_]+: &str = "([^"]+)";/gu), (match) => match[1] as string);
+        const byText = (a: string, b: string): number => a.localeCompare(b);
+
+        expect(defined.toSorted(byText)).toEqual(CORE_PHRASES.toSorted(byText));
+    });
+
+    it("every phrase this app may post is on the backend's list", () => {
+        const backend = readFileSync(path.join(REPO, "backend/lunora/acp/lib/worktree.ts"), "utf8");
+
+        for (const phrase of [...Object.values(WORKTREE_PHRASES), ...CORE_PHRASES]) {
+            expect(backend, phrase).toContain(JSON.stringify(phrase));
+        }
+    });
+});

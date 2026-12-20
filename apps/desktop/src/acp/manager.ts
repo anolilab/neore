@@ -190,7 +190,7 @@ export interface ManagerOptions {
     /** File-event hooks (`hooks/runner.ts`). Without it, a folder's `.neore/hooks.json` is not looked at. */
     hooks?: { approvals: HookApprovals; forkRetryMs?: number; fs?: HookFs };
     /** The label of the folder the user approved for this agent (never its path), for the backend's thread. Undefined: keep the session on this computer. */
-    hostInfo?: (agentKey: string, folder: string) => Pick<HostSessionInfo, "folderId" | "folderLabel" | "worktreeId"> | undefined;
+    hostInfo?: (agentKey: string, folder: string) => Pick<HostSessionInfo, "folderId" | "folderLabel" | "worktreeBranch" | "worktreeId"> | undefined;
     /** Where sessions say what they measured (child buffering). */
     log?: (message: string) => void;
     /** A monotonic clock in milliseconds, for the build deadline above (default `performance.now`); a test injects its own. */

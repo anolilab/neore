@@ -10,7 +10,7 @@ import { lunoraTest } from "@lunora/testing";
 import type { Device, Harness, Row } from "../../test/acp-host-fixtures";
 import { hostFixtures, OFFER, SESSION_OPEN } from "../../test/acp-host-fixtures";
 import { DatabaseSync } from "node:sqlite";
-import { MIN_DEVICE_PROTOCOL } from "../devices/lib/constants";
+import { MIN_DEVICE_PROTOCOL, MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { checkRateLimit } from "../lib/rate-limiter";
@@ -181,6 +181,7 @@ const { addRequest, as, insertUser, manifest, openSession, pairedDevice, rows, r
     ownerId: () => ownerId,
 });
 
+const EIGHT_HEX = /^[0-9a-f]{8}$/u;
 const NOT_APPROVED = /not approved/u;
 const NOT_ONLINE = /not online/u;
 const NOT_OFFERED = /did not offer/u;
@@ -400,6 +401,64 @@ describe("forkHostThread", () => {
         // The source is untouched, and the new chat is linked to it.
         expect(source).toMatchObject({ nativeSessionId: "native-1", status: "idle" });
         expect(await rows("threadRelationships", { threadId: result.threadId })).toMatchObject([{ branchType: "branch", parentThreadId: threadId }]);
+    });
+
+    describe("of a thread that runs in a worktree", () => {
+        const lastStartInput = async (): Promise<Row> => {
+            const open = await rows("deviceCalls", { toolName: "acp_start" });
+
+            return (JSON.parse(open.at(-1)?.envelope as string) as Row).input as Row;
+        };
+        const withWorktree = async (fields: Row, protocol = MIN_WORKTREE_PROTOCOL) => {
+            const { device, threadId } = await started();
+            const [session] = await rows("acpSessions", { threadId });
+
+            await run(async (ctx) => {
+                await ctx.db.patch("devices", device.deviceId, { hostProtocol: protocol });
+                await ctx.db.patch("acpSessions", session!._id, fields);
+            });
+
+            return { device, threadId };
+        };
+
+        it("asks for a worktree of its own, starting from the source's branch while the source's worktree is live", async () => {
+            const { threadId } = await withWorktree({ worktreeBranch: "neore/0a1b2c3d", worktreeId: "0a1b2c3d", worktreeState: "active" });
+            const result = (await fork(threadId)) as { threadId: string };
+            const input = await lastStartInput();
+            const [forked] = await rows("acpSessions", { threadId: result.threadId });
+
+            expect(input.worktree).toEqual({ baseBranch: "neore/0a1b2c3d", id: expect.stringMatching(EIGHT_HEX) });
+            expect(input.worktree.id).not.toBe("0a1b2c3d");
+            expect(forked).toMatchObject({ worktreeId: input.worktree.id });
+        });
+
+        it("names no base when the source's worktree is not live, but still asks for one", async () => {
+            const { threadId } = await withWorktree({ worktreeBranch: "neore/0a1b2c3d", worktreeId: "0a1b2c3d", worktreeState: "kept" });
+
+            await fork(threadId);
+
+            const input = await lastStartInput();
+
+            expect(Object.keys(input.worktree)).toEqual(["id"]);
+        });
+
+        it("is refused on a computer that cannot make one, and nothing is queued or written", async () => {
+            const { threadId } = await withWorktree({ worktreeId: "0a1b2c3d", worktreeState: "active" }, MIN_WORKTREE_PROTOCOL - 1);
+
+            await expect(fork(threadId)).rejects.toThrow("worktree");
+            expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
+            expect(await rows("acpSessions")).toHaveLength(1);
+        });
+
+        it("asks for none when the source never had one", async () => {
+            const { threadId } = await started();
+
+            await fork(threadId);
+
+            const input = await lastStartInput();
+
+            expect(input).not.toHaveProperty("worktree");
+        });
     });
 
     it("forks once for a double tap", async () => {

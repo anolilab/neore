@@ -1,0 +1,4 @@
+{
+    "accepted": ["neore/0a1b2c3d", "feature/a-b", "x", "a/b/c", "v1.2"],
+    "refused": ["", "-x", "/x", ".x", "x/", "x.", "a..b", "a//b", "a@{b", "@", "a b", "a~b", "a^b", "a:b", "a?b", "a*b", "a[b", "a\\b", "a.lock", "a/.b", "a/b.lock", "a\tb"]
+}

@@ -190,3 +190,15 @@ The rules are summarized in `packages/device-core/AGENTS.md`, which agents load 
   writable. `refs` is writable, so an agent in a worktree can move any branch of the repository; the switch's confirmation
   says so. Git needs its own configuration out of the person's home, which the sandbox hides: a terminal that runs git sets
   `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_CONFIG_NOSYSTEM=1`, as it must for a plain folder too.
+  **Starting a thread in a worktree** (`acp_call.rs#acp_start_command`, `acp_worktree.rs#start_worktree`; protocol 6): an `acp_start` may
+  carry `worktree: { id, branch?, baseBranch? }`. The core judges it and never ignores it: refused on a server, for a folder whose switch
+  is off, for an id or branch of the wrong shape, past the caps (10 a folder, 100 a computer), for an id another thread registered, and for a
+  `baseBranch` that is not the branch of a worktree this folder already has (and never with `branch`). The command it hands the desktop keeps the
+  APPROVED folder in `folderPath` (where the worktree is made beside); the agent runs in the worktree only, whose folder is `acp_session_root`'s
+  answer after `acp_worktree_register`. An older build reads the named keys of a start and drops the rest, so it would start in the approved
+  folder: the backend therefore never signs the key for a computer below `MIN_WORKTREE_PROTOCOL` (6, the `BACKEND_PROTOCOL_VERSION` that ships it).
+  The desktop's one choice of a start's folder is `startFolderOf` (`apps/desktop/src/acp/worktree-start.ts`): no worktree asked, the approved
+  folder; asked, the worktree, made or found again from the thread's branch, and a failure starts no agent. The one start that asks for a worktree
+  and runs in the approved folder is a folder that is no repository with a commit: the session then opens without a branch and the backend
+  records "this thread works in the folder itself, not in a worktree". The fixed phrases a failure may carry are listed in
+  `backend/lunora/acp/lib/worktree.ts` and pinned both ways by tests.

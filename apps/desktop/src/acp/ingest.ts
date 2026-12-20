@@ -30,7 +30,7 @@ import path from "node:path";
 
 import type { ChildEvent } from "./children";
 import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
-import { capExit, capPermissionRequest, capPrompt, capRequestId, capSessionInfo, childHostEvents, endReasonOf, wirePost } from "./host-events";
+import { capExit, capPermissionRequest, capPrompt, capRequestId, childHostEvents, endReasonOf, jitteredBackoff, sessionOpenInfo, wirePost } from "./host-events";
 import type { ImportIo } from "./import-post";
 import type { MediaOptions } from "./media";
 import { collectMedia, imageReferences } from "./media";
@@ -50,6 +50,9 @@ const FORK_HOLD_TIMEOUT_MS = 5000;
 /** The most of a turn's text kept for its references; a reply is capped at the same length on the backend. */
 const MAX_TURN_TEXT_CHARS = 256_000;
 const REFUSED_STATUSES = new Set([400, 403, 413]);
+
+/** How many times the report that a worktree could not be made is posted before it is given up on (the backend then ends the session without a phrase). */
+const WORKTREE_FAILED_ATTEMPTS = 3;
 
 /** Agent state is coalesced to one post per session per this many ms; a failed post waits this long before its retry. */
 const STATE_DEBOUNCE_MS = 2000;
@@ -342,10 +345,46 @@ export class HostPoster implements SessionObserver {
         return "unreachable";
     }
 
+    /**
+     * Tells the backend that the worktree a start asked for could not be made, so no agent was started: its session ends now with `reason`, one of
+     * the fixed phrases (`WORKTREE_PHRASES`, the core's own), never a path or a line of git's output. A turn-less post of its own, signed like any
+     * other. Tried a few times and then left: the backend ends a start that never opens by itself, only without the phrase. Never throws.
+     */
+    public async worktreeFailed(sessionId: string, reason: string): Promise<void> {
+        for (let attempt = 1; attempt <= WORKTREE_FAILED_ATTEMPTS; attempt += 1) {
+            const deviceId = this.options.deviceId();
+
+            if (deviceId === undefined || this.stopped) {
+                return;
+            }
+
+            const payload = JSON.stringify({ deviceId, events: [{ kind: "worktree_failed", reason: reason.slice(0, 200) }], issuedAt: this.now(), kind: "turn", sessionId, v: 1 });
+            let result: PostResult;
+
+            try {
+                // eslint-disable-next-line no-await-in-loop -- one post at a time, each after the one before it failed
+                result = await this.request(payload);
+            } catch {
+                result = { kind: "retry" };
+            }
+
+            if (result.kind !== "retry") {
+                return;
+            }
+
+            if (attempt < WORKTREE_FAILED_ATTEMPTS) {
+                // eslint-disable-next-line no-await-in-loop -- the wait between two tries
+                await new Promise((resolve) => {
+                    setTimeout(resolve, jitteredBackoff(attempt, () => this.random()));
+                });
+            }
+        }
+    }
+
     public sessionOpened(sessionId: string, info: HostSessionInfo, threadId?: string): void {
         this.infos.set(sessionId, info);
 
-        const link = new SessionLink(sessionId, capSessionInfo(info), {
+        const link = new SessionLink(sessionId, sessionOpenInfo(info), {
             bound: (id, thread) => this.bindThread(id, thread),
             deviceId: () => this.options.deviceId(),
             flushReport: async (id) => await this.flushReport(id),

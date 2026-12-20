@@ -3,7 +3,8 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { MIN_COMMIT_PROTOCOL, MIN_CONTEXT_PROTOCOL, MIN_DEVICE_PROTOCOL } from "./constants";
+import { MIN_COMMIT_PROTOCOL, MIN_CONTEXT_PROTOCOL, MIN_DEVICE_PROTOCOL, MIN_WORKTREE_PROTOCOL } from "./constants";
+import { isWorktreeCapable } from "./state";
 
 const REPORTED = /pub const BACKEND_PROTOCOL_VERSION: u32 = (\d+);/;
 
@@ -34,5 +35,26 @@ describe("commit protocol floor", () => {
         expect(MIN_COMMIT_PROTOCOL).toBeLessThanOrEqual(reported);
         // A build that reports protocol 4 does not know `acp_commit`: it must not be handed one.
         expect(MIN_COMMIT_PROTOCOL).toBeGreaterThan(MIN_CONTEXT_PROTOCOL);
+    });
+});
+
+describe("worktree protocol floor", () => {
+    it("is the protocol the desktop release that knows the key reports, and above the one that learned `acp_commit`", () => {
+        const envelope = readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src/envelope.rs"), "utf8");
+        const reported = Number(REPORTED.exec(envelope)?.[1]);
+
+        // Fixed at merge to the number the release that ships worktrees bumps to: a build below it drops the unknown key and starts in the folder.
+        expect(MIN_WORKTREE_PROTOCOL).toBeLessThanOrEqual(reported);
+        expect(MIN_WORKTREE_PROTOCOL).toBeGreaterThan(MIN_COMMIT_PROTOCOL);
+    });
+
+    it("counts only the desktop app itself that reported the protocol: not an older one, not an unreported one, not a server, not a machine paired by code", () => {
+        expect(isWorktreeCapable({ hostProtocol: MIN_WORKTREE_PROTOCOL })).toBe(true);
+        expect(isWorktreeCapable({ hostProtocol: MIN_WORKTREE_PROTOCOL + 1 })).toBe(true);
+        expect(isWorktreeCapable({ hostProtocol: MIN_WORKTREE_PROTOCOL - 1 })).toBe(false);
+        expect(isWorktreeCapable({})).toBe(false);
+        expect(isWorktreeCapable({ hostProtocol: MIN_WORKTREE_PROTOCOL, transport: "ssh" })).toBe(false);
+        expect(isWorktreeCapable({ hostProtocol: MIN_WORKTREE_PROTOCOL, transport: "headless" })).toBe(false);
+        expect(isWorktreeCapable({ hostProtocol: MIN_WORKTREE_PROTOCOL, viaDeviceId: "d1" as never })).toBe(false);
     });
 });

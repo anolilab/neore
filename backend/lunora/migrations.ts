@@ -229,6 +229,17 @@ export const addToolKindToPermissionChunks = defineMigration({
 });
 
 /**
+ * The stored event union gained a worktree: an optional `worktree` branch on `session_open` and the turn-less `worktree_failed` report. A row
+ * written before them has neither, so nothing is rewritten and the migration only records the added shape in the baseline.
+ */
+export const addWorktreeToChunks = defineMigration({
+    id: "add-worktree-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
  * A delivered steer gained `textLength`, so a recovered reply can split a combined row into its steers. A row written
  * before it has none: recovery falls back to the row's own time for those steers (`chat/lib/recover-finished-reply.ts`).
  * Nothing is rewritten, so the old rows keep their meaning and the new key is optional.

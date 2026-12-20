@@ -11,6 +11,8 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
+
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
 vi.mock("../_generated/internal", async (importOriginal) => {
@@ -2040,6 +2042,44 @@ describe("/clear on a coding agent's thread", () => {
         expect(after.taintedBy).toBeUndefined();
         expect(start?.taintedBy).toEqual([]);
         expect((JSON.parse(start?.envelope as string) as { taintedBy: string[] }).taintedBy).toEqual([]);
+    });
+
+    it("asks again for the thread's worktree, with its branch, when the computer knows the key", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 2);
+        const [before] = await sessionsOf(threadId);
+
+        await run(async (ctx) => {
+            await ctx.db.patch("devices", device.deviceId, { hostProtocol: MIN_WORKTREE_PROTOCOL });
+            await ctx.db.patch("acpSessions", before!._id, { worktreeBranch: "neore/0a1b2c3d", worktreeId: "0a1b2c3d", worktreeState: "active" });
+        });
+        await run(async (ctx) => await switchModule.clearHostSessionHandler(ctx, { clientId: "clear-wt", threadId: threadId as never, userId: ownerId }));
+
+        const [after] = await sessionsOf(threadId);
+        const start = (await rows("deviceCalls", { toolName: "acp_start" })).find((call) => call.input.includes(after!.hostSessionId));
+
+        expect(after).toMatchObject({ worktreeId: "0a1b2c3d" });
+        expect((JSON.parse(start?.envelope as string) as { input: Row }).input.worktree).toEqual({ branch: "neore/0a1b2c3d", id: "0a1b2c3d" });
+    });
+
+    it("refuses /clear on a computer that cannot make the thread's worktree, and opens no session in the shared folder", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 2);
+        const [before] = await sessionsOf(threadId);
+
+        await run(async (ctx) => {
+            await ctx.db.patch("devices", device.deviceId, { hostProtocol: MIN_WORKTREE_PROTOCOL - 1 });
+            await ctx.db.patch("acpSessions", before!._id, { worktreeId: "0a1b2c3d", worktreeState: "active" });
+        });
+
+        const callsBefore = (await rows("deviceCalls", { toolName: "acp_start" })).length;
+
+        await expect(
+            run(async (ctx) => await switchModule.clearHostSessionHandler(ctx, { clientId: "clear-old", threadId: threadId as never, userId: ownerId })),
+        ).rejects.toThrow("worktree");
+        expect(await sessionsOf(threadId)).toHaveLength(1);
+        expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(callsBefore);
+        expect(await row(before!._id)).toMatchObject({ status: expect.not.stringMatching("ended") });
     });
 
     it("does not carry the cleared session's taint into the new one, which holds none of what it was given", async () => {

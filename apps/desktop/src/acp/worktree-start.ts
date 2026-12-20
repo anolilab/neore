@@ -1,0 +1,191 @@
+import { lstat } from "node:fs/promises";
+
+import type { StartWorktree } from "./commands";
+import type { AcpView, AcpWorktree } from "./types";
+import type { ContainerIdentity, CreateRequest, CreateResult } from "./worktree";
+import { createWorktree, removeWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
+import { registeredWorktree } from "./worktree-registry";
+
+/**
+ * The phrases the core refuses a start or a registration with (`acp_worktree.rs`). The backend keeps the same texts in its fixed list
+ * (`backend/lunora/acp/lib/worktree.ts`); a test pins both to the Rust file. Any other text from the core is not kept.
+ */
+export const CORE_PHRASES = [
+    "a start's worktree is not valid",
+    "that worktree belongs to another thread",
+    "too many worktrees; remove one first",
+    "worktrees are not available on a server",
+    "worktrees are off for that folder",
+] as const;
+
+const CORE_PHRASE_SET: ReadonlySet<string> = new Set(CORE_PHRASES);
+
+/** The part of the core a start in a worktree uses. Only the main process reaches the registry. */
+export interface WorktreeStartCore {
+    acpSessionRoot: (agentKey: string, folderId: string, worktreeId?: string) => string;
+    acpView: () => string;
+    acpWorktreeRegister: (request: string) => string;
+    acpWorktreeUnregister: (folderId: string, id: string) => boolean;
+}
+
+/** What a start that asks for a worktree names: the approved folder (by the core's own record) and the thread's worktree. */
+export interface WorktreeStartRequest {
+    agentKey: string;
+    folderId: string;
+    /** The approved folder's path, from the core's approval. It is where the worktree is made beside; a session with a worktree never runs here. */
+    folderPath: string;
+    threadId: string;
+    worktree: StartWorktree;
+}
+
+export interface WorktreeStartDependencies {
+    create?: (request: CreateRequest) => Promise<CreateResult>;
+    isFolder?: (path: string) => Promise<boolean>;
+    remove?: typeof removeWorktree;
+}
+
+/** The worktree could not be made or found, with the one phrase that may leave this computer. No session was started. */
+export class WorktreeStartFailed extends Error {
+    public readonly phrase: string;
+
+    public constructor(phrase: string) {
+        super(phrase);
+        this.name = "WorktreeStartFailed";
+        this.phrase = phrase;
+    }
+}
+
+/**
+ * Where the session works: the thread's worktree, or the approved folder itself when the folder is not a repository with a commit (the
+ * session then says it did not use a worktree). Nothing else: a start that asked for a worktree and could not have one throws
+ * {@link WorktreeStartFailed}, and its caller starts no agent.
+ */
+export type StartFolder = { branch: string; folder: string; kind: "worktree" } | { folder: string; kind: "folder"; reason: "no_commits" | "not_a_repository" };
+
+const defaultIsFolder = async (path: string): Promise<boolean> => {
+    try {
+        const found = await lstat(path);
+
+        return found.isDirectory();
+    } catch {
+        return false;
+    }
+};
+
+/** The phrase a failure of the engine or the core becomes: one of the fixed lists, else the generic git one. */
+const phraseOf = (error: unknown): string => {
+    if (error instanceof WorktreeRefused) {
+        return error.message;
+    }
+
+    const text = error instanceof Error ? error.message : "";
+
+    if (CORE_PHRASE_SET.has(text)) {
+        return text;
+    }
+
+    // The core says the container is not the one the app made with its code, not a sentence.
+    return text === "container_foreign" ? WORKTREE_PHRASES.container_foreign : WORKTREE_PHRASES.git_failed;
+};
+
+const containerOf = (known: AcpWorktree | undefined): ContainerIdentity | undefined => (known === undefined ? undefined : { dev: known.containerDev, ino: known.containerIno });
+
+/**
+ * Finds or makes the worktree a start asked for, registers it with the core, and returns the folder the agent runs in (the core's own path for
+ * it, `acpSessionRoot`, never one built here). A worktree this thread already has is reused when its folder is there, and made again from its
+ * branch when it is not (the branch is the thread's work; the folder is only a checkout of it).
+ */
+export const resolveStartFolder = async (request: WorktreeStartRequest, core: WorktreeStartCore, dependencies: WorktreeStartDependencies = {}): Promise<StartFolder> => {
+    const { agentKey, folderId, folderPath, threadId, worktree } = request;
+    const view = JSON.parse(core.acpView()) as AcpView;
+    const known = registeredWorktree(view, folderId, worktree.id);
+
+    // The core refused this already when it judged the start; a registry that says otherwise now is not a worktree to start in.
+    if (known !== undefined && known.threadId !== threadId) {
+        throw new WorktreeStartFailed("that worktree belongs to another thread");
+    }
+
+    const siblings = (view.worktrees ?? []).filter((candidate) => candidate.folderId === folderId && candidate.id !== worktree.id);
+
+    if (known !== undefined && (await (dependencies.isFolder ?? defaultIsFolder)(known.path))) {
+        return { branch: known.branch, folder: core.acpSessionRoot(agentKey, folderId, worktree.id), kind: "worktree" };
+    }
+
+    // The folder of the thread's worktree is gone (removed, or moved away): the entry goes, and a new checkout is made from its branch.
+    if (known !== undefined) {
+        core.acpWorktreeUnregister(folderId, worktree.id);
+    }
+
+    const container = containerOf(known ?? siblings[0]);
+    const ownBranch = worktree.branch ?? known?.branch;
+    let created: CreateResult;
+
+    try {
+        created = await (dependencies.create ?? createWorktree)({
+            ...(worktree.baseBranch !== undefined && { baseBranch: worktree.baseBranch }),
+            ...(container !== undefined && { container }),
+            folderPath,
+            id: worktree.id,
+            live: siblings.length,
+            ...(ownBranch !== undefined && { ownBranch }),
+        });
+    } catch (error) {
+        throw new WorktreeStartFailed(phraseOf(error));
+    }
+
+    if (created.status === "not_created") {
+        return { folder: folderPath, kind: "folder", reason: created.reason };
+    }
+
+    try {
+        core.acpWorktreeRegister(
+            JSON.stringify({ branch: created.branch, containerDev: created.container.dev, containerIno: created.container.ino, folderId, id: worktree.id, threadId }),
+        );
+    } catch (error) {
+        // Made but not registered, so no session may run there: the clean folder is taken away again (best effort; the branch stays).
+        try {
+            await (dependencies.remove ?? removeWorktree)({ container: created.container, folderPath, id: worktree.id });
+        } catch {
+            // The refusal below is the answer; a folder left behind is listed nowhere and is the person's to delete.
+        }
+
+        throw new WorktreeStartFailed(phraseOf(error));
+    }
+
+    return { branch: created.branch, folder: core.acpSessionRoot(agentKey, folderId, worktree.id), kind: "worktree" };
+};
+
+/** What a start command names (`AcpCommand` `start`): the approved folder by its id and path, and the worktree when the start asks for one. */
+export interface StartFolderRequest {
+    agentKey: string;
+    folderId: string;
+    folderPath: string;
+    threadId: string;
+    worktree?: StartWorktree;
+}
+
+/**
+ * The folder a start's agent runs in: the approved folder for a start that asked for no worktree, the thread's worktree (or, for a folder that
+ * is no repository with a commit, the approved folder itself, as the session then records) for one that did. The one place a start's folder is
+ * chosen: a start that asked for a worktree gets no other answer than this function's, and its failure starts no agent. A server's start never
+ * takes one (its files are on another machine, and the core refuses it too).
+ */
+export const startFolderOf = async (
+    start: StartFolderRequest,
+    core: WorktreeStartCore,
+    options: WorktreeStartDependencies & { onServer?: boolean } = {},
+): Promise<string> => {
+    const { worktree } = start;
+
+    if (worktree === undefined) {
+        return start.folderPath;
+    }
+
+    if (options.onServer === true) {
+        throw new WorktreeStartFailed("worktrees are not available on a server");
+    }
+
+    const started = await resolveStartFolder({ agentKey: start.agentKey, folderId: start.folderId, folderPath: start.folderPath, threadId: start.threadId, worktree }, core, options);
+
+    return started.folder;
+};

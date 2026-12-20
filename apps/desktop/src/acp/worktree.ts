@@ -397,6 +397,11 @@ const noticesFor = async (step: Step): Promise<WorktreeNotice[]> => {
 };
 
 export interface CreateRequest {
+    /**
+     * A new branch starts from the tip of this branch instead of the folder's own commit: the branch of another worktree of this folder (a fork of a
+     * worktree thread starts where its source stands). Ignored when the thread's own branch comes back. It must exist, or the step is refused.
+     */
+    baseBranch?: string;
     /** From the registry: the identity `createWorktree` returned the first time. A container that exists without it is refused. */
     container?: ContainerIdentity;
     /** The shared folder's canonical path, from the person's approval. */
@@ -439,6 +444,17 @@ interface Target {
     isNew: boolean;
 }
 
+/** Whether a `.git` (a folder, or the file a linked worktree has) stands in the folder or in any folder above it. */
+const hasGitEntry = async (folder: string): Promise<boolean> => {
+    if (await exists(path.join(folder, ".git"))) {
+        return true;
+    }
+
+    const parent = path.dirname(folder);
+
+    return parent === folder ? false : await hasGitEntry(parent);
+};
+
 /** The commit a branch points at, or a refusal when git cannot say. */
 const tipOf = async (step: Step, branch: string): Promise<string> => {
     const tip = await step(["rev-parse", "--verify", "-q", `refs/heads/${branch}`]);
@@ -450,11 +466,26 @@ const tipOf = async (step: Step, branch: string): Promise<string> => {
     return trimmed(tip.stdout);
 };
 
+/** The commit a new branch starts from: the tip of `baseBranch` when one is named (it must be a branch name that exists), else the folder's own commit. */
+const startOf = async (step: Step, baseBranch: string | undefined, head: string): Promise<string> => {
+    if (baseBranch === undefined) {
+        return head;
+    }
+
+    const format = await step(["check-ref-format", "--branch", baseBranch]);
+
+    if (format.code !== 0) {
+        throw new WorktreeRefused("git_failed");
+    }
+
+    return await tipOf(step, baseBranch);
+};
+
 /**
  * The branch the worktree goes on, and the commit it starts from. This thread's own branch comes first wherever it still is, even when a
  * lower-numbered name is free again; otherwise the first free name.
  */
-const chooseBranch = async (step: Step, request: CreateRequest, prefix: string, head: string): Promise<Target> => {
+const chooseBranch = async (step: Step, request: CreateRequest, prefix: string, startFrom: () => Promise<string>): Promise<Target> => {
     const format = await step(["check-ref-format", "--branch", branchName(prefix, request.id)]);
 
     if (format.code !== 0) {
@@ -467,14 +498,23 @@ const chooseBranch = async (step: Step, request: CreateRequest, prefix: string, 
         return { base: await tipOf(step, request.ownBranch), branch: request.ownBranch, isNew: false };
     }
 
+    let free: string | undefined;
+
     for (const branch of names) {
         // eslint-disable-next-line no-await-in-loop -- the names are tried in order, and at most nine
         if (!(await refExists(step, branch))) {
-            return { base: head, branch, isNew: true };
+            free = branch;
+
+            break;
         }
     }
 
-    throw new WorktreeRefused("branch_taken");
+    if (free === undefined) {
+        throw new WorktreeRefused("branch_taken");
+    }
+
+    // After the loop: the base is read once, for the one name taken.
+    return { base: await startFrom(), branch: free, isNew: true };
 };
 
 /** Drops git's registration of a worktree folder that is gone, this one's alone: other worktrees whose folders are away (a drive not mounted) are left registered. */
@@ -560,12 +600,27 @@ export const createWorktree = async (request: CreateRequest, dependencies: Workt
     const step = stepIn(folder, context, request.signal);
     const top = await step(["rev-parse", "--show-toplevel"]);
 
+    // Git could not say where a repository is. With no `.git` here or above, there is none; with one, git refused to look (a repository owned by
+    // another account, a setting it cannot read), which is a refusal and not "no repository": the caller would start the thread in the folder itself.
+    if (top.code !== 0) {
+        if (await hasGitEntry(folder)) {
+            throw new WorktreeRefused("not_plain_repository");
+        }
+
+        return { reason: "not_a_repository", status: "not_created" };
+    }
+
     // A folder inside a larger repository is not that repository: a worktree would be of the whole of it, so none is made.
-    if (top.code !== 0 || !isApprovedFolder(await realpathOrEmpty(trimmed(top.stdout)), folder, context.platform)) {
+    if (!isApprovedFolder(await realpathOrEmpty(trimmed(top.stdout)), folder, context.platform)) {
         return { reason: "not_a_repository", status: "not_created" };
     }
 
     const head = await step(["rev-parse", "--verify", "-q", "HEAD^{commit}"]);
+
+    // `--verify -q` says "no such commit" with exit 1 and nothing else; any other failure is git refusing, not an empty repository.
+    if (head.code > 1) {
+        throw new WorktreeRefused("git_failed");
+    }
 
     if (head.code !== 0 || !COMMIT_ID.test(trimmed(head.stdout))) {
         return { reason: "no_commits", status: "not_created" };
@@ -582,7 +637,7 @@ export const createWorktree = async (request: CreateRequest, dependencies: Workt
 
     await requireRoom(context, step, { folder, live: request.live, target });
 
-    const chosen = await chooseBranch(step, request, prefix, trimmed(head.stdout));
+    const chosen = await chooseBranch(step, request, prefix, async () => await startOf(step, request.baseBranch, trimmed(head.stdout)));
 
     if (!chosen.isNew && (await isCheckedOut(step, chosen.branch))) {
         throw new WorktreeRefused("branch_in_use");
