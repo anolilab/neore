@@ -36304,6 +36304,7 @@ msgstr "Ten folder nie jest korzeniem repozytorium git."
 #: src/features/chat/host/worktree-reasons.ts
 msgid "That folder is not the top of a plain git repository."
 msgstr "Ten folder nie jest korzeniem zwykłego repozytorium git."
+
 #: src/features/chat/host/host-folder-chip.tsx
 msgid "That folder is not there any more"
 msgstr "Tego folderu już nie ma"

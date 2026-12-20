@@ -36304,6 +36304,7 @@ msgstr "Ce dossier n'est pas la racine d'un dépôt git."
 #: src/features/chat/host/worktree-reasons.ts
 msgid "That folder is not the top of a plain git repository."
 msgstr "Ce dossier n'est pas la racine d'un dépôt git simple."
+
 #: src/features/chat/host/host-folder-chip.tsx
 msgid "That folder is not there any more"
 msgstr "Ce dossier n’existe plus"

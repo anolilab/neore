@@ -36304,6 +36304,7 @@ msgstr "Esa carpeta no es la raíz de un repositorio git."
 #: src/features/chat/host/worktree-reasons.ts
 msgid "That folder is not the top of a plain git repository."
 msgstr "Esa carpeta no es la raíz de un repositorio git simple."
+
 #: src/features/chat/host/host-folder-chip.tsx
 msgid "That folder is not there any more"
 msgstr "Esa carpeta ya no existe"

@@ -36304,6 +36304,7 @@ msgstr "Quella cartella non è la radice di un repository git."
 #: src/features/chat/host/worktree-reasons.ts
 msgid "That folder is not the top of a plain git repository."
 msgstr "Quella cartella non è la radice di un normale repository git."
+
 #: src/features/chat/host/host-folder-chip.tsx
 msgid "That folder is not there any more"
 msgstr "Quella cartella non esiste più"

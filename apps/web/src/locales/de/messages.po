@@ -36304,6 +36304,7 @@ msgstr "Dieser Ordner ist nicht die oberste Ebene eines Git-Repositorys."
 #: src/features/chat/host/worktree-reasons.ts
 msgid "That folder is not the top of a plain git repository."
 msgstr "Dieser Ordner ist nicht das oberste Verzeichnis eines einfachen Git-Repositorys."
+
 #: src/features/chat/host/host-folder-chip.tsx
 msgid "That folder is not there any more"
 msgstr "Dieser Ordner ist nicht mehr vorhanden"
