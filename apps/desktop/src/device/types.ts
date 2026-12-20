@@ -259,6 +259,10 @@ export interface DeviceCore {
     acpPrepare: (envelope: string, signature: string) => string;
     /** Reads a file an agent's reply refers to, in Rust: only inside the folder the agent was approved for, only an allowed type. */
     acpReadMedia: (agentKey: string, folder: string, reference: string) => Promise<MediaRead>;
+    /** Closes a session in the core's list of open sessions (it ended, or its start failed). Idempotent. */
+    acpSessionClosed: (sessionId: string) => void;
+    /** Opens a session a verified `acp_start` announced, once its agent started. `false` for any other id. */
+    acpSessionOpened: (sessionId: string) => boolean;
     /** Where a session works, by the ids the offers name: the approved folder, or its registered worktree. Throws when the core does not cover it. */
     acpSessionRoot: (agentKey: string, folderId: string, worktreeId?: string) => string;
     acpSign: (envelope: string, signature: string, outcome: string) => string;

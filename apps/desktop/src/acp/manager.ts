@@ -205,6 +205,12 @@ export interface ManagerOptions {
     onChange: () => void;
     /** Opens the isolated window a port preview shows in (`preview/window.ts`). Without it no preview opens. */
     openPreviewWindow?: (target: OpenablePreview) => PreviewWindowHandle;
+
+    /**
+     * The core's list of the sessions open now (`acpSessionOpened` / `acpSessionClosed`). A session the backend started is opened once its
+     * agent answered, and closed as soon as it ended or its start failed; the core opens only a session its own check of the start announced.
+     */
+    openSessions?: { closed: (sessionId: string) => void; opened: (sessionId: string) => boolean };
     /** `device-core`'s `acpSpawnPlanAsync`, parsed. Throws when the agent or folder is not allowed. */
     plan: (agentKey: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan;
     /** Held while any of this manager's turns runs, so the computer does not sleep mid-turn (`keep-awake.ts`). */
@@ -475,10 +481,18 @@ export class AcpManager {
                         folderIsRemote: this.options.folderIsRemote,
                         forkSourceBusy: (source) => this.sourceTakingTurn(agentKey, source),
                         gate: this.options.gate ?? declineGate,
-                        lifecycle:
-                            hooks === undefined
-                                ? undefined
-                                : { ended: () => runner?.stop(), turnEnded: () => runner?.turnEnded(), turnStarted: () => runner?.turnStarted() },
+                        lifecycle: {
+                            ended: () => {
+                                runner?.stop();
+
+                                // Once per session object, whatever ended it, a failed start included.
+                                if (remote !== undefined) {
+                                    this.options.openSessions?.closed(remote.sessionId);
+                                }
+                            },
+                            turnEnded: () => runner?.turnEnded(),
+                            turnStarted: () => runner?.turnStarted(),
+                        },
                         log: this.options.log,
                         onChange: () => this.sessionChanged(),
                         process: child,
@@ -531,6 +545,11 @@ export class AcpManager {
 
         try {
             await session.start();
+
+            // Synchronous with the check: a session that ended during its start is never reported open.
+            if (remote !== undefined && session.summary().status !== "ended" && this.options.openSessions?.opened(session.id) === false) {
+                this.options.log?.(`the core did not open session ${session.id}`);
+            }
         } catch (error) {
             runner?.stop();
 

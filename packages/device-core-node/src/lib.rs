@@ -1103,6 +1103,19 @@ impl DeviceCore {
         self.state.acp_permission_cancel_session(&session_id);
     }
 
+    /// The agent of a session a verified `acp_start` announced has started. `false` for any other id: the report alone opens
+    /// nothing. Call it once the agent answered its handshake.
+    #[napi]
+    pub fn acp_session_opened(&self, session_id: String) -> bool {
+        self.state.acp_session_opened(&session_id)
+    }
+
+    /// A session ended or its start failed. Idempotent; call it whenever a session's agent is gone.
+    #[napi]
+    pub fn acp_session_closed(&self, session_id: String) {
+        self.state.acp_session_closed(&session_id);
+    }
+
     /// Checks one relayed coding-agent command (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`, `acp_clone`, `acp_commit`)
     /// without acting on it or spending its nonce (JSON `{ callId, expiresAt, command, refusal }`). The main process
     /// writes its receipt, acts on `command`, then asks for the result with `acp_sign`.

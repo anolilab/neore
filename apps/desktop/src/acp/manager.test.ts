@@ -155,6 +155,94 @@ describe("a session", () => {
         await expect.poll(() => held.at(-1), { timeout: 2000 }).toBe(0);
     });
 
+    describe("the core's list of open sessions", () => {
+        const withList = (opened = true): { closed: ReturnType<typeof vi.fn>; opened: ReturnType<typeof vi.fn>; target: AcpManager } => {
+            const closed = vi.fn();
+            const reported = vi.fn(() => opened);
+            const target = new AcpManager({
+                appVersion: "9.9.9",
+                cancelGraceMs: 400,
+                onChange: () => {},
+                openSessions: { closed, opened: reported },
+                plan: (_key, folder) => scratch.plan({}, folder),
+                spawn: spawnAgent,
+                startupTimeoutMs: 8000,
+            });
+
+            return { closed, opened: reported, target };
+        };
+
+        it("opens a session the backend started once its agent answered, and closes it when it ends", async () => {
+            const { closed, opened, target } = withList();
+            const id = await target.startSession("fake", "Fake", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+
+            expect(opened).toHaveBeenCalledExactlyOnceWith("session-1");
+            expect(closed).not.toHaveBeenCalled();
+
+            await target.close(id);
+
+            expect(closed).toHaveBeenCalledWith("session-1");
+            target.killAll();
+        });
+
+        it("closes a session whose agent crashed in the middle of a turn, once", async () => {
+            const { closed, opened, target } = withList();
+            const id = await target.startSession("fake", "Fake", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+
+            expect(opened).toHaveBeenCalledExactlyOnceWith("session-1");
+
+            target.send(id, "die");
+            await expect.poll(() => target.snapshot(id).status, { timeout: 8000 }).toBe("ended");
+            await expect.poll(() => closed.mock.calls.length, { timeout: 8000 }).toBe(1);
+
+            // The ended session is forgotten here, and the core is not told a second time.
+            target.remove(id);
+            expect(closed).toHaveBeenCalledExactlyOnceWith("session-1");
+            target.killAll();
+        });
+
+        it("tells the core of a second start under the same id when that one ends too", async () => {
+            const { closed, target } = withList();
+            const first = await target.startSession("fake", "Fake", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+
+            await target.close(first);
+            expect(closed).toHaveBeenCalledTimes(1);
+
+            const second = await target.startSession("fake", "Fake", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+
+            await target.close(second);
+            expect(closed).toHaveBeenCalledTimes(2);
+            target.killAll();
+        });
+
+        it("never reports a session typed on this computer: only a backend start is announced to the core", async () => {
+            const { opened, target } = withList();
+
+            await target.startSession("fake", "Fake", scratch.work);
+
+            expect(opened).not.toHaveBeenCalled();
+            target.killAll();
+        });
+
+        it("closes a session whose start failed and never opens it", async () => {
+            const closed = vi.fn();
+            const opened = vi.fn(() => true);
+            const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, scratch: false, secretNames: [] };
+            const target = new AcpManager({
+                appVersion: "9.9.9",
+                onChange: () => {},
+                openSessions: { closed, opened },
+                plan: () => bad,
+                spawn: spawnAgent,
+                startupTimeoutMs: 8000,
+            });
+
+            await expect(target.startSession("fake", "Fake", scratch.work, { sessionId: "session-9", threadId: "thread-9" })).rejects.toThrow(MISSING_COMMAND);
+            expect(opened).not.toHaveBeenCalled();
+            expect(closed).toHaveBeenCalledWith("session-9");
+        });
+    });
+
     it("answers a prompt", async () => {
         const id = await start();
 

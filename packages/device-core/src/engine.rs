@@ -104,6 +104,8 @@ struct PlannedImport {
 
 pub struct DeviceState {
     pub(crate) acp_permissions: AcpPermissions,
+    /// The coding-agent sessions open in this app now, bound to what the core read from their signed start.
+    pub(crate) acp_sessions: crate::acp_sessions::OpenSessions,
     audit_path: PathBuf,
     last_manifest_at: Mutex<u64>,
     mcp: McpManager,
@@ -197,6 +199,7 @@ impl DeviceState {
 
         DeviceState {
             acp_permissions: AcpPermissions::default(),
+            acp_sessions: crate::acp_sessions::OpenSessions::default(),
             audit_path: data_dir.join("device-audit.jsonl"),
             last_manifest_at: Mutex::new(0),
             mcp: McpManager::new(data_dir.join("mcp")),
@@ -442,6 +445,7 @@ impl DeviceState {
             },
             |()| {
                 self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
+                self.acp_sessions.clear();
             },
         )?;
         self.drop_stale_connections();
@@ -849,6 +853,7 @@ impl DeviceState {
             |changed| {
                 if unpair {
                     self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
+                    self.acp_sessions.clear();
                 }
 
                 self.consent_changed(changed);
@@ -3585,6 +3590,21 @@ mod tests {
 
         assert!(state.approval_holds(planned, ("fs_read", &input, false), &action, true, &old));
 
+        // A coding-agent session of the old pairing is open, and another is announced but not reported yet.
+        for id in ["open-session", "announced-session"] {
+            state.acp_sessions.expect(
+                state.acp_sessions.generation(),
+                id,
+                crate::acp_sessions::SessionIdentity {
+                    agent_key: "claude".into(),
+                    device_id: "dev-repair".into(),
+                    folder_id: "f1".into(),
+                    worktree_id: None,
+                },
+            );
+        }
+        assert!(state.acp_session_opened("open-session"));
+
         // The same device is paired again, with a new secret (the person confirms it in the window).
         let worker = {
             let state = Arc::clone(&state);
@@ -3600,6 +3620,9 @@ mod tests {
         assert!(!state.mcp_import_allowed());
         // The switches of the folders are that account's consent too.
         assert!(state.settings().folder_features.is_empty());
+        // The sessions belong to the pairing that started them, even when the device id is the same.
+        assert!(state.acp_open_session("open-session").is_none());
+        assert!(!state.acp_session_opened("announced-session"));
         // A confirmation read before this pairing is not good for it, though the device is the same.
         assert!(state.settings_view().pairing_epoch > epoch_before);
         // A call prepared before the pairing is judged under consent that has gone, though the device is the same.
@@ -3853,6 +3876,32 @@ mod tests {
 
         assert!(!state.settings().acp_context);
         assert!(!state.settings_view().acp_context);
+    }
+
+    #[test]
+    fn an_unpair_closes_every_open_session_and_forgets_the_announced_ones() {
+        let (state, _dir, _) = paired_state_as("unpair-sessions", "dev-unpair-sessions");
+
+        for id in ["open-session", "announced-session"] {
+            state.acp_sessions.expect(
+                state.acp_sessions.generation(),
+                id,
+                crate::acp_sessions::SessionIdentity {
+                    agent_key: "claude".into(),
+                    device_id: "dev-unpair-sessions".into(),
+                    folder_id: "f1".into(),
+                    worktree_id: None,
+                },
+            );
+        }
+        assert!(state.acp_session_opened("open-session"));
+
+        state
+            .settings_update(serde_json::from_value(json!({ "unpair": true })).unwrap())
+            .unwrap();
+
+        assert!(state.acp_open_session("open-session").is_none());
+        assert!(!state.acp_session_opened("announced-session"));
     }
 
     /// Adding a server must not cancel a pending call to another one: only the changed servers lose their tools.

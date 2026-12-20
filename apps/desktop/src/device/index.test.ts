@@ -257,6 +257,8 @@ const makeCore = () => {
         acpReadMedia: vi.fn(async () => {
             return { kind: "", mime: "", name: "", size: 0, status: "refused" };
         }),
+        acpSessionClosed: vi.fn(),
+        acpSessionOpened: vi.fn(() => false),
         acpSessionRoot: vi.fn((): string => {
             throw new Error("not approved on this computer");
         }),

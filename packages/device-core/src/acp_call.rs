@@ -251,6 +251,8 @@ impl DeviceState {
     /// Step 1: checks the call and the command in it. A command Rust will not allow comes back as `refusal`, to be
     /// signed by step 3; a call that is not valid at all (signature, device, expiry) is an `Err` and gets no result.
     pub fn acp_prepare(&self, signed: &Signed) -> Result<AcpPrepared, String> {
+        // Before the pairing is read: a pairing that lands while the call is judged voids what it announces.
+        let sessions_generation = self.acp_sessions.generation();
         let (call, signer) = self.verified_acp_call(signed)?;
         // Read before the command is judged: a switch that changes meanwhile leaves the call with the older epoch, which fails safe.
         // The epoch is that of the target the call is for, this computer or the server it names.
@@ -286,6 +288,32 @@ impl DeviceState {
             }
             _ => false,
         };
+
+        // A start for this computer announces its session, bound to the ids the core read from the signed call. It is
+        // open only once the desktop reports the agent started (`acp_session_opened`). A server's sessions are not
+        // tracked: they run on another machine, and nothing here answers for them.
+        if let (
+            Some(AcpCommand::Start {
+                agent_key,
+                folder_id,
+                session_id,
+                worktree,
+                ..
+            }),
+            None,
+        ) = (&command, signer.host.as_ref())
+        {
+            self.acp_sessions.expect(
+                sessions_generation,
+                session_id,
+                crate::acp_sessions::SessionIdentity {
+                    agent_key: agent_key.clone(),
+                    device_id: signer.device_id.clone(),
+                    folder_id: folder_id.clone(),
+                    worktree_id: worktree.as_ref().map(|worktree| worktree.id.clone()),
+                },
+            );
+        }
 
         // A request already waiting that could be approved with others no longer can: the window reads the list again,
         // or its "Approve all" would stay drawn for ids the core now refuses.
@@ -1918,6 +1946,52 @@ mod tests {
         for waiting in [first, second, other] {
             waiting.join().unwrap();
         }
+    }
+
+    #[test]
+    fn a_session_is_open_only_after_a_verified_start_and_the_desktops_report() {
+        let (state, _dir, _) = state_with("sessions-open", with_worktrees_on);
+
+        // The report alone opens nothing.
+        assert!(!state.acp_session_opened("s1"));
+        assert!(state.acp_open_session("s1").is_none());
+
+        let prepared = state
+            .acp_prepare(&call(
+                "acp_start",
+                start_with_worktree(json!({ "id": "0a1b2c3d" })),
+            ))
+            .unwrap();
+
+        assert!(prepared.command.is_some());
+        // Prepared is not open: the agent has not started.
+        assert!(state.acp_open_session("s1").is_none());
+        assert!(state.acp_session_opened("s1"));
+
+        let open = state.acp_open_session("s1").unwrap();
+
+        assert_eq!(open.identity.agent_key, "claude");
+        assert_eq!(open.identity.device_id, "dev1");
+        assert_eq!(open.identity.folder_id, "f1");
+        assert_eq!(open.identity.worktree_id.as_deref(), Some("0a1b2c3d"));
+        assert!(state.acp_session_still_open("s1", open.serial));
+
+        // Closed while a read holding the serial is in flight: the read finds the session gone.
+        state.acp_session_closed("s1");
+        assert!(state.acp_open_session("s1").is_none());
+        assert!(!state.acp_session_still_open("s1", open.serial));
+    }
+
+    #[test]
+    fn a_refused_start_announces_nothing() {
+        let (state, _dir, _) = state("sessions-refused");
+
+        assert!(state
+            .acp_prepare(&call("acp_start", start_input("claude", "someone-elses")))
+            .unwrap()
+            .command
+            .is_none());
+        assert!(!state.acp_session_opened("s1"));
     }
 
     #[test]

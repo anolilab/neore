@@ -241,6 +241,13 @@ export declare class DeviceCore {
   /** Answers every waiting request of one session cancelled. Call when the session is cancelled or ends. */
   acpPermissionCancelSession(sessionId: string): void
   /**
+   * The agent of a session a verified `acp_start` announced has started. `false` for any other id: the report alone opens
+   * nothing. Call it once the agent answered its handshake.
+   */
+  acpSessionOpened(sessionId: string): boolean
+  /** A session ended or its start failed. Idempotent; call it whenever a session's agent is gone. */
+  acpSessionClosed(sessionId: string): void
+  /**
    * Checks one relayed coding-agent command (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`, `acp_clone`, `acp_commit`)
    * without acting on it or spending its nonce (JSON `{ callId, expiresAt, command, refusal }`). The main process
    * writes its receipt, acts on `command`, then asks for the result with `acp_sign`.
