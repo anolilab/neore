@@ -9,6 +9,7 @@ import type { SignInStatus } from "../../acp/sign-in";
 import type { AcpUpdate, AcpView, ImportSummary, NativeSessionView, PermissionView, ProbeResult, SessionSnapshot, SessionSummary } from "../../acp/types";
 import type { RemovalOutcome } from "../../acp/worktree-registry";
 import type { Availability } from "../../terminal/shell";
+import type { CommandsResult, CommandsView } from "../mcp-commands";
 import type { ReviewView } from "../mcp-import";
 import type { Download, FileRead, FilesPage, HostProbe, HostUpgrade, Prompt, SettingsView } from "../types";
 
@@ -78,6 +79,14 @@ export interface DeviceWindowApi {
     hostForgetKey: (deviceId: string) => Promise<void>;
     hostRemove: (deviceId: string) => Promise<void>;
     hostUpgrade: (deviceId: string) => Promise<HostUpgrade>;
+    /** Hands over the ticked command servers of the open review, once each is confirmed; returns what was added. */
+    mcpCommandsAdd: (reviewId: string, ids: string[]) => Promise<CommandsResult>;
+    /** Closes the command-server review without adding anything. */
+    mcpCommandsCancel: (reviewId: string) => Promise<void>;
+    /** The command-server review on screen, or `null`. */
+    mcpCommandsCurrent: () => Promise<CommandsView | null>;
+    /** Looks for command servers in other tools' user-level files, after a native question that names the files; `null` when declined. */
+    mcpCommandsStart: () => Promise<CommandsView | null>;
     /** Closes the review of servers found in other tools' config files without sending anything. */
     mcpImportCancel: (reviewId: string) => Promise<void>;
     /** The review waiting for ticks, or `null`. */

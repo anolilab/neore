@@ -36,9 +36,11 @@ use crate::store::{self, Host, Pairing, Settings};
 
 mod host_agents;
 mod hosts;
+mod mcp_commands;
 mod reconnect;
 
 pub use hosts::{HostProbe, HostSpec, HostUpdate};
+pub use mcp_commands::{CommandsAdded, CommandsSkipped};
 pub use reconnect::ReconnectView;
 
 pub use crate::actions::{cap_utf8, now_ms, MAX_OUTPUT_BYTES};
@@ -107,6 +109,8 @@ pub struct DeviceState {
     mcp: McpManager,
     /// The one planned read of other tools' MCP config files that waits for the person's confirmation.
     mcp_import_plan: Mutex<Option<PlannedImport>>,
+    /// The one review of command servers the local window has open. Never reachable from a page's read.
+    mcp_commands: Mutex<Option<mcp_commands::CommandsReview>>,
     /// Ids of those plans, so a stale id never names a newer plan.
     mcp_import_ids: AtomicU64,
     /// Manifest tool name → the MCP tool it names.
@@ -197,6 +201,7 @@ impl DeviceState {
             last_manifest_at: Mutex::new(0),
             mcp: McpManager::new(data_dir.join("mcp")),
             mcp_import_plan: Mutex::default(),
+            mcp_commands: Mutex::default(),
             mcp_import_ids: AtomicU64::new(0),
             mcp_tools: Mutex::default(),
             save_lock: Mutex::default(),
@@ -552,6 +557,33 @@ impl DeviceState {
         }
     }
 
+    /// Replaces the saved local servers with `servers`: validated, with the caches of a removed or changed server and the
+    /// "Always allow" rules and tool metadata of a changed one dropped. Returns the servers whose private folder is to be
+    /// deleted once the change is saved. The one place a server list is changed, whoever asks.
+    fn set_servers(
+        &self,
+        settings: &mut Settings,
+        servers: Vec<McpServerConfig>,
+    ) -> Result<Vec<String>, String> {
+        validate_servers(&servers)?;
+
+        let changed = changed_server_names(&settings.mcp_servers, &servers);
+        // A removed server, or one with another command, does not inherit the caches of the old one.
+        let wipe = servers_to_wipe(&settings.mcp_servers, &servers);
+
+        drop_rules_of_changed_servers(&settings.mcp_servers, &servers, &mut settings.allow_rules);
+        settings.mcp_servers = servers;
+        // The cached `readOnly` flags of a removed or changed server describe the old one. Dropping them
+        // makes its MCP calls fail closed until the next manifest, so none can skip its prompt on stale
+        // metadata; the tools of servers that did not change stay, so a call to one is not cancelled.
+        self.mcp_tools
+            .lock()
+            .unwrap()
+            .retain(|_, tool| !changed.contains(&tool.server));
+
+        Ok(wipe)
+    }
+
     /// The epoch of the guidance consent for this computer (`None`) or one of its servers, as saved now: the pairing's and the
     /// target's own. A call prepared under an older one was judged under consent that has gone; another target's change is not one.
     pub fn guidance_epoch(&self, target: Option<&str>) -> u64 {
@@ -766,24 +798,7 @@ impl DeviceState {
             }
 
             if let Some(servers) = update.mcp_servers {
-                validate_servers(&servers)?;
-                let changed = changed_server_names(&settings.mcp_servers, &servers);
-
-                // A removed server, or one with another command, does not inherit the caches of the old one.
-                wipe = servers_to_wipe(&settings.mcp_servers, &servers);
-                drop_rules_of_changed_servers(
-                    &settings.mcp_servers,
-                    &servers,
-                    &mut settings.allow_rules,
-                );
-                settings.mcp_servers = servers;
-                // The cached `readOnly` flags of a removed or changed server describe the old one. Dropping them
-                // makes its MCP calls fail closed until the next manifest, so none can skip its prompt on stale
-                // metadata; the tools of servers that did not change stay, so a call to one is not cancelled.
-                self.mcp_tools
-                    .lock()
-                    .unwrap()
-                    .retain(|_, tool| !changed.contains(&tool.server));
+                wipe = self.set_servers(settings, servers)?;
             }
 
             if let Some(allowed) = update.acp_context {
@@ -1943,7 +1958,7 @@ mod tests {
 
     /// [`paired_state`] as `device_id`. The test keychain is one for every test in the process, so a test that
     /// unpairs or replaces its pairing (which deletes the entry) needs an id no other test pairs as.
-    fn paired_state_as(
+    pub(super) fn paired_state_as(
         name: &str,
         device_id: &str,
     ) -> (DeviceState, TestDir, std::sync::Arc<Mutex<Vec<Event>>>) {
@@ -3502,7 +3517,7 @@ mod tests {
         assert!(state.guidance_epoch(None) > before_unpair);
     }
 
-    fn import_switch(state: &DeviceState, on: bool) {
+    pub(super) fn import_switch(state: &DeviceState, on: bool) {
         state
             .settings_update(serde_json::from_value(json!({ "mcpImport": on })).unwrap())
             .unwrap();

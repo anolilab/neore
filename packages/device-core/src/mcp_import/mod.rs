@@ -15,8 +15,10 @@
 
 mod address;
 mod classify;
+mod commands;
 mod parse;
 
+use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -27,8 +29,10 @@ use crate::global_instructions::{
 };
 
 use classify::read_entries;
+use commands::read_commands;
 
 pub use address::{classify_url, clean_name, key_like};
+pub use commands::{CommandEntry, CommandListing, CommandRow, Launch, Skip};
 
 pub const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
 /// Servers in one file, across every section of it.
@@ -43,6 +47,7 @@ const MAX_URL_BYTES: usize = 2048;
 const TOO_LARGE: &str = "it is larger than 8 MiB";
 const NOT_VALID: &str = "it is not valid JSON of the expected shape";
 const TOO_MANY: &str = "it lists more than 100 servers";
+const CHANGED: &str = "it changed while it was read";
 const DUPLICATE_KEY: &str = "it names a server twice";
 const UNSHARED: &str = "the folder is no longer shared";
 const LINKED: &str = "it is reached through a link";
@@ -219,14 +224,14 @@ pub enum Status {
 /// goes to a page.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Listing {
+pub struct Listing<T = Entry> {
     pub tool: &'static str,
     pub scope: Scope,
     pub folder_label: Option<String>,
     pub status: Status,
     pub reason: Option<&'static str>,
     pub file_hash: Option<String>,
-    pub entries: Vec<Entry>,
+    pub entries: Vec<T>,
 }
 
 struct Item {
@@ -374,6 +379,25 @@ impl Plan {
     /// Reads every planned file against the shared folders saved now (`current`, canonical) as well as those it was
     /// planned with. A file that is not the one approved is refused, never read.
     pub fn run(&self, current: &[PathBuf]) -> Vec<Listing> {
+        self.run_with(current, read_entries)
+    }
+
+    /// [`Self::run`] for the command servers of user-level files: the same files, opened the same way, read for what a local
+    /// server is started from. For the local window's own review only (`commands.rs`); a page's read is [`Self::run`].
+    pub fn run_commands(&self, current: &[PathBuf]) -> Vec<Listing<CommandEntry>> {
+        // A plan of project files is a page's read; no command is ever taken from one.
+        if self.items.iter().any(|item| item.scope != Scope::User) {
+            return Vec::new();
+        }
+
+        self.run_with(current, read_commands)
+    }
+
+    fn run_with<T>(
+        &self,
+        current: &[PathBuf],
+        read: impl Fn(&'static ToolFile, File) -> Result<(String, Vec<T>), &'static str>,
+    ) -> Vec<Listing<T>> {
         let roots: Vec<PathBuf> = self.roots.iter().chain(current).cloned().collect();
 
         self.items
@@ -414,7 +438,7 @@ impl Plan {
                     Ok((_, size)) if size > MAX_FILE_BYTES => {
                         listing(Status::Refused, Some(TOO_LARGE), None, Vec::new())
                     }
-                    Ok((handle, _)) => match read_entries(item.tool, handle) {
+                    Ok((handle, _)) => match read(item.tool, handle) {
                         Ok((hash, entries)) => listing(Status::Read, None, Some(hash), entries),
                         Err(reason) => listing(Status::Refused, Some(reason), None, Vec::new()),
                     },
@@ -444,5 +468,7 @@ fn note(issues: &mut Vec<Issue>, issue: Issue) {
     }
 }
 
+#[cfg(test)]
+mod command_tests;
 #[cfg(test)]
 mod tests;

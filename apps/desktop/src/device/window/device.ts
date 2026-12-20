@@ -7,11 +7,13 @@
  * with textContent only — never as HTML.
  */
 import { describeLink, multiplexingNote } from "../link-status";
+import { NETWORK_LABELS } from "../network-labels";
 import { promptHeading, promptOrigin } from "../prompt-origin";
 import type { FileEntry, HostView, McpServer, McpServerStatus, NetworkTier, Prompt, SettingsView } from "../types";
 import { initAcp } from "./acp-page";
 import type { ConfirmedUnder } from "./guidance-switch";
 import { confirmationEpochs, failureText, GuidanceFailures } from "./guidance-switch";
+import { initMcpCommands } from "./mcp-commands-panel";
 import { initMcpImport } from "./mcp-import-panel";
 import { serverAgentsSection } from "./server-agents";
 import { defaultServerTier, networkUnrestricted, serverNeedsAttention, serverSandboxText, tierAvailable } from "./server-network";
@@ -760,12 +762,6 @@ const rootItem = (root: string): HTMLLIElement => {
     return item;
 };
 
-const NETWORK_LABELS: Record<NetworkTier, string> = {
-    dependencies: "Common dependencies only",
-    off: "Off",
-    on: "On",
-};
-
 const isNetworkTier = (value: string): value is NetworkTier => Object.hasOwn(NETWORK_LABELS, value);
 
 /** Asks before a tier that lets a program send data anywhere; the middle tier and Off need no confirmation. */
@@ -1390,3 +1386,4 @@ window.addEventListener("focus", () => refreshPrompt());
 refreshPrompt();
 initAcp();
 initMcpImport();
+initMcpCommands();

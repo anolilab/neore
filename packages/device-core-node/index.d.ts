@@ -135,6 +135,24 @@ export declare class DeviceCore {
   mcpImportRun(id: number): Promise<string>
   /** Drops a plan that was not confirmed. */
   mcpImportDiscard(id: number): void
+  /**
+   * Plans a read of the USER-level config files of the named tools for command servers, for the `device` window's own review
+   * (JSON back: `{ id, detail }`, as `mcp_import_plan`). There is no scope: a project file is never read for a command, and the
+   * page's switch does not gate it because no page asks. Only the local window's channels call this.
+   */
+  mcpCommandsPlan(tools: Array<string>): Promise<string>
+  /**
+   * Reads the files of a confirmed commands plan (JSON back: one listing per file with the command line of each server that may
+   * be ticked and variable NAMES; a variable value never leaves the core).
+   */
+  mcpCommandsRun(id: number): Promise<string>
+  /**
+   * Adds the ticked servers (`<file>:<entry>` ids of the last read) to this computer's local server settings after the files
+   * hash as they did when the person looked (JSON back: `{ added, skipped }`, names only).
+   */
+  mcpCommandsAdd(id: number, ids: Array<string>): Promise<string>
+  /** Drops a commands review without reading or writing anything. */
+  mcpCommandsDiscard(id: number): void
   /** The registered coding agents and the names of their environment variables, never the values (JSON). */
   acpView(): string
   /** Applies an `AcpUpdate` (JSON): save or remove an agent, set or remove a variable. Validation is in Rust. */

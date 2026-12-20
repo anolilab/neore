@@ -9,7 +9,7 @@ const WINDSURF: &str = include_str!("../../tests/fixtures/mcp_import/windsurf.js
 const VSCODE: &str = include_str!("../../tests/fixtures/mcp_import/vscode.json");
 
 /// A secret-looking string, assembled here so no literal in the source looks like one.
-fn token(tag: &str) -> String {
+pub(super) fn token(tag: &str) -> String {
     format!("{tag}{}", "k3J9x".repeat(6))
 }
 
@@ -56,7 +56,7 @@ impl Canaries {
     }
 }
 
-fn home(name: &str) -> (TestDir, PathBuf) {
+pub(super) fn home(name: &str) -> (TestDir, PathBuf) {
     let dir = TestDir::new(&format!("mcp-import-{name}")).canonical();
     let home = dir.join("home");
 
@@ -65,14 +65,14 @@ fn home(name: &str) -> (TestDir, PathBuf) {
     (dir, home)
 }
 
-fn put(base: &Path, relative: &str, text: &str) {
+pub(super) fn put(base: &Path, relative: &str, text: &str) {
     let path = base.join(relative);
 
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();
 }
 
-fn tool(id: &str) -> &'static ToolFile {
+pub(super) fn tool(id: &str) -> &'static ToolFile {
     TOOLS.iter().find(|tool| tool.id == id).unwrap()
 }
 

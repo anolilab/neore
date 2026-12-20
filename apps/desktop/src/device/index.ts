@@ -46,6 +46,7 @@ import type { TerminalOpener } from "../terminal/index";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
 import { deviceDiagnostics, serverDiagnostics } from "./diagnostics";
 import { createAddProjectMachines } from "./machines";
+import { McpCommands } from "./mcp-commands";
 import { McpImport } from "./mcp-import";
 import { isSettingsRequest, promptHeading } from "./prompt-origin";
 import { readSshConfig } from "./ssh-config";
@@ -168,16 +169,18 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return state.local;
     };
 
+    /** A native question with Cancel as the default button and the detail shown whole: the files an import will open, or the exact command line a server will run. */
+    const askNative = async ({ accept, detail, message }: { accept: string; detail: string; message: string }): Promise<boolean> => {
+        const dialogOptions = { buttons: ["Cancel", accept], cancelId: 0, defaultId: 0, detail, message, noLink: true, type: "question" as const };
+        const parent = liveLocal();
+        const result = parent === undefined ? await dialog.showMessageBox(dialogOptions) : await dialog.showMessageBox(parent, dialogOptions);
+
+        return result.response === 1;
+    };
+
     /** Reads other tools' MCP config files for the page, after the person confirms and ticks here (`mcp-import.ts`). */
     const mcpImports = new McpImport({
-        confirm: async ({ accept, detail, message }) => {
-            // A page started this, so Cancel is the default button and the files are named whole in the dialog.
-            const dialogOptions = { buttons: ["Cancel", accept], cancelId: 0, defaultId: 0, detail, message, noLink: true, type: "question" as const };
-            const parent = liveLocal();
-            const result = parent === undefined ? await dialog.showMessageBox(dialogOptions) : await dialog.showMessageBox(parent, dialogOptions);
-
-            return result.response === 1;
-        },
+        confirm: askNative,
         core: requireCore,
         now: Date.now,
         signal: (open) => {
@@ -188,6 +191,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             send(state.local?.webContents, LOCAL_EVENT.mcpImport);
         },
     });
+
+    /** Command servers in other tools' user-level files, added from this window only (`mcp-commands.ts`): no page channel leads here. */
+    const mcpCommands = new McpCommands({ confirm: askNative, core: requireCore });
 
     const openLocalWindow = (): void => {
         const live = liveLocal();
@@ -233,6 +239,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             state.local = undefined;
             state.transport?.denyPrompts();
             mcpImports.windowClosed();
+            mcpCommands.windowClosed();
         });
         win.loadFile(LOCAL_PAGE);
         state.local = win;
@@ -975,6 +982,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         mcpImports.send(ticks.reviewId, ticks.ids);
     });
     local(LOCAL_CHANNEL.mcpImportCancel, (reviewId) => mcpImports.cancel(readMcpImportReviewId(reviewId)));
+
+    // Command servers are read and added by the person in this window; the page has no channel to any of these.
+    local(LOCAL_CHANNEL.mcpCommandsStart, () => mcpCommands.start());
+    local(LOCAL_CHANNEL.mcpCommandsCurrent, () => mcpCommands.current());
+    local(LOCAL_CHANNEL.mcpCommandsAdd, (reviewId, ids) => {
+        const ticks = readMcpImportTicks(reviewId, ids);
+
+        return mcpCommands.add(ticks.reviewId, ticks.ids);
+    });
+    local(LOCAL_CHANNEL.mcpCommandsCancel, (reviewId) => mcpCommands.cancel(readMcpImportReviewId(reviewId)));
 
     // ─── Local window (approvals, folders, MCP servers, audit) ─────────────
 
