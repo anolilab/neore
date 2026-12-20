@@ -211,7 +211,7 @@ describe("asking for the import", () => {
         expect(core.mcpImportDiscard).toHaveBeenCalledWith(7);
     });
 
-    it("refuses a project read when project files are not offered, and passes the scope through otherwise", async () => {
+    it("passes a project scope to the core and keeps it in the review", async () => {
         const { core, imports } = harness();
         const pending = imports.request({ scope: "project", tools: ["claude"] });
 
