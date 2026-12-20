@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -477,8 +477,10 @@ describe("the container", () => {
         const first = await created(fixture);
         const container = containerPath(fixture.folder);
 
-        // Another folder at the same name: a different inode.
-        await rm(container, { force: true, recursive: true });
+        // Another folder at the same name. The recorded one is moved aside, not removed, so the two are alive together and cannot share an inode.
+        const aside = path.join(fixture.parent, "recorded-aside");
+
+        await rename(container, aside);
         await mkdir(container);
 
         await expect(create(fixture, { container: first.container, id: OTHER_ID })).rejects.toMatchObject(refused("container_foreign"));
@@ -500,7 +502,8 @@ describe("the container", () => {
         const fixture = await makeRepo();
         const first = await created(fixture);
 
-        await rm(containerPath(fixture.folder), { force: true, recursive: true });
+        // Moved aside, not removed: a folder made at the same path after a removal can be given the old inode number back.
+        await rename(containerPath(fixture.folder), path.join(fixture.parent, "recorded-aside"));
         git(fixture.folder, "worktree", "prune");
 
         const again = await created(fixture, { container: first.container, ownBranch: `neore/${ID}` });
