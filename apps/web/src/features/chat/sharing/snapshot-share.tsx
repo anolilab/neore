@@ -64,7 +64,8 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
     const [includeToolDetails, setIncludeToolDetails] = useState(false);
     const [audience, setAudience] = useState<SnapshotAudience>("anyone");
     const [days, setDays] = useState<SnapshotDays>(7);
-    const [created, setCreated] = useState<string | null>(null);
+    // The link just made, with the id of its snapshot: the box that shows it (and its Copy button) goes when that snapshot is revoked.
+    const [created, setCreated] = useState<{ id: string; link: string } | null>(null);
 
     const failures: Record<FailureReason, string> = {
         busy: t`Another snapshot link was being made at the same time. Try again.`,
@@ -101,11 +102,11 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
                 // The cached review holds the digest the server just refused: read the chat as it is now.
                 void refetchDraft();
             },
-            onSuccess: async (result: { token: string }) => {
+            onSuccess: async (result: { id: string; token: string }) => {
                 const link = `${globalThis.location.origin}/snapshot/${result.token}`;
 
                 setReviewing(false);
-                setCreated(link);
+                setCreated({ id: result.id, link });
 
                 try {
                     await navigator.clipboard.writeText(link);
@@ -123,7 +124,9 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
             onError: () => {
                 toast.error(t`Failed to revoke the snapshot link`);
             },
-            onSuccess: async () => {
+            onSuccess: async (_result: unknown, variables: { snapshotId: string }) => {
+                // A revoked link is dead: its box must not keep offering to copy it. Revoking another link leaves it up.
+                setCreated((current) => (current?.id === variables.snapshotId ? null : current));
                 toast.success(t`Snapshot link revoked`);
                 await queryClient.invalidateQueries({ queryKey: crpc.chat.snapshots.listSnapshots.queryKey({}) });
             },
@@ -157,7 +160,7 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
     }, [audience, create, days, draft, includeToolDetails, isDraftCurrent, threadId]);
     const handleCopyCreated = useCallback(async () => {
         if (created) {
-            await navigator.clipboard.writeText(created).catch(() => {
+            await navigator.clipboard.writeText(created.link).catch(() => {
                 toast.info(t`Could not copy automatically. Copy the snapshot link below.`);
             });
         }
@@ -185,7 +188,7 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
             </div>
             {created && (
                 <div className="flex gap-2">
-                    <Input aria-label={t`Snapshot link`} onFocus={(event) => event.currentTarget.select()} readOnly value={created} />
+                    <Input aria-label={t`Snapshot link`} onFocus={(event) => event.currentTarget.select()} readOnly value={created.link} />
                     <Button onClick={handleCopyCreated} variant="outline">
                         {t`Copy`}
                     </Button>
