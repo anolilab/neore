@@ -40,6 +40,29 @@ describe("redirectsToSnapshot", () => {
         expect(redirectsToSnapshot(`?redirectTo=${encodeURIComponent(`https://app.example/snapshot/${TOKEN}`)}`)).toBe(true);
     });
 
+    it("sees a protocol-relative destination, which the router opens as the snapshot link, under every spelling of its slashes", () => {
+        const spellings = [
+            `?redirectTo=%2F%2Fsnapshot%2F${TOKEN}`,
+            `?redirectTo=//snapshot/${TOKEN}`,
+            `?redirectTo=%2F%5Csnapshot%2F${TOKEN}`,
+            String.raw`?redirectTo=/\snapshot/${TOKEN}`,
+            String.raw`?redirectTo=%22\/\/snapshot\/${TOKEN}%22`,
+            String.raw`?redirectTo=%22//\u0073napshot/${TOKEN}%22`,
+            String.raw`?redirectTo=%22\u002f\u002fsnapshot\u002f${TOKEN}%22`,
+        ];
+
+        for (const search of spellings) {
+            expect(snapshotTokensOf(search), search).toEqual([TOKEN]);
+            expect(isBearerPage("/auth/sign-in", search), search).toBe(true);
+            expect(bearerReferrerMeta(search), search).toStrictEqual([{ content: "no-referrer", name: "referrer" }]);
+        }
+
+        // Read as a URL parser reads it, a slash-led address is a host and a path (`returnToHeader` sends that path), and that reading counts too.
+        expect(snapshotTokensOf(`?redirectTo=%2F%2Fevil.example%2Fsnapshot%2F${TOKEN}`)).toEqual([TOKEN]);
+        // An absolute address has a scheme: its host is not a path segment.
+        expect(redirectsToSnapshot(`?redirectTo=${encodeURIComponent(`https://snapshot/${TOKEN}`)}`)).toBe(false);
+    });
+
     it("sees a snapshot link inside another destination, to a bounded depth", () => {
         const signInTo = (destination: string): string => `/auth/sign-in?redirectTo=${encodeURIComponent(destination)}`;
         const inner = signInTo(`/snapshot/${TOKEN}`);
@@ -68,6 +91,17 @@ describe("snapshotTokensOf", () => {
         expect(snapshotTokensOf(`?redirectTo=%2Fchat%2F${TOKEN}`)).toEqual([]);
         expect(snapshotTokensOf("")).toEqual([]);
     });
+
+    it("names the token of a destination nested in a snapshot link's own query, as well as the outer one", () => {
+        const other = "56".repeat(32);
+
+        for (const outer of [`/snapshot/${TOKEN}`, `//de/snapshot/${TOKEN}`, `/%64e/snapshot/${TOKEN}`]) {
+            const tokens = snapshotTokensOf(`?redirectTo=${encodeURIComponent(`${outer}?redirectTo=${encodeURIComponent(`/snapshot/${other}`)}`)}`);
+
+            expect(tokens, outer).toContain(TOKEN);
+            expect(tokens, outer).toContain(other);
+        }
+    });
 });
 
 describe("isBearerPage", () => {
@@ -90,6 +124,29 @@ describe("isBearerPage", () => {
         expect(isBearerPage(`/Snapshot/${TOKEN}`)).toBe(true);
         expect(redirectsToSnapshot(`?redirectTo=%2F%53NAPSHOT%2F${TOKEN}`)).toBe(true);
         expect(isSnapshotPath("/snapshots/x")).toBe(false);
+    });
+
+    it("holds for a snapshot path the router reaches through extra slashes, where the locale rewrite or a request leaves a protocol-relative one", () => {
+        expect(isSnapshotPath(`/de//snapshot/${TOKEN}`)).toBe(true);
+        expect(isSnapshotPath(String.raw`/de/\snapshot/${TOKEN}`)).toBe(true);
+        expect(isSnapshotPath(`//snapshot/${TOKEN}`)).toBe(true);
+        expect(isSnapshotPath("//evil.example/snapshot/x")).toBe(false);
+        expect(isSnapshotPath("/de//snapshots/x")).toBe(false);
+    });
+
+    it("holds for a request path that starts with extra slashes before its locale prefix, which the router collapses first", () => {
+        expect(isSnapshotPath(`//de/snapshot/${TOKEN}`)).toBe(true);
+        expect(isSnapshotPath(String.raw`//de/\snapshot/${TOKEN}`)).toBe(true);
+        expect(isSnapshotPath(String.raw`/\de/snapshot/${TOKEN}`)).toBe(true);
+        expect(isSnapshotPath(`//de/snapshots/${TOKEN}`)).toBe(false);
+        expect(isSnapshotPath(`//de/chat/${TOKEN}`)).toBe(false);
+    });
+
+    it("holds for a locale prefix written with a percent-escape, which the router decodes only after it has read the prefix", () => {
+        expect(isSnapshotPath(`/%64e/snapshot/${TOKEN}`)).toBe(true);
+        expect(isSnapshotPath(`/%44E/%53napshot/${TOKEN}`)).toBe(true);
+        expect(isSnapshotPath(`/%64e/snapshots/${TOKEN}`)).toBe(false);
+        expect(isSnapshotPath(`/%64e/chat/${TOKEN}`)).toBe(false);
     });
 
     it("does not hold for a sign-in page that returns elsewhere", () => {

@@ -7,9 +7,10 @@ export const BEARER_PATH_SEGMENTS = ["snapshot"] as const;
 
 /**
  * The router puts a locale prefix in front of the route for a visitor whose language is not the default (`/de/snapshot/<token>`), so the
- * prefix is part of the match.
+ * prefix is part of the match. Case is ignored: the prefix comes off before the path is lowercased, and reading `/DE/` as one only ever
+ * over-matches.
  */
-const LOCALE_PREFIX = /^\/[a-z]{2}(?=\/)/u;
+const LOCALE_PREFIX = /^\/[a-z]{2}(?=\/)/iu;
 
 /** A pathname as the router matches it: percent-encoding read off once, and compared without regard to case (the router's default). */
 const decodedPathname = (pathname: string): string => {
@@ -20,10 +21,38 @@ const decodedPathname = (pathname: string): string => {
     }
 };
 
-export const isSnapshotPath = (pathname: string): boolean => {
-    const [, first = ""] = decodedPathname(pathname).replace(LOCALE_PREFIX, "").split("/", 2);
+/** How the router starts reading an address as a protocol-relative one: slashes and backslashes, two or more, with line breaks allowed between. */
+// eslint-disable-next-line no-control-regex -- the control characters are what it matches, as the router's own pattern does.
+const PROTOCOL_RELATIVE_PREFIX = /^[\u{0}-\u{20}]*(?:[/\\][\t\n\r]*){2,}/u;
+
+/**
+ * A path as the router opens it. It never leaves the origin for a host, so a leading run of slashes and backslashes (`//snapshot/<token>`,
+ * `/\snapshot/<token>`, what a locale prefix leaves of `/de//snapshot/<token>`) is one slash (`normalizeProtocolRelative` in
+ * `@tanstack/history`, applied to every location it parses and builds). A URL parser reads the same text as a host.
+ */
+const asRouterPath = (path: string): string => {
+    const prefix = PROTOCOL_RELATIVE_PREFIX.exec(path);
+
+    return prefix ? `/${path.slice(prefix[0].length)}` : path;
+};
+
+const startsWithBearerSegment = (path: string): boolean => {
+    const [, first = ""] = path.split("/", 2);
 
     return (BEARER_PATH_SEGMENTS as ReadonlyArray<string>).includes(first);
+};
+
+/**
+ * The router collapses a leading run of slashes, takes the locale prefix off the address as written, collapses the slashes that leaves,
+ * and only then decodes it (it never decodes a `%2F` into a slash). A path counts when that reading, or one that decodes first
+ * (`/%64e/snapshot/<token>`), finds the segment: the matcher may only over-match, so the union cannot miss a page the router opens as a snapshot.
+ */
+export const isSnapshotPath = (pathname: string): boolean => {
+    const collapsed = asRouterPath(pathname);
+    const routerOrder = decodedPathname(asRouterPath(collapsed.replace(LOCALE_PREFIX, "")));
+    const decodedFirst = decodedPathname(collapsed).replace(LOCALE_PREFIX, "");
+
+    return startsWithBearerSegment(routerOrder) || startsWithBearerSegment(decodedFirst);
 };
 
 /** The query parameter a sign-in or other auth page reads its destination from (`features/auth/lib/sign-in-redirect.ts`). */
@@ -86,6 +115,17 @@ const parseTarget = (target: string): URL | undefined => {
 };
 
 /**
+ * Every address a destination can open: as a URL parser reads it (`//host/snapshot/<token>` is a host and a path, which a mailed link or a
+ * browser navigation follows, `returnToHeader` in `features/auth/lib/sign-in-redirect.ts`) and as the router opens it (the host is dropped, so
+ * the same text is the path `/host/snapshot/<token>`, and `//snapshot/<token>` is the snapshot link). A reading that holds a token counts.
+ */
+const targetsOf = (candidate: string): URL[] => {
+    const routerPath = asRouterPath(candidate);
+
+    return [parseTarget(candidate), routerPath === candidate ? undefined : parseTarget(routerPath)].filter((target): target is URL => target !== undefined);
+};
+
+/**
  * The token of every snapshot link the query names as its destination, read the way {@link redirectsToSnapshot} reads it: the last
  * segment of the path the router would open, at each decoding of the value and in each destination nested in another. The analytics
  * redaction asks it of an address it has redacted, to see whether any token is left in what the router would still read.
@@ -96,12 +136,13 @@ export const snapshotTokensOf = (search: SearchInput = "", nesting = 0): string[
     let candidate = raw === undefined ? undefined : readAsRouter(raw);
 
     for (let level = 0; candidate !== undefined && level < MAX_DECODES; level += 1) {
-        const target = parseTarget(candidate);
-
-        if (target) {
+        for (const target of targetsOf(candidate)) {
             if (isSnapshotPath(target.pathname)) {
                 tokens.push(target.pathname.slice(target.pathname.lastIndexOf("/") + 1));
-            } else if (nesting < MAX_NESTING) {
+            }
+
+            // A snapshot link may carry a destination of its own, and a token in it is as much a credential as the outer one.
+            if (nesting < MAX_NESTING) {
                 tokens.push(...snapshotTokensOf(target.search, nesting + 1));
             }
         }
