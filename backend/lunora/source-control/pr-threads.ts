@@ -34,7 +34,7 @@ import { requireComparison } from "./files-read";
 import { HostApiError } from "./origin-fetch";
 import { readFromHost } from "./read-host";
 import { parsePullRequestReference } from "./pr-reference";
-import { isSearchEligible } from "../agent/thread-search-plan";
+import { isInOrganizationScope, isSearchEligible } from "../agent/thread-search-plan";
 import { isThreadArchived } from "../agent/thread-vector-archived";
 import { rereadRelinkedLink, scheduleArchiveAfterClose } from "./pr-state";
 import { MERGE_TIME_PRECISION_MS, noteMergeAttemptRow, pullRequestLinksOf, setThreadMergeOwed, settleMergedLinkRow, someLinkOfThread } from "./pr-thread-links";
@@ -164,8 +164,6 @@ export const threadsLinkedToReference = async (
                   .order("desc")
                   .take(MAX_LINKS_READ_PER_PULL_REQUEST);
     const newestFirst = rows.toSorted((a, b) => b.createdAt - a.createdAt);
-    const inWorkspace = (thread: Doc<"threads">): boolean =>
-        organizationId === undefined || (organizationId === null ? thread.organizationId === undefined : thread.organizationId === organizationId);
     const found: { number: number; repository: string; thread: Doc<"threads"> }[] = [];
     const seen = new Set<string>();
 
@@ -182,7 +180,7 @@ export const threadsLinkedToReference = async (
 
         const thread = await ctx.db.get("threads", row.threadId);
 
-        if (thread?.userId === userId && isSearchEligible(thread) && inWorkspace(thread)) {
+        if (thread?.userId === userId && isSearchEligible(thread) && isInOrganizationScope(thread, organizationId)) {
             found.push({ number: row.number, repository: row.repository, thread });
         }
     }
