@@ -96,6 +96,7 @@ import {
     pinWritesInFlightUntil,
 } from "./account-moves";
 import { AUDIT_TABLES } from "./audit-triggers";
+import { INVOCATION_D1_QUERIES } from "./constants";
 import { hasClaimWithPrefix, prefixEnd, releaseClaimsWithPrefix } from "./claim-once";
 import { authLogger } from "./logger";
 import { callOnShard } from "./cross-shard";
@@ -106,7 +107,7 @@ import { noteRetentionDueAt, noteShardActivity, noteShardDue } from "./shard-hou
 import { currentShard } from "./shard-context";
 import schema from "../schema";
 import { dropPushDevicesOf } from "../notifications/push-device-writes";
-import { GRANT_PAGE_STATEMENTS, INVOCATION_D1_QUERIES, mergeGrantRevisionsPage, mergeGrantsPage, reassignOwnedRevisionsPage } from "../agent/grant-revision";
+import { GRANT_PAGE_STATEMENTS, mergeGrantRevisionsPage, mergeGrantsPage, reassignOwnedRevisionsPage } from "../agent/grant-revision";
 import { mergeThreadFollowsPage } from "../chat/follows/follow-writes";
 import { mergeSnapshotLinksPage } from "../chat/lib/snapshot-merge";
 import { firstPinRouteOf, moveSharedPinRoute, pinRouteOwnerOf } from "../chat/pins/pin-route-writes";
@@ -2467,8 +2468,11 @@ export const GLOBAL_PRELUDE_QUERIES = 14;
  */
 export const GLOBAL_TAIL_QUERIES = 4;
 
-/** Queries a row of a table takes to move: a read and a write; a contributor's also looks for the new account's own entry first. */
-const globalRowQueries = (table: string): number => (table === "usageOrganizationContributors" ? 3 : 2);
+/**
+ * Queries a row of a table takes to move: a read and a write; a contributor's also looks for the new account's own entry first, and a
+ * row of an audited table (`AUDIT_TABLES`) also takes the history entry its update trigger inserts into the `.global()` `documentHistory`.
+ */
+export const globalRowQueries = (table: string): number => 2 + (table === "usageOrganizationContributors" ? 1 : 0) + (table in AUDIT_TABLES ? 1 : 0);
 
 /** Queries a contributor entry of the hand-over settle takes: the lookup of the new account's rows (1) and the write (2). */
 const SETTLE_ENTRY_QUERIES = 3;

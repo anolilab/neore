@@ -89,6 +89,7 @@ import {
     GLOBAL_CALL_QUERIES,
     GLOBAL_PRELUDE_QUERIES,
     GLOBAL_TAIL_QUERIES,
+    globalRowQueries,
     mergeGenerationCurrent,
     moveSharedPinRouteOf,
 } from "./account-merge";
@@ -1402,6 +1403,65 @@ describe("reassignGlobalRows", () => {
         } finally {
             harness.close();
         }
+    });
+
+    it("charges the history entry an audited table's update trigger writes, so no call sends more than it plans for", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity", "documentHistory"]) as never);
+        const rows = 40;
+
+        try {
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < rows; index += 1) {
+                    await context.db.insert("passkey", {
+                        backedUp: false,
+                        counter: 0,
+                        credentialID: `credential-${String(index)}`,
+                        deviceType: "singleDevice",
+                        publicKey: "key",
+                        userId: "guest",
+                    });
+                }
+            });
+
+            const history = async () =>
+                ((await harness.run(async (context: any) => await context.db.documentHistory.findMany({ limit: 1000 }))) as { page: unknown[] }).page.length;
+            const statements: number[] = [];
+
+            for (let call = 0; call < 40; call += 1) {
+                const count = { queries: 0 };
+                const before = await history();
+                const { done } = (await harness.run(async (context: any) => {
+                    const { generation } = (await context.runMutation(acquireMergeLease, { from: "guest", to: "user" })) as { generation: number };
+
+                    return await handlerOf(reassignGlobalRows)({ ...context, db: counting(context.db, count) }, { from: "guest", generation, to: "user" });
+                })) as { done: boolean };
+
+                // The trigger's insert is a D1 statement of the same invocation, one a patched row.
+                statements.push(count.queries + ((await history()) - before));
+
+                if (done) {
+                    break;
+                }
+            }
+
+            const left = await harness.run(async (context: any) => await context.db.passkey.findMany({ where: { userId: "guest" } }));
+
+            expect((left as { page: unknown[] }).page).toStrictEqual([]);
+            expect(statements.length).toBeGreaterThan(1);
+            // Within what a call plans for (`GLOBAL_CALL_QUERIES`, two short of the invocation's 50): a row planned at two queries leaves the call
+            // at the limit with its two spare queries used, so the slack is not what the plan rests on.
+            expect(Math.max(...statements)).toBeLessThanOrEqual(GLOBAL_CALL_QUERIES);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("plans a row of an audited table for the history entry its trigger writes", () => {
+        expect(globalRowQueries("passkey")).toBe(3);
+        expect(globalRowQueries("prompts")).toBe(3);
+        expect(globalRowQueries("promptHistory")).toBe(3);
+        expect(globalRowQueries("knowledgeCollections")).toBe(2);
+        expect(globalRowQueries("usageOrganizationContributors")).toBe(3);
     });
 
     it("keeps one install per plugin: a plugin the new account has is dropped with its links and its children detached, the rest move", async () => {

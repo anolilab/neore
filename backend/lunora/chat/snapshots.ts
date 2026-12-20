@@ -25,6 +25,7 @@ import { getSessionUser } from "../lib/crpc-auth-helpers";
 import { chatLogger } from "../lib/logger";
 import { rateLimitGuard, shareLinkBucket } from "../lib/rate-limiter";
 import { systemDb } from "../lib/rls/scope";
+import { type StatementBudget, spend } from "../lib/statement-budget";
 import { MAX_LENGTH } from "../lib/validators";
 import { SNAPSHOT_MAX_PER_OWNER, SNAPSHOT_MAX_PER_THREAD } from "./lib/snapshot";
 import { buildSnapshotDraft, makerMayStillShare, notShareable, snapshotRefusal } from "./lib/snapshot-draft";
@@ -556,29 +557,32 @@ export const sweepExpiredSnapshots = internalMutation
 
         // What the links leave of the call's delete budget (`SNAPSHOT_DELETES_PER_LINK` a link) goes to bodies, then places, one
         // delete each. A body is read whole, up to `SNAPSHOT_MAX_BYTES` of messages, so a call reads no more of them than one batch of links.
-        let room = SNAPSHOT_REMOVAL_DELETES - page.length * SNAPSHOT_DELETES_PER_LINK;
-        const bodyRoom = Math.min(room, SNAPSHOT_REMOVAL_BATCH);
+        // The budget is counted in deletes (each is a read and a write deployed), the unit `SNAPSHOT_REMOVAL_DELETES` is in.
+        const budget: StatementBudget = { left: SNAPSHOT_REMOVAL_DELETES - page.length * SNAPSHOT_DELETES_PER_LINK };
+        const bodyRoom = Math.min(budget.left, SNAPSHOT_REMOVAL_BATCH);
         const bodies =
             bodyRoom > 0
                 ? await db.chatSnapshotBodies.findMany({ consistency: "primary", limit: bodyRoom, where: { expiresAt: { lt: context.now } } })
                 : { page: [] };
 
         for (const body of bodies.page) {
+            spend(budget);
             await db.delete("chatSnapshotBodies", body._id);
         }
 
         const bodiesFilled = bodyRoom > 0 && bodies.page.length === bodyRoom;
-
-        room -= bodies.page.length;
-
+        const slotRoom = budget.left;
         const slots =
-            room > 0 ? await db.chatSnapshotSlots.findMany({ consistency: "primary", limit: room, where: { expiresAt: { lt: context.now } } }) : { page: [] };
+            slotRoom > 0
+                ? await db.chatSnapshotSlots.findMany({ consistency: "primary", limit: slotRoom, where: { expiresAt: { lt: context.now } } })
+                : { page: [] };
 
         for (const slot of slots.page) {
+            spend(budget);
             await db.delete("chatSnapshotSlots", slot._id);
         }
 
-        if (page.length === SNAPSHOT_REMOVAL_BATCH || bodiesFilled || (room > 0 && slots.page.length === room)) {
+        if (page.length === SNAPSHOT_REMOVAL_BATCH || bodiesFilled || (slotRoom > 0 && slots.page.length === slotRoom)) {
             await context.scheduler.runAfter(0, internal.chat.snapshots.sweepExpiredSnapshots, {});
         }
 

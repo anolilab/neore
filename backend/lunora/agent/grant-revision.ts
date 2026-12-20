@@ -15,6 +15,7 @@ import { LunoraError } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { INVOCATION_D1_QUERIES } from "../lib/constants";
 import { isUniqueViolation } from "../lib/error-helpers";
 import { withoutUndefined } from "../lib/patch";
 import { mergedGuestTarget } from "../lib/shard-routes";
@@ -23,9 +24,6 @@ import { meetsThreadPermission, type ThreadPermission } from "./thread-read-acce
 
 /** Claims a revision again when a concurrent write took the one read; more than a few means something else is wrong. */
 const ADVANCE_ATTEMPTS = 5;
-
-/** D1 queries one Worker invocation may run on the Free plan; past it, every further query of the invocation fails. */
-export const INVOCATION_D1_QUERIES = 50;
 
 /**
  * D1 queries a write takes: a patch, a conditional patch and a delete each read the row before they write it. A

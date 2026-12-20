@@ -1,5 +1,5 @@
 /**
- * The write surface of `chatSnapshots` / `chatSnapshotBodies`, kept apart from the procedures so `agent/threads.ts`, the account
+ * The write surface of `chatSnapshots` / `chatSnapshotBodies` / `chatSnapshotSlots`, kept apart from the procedures so `agent/threads.ts`, the account
  * erasure and the sweep can end snapshots without importing them.
  *
  * Reads never rely on these removals for correctness: an expired row is refused on every read, and a read re-checks the chat (locked,
@@ -14,7 +14,7 @@ import { systemDb } from "../../lib/rls/scope";
 import { currentShard, ROOT_SHARD_KEY } from "../../lib/shard-context";
 import { runAfterOnShard } from "../../lib/shard-scheduler";
 
-/** Deletes a link takes: its body, its row, its place (`deleteSnapshotRows`). */
+/** Deletes a link takes: its body, its place, its row (`deleteSnapshotRows`, in that order). */
 export const SNAPSHOT_DELETES_PER_LINK = 3;
 
 /**

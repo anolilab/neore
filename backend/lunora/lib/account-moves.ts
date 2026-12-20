@@ -557,6 +557,17 @@ export const isErasing = async (context: Pick<QueryCtx, "db">, userId: string): 
 };
 
 /**
+ * When the earliest erasing marker of the account was written, or null when none stands. Read on the primary. A later marker (a cleanup
+ * run's heartbeat renews its own) only stands for a later time, so the earliest is the one a wait counts from.
+ */
+export const earliestErasingMark = async (context: Pick<QueryCtx, "db">, userId: string): Promise<number | null> => {
+    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+    const marks = page.filter((row) => row.kind === "erasing").map((row) => row.createdAt);
+
+    return marks.length === 0 ? null : Math.min(...marks);
+};
+
+/**
  * The latest moment an erasure must wait until before it sweeps the account's pins: the pin writes in flight, and a guest merge that is
  * still moving them (the erasure has priority once it is marked; a merge that finds it stops). Null when the erasure may sweep.
  */

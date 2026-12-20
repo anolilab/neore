@@ -36,9 +36,6 @@ import { claimFence, claimRow, holdClaim, recordClaimResult, releaseClaim, swapC
 import { isUniqueViolation } from "../lib/error-helpers";
 import { MAX_LENGTH } from "../lib/validators";
 
-/** D1 statements one Worker invocation may send on the Free plan. */
-export const INVOCATION_D1_QUERIES = 50;
-
 /** Rows one D1 statement answers at most. */
 export const D1_RESULT_ROWS = 1000;
 
