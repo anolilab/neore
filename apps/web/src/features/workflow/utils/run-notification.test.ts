@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { runNotificationChannel } from "./run-notification";
 
@@ -20,22 +20,35 @@ describe("runNotificationChannel", () => {
 });
 
 describe("announceRunFinished", () => {
-    it("tells the native shell which page a click opens, only for a hidden page", async () => {
-        const notifyNative = vi.fn();
+    const notifyNative = vi.fn();
 
+    const announce = async (hidden: boolean) => {
         vi.resetModules();
         vi.doMock("@/lib/native/bridge", () => {
             return { isNativeShell: () => true, notifyNative };
         });
-        vi.stubGlobal("document", { hidden: true });
+        vi.stubGlobal("document", { hidden });
 
         const { announceRunFinished } = await import("./run-notification");
 
         announceRunFinished({ path: "/workflow/w1", tag: "w1", title: "Workflow run finished" });
+    };
 
-        expect(notifyNative).toHaveBeenCalledExactlyOnceWith({ path: "/workflow/w1", title: "Workflow run finished" });
-
+    afterEach(() => {
+        notifyNative.mockClear();
         vi.unstubAllGlobals();
         vi.doUnmock("@/lib/native/bridge");
+    });
+
+    it("tells the native shell which page a click opens when the page is hidden", async () => {
+        await announce(true);
+
+        expect(notifyNative).toHaveBeenCalledExactlyOnceWith({ path: "/workflow/w1", title: "Workflow run finished" });
+    });
+
+    it("says nothing to the native shell while the page is visible", async () => {
+        await announce(false);
+
+        expect(notifyNative).not.toHaveBeenCalled();
     });
 });
