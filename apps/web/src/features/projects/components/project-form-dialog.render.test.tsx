@@ -94,6 +94,11 @@ vi.mock("@/features/projects/components/project-repositories", () => {
     return { default: () => null };
 });
 
+// The worktree switch reads the backend and a feature flag of its own (`project-worktree-option.render.test.tsx`).
+vi.mock("@/features/projects/components/project-worktree-option", () => {
+    return { default: () => null };
+});
+
 vi.mock("@/features/chat/model-settings/reasoning-effort-selector", () => {
     return { ReasoningEffortSelector: () => null };
 });

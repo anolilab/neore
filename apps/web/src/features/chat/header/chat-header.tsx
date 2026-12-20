@@ -14,6 +14,7 @@ import { useValidatedThread } from "@/features/chat/core/hooks/use-validated-thr
 import { beginTitleSave, queueTitleWrite, settleTitleSave, titleOnScreen, useTitleSaveRevision } from "@/features/chat/core/lib/thread-title-saves";
 import { useThreadActions } from "@/features/chat/core/stores/thread-store-hooks";
 import GroupParticipantBar from "@/features/chat/group/group-participant-bar";
+import HostWorktree from "@/features/chat/host/host-worktree";
 import ThreadImagesButton from "@/features/chat/image-gallery/thread-images-button";
 import CopySharedChatButton from "@/features/chat/sharing/copy-shared-chat-button";
 import ThreadShareButton from "@/features/chat/sharing/thread-share-button";
@@ -191,6 +192,7 @@ const ChatSiteHeader: FC<{ threadId?: string }> = ({ threadId }) => {
                 {!isContextShown && <ThreadPullRequests compact key={validThreadId} showLinkButton={threadData?.runner === "host"} threadId={validThreadId} />}
                 {threadData?.runner === "host" && validThreadId && <CommitButton threadId={validThreadId} />}
                 {threadData?.runner === "host" && validThreadId && <DirectCommit key={validThreadId} threadId={validThreadId} />}
+                {threadData?.runner === "host" && validThreadId && <HostWorktree key={validThreadId} threadId={validThreadId} />}
             </div>
         </SiteHeader>
     );

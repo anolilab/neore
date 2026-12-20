@@ -3085,11 +3085,11 @@ export const schema = defineSchema({
         galleryPublishedAt: v.optional(v.number()),
         galleryTags: v.optional(v.array(v.string())),
         galleryViewCount: v.optional(v.number()),
-        icon: v.optional(v.string()),
-        isPublic: v.optional(v.boolean()),
         // A personal project's option to start each new coding-agent thread in its own git worktree (`acp/lib/worktree-option.ts`). Absent = off. An
         // organization project keeps each member's choice on `userSettings.projectWorktrees`, never here.
         hostWorktrees: v.optional(v.boolean()),
+        icon: v.optional(v.string()),
+        isPublic: v.optional(v.boolean()),
         // The device the project's folder lives on (this computer, or an SSH server's device) and the absolute folder path on it.
         machineId: v.optional(v.id("devices")),
         order: v.optional(v.number()),

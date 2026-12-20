@@ -147,7 +147,31 @@ const startIn = async (device: Device, projectId: string | undefined, extra: Row
 };
 
 const sessionsOf = async (threadId: string): Promise<Row[]> => await rows("acpSessions", { threadId });
+const rowOf = async (table: string, where: Row = {}): Promise<Row | undefined> => {
+    const found = await rows(table, where);
+
+    return found[0];
+};
+const fieldOf = async (table: string, where: Row, key: string): Promise<unknown> => {
+    const found = await rowOf(table, where);
+
+    return found?.[key];
+};
 const startCalls = async (): Promise<Row[]> => await rows("deviceCalls", { toolName: "acp_start" });
+const lastStartCall = async (): Promise<Row | undefined> => {
+    const found = await startCalls();
+
+    return found.at(-1);
+};
+const clearCalls = async () => {
+    await run(async (ctx) => {
+        const { page } = await ctx.db.deviceCalls.findMany({});
+
+        for (const call of page) {
+            await ctx.db.delete("deviceCalls", call._id);
+        }
+    });
+};
 const inputOf = (call: Row | undefined): Row => (JSON.parse(call?.envelope as string) as { input: Row }).input;
 
 beforeEach(async () => {
@@ -169,26 +193,22 @@ describe("a personal project's option", () => {
 
         const plain = await startIn(device, projectId);
 
-        expect((await sessionsOf(plain.threadId))[0]?.worktreeId).toBeUndefined();
-        expect(inputOf((await startCalls())[0])).not.toHaveProperty("worktree");
+        expect(await fieldOf("acpSessions", { threadId: plain.threadId }, "worktreeId")).toBeUndefined();
+        expect(inputOf(await rowOf("deviceCalls", { toolName: "acp_start" }))).not.toHaveProperty("worktree");
 
         await setOption(ownerId, projectId, true);
         expect(await optionOf(ownerId, projectId)).toBe(true);
-        expect((await rows("projects"))[0]?.hostWorktrees).toBe(true);
+        expect(await fieldOf("projects", {}, "hostWorktrees")).toBe(true);
 
         // The first open call of the computer is spent: a second start waits for room, as the other start tests do.
-        await run(async (ctx) => {
-            for (const call of (await ctx.db.deviceCalls.findMany({})).page) {
-                await ctx.db.delete("deviceCalls", call._id);
-            }
-        });
+        await clearCalls();
 
         const started = await startIn(device, projectId);
         const [session] = await sessionsOf(started.threadId);
         const id = await worktreeIdOf(started.threadId as never);
 
         expect(session?.worktreeId).toBe(id);
-        expect(inputOf((await startCalls()).at(-1))).toMatchObject({ worktree: { id } });
+        expect(inputOf(await lastStartCall())).toMatchObject({ worktree: { id } });
     });
 
     it("is refused, not run in the shared folder, on a computer that cannot make one: no thread, session or call is left", async () => {
@@ -206,17 +226,13 @@ describe("a personal project's option", () => {
         const projectId = await insertProject({ hostWorktrees: true });
         const noProject = await startIn(device, undefined);
 
-        expect((await sessionsOf(noProject.threadId))[0]?.worktreeId).toBeUndefined();
+        expect(await fieldOf("acpSessions", { threadId: noProject.threadId }, "worktreeId")).toBeUndefined();
 
-        await run(async (ctx) => {
-            for (const call of (await ctx.db.deviceCalls.findMany({})).page) {
-                await ctx.db.delete("deviceCalls", call._id);
-            }
-        });
+        await clearCalls();
 
         const declined = await startIn(device, projectId, { worktree: false });
 
-        expect((await sessionsOf(declined.threadId))[0]?.worktreeId).toBeUndefined();
+        expect(await fieldOf("acpSessions", { threadId: declined.threadId }, "worktreeId")).toBeUndefined();
     });
 
     it("can be changed by its owner only: anyone else is told the project does not exist, and nothing is written", async () => {
@@ -225,20 +241,20 @@ describe("a personal project's option", () => {
 
         await expect(setOption(stranger, projectId, true)).rejects.toThrow("Project not found");
         expect(await optionOf(stranger, projectId)).toBe(false);
-        expect((await rows("projects"))[0]?.hostWorktrees).toBeUndefined();
+        expect(await fieldOf("projects", {}, "hostWorktrees")).toBeUndefined();
         expect(await rows("userSettings")).toHaveLength(0);
     });
 
     it("is neither read nor shown across a move into an organization, and is off again when the project comes back", async () => {
         const projectId = await insertProject({ hostWorktrees: true });
-        const row = (await rows("projects"))[0] as Row;
+        const row = (await rowOf("projects")) as Row;
 
         // A member's view of the row does not carry the owner's option.
         expect(forViewer(row, "someone-else")).not.toHaveProperty("hostWorktrees");
         expect(forViewer(row, ownerId)).toHaveProperty("hostWorktrees", true);
 
         // In an organization the row's value is never read, whatever it holds.
-        expect(worktreeOptionOf({ ...(row as never), _id: projectId, organizationId: "org-a" }, null)).toBe(false);
+        expect(worktreeOptionOf({ _id: projectId, hostWorktrees: row.hostWorktrees, organizationId: "org-a" }, null)).toBe(false);
         // A project moved out of one keeps "" and reads as personal, by `||`.
         expect(worktreeOptionOf({ _id: projectId, hostWorktrees: true, organizationId: "" }, null)).toBe(true);
     });
@@ -266,18 +282,18 @@ describe("an organization project's option", () => {
         // The colleague's choice is theirs: the owner reads and starts as before, and the row is untouched.
         expect(await optionOf(colleague, projectId)).toBe(true);
         expect(await optionOf(ownerId, projectId)).toBe(false);
-        expect((await rows("projects"))[0]?.hostWorktrees).toBeUndefined();
+        expect(await fieldOf("projects", {}, "hostWorktrees")).toBeUndefined();
 
         const first = await startIn(device, projectId);
 
-        expect((await sessionsOf(first.threadId))[0]?.worktreeId).toBeUndefined();
+        expect(await fieldOf("acpSessions", { threadId: first.threadId }, "worktreeId")).toBeUndefined();
 
         await setOption(ownerId, projectId, true);
 
-        const settings = (await rows("userSettings", { userId: ownerId }))[0];
+        const settings = await rowOf("userSettings", { userId: ownerId });
 
         expect(settings?.projectWorktrees).toEqual({ [projectId]: "org-a" });
-        expect((await rows("projects"))[0]?.hostWorktrees).toBeUndefined();
+        expect(await fieldOf("projects", {}, "hostWorktrees")).toBeUndefined();
         expect(await optionOf(colleague, projectId)).toBe(true);
     });
 
@@ -288,10 +304,10 @@ describe("an organization project's option", () => {
 
         const started = await startIn(device, projectId);
 
-        expect((await sessionsOf(started.threadId))[0]?.worktreeId).toBe(await worktreeIdOf(started.threadId as never));
+        expect(await fieldOf("acpSessions", { threadId: started.threadId }, "worktreeId")).toBe(await worktreeIdOf(started.threadId as never));
 
         await setOption(ownerId, projectId, false);
-        expect((await rows("userSettings", { userId: ownerId }))[0]?.projectWorktrees).toEqual({});
+        expect(await fieldOf("userSettings", { userId: ownerId }, "projectWorktrees")).toEqual({});
         expect(await optionOf(ownerId, projectId)).toBe(false);
     });
 
@@ -324,16 +340,18 @@ describe("an organization project's option", () => {
         });
 
         await expect(setOption(ownerId, projectId, true)).rejects.toThrow("Too many projects");
-        expect((await rows("userSettings", { userId: ownerId }))[0]?.projectWorktrees).toEqual(full);
+        expect(await fieldOf("userSettings", { userId: ownerId }, "projectWorktrees")).toEqual(full);
 
         // An entry already there can still be changed or removed at the cap.
         await run(async (ctx) => {
-            const [settings] = (await ctx.db.userSettings.findMany({ where: { userId: ownerId } })).page;
+            const { page } = await ctx.db.userSettings.findMany({ where: { userId: ownerId } });
 
-            await ctx.db.patch("userSettings", settings._id, { projectWorktrees: { ...full, [projectId]: "org-a" } });
+            await ctx.db.patch("userSettings", page[0]._id, { projectWorktrees: { ...full, [projectId]: "org-a" } });
         });
         await setOption(ownerId, projectId, false);
-        expect(Object.keys((await rows("userSettings", { userId: ownerId }))[0]?.projectWorktrees ?? {})).toHaveLength(MAX_PROJECT_WORKTREE_OPTIONS);
+        const kept = (await fieldOf("userSettings", { userId: ownerId }, "projectWorktrees")) as Row;
+
+        expect(Object.keys(kept)).toHaveLength(MAX_PROJECT_WORKTREE_OPTIONS);
     });
 
     it("writes no settings row to record a choice that is already off", async () => {
@@ -351,19 +369,28 @@ describe("the session read", () => {
         const started = await startIn(device, projectId);
         const [session] = await sessionsOf(started.threadId);
 
-        const read = async () => (await as(ownerId).query(functions.getHostSession as never, { threadId: started.threadId } as never)) as Row;
+        const read = async (): Promise<Row> => {
+            const answer = await as(ownerId).query(functions.getHostSession as never, { threadId: started.threadId } as never);
 
-        expect((await read()).worktree).toEqual({});
+            return answer as Row;
+        };
+        const worktreeNow = async (): Promise<unknown> => {
+            const detail = await read();
+
+            return detail.worktree;
+        };
+
+        expect(await worktreeNow()).toEqual({});
 
         await run(async (ctx) => {
             await ctx.db.patch("acpSessions", session?._id as never, { worktreeBranch: "neore/0a1b2c3d", worktreeState: "active" });
         });
-        expect((await read()).worktree).toEqual({ branch: "neore/0a1b2c3d", state: "active" });
+        expect(await worktreeNow()).toEqual({ branch: "neore/0a1b2c3d", state: "active" });
 
         await run(async (ctx) => {
             await ctx.db.patch("acpSessions", session?._id as never, { worktreeReason: "worktrees are off for that folder", worktreeState: "failed" });
         });
-        expect((await read()).worktree).toEqual({ branch: "neore/0a1b2c3d", reason: "worktrees are off for that folder", state: "failed" });
+        expect(await worktreeNow()).toEqual({ branch: "neore/0a1b2c3d", reason: "worktrees are off for that folder", state: "failed" });
     });
 
     it("has no worktree for a thread that never asked for one", async () => {

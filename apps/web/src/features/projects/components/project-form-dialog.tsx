@@ -35,6 +35,7 @@ import ProjectKnowledgeCollections from "@/features/knowledge/components/project
 import ProjectRepositories from "@/features/projects/components/project-repositories";
 import ProjectRuleFiles from "@/features/projects/components/project-rule-files";
 import ProjectUsageSummary from "@/features/projects/components/project-usage-summary";
+import ProjectWorktreeOption from "@/features/projects/components/project-worktree-option";
 import PromptModelSelector from "@/features/prompts/components/prompt-model-selector";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -474,6 +475,8 @@ const ProjectFormDialog = ({ editingProject, onClose, open }: ProjectFormDialogP
                             {editingProject && <ProjectUsageSummary projectId={editingProject._id} />}
                             {/* Keyed: a draft typed for one project never stays for the next one edited. */}
                             {editingProject && <ProjectRepositories key={editingProject._id} projectId={editingProject._id} />}
+                            {/* Behind the `host-worktrees` flag, and read only while this dialog is open. Keyed like the section above. */}
+                            {editingProject && <ProjectWorktreeOption key={`worktrees-${editingProject._id}`} projectId={editingProject._id} />}
                         </DialogPanel>
                         <DialogFooter className="border-border/50 border-t" variant="bare">
                             <Button onClick={requestClose} type="button" variant="outline">

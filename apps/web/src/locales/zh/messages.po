@@ -2572,6 +2572,14 @@ msgstr "webhook 只会让 Neore 更早地再次查看。没有它，轮询仍会
 msgid "A weekly routine. A playhead moves along the week; each slot shows its run, and the Wednesday run is skipped because the last one was still going."
 msgstr "每周例行任务。播放头沿一周移动；每个时段显示其运行情况，周三的运行因上一次仍在进行而被跳过。"
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "A worktree folder with this name already exists."
+msgstr "已存在同名的工作树文件夹。"
+
+#: src/features/projects/components/project-worktree-option.tsx
+msgid "A worktree for each thread"
+msgstr "每个对话一个工作树"
+
 #: src/features/prompts/components/prompt-list.tsx
 msgid "A-Z"
 msgstr "A-Z"
@@ -12830,6 +12838,10 @@ msgstr "每条消息都会检查时效性和重复性，并按发送者进行频
 msgid "Each minute the scheduler starts the due runs for the current slot, oldest first. A sweep takes a limited number, so the rest start in a later minute. After an outage it starts one catch-up run, not a burst of missed runs."
 msgstr "调度器每分钟按从旧到新的顺序启动当前时段到期的运行。每次扫描只处理有限数量，其余的会在之后的分钟启动。服务中断后只补运行一次，而不是一次性补齐所有错过的运行。"
 
+#: src/features/projects/components/project-worktree-option.tsx
+msgid "Each new coding-agent thread in this project works in its own copy of the folder, on a branch of its own, so two threads in one repository do not edit the same files. In an organization's project this is your own choice, and no one else sees it."
+msgstr "此项目中每个新的编程智能体对话都会在文件夹的独立副本和独立分支上工作，同一仓库中的两个对话不会编辑相同的文件。在组织的项目中，这是你自己的选择，其他人看不到。"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Each participant runs with its own instructions, model and tools, and each speaker's usage is recorded on its own."
 msgstr "每位参与者都使用各自的指令、模型和工具运行，每位发言者的用量单独记录。"
@@ -17223,19 +17235,29 @@ msgstr "幽灵文本"
 msgid "GIF image"
 msgstr "GIF 图像"
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "Git could not make or read the worktree."
+msgstr "Git 无法创建或读取该工作树。"
+
 #: src/features/chat/header/commit-reasons.ts
 msgid "Git could not make the commit (a hook or signing may have refused it)."
 msgstr "Git 无法创建提交（可能被钩子或签名拒绝）。"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "Git could not remove the worktree."
+msgstr "Git 无法删除该工作树。"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "Git could not stage this chat's files."
 msgstr "Git 无法暂存此聊天的文件。"
 
 #: src/features/chat/header/commit-reasons.ts
+#: src/features/chat/host/worktree-reasons.ts
 msgid "Git did not finish in time."
 msgstr "Git 未能在规定时间内完成。"
 
 #: src/features/chat/header/commit-reasons.ts
+#: src/features/chat/host/worktree-reasons.ts
 msgid "Git is not installed on this computer."
 msgstr "这台电脑上没有安装 Git。"
 
@@ -19665,6 +19687,14 @@ msgstr "它可能已过期、被撤销或已被使用。请索取新的链接。
 msgid "It opened a different session than its own, so the conversation was handed over"
 msgstr "它打开的会话与自己的不同，因此已移交对话"
 
+#: src/features/chat/host/host-worktree.tsx
+msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+msgstr "它从文件夹的最新提交开始。文件夹中尚未提交的更改和仓库忽略的文件不会包含在内。"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "It still holds work that is not committed, so it was not removed. Open the folder on that computer to look at it."
+msgstr "其中仍有未提交的工作，因此没有被删除。请在那台电脑上打开该文件夹查看。"
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "It was not saved. Paste it again and save."
 msgstr "未保存。请再次粘贴并保存。"
@@ -19672,6 +19702,10 @@ msgstr "未保存。请再次粘贴并保存。"
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "It will be visible once approved by a moderator"
 msgstr "经审核员批准后即可显示"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "It works in its own copy of the folder, so another thread in the same repository does not change its files. The branch is kept when the copy is removed."
+msgstr "它在文件夹的独立副本中工作，因此同一仓库中的其他对话不会更改它的文件。删除副本后，分支仍会保留。"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "It works only in this browser, on this computer, while the server is running."
@@ -19710,6 +19744,10 @@ msgstr "迭代"
 #: src/features/marketing/data/models-data.ts
 msgid "Iterative video creation where live previews help refine results before committing to final generation"
 msgstr "借助实时预览在最终生成前优化结果的迭代式视频创作"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "Its branch is still there. The next message makes the folder again from that branch."
+msgstr "分支仍然存在。下一条消息会根据该分支重新创建文件夹。"
 
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
@@ -19897,6 +19935,10 @@ msgstr "肯尼亚"
 #: src/features/admin/components/changed-by-admin-mark.tsx
 msgid "Kept as yours"
 msgstr "已保留为你的"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "Kept: unsaved work"
+msgstr "已保留：有未保存的工作"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Key file (optional, absolute path)"
@@ -21688,6 +21730,14 @@ msgstr "缩短"
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Make sure you have access to your authenticator app and backup codes before disabling 2FA."
 msgstr "停用双重验证前，请确保你能访问身份验证器应用和备用码。"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "Making a worktree…"
+msgstr "正在创建工作树…"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "Making this thread's worktree"
+msgstr "正在创建此对话的工作树"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Malay"
@@ -24312,6 +24362,10 @@ msgstr "未选择焦距"
 msgid "No folders in here."
 msgstr "此处没有文件夹。"
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "No free branch name was left for this worktree."
+msgstr "没有可用于此工作树的空闲分支名。"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "No goal"
 msgstr "无目标"
@@ -24857,6 +24911,10 @@ msgstr "未找到工作流"
 #: src/routes/(chat)/workflow/index.tsx
 msgid "No workflows yet"
 msgstr "还没有工作流"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "No worktree"
+msgstr "无工作树"
 
 #. placeholder {0}: model.name
 #. placeholder {1}: model.provider
@@ -26001,6 +26059,10 @@ msgstr "打开命令面板和全局搜索（{0}）"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Open the Computer window"
 msgstr "打开电脑窗口"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "Open the desktop app's window"
+msgstr "打开桌面应用窗口"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Open the Developer tab and start the server."
@@ -36207,6 +36269,10 @@ msgstr "未成功。请重试。"
 msgid "That folder is already shared with this server."
 msgstr "该文件夹已与此服务器共享。"
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "That folder is not a worktree of this repository."
+msgstr "该文件夹不是此仓库的工作树。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "That folder is not offered for this repository on that computer."
 msgstr "那台电脑上未提供该文件夹用于此仓库。"
@@ -36214,6 +36280,10 @@ msgstr "那台电脑上未提供该文件夹用于此仓库。"
 #: src/features/chat/header/commit-reasons.ts
 msgid "That folder is not the top of a git repository."
 msgstr "该文件夹不是 git 仓库的根目录。"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "That folder is not the top of a plain git repository."
+msgstr "该文件夹不是普通 git 仓库的顶层目录。"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "That folder is the server's home folder or a folder above it. Choose a folder inside it."
@@ -36317,6 +36387,10 @@ msgstr "该建议已无法再添加。"
 #: src/features/develop/components/guide-tab.tsx
 msgid "That suggestion is gone."
 msgstr "该建议已不存在。"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "That worktree belongs to another thread."
+msgstr "该工作树属于另一个对话。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The {requestNoun} changed while the guide was being written. Write it again."
@@ -36565,6 +36639,10 @@ msgstr "已保存机器人的工具"
 msgid "The branch name is not one this app can report."
 msgstr "该分支名称无法由此应用报告。"
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The branch prefix is not one this app can use."
+msgstr "此应用无法使用该分支前缀。"
+
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "The browser cannot be taken over right now. Ask the agent to look at the page again if it is still needed."
 msgstr "目前无法接管此浏览器。如果仍需要该页面，请让代理重新查看页面。"
@@ -36620,6 +36698,10 @@ msgstr "自你开始此审查以来，变更有了新的提交。请先提交或
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "The change is too large to show in full."
 msgstr "更改过大，无法完整显示。"
+
+#: src/features/projects/components/project-worktree-option.tsx
+msgid "The change was not saved. Try again."
+msgstr "更改未保存。请重试。"
 
 #: src/features/chat/host/host-options.tsx
 msgid "the change was refused"
@@ -36733,6 +36815,14 @@ msgstr "电脑没有响应。"
 #: src/features/chat/header/direct-commit.tsx
 msgid "The computer did not answer. Check the repository there before trying again."
 msgstr "电脑没有响应。请先在那台电脑上检查仓库，再重试。"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "The computer is making a folder of its own for this thread. The agent starts when it is ready."
+msgstr "电脑正在为此对话创建独立的文件夹。准备好后智能体就会启动。"
+
+#: src/features/projects/components/project-worktree-option.tsx
+msgid "The computer must allow worktrees for the folder (Folder features, in the Neore desktop app), and run a version that supports them. Otherwise a new thread here does not start, and says why."
+msgstr "电脑必须允许该文件夹使用工作树（在 Neore 桌面应用的“文件夹功能”中），并且运行支持工作树的版本。否则这里的新对话无法启动，并会说明原因。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
@@ -36905,13 +36995,29 @@ msgstr "每轮对话的最终文本都会像其他聊天一样保存到你的聊
 msgid "The first two other participants debate, for and against, in list order."
 msgstr "按列表顺序，其他参与者中的前两位分别持正方和反方进行辩论。"
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The folder for worktrees could not be made."
+msgstr "无法创建工作树文件夹。"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The folder for worktrees is not one this app made."
+msgstr "该工作树文件夹不是此应用创建的。"
+
 #: src/features/knowledge/hooks/use-knowledge-import.ts
 msgid "The folder has no supported documents."
 msgstr "该文件夹中没有受支持的文档。"
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The folder next to the repository is not writable."
+msgstr "仓库旁边的文件夹不可写。"
+
 #: src/features/chat/host/host-fork.tsx
 msgid "The fork continues from this conversation in a new chat on the same computer and folder. Both chats work in that folder, so they can change the same files, and a git worktree there is shared too."
 msgstr "复刻会在同一台电脑的同一文件夹中，用新聊天继续此对话。两个聊天都在该文件夹中工作，因此可能修改相同的文件，其中的 git 工作树也会被共享。"
+
+#: src/features/chat/host/host-fork.tsx
+msgid "The fork continues from this conversation in a new chat on the same computer and folder. It gets a worktree of its own, made from where this chat's branch stands, so the two chats do not change the same files. Changes in this chat's worktree that are not committed are not in it."
+msgstr "分叉会在同一台电脑和同一文件夹的新聊天中继续这段对话。它会获得自己的工作树，从此聊天分支当前所在位置创建，因此两个聊天不会更改相同的文件。此聊天工作树中尚未提交的更改不会包含在内。"
 
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "The forwarded messages were shortened to fit."
@@ -37487,9 +37593,17 @@ msgstr "无法测量分片占用。"
 msgid "The share of prompt tokens providers served from their own cache. Days and hours count the provider and model pairs that cached in the last 30 days; the model table lists the top 50 models by prompt tokens. Only chat calls count, and answers from the gateway's response cache are left out. Days and hours are in {timeZone}."
 msgstr "提供商从自身缓存中提供的提示词 token 所占比例。按天和按小时统计过去 30 天内使用过缓存的提供商与模型组合；模型表列出提示词 token 最多的前 50 个模型。仅统计聊天调用，不包括来自网关响应缓存的回答。日期和时间采用 {timeZone}。"
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The shared folder is not available on this computer."
+msgstr "此电脑上无法使用该共享文件夹。"
+
 #: src/features/vault/components/site-logins.tsx
 msgid "The sign-in page must be an https:// address on the same site, with no username or password in it."
 msgstr "登录页面必须是同一网站的 https:// 地址，且不含用户名或密码。"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The size of the repository could not be read."
+msgstr "无法读取仓库的大小。"
 
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "The skill could not be imported."
@@ -37608,6 +37722,26 @@ msgstr "工作流文件过大。"
 msgid "The workflow has too many nodes."
 msgstr "工作流的节点过多。"
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The worktree could not be made."
+msgstr "无法创建工作树。"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "The worktree could not be used"
+msgstr "无法使用该工作树"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The worktree id is not one this app makes."
+msgstr "该工作树 ID 不是此应用生成的。"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The worktree step was cancelled."
+msgstr "工作树步骤已取消。"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The worktree's path would be too long."
+msgstr "工作树的路径会太长。"
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Theme for Mermaid diagrams in chat."
 msgstr "聊天中 Mermaid 图表的主题。"
@@ -37623,6 +37757,14 @@ msgstr "积分已用完，无法回答。请充值积分后重试。"
 #: ../../packages/ui/src/components/image-gallery.tsx
 msgid "There are no items to display."
 msgstr "没有可显示的项目。"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "There are too many worktrees; remove one first."
+msgstr "工作树太多了，请先删除一个。"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "There is not enough free disk space for another worktree."
+msgstr "磁盘可用空间不足，无法再创建一个工作树。"
 
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "There is nothing to compact yet."
@@ -38170,6 +38312,10 @@ msgstr "此文件过大（{0} KB），无法在浏览器中预览或编辑。为
 msgid "This file is too large (~{0} tokens) and exceeds the model's context window. The model may not be able to process this file effectively."
 msgstr "此文件过大（约 {0} 个 token），超出了模型的上下文窗口。模型可能无法有效处理此文件。"
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "This folder already has as many worktrees as this app keeps."
+msgstr "此文件夹已有此应用可保留的最大数量的工作树。"
+
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This folder cannot be read."
 msgstr "无法读取此文件夹。"
@@ -38484,6 +38630,7 @@ msgid "This repository was not found."
 msgstr "找不到此仓库。"
 
 #: src/features/chat/header/commit-reasons.ts
+#: src/features/chat/host/worktree-reasons.ts
 msgid "This repository's own git settings are not ones this app will run git under."
 msgstr "此仓库自身的 git 设置不是此应用会用来运行 git 的设置。"
 
@@ -38616,9 +38763,29 @@ msgstr "此对话此后已发生变化，因此未应用此操作。"
 msgid "This thread has been deleted"
 msgstr "此对话已被删除"
 
+#: src/features/chat/host/host-worktree.tsx
+msgid "This thread works in its own worktree"
+msgstr "此对话在自己的工作树中工作"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "This thread works in the folder itself, not in a worktree. The folder is not a git repository with a commit."
+msgstr "此对话直接在文件夹中工作，而不是在工作树中。该文件夹不是带有提交的 git 仓库。"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "This thread's branch is checked out in another folder."
+msgstr "此对话的分支已在另一个文件夹中检出。"
+
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
 msgid "This thread's system prompt changed while you were editing."
 msgstr "你在编辑时，此线程的系统提示词已更改。"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "This thread's worktree was not valid, so nothing was started."
+msgstr "此对话的工作树无效，因此没有启动任何内容。"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "This thread's worktree was removed"
+msgstr "此对话的工作树已被删除"
 
 #: src/features/knowledge/hooks/use-knowledge-import.ts
 msgid "This URL cannot be added."
@@ -38709,6 +38876,10 @@ msgstr "此工作流文件使用的版本无法被本应用读取。"
 #: src/routes/(chat)/workflow/shared/$token.tsx
 msgid "This workflow may have been unpublished or deleted."
 msgstr "此工作流可能已取消发布或被删除。"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "This worktree was kept"
+msgstr "此工作树已保留"
 
 #: src/features/chat/thread/composer-research-depth.tsx
 msgid "Thorough"
@@ -39138,6 +39309,10 @@ msgstr "消息太多。请稍后再试。"
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "Too many new contexts in a short while. Try again in a minute."
 msgstr "短时间内开始的新上下文过多，请一分钟后重试。"
+
+#: src/features/projects/components/project-worktree-option.tsx
+msgid "Too many projects have this turned on. Turn it off in one first."
+msgstr "开启此功能的项目太多了。请先在其中一个项目中关闭。"
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "Too many pull requests were opened lately. The branch is pushed; try again in a while."
@@ -39687,6 +39862,10 @@ msgstr "开启记忆"
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "Turn on memory to import a file."
 msgstr "请先开启记忆，再导入文件。"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "Turn on Worktrees for this folder under Folder features, in the Neore desktop app on that computer. Until then, new threads in a project that asks for worktrees cannot start there."
+msgstr "请在那台电脑的 Neore 桌面应用的“文件夹功能”中，为此文件夹开启工作树。在此之前，要求使用工作树的项目中的新对话无法在那里启动。"
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Turns these tools off:"
@@ -42333,6 +42512,26 @@ msgstr "正在处理…"
 #: src/features/layout/components/workspace-switch.tsx
 msgid "Workspace"
 msgstr "工作区"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "Worktree"
+msgstr "工作树"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "Worktree removed"
+msgstr "工作树已删除"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "Worktree: {label}"
+msgstr "工作树：{label}"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "Worktrees are not available on a server."
+msgstr "服务器上无法使用工作树。"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "Worktrees are off for that folder."
+msgstr "该文件夹已关闭工作树。"
 
 #: src/features/marketing/data/models-data.ts
 msgid "world knowledge"

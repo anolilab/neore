@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { RouteComponent } from "@tanstack/react-router";
 import type { ComponentType, ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { expect, screen, waitFor } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 
 import CaseFormDialog from "@/features/evals/components/case-form-dialog";
 import DatasetFormDialog from "@/features/evals/components/dataset-form-dialog";
@@ -41,7 +41,7 @@ import {
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
-import { lunoraError, lunoraHandlers } from "@/storybook/lunora";
+import { lunora, lunoraError, lunoraHandlers } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
 import { pressable } from "@/storybook/play";
 
@@ -597,6 +597,41 @@ export const ProjectFormEditing: Story = {
     parameters: { msw: { handlers: handlers(...projectFormFixtures()) } },
     play: async () => {
         await dialog(/project/iu);
+    },
+};
+
+/** Behind the `host-worktrees` flag: the project's "a worktree for each thread" switch, saved as it changes. */
+const worktreeOption = { stored: false };
+
+export const ProjectFormWorktreeOption: Story = {
+    args: { levels: levelsOf(ProjectFormEdit) },
+    beforeEach: () => {
+        worktreeOption.stored = false;
+    },
+    parameters: {
+        featureFlags: ["host-worktrees"],
+        msw: {
+            handlers: handlers(
+                ...projectFormFixtures(),
+                lunora(api.acp.worktree_option.getProjectWorktreeOption, () => worktreeOption.stored),
+                lunora(api.acp.worktree_option.setProjectWorktreeOption, ({ enabled }: { enabled: boolean }) => {
+                    worktreeOption.stored = enabled;
+
+                    return null;
+                }),
+            ),
+        },
+    },
+    play: async ({ userEvent }) => {
+        const found = await dialog(/project/iu);
+        const toggle = await within(found).findByRole("switch", { name: "A worktree for each thread" }, WAIT);
+
+        // A switch is a `span`, so `toBeEnabled` cannot tell: it starts disabled until the saved choice has been read.
+        await waitFor(() => expect(toggle).not.toHaveAttribute("data-disabled"), WAIT);
+        await expect(toggle).not.toBeChecked();
+        await userEvent.click(toggle);
+        await waitFor(() => expect(toggle).toBeChecked(), WAIT);
+        await waitFor(() => expect(worktreeOption.stored).toBe(true), WAIT);
     },
 };
 

@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { startRefusalText } from "@/features/chat/host/start-refusal";
 import { useModalState } from "@/features/layout/hooks/use-ui-state";
 import SetupChecklist from "@/features/onboarding/components/setup-checklist";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -161,7 +162,7 @@ export const StartAgents: FC<{ device: DeviceView; online: boolean }> = ({ devic
                                         ...(projectId !== undefined && { projectId: projectId as Id<"projects"> }),
                                     },
                                     {
-                                        onError: (error) => toast.error(error.message),
+                                        onError: (error) => toast.error(startRefusalText(error, t)),
                                         onSuccess: (result) => {
                                             if (result.threadId === undefined) {
                                                 return;

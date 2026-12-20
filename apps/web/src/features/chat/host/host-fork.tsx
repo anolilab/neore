@@ -4,7 +4,8 @@
  * "Fork here" on a coding agent's chat: a new chat on the same computer and folder whose agent session continues this one
  * (`acp.remote.forkHostThread`, which asks the computer to fork the agent's own session). Offered only when the agent said it forks
  * sessions. The fork works in the same folder as this chat, so the two can change the same files, and a git worktree there is
- * shared with it (a per-chat worktree is not built yet): the person is told so before the fork is made, not refused.
+ * shared with it: the person is told so before the fork is made, not refused. A chat that runs in a worktree of its own forks into
+ * one of its own (`openHostFork`), made from where this chat's branch stands, and the notice says that instead.
  */
 
 import { useLingui } from "@lingui/react/macro";
@@ -33,7 +34,12 @@ const isDefiniteRefusal = (error: unknown): boolean => {
     return [code, data?.code].some((candidate) => typeof candidate === "string" && DEFINITE_REFUSALS.has(candidate));
 };
 
-const HostFork: FC<{ capabilities: CapabilityReportInput | undefined; disabled?: boolean; threadId: string }> = ({ capabilities, disabled, threadId }) => {
+const HostFork: FC<{ capabilities: CapabilityReportInput | undefined; disabled?: boolean; inWorktree?: boolean; threadId: string }> = ({
+    capabilities,
+    disabled,
+    inWorktree = false,
+    threadId,
+}) => {
     const { t } = useLingui();
     const navigate = useNavigate();
     const [open, setOpen] = useState(false);
@@ -113,7 +119,9 @@ const HostFork: FC<{ capabilities: CapabilityReportInput | undefined; disabled?:
         fork.mutate({ clientId: clientId.current, threadId: threadId as never });
     };
 
-    const warning = t`The fork continues from this conversation in a new chat on the same computer and folder. Both chats work in that folder, so they can change the same files, and a git worktree there is shared too.`;
+    const warning = inWorktree
+        ? t`The fork continues from this conversation in a new chat on the same computer and folder. It gets a worktree of its own, made from where this chat's branch stands, so the two chats do not change the same files. Changes in this chat's worktree that are not committed are not in it.`
+        : t`The fork continues from this conversation in a new chat on the same computer and folder. Both chats work in that folder, so they can change the same files, and a git worktree there is shared too.`;
 
     return (
         <div className="flex justify-end">
