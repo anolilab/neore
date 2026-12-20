@@ -1146,6 +1146,48 @@ impl DeviceState {
         Ok(envelope::sign(&pairing.secret, Domain::Upload, payload))
     }
 
+    /// Signs one question or report to the backend's worktree route (hex HMAC under the `worktree_state` domain). Only a payload that names
+    /// itself for THIS device and holds nothing but worktree ids (eight lower-case hex digits, 1 to 50) or, for a report, such ids with the one of
+    /// two outcomes is signed: never a path, and no general signing oracle. The computer's own pairing signs it; a server's worktrees are not asked about.
+    pub fn sign_worktree_state(&self, payload: &str) -> Result<String, String> {
+        let pairing = usable_pairing(&self.settings())?;
+        let parsed: Value =
+            serde_json::from_str(payload).map_err(|_| "the worktree request is not JSON")?;
+        let refused = || "the request is not a worktree request for this computer".to_string();
+
+        if parsed.get("v") != Some(&json!(1))
+            || parsed.get("kind") != Some(&json!("worktree_state"))
+            || parsed.get("deviceId").and_then(Value::as_str) != Some(pairing.device_id.as_str())
+            || !parsed.get("issuedAt").is_some_and(Value::is_u64)
+        {
+            return Err(refused());
+        }
+
+        let fields = parsed.as_object().ok_or_else(refused)?;
+        let allowed = |key: &str| matches!(key, "v" | "kind" | "deviceId" | "issuedAt");
+
+        let valid = match (fields.get("ids"), fields.get("outcomes")) {
+            (Some(ids), None) => {
+                fields.keys().all(|key| allowed(key) || key == "ids") && worktree_ids_ok(ids)
+            }
+            (None, Some(outcomes)) => {
+                fields.keys().all(|key| allowed(key) || key == "outcomes")
+                    && worktree_outcomes_ok(outcomes)
+            }
+            _ => false,
+        };
+
+        if !valid {
+            return Err(refused());
+        }
+
+        Ok(envelope::sign(
+            &pairing.secret,
+            Domain::WorktreeState,
+            payload,
+        ))
+    }
+
     /// A manifest time later than every one issued before, so the backend never sees one go backwards.
     fn next_manifest_time(&self) -> u64 {
         let mut last = self.last_manifest_at.lock().unwrap();
@@ -1636,6 +1678,48 @@ pub struct StatusView {
     pub platform: &'static str,
 }
 
+/// The most worktree ids one question or report to the backend names.
+const WORKTREE_STATE_MAX_IDS: usize = 50;
+
+/// One to fifty worktree ids, each eight lower-case hex digits, none twice.
+fn worktree_ids_ok(value: &Value) -> bool {
+    let Some(ids) = value.as_array() else {
+        return false;
+    };
+    let mut seen = HashSet::new();
+
+    !ids.is_empty()
+        && ids.len() <= WORKTREE_STATE_MAX_IDS
+        && ids.iter().all(|id| {
+            id.as_str()
+                .is_some_and(|id| acp_worktree::valid_id(id) && seen.insert(id.to_string()))
+        })
+}
+
+/// One to fifty `{ id, state }` entries, the id as above and the state `kept` or `removed`, nothing else in an entry.
+fn worktree_outcomes_ok(value: &Value) -> bool {
+    let Some(entries) = value.as_array() else {
+        return false;
+    };
+    let mut seen = HashSet::new();
+
+    !entries.is_empty()
+        && entries.len() <= WORKTREE_STATE_MAX_IDS
+        && entries.iter().all(|entry| {
+            entry.as_object().is_some_and(|fields| {
+                fields.len() == 2
+                    && matches!(
+                        fields.get("state").and_then(Value::as_str),
+                        Some("kept" | "removed")
+                    )
+                    && fields
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .is_some_and(|id| acp_worktree::valid_id(id) && seen.insert(id.to_string()))
+            })
+        })
+}
+
 /// The pairing, when its secret is usable. A pairing whose keychain entry could not be read loads with an empty secret;
 /// an HMAC keyed with the empty string is public, so such a pairing must refuse every call and manifest until the
 /// keychain answers on a later load.
@@ -2031,6 +2115,55 @@ mod tests {
             .sign_upload(r#"{"v":1,"kind":"upload","deviceId":"dev2","method":"POST"}"#)
             .is_err());
         assert!(state.sign_upload("not json").is_err());
+    }
+
+    #[test]
+    fn only_a_worktree_request_for_this_computer_is_signed_as_one() {
+        let (state, _dir, _events) = paired_state("sign-worktree-state");
+        let ask = r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"ids":["0a1b2c3d","ffffffff"]}"#;
+        let report = r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"outcomes":[{"id":"0a1b2c3d","state":"kept"},{"id":"ffffffff","state":"removed"}]}"#;
+
+        assert_eq!(
+            state.sign_worktree_state(ask).unwrap(),
+            envelope::sign(&turn_secret(), Domain::WorktreeState, ask)
+        );
+        assert_eq!(
+            state.sign_worktree_state(report).unwrap(),
+            envelope::sign(&turn_secret(), Domain::WorktreeState, report)
+        );
+
+        let ids = (0..51)
+            .map(|n| format!("\"{n:08x}\""))
+            .collect::<Vec<_>>()
+            .join(",");
+        let refused = [
+            // another kind, another device, a missing or non-integer time, no ids
+            r#"{"v":1,"kind":"turn","deviceId":"dev1","issuedAt":1,"ids":["0a1b2c3d"]}"#.to_string(),
+            r#"{"v":1,"kind":"worktree_state","deviceId":"dev2","issuedAt":1,"ids":["0a1b2c3d"]}"#.to_string(),
+            r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","ids":["0a1b2c3d"]}"#.to_string(),
+            r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1.5,"ids":["0a1b2c3d"]}"#.to_string(),
+            r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1}"#.to_string(),
+            r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"ids":[]}"#.to_string(),
+            // an id that is not eight lower-case hex digits, a repeated one, a path
+            r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"ids":["0A1B2C3D"]}"#.to_string(),
+            r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"ids":["0a1b2c3d","0a1b2c3d"]}"#.to_string(),
+            r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"ids":["../../etc"]}"#.to_string(),
+            // more than fifty
+            format!(r#"{{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"ids":[{ids}]}}"#),
+            // both shapes at once, an extra key, a state that is not an outcome, an entry with a path
+            r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"ids":["0a1b2c3d"],"outcomes":[{"id":"0a1b2c3d","state":"kept"}]}"#.to_string(),
+            r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"ids":["0a1b2c3d"],"path":"/home"}"#.to_string(),
+            r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"outcomes":[{"id":"0a1b2c3d","state":"active"}]}"#.to_string(),
+            r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"outcomes":[{"id":"0a1b2c3d","state":"kept","path":"/home"}]}"#.to_string(),
+            "not json".to_string(),
+        ];
+
+        for payload in refused {
+            assert!(
+                state.sign_worktree_state(&payload).is_err(),
+                "signed {payload}"
+            );
+        }
     }
 
     /// The next prompt a worker thread raises. Bounded: a call that is refused before it asks (a computer without

@@ -29,7 +29,7 @@ import { isUploadId } from "../lib/chat-upload-staging";
 import { inSystemShard, systemRunners } from "../lib/http-shard";
 import { threadShardFor } from "../lib/thread-shard";
 import { MAX_LENGTH } from "../lib/validators";
-import { INGEST_FLOOD_LIMIT_PER_MINUTE, MAX_EVENTS_PER_POST, MAX_INGEST_BYTES, MAX_MEDIA_PER_TURN } from "./lib/constants";
+import { INGEST_FLOOD_LIMIT_PER_MINUTE, MAX_EVENTS_PER_POST, MAX_INGEST_BYTES, MAX_MEDIA_PER_TURN, WORKTREE_STATE_MAX_IDS } from "./lib/constants";
 import { vHostEvent } from "./validators";
 
 const json = (body: unknown, status: number): Response => Response.json(body, { status });
@@ -528,6 +528,142 @@ export const hostForkHoldHttpAction = async (context: HttpActionCtx, request: Re
         }
         case "limited": {
             return json({ error: "rate_limited" }, 429);
+        }
+        default: {
+            return json({ error: "refused" }, 403);
+        }
+    }
+};
+
+/** A question names at most fifty eight-digit ids: a few kilobytes. */
+const MAX_WORKTREE_STATE_BYTES = 8192;
+
+const WORKTREE_ID = /^[\da-f]{8}$/u;
+
+/** One to fifty distinct worktree ids, as the computer's core signs them. */
+const worktreeIds = (value: unknown): string[] | null =>
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.length <= WORKTREE_STATE_MAX_IDS &&
+    value.every((id) => typeof id === "string" && WORKTREE_ID.test(id)) &&
+    new Set(value).size === value.length
+        ? (value as string[])
+        : null;
+
+const worktreeOutcomes = (value: unknown): { id: string; state: "kept" | "removed" }[] | null => {
+    if (!Array.isArray(value) || value.length === 0 || value.length > WORKTREE_STATE_MAX_IDS) {
+        return null;
+    }
+
+    const outcomes: { id: string; state: "kept" | "removed" }[] = [];
+
+    for (const entry of value) {
+        const { id, state } = isRecord(entry) ? entry : {};
+
+        if (typeof id !== "string" || !WORKTREE_ID.test(id) || (state !== "kept" && state !== "removed")) {
+            return null;
+        }
+
+        outcomes.push({ id, state });
+    }
+
+    return new Set(outcomes.map((outcome) => outcome.id)).size === outcomes.length ? outcomes : null;
+};
+
+/** A question (`ids`) or a report (`outcomes`), exactly one of them, in the shape the core signs; anything else is `null`. */
+const worktreeRequest = (claimed: Record<string, unknown>): { ids: string[] } | { outcomes: { id: string; state: "kept" | "removed" }[] } | null => {
+    const { ids, outcomes } = claimed;
+
+    if ((ids === undefined) === (outcomes === undefined)) {
+        return null;
+    }
+
+    if (ids !== undefined) {
+        const asked = worktreeIds(ids);
+
+        return asked === null ? null : { ids: asked };
+    }
+
+    const reported = worktreeOutcomes(outcomes);
+
+    return reported === null ? null : { outcomes: reported };
+};
+
+/**
+ * `POST /hosts/worktree-state` — a paired computer asks where the chats of its worktrees stand (archived, deleted, live), or reports what it did
+ * with a worktree (kept for unsaved work, removed). Body `{ payload, signature }`, the payload signed under the `worktree_state` domain, never
+ * `turn`: `{ v: 1, kind: "worktree_state", deviceId, issuedAt, ids }` or `{ …, outcomes: [{ id, state }] }`. The checks run in the ingest's order
+ * (flood guard, route owner, signature, then the per-device limit and the owner comparisons inside `acp/worktree-state.ts`). The answer is
+ * `{ answers: [{ id, state, since? }] }` for a question, `{ recorded: true }` for a report; an id that resolves to no single chat of the device's
+ * owner is `unknown`, which the computer never removes on.
+ */
+export const hostWorktreeStateHttpAction = async (context: HttpActionCtx, request: Request): Promise<Response> => {
+    const now = Date.now();
+
+    if (!floodAllowed(request.headers.get("cf-connecting-ip") ?? "unknown", now)) {
+        return json({ error: "rate_limited" }, 429);
+    }
+
+    const text = await readCappedBody(request, MAX_WORKTREE_STATE_BYTES);
+
+    if (text === null) {
+        return json({ error: "too_large" }, 413);
+    }
+
+    const body = parseJson(text);
+    const payload = isRecord(body) ? body.payload : undefined;
+    const signature = isRecord(body) ? body.signature : undefined;
+
+    if (typeof payload !== "string" || typeof signature !== "string" || !isDeviceSignature(signature)) {
+        return unauthorized();
+    }
+
+    const claimed = parseJson(payload);
+    const deviceId = isRecord(claimed) ? claimed.deviceId : undefined;
+
+    if (typeof deviceId !== "string" || deviceId.length === 0 || deviceId.length > MAX_LENGTH.id) {
+        return unauthorized();
+    }
+
+    const ownerId = await deviceOwner(context, deviceId, now);
+
+    if (ownerId === null) {
+        return unauthorized();
+    }
+
+    const verified = await systemRunners(ownerId).runQuery(internal.acp.worktree_state.verifyWorktreeStatePost, {
+        deviceId,
+        now: Date.now(),
+        payload,
+        signature,
+    });
+
+    if (verified?.userId !== ownerId) {
+        return unauthorized();
+    }
+
+    // Signed, so the question is the computer's own; the shape is checked all the same, as the core signs only these two.
+    const wanted = worktreeRequest(isRecord(claimed) ? claimed : {});
+
+    if (wanted === null) {
+        return json({ error: "malformed" }, 400);
+    }
+
+    const result = await inSystemShard(context, ownerId, async (shardContext) =>
+        "ids" in wanted
+            ? await shardContext.runMutation(internal.acp.worktree_state.answerWorktreeState, { deviceId, ids: wanted.ids })
+            : await shardContext.runMutation(internal.acp.worktree_state.recordWorktreeOutcomes, { deviceId, outcomes: wanted.outcomes }),
+    );
+
+    switch (result.outcome) {
+        case "answered": {
+            return json({ answers: result.answers }, 200);
+        }
+        case "limited": {
+            return json({ error: "rate_limited" }, 429);
+        }
+        case "recorded": {
+            return json({ recorded: true }, 200);
         }
         default: {
             return json({ error: "refused" }, 403);

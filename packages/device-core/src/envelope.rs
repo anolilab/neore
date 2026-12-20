@@ -27,6 +27,8 @@ pub enum Domain {
     Turn,
     /// One request to the backend's device upload route (`/hosts/uploads`), signed over what the route checks it against.
     Upload,
+    /// The question a computer asks about the threads of its worktrees, and its report of what it did with them (`/hosts/worktree-state`).
+    WorktreeState,
 }
 
 impl Domain {
@@ -38,6 +40,7 @@ impl Domain {
             Domain::Progress => "neore-device:progress:v1\n",
             Domain::Turn => "neore-device:turn:v1\n",
             Domain::Upload => "neore-device:upload:v1\n",
+            Domain::WorktreeState => "neore-device:worktree_state:v1\n",
         }
     }
 }
@@ -284,6 +287,41 @@ mod tests {
             sign(SECRET, Domain::Upload, r#"{"v":1,"kind":"upload"}"#),
             "2eb42cf81aa660042f1289aa45be5f1625595dbe5575ddde914114cde70a0d1d"
         );
+        assert_eq!(
+            sign(
+                SECRET,
+                Domain::WorktreeState,
+                r#"{"v":1,"kind":"worktree_state"}"#
+            ),
+            "77804c01580db102373da77dce6870b801a1c0e4f4bde4209470865ebf646b5d"
+        );
+    }
+
+    #[test]
+    fn a_worktree_state_signature_is_no_other_domain_s_signature() {
+        let payload = r#"{"v":1,"kind":"worktree_state"}"#;
+
+        for other in [
+            Domain::Call,
+            Domain::Result,
+            Domain::Manifest,
+            Domain::Progress,
+            Domain::Turn,
+            Domain::Upload,
+        ] {
+            assert!(!verify(
+                SECRET,
+                other,
+                payload,
+                &sign(SECRET, Domain::WorktreeState, payload)
+            ));
+            assert!(!verify(
+                SECRET,
+                Domain::WorktreeState,
+                payload,
+                &sign(SECRET, other, payload)
+            ));
+        }
     }
 
     #[test]

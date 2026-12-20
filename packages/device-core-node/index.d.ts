@@ -33,6 +33,11 @@ export declare class DeviceCore {
    */
   signUpload(payload: string): string
   /**
+   * Signs one question or report to the backend's worktree route (hex HMAC under the `worktree_state` domain). Refuses a
+   * payload that is not one for this paired computer, or that holds anything but worktree ids and their outcomes.
+   */
+  signWorktreeState(payload: string): string
+  /**
    * Reads a file that an agent's reply refers to, if it is inside the folder the agent was approved for and an
    * allowed type. The pair must be an approved one; the path is checked and opened in Rust, never in the page.
    * Runs on the blocking pool: the file can be large.

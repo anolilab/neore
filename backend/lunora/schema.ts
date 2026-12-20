@@ -282,6 +282,8 @@ export const schema = defineSchema({
         .index("by_userId_status", ["userId", "status"])
         // Also serves "every session of a device" (a revoke reads the prefix).
         .index("by_deviceId_hostSessionId", ["deviceId", "hostSessionId"])
+        // The sessions of one worktree on one computer, by the id the computer names (`acp/worktree-state.ts`): only rows that carry a worktree.
+        .index("by_deviceId_worktreeId", ["deviceId", "worktreeId"])
         // One thread per agent session (S6): an import finds a session that already exists, imported or run here.
         .index("by_userId_agentKey_nativeSessionId", ["userId", "agentKey", "nativeSessionId"]),
 

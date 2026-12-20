@@ -2427,6 +2427,31 @@ describe("deleting a host thread", () => {
         expect(await pageOf(async (ctx) => await ctx.db.persistentStreams.findMany({ where: { status: { in: ["pending", "streaming"] } } }))).toHaveLength(0);
     });
 
+    it("a hard delete leaves the computer one record per worktree of the chat while its sessions still exist, and a soft delete leaves none", async () => {
+        const device = await pair(ownerId);
+        const inWorktree = await openSession(device);
+        const plain = await openSession(await pair(ownerId));
+
+        await harness.run(async (ctx: any) => {
+            const session = await ctx.db.acpSessions.findFirst({ where: { threadId: inWorktree } });
+
+            await ctx.db.patch("acpSessions", session._id, { worktreeBranch: "neore/0a1b2c3d", worktreeId: "0a1b2c3d", worktreeState: "active" });
+        });
+
+        await softDelete(inWorktree);
+        expect(await pageOf(async (ctx) => await ctx.db.idempotencyClaims.findMany({ where: { scope: "worktree-gone" } }))).toHaveLength(0);
+
+        await hardDelete(inWorktree);
+        await hardDelete(plain);
+
+        const records = await pageOf(async (ctx) => await ctx.db.idempotencyClaims.findMany({ where: { scope: "worktree-gone" } }));
+
+        expect(records).toHaveLength(1);
+        // The chat was in the trash first: the record keeps the day it went there.
+        expect(records[0]).toMatchObject({ key: `${device.deviceId}:0a1b2c3d`, userId: ownerId });
+        expect(Number(records[0]?.result)).toBeGreaterThan(0);
+    });
+
     it("leaves an ordinary thread and a host thread without a live turn alone", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);
