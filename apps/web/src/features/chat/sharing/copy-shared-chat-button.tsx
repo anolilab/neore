@@ -21,6 +21,7 @@ const useCopyChat = () => {
     const { t } = useLingui();
     const navigate = useNavigate();
     const copySharedChat = useAction(api.chat.copy_shared_chat.copySharedChat);
+    const copySnapshot = useAction(api.chat.copy_shared_chat.copySnapshot);
     const [isCopying, setIsCopying] = useState(false);
 
     const wording = (error: unknown): string => {
@@ -46,11 +47,11 @@ const useCopyChat = () => {
         }
     };
 
-    const copy = async (input: { publicAccessToken?: string; threadId?: Id<"threads"> }) => {
+    const run = async (start: () => Promise<{ threadId: string }>) => {
         setIsCopying(true);
 
         try {
-            const made = await copySharedChat(input);
+            const made = await start();
 
             toast.success(t`Copied to your chats`);
             await navigate({ params: { threadId: made.threadId }, to: "/chat/$threadId" });
@@ -61,7 +62,28 @@ const useCopyChat = () => {
         setIsCopying(false);
     };
 
-    return { copy, isCopying };
+    const copy = async (input: { publicAccessToken?: string; threadId?: Id<"threads"> }) => {
+        await run(async () => await copySharedChat(input));
+    };
+
+    /** A snapshot link is named by its token alone, which is only ever sent to this call. */
+    const copyFromSnapshot = async (token: string) => {
+        await run(async () => await copySnapshot({ token }));
+    };
+
+    return { copy, copyFromSnapshot, isCopying };
+};
+
+/** What a person with no account sees instead of the copy button: the sign-in page, which returns here (a bearer address, see `lib/snapshot-link.ts`). */
+const SignInToCopyLink: FC<{ returnTo: string }> = ({ returnTo }) => {
+    const { t } = useLingui();
+
+    return (
+        <a className={buttonVariants({ size: "sm", variant: "outline" })} href={`/auth/sign-in?redirectTo=${encodeURIComponent(returnTo)}`}>
+            <LogIn aria-hidden="true" className="size-4" />
+            {t`Sign in to make your own copy`}
+        </a>
+    );
 };
 
 /**
@@ -107,16 +129,37 @@ export const CopyPublicChatButton: FC<{ token: string }> = ({ token }) => {
     const { copy, isCopying } = useCopyChat();
 
     if (!session?.user) {
-        return (
-            <a className={buttonVariants({ size: "sm", variant: "outline" })} href={`/auth/sign-in?redirectTo=${encodeURIComponent(`/thread/${token}`)}`}>
-                <LogIn aria-hidden="true" className="size-4" />
-                {t`Sign in to make your own copy`}
-            </a>
-        );
+        return <SignInToCopyLink returnTo={`/thread/${token}`} />;
     }
 
     const handleCopy = () => {
         copy({ publicAccessToken: token }).catch(() => {});
+    };
+
+    return (
+        <Button disabled={isCopying} onClick={handleCopy} size="sm" variant="outline">
+            <Copy aria-hidden="true" className="size-4" />
+            {t`Make my own copy`}
+        </Button>
+    );
+};
+
+/**
+ * The same on a snapshot link (`/snapshot/<token>`): the copy holds what the page shows, as it was taken. A person with no account is
+ * sent to sign in and back to this same address; the token goes nowhere but that return path and the one call, never an analytics
+ * event or a referrer (`lib/snapshot-link.ts`).
+ */
+export const CopySnapshotButton: FC<{ token: string }> = ({ token }) => {
+    const { t } = useLingui();
+    const { data: session } = useAuthSession();
+    const { copyFromSnapshot, isCopying } = useCopyChat();
+
+    if (!session?.user) {
+        return <SignInToCopyLink returnTo={`/snapshot/${token}`} />;
+    }
+
+    const handleCopy = () => {
+        copyFromSnapshot(token).catch(() => {});
     };
 
     return (

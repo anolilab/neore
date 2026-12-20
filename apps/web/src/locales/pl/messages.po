@@ -6441,7 +6441,7 @@ msgstr "Kanada"
 #: src/features/chat/sharing/snapshot-review.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 #: src/features/chat/thread/composer-draw-dialog.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
@@ -7198,7 +7198,7 @@ msgstr "Wybierz projekt"
 msgid "Choose a template to get started quickly. Templates provide pre-configured workflows for common tasks."
 msgstr "Wybierz szablon, aby szybko zacząć. Szablony zawierają gotowe przepływy pracy do typowych zadań."
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Choose a time later than now, and within the next year."
 msgstr "Wybierz czas późniejszy niż teraz i przypadający w ciągu najbliższego roku."
 
@@ -9710,7 +9710,6 @@ msgid "Could not delete the bot."
 msgstr "Nie udało się usunąć bota."
 
 #: src/features/chat/collections/collection-dialogs.tsx
-#: src/features/chat/collections/use-collection-actions.tsx
 msgid "Could not delete the collection. Please try again."
 msgstr "Nie udało się usunąć kolekcji. Spróbuj ponownie."
 
@@ -25060,7 +25059,6 @@ msgid "Nothing to stop: that run had already ended."
 msgstr "Nie ma czego zatrzymywać: to uruchomienie już się zakończyło."
 
 #: src/features/chat/collections/collection-dialogs.tsx
-#: src/features/chat/collections/use-collection-actions.tsx
 msgid "Nothing was archived. Try again."
 msgstr "Nic nie zostało zarchiwizowane. Spróbuj ponownie."
 
@@ -33582,7 +33580,7 @@ msgstr "Skopiowano link do migawki. Nie będzie można go ponownie wyświetlić,
 msgid "Snapshot link revoked"
 msgstr "Link do migawki unieważniony"
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Snooze"
 msgstr "Odłóż"
 
@@ -33603,7 +33601,7 @@ msgstr "Odłóż czaty do zresetowania limitu"
 msgid "Snooze thread"
 msgstr "Odłóż wątek"
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Snooze until"
 msgstr "Odłóż do"
 
@@ -37377,7 +37375,7 @@ msgstr "Zadanie i jego historia przebiegów zostaną usunięte. Zadania od niego
 msgid "The task waits until every selected task is done."
 msgstr "Zadanie czeka, aż wszystkie wybrane zadania zostaną ukończone."
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
 msgstr "Do tego czasu wątek znika z Twojej aktywnej listy. Zatwierdzenie, pytanie lub nieudane uruchomienie przywraca go wcześniej."
 
@@ -41480,7 +41478,7 @@ msgstr "Oczekuje na twoje zatwierdzenie"
 msgid "Waits on: {0}"
 msgstr "Czeka na: {0}"
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Wake up at"
 msgstr "Obudź o"
 

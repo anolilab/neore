@@ -18,7 +18,6 @@ import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { isOrgMember } from "../agent/org-share";
-import { callOnShard } from "../lib/cross-shard";
 import { ONE_DAY_MS } from "../lib/constants";
 import { authMutation, authQuery, publicAction, rateLimit } from "../lib/crpc";
 import { getSessionUser } from "../lib/crpc-auth-helpers";
@@ -31,6 +30,7 @@ import { SNAPSHOT_MAX_PER_OWNER, SNAPSHOT_MAX_PER_THREAD } from "./lib/snapshot"
 import { buildSnapshotDraft, makerMayStillShare, notShareable, snapshotRefusal } from "./lib/snapshot-draft";
 import { SNAPSHOT_ERROR_CODES } from "./lib/snapshot-error-codes";
 import { snapshotCreateDeadline, snapshotCreateMayWrite } from "./lib/snapshot-lease";
+import { findLiveSnapshot } from "./lib/snapshot-read";
 import { claimMakerSlot, makerIsOverCap, reclaimOrphanSlotsPage } from "./lib/snapshot-slots";
 import {
     deleteSnapshotRows,
@@ -474,21 +474,9 @@ export const getSnapshot = publicAction
         // Signed in or not: an organization link needs to know who asks. A visitor with no session is `null`; a failed read is an error
         // (the page shows its error state), never "not signed in", or a member with a valid link would be told it is unavailable.
         const viewer = await getSessionUser(context as never);
-        const tokenHash = await hashSnapshotToken(token);
-        const found = await context.runQuery(internal.chat.snapshots.resolveSnapshot, { tokenHash, ...(viewer && { viewerId: viewer.userId }) });
+        const found = await findLiveSnapshot(context, token, viewer?.userId);
 
         if (!found) {
-            return null;
-        }
-
-        // The chat lives on its owner's shard: a chat locked, trashed, deleted or made temporary since is no longer shown.
-        const shareable = await callOnShard(
-            internal.chat.snapshots.threadStillShareable,
-            { createdAt: found.createdAt, threadId: found.threadId },
-            { shardKey: found.ownerId },
-        );
-
-        if (!shareable) {
             context.log.event("chat.get_snapshot", { found: false });
 
             return null;

@@ -6441,7 +6441,7 @@ msgstr "加拿大"
 #: src/features/chat/sharing/snapshot-review.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 #: src/features/chat/thread/composer-draw-dialog.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
@@ -7198,7 +7198,7 @@ msgstr "选择项目"
 msgid "Choose a template to get started quickly. Templates provide pre-configured workflows for common tasks."
 msgstr "选择一个模板快速开始。模板为常见任务提供预先配置的工作流。"
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Choose a time later than now, and within the next year."
 msgstr "请选择晚于现在且在未来一年内的时间。"
 
@@ -9710,7 +9710,6 @@ msgid "Could not delete the bot."
 msgstr "无法删除机器人。"
 
 #: src/features/chat/collections/collection-dialogs.tsx
-#: src/features/chat/collections/use-collection-actions.tsx
 msgid "Could not delete the collection. Please try again."
 msgstr "无法删除集合，请重试。"
 
@@ -25060,7 +25059,6 @@ msgid "Nothing to stop: that run had already ended."
 msgstr "无需停止：该运行已结束。"
 
 #: src/features/chat/collections/collection-dialogs.tsx
-#: src/features/chat/collections/use-collection-actions.tsx
 msgid "Nothing was archived. Try again."
 msgstr "没有任何对话被归档，请重试。"
 
@@ -33582,7 +33580,7 @@ msgstr "快照链接已复制。它无法再次显示，请妥善保存。"
 msgid "Snapshot link revoked"
 msgstr "快照链接已撤销"
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Snooze"
 msgstr "暂时搁置"
 
@@ -33603,7 +33601,7 @@ msgstr "在上限重置前暂时搁置对话"
 msgid "Snooze thread"
 msgstr "暂时搁置对话"
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Snooze until"
 msgstr "暂时搁置至"
 
@@ -37377,7 +37375,7 @@ msgstr "任务及其运行历史将被删除。依赖它的任务将不再等待
 msgid "The task waits until every selected task is done."
 msgstr "此任务会等到所有选定任务都完成后再开始。"
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
 msgstr "在此之前，该对话会从你的活跃列表中移出。审批、提问或运行失败会让它更早回来。"
 
@@ -41480,7 +41478,7 @@ msgstr "正在等待你的批准"
 msgid "Waits on: {0}"
 msgstr "等待：{0}"
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Wake up at"
 msgstr "唤醒时间"
 

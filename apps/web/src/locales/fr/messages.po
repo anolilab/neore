@@ -6441,7 +6441,7 @@ msgstr "Canada"
 #: src/features/chat/sharing/snapshot-review.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 #: src/features/chat/thread/composer-draw-dialog.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
@@ -7198,7 +7198,7 @@ msgstr "Choisir un projet"
 msgid "Choose a template to get started quickly. Templates provide pre-configured workflows for common tasks."
 msgstr "Choisissez un modèle pour démarrer rapidement. Les modèles fournissent des workflows préconfigurés pour les tâches courantes."
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Choose a time later than now, and within the next year."
 msgstr "Choisissez une heure postérieure à maintenant et dans l’année à venir."
 
@@ -9710,7 +9710,6 @@ msgid "Could not delete the bot."
 msgstr "Impossible de supprimer le bot."
 
 #: src/features/chat/collections/collection-dialogs.tsx
-#: src/features/chat/collections/use-collection-actions.tsx
 msgid "Could not delete the collection. Please try again."
 msgstr "Impossible de supprimer la collection. Veuillez réessayer."
 
@@ -25060,7 +25059,6 @@ msgid "Nothing to stop: that run had already ended."
 msgstr "Rien à arrêter : cette exécution était déjà terminée."
 
 #: src/features/chat/collections/collection-dialogs.tsx
-#: src/features/chat/collections/use-collection-actions.tsx
 msgid "Nothing was archived. Try again."
 msgstr "Rien n’a été archivé. Réessayez."
 
@@ -33582,7 +33580,7 @@ msgstr "Lien de l'instantané copié. Il ne pourra plus être affiché, conserve
 msgid "Snapshot link revoked"
 msgstr "Lien d'instantané révoqué"
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Snooze"
 msgstr "Reporter"
 
@@ -33603,7 +33601,7 @@ msgstr "Reporter les discussions jusqu’à la réinitialisation de la limite"
 msgid "Snooze thread"
 msgstr "Reporter le fil"
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Snooze until"
 msgstr "Reporter jusqu’à"
 
@@ -37377,7 +37375,7 @@ msgstr "La tâche et son historique des exécutions sont supprimés. Les tâches
 msgid "The task waits until every selected task is done."
 msgstr "La tâche attend que toutes les tâches sélectionnées soient terminées."
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
 msgstr "Le fil quitte votre liste active jusque-là. Une approbation, une question ou une exécution échouée le ramène plus tôt."
 
@@ -41480,7 +41478,7 @@ msgstr "En attente de votre approbation"
 msgid "Waits on: {0}"
 msgstr "En attente de : {0}"
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Wake up at"
 msgstr "Réveil à"
 

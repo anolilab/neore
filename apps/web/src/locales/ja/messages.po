@@ -6441,7 +6441,7 @@ msgstr "カナダ"
 #: src/features/chat/sharing/snapshot-review.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 #: src/features/chat/thread/composer-draw-dialog.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
@@ -7198,7 +7198,7 @@ msgstr "プロジェクトを選択"
 msgid "Choose a template to get started quickly. Templates provide pre-configured workflows for common tasks."
 msgstr "テンプレートを選んですばやく始めましょう。テンプレートには、一般的なタスク向けに設定済みのワークフローが用意されています。"
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Choose a time later than now, and within the next year."
 msgstr "現在より後で、1 年以内の時刻を選んでください。"
 
@@ -9710,7 +9710,6 @@ msgid "Could not delete the bot."
 msgstr "ボットを削除できませんでした。"
 
 #: src/features/chat/collections/collection-dialogs.tsx
-#: src/features/chat/collections/use-collection-actions.tsx
 msgid "Could not delete the collection. Please try again."
 msgstr "コレクションを削除できませんでした。もう一度お試しください。"
 
@@ -25060,7 +25059,6 @@ msgid "Nothing to stop: that run had already ended."
 msgstr "停止するものはありません。その実行はすでに終了しています。"
 
 #: src/features/chat/collections/collection-dialogs.tsx
-#: src/features/chat/collections/use-collection-actions.tsx
 msgid "Nothing was archived. Try again."
 msgstr "何もアーカイブされませんでした。もう一度お試しください。"
 
@@ -33582,7 +33580,7 @@ msgstr "スナップショットのリンクをコピーしました。再表示
 msgid "Snapshot link revoked"
 msgstr "スナップショットのリンクを無効にしました"
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Snooze"
 msgstr "スヌーズ"
 
@@ -33603,7 +33601,7 @@ msgstr "上限がリセットされるまでチャットをスヌーズ"
 msgid "Snooze thread"
 msgstr "スレッドをスヌーズ"
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Snooze until"
 msgstr "スヌーズ期限"
 
@@ -37377,7 +37375,7 @@ msgstr "タスクとその実行履歴が削除されます。このタスクに
 msgid "The task waits until every selected task is done."
 msgstr "選択したすべてのタスクが完了するまで、このタスクは待機します。"
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
 msgstr "それまでの間、スレッドはアクティブなリストから外れます。承認、質問、失敗した実行があると、より早く戻ってきます。"
 
@@ -41480,7 +41478,7 @@ msgstr "あなたの承認を待っています"
 msgid "Waits on: {0}"
 msgstr "待機対象：{0}"
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Wake up at"
 msgstr "起動する時刻"
 
