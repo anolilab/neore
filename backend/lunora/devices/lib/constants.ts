@@ -129,6 +129,12 @@ export const MIN_WORKTREE_COMMIT_PROTOCOL = 7;
  */
 export const MIN_FILES_PROTOCOL = 8;
 
+/**
+ * How long a files ticket lives from the time it is signed. The computer refuses a life longer than this (`FILES_TICKET_LIFETIME_MS` in
+ * `device-core/src/envelope.rs`); `acp/files.test.ts` pins the two equal.
+ */
+export const FILES_TICKET_LIFETIME_MS = 5 * 60_000;
+
 /** A signed manifest or result older (or further ahead) than this is refused. */
 export const DEVICE_SIGNATURE_WINDOW_MS = 10 * 60_000;
 

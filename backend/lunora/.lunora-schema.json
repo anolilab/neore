@@ -7832,6 +7832,19 @@
           "optional": true,
           "unique": false
         },
+        "filesFolders": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false,
+            "refined": true
+          }
+        },
         "hostProtocol": {
           "kind": "number",
           "nullable": false,

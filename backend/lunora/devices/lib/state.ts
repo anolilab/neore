@@ -12,6 +12,7 @@ import {
     MIN_COMMIT_PROTOCOL,
     MIN_CONTEXT_PROTOCOL,
     MIN_DEVICE_PROTOCOL,
+    MIN_FILES_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
 } from "./constants";
@@ -42,6 +43,18 @@ export const isWorktreeCapable = (device: DeviceKind): boolean =>
  * Unreported is NOT capable: an older build drops the key and would commit in the shared folder.
  */
 export const isWorktreeCommitCapable = (device: DeviceKind): boolean => isWorktreeCapable(device) && (device.hostProtocol ?? 0) >= MIN_WORKTREE_COMMIT_PROTOCOL;
+
+/**
+ * Whether a files ticket may be signed for this folder of this device: the desktop app itself (not a server over SSH, not a machine paired
+ * by code) that reported a protocol which checks a ticket AND names the folder among those whose files switch is on. Unreported is NOT
+ * capable: an older build has no ticket check, so a ticket for it would be a signature nothing verifies.
+ */
+export const isFilesCapable = (device: Pick<Doc<"devices">, "filesFolders" | "hostProtocol" | "transport" | "viaDeviceId">, folderId: string): boolean =>
+    device.transport === undefined &&
+    device.viaDeviceId === undefined &&
+    device.hostProtocol !== undefined &&
+    device.hostProtocol >= MIN_FILES_PROTOCOL &&
+    (device.filesFolders ?? []).includes(folderId);
 
 /**
  * Whether the computer takes this `acp_commit`: it knows the call, and, when the input names a worktree, it also reads the key (a build that

@@ -321,6 +321,10 @@ export const RATE_LIMIT_CONFIGS = {
     // computer that holds three open ones, so a person gets a burst, not a stream.
     "hosts/answer:free": Ratelimit.fixedWindow(60, MINUTE),
     "hosts/answer:premium": Ratelimit.fixedWindow(60, MINUTE),
+    // A ticket for the files view of a coding thread (`acp/files.ts`): the page asks when the Files tab opens and again before a ticket
+    // lapses (five minutes), so a person gets a few a minute, not a stream. Provisional, not measured.
+    "hosts/files:free": Ratelimit.fixedWindow(30, MINUTE),
+    "hosts/files:premium": Ratelimit.fixedWindow(30, MINUTE),
     // Host turn output (`acp/http.ts`), per verified device: a turn posts at most four batches a second,
     // and a device runs a handful of sessions.
     "hosts/ingest:free": Ratelimit.fixedWindow(3000, MINUTE),
