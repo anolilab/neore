@@ -287,6 +287,9 @@ $("allow-copy").addEventListener("click", () => {
 });
 
 window.addEventListener("resize", () => fit.fit());
+// A row under the terminal (a notice, the clipboard question, "the shell ended") makes its box smaller, but xterm keeps its
+// old pixel size until it is fitted again, so its screen would cover the row and swallow a click on its button.
+new ResizeObserver(() => fit.fit()).observe($("terminal"));
 
 // eslint-disable-next-line unicorn/prefer-top-level-await -- the page builds as an IIFE, where top-level await does not parse
 start();
