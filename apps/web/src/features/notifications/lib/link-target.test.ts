@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import linkTarget from "./link-target";
+import linkTarget, { linkOptions } from "./link-target";
 
 describe("linkTarget", () => {
     it("leaves a plain path alone", () => {
@@ -42,5 +42,12 @@ describe("linkTarget", () => {
 
     it("keeps the first of a repeated key and drops a fragment", () => {
         expect(linkTarget("/develop?number=7&number=8#top")).toEqual({ search: { number: "7" }, to: "/develop" });
+    });
+});
+
+describe("linkOptions", () => {
+    it("is the same target, typed for the router", () => {
+        expect(linkOptions("/develop?number=7")).toStrictEqual(linkTarget("/develop?number=7"));
+        expect(linkOptions("/chat/thread-1")).toStrictEqual({ to: "/chat/thread-1" });
     });
 });

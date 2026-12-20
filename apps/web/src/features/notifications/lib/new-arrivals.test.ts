@@ -39,8 +39,13 @@ describe("pickAlertArrival", () => {
 });
 
 describe("nativeAlertOptions", () => {
-    it("names the click target and a per-notification tag", () => {
-        expect(nativeAlertOptions({ _id: "n1", link: `/chat/${ABC}`, type: "task" }, OTHER)).toEqual({ alwaysShow: false, path: `/chat/${ABC}`, tag: "n1" });
+    it("names the click target and a per-notification dedupe key, with the legacy `tag` carrying the same value", () => {
+        expect(nativeAlertOptions({ _id: "n1", link: `/chat/${ABC}`, type: "task" }, OTHER)).toStrictEqual({
+            alwaysShow: false,
+            dedupeKey: "n1",
+            path: `/chat/${ABC}`,
+            tag: "n1",
+        });
     });
 
     it.each(["ask_user", "secret_request", "tool_approval"] as const)("shows a waiting %s over a focused window when its chat is not the open one", (type) => {

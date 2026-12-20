@@ -29,8 +29,14 @@ export const pickAlertArrival = <T extends { type: NotificationType }>(arrivals:
 export const nativeAlertOptions = (
     item: { _id: string; link?: string; type: NotificationType },
     openThreadId: string | undefined,
-): { alwaysShow: boolean; path: string | undefined; tag: string } => {
+): { alwaysShow: boolean; dedupeKey: string; path: string | undefined; tag: string } => {
     const linkedThread = item.link === undefined ? undefined : threadIdFromLink(item.link);
 
-    return { alwaysShow: WAITING_TYPES.has(item.type) && (linkedThread === undefined || linkedThread !== openThreadId), path: item.link, tag: item._id };
+    return {
+        alwaysShow: WAITING_TYPES.has(item.type) && (linkedThread === undefined || linkedThread !== openThreadId),
+        dedupeKey: item._id,
+        path: item.link,
+        // The legacy name of `dedupeKey`, for a desktop shell older than the rename: drop it once none is in use.
+        tag: item._id,
+    };
 };

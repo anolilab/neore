@@ -7,7 +7,7 @@
   through a sandboxed preload; every IPC handler checks the sender's
   origin in the main process. Device execution sits behind `packages/device-core`. The web side is `apps/web/src/lib/native/bridge.ts`,
   a no-op outside the shell — call `notifyNative` from any long-running flow. Its `path` (an in-app path a click opens,
-  checked in `notifier.ts`: one leading `/`, same origin once resolved, handed over by `takePendingNavigate`), `tag` (shown once) and `alwaysShow`
+  checked in `notifier.ts`: one leading `/`, same origin once resolved, handed over by `takePendingNavigate`), `dedupeKey` (shown once; the legacy `tag` still counts when it is absent) and `alwaysShow`
   (over a focused window) are the page's to choose; show every shell notice through `notifier.ts`, never a bare `Notification` (a click does nothing).
   Google sign-in goes through the system browser on the EXTENSION grant (redirect
   `neore://auth/callback`, opt-in in `TRUSTED_EXTENSION_REDIRECT_URIS`) and ends

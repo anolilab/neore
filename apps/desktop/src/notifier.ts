@@ -29,9 +29,9 @@ export const MAX_NOTIFICATION_PATH = 2048;
 
 const MAX_TITLE = 120;
 const MAX_BODY = 300;
-const MAX_TAG = 200;
-/** How many tags are remembered: enough that a re-render never repeats an alert, bounded so a long session does not grow. */
-const MAX_REMEMBERED_TAGS = 200;
+const MAX_DEDUPE_KEY = 200;
+/** How many keys are remembered: enough that a re-render never repeats an alert, bounded so a long session does not grow. */
+const MAX_REMEMBERED_KEYS = 200;
 
 /**
  * The in-app target of a notification, as `pathname + search + hash`, or `undefined` when the page's value is not one.
@@ -57,7 +57,7 @@ export const createShellNotifier = (dependencies: ShellNotifierDependencies) => 
     // eslint-disable-next-line sonarjs/no-unused-collection -- the set exists to keep the references alive
     const live = new Set<NotificationHandle>();
     // Insertion order is the eviction order.
-    const shownTags = new Set<string>();
+    const shownKeys = new Set<string>();
 
     const present = (title: string, body: string | undefined, target: string | undefined): void => {
         const notification = dependencies.create({ body, title });
@@ -73,13 +73,13 @@ export const createShellNotifier = (dependencies: ShellNotifierDependencies) => 
         notification.show();
     };
 
-    const remember = (tag: string): void => {
-        shownTags.add(tag);
+    const remember = (key: string): void => {
+        shownKeys.add(key);
 
-        if (shownTags.size > MAX_REMEMBERED_TAGS) {
-            const [oldest] = shownTags;
+        if (shownKeys.size > MAX_REMEMBERED_KEYS) {
+            const [oldest] = shownKeys;
 
-            shownTags.delete(oldest as string);
+            shownKeys.delete(oldest as string);
         }
     };
 
@@ -87,10 +87,11 @@ export const createShellNotifier = (dependencies: ShellNotifierDependencies) => 
         /**
          * The page's `notify` call, after the sender is trusted. Throws on a payload without a title. A page-chosen
          * `alwaysShow` (a run waits for an answer in a chat the person is not looking at) shows it while the window has
-         * focus; otherwise it is dropped then. A repeated `tag` is shown once.
+         * focus; otherwise it is dropped then. A repeated `dedupeKey` is shown once, ever.
          */
         fromPage: (payload: unknown): void => {
-            const { alwaysShow, body, path, tag, title } = (payload ?? {}) as Record<string, unknown>;
+            // `tag` is the legacy name of `dedupeKey`, sent by web pages older than the rename: read it only when `dedupeKey` is absent.
+            const { alwaysShow, body, dedupeKey, path, tag, title } = (payload ?? {}) as Record<string, unknown>;
 
             if (typeof title !== "string") {
                 throw new TypeError("notify: title is required");
@@ -106,14 +107,15 @@ export const createShellNotifier = (dependencies: ShellNotifierDependencies) => 
                 return;
             }
 
-            const clampedTag = typeof tag === "string" ? clampText(tag, MAX_TAG) : "";
+            const rawKey = typeof dedupeKey === "string" ? dedupeKey : tag;
+            const clampedKey = typeof rawKey === "string" ? clampText(rawKey, MAX_DEDUPE_KEY) : "";
 
-            if (clampedTag !== "") {
-                if (shownTags.has(clampedTag)) {
+            if (clampedKey !== "") {
+                if (shownKeys.has(clampedKey)) {
                     return;
                 }
 
-                remember(clampedTag);
+                remember(clampedKey);
             }
 
             const clampedBody = typeof body === "string" ? clampText(body, MAX_BODY) : "";

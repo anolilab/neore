@@ -90,11 +90,19 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
             : undefined,
 
         /**
-         * `options.path` is an in-app path to open when the notification is clicked, `tag` makes a repeat of it a no-op, and
-         * `alwaysShow` shows it while the window has focus. The main process checks all three. An older shell ignores them.
+         * `options.path` is an in-app path to open when the notification is clicked, `dedupeKey` makes a repeat of it a
+         * no-op, and `alwaysShow` shows it while the window has focus. The main process checks all three. An older shell
+         * ignores them. `tag` is the legacy name of `dedupeKey`; the main process reads it only when `dedupeKey` is absent.
          */
-        notify: (title: string, body?: string, options?: { alwaysShow?: boolean; path?: string; tag?: string }) =>
-            ipcRenderer.invoke(CHANNEL.notify, { alwaysShow: options?.alwaysShow, body, path: options?.path, tag: options?.tag, title }),
+        notify: (title: string, body?: string, options?: { alwaysShow?: boolean; dedupeKey?: string; path?: string; tag?: string }) =>
+            ipcRenderer.invoke(CHANNEL.notify, {
+                alwaysShow: options?.alwaysShow,
+                body,
+                dedupeKey: options?.dedupeKey,
+                path: options?.path,
+                tag: options?.tag,
+                title,
+            }),
         onCompose: (handler: () => void): () => void => listen(CHANNEL.compose, () => handler()),
         /** A deep link's text for the composer, which is not sent. Pair with `takePendingDraft`. */
         onDraft: (handler: () => void): () => void => listen(CHANNEL.draft, () => handler()),

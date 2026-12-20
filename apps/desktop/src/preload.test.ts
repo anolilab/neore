@@ -83,20 +83,45 @@ describe("onMenuCommand", () => {
 describe("notify", () => {
     const native = () =>
         electron.exposed.neoreNative as {
-            notify: (title: string, body?: string, options?: { alwaysShow?: boolean; path?: string; tag?: string }) => Promise<void>;
+            notify: (title: string, body?: string, options?: { alwaysShow?: boolean; dedupeKey?: string; path?: string; tag?: string }) => Promise<void>;
             onNavigate: (handler: () => void) => () => void;
             takePendingNavigate: () => Promise<string | undefined>;
         };
 
-    it("sends the path, tag and alwaysShow along, and stays the old two-argument call without them", async () => {
+    it("sends the path, dedupe key and alwaysShow along, and nothing of them without options", async () => {
         electron.invoked.length = 0;
 
         await native().notify("Reply ready", "done");
-        await native().notify("A question is waiting for you", "Chat", { alwaysShow: true, path: "/chat/abc", tag: "n1" });
+        await native().notify("A question is waiting for you", "Chat", { alwaysShow: true, dedupeKey: "n1", path: "/chat/abc" });
 
         expect(electron.invoked).toStrictEqual([
-            { channel: CHANNEL.notify, payload: { alwaysShow: undefined, body: "done", path: undefined, tag: undefined, title: "Reply ready" } },
-            { channel: CHANNEL.notify, payload: { alwaysShow: true, body: "Chat", path: "/chat/abc", tag: "n1", title: "A question is waiting for you" } },
+            {
+                channel: CHANNEL.notify,
+                payload: { alwaysShow: undefined, body: "done", dedupeKey: undefined, path: undefined, tag: undefined, title: "Reply ready" },
+            },
+            {
+                channel: CHANNEL.notify,
+                payload: {
+                    alwaysShow: true,
+                    body: "Chat",
+                    dedupeKey: "n1",
+                    path: "/chat/abc",
+                    tag: undefined,
+                    title: "A question is waiting for you",
+                },
+            },
+        ]);
+    });
+
+    it("still relays the legacy `tag`, next to `dedupeKey` when a call carries both", async () => {
+        electron.invoked.length = 0;
+
+        await native().notify("Old page", undefined, { tag: "n1" });
+        await native().notify("Both", undefined, { dedupeKey: "n2", tag: "n2" });
+
+        expect(electron.invoked.map((call) => (call.payload as { dedupeKey?: string; tag?: string }))).toStrictEqual([
+            expect.objectContaining({ dedupeKey: undefined, tag: "n1" }),
+            expect.objectContaining({ dedupeKey: "n2", tag: "n2" }),
         ]);
     });
 

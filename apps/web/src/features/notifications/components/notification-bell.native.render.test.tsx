@@ -2,7 +2,7 @@
 
 /**
  * What the bell hands the desktop shell for a new inbox row: the words the server sent (a locked chat's row is redacted
- * there, `locked-link.ts`), the row's link as the click target, and the id as the tag.
+ * there, `locked-link.ts`), the row's link as the click target, and the id as the dedupe key (and as the legacy `tag`, for an older shell).
  */
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -106,6 +106,7 @@ describe("NotificationBell native alerts", () => {
         expect(notifyNative).toHaveBeenCalledExactlyOnceWith({
             alwaysShow: true,
             body: "Locked chat",
+            dedupeKey: "n1",
             path: `/chat/${LOCKED}`,
             tag: "n1",
             title: "A tool call needs your approval",
@@ -117,7 +118,7 @@ describe("NotificationBell native alerts", () => {
         inbox.openThreadId = OPEN;
         arrive([{ _id: "n2", link: `/chat/${OPEN}`, read: false, title: "Plan the launch", type: "tool_approval" }]);
 
-        expect(notifyNative).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ alwaysShow: false, path: `/chat/${OPEN}`, tag: "n2" }));
+        expect(notifyNative).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ alwaysShow: false, dedupeKey: "n2", path: `/chat/${OPEN}`, tag: "n2" }));
     });
 
     it("prefers the waiting row when a finished one arrives with it", () => {
@@ -128,7 +129,7 @@ describe("NotificationBell native alerts", () => {
             { _id: "n4", link: `/chat/${OPEN}`, read: false, title: "Chat", type: "tool_approval" },
         ]);
 
-        expect(notifyNative).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ path: `/chat/${OPEN}`, tag: "n4" }));
+        expect(notifyNative).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ dedupeKey: "n4", path: `/chat/${OPEN}`, tag: "n4" }));
     });
 
     it("announces nothing for the rows that were already there when the page opened", () => {

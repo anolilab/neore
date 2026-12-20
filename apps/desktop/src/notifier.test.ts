@@ -122,27 +122,51 @@ describe("createShellNotifier", () => {
         expect(open.mock.calls).toStrictEqual([[undefined], [undefined], [undefined], [undefined]]);
     });
 
-    it("shows a notification once per tag", () => {
+    it("shows a notification once per dedupe key", () => {
+        const { created, notifier } = setup();
+
+        notifier.fromPage({ dedupeKey: "n1", title: "a" });
+        notifier.fromPage({ dedupeKey: "n1", title: "a" });
+        notifier.fromPage({ dedupeKey: "n2", title: "b" });
+        notifier.fromPage({ title: "no key" });
+        notifier.fromPage({ title: "no key" });
+
+        expect(created.map((notification) => notification.options.title)).toStrictEqual(["a", "b", "no key", "no key"]);
+    });
+
+    it("still dedupes on the legacy `tag` an older page sends", () => {
         const { created, notifier } = setup();
 
         notifier.fromPage({ tag: "n1", title: "a" });
         notifier.fromPage({ tag: "n1", title: "a" });
         notifier.fromPage({ tag: "n2", title: "b" });
-        notifier.fromPage({ title: "no tag" });
-        notifier.fromPage({ title: "no tag" });
 
-        expect(created.map((notification) => notification.options.title)).toStrictEqual(["a", "b", "no tag", "no tag"]);
+        expect(created.map((notification) => notification.options.title)).toStrictEqual(["a", "b"]);
     });
 
-    it("forgets the oldest tags, so the memory stays bounded", () => {
+    it("uses `dedupeKey` over `tag` when a call carries both, and shares one memory between the two names", () => {
+        const { created, notifier } = setup();
+
+        notifier.fromPage({ dedupeKey: "n1", tag: "other", title: "a" });
+        // Same `dedupeKey`, a different `tag`: a repeat.
+        notifier.fromPage({ dedupeKey: "n1", tag: "another", title: "a" });
+        // A new `dedupeKey` with the first call's `tag`: not a repeat, since `tag` is not read when `dedupeKey` is there.
+        notifier.fromPage({ dedupeKey: "n2", tag: "other", title: "b" });
+        // A page that sends only the legacy name for a key the new name already used is a repeat too.
+        notifier.fromPage({ tag: "n1", title: "a" });
+
+        expect(created.map((notification) => notification.options.title)).toStrictEqual(["a", "b"]);
+    });
+
+    it("forgets the oldest dedupe keys, so the memory stays bounded", () => {
         const { created, notifier } = setup();
 
         for (let index = 0; index < 250; index += 1) {
-            notifier.fromPage({ tag: `t${index}`, title: "x" });
+            notifier.fromPage({ dedupeKey: `t${index}`, title: "x" });
         }
 
-        notifier.fromPage({ tag: "t0", title: "x" });
-        notifier.fromPage({ tag: "t249", title: "x" });
+        notifier.fromPage({ dedupeKey: "t0", title: "x" });
+        notifier.fromPage({ dedupeKey: "t249", title: "x" });
 
         expect(created).toHaveLength(251);
     });
@@ -150,18 +174,18 @@ describe("createShellNotifier", () => {
     it("drops a notification while the person is looking, unless the page says the chat is not the one on screen", () => {
         const { created, notifier, state } = setup(true);
 
-        notifier.fromPage({ tag: "a", title: "x" });
-        notifier.fromPage({ alwaysShow: false, tag: "a", title: "x" });
+        notifier.fromPage({ dedupeKey: "a", title: "x" });
+        notifier.fromPage({ alwaysShow: false, dedupeKey: "a", title: "x" });
 
         expect(created).toHaveLength(0);
 
-        notifier.fromPage({ alwaysShow: true, tag: "a", title: "waiting" });
+        notifier.fromPage({ alwaysShow: true, dedupeKey: "a", title: "waiting" });
 
         expect(created).toHaveLength(1);
 
-        // The dropped ones did not use up the tag: the same one shows once the person looks away.
+        // The dropped ones did not use up the key: the same one shows once the person looks away.
         state.looking = false;
-        notifier.fromPage({ tag: "b", title: "later" });
+        notifier.fromPage({ dedupeKey: "b", title: "later" });
 
         expect(created).toHaveLength(2);
     });
