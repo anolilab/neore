@@ -15,6 +15,7 @@ use serde_json::Value;
 
 use crate::fs;
 use crate::mcp::{McpManager, McpServerConfig};
+use crate::protect::Protect;
 use crate::sandbox;
 use crate::shell;
 
@@ -108,6 +109,42 @@ pub enum JobCall {
     StopChat,
 }
 
+/// Extra confinement a caller may choose for the built-in tools, at plan time: what it needs at run time rides on the
+/// planned [`Action`] (`Action::Write::rules`, `Action::Shell::clear_env` and the policy), so `run` honours it with no
+/// second argument. **Every option is off in `Confinement::default()`, and every existing caller (the chat-side
+/// tools, `neore-host`) uses it**, so they behave exactly as before; only the first-party agent's tool path turns
+/// options on.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Confinement {
+    /// Clear the environment of a shell command that runs without a sandbox (a sandboxed one is cleared anyway). It
+    /// can only tighten.
+    pub clear_env: bool,
+    /// [`sandbox::Policy::hide_processes`] for a sandboxed shell command.
+    pub hide_processes: bool,
+    /// `Some` turns protected paths on ([`Protect`], whose roots are the planned folders) with these extra files, the
+    /// absolute canonical paths of e.g. the agent's settings file: for a sandboxed shell command by the macOS profile
+    /// ([`sandbox::Policy::protect`]), for the file tools by [`fs::WriteRules::protect`] on every platform.
+    pub protect_files: Option<Vec<PathBuf>>,
+    /// [`fs::WriteRules::refuse_hard_links`] for `fs_write`.
+    pub refuse_hard_links: bool,
+}
+
+impl Confinement {
+    fn protect(&self, roots: &[PathBuf]) -> Option<Protect> {
+        self.protect_files.as_ref().map(|files| Protect {
+            files: files.clone(),
+            roots: roots.to_vec(),
+        })
+    }
+
+    fn write_rules(&self, roots: &[PathBuf]) -> fs::WriteRules {
+        fs::WriteRules {
+            protect: self.protect(roots),
+            refuse_hard_links: self.refuse_hard_links,
+        }
+    }
+}
+
 /// One call, planned and checked before the user is asked, so the prompt shows
 /// exactly what will run (resolved paths, the command, the folder).
 #[derive(PartialEq)]
@@ -120,10 +157,14 @@ pub enum Action {
         content: String,
         overwrite: bool,
         path: PathBuf,
+        /// The caller's extra rules, checked again when it runs; the default adds none.
+        rules: fs::WriteRules,
     },
     Shell {
         command: String,
         cwd: PathBuf,
+        /// Clear the environment although there is no sandbox ([`Confinement::clear_env`]).
+        clear_env: bool,
         /// `None` = unsandboxed, which the user allowed.
         sandbox: Option<sandbox::Policy>,
         /// The prompt's line about the sandbox.
@@ -200,6 +241,7 @@ impl Action {
                 content,
                 overwrite,
                 path,
+                ..
             } => format!(
                 "{} {} ({} bytes):\n{}",
                 if *overwrite { "Overwrite" } else { "Create" },
@@ -258,6 +300,18 @@ pub fn plan_builtin(
     roots: &[PathBuf],
     shell: ShellSettings,
 ) -> Option<Result<Action, String>> {
+    plan_builtin_with(tool, input, roots, shell, &Confinement::default())
+}
+
+/// [`plan_builtin`] with the caller's extra confinement. A protected `fs_write` path is refused here, before anyone is
+/// asked, and again when it runs.
+pub fn plan_builtin_with(
+    tool: &str,
+    input: &Value,
+    roots: &[PathBuf],
+    shell: ShellSettings,
+    confinement: &Confinement,
+) -> Option<Result<Action, String>> {
     Some(match tool {
         "fs_list" => {
             fs::resolve_existing(string_arg(input, "path").unwrap_or(""), roots).map(Action::List)
@@ -266,26 +320,45 @@ pub fn plan_builtin(
             .ok_or_else(|| "path is required".to_owned())
             .and_then(|path| fs::resolve_existing(path, roots))
             .map(Action::Read),
-        "fs_write" => plan_write(input, roots),
-        "shell_run" => plan_shell(input, roots, shell),
+        "fs_write" => plan_write(input, roots, confinement),
+        "shell_run" => plan_shell(input, roots, shell, confinement),
         _ => return None,
     })
 }
 
-fn plan_write(input: &Value, roots: &[PathBuf]) -> Result<Action, String> {
+fn plan_write(
+    input: &Value,
+    roots: &[PathBuf],
+    confinement: &Confinement,
+) -> Result<Action, String> {
+    // The content is checked before the path, so a call missing both reports the content.
+    let content = string_arg(input, "content")
+        .ok_or("content is required")?
+        .to_owned();
+    let overwrite = input
+        .get("overwrite")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let path = fs::resolve_for_write(string_arg(input, "path").ok_or("path is required")?, roots)?;
+
+    let rules = confinement.write_rules(roots);
+
+    fs::refuse_protected(&path, &rules)?;
+
     Ok(Action::Write {
-        content: string_arg(input, "content")
-            .ok_or("content is required")?
-            .to_owned(),
-        overwrite: input
-            .get("overwrite")
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
-        path: fs::resolve_for_write(string_arg(input, "path").ok_or("path is required")?, roots)?,
+        content,
+        overwrite,
+        path,
+        rules,
     })
 }
 
-fn plan_shell(input: &Value, roots: &[PathBuf], shell: ShellSettings) -> Result<Action, String> {
+fn plan_shell(
+    input: &Value,
+    roots: &[PathBuf],
+    shell: ShellSettings,
+    confinement: &Confinement,
+) -> Result<Action, String> {
     let command = string_arg(input, "command")
         .map(str::trim)
         .filter(|command| !command.is_empty())
@@ -315,12 +388,24 @@ fn plan_shell(input: &Value, roots: &[PathBuf], shell: ShellSettings) -> Result<
         shell.network,
         roots,
         sandbox::home().as_deref(),
-    )?;
+    )?
+    .map(|policy| sandbox::Policy {
+        hide_processes: confinement.hide_processes,
+        protect: confinement.protect(roots),
+        ..policy
+    });
+    let mut sandbox_note = sandbox::describe(&support, policy.as_ref());
+
+    if let Some(gap) = sandbox::protect_gap(policy.as_ref(), confinement.protect_files.is_some()) {
+        sandbox_note.push_str("\n\n");
+        sandbox_note.push_str(gap);
+    }
 
     Ok(Action::Shell {
         command: command.to_owned(),
         cwd,
-        sandbox_note: sandbox::describe(&support, policy.as_ref()),
+        clear_env: confinement.clear_env,
+        sandbox_note,
         sandbox: policy,
         timeout,
     })
@@ -417,20 +502,23 @@ pub fn run(
             content,
             overwrite,
             path,
-        } => fs::write(roots, &path, &content, overwrite)
+            rules,
+        } => fs::write_with(roots, &path, &content, overwrite, &rules)
             .map_or_else(Outcome::failed, Outcome::completed),
         Action::Shell {
             command,
             cwd,
+            clear_env,
             sandbox,
             timeout,
             ..
-        } => match shell::run(
+        } => match shell::run_with(
             &command,
             &cwd,
             timeout.min(remaining),
             MAX_OUTPUT_BYTES,
             sandbox.as_ref(),
+            clear_env,
         ) {
             Ok(result) if result.timed_out => Outcome {
                 output: Some(result.output),
@@ -470,5 +558,280 @@ pub fn run(
                 Err(error) => Outcome::failed(error),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_dir::TestDir;
+    use serde_json::json;
+
+    fn roots(name: &str) -> (TestDir, Vec<PathBuf>) {
+        let dir = TestDir::new(&format!("actions-{name}"));
+
+        stdfs::create_dir_all(dir.join("root/.git/hooks")).unwrap();
+        stdfs::write(dir.join("root/a.txt"), "hello").unwrap();
+        stdfs::write(dir.join("root/.git/config"), "[core]").unwrap();
+
+        let roots = fs::canonical_roots(&[dir.join("root").to_string_lossy().into_owned()]);
+
+        (dir, roots)
+    }
+
+    fn protected() -> Confinement {
+        Confinement {
+            clear_env: true,
+            hide_processes: true,
+            protect_files: Some(Vec::new()),
+            refuse_hard_links: true,
+        }
+    }
+
+    #[test]
+    fn every_option_is_off_by_default() {
+        let none = Confinement::default();
+
+        assert!(!none.clear_env);
+        assert!(!none.hide_processes);
+        assert_eq!(none.protect_files, None);
+        assert!(!none.refuse_hard_links);
+        assert_eq!(none.protect(&[]), None);
+        assert_eq!(none.write_rules(&[]), fs::WriteRules::default());
+    }
+
+    /// What the chat-side tools plan, written out: no rule on a write, no cleared environment, no option in a policy.
+    #[test]
+    fn the_default_plan_carries_none_of_the_options() {
+        let (_dir, roots) = roots("default-plan");
+        let shell = ShellSettings::default();
+        let plan = |tool: &str, input: Value| plan_builtin(tool, &input, &roots, shell).unwrap();
+        let root = &roots[0];
+
+        assert!(plan("fs_list", json!({})) == Ok(Action::List(root.clone())));
+        assert!(
+            plan("fs_read", json!({ "path": "a.txt" })) == Ok(Action::Read(root.join("a.txt")))
+        );
+        // Writes to protected-looking paths are planned like any other.
+        assert!(
+            plan(
+                "fs_write",
+                json!({ "path": ".git/config", "content": "x", "overwrite": true })
+            ) == Ok(Action::Write {
+                content: "x".into(),
+                overwrite: true,
+                path: root.join(".git/config"),
+                rules: fs::WriteRules::default(),
+            })
+        );
+        assert!(
+            plan(
+                "fs_write",
+                json!({ "path": ".git/hooks/pre-commit", "content": "x" })
+            ) == Ok(Action::Write {
+                content: "x".into(),
+                overwrite: false,
+                path: root.join(".git/hooks/pre-commit"),
+                rules: fs::WriteRules::default(),
+            })
+        );
+
+        match plan("shell_run", json!({ "command": "echo hi" })) {
+            Ok(Action::Shell {
+                clear_env,
+                sandbox,
+                sandbox_note,
+                ..
+            }) => {
+                assert!(!clear_env);
+                assert!(!sandbox_note.contains("Protected paths"), "{sandbox_note}");
+
+                if let Some(policy) = sandbox {
+                    assert!(!policy.hide_processes);
+                    assert_eq!(policy.protect, None);
+                }
+            }
+            // No sandbox on this machine: refused as it always is.
+            Err(error) => assert!(error.contains("must run sandboxed"), "{error}"),
+            _ => panic!("unexpected plan"),
+        }
+
+        // A call missing both reports the content first, then the path.
+        assert_eq!(
+            plan("fs_write", json!({})).err(),
+            Some("content is required".to_owned())
+        );
+        assert_eq!(
+            plan("fs_write", json!({ "content": "x" })).err(),
+            Some("path is required".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_protected_write_is_refused_when_planned_only_when_asked() {
+        let (_dir, roots) = roots("plan-protected");
+        let shell = ShellSettings::default();
+        let input = json!({ "path": ".git/hooks/pre-commit", "content": "x" });
+
+        assert!(plan_builtin("fs_write", &input, &roots, shell)
+            .unwrap()
+            .is_ok());
+
+        let error = plan_builtin_with("fs_write", &input, &roots, shell, &protected())
+            .unwrap()
+            .err()
+            .unwrap();
+
+        assert!(error.contains("protected"), "{error}");
+
+        // Reads of the same paths are never refused.
+        assert!(plan_builtin_with(
+            "fs_read",
+            &json!({ "path": ".git/config" }),
+            &roots,
+            shell,
+            &protected()
+        )
+        .unwrap()
+        .is_ok());
+    }
+
+    #[test]
+    fn a_planned_shell_carries_the_options_and_names_what_is_not_enforced() {
+        let (_dir, roots) = roots("plan-shell");
+        let planned = plan_builtin_with(
+            "shell_run",
+            &json!({ "command": "echo hi" }),
+            &roots,
+            ShellSettings::default(),
+            &Confinement {
+                protect_files: Some(vec![roots[0].join(".agent/settings.json")]),
+                ..protected()
+            },
+        )
+        .unwrap();
+
+        match planned {
+            Ok(Action::Shell {
+                clear_env,
+                sandbox: Some(policy),
+                sandbox_note,
+                ..
+            }) => {
+                assert!(clear_env);
+                assert!(policy.hide_processes);
+                assert_eq!(
+                    policy.protect,
+                    Some(Protect {
+                        files: vec![roots[0].join(".agent/settings.json")],
+                        roots: roots.clone(),
+                    })
+                );
+                // Enforced by the macOS profile; elsewhere the prompt says so.
+                assert_eq!(
+                    sandbox_note.contains("Protected paths"),
+                    !cfg!(target_os = "macos"),
+                    "{sandbox_note}"
+                );
+            }
+            // No sandbox on this machine: refused as it always is.
+            Err(error) => assert!(error.contains("must run sandboxed"), "{error}"),
+            _ => panic!("unexpected plan"),
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_command_planned_to_clear_its_environment_does_so_without_a_sandbox() {
+        let (_dir, roots) = roots("env");
+
+        std::env::set_var("NEORE_TEST_ACTIONS_PLANTED", "planted");
+
+        let action = |clear_env: bool| Action::Shell {
+            command: "echo planted=${NEORE_TEST_ACTIONS_PLANTED:-absent}".into(),
+            cwd: roots[0].clone(),
+            clear_env,
+            sandbox: None,
+            sandbox_note: String::new(),
+            timeout: Duration::from_secs(10),
+        };
+        let remaining = Duration::from_secs(30);
+
+        // The chat-side tools, unsandboxed (the person turned "Require sandbox" off): the whole environment, as ever.
+        assert_eq!(
+            run(action(false), &roots, remaining, None)
+                .output
+                .as_deref(),
+            Some("planted=planted\n")
+        );
+        assert_eq!(
+            run(action(true), &roots, remaining, None).output.as_deref(),
+            Some("planted=absent\n")
+        );
+    }
+
+    /// The rules ride on the planned action, so `run` honours them with no second argument.
+    #[test]
+    fn a_planned_write_keeps_its_rules_when_it_runs() {
+        let (dir, roots) = roots("run-write");
+
+        #[cfg(unix)]
+        stdfs::hard_link(dir.join("root/a.txt"), dir.join("root/b.txt")).unwrap();
+
+        let remaining = Duration::from_secs(30);
+        let shell = ShellSettings::default();
+
+        #[cfg(unix)]
+        {
+            let planned = plan_builtin_with(
+                "fs_write",
+                &json!({ "path": "b.txt", "content": "x", "overwrite": true }),
+                &roots,
+                shell,
+                &protected(),
+            )
+            .unwrap()
+            .unwrap();
+            let outcome = run(planned, &roots, remaining, None);
+
+            assert_eq!(outcome.status, "failed");
+            assert!(outcome.error.unwrap().contains("hard link"));
+            assert_eq!(
+                stdfs::read_to_string(dir.join("root/a.txt")).unwrap(),
+                "hello"
+            );
+        }
+
+        // The run-time check stands on its own: an action whose plan skipped the planner's refusal is still refused.
+        let rules = protected().write_rules(&roots);
+        let outcome = run(
+            Action::Write {
+                content: "x".into(),
+                overwrite: true,
+                path: roots[0].join(".git/config"),
+                rules,
+            },
+            &roots,
+            remaining,
+            None,
+        );
+
+        assert_eq!(outcome.status, "failed");
+        assert_eq!(
+            stdfs::read_to_string(dir.join("root/.git/config")).unwrap(),
+            "[core]"
+        );
+
+        // Planned the way every existing caller plans, the same write goes through.
+        let planned = plan_builtin(
+            "fs_write",
+            &json!({ "path": ".git/config", "content": "x", "overwrite": true }),
+            &roots,
+            shell,
+        )
+        .unwrap()
+        .unwrap();
+
+        assert_eq!(run(planned, &roots, remaining, None).status, "completed");
     }
 }

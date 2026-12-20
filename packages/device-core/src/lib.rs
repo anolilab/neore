@@ -64,6 +64,7 @@ pub mod media;
 #[cfg(any(feature = "agent", feature = "mcp-bridge"))]
 pub mod net;
 pub mod outbox;
+pub mod protect;
 pub mod sandbox;
 pub mod secret_names;
 pub mod shell;
