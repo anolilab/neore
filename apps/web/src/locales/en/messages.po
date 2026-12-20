@@ -15976,6 +15976,10 @@ msgstr "File in another project"
 msgid "File input"
 msgstr "File input"
 
+#: src/features/chat/host/host-folder-chip.tsx
+msgid "File manager"
+msgstr "File manager"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "File patterns, one per line"
 msgstr "File patterns, one per line"
@@ -16397,7 +16401,7 @@ msgstr "Focus Search"
 msgid "folder"
 msgstr "folder"
 
-#: src/features/chat/host/host-context-row.tsx
+#: src/features/chat/host/host-folder-chip.tsx
 msgid "Folder"
 msgstr "Folder"
 
@@ -23616,6 +23620,10 @@ msgstr "Neore Chat is a modern AI chat application. Chat with the latest models 
 msgid "Neore Chat Tutorials"
 msgstr "Neore Chat Tutorials"
 
+#: src/features/chat/host/host-folder-chip.tsx
+msgid "Neore could not open it"
+msgstr "Neore could not open it"
+
 #: src/features/marketing/components/gateway-navbar.tsx
 msgid "Neore Gateway - Unified LLM API"
 msgstr "Neore Gateway - Unified LLM API"
@@ -25894,6 +25902,10 @@ msgstr "Open document"
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "Open Evals"
 msgstr "Open Evals"
+
+#: src/features/chat/host/host-folder-chip.tsx
+msgid "Open folder {folderLabel}"
+msgstr "Open folder {folderLabel}"
 
 #: src/features/changelog/components/changelog-panel.tsx
 msgid "Open full changelog"
@@ -36272,6 +36284,10 @@ msgstr "That did not work. Please try again."
 msgid "That did not work. Try again."
 msgstr "That did not work. Try again."
 
+#: src/features/chat/host/host-folder-chip.tsx
+msgid "That editor is not installed"
+msgstr "That editor is not installed"
+
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "That folder is already shared with this server."
 msgstr "That folder is already shared with this server."
@@ -36291,6 +36307,10 @@ msgstr "That folder is not the top of a git repository."
 #: src/features/chat/host/worktree-reasons.ts
 msgid "That folder is not the top of a plain git repository."
 msgstr "That folder is not the top of a plain git repository."
+
+#: src/features/chat/host/host-folder-chip.tsx
+msgid "That folder is not there any more"
+msgstr "That folder is not there any more"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "That folder is the server's home folder or a folder above it. Choose a folder inside it."

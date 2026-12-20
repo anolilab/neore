@@ -1,24 +1,31 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import { Bot, FolderOpen, Monitor } from "lucide-react";
+import { Bot, Monitor } from "lucide-react";
 import type { FC } from "react";
 
 import ComposerChip from "@/features/chat/thread/composer-chip";
 
+import HostFolderChip from "./host-folder-chip";
+
 interface HostContextRowProps {
     /** The coding agent's name. */
     agentLabel: string;
+    /** The backend's id of the computer, for the folder's menu in the desktop shell. Without it the folder is plain text. */
+    deviceId?: string;
     /** The computer's name; `undefined` while the device list loads, `null` once it is read and the computer is not in it. */
     deviceName: string | null | undefined;
+    /** The session's folder id, for the folder's menu in the desktop shell. Without it the folder is plain text. */
+    folderId?: string;
     folderLabel: string;
 }
 
 /**
  * Where the coding agent works, under the message box: the computer, the folder and the agent. It states what the thread's Context
- * panel shows, next to the box a person types in. It leaves out the computer until the device list has answered.
+ * panel shows, next to the box a person types in. It leaves out the computer until the device list has answered. In the desktop shell
+ * the folder of a session on this computer opens in the file manager or an editor (`HostFolderChip`).
  */
-const HostContextRow: FC<HostContextRowProps> = ({ agentLabel, deviceName, folderLabel }) => {
+const HostContextRow: FC<HostContextRowProps> = ({ agentLabel, deviceId, deviceName, folderId, folderLabel }) => {
     const { t } = useLingui();
 
     return (
@@ -30,11 +37,7 @@ const HostContextRow: FC<HostContextRowProps> = ({ agentLabel, deviceName, folde
                     <span className="truncate">{deviceName ?? t`Device removed`}</span>
                 </ComposerChip>
             )}
-            <ComposerChip>
-                <FolderOpen aria-hidden="true" className="size-3 shrink-0" />
-                <span className="sr-only">{t`Folder`}</span>
-                <span className="truncate font-mono">{folderLabel}</span>
-            </ComposerChip>
+            <HostFolderChip deviceId={deviceId} folderId={folderId} folderLabel={folderLabel} />
             <ComposerChip>
                 <Bot aria-hidden="true" className="size-3 shrink-0" />
                 <span className="sr-only">{t`Agent`}</span>

@@ -44,6 +44,8 @@ describe("every place that turns a session's folder into an approval", () => {
             ["acp/worktree-start.ts", 1],
             // The window groups the registered worktrees under their folder.
             ["device/window/acp-page.ts", 1],
+            // The folder button looks the approval up by the id the page names (a worktree session carries its approved folder's id, so it opens that folder, not the worktree), and re-checks the path on disk.
+            ["open-folder.ts", 1],
         ]);
     });
 });

@@ -355,6 +355,17 @@ describe("session_open", () => {
         await expect(as(ownerId).query(getHostSession as never, { threadId } as never)).resolves.toMatchObject({ threadId });
         await expect(as(stranger).query(getHostSession as never, { threadId } as never)).resolves.toBeNull();
     });
+
+    it("gives the owner the folder's id with the session, in both views", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await expect(as(ownerId).query(getHostSession as never, { threadId } as never)).resolves.toMatchObject({ folderId: "f1", folderLabel: "neore" });
+
+        const listed = (await as(ownerId).query(listHostSessions as never, {} as never)) as Record<string, unknown>[];
+
+        expect(listed.find((session) => session.threadId === threadId)).toMatchObject({ folderId: "f1" });
+    });
 });
 
 describe("capability reports", () => {

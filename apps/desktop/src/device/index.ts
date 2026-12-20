@@ -44,6 +44,7 @@ import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
 import { registeredWorktree } from "../acp/worktree-registry";
 import { startFolderOf } from "../acp/worktree-start";
 import { WorktreeSweep } from "../acp/worktree-sweep";
+import type { LocalFolders } from "../open-folder";
 import { backendOrigin } from "../site";
 import type { TerminalOpener } from "../terminal/index";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
@@ -400,6 +401,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // Register the handlers anyway: they reject with the reason, and the shell keeps running.
         state.coreError = error;
         console.error("[neore-desktop] device execution unavailable", error);
+    }
+
+    // The shell's own view of its folders, for `open-folder.ts`: read at call time, so a consent given later counts. Never sent to a page.
+    if (state.core !== undefined) {
+        const { core } = state;
+
+        options.onFolders?.({
+            consents: () => (JSON.parse(core.acpView()) as AcpView).consents,
+            ownDeviceId: () => (JSON.parse(core.status()) as { deviceId: string | null }).deviceId,
+        });
     }
 
     /** The id and label of the folder the user approved for this agent, never its path. */
@@ -1593,6 +1604,8 @@ export interface DeviceIpcOptions {
     fetch?: typeof fetch;
     /** True when the sender is the site's main window (see `trust.ts`). */
     isTrusted: (event: IpcMainInvokeEvent) => boolean;
+    /** Called once the core has loaded, with what the shell knows of this computer's shared folders (`open-folder.ts`). */
+    onFolders?: (folders: LocalFolders) => void;
     /** Opens a terminal from the device window. Absent in tests that do not cover it. */
     terminal?: TerminalOpener;
 }
