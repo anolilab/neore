@@ -177,6 +177,28 @@
                     <button type="submit">Add server</button>
                 </form>
 
+                <!-- Command servers other coding agents already have. Looked for and ticked only here, never in the app, and never from a project's file. Rendered with textContent only. -->
+                <h2 id="mcp-commands-heading">Command servers from other agents</h2>
+                <p id="mcp-commands-help" class="muted">
+                    Finds the servers that run a program, in the user-level files of Claude Code, Cursor, Gemini CLI and Windsurf. A dialog names the files before any is opened.
+                    You tick servers, then confirm each one with the exact command it will run. They stay on this computer, in the sandbox above where this computer has one (each confirmation says whether it does): nothing is sent to the Neore app, and a
+                    file inside a project is never read for a command.
+                </p>
+                <div class="actions">
+                    <button type="button" id="mcp-commands-start" aria-describedby="mcp-commands-help">Look for command servers</button>
+                </div>
+                <section id="mcp-commands-review" aria-labelledby="mcp-commands-review-heading" hidden>
+                    <h3 id="mcp-commands-review-heading" tabindex="-1">Command servers found</h3>
+                    <div id="mcp-commands-files"></div>
+                    <p id="mcp-commands-count" class="muted" role="status" aria-live="polite"></p>
+                    <div class="actions">
+                        <button type="button" id="mcp-commands-close">Close without adding</button>
+                        <button type="button" id="mcp-commands-add" class="primary" disabled>Add ticked servers</button>
+                    </div>
+                </section>
+                <p id="mcp-commands-result" class="muted" role="status" aria-live="polite"></p>
+                <p id="mcp-commands-error" class="error" role="alert"></p>
+
                 <h2 id="rules-heading">Always allowed</h2>
                 <ul id="rules" aria-labelledby="rules-heading"></ul>
 

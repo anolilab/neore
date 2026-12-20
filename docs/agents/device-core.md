@@ -213,3 +213,27 @@ The rules are summarized in `packages/device-core/AGENTS.md`, which agents load 
   and the repository's own hooks run as they do for the shared folder. A protocol-6 desktop starts threads in a worktree but drops the key, so the
   backend sends `worktreeId` only to protocol 7 (`MIN_WORKTREE_COMMIT_PROTOCOL`). The run is kept under the worktree's path: a switch off, an unpair or
   a pairing stops its later git steps, and removing the worktree is refused while it runs (`CloneRuns.isRunningIn`).
+- **Command servers from other agents' files, in the local window** (`mcp_import/commands.rs`, `engine/mcp_commands.rs`,
+  `apps/desktop/src/device/mcp-commands.ts`, `device/window/mcp-commands-panel.ts`). The page's read never carries a command, an argument or a
+  variable value, and this path never leaves the computer: it is reached only over `LOCAL_CHANNEL.mcpCommands*`, so the sender check of
+  the device window is its only door, and the page's `mcpImport` switch does not gate it because no page asks (the person's click and the
+  question that names the files are the consent). It reads USER-level files only: the plan is made with `Scope::User`, there is no scope
+  parameter, `Plan::run_commands` returns nothing for a plan of project files, and Claude Code's own `projects.<path>.mcpServers` are left
+  out (`project_scoped`), because a server scoped to a folder is not the person's account-wide choice and a planted `.mcp.json` must never start a
+  program. The file is parsed twice from one handle (once for the classification the page's read shares, once for the keys a server is started
+  from) and refused if the two hashes differ. The core keeps the values in a `Launch` (`Debug` prints counts, no `Serialize`); the window and
+  the desktop see `CommandRow`: the command line of a server that can be ticked, variable NAMES, issue and skip codes. A `${VAR}` or a bare
+  `$VAR` in a command or argument is skipped; in a variable's value it is kept as written and flagged, never expanded. A command or argument
+  with a control, zero-width or direction-changing character is skipped (what is shown would not be what runs). `judge_commands` takes out
+  what the settings would refuse (name 1 to 40 characters, 1000 bytes, 50 arguments or variables, a name that could share tool names, 20 servers,
+  a sandbox that cannot start it at `default_network()`), at the review and again at the add. `mcp_commands_add` is one call: it re-reads every
+  planned file and refuses the whole list unless each hashes as it did when the person looked, judges again against the servers saved now,
+  and writes through `set_servers`, the same function `settings_update` uses (validation, cache wipe, dropped rules and tool metadata). Plans
+  and reviews are separate from the page's (`mcp_commands` slot, ids from one counter), so no id opens the other kind. Env values are
+  stored in the local settings as a typed server's are (`McpServerConfig.env`); nothing about them reaches a diagnostics bundle, which prints
+  the number of servers only. Each ticked server is confirmed by the desktop with the line it will run, the source file and its tier, one
+  native question at a time with Cancel as the default; a question that cannot be shown whole in one dialog is refused, never cut.
+  The question also says whether the server would start inside the sandbox (`McpServerStatus` wording: a server the person allowed to run
+  unsandboxed is not shown as if its tier held), quotes an argument that holds a space so a boundary is never lost, and names the loader and
+  path variables (`NODE_OPTIONS`, `LD_PRELOAD`, `PATH` and the like) because their hidden values can change which code runs; a space that is not
+  the plain one in a command or argument is skipped like a hidden character.

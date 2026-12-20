@@ -298,6 +298,14 @@ const makeCore = () => {
         hostTerminalAttach: vi.fn(async (_deviceId: string) => JSON.stringify(["-t", "--", "build.example.com"])),
         hostUpgrade: vi.fn(async (_deviceId: string) => JSON.stringify({ alreadyCurrent: false, version: "0.1.0" })),
         manifest: vi.fn(async (_deviceId?: string) => JSON.stringify({ payload: "{}", signature: "m" })),
+        mcpCommandsAdd: vi.fn(async (_id: number, ids: string[]) => JSON.stringify({ added: ids.map(() => "tool"), skipped: [] })),
+        mcpCommandsDiscard: vi.fn(),
+        mcpCommandsPlan: vi.fn(async (_tools: string[]) => JSON.stringify({ detail: "  /home/me/.cursor/mcp.json", id: 3 })),
+        mcpCommandsRun: vi.fn(async (_id: number) =>
+            JSON.stringify([
+                { entries: [{ args: ["--serve"], command: "/usr/bin/tool", envNames: ["KEY"], id: "0:0", issues: [], name: "tool", network: "off", networkGap: null, offered: true, sandboxed: true, skips: [] }], reason: null, status: "read", tool: "cursor" },
+            ]),
+        ),
         mcpImportAllowed: vi.fn(() => true),
         mcpImportDiscard: vi.fn(),
         mcpImportPlan: vi.fn(async () => JSON.stringify({ detail: "  /home/me/.cursor/mcp.json", id: 1 })),
@@ -2177,5 +2185,52 @@ describe("the page's question about other agents' MCP servers", () => {
 
         invoke(LOCAL_CHANNEL.mcpImportCancel, localEvent(), second.reviewId);
         await expect(again).resolves.toStrictEqual([]);
+    });
+});
+
+describe("command servers of other agents' user-level files", () => {
+    const START = LOCAL_CHANNEL.mcpCommandsStart;
+
+    beforeEach(() => {
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+    });
+
+    it("answer the device window alone", async () => {
+        for (const event of [siteEvent(), foreignEvent()]) {
+            expect(() => invoke(START, event)).toThrow("not the device window");
+            expect(() => invoke(LOCAL_CHANNEL.mcpCommandsCurrent, event)).toThrow("not the device window");
+            expect(() => invoke(LOCAL_CHANNEL.mcpCommandsAdd, event, "r", ["0:0"])).toThrow("not the device window");
+            expect(() => invoke(LOCAL_CHANNEL.mcpCommandsCancel, event, "r")).toThrow("not the device window");
+        }
+
+        expect(core.mcpCommandsPlan).not.toHaveBeenCalled();
+        expect(core.mcpCommandsAdd).not.toHaveBeenCalled();
+    });
+
+    it("are reached without the page's switch, name the files in a question, and add only what the person confirmed", async () => {
+        vi.mocked(core.mcpImportAllowed).mockReturnValue(false);
+        vi.mocked(dialog.showMessageBox).mockClear();
+
+        const view = (await invoke(START, localEvent())) as { files: { rows: { id: string; line: string | null }[] }[]; reviewId: string };
+
+        expect(vi.mocked(dialog.showMessageBox).mock.calls.at(-1)?.slice(-1)[0]).toMatchObject({ cancelId: 0, defaultId: 0, detail: "  /home/me/.cursor/mcp.json" });
+        expect(core.mcpCommandsPlan).toHaveBeenCalledWith(["claude", "cursor", "gemini", "windsurf"]);
+        expect(view.files[0]?.rows).toMatchObject([{ id: "0:0", line: "/usr/bin/tool --serve" }]);
+
+        await expect(invoke(LOCAL_CHANNEL.mcpCommandsAdd, localEvent(), view.reviewId, ["0:0"])).resolves.toStrictEqual({ added: ["tool"], declined: 0, skipped: [] });
+        expect(vi.mocked(dialog.showMessageBox).mock.calls.at(-1)?.slice(-1)[0]).toMatchObject({ detail: expect.stringContaining("/usr/bin/tool --serve"), message: "Add “tool” as a local server?" });
+        expect(core.mcpCommandsAdd).toHaveBeenCalledWith(3, ["0:0"]);
+        expect(invoke(LOCAL_CHANNEL.mcpCommandsCurrent, localEvent())).toBeNull();
+    });
+
+    it("drop the review when the window closes", async () => {
+        await invoke(START, localEvent());
+        deviceWindow().close();
+        expect(core.mcpCommandsDiscard).toHaveBeenLastCalledWith(3);
+    });
+
+    it("check the shape of what the window sends", async () => {
+        expect(() => invoke(LOCAL_CHANNEL.mcpCommandsAdd, localEvent(), "r", "0:0")).toThrow("device: ticked rows are invalid");
+        expect(() => invoke(LOCAL_CHANNEL.mcpCommandsCancel, localEvent(), 7)).toThrow("device: review is invalid");
     });
 });

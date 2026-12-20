@@ -770,6 +770,71 @@ impl DeviceCore {
         Ok(())
     }
 
+    /// Plans a read of the USER-level config files of the named tools for command servers, for the `device` window's own review
+    /// (JSON back: `{ id, detail }`, as `mcp_import_plan`). There is no scope: a project file is never read for a command, and the
+    /// page's switch does not gate it because no page asks. Only the local window's channels call this.
+    #[napi]
+    pub fn mcp_commands_plan<'env>(
+        &self,
+        env: &'env Env,
+        tools: Vec<String>,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            let tools: Vec<&str> = tools.iter().map(String::as_str).collect();
+            let (id, detail) = state.mcp_commands_plan(&tools)?;
+
+            serde_json::to_string(&serde_json::json!({ "detail": detail, "id": id }))
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    /// Reads the files of a confirmed commands plan (JSON back: one listing per file with the command line of each server that may
+    /// be ticked and variable NAMES; a variable value never leaves the core).
+    #[napi]
+    pub fn mcp_commands_run<'env>(
+        &self,
+        env: &'env Env,
+        id: f64,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let id = request_id(id)?;
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            let files = state.mcp_commands_run(id)?;
+
+            serde_json::to_string(&files).map_err(|error| error.to_string())
+        })
+    }
+
+    /// Adds the ticked servers (`<file>:<entry>` ids of the last read) to this computer's local server settings after the files
+    /// hash as they did when the person looked (JSON back: `{ added, skipped }`, names only).
+    #[napi]
+    pub fn mcp_commands_add<'env>(
+        &self,
+        env: &'env Env,
+        id: f64,
+        ids: Vec<String>,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let id = request_id(id)?;
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            let added = state.mcp_commands_add(id, &ids)?;
+
+            serde_json::to_string(&added).map_err(|error| error.to_string())
+        })
+    }
+
+    /// Drops a commands review without reading or writing anything.
+    #[napi]
+    pub fn mcp_commands_discard(&self, id: f64) -> Result<()> {
+        self.state.mcp_commands_discard(request_id(id)?);
+
+        Ok(())
+    }
+
     /// The registered coding agents and the names of their environment variables, never the values (JSON).
     #[napi]
     pub fn acp_view(&self) -> Result<String> {

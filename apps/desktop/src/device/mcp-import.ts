@@ -93,7 +93,7 @@ export interface ReviewView {
     scope: "project" | "user";
 }
 
-const TOOL_LABEL: Record<string, string> = {
+export const TOOL_LABEL: Record<string, string> = {
     claude: "Claude Code",
     cursor: "Cursor",
     gemini: "Gemini CLI",
@@ -123,7 +123,7 @@ const ISSUE_TEXT: Record<string, string> = {
     var_reference: "it refers to a variable, which is never expanded",
 };
 
-const issueText = (code: string): string => ISSUE_TEXT[code] ?? "it cannot be imported";
+export const issueText = (code: string): string => ISSUE_TEXT[code] ?? "it cannot be imported";
 
 const REFUSED_FALLBACK = "the file could not be read";
 

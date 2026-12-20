@@ -4,6 +4,7 @@ use std::cell::Cell;
 use std::fmt;
 use std::fs::File;
 use std::io::{self, BufReader, Read};
+use std::marker::PhantomData;
 
 use serde::de::{self, DeserializeSeed, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
@@ -299,32 +300,32 @@ impl Limits {
     }
 }
 
-pub(super) type Servers = Vec<(String, RawEntry)>;
+pub(super) type Servers<T = RawEntry> = Vec<(String, T)>;
 
 /// A map of server name to entry (or null: none).
-struct ServersSeed<'a>(&'a Limits);
+struct ServersSeed<'a, T>(&'a Limits, PhantomData<T>);
 
-impl<'de> DeserializeSeed<'de> for ServersSeed<'_> {
-    type Value = Servers;
+impl<'de, T: Deserialize<'de>> DeserializeSeed<'de> for ServersSeed<'_, T> {
+    type Value = Servers<T>;
 
-    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Servers, D::Error> {
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Servers<T>, D::Error> {
         deserializer.deserialize_any(self)
     }
 }
 
-impl<'de> Visitor<'de> for ServersSeed<'_> {
-    type Value = Servers;
+impl<'de, T: Deserialize<'de>> Visitor<'de> for ServersSeed<'_, T> {
+    type Value = Servers<T>;
 
     fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         formatter.write_str("a map of servers")
     }
 
-    fn visit_unit<E: de::Error>(self) -> Result<Servers, E> {
+    fn visit_unit<E: de::Error>(self) -> Result<Servers<T>, E> {
         Ok(Vec::new())
     }
 
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Servers, A::Error> {
-        let mut servers: Servers = Vec::new();
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Servers<T>, A::Error> {
+        let mut servers: Servers<T> = Vec::new();
         let mut keys: Vec<String> = Vec::new();
 
         while let Some(key) = map.next_key::<String>()? {
@@ -341,7 +342,7 @@ impl<'de> Visitor<'de> for ServersSeed<'_> {
             }
 
             keys.push(key);
-            servers.push((name, map.next_value::<RawEntry>()?));
+            servers.push((name, map.next_value::<T>()?));
         }
 
         Ok(servers)
@@ -349,60 +350,60 @@ impl<'de> Visitor<'de> for ServersSeed<'_> {
 }
 
 /// `projects`: a map of folder to an object that may hold `mcpServers`; the folder is not kept.
-struct ProjectsSeed<'a>(&'a Limits);
+struct ProjectsSeed<'a, T>(&'a Limits, PhantomData<T>);
 
-impl<'de> DeserializeSeed<'de> for ProjectsSeed<'_> {
-    type Value = Servers;
+impl<'de, T: Deserialize<'de>> DeserializeSeed<'de> for ProjectsSeed<'_, T> {
+    type Value = Servers<T>;
 
-    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Servers, D::Error> {
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Servers<T>, D::Error> {
         deserializer.deserialize_any(self)
     }
 }
 
-impl<'de> Visitor<'de> for ProjectsSeed<'_> {
-    type Value = Servers;
+impl<'de, T: Deserialize<'de>> Visitor<'de> for ProjectsSeed<'_, T> {
+    type Value = Servers<T>;
 
     fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         formatter.write_str("a map of projects")
     }
 
-    fn visit_unit<E: de::Error>(self) -> Result<Servers, E> {
+    fn visit_unit<E: de::Error>(self) -> Result<Servers<T>, E> {
         Ok(Vec::new())
     }
 
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Servers, A::Error> {
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Servers<T>, A::Error> {
         let mut servers = Vec::new();
 
         while map.next_key::<IgnoredAny>()?.is_some() {
-            servers.extend(map.next_value_seed(ProjectSeed(self.0))?);
+            servers.extend(map.next_value_seed(ProjectSeed(self.0, PhantomData))?);
         }
 
         Ok(servers)
     }
 }
 
-struct ProjectSeed<'a>(&'a Limits);
+struct ProjectSeed<'a, T>(&'a Limits, PhantomData<T>);
 
-impl<'de> DeserializeSeed<'de> for ProjectSeed<'_> {
-    type Value = Servers;
+impl<'de, T: Deserialize<'de>> DeserializeSeed<'de> for ProjectSeed<'_, T> {
+    type Value = Servers<T>;
 
-    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Servers, D::Error> {
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Servers<T>, D::Error> {
         deserializer.deserialize_any(self)
     }
 }
 
-impl<'de> Visitor<'de> for ProjectSeed<'_> {
-    type Value = Servers;
+impl<'de, T: Deserialize<'de>> Visitor<'de> for ProjectSeed<'_, T> {
+    type Value = Servers<T>;
 
     fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         formatter.write_str("a project")
     }
 
-    fn visit_unit<E: de::Error>(self) -> Result<Servers, E> {
+    fn visit_unit<E: de::Error>(self) -> Result<Servers<T>, E> {
         Ok(Vec::new())
     }
 
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Servers, A::Error> {
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Servers<T>, A::Error> {
         let mut servers = Vec::new();
         let mut seen = false;
 
@@ -412,7 +413,7 @@ impl<'de> Visitor<'de> for ProjectSeed<'_> {
                     return Err(self.0.stop(DUPLICATE_KEY));
                 }
 
-                servers = map.next_value_seed(ServersSeed(self.0))?;
+                servers = map.next_value_seed(ServersSeed(self.0, PhantomData))?;
             } else {
                 map.next_value::<IgnoredAny>()?;
             }
@@ -423,27 +424,30 @@ impl<'de> Visitor<'de> for ProjectSeed<'_> {
 }
 
 /// The whole file: only the tool's servers key (and, for Claude Code, `projects`) is looked into.
-struct Document<'a> {
+struct Document<'a, T> {
     tool: &'static ToolFile,
     limits: &'a Limits,
+    /// Whether Claude Code's `projects.<path>.mcpServers` are read at all (a command read leaves them out).
+    projects: bool,
+    entries: PhantomData<T>,
 }
 
-impl<'de> DeserializeSeed<'de> for Document<'_> {
-    type Value = Servers;
+impl<'de, T: Deserialize<'de>> DeserializeSeed<'de> for Document<'_, T> {
+    type Value = Servers<T>;
 
-    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Servers, D::Error> {
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Servers<T>, D::Error> {
         deserializer.deserialize_map(self)
     }
 }
 
-impl<'de> Visitor<'de> for Document<'_> {
-    type Value = Servers;
+impl<'de, T: Deserialize<'de>> Visitor<'de> for Document<'_, T> {
+    type Value = Servers<T>;
 
     fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         formatter.write_str("an object")
     }
 
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Servers, A::Error> {
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Servers<T>, A::Error> {
         let mut account = Vec::new();
         let mut projects = Vec::new();
         let (mut saw_servers, mut saw_projects) = (false, false);
@@ -454,13 +458,13 @@ impl<'de> Visitor<'de> for Document<'_> {
                     return Err(self.limits.stop(DUPLICATE_KEY));
                 }
 
-                account = map.next_value_seed(ServersSeed(self.limits))?;
-            } else if key == "projects" && self.tool.account_projects {
+                account = map.next_value_seed(ServersSeed(self.limits, PhantomData))?;
+            } else if key == "projects" && self.tool.account_projects && self.projects {
                 if std::mem::replace(&mut saw_projects, true) {
                     return Err(self.limits.stop(DUPLICATE_KEY));
                 }
 
-                projects = map.next_value_seed(ProjectsSeed(self.limits))?;
+                projects = map.next_value_seed(ProjectsSeed(self.limits, PhantomData))?;
             } else {
                 map.next_value::<IgnoredAny>()?;
             }
@@ -495,6 +499,23 @@ pub(super) fn parse_file(
     tool: &'static ToolFile,
     handle: File,
 ) -> Result<(String, Servers), &'static str> {
+    parse_as(tool, handle, true)
+}
+
+/// The same parse, keeping the keys a local server is started from. Only the tool's own `mcpServers`: Claude Code's
+/// per-project servers are not read.
+pub(super) fn parse_launch_file(
+    tool: &'static ToolFile,
+    handle: File,
+) -> Result<(String, Servers<RawLaunch>), &'static str> {
+    parse_as(tool, handle, false)
+}
+
+fn parse_as<T: for<'de> Deserialize<'de>>(
+    tool: &'static ToolFile,
+    handle: File,
+    projects: bool,
+) -> Result<(String, Servers<T>), &'static str> {
     let limits = Limits {
         left: Cell::new(MAX_ENTRIES),
         reason: Cell::new(None),
@@ -509,6 +530,8 @@ pub(super) fn parse_file(
         let parsed = Document {
             tool,
             limits: &limits,
+            projects,
+            entries: PhantomData::<T>,
         }
         .deserialize(&mut deserializer)
         .and_then(|servers| deserializer.end().map(|()| servers));
@@ -522,4 +545,244 @@ pub(super) fn parse_file(
     }
 
     Ok((to_hex(&tee.hasher.finalize()), servers))
+}
+
+/// The scalar `visit_*` methods of a visitor that answers "not the shape wanted" with `Self::Value::bad()` instead of failing
+/// the whole file.
+macro_rules! bad_scalars {
+    ($($method:ident($ty:ty)),* $(,)?) => {
+        $(
+            fn $method<E: de::Error>(self, _: $ty) -> Result<Self::Value, E> {
+                Ok(Self::Value::bad())
+            }
+        )*
+    };
+}
+
+/// Longest text of a command, an argument or a variable that is kept; a longer one marks the entry, never a cut one.
+const MAX_LAUNCH_TEXT: usize = 4096;
+/// Arguments and variables kept per entry: one more than a local server may hold, so a longer list is seen as too long.
+const MAX_KEPT: usize = 51;
+
+/// One text of a command line. The value is kept only for the local read of command servers; it has no `Debug`, so no log line
+/// or assertion message can carry it.
+pub(super) enum Piece {
+    Text(String),
+    /// Text, but longer than is kept.
+    Over,
+    /// Not text.
+    Other,
+}
+
+impl Piece {
+    fn bad() -> Self {
+        Self::Other
+    }
+}
+
+impl<'de> Deserialize<'de> for Piece {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Piece, D::Error> {
+        struct PieceVisitor;
+
+        impl<'de> Visitor<'de> for PieceVisitor {
+            type Value = Piece;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+                formatter.write_str("a value")
+            }
+
+            fn visit_str<E: de::Error>(self, text: &str) -> Result<Piece, E> {
+                Ok(if text.len() <= MAX_LAUNCH_TEXT {
+                    Piece::Text(text.to_owned())
+                } else {
+                    Piece::Over
+                })
+            }
+
+            bad_scalars!(
+                visit_bool(bool),
+                visit_i64(i64),
+                visit_u64(u64),
+                visit_f64(f64)
+            );
+
+            fn visit_unit<E: de::Error>(self) -> Result<Piece, E> {
+                Ok(Piece::Other)
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Piece, A::Error> {
+                while seq.next_element::<IgnoredAny>()?.is_some() {}
+
+                Ok(Piece::Other)
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Piece, A::Error> {
+                while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
+
+                Ok(Piece::Other)
+            }
+        }
+
+        deserializer.deserialize_any(PieceVisitor)
+    }
+}
+
+/// A command's arguments: every one text, at most [`MAX_KEPT`] kept.
+#[derive(Default)]
+pub(super) struct Args {
+    pub(super) items: Vec<String>,
+    /// Not a list of texts, or one of them is too long.
+    pub(super) bad: bool,
+}
+
+impl Args {
+    fn bad() -> Self {
+        Self {
+            bad: true,
+            ..Self::default()
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Args {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Args, D::Error> {
+        struct ArgsVisitor;
+
+        impl<'de> Visitor<'de> for ArgsVisitor {
+            type Value = Args;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+                formatter.write_str("a list")
+            }
+
+            fn visit_unit<E: de::Error>(self) -> Result<Args, E> {
+                Ok(Args::default())
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Args, A::Error> {
+                let mut args = Args::default();
+
+                while let Some(piece) = seq.next_element::<Piece>()? {
+                    match piece {
+                        Piece::Text(text) if args.items.len() < MAX_KEPT => args.items.push(text),
+                        Piece::Text(_) => {}
+                        Piece::Over | Piece::Other => args.bad = true,
+                    }
+                }
+
+                Ok(args)
+            }
+
+            bad_scalars!(
+                visit_str(&str),
+                visit_bool(bool),
+                visit_i64(i64),
+                visit_u64(u64),
+                visit_f64(f64)
+            );
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Args, A::Error> {
+                while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
+
+                Ok(Args::bad())
+            }
+        }
+
+        deserializer.deserialize_any(ArgsVisitor)
+    }
+}
+
+/// A command's environment: names and values, at most [`MAX_KEPT`] kept. The values exist only here and in the local settings
+/// the person confirms; no `Debug`.
+#[derive(Default)]
+pub(super) struct Env {
+    pub(super) pairs: Vec<(String, String)>,
+    /// Not a map of texts, a name no program can read, a name twice, or a value that is too long.
+    pub(super) bad: bool,
+}
+
+impl Env {
+    fn bad() -> Self {
+        Self {
+            bad: true,
+            ..Self::default()
+        }
+    }
+}
+
+/// Longest variable name that is kept.
+const MAX_ENV_NAME_BYTES: usize = 128;
+
+/// A name a process environment can hold and a shell would not mistake for something else.
+fn is_env_name(name: &str) -> bool {
+    let mut chars = name.chars();
+
+    name.len() <= MAX_ENV_NAME_BYTES
+        && chars
+            .next()
+            .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|next| next.is_ascii_alphanumeric() || next == '_')
+}
+
+impl<'de> Deserialize<'de> for Env {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Env, D::Error> {
+        struct EnvVisitor;
+
+        impl<'de> Visitor<'de> for EnvVisitor {
+            type Value = Env;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+                formatter.write_str("a map")
+            }
+
+            fn visit_unit<E: de::Error>(self) -> Result<Env, E> {
+                Ok(Env::default())
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Env, A::Error> {
+                let mut env = Env::default();
+
+                while let Some(name) = map.next_key::<String>()? {
+                    let piece = map.next_value::<Piece>()?;
+
+                    match piece {
+                        Piece::Text(value) if is_env_name(&name) => {
+                            if env.pairs.iter().any(|(earlier, _)| *earlier == name) {
+                                env.bad = true;
+                            } else if env.pairs.len() < MAX_KEPT {
+                                env.pairs.push((name, value));
+                            }
+                        }
+                        _ => env.bad = true,
+                    }
+                }
+
+                Ok(env)
+            }
+
+            bad_scalars!(
+                visit_str(&str),
+                visit_bool(bool),
+                visit_i64(i64),
+                visit_u64(u64),
+                visit_f64(f64)
+            );
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Env, A::Error> {
+                while seq.next_element::<IgnoredAny>()?.is_some() {}
+
+                Ok(Env::bad())
+            }
+        }
+
+        deserializer.deserialize_any(EnvVisitor)
+    }
+}
+
+/// The keys a local server is started from. Read by the second pass over a user file, for command servers only.
+#[derive(Default, Deserialize)]
+pub(super) struct RawLaunch {
+    pub(super) command: Option<Piece>,
+    pub(super) args: Option<Args>,
+    pub(super) env: Option<Env>,
 }

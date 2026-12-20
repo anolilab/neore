@@ -1,9 +1,13 @@
 /**
- * The ticks of the import review in the device window. Pure, so the rules are tested without a page: nothing starts ticked,
+ * The ticks of a review in the device window (the import review, and the command-server review). Pure, so the rules are tested without a page: nothing starts ticked,
  * there is no select-all, ticks belong to one review and are gone when another takes its place, and only a row of the view on
  * screen can be ticked or sent.
  */
-import type { ReviewView } from "../mcp-import";
+/** The part of a review the ticks need: the import review and the command-server review both have it. */
+export interface Tickable {
+    files: { rows: { id: string }[] }[];
+    reviewId: string;
+}
 
 export class ReviewTicks {
     private readonly ticked = new Set<string>();
@@ -13,7 +17,7 @@ export class ReviewTicks {
     private rowIds = new Set<string>();
 
     /** The review the window now holds, or `null` once none is waiting. A different review starts with nothing ticked. */
-    public receive(view: ReviewView | null): void {
+    public receive(view: Tickable | null): void {
         if (view?.reviewId !== this.reviewId) {
             this.ticked.clear();
         }

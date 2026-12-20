@@ -301,6 +301,14 @@ export interface DeviceCore {
     hostTerminalAttach: (deviceId: string) => Promise<string>;
     hostUpgrade: (deviceId: string) => Promise<string>;
     manifest: (deviceId?: string) => Promise<string>;
+    /** Adds the ticked command servers (`<file>:<entry>`) of the last review to the local server settings (JSON `{ added, skipped }`); refused when a file changed since the review. */
+    mcpCommandsAdd: (id: number, ids: string[]) => Promise<string>;
+    /** Drops a command-server review without reading or writing anything. */
+    mcpCommandsDiscard: (id: number) => void;
+    /** Plans a read of the user-level files of those tools for command servers (JSON `{ detail, id }`); for the local window only. */
+    mcpCommandsPlan: (tools: string[]) => Promise<string>;
+    /** Reads a planned, confirmed review (JSON, one listing per file): command lines and variable NAMES, never a value. */
+    mcpCommandsRun: (id: number) => Promise<string>;
     /** Whether the review of other tools' MCP config files is switched on, from the saved settings; no folder is touched. */
     mcpImportAllowed: () => boolean;
     /** Forgets a plan that was not confirmed. */

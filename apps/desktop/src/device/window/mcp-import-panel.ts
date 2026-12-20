@@ -4,38 +4,12 @@
  * it is rendered with `textContent` only. No header, token or variable is in the view, so none can be drawn.
  */
 import type { ReviewFile, ReviewRow, ReviewView } from "../mcp-import";
+import { $, element, ipcMessage } from "./dom";
 import { ReviewTicks } from "./mcp-import-ticks";
-
-const $ = <Element extends HTMLElement = HTMLElement>(id: string): Element => {
-    const element = document.querySelector<Element>(`#${id}`);
-
-    if (element === null) {
-        throw new Error(`missing #${id}`);
-    }
-
-    return element;
-};
-
-/** Electron prefixes a rejected invoke with this; the reason follows. */
-const IPC_PREFIX = /^Error invoking remote method '[^']+': (?:Error: )?/u;
 
 const ticks = new ReviewTicks();
 /** The review on screen, so a redraw of it does not move the keyboard again. */
 const panel: { shown?: string } = {};
-
-const element = <Tag extends keyof HTMLElementTagNameMap>(tag: Tag, text?: string, className?: string): HTMLElementTagNameMap[Tag] => {
-    const created = document.createElement(tag);
-
-    if (text !== undefined) {
-        created.textContent = text;
-    }
-
-    if (className !== undefined) {
-        created.className = className;
-    }
-
-    return created;
-};
 
 const rowItem = (row: ReviewRow): HTMLLIElement => {
     const item = element("li");
@@ -107,7 +81,7 @@ const render = (view: ReviewView | null): void => {
     $("mcp-import-review-scope").hidden = view.scope !== "project";
     $("mcp-import-review-files").replaceChildren(...view.files.map((file) => fileSection(file)));
     $("mcp-import-review-commands").hidden = view.commands === 0;
-    $("mcp-import-review-commands").textContent = `${view.commands} command server${view.commands === 1 ? "" : "s"}: ${view.commands === 1 ? "it runs" : "they run"} a program on this computer, so ${view.commands === 1 ? "it is" : "they are"} not offered here.`;
+    $("mcp-import-review-commands").textContent = `${view.commands} command server${view.commands === 1 ? "" : "s"}: ${view.commands === 1 ? "it runs" : "they run"} a program on this computer, so ${view.commands === 1 ? "it is" : "they are"} not offered here. Look for ${view.commands === 1 ? "it" : "them"} under "Command servers from other agents" in this window.`;
     $("mcp-import-review-error").textContent = "";
     updateSend();
 
@@ -126,7 +100,7 @@ const refresh = async (): Promise<void> => {
 };
 
 const fail = (error: unknown): void => {
-    const text = String(error instanceof Error ? error.message : error).replace(IPC_PREFIX, "");
+    const text = ipcMessage(error);
 
     $("mcp-import-review-error").textContent = text;
     $("settings-status").textContent = text;

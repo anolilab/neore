@@ -26,6 +26,11 @@ fn is_hidden(character: char) -> bool {
         )
 }
 
+/// Whether `text` holds a character that can make it read as something it is not (see [`clean_name`]).
+pub(super) fn has_hidden(text: &str) -> bool {
+    text.chars().any(is_hidden)
+}
+
 /// `raw` without hidden characters and surrounding blanks, at most [`MAX_NAME_CHARS`] characters.
 pub fn clean_name(raw: &str) -> String {
     raw.chars()
