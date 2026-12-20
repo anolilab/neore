@@ -15,6 +15,7 @@ import SettingsCard from "@/components/settings/settings-card";
 import { useSession } from "@/features/auth/hooks/session-user-management";
 import useCredentialChangeBlock from "@/features/auth/hooks/use-credential-change-block";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { outboundDestination } from "@/features/auth/lib/sign-in-redirect";
 import emailSchema from "@/features/auth/validators/email-schema";
 
 import SettingsFieldRow, { hideCardHeader } from "../settings-field-row";
@@ -51,7 +52,7 @@ const ChangeEmailCard = ({ className, classNames, ...properties }: SettingsCardP
 
             try {
                 await authClient.changeEmail({
-                    callbackURL: location.pathname,
+                    callbackURL: outboundDestination(location.pathname),
                     fetchOptions: { throw: true },
                     newEmail: value.email,
                 });

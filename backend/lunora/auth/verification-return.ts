@@ -1,10 +1,13 @@
+import { namesBearerPath, withoutBearerDestinations } from "./bearer-destination";
+
 /**
  * Where the link in a verification mail sent at a password sign-in leads once the address is confirmed.
  *
  * better-auth builds that link with `callbackURL=/` unless the sign-in request carried a `callbackURL`, which would also make
  * a verified sign-in answer with a redirect the client follows as a hard page load. The web app sends the destination in this
  * header instead, and only the mail's own link reads it. Sign-up already puts its destination in `callbackURL`, so a link
- * that has one is left as it is.
+ * that has one is left as it is, unless it names a bearer path (a snapshot link, whose token would end up in the mail): that one
+ * goes back to `/`, as does one from the header.
  */
 export const RETURN_TO_HEADER = "x-return-to";
 
@@ -57,7 +60,13 @@ export const parseReturnTo = (value: string | null | undefined): string | undefi
 
         const destination = `${url.pathname}${url.search}${url.hash}`;
 
-        return destination.length > MAX_RETURN_TO_LENGTH ? undefined : destination;
+        // A bearer address, or a page that names one, is no destination for a mailed link; the text is read after the private parameters
+        // are gone, so a person's own prompt cannot cost the link its way back.
+        if (destination.length > MAX_RETURN_TO_LENGTH || namesBearerPath(destination)) {
+            return undefined;
+        }
+
+        return destination;
     } catch {
         return undefined;
     }
@@ -65,23 +74,25 @@ export const parseReturnTo = (value: string | null | undefined): string | undefi
 
 /** `url` (better-auth's verification link) with its `callbackURL` set to the header's path, when it names one and the link has none of its own. */
 export const withVerificationReturn = (url: string, returnTo: string | null | undefined): string => {
+    // First, whatever the link already carries: a sign-up's own `callbackURL` is the client's word, and it may be a snapshot link.
+    const scrubbed = withoutBearerDestinations(url);
     const destination = parseReturnTo(returnTo);
 
     if (!destination) {
-        return url;
+        return scrubbed;
     }
 
     try {
-        const link = new URL(url);
+        const link = new URL(scrubbed);
 
         if (link.searchParams.get("callbackURL") !== "/") {
-            return url;
+            return scrubbed;
         }
 
         link.searchParams.set("callbackURL", destination);
 
         return link.href;
     } catch {
-        return url;
+        return scrubbed;
     }
 };

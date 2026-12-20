@@ -11,6 +11,7 @@ import { useState } from "react";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { outboundDestination } from "@/features/auth/lib/sign-in-redirect";
 
 import type { Provider } from "../../../lib/social-providers";
 import type { Refetch } from "../../../types/hook-integration-types";
@@ -42,7 +43,7 @@ const ProviderCell = ({ account, className, classNames, linkDisabled = false, ot
 
     const handleLink = async () => {
         setIsLoading(true);
-        const callbackURL = `${baseURL}${basePath}/${viewPaths.CALLBACK}?redirectTo=${location.pathname}`;
+        const callbackURL = `${baseURL}${basePath}/${viewPaths.CALLBACK}?redirectTo=${outboundDestination(location.pathname)}`;
 
         try {
             if (other) {

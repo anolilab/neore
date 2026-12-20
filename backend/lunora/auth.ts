@@ -33,6 +33,7 @@ import { cliDeviceAuth } from "./auth/cli-device-auth";
 import { guestConversion } from "./auth/guest-conversion";
 import { impersonationCredentialGuard } from "./auth/impersonation-credential-guard";
 import { allowGuestDelete, refuseUserDelete } from "./auth/user-delete-guard";
+import { withoutBearerDestinations } from "./auth/bearer-destination";
 import { RETURN_TO_HEADER, withVerificationReturn } from "./auth/verification-return";
 import { deletedOrganizationOf, queueOrganizationBillingCancel } from "./billing/gdpr";
 import { queueOrganizationShareErase, queueOrganizationSharePrune } from "./agent/org-share-jobs";
@@ -333,7 +334,8 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
             sendResetPassword: async ({ url, user }) => {
                 await sendResetPassword({
                     to: user.email,
-                    url,
+                    // The link carries the client's `redirectTo`; a snapshot link's token never goes into a mail.
+                    url: withoutBearerDestinations(url),
                 });
             },
         },
@@ -545,7 +547,7 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                 sendMagicLink: async ({ email, url }) => {
                     await sendMagicLink({
                         to: email,
-                        url,
+                        url: withoutBearerDestinations(url),
                     });
                 },
             }),

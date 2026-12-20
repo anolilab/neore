@@ -10,14 +10,14 @@ import { RETURN_TO_HEADER, withVerificationReturn } from "./verification-return"
  */
 const BASE = "https://app.test";
 
-const makeAuth = (sent: { url: string }[]) =>
+const makeAuth = (sent: { url: string }[], sendOnSignUp = false) =>
     betterAuth({
         baseURL: BASE,
         database: memoryAdapter({ account: [], session: [], user: [], verification: [] }),
         emailAndPassword: { enabled: true, requireEmailVerification: true },
         emailVerification: {
             sendOnSignIn: true,
-            sendOnSignUp: false,
+            sendOnSignUp,
             sendVerificationEmail: async ({ url }, request) => {
                 sent.push({ url: withVerificationReturn(url, request?.headers.get(RETURN_TO_HEADER)) });
             },
@@ -61,5 +61,34 @@ describe("the verification link of an unverified password sign-in", () => {
         const response = await followVerificationLink(destination);
 
         expect(response.headers.get("location")).toBe("/");
+    });
+});
+
+const followSignUpLink = async (callbackURL: string) => {
+    const sent: { url: string }[] = [];
+    const auth = makeAuth(sent, true);
+
+    await auth.handler(post("/sign-up/email", { callbackURL, email: "ada@example.com", name: "Ada", password: "correct horse battery" }));
+
+    expect(sent).toHaveLength(1);
+
+    return { response: await auth.handler(new Request(sent[0]!.url, { headers: { origin: BASE } })), url: sent[0]!.url };
+};
+
+describe("the verification link of a sign-up", () => {
+    it.each([`${BASE}/snapshot/abc123`, `${BASE}/de/snapshot/abc123`, `${BASE}//snapshot/abc123`])(
+        "carries / and no token when the sign-up's callbackURL is %s",
+        async (callbackURL) => {
+            const { response, url } = await followSignUpLink(callbackURL);
+
+            expect(url).not.toContain("abc123");
+            expect(response.headers.get("location")).toBe("/");
+        },
+    );
+
+    it("keeps an ordinary callbackURL", async () => {
+        const { response } = await followSignUpLink(`${BASE}/chat/thread-7`);
+
+        expect(response.headers.get("location")).toBe(`${BASE}/chat/thread-7`);
     });
 });
