@@ -145,8 +145,8 @@ pub struct WriteRules {
     /// Paths inside the roots that are never written ([`crate::protect::Protect::refuses`], whose lists the macOS
     /// profile is built from). Judged on the canonical path.
     pub protect: Option<crate::protect::Protect>,
-    /// Refuse a write to a file with more than one hard link: it could be another name for a protected file.
-    /// Unix only; where it cannot be checked the write is refused.
+    /// Refuse a write to a file with more than one hard link: it could be another name for a protected file. Read from
+    /// the open file on Unix (`st_nlink`) and on Windows (`nNumberOfLinks`); where it cannot be read the write is refused.
     pub refuse_hard_links: bool,
 }
 
@@ -164,6 +164,35 @@ pub(crate) fn hard_linked(metadata: &fs::Metadata) -> Option<bool> {
         let _ = metadata;
 
         None
+    }
+}
+
+/// Whether the open file has another name, a hard link, read from the open handle (so a link added since the path was
+/// resolved is seen): the count of names on Unix (`st_nlink`) and on Windows (`nNumberOfLinks`). An error where it cannot be
+/// read; a caller that refuses a hard link treats that as one.
+pub(crate) fn file_has_other_names(file: &fs::File) -> io::Result<bool> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+
+        Ok(file.metadata()?.nlink() > 1)
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{
+            GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+        };
+
+        // SAFETY: an all-zero value is a valid out-parameter.
+        let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+
+        // SAFETY: the handle is open and `info` is the structure the call fills in.
+        if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+
+        Ok(info.nNumberOfLinks > 1)
     }
 }
 
@@ -321,7 +350,7 @@ mod confined {
 
         if matches!(how, Open::OverwriteUnlinked) {
             // Before anything is emptied: a refusal leaves the file as it was.
-            if super::hard_linked(&file.metadata()?) == Some(true) {
+            if super::file_has_other_names(&file)? {
                 return Err(io::Error::new(
                     io::ErrorKind::PermissionDenied,
                     "the file has more than one hard link",
@@ -656,10 +685,28 @@ mod confined {
                 with_content(file, roots, GENERIC_READ)
             }
             Open::Create => create(roots, path),
-            Open::OverwriteUnlinked => Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "hard links cannot be checked on this operating system",
-            )),
+            // The file is opened without truncating, confirmed inside a root, and its link count is read from the open handle
+            // (a link added since planning is seen); only a file with exactly one name is emptied.
+            Open::OverwriteUnlinked => match options(true).open(path) {
+                Ok(file) => {
+                    confirm(&file, roots)?;
+
+                    let file = with_content(file, roots, GENERIC_WRITE)?;
+
+                    if super::file_has_other_names(&file)? {
+                        return Err(io::Error::new(
+                            io::ErrorKind::PermissionDenied,
+                            "the file has more than one hard link",
+                        ));
+                    }
+
+                    file.set_len(0)?;
+
+                    Ok(file)
+                }
+                Err(error) if error.kind() == io::ErrorKind::NotFound => create(roots, path),
+                Err(error) => Err(error),
+            },
             Open::Overwrite => match options(true).open(path) {
                 Ok(file) => {
                     // Truncate only once the handle is known to be inside a root.

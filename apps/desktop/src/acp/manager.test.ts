@@ -9,6 +9,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { UNSUPPORTED_ON_WINDOWS } from "./agent-platform";
 import { SleepLock } from "./keep-awake";
 import { AcpManager } from "./manager";
 import { firstExisting, portsSupported } from "./ports/system";
@@ -714,6 +715,69 @@ describe("unsupported platforms and missing commands", () => {
         );
 
         await expect(target.probe("missing")).rejects.toThrow(MISSING_COMMAND);
+    });
+});
+
+describe("an agent the platform cannot run", () => {
+    const build = (registered: Pick<SpawnPlan, "args" | "command">, platform: NodeJS.Platform) => new AcpManager({
+            appVersion: "9.9.9",
+            cancelGraceMs: 400,
+            onChange: () => {},
+            plan: (key, folder) => {
+                const plan = scratch.plan({}, folder);
+
+                plans.push({ env: plan.env, folder, key });
+
+                return plan;
+            },
+            platform,
+            registered: () => registered,
+            spawn: spawnAgent,
+            startupTimeoutMs: 8000,
+        });
+    const other = { args: [], command: "claude.cmd" };
+
+    it("is refused from its registered command before anything is planned or closed, with no view of the approvals read yet", async () => {
+        const target = build(other, "win32");
+        const planned = plans.length;
+
+        expect(await messageOf(target.startSession("fake", "Fake", scratch.work, { sessionId: "s2", threadId: "thread-1" }))).toBe(UNSUPPORTED_ON_WINDOWS);
+        expect(await messageOf(target.probe("fake"))).toBe(UNSUPPORTED_ON_WINDOWS);
+        // No plan was made for either.
+        expect(plans).toHaveLength(planned);
+        target.killAll();
+    });
+
+    it("keeps the session the thread already has when the refused start comes from the same manager", async () => {
+        const options = { platform: "linux" as NodeJS.Platform, registered: other };
+        const target = new AcpManager({
+            appVersion: "9.9.9",
+            cancelGraceMs: 400,
+            onChange: () => {},
+            plan: (_key, folder) => scratch.plan({}, folder),
+            get platform() {
+                return options.platform;
+            },
+            registered: () => options.registered,
+            spawn: spawnAgent,
+            startupTimeoutMs: 8000,
+        });
+        const first = await target.startSession("fake", "Fake", scratch.work, { sessionId: "s1", threadId: "thread-1" });
+
+        options.platform = "win32";
+
+        expect(await messageOf(target.startSession("fake", "Fake", scratch.work, { sessionId: "s2", threadId: "thread-1" }))).toBe(UNSUPPORTED_ON_WINDOWS);
+        expect(target.snapshot(first).status).toBe("idle");
+        target.killAll();
+    });
+
+    it("is refused from its plan when the registration looked fine", async () => {
+        const target = build({ args: ["agent"], command: "neore-host" }, "win32");
+        const planned = plans.length;
+
+        expect(await messageOf(target.startSession("fake", "Fake", scratch.work))).toBe(UNSUPPORTED_ON_WINDOWS);
+        expect(plans).toHaveLength(planned + 1);
+        target.killAll();
     });
 });
 

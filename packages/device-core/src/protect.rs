@@ -23,8 +23,7 @@
 //! side: the first-party agent's own git runs with `safe.bareRepository=explicit`, so it never takes such a folder
 //! for a repository. A person who runs git inside a folder a tool wrote is outside this policy.
 
-use std::ffi::OsStr;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 /// What a caller keeps tools from writing, inside the roots.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -59,13 +58,11 @@ pub const PROTECTED_RC_FILES: &[&str] = &[
 /// makes git read that folder's `config` and `hooks`.
 pub const PROTECTED_GIT_ENTRIES: &[&str] = &["commondir", "config", "config.worktree", "hooks"];
 
-fn is_name(component: &OsStr, name: &str) -> bool {
-    component
-        .to_str()
-        .is_some_and(|component| component.eq_ignore_ascii_case(name))
+fn is_name(component: &str, name: &str) -> bool {
+    component.eq_ignore_ascii_case(name)
 }
 
-fn is_git_entry(component: &OsStr) -> bool {
+fn is_git_entry(component: &str) -> bool {
     PROTECTED_GIT_ENTRIES
         .iter()
         .any(|entry| is_name(component, entry))
@@ -73,7 +70,7 @@ fn is_git_entry(component: &OsStr) -> bool {
 
 /// Whether the names below a `.git` folder reach one of its entries: its own, a submodule's (`modules/<name>/…`, at
 /// any depth) or a linked worktree's (`worktrees/<name>/<entry>`).
-fn git_entry_below(rest: &[&OsStr]) -> bool {
+fn git_entry_below(rest: &[&str]) -> bool {
     match rest {
         [first, ..] if is_git_entry(first) => true,
         [modules, below @ ..] if is_name(modules, "modules") => {
@@ -84,31 +81,70 @@ fn git_entry_below(rest: &[&OsStr]) -> bool {
     }
 }
 
+/// Whether paths are compared as Windows and macOS volumes do: without regard to letter case (a folder spelled `SUB`
+/// is the folder `sub`), and, on Windows only, with `\` a separator as `/` is. A deny list is judged this way, so a
+/// spelling of a protected place cannot get past it. (An allow list is not: it compares the canonical paths exactly,
+/// which only ever refuses more.)
+fn folds() -> (bool, bool) {
+    (cfg!(any(windows, target_os = "macos")), cfg!(windows))
+}
+
+/// The names of `path`, one per component, in the form [`Protect`] compares: `.` and `..` dropped, a verbatim prefix
+/// (`\\?\`) dropped, the letter case folded with Unicode's lowercase when `fold`, both slashes a separator when
+/// `backslash`. A pure function of the text, so the same logic is tested on every platform.
+fn names_of(path: &Path, fold: bool, backslash: bool) -> Vec<String> {
+    let text = path.to_string_lossy();
+    let text = if backslash {
+        text.replace('\\', "/")
+    } else {
+        text.into_owned()
+    };
+    let text = text.strip_prefix("//?/").unwrap_or(&text);
+    let text = if fold {
+        crate::secret_names::folded(text)
+    } else {
+        text.to_owned()
+    };
+
+    text.split('/')
+        .filter(|name| !matches!(*name, "" | "." | ".."))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Whether `path` is `root` or below it, by [`names_of`]: the deny-list form of `Path::starts_with` (which compares
+/// names exactly, so `C:\r\SUB` is not below `C:\r\sub`).
+pub fn is_below(path: &Path, root: &Path) -> bool {
+    let (fold, backslash) = folds();
+
+    names_of(path, fold, backslash).starts_with(&names_of(root, fold, backslash))
+}
+
 impl Protect {
     /// Whether writing `path` (canonical) is refused. The git entries count at any depth below a root, so a nested
     /// repository's are covered; the shell start-up files only directly in a root. Every root is tried, so a root
     /// inside another is judged by both.
     pub fn refuses(&self, path: &Path) -> bool {
+        let (fold, backslash) = folds();
+
+        self.refuses_as(path, fold, backslash)
+    }
+
+    fn refuses_as(&self, path: &Path, fold: bool, backslash: bool) -> bool {
+        let names = names_of(path, fold, backslash);
+
         if self.files.iter().any(|file| {
-            file == path
-                || file
-                    .to_string_lossy()
-                    .eq_ignore_ascii_case(&path.to_string_lossy())
+            file == path || names_of(file, true, backslash) == names_of(path, true, backslash)
         }) {
             return true;
         }
 
         self.roots
             .iter()
-            .filter_map(|root| path.strip_prefix(root).ok())
+            .map(|root| names_of(root, fold, backslash))
+            .filter_map(|root| names.strip_prefix(root.as_slice()))
             .any(|relative| {
-                let names: Vec<&OsStr> = relative
-                    .components()
-                    .filter_map(|component| match component {
-                        Component::Normal(name) => Some(name),
-                        _ => None,
-                    })
-                    .collect();
+                let names: Vec<&str> = relative.iter().map(String::as_str).collect();
 
                 names.last().is_some_and(|name| is_name(name, ".git"))
                     || (names.len() == 1
@@ -206,6 +242,113 @@ mod tests {
             let path = Path::new("/r").join(relative);
 
             assert_eq!(protect.refuses(&path), *refused, "{relative}");
+        }
+    }
+
+    /// The shared table in a Windows spelling, judged by the same code on every platform: `C:\r` roots, backslashes or
+    /// slashes, the verbatim prefix, and every part in another letter case.
+    #[test]
+    fn windows_spellings_are_judged_by_their_names_on_every_platform() {
+        for base in [r"C:\r", r"\\?\C:\r", "c:/R"] {
+            let protect = Protect {
+                files: vec![PathBuf::from(r"C:\r\.agent\settings.json")],
+                roots: vec![PathBuf::from(base), PathBuf::from(format!("{base}/sub"))],
+            };
+
+            for (relative, refused) in CASES {
+                for spelled in [
+                    format!("{base}\\{}", relative.replace('/', "\\")),
+                    format!("{base}/{relative}"),
+                    format!("{base}/{}", relative.to_uppercase()),
+                ] {
+                    assert_eq!(
+                        protect.refuses_as(Path::new(&spelled), true, true),
+                        *refused,
+                        "{spelled}"
+                    );
+                }
+            }
+
+            // A root spelled in another case than the path below it: the start-up file directly in `sub` is still one.
+            assert!(
+                protect.refuses_as(Path::new(&format!("{base}\\SUB\\.ZSHRC")), true, true),
+                "{base}"
+            );
+        }
+
+        // The control: compared exactly (no folding), `SUB` is not the root `sub`, which is the miss folding closes.
+        let exact = Protect {
+            files: Vec::new(),
+            roots: vec![PathBuf::from(r"C:\r"), PathBuf::from(r"C:\r\sub")],
+        };
+
+        assert!(!exact.refuses_as(Path::new(r"C:\r\SUB\.ZSHRC"), false, true));
+        assert!(exact.refuses_as(Path::new(r"C:\r\SUB\.ZSHRC"), true, true));
+        // On a platform whose volumes tell the cases apart, nothing is folded and a backslash is a name's own character.
+        assert!(!exact.refuses_as(Path::new("C:/r/SUB/.zshrc"), false, false));
+        assert!(!exact.refuses_as(Path::new(r"C:\r\.zshrc"), false, false));
+    }
+
+    /// A spelling that a plain lower-casing misses and a case-insensitive volume folds: `ſ` (U+017F) is `s`.
+    #[test]
+    fn a_spelling_only_the_full_fold_catches_is_refused_where_names_fold() {
+        let protect = Protect {
+            files: vec![PathBuf::from(r"C:\r\.agent\settings.json")],
+            roots: vec![PathBuf::from(r"C:\r")],
+        };
+
+        for spelled in [r"C:\r\.agent\ſettings.json", r"C:\r\.zſhrc"] {
+            assert_ne!(spelled.to_lowercase(), spelled.replace('ſ', "s"));
+            assert!(
+                protect.refuses_as(Path::new(spelled), true, true),
+                "{spelled}"
+            );
+        }
+
+        // The control: where names are compared exactly, the start-up file's spelling is another name.
+        assert!(!protect.refuses_as(Path::new(r"C:\r\.zſhrc"), false, true));
+    }
+
+    #[test]
+    fn is_below_compares_names_and_not_text() {
+        let (fold, _) = folds();
+
+        assert!(is_below(Path::new("/r/sub/x"), Path::new("/r")));
+        assert!(is_below(Path::new("/r"), Path::new("/r")));
+        assert!(
+            !is_below(Path::new("/rr/x"), Path::new("/r")),
+            "a longer name is not below"
+        );
+        assert_eq!(is_below(Path::new("/R/x"), Path::new("/r")), fold);
+    }
+
+    /// The shared table, spelled as Windows paths: a drive root, backslashes, and the verbatim form `canonicalize` gives.
+    #[cfg(windows)]
+    #[test]
+    fn the_shared_table_holds_for_drive_paths_in_every_spelling() {
+        for base in [r"C:\r", r"\\?\C:\r"] {
+            let protect = Protect {
+                files: vec![PathBuf::from(format!(r"{base}\.agent\settings.json"))],
+                roots: vec![PathBuf::from(base), PathBuf::from(format!(r"{base}\sub"))],
+            };
+
+            for (relative, refused) in CASES {
+                for spelled in [relative.to_string(), relative.replace('/', "\\")] {
+                    let path = Path::new(base).join(&spelled);
+
+                    assert_eq!(protect.refuses(&path), *refused, "{base} + {spelled}");
+                }
+            }
+
+            // Letter case does not matter on Windows, in any part: the settings file, git's folder and its entries.
+            for path in [
+                format!(r"{base}\.GIT\CONFIG"),
+                format!(r"{base}\.Git\Hooks\pre-push"),
+                format!(r"{base}\.AGENT\SETTINGS.JSON"),
+                format!(r"{base}\SUB\.ZSHRC"),
+            ] {
+                assert!(protect.refuses(Path::new(&path)), "{path}");
+            }
         }
     }
 

@@ -37,6 +37,7 @@ pub mod agent_policy;
 #[cfg(feature = "keychain")]
 pub mod approval;
 pub mod archive;
+pub(crate) mod base64;
 pub mod egress;
 #[cfg(feature = "keychain")]
 pub mod engine;
@@ -63,6 +64,7 @@ pub mod media;
 #[cfg(any(feature = "agent", feature = "mcp-bridge"))]
 pub mod net;
 pub mod outbox;
+pub mod powershell;
 pub mod protect;
 pub mod sandbox;
 pub mod secret_names;
@@ -74,6 +76,10 @@ pub mod store;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub mod test_dir;
+pub(crate) mod thread_hardening;
+pub mod winpath;
+#[cfg(windows)]
+pub(crate) mod winsys;
 
 #[cfg(feature = "keychain")]
 pub use engine::{DeviceState, Event, Sink};

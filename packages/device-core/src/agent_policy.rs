@@ -114,7 +114,10 @@ impl AgentPolicy {
             let data = std::fs::canonicalize(data_dir)
                 .map_err(|_| "the app's data folder cannot be resolved".to_owned())?;
 
-            if roots.iter().any(|root| data.starts_with(root)) {
+            if roots
+                .iter()
+                .any(|root| crate::protect::is_below(&data, root))
+            {
                 return Err(
                     "an approved folder contains the app's data folder, which holds the person's settings and keys"
                         .into(),
@@ -136,6 +139,10 @@ impl AgentPolicy {
                 hide_processes: true,
                 protect_files: Some(protect_files),
                 refuse_hard_links: true,
+                // PowerShell on Windows; `sh` elsewhere ignores it.
+                dialect: crate::shell::Dialect::PowerShell,
+                // A command that cannot be put in a job that ends it with its tree is not run (Windows).
+                require_job: true,
                 ..Confinement::default()
             },
         })
@@ -149,8 +156,9 @@ impl AgentPolicy {
 pub fn clean_path(path: &std::ffi::OsStr, roots: &[PathBuf]) -> std::ffi::OsString {
     let inside = |entry: &Path| {
         roots.iter().any(|root| {
-            entry.starts_with(root)
-                || std::fs::canonicalize(entry).is_ok_and(|real| real.starts_with(root))
+            crate::protect::is_below(entry, root)
+                || std::fs::canonicalize(entry)
+                    .is_ok_and(|real| crate::protect::is_below(&real, root))
         })
     };
     let kept: Vec<PathBuf> = std::env::split_paths(path)
@@ -185,43 +193,172 @@ mod tests {
 
     #[test]
     fn a_missing_or_doubtful_policy_is_refused() {
-        for text in [
-            "",
-            "{}",
-            "not json",
-            r#"{"roots":[],"dataDir":null}"#,
-            r#"{"roots":["relative/dir"],"dataDir":null}"#,
-            r#"{"roots":["/tmp"],"dataDir":null,"extra":1}"#,
-            r#"{"roots":["/tmp"],"dataDir":null,"secrets":"env"}"#,
-            r#"{"roots":["/tmp"],"dataDir":null,"shell":{"network":"everything"}}"#,
-            r#"{"roots":["/tmp"],"dataDir":null,"shell":{"unknown":true}}"#,
+        let tmp = absolute("tmp");
+        let mut cases = vec![
+            "".to_owned(),
+            "{}".to_owned(),
+            "not json".to_owned(),
+            r#"{"roots":[],"dataDir":null}"#.to_owned(),
+            r#"{"roots":["relative/dir"],"dataDir":null}"#.to_owned(),
             // A missing dataDir is an error, not a check switched off.
-            r#"{"roots":["/tmp"]}"#,
+            serde_json::json!({ "roots": [&tmp] }).to_string(),
+        ];
+
+        for extra in [
+            serde_json::json!({ "extra": 1 }),
+            serde_json::json!({ "secrets": "env" }),
+            serde_json::json!({ "shell": { "network": "everything" } }),
+            serde_json::json!({ "shell": { "unknown": true } }),
         ] {
-            assert!(AgentPolicy::parse(text).is_err(), "{text}");
+            let mut policy = serde_json::json!({ "roots": [&tmp], "dataDir": null });
+
+            policy
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            cases.push(policy.to_string());
+        }
+
+        // The control: without the extra field the same policy is accepted, so each refusal above is for its extra.
+        assert!(AgentPolicy::parse(
+            &serde_json::json!({ "roots": [&tmp], "dataDir": null }).to_string()
+        )
+        .is_ok());
+
+        for text in cases {
+            assert!(AgentPolicy::parse(&text).is_err(), "{text}");
         }
     }
 
     #[test]
     fn the_error_never_quotes_the_policy() {
-        let error = AgentPolicy::parse(r#"{"roots":["/tmp"],"dataDir":null,"sk-secret-value":1}"#)
-            .unwrap_err();
+        let text = serde_json::json!({ "roots": [absolute("tmp")], "dataDir": null, "sk-secret-value": 1 }).to_string();
+        let error = AgentPolicy::parse(&text).unwrap_err();
 
+        assert!(
+            error.contains("unknown"),
+            "the refusal should be for the unknown field: {error}"
+        );
         assert!(!error.contains("sk-secret"), "{error}");
+    }
+
+    /// An absolute path on this platform: `/a` on Unix, `C:\a` on Windows.
+    fn absolute(name: &str) -> String {
+        if cfg!(windows) {
+            format!(r"C:\{name}")
+        } else {
+            format!("/{name}")
+        }
     }
 
     #[test]
     fn a_policy_reads_every_field() {
-        let policy = AgentPolicy::parse(
-            r#"{"roots":["/a","/b"],"shell":{"allowUnsandboxed":true,"network":"dependencies"},"loginPath":"/usr/bin","secrets":"stdin","dataDir":"/d"}"#,
-        )
-        .unwrap();
+        let (a, b, d) = (absolute("a"), absolute("b"), absolute("d"));
+        let login_path = absolute("bin");
+        let text = serde_json::json!({
+            "roots": [a, b],
+            "shell": { "allowUnsandboxed": true, "network": "dependencies" },
+            "loginPath": login_path,
+            "secrets": "stdin",
+            "dataDir": d,
+        })
+        .to_string();
+        let policy = AgentPolicy::parse(&text).unwrap();
 
-        assert_eq!(policy.roots, ["/a", "/b"]);
+        assert_eq!(policy.roots, [a, b]);
         assert!(policy.shell.allow_unsandboxed);
         assert_eq!(policy.shell.network, NetworkTier::Dependencies);
-        assert_eq!(policy.login_path.as_deref(), Some("/usr/bin"));
+        assert_eq!(policy.login_path.as_deref(), Some(login_path.as_str()));
         assert_eq!(policy.secrets, Some(Secrets::Stdin));
+        assert_eq!(policy.data_dir.as_deref(), Some(d.as_str()));
+    }
+
+    #[test]
+    fn the_agents_tools_ask_for_powershell_where_there_is_a_choice() {
+        let dir = TestDir::new("policy-dialect").canonical();
+        let resolved = AgentPolicy::parse(&json(&[&dir]))
+            .unwrap()
+            .resolve()
+            .unwrap();
+
+        assert_eq!(
+            resolved.confinement.dialect,
+            crate::shell::Dialect::PowerShell
+        );
+        assert_eq!(
+            crate::actions::Confinement::default().dialect,
+            crate::shell::Dialect::Native,
+            "the chat-side tools keep `cmd`"
+        );
+    }
+
+    /// `(text, accepted)`: a root or data folder is a whole path, or the policy is refused.
+    #[cfg(windows)]
+    #[test]
+    fn a_policy_takes_whole_windows_paths_only() {
+        for (path, accepted) in [
+            (r"C:\work", true),
+            (r"c:/work", true),
+            (r"\\?\C:\work", true),
+            (r"\work", false),
+            ("C:work", false),
+            ("work", false),
+            (r"..\work", false),
+        ] {
+            let text = serde_json::json!({ "roots": [path], "dataDir": null }).to_string();
+
+            assert_eq!(AgentPolicy::parse(&text).is_ok(), accepted, "{path}");
+        }
+    }
+
+    /// The app's data folder is judged by its real path: in another letter case, with slashes, through a junction, or in
+    /// its verbatim or ordinary form, a root that holds it is refused.
+    #[cfg(windows)]
+    #[test]
+    fn every_spelling_of_a_data_folder_inside_a_root_is_refused() {
+        let dir = TestDir::new("policy-userdata-windows").canonical();
+        let work = dir.join("work");
+        let data = work.join("userData");
+
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("device.json"), "{}").unwrap();
+
+        let junction = dir.join("jct");
+        let made = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(crate::winpath::plain(&junction))
+            .arg(crate::winpath::plain(&data))
+            .output()
+            .unwrap();
+
+        assert!(made.status.success(), "mklink /J failed: {made:?}");
+
+        let plain = crate::winpath::plain(&data).to_string_lossy().into_owned();
+
+        for spelling in [
+            data.to_string_lossy().into_owned(),
+            plain.clone(),
+            plain.to_uppercase(),
+            plain.to_lowercase(),
+            plain.replace('\\', "/"),
+            junction.to_string_lossy().into_owned(),
+        ] {
+            let mut policy = AgentPolicy::parse(&json(&[&work])).unwrap();
+
+            policy.data_dir = Some(spelling.clone());
+
+            assert!(
+                policy.resolve().is_err(),
+                "a root that holds the data folder was accepted when the folder was spelled {spelling}"
+            );
+        }
+
+        // A data folder elsewhere is fine, and its settings file is then protected.
+        let elsewhere = TestDir::new("policy-userdata-windows-elsewhere").canonical();
+        let mut policy = AgentPolicy::parse(&json(&[&work])).unwrap();
+
+        policy.data_dir = Some(elsewhere.to_string_lossy().into_owned());
+        assert!(policy.resolve().is_ok());
     }
 
     #[test]

@@ -81,6 +81,7 @@ impl Agent {
             let (provider, tx) = (Arc::clone(provider), tx.clone());
 
             thread::spawn(move || {
+                crate::thread_hardening::this_thread();
                 let list = catch_unwind(AssertUnwindSafe(|| provider.list_models()))
                     .unwrap_or(Err("failed".into()));
 

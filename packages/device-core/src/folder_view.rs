@@ -217,31 +217,6 @@ fn open_error(error: &std::io::Error) -> Reason {
     }
 }
 
-/// Whether the file has another name. A hard link to a file outside the folder, or to a key file, passes the name
-/// lists and the link-free walk, and only the count of names on the open handle shows it.
-#[cfg(unix)]
-fn hard_linked(_file: &File, meta: &std::fs::Metadata) -> bool {
-    use std::os::unix::fs::MetadataExt;
-
-    meta.nlink() > 1
-}
-
-#[cfg(windows)]
-fn hard_linked(file: &File, _meta: &std::fs::Metadata) -> bool {
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::Storage::FileSystem::{
-        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
-    };
-
-    // SAFETY: an all-zero value is a valid out-parameter.
-    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
-    // SAFETY: the handle is open and `info` is the structure the call fills.
-    let read = unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) };
-
-    // A count that cannot be read is not "one".
-    read == 0 || info.nNumberOfLinks > 1
-}
-
 /// Whether the file the open handle really is sits under a secret name. Windows opens `CREDEN~1.JSO` and `GIT~1` through the
 /// short names of NTFS, which the request's own text does not show: the real path of the handle does. A path that cannot be read
 /// or does not lie under the root counts as secret. Elsewhere the names a request spells are the names the walk opened.
@@ -323,7 +298,9 @@ fn read_checked(root: &Path, rel: &str) -> Result<FileRead, Reason> {
         return Err(Reason::Unreadable);
     }
 
-    if hard_linked(&file, &meta) {
+    // A hard link to a file outside the folder, or to a key file, passes the name lists and the link-free walk, and only the
+    // count of names on the open handle shows it. A count that cannot be read is not "one".
+    if fs::file_has_other_names(&file).unwrap_or(true) {
         return Err(Reason::HardLinked);
     }
 

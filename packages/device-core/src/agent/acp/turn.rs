@@ -32,6 +32,7 @@ impl Agent {
         else {
             return self.out.send(error_frame(id, -32602, "unknown session"));
         };
+        crate::thread_hardening::all_threads();
         let text: Vec<&str> = params
             .get("prompt")
             .and_then(Value::as_array)

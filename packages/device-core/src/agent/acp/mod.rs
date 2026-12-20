@@ -180,6 +180,7 @@ pub fn run<R: BufRead + Send + 'static, W: Write + Send + 'static>(
     let reader = tx.clone();
 
     thread::spawn(move || {
+        crate::thread_hardening::this_thread();
         for line in input.lines() {
             let Ok(line) = line else { break };
 

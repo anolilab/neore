@@ -7,8 +7,10 @@
 //! - Both: the core-dump limit is zero, so a crash writes no memory to disk.
 //! - Everywhere: the loader variables (`LD_*`, `DYLD_*`) are removed from its own environment, so nothing in it changes
 //!   how the agent's own code is loaded or what its children inherit.
-//! - Windows has none of these protections to switch on; [`harden`] says so and the agent goes on (it is not offered
-//!   there until its own slice decides what protects it).
+//! - Windows ([`super::winproc`]): the process joins a kill-on-close job with no breakaway (its tools die with it), its
+//!   security descriptor refuses `PROCESS_VM_READ` and `PROCESS_QUERY_INFORMATION` to every same-user process, error
+//!   reporting is kept quiet and heapless, and the ACP pipes are not inherited by a tool. A failure is reported and the
+//!   agent goes on: the end of its standard input still ends it, and the desktop's `taskkill /T` is the backstop.
 
 /// What [`harden`] could not do; the agent goes on, and says so on standard error.
 pub fn harden() -> Vec<&'static str> {
@@ -41,7 +43,36 @@ pub fn harden() -> Vec<&'static str> {
         }
     }
 
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        use super::winproc;
+
+        // The order matters for the first two: the standard handles are made non-inheritable before any child can exist, so none
+        // is ever given them, and the job comes before anything the agent starts, so all of it is in the job. The descriptor and
+        // the crash settings do not depend on either.
+        for (done, what) in [
+            (
+                winproc::keep_standard_handles_to_itself(),
+                "keep its standard handles from its tools",
+            ),
+            (winproc::join_own_job(), "join its own job"),
+            (
+                winproc::restrict_own_process(),
+                "restrict access to its process",
+            ),
+            (winproc::quiet_crashes(), "keep a crash report light"),
+        ] {
+            if let Err(reason) = done {
+                eprintln!("neore-host agent: could not {what}: {reason}");
+                failed.push("a Windows protection of the agent could not be switched on");
+            }
+        }
+
+        // Every thread of the process, now and, by `thread_hardening::this_thread`, each one it starts.
+        crate::winsys::enable_thread_hardening();
+    }
+
+    #[cfg(not(any(unix, windows)))]
     failed.push("this operating system has no protection of the agent's memory to switch on");
 
     failed
