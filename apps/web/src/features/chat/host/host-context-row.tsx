@@ -23,7 +23,8 @@ interface HostContextRowProps {
 /**
  * Where the coding agent works, under the message box: the computer, the folder and the agent. It states what the thread's Context
  * panel shows, next to the box a person types in. It leaves out the computer until the device list has answered. In the desktop shell
- * the folder of a session on this computer opens in the file manager or an editor (`HostFolderChip`).
+ * the folder of a session on this computer opens in the file manager or an editor, and one on a paired server in an editor's remote
+ * mode (`HostFolderChip`).
  */
 const HostContextRow: FC<HostContextRowProps> = ({ agentLabel, deviceId, deviceName, folderId, folderLabel }) => {
     const { t } = useLingui();

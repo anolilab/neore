@@ -617,6 +617,23 @@ describe("relay channels (the site window)", () => {
             expect(core.signWorktreeState).toHaveBeenCalled();
         });
 
+        it("hands the open-folder feature the paired servers and the ssh config, read when it asks", () => {
+            let folders: Parameters<NonNullable<typeof options.onFolders>>[0] | undefined;
+            const host = { acpConsents: [{ folderId: "a1".repeat(8), folderPath: "/srv/app" }], address: "build.example.com", deviceId: "k57server", identityFile: null, port: 22, user: "deploy" };
+
+            core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [host], paired: true, roots: [] }));
+            registerDeviceIpc({
+                ...options,
+                onFolders: (given) => {
+                    folders = given;
+                },
+            });
+
+            expect(folders?.servers?.hosts()).toStrictEqual([host]);
+            expect(folders?.servers?.sshHosts().map((entry) => entry.alias)).toStrictEqual(["build"]);
+            expect(typeof folders?.servers?.username()).toBe("string");
+        });
+
         it("shows the window what is held back, and that it is a development build", async () => {
             expect(await invoke(LOCAL_CHANNEL.acpWorktreeCleanup, localEvent())).toEqual({ dev: true, kept: [], unlinked: [] });
 

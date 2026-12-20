@@ -354,6 +354,8 @@ describe("the open-folder handlers for a server", () => {
         env = linux([]);
 
         expect(await handlers().open(eventFrom(), request("vscode"))).toStrictEqual({ ok: false, reason: "editor-missing" });
+        // The one line it logs holds the editor id and the outcome: nothing of the server.
+        expect(logged).toStrictEqual(["open-folder: vscode missing"]);
     });
 
     it("logs nothing of the server: not the alias, the address or the path", async () => {
