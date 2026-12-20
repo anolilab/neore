@@ -1,6 +1,6 @@
 import { referrerPolicyFor } from "./security-middleware";
 
-const DEFAULT_ENTRY_REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 /**
  * Start answers a protocol-relative address (`//snapshot/<token>`) with a 308 to the single-slash form from `createStartHandler`,
@@ -9,20 +9,19 @@ const DEFAULT_ENTRY_REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
  * already went through the middleware, and a response that is not a bearer page's keeps whatever it has.
  */
 export const withBearerRedirectReferrerPolicy = (request: Request, response: Response): Response => {
-    if (!DEFAULT_ENTRY_REDIRECT_STATUSES.has(response.status) || !response.headers.has("Location")) {
+    if (!REDIRECT_STATUSES.has(response.status) || !response.headers.has("Location")) {
         return response;
     }
 
     const { pathname, search } = new URL(request.url);
-    const policy = referrerPolicyFor(pathname, search);
 
-    if (response.headers.get("Referrer-Policy") === policy || policy !== "no-referrer") {
+    if (referrerPolicyFor(pathname, search) !== "no-referrer" || response.headers.get("Referrer-Policy") === "no-referrer") {
         return response;
     }
 
     const headers = new Headers(response.headers);
 
-    headers.set("Referrer-Policy", policy);
+    headers.set("Referrer-Policy", "no-referrer");
 
     return new Response(response.body, { headers, status: response.status, statusText: response.statusText });
 };
