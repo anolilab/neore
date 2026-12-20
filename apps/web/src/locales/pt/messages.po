@@ -43155,6 +43155,10 @@ msgstr "Seu navegador bloqueou o acesso deste site aos dispositivos da rede loca
 msgid "Your browser does not say which processor you have, so choose the matching installer below."
 msgstr "Seu navegador não informa qual processador você tem, então escolha o instalador correspondente abaixo."
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Your browser may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
+msgstr "Seu navegador pode capturar esta combinação de teclas antes que o Neore a veja, então o atalho pode não funcionar. Você ainda pode salvá-la."
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Your browser talks to the server on this computer directly — the prompt and reply never pass through our AI servers, and nothing is billed."
 msgstr "Seu navegador se comunica diretamente com o servidor neste computador — o prompt e a resposta nunca passam pelos nossos servidores de IA, e nada é cobrado."
@@ -43544,6 +43548,10 @@ msgstr "Seus links de instantâneo"
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Your snapshot links could not be loaded."
 msgstr "Não foi possível carregar os seus links de instantâneo."
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Your system may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
+msgstr "Seu sistema pode capturar esta combinação de teclas antes que o Neore a veja, então o atalho pode não funcionar. Você ainda pode salvá-la."
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"

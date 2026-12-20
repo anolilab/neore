@@ -43155,6 +43155,10 @@ msgstr "你的浏览器阻止了此网站访问本地网络设备。请在网站
 msgid "Your browser does not say which processor you have, so choose the matching installer below."
 msgstr "你的浏览器无法识别处理器类型，请从下方选择对应的安装包。"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Your browser may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
+msgstr "你的浏览器可能会在 Neore 收到之前先处理此组合键，因此该快捷键可能不会生效。你仍然可以保存它。"
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Your browser talks to the server on this computer directly — the prompt and reply never pass through our AI servers, and nothing is billed."
 msgstr "你的浏览器直接与此电脑上的服务器通信——提示词和回复绝不会经过我们的 AI 服务器，也不会产生费用。"
@@ -43544,6 +43548,10 @@ msgstr "你的快照链接"
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Your snapshot links could not be loaded."
 msgstr "无法加载你的快照链接。"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Your system may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
+msgstr "你的系统可能会在 Neore 收到之前先处理此组合键，因此该快捷键可能不会生效。你仍然可以保存它。"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"
