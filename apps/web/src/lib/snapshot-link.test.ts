@@ -6,9 +6,9 @@ import { AUTH_PAGES, decodedSearchOf, DESTINATIONS, parsedSearchOf, PATHS, searc
 const SIGN_IN = "/auth/sign-in";
 const NO_REFERRER = [{ content: "no-referrer", name: "referrer" }];
 
-/** The distinct tokens, in order: a destination read at each decoding names its token once per reading. */
 const byString = (a: string, b: string): number => a.localeCompare(b);
 
+/** The distinct tokens, sorted: a destination read at each decoding names its token once per reading. */
 const distinctSorted = (tokens: string[]): string[] => [...new Set(tokens)].toSorted(byString);
 
 // Every spelling of a destination is run through each way a page asks about it, once: the table is `snapshot-link-test-kit.ts`.

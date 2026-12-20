@@ -507,21 +507,26 @@ export const DESTINATIONS: ReadonlyArray<DestinationSpelling> = [
 /** The query string of an address that carries the spelling, written the way a link or the browser carries it. */
 export const searchOf = (spelling: DestinationSpelling, token: string): string => `?${spelling.key ?? "redirectTo"}=${spelling.value(token)}`;
 
+const keyOf = (spelling: DestinationSpelling): string => decodeURIComponent(spelling.key ?? "redirectTo");
+
+/** The value read once off its percent-encoding, as the router's query parser leaves it before it looks for JSON. */
+const decodedValueOf = (spelling: DestinationSpelling, token: string): string => new URLSearchParams(`x=${spelling.value(token)}`).get("x") ?? "";
+
 /**
  * The query as the router hands it to a route (`match.search`): the value read once off its percent-encoding, then parsed as JSON when it is
  * JSON. A value of another parameter is not the destination, so it comes back under its own key.
  */
 export const parsedSearchOf = (spelling: DestinationSpelling, token: string): Record<string, unknown> => {
-    const key = decodeURIComponent(spelling.key ?? "redirectTo");
-    let value: unknown = new URLSearchParams(`x=${spelling.value(token)}`).get("x");
+    const decoded = decodedValueOf(spelling, token);
+    let value: unknown = decoded;
 
     try {
-        value = JSON.parse(value as string);
+        value = JSON.parse(decoded);
     } catch {
         // not JSON: the router keeps the text
     }
 
-    return { [key]: value };
+    return { [keyOf(spelling)]: value };
 };
 
 /** The `redirectTo` value after the redaction: the path stays and each token goes, the whole value goes, or nothing changes. */
@@ -614,7 +619,7 @@ export const redactedPathOf = (spelling: PathSpelling, token: string): string =>
 
 /** The query as an object whose `redirectTo` is the value read once off its percent-encoding and not parsed as JSON. */
 export const decodedSearchOf = (spelling: DestinationSpelling, token: string): Record<string, unknown> => {
-    return { [decodeURIComponent(spelling.key ?? "redirectTo")]: new URLSearchParams(`x=${spelling.value(token)}`).get("x") };
+    return { [keyOf(spelling)]: decodedValueOf(spelling, token) };
 };
 
 /** The destination spelling a test is about, found by the name it has in the table. */
