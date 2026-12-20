@@ -964,6 +964,20 @@ describe("IPC", () => {
         expect(fake().windows).toHaveLength(before + 1);
     });
 
+    it("refuses the folder opener and its target list from an untrusted sender, and answers nothing without the device core", async () => {
+        const open = fake().ipc.get("neore:open-folder");
+        const list = fake().ipc.get("neore:list-open-targets");
+        const untrusted = { ...siteSender(), senderFrame: null };
+        const request = { deviceId: "d1", folderId: "a1".repeat(8), target: "files" };
+
+        await expect(open?.(untrusted, request)).rejects.toThrow("untrusted");
+        await expect(list?.(untrusted, { deviceId: "d1" })).rejects.toThrow("untrusted");
+
+        // The core does not load here, so the shell knows no folders: nothing opens and nothing is listed.
+        expect(await open?.(siteSender(), request)).toStrictEqual({ ok: false, reason: "failed" });
+        expect(await list?.(siteSender(), { deviceId: "d1" })).toStrictEqual([]);
+    });
+
     it("brings forward a page window that navigated to the requested page, instead of opening a copy", () => {
         const openPage = fake().ipc.get("neore:open-page-window");
 
@@ -1997,6 +2011,12 @@ describe("main window reveal and saved state", () => {
         const { win } = await restart("linux");
 
         expect(capabilitiesOf(win)).toStrictEqual(expect.arrayContaining(["thread-windows", "page-windows"]));
+    });
+
+    it("does not advertise open-folder without the device core, since the consents it reads come from the core", async () => {
+        const { win } = await restart("linux");
+
+        expect(capabilitiesOf(win)).not.toContain("open-folder");
     });
 
     it("on macOS draws the sidebar material through a transparent window and advertises it", async () => {

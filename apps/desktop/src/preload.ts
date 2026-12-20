@@ -99,6 +99,11 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
             : undefined,
         hostLocal: capabilities.includes("mcp-import") ? hostLocal : undefined,
 
+        /** Which targets can open a folder of this computer, ids and labels only. Exposed only with the `open-folder` capability. */
+        listOpenTargets: capabilities.includes("open-folder")
+            ? (request: { deviceId: string }) => ipcRenderer.invoke(CHANNEL.listOpenTargets, { deviceId: request.deviceId })
+            : undefined,
+
         /**
          * `options.path` is an in-app path to open when the notification is clicked, `dedupeKey` makes a repeat of it a
          * no-op, and `alwaysShow` shows it while the window has focus. The main process checks all three. An older shell
@@ -130,6 +135,15 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
         /** The system accent colour changed. Exposed only with the `system-accent` capability. */
         onSystemAccentColor: capabilities.includes("system-accent")
             ? (handler: (hex: string | null) => void): () => void => listen(CHANNEL.systemAccentColor, handler)
+            : undefined,
+
+        /**
+         * Opens a host thread's folder: the page sends ids only; the main process finds the path in its own consents and the
+         * program in its own table. Exposed only with the `open-folder` capability.
+         */
+        openFolder: capabilities.includes("open-folder")
+            ? (request: { deviceId: string; folderId: string; target: string }) =>
+                ipcRenderer.invoke(CHANNEL.openFolder, { deviceId: request.deviceId, folderId: request.folderId, target: request.target })
             : undefined,
         /** Opens a page in its own window. The site checks the `page-windows` capability first (`bridge.ts`); the main process checks the sender and the id. */
         openPageWindow: (pageId: string): Promise<void> => ipcRenderer.invoke(CHANNEL.openPageWindow, pageId),

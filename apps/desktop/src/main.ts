@@ -26,6 +26,9 @@ import { queueDroppedFiles, readDroppedFiles } from "./dropped-files.js";
 import { loginItemMenuState } from "./login-item.js";
 import { createMenuDelivery } from "./menu-delivery.js";
 import { createShellNotifier } from "./notifier.js";
+import type { LocalFolders } from "./open-folder.js";
+import { createOpenFolderHandlers, nodeFolderIo } from "./open-folder.js";
+import { nodeEnvironment, nodeSpawner } from "./open-targets.js";
 import { recoveryPageUrl, shouldRecoverFromLoadFailure, shouldRecoverFromRendererGone } from "./recovery.js";
 import type { PendingSignIn, SignInHandoff } from "./sign-in.js";
 import { beginSignIn, completeSignIn, isFlowState, parseSignInCallback } from "./sign-in.js";
@@ -45,6 +48,8 @@ interface ShellState {
     deviceReady: boolean;
     /** Set in `start`: the tray's "Dictation settings…" opens its local window. */
     dictation?: Dictation;
+    /** What the shell knows of this computer's shared folders; set once the device core loaded (`open-folder.ts`). */
+    folders?: LocalFolders;
     isQuitting: boolean;
     mainWindow?: BrowserWindow;
     pendingCompose?: string;
@@ -275,6 +280,11 @@ const siteCapabilities = (isMain: boolean): string[] => {
     if (isMain && state.deviceReady && existsSync(path.join(__dirname, "device-window", "device.html"))) {
         // `mcp-import`: the page's question about other agents' MCP servers rides the same registration (`device/mcp-import.ts`).
         capabilities.push("device", "mcp-import");
+    }
+
+    // Any site window may ask (owner decision 3), so this is not main-window only; it needs the core, whose consents the shell reads.
+    if (state.deviceReady && state.folders !== undefined) {
+        capabilities.push("open-folder");
     }
 
     if (isMain) {
@@ -1301,6 +1311,22 @@ const registerIpc = (): void => {
         openOrFocusSiteWindow(url, false);
     });
 
+    // The page names a computer, a folder id and a target id; the shell finds the path in its own consents and the program in its own table.
+    const openFolder = createOpenFolderHandlers({
+        env: nodeEnvironment(app.getPath("home")),
+        folders: () => state.folders,
+        io: nodeFolderIo,
+        isTrusted,
+        log,
+        now: () => Date.now(),
+        openPath: async (folder) => await shell.openPath(folder),
+        pickFile: path.join(app.getPath("userData"), "open-folder.json"),
+        spawner: nodeSpawner,
+    });
+
+    ipcMain.handle(CHANNEL.openFolder, openFolder.open);
+    ipcMain.handle(CHANNEL.listOpenTargets, openFolder.list);
+
     ipcMain.handle(CHANNEL.openPageWindow, (event, pageId: unknown): void => {
         if (!isTrusted(event)) {
             throw new Error("open-page-window: untrusted sender");
@@ -1448,7 +1474,13 @@ const registerIpc = (): void => {
     state.terminals = registerTerminalIpc();
     shellProbe.terminalPids = () => state.terminals?.pids() ?? [];
     shellProbe.openTerminal = (folder) => state.terminals?.open(folder) ?? Promise.reject(new Error("no terminal"));
-    state.deviceReady = registerDeviceIpc({ isTrusted: isMainWindow, terminal: state.terminals });
+    state.deviceReady = registerDeviceIpc({
+        isTrusted: isMainWindow,
+        onFolders: (folders) => {
+            state.folders = folders;
+        },
+        terminal: state.terminals,
+    });
 };
 
 const pendingUpdateFile = (): string => path.join(app.getPath("userData"), PENDING_UPDATE_FILE);

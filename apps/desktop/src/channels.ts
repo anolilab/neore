@@ -7,6 +7,8 @@ export const CHANNEL = {
     files: "neore:files",
     /** Asked for the system accent colour: `#rrggbb`, or `null` where the desktop has none. */
     getSystemAccentColor: "neore:get-system-accent-color",
+    /** Asked which targets (file manager, installed editors) can open a folder of the given computer; ids and labels only. */
+    listOpenTargets: "neore:list-open-targets",
     /** An application-menu item for the page (`app-menu.ts#MENU_COMMANDS`), sent to the focused site window. */
     menuCommand: "neore:menu-command",
     /** The page subscribed to `menuCommand` (`onMenuCommand`); until then menu commands for its window are held. */
@@ -16,6 +18,8 @@ export const CHANNEL = {
     /** A clicked notification named an in-app path: the page then calls `takePendingNavigate`. */
     navigate: "neore:navigate",
     notify: "neore:notify",
+    /** Opens a host thread's folder in the file manager or an editor; the site passes ids, the shell finds the path and the program. */
+    openFolder: "neore:open-folder",
     /** Opens one page in its own window; the site passes the page id, the shell builds the URL. */
     openPageWindow: "neore:open-page-window",
     /** Opens one thread in its own window; the site passes the thread id, the shell builds the URL. */
