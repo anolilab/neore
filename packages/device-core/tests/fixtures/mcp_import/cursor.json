@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "remote": { "url": "https://mcp.example.com/mcp", "headers": { "X-Api-Key": "@HEADER@" } },
+    "local": { "command": "node", "args": ["server.js"], "env": { "API_KEY": "@ENV@" } },
+    "rel": { "command": "./run.sh" },
+    "interp": { "command": "npx", "args": ["${env:HOME}/x"] }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "theme": "dark",
+  "selectedAuthType": "@ACCOUNT@",
+  "mcpServers": {
+    "sse": { "url": "https://sse.example.com/sse" },
+    "http": { "httpUrl": "https://http.example.com/mcp", "headers": { "Authorization": "Bearer @HEADER@" } },
+    "cwd": { "command": "node", "cwd": "./srv", "env": { "K": "@ENV@" } },
+    "shell-var": { "command": "node", "env": { "TOKEN": "$MY_TOKEN" } },
+    "both": { "url": "https://a.example.com/x", "httpUrl": "https://b.example.com/x" }
+  }
+}

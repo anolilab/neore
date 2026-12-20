@@ -39,7 +39,6 @@ pub mod fs;
 pub mod global_instructions;
 #[cfg(feature = "headless")]
 pub mod headless;
-#[cfg(feature = "keychain")]
 pub mod hmac;
 pub mod host;
 #[cfg(feature = "keychain")]
@@ -50,6 +49,7 @@ pub mod lifecycle;
 pub mod mcp;
 #[cfg(feature = "mcp-bridge")]
 pub mod mcp_bridge;
+pub mod mcp_import;
 pub mod media;
 pub mod outbox;
 pub mod sandbox;
