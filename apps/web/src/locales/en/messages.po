@@ -187,6 +187,10 @@ msgstr "(may be too long)"
 msgid "(microdollars; 1,000,000 = $1)"
 msgstr "(microdollars; 1,000,000 = $1)"
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "(no name)"
+msgstr "(no name)"
+
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "(none)"
 msgstr "(none)"
@@ -446,6 +450,11 @@ msgstr "{0, plural, one {# run} other {# runs}}"
 msgid "{0, plural, one {# server shown} other {# servers shown}}"
 msgstr "{0, plural, one {# server shown} other {# servers shown}}"
 
+#. placeholder {0}: reviewed.length
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "{0, plural, one {# server was sent from this computer.} other {# servers were sent from this computer.}}"
+msgstr "{0, plural, one {# server was sent from this computer.} other {# servers were sent from this computer.}}"
+
 #. placeholder {0}: skills.length
 #: src/features/skills/components/skill-marketplace.tsx
 msgid "{0, plural, one {# skill} other {# skills}}"
@@ -488,6 +497,11 @@ msgstr "{0, plural, one {# user} other {# users}}"
 #: src/components/model-picker/model-picker-button.tsx
 msgid "{0, plural, one {1 model} other {# models}}"
 msgstr "{0, plural, one {1 model} other {# models}}"
+
+#. placeholder {0}: toSend.length
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "{0, plural, one {Add # server switched off} other {Add # servers switched off}}"
+msgstr "{0, plural, one {Add # server switched off} other {Add # servers switched off}}"
 
 #. placeholder {0}: selectedModelIds!.length
 #: src/components/model-picker/model-picker-button.tsx
@@ -1732,6 +1746,10 @@ msgstr "{userName} is editing"
 msgid "{wordCount, plural, one {# word} other {# words}}"
 msgstr "{wordCount, plural, one {# word} other {# words}}"
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "{written, plural, one {# server was added, switched off.} other {# servers were added, switched off.}}"
+msgstr "{written, plural, one {# server was added, switched off.} other {# servers were added, switched off.}}"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "{years}y ago"
 msgstr "{years}y ago"
@@ -1857,6 +1875,10 @@ msgstr "1:1 (Square)"
 msgid "1:1 ratio"
 msgstr "1:1 ratio"
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "1. Which agents?"
+msgstr "1. Which agents?"
+
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "1. Which assistant?"
 msgstr "1. Which assistant?"
@@ -1896,6 +1918,10 @@ msgstr "1970s glass, dreamlike"
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "2. Send it this prompt"
 msgstr "2. Send it this prompt"
+
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "2. Servers from your computer"
+msgstr "2. Servers from your computer"
 
 #: src/features/marketing/components/landing-page.tsx
 msgid "20 free messages a day to start. No credit card required. Upgrade when you're ready, cancel anytime."
@@ -1953,6 +1979,10 @@ msgstr "3:4"
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "3. Paste its answer"
 msgstr "3. Paste its answer"
+
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "3. Result"
+msgstr "3. Result"
 
 #: src/features/admin/components/ban-user-dialog.tsx
 #: src/features/chat/sharing/snapshot-review.tsx
@@ -2432,6 +2462,10 @@ msgstr "A run's thread is filed in this project. Moving the task to another proj
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "A sandbox the bot keeps between chats. Paused when idle, not billed while paused."
 msgstr "A sandbox the bot keeps between chats. Paused when idle, not billed while paused."
+
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "A server found in a folder's file is added to your whole account, not only to that folder."
+msgstr "A server found in a folder's file is added to your whole account, not only to that folder."
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "A shared or temporary chat cannot start a side chat."
@@ -3165,6 +3199,10 @@ msgstr "Added after the built-in instructions for this role, e.g. \"Check every 
 msgid "Added by you · {learnedOn}"
 msgstr "Added by you · {learnedOn}"
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Added switched off. Sign-in and secrets are not copied."
+msgstr "Added switched off. Sign-in and secrets are not copied."
+
 #: src/features/prompts/components/prompt-list.tsx
 msgid "Added to favorites"
 msgstr "Added to favorites"
@@ -3180,6 +3218,10 @@ msgstr "Added to your review"
 #: src/features/develop/components/guide-tab.tsx
 msgid "Added to your review. Nothing is posted until you submit the review."
 msgstr "Added to your review. Nothing is posted until you submit the review."
+
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Added, switched off"
+msgstr "Added, switched off"
 
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "Added:"
@@ -3501,6 +3543,10 @@ msgstr "Agentic coding workflows requiring Alibaba's next-gen code model with Mo
 #: src/features/marketing/data/models-data.ts
 msgid "agents"
 msgstr "agents"
+
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Agents"
+msgstr "Agents"
 
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you."
@@ -3991,6 +4037,10 @@ msgstr "Alloy (Neutral)"
 msgid "Alphabetical"
 msgstr "Alphabetical"
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Already added"
+msgstr "Already added"
+
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "already archived"
 msgstr "already archived"
@@ -4140,6 +4190,10 @@ msgstr "An IAM user's secret access key with bedrock:InvokeModel. Encrypted at r
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "An image in the file is corrupt."
 msgstr "An image in the file is corrupt."
+
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "An import is still open on this computer. Finish or close it there, then ask again."
+msgstr "An import is still open on this computer. Finish or close it there, then ask again."
 
 #: src/features/devices/components/device-scope.tsx
 msgid "An older project not listed here"
@@ -5392,6 +5446,7 @@ msgstr "Azure portal → your OpenAI resource → Keys and Endpoint. Encrypted a
 #: src/features/onboarding/components/onboarding-dialog.tsx
 #: src/features/pages/components/page-version-panel.tsx
 #: src/features/projects/components/add-project-dialog.tsx
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Back"
 msgstr "Back"
@@ -6440,7 +6495,7 @@ msgstr "Canada"
 #: src/features/chat/sharing/snapshot-review.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 #: src/features/chat/thread/composer-draw-dialog.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
@@ -7197,7 +7252,7 @@ msgstr "Choose a project"
 msgid "Choose a template to get started quickly. Templates provide pre-configured workflows for common tasks."
 msgstr "Choose a template to get started quickly. Templates provide pre-configured workflows for common tasks."
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Choose a time later than now, and within the next year."
 msgstr "Choose a time later than now, and within the next year."
 
@@ -9521,6 +9576,10 @@ msgstr "Costa Rica"
 msgid "Could not add the server."
 msgstr "Could not add the server."
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Could not add the servers. Nothing was changed."
+msgstr "Could not add the servers. Nothing was changed."
+
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Could not add this to the thread. Try again."
 msgstr "Could not add this to the thread. Try again."
@@ -9713,7 +9772,6 @@ msgid "Could not delete the bot."
 msgstr "Could not delete the bot."
 
 #: src/features/chat/collections/collection-dialogs.tsx
-#: src/features/chat/collections/use-collection-actions.tsx
 msgid "Could not delete the collection. Please try again."
 msgstr "Could not delete the collection. Please try again."
 
@@ -12311,6 +12369,7 @@ msgstr "Don't use your default instructions in this project"
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
@@ -18784,6 +18843,10 @@ msgstr "Import files"
 msgid "Import finished."
 msgstr "Import finished."
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Import from other agents"
+msgstr "Import from other agents"
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Import from repository"
 msgstr "Import from repository"
@@ -18884,6 +18947,10 @@ msgstr "Imported skill \"{0}\""
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Importing from {0}..."
 msgstr "Importing from {0}..."
+
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Importing is switched off on this computer. Turn on \"Let the Neore app import MCP servers from this computer's agent settings\" in the Computer window."
+msgstr "Importing is switched off on this computer. Turn on \"Let the Neore app import MCP servers from this computer's agent settings\" in the Computer window."
 
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "Importing memories…"
@@ -21431,6 +21498,10 @@ msgstr "Longest the answer may take, in milliseconds"
 msgid "Look at the reviews that requested changes on pull request {address}. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review, what you changed."
 msgstr "Look at the reviews that requested changes on pull request {address}. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review, what you changed."
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Look on this computer"
+msgstr "Look on this computer"
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Looking for instruction files..."
 msgstr "Looking for instruction files..."
@@ -23418,6 +23489,10 @@ msgstr "Needs my review"
 msgid "Needs review"
 msgstr "Needs review"
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Needs this computer: only this computer can reach the address"
+msgstr "Needs this computer: only this computer can reach the address"
+
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/chat/thread-list/section-bar.tsx
@@ -24601,6 +24676,10 @@ msgstr "No sent prompts match \"{searched}\"."
 msgid "No server, connector or computer matches {unknownServer}."
 msgstr "No server, connector or computer matches {unknownServer}."
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "No servers were sent from this computer."
+msgstr "No servers were sent from this computer."
+
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "No sessions found"
 msgstr "No sessions found"
@@ -24875,6 +24954,18 @@ msgstr "Norwegian"
 msgid "Norwegian (Norway)"
 msgstr "Norwegian (Norway)"
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Not added"
+msgstr "Not added"
+
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Not added now: {MAX_IMPORT_PER_REQUEST} servers are added at a time. Import again for the rest."
+msgstr "Not added now: {MAX_IMPORT_PER_REQUEST} servers are added at a time. Import again for the rest."
+
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Not added: the list of servers is full"
+msgstr "Not added: the list of servers is full"
+
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Not approved"
 msgstr "Not approved"
@@ -25063,7 +25154,6 @@ msgid "Nothing to stop: that run had already ended."
 msgstr "Nothing to stop: that run had already ended."
 
 #: src/features/chat/collections/collection-dialogs.tsx
-#: src/features/chat/collections/use-collection-actions.tsx
 msgid "Nothing was archived. Try again."
 msgstr "Nothing was archived. Try again."
 
@@ -25910,6 +26000,10 @@ msgstr "Open the agent's conversation"
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the command palette and global search ({0})"
 msgstr "Open the command palette and global search ({0})"
+
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Open the Computer window"
+msgstr "Open the Computer window"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Open the Developer tab and start the server."
@@ -27344,6 +27438,10 @@ msgstr "Pick one from the inbox to read it."
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "Pick skills, schedules, webhooks and group chats to share as one Markdown file. API keys, webhook secrets, connector tokens and other credentials are never included, and neither are your account or organization ids."
 msgstr "Pick skills, schedules, webhooks and group chats to share as one Markdown file. API keys, webhook secrets, connector tokens and other credentials are never included, and neither are your account or organization ids."
+
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Pick the agents to look at. This computer asks you which of their servers to send; nothing leaves it until you tick them there."
+msgstr "Pick the agents to look at. This computer asks you which of their servers to send; nothing leaves it until you tick them there."
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Pick the computer or server the project's folder is on."
@@ -30455,6 +30553,10 @@ msgstr "Result"
 msgid "Result not delivered"
 msgstr "Result not delivered"
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Result per server"
+msgstr "Result per server"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
@@ -32511,6 +32613,10 @@ msgstr "Serverless Postgres database with branching"
 msgid "servers"
 msgstr "servers"
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Servers from this computer"
+msgstr "Servers from this computer"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Servers over SSH"
 msgstr "Servers over SSH"
@@ -33431,6 +33537,10 @@ msgstr "Skipped {tooLarge} document(s) over {REQUEST_DOCUMENT_KB} KB once encode
 msgid "Skipped files that are not chat exports: {0}"
 msgstr "Skipped files that are not chat exports: {0}"
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Skipped: another server has this name"
+msgstr "Skipped: another server has this name"
+
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: still running"
 msgstr "skipped: still running"
@@ -33438,6 +33548,10 @@ msgstr "skipped: still running"
 #: src/features/marketing/use-cases/visuals/routines-visual.tsx
 msgid "Skipped: still running"
 msgstr "Skipped: still running"
+
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Skipped: the address may carry a key"
+msgstr "Skipped: the address may carry a key"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting for your review"
@@ -33585,7 +33699,7 @@ msgstr "Snapshot link copied. It cannot be shown again, so keep it somewhere saf
 msgid "Snapshot link revoked"
 msgstr "Snapshot link revoked"
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Snooze"
 msgstr "Snooze"
 
@@ -33606,7 +33720,7 @@ msgstr "Snooze chats until the limit resets"
 msgid "Snooze thread"
 msgstr "Snooze thread"
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Snooze until"
 msgstr "Snooze until"
 
@@ -36219,6 +36333,10 @@ msgstr "The {requestNoun} has a newer commit. Write the guide again before addin
 msgid "The 43-character EncodingAESKey (message encryption must be set to safe mode)"
 msgstr "The 43-character EncodingAESKey (message encryption must be set to safe mode)"
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "The address cannot be imported"
+msgstr "The address cannot be imported"
+
 #. placeholder {0}: changed.name
 #. placeholder {1}: nameOfValue(changed, answered.valueId)
 #: src/features/chat/host/host-options.tsx
@@ -36349,6 +36467,10 @@ msgstr "The agent's browser was replaced, and control went back to the agent. Yo
 msgid "The agent's browser won't be able to use it to sign in to {0}."
 msgstr "The agent's browser won't be able to use it to sign in to {0}."
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "The agent's own settings on this computer"
+msgstr "The agent's own settings on this computer"
+
 #: src/features/chat/thread/host-activity.tsx
 msgid "The agent's plan"
 msgstr "The agent's plan"
@@ -36373,6 +36495,10 @@ msgstr "The AI will lose access to {0}, and the access token is revoked at the p
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "The AI will start learning fresh from your next conversation."
 msgstr "The AI will start learning fresh from your next conversation."
+
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "The answer did not match what was sent. Check the list of servers."
+msgstr "The answer did not match what was sent. Check the list of servers."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "The app on that computer is out of date; update it, then try again."
@@ -36766,6 +36892,10 @@ msgstr "The files below are committed on the computer this chat runs on and the 
 msgid "The files could not be read."
 msgstr "The files could not be read."
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "The files of a folder you shared"
+msgstr "The files of a folder you shared"
+
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "The filters and the signature come from the event. Only the provider's own deliveries for it run."
 msgstr "The filters and the signature come from the event. Only the provider's own deliveries for it run."
@@ -37084,6 +37214,14 @@ msgstr "The most demanding tasks requiring Anthropic's latest frontier reasoning
 msgid "The most review rounds before it stops"
 msgstr "The most review rounds before it stops"
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "The name cannot be used"
+msgstr "The name cannot be used"
+
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "The name is reserved"
+msgstr "The name is reserved"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "The Neore app on that computer is out of date. Update it, then try again."
 msgstr "The Neore app on that computer is out of date. Update it, then try again."
@@ -37210,6 +37348,10 @@ msgstr "The provider cache readings could not be refreshed. The figures below ar
 #: src/features/chat/header/direct-commit.tsx
 msgid "The pull request could not be opened."
 msgstr "The pull request could not be opened."
+
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "The question waited too long. Ask again."
+msgstr "The question waited too long. Ask again."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The queue is paused. Send next to go on with the queued messages."
@@ -37380,7 +37522,7 @@ msgstr "The task and its run history are removed. Tasks that depend on it stop w
 msgid "The task waits until every selected task is done."
 msgstr "The task waits until every selected task is done."
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
 msgstr "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
 
@@ -37878,9 +38020,17 @@ msgstr "this computer"
 msgid "This computer"
 msgstr "This computer"
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "This computer could not read those settings. Nothing was sent."
+msgstr "This computer could not read those settings. Nothing was sent."
+
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "This computer did not resume its own session, so the conversation was handed over"
+
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "This computer has no settings file for the agents you picked."
+msgstr "This computer has no settings file for the agents you picked."
 
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "This computer is limited to projects that are not available to you."
@@ -38975,6 +39125,10 @@ msgstr "Too many changes. Try again in a moment."
 #: src/features/chat/thread/sandbox-files.tsx
 msgid "too many files"
 msgstr "too many files"
+
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Too many files to name in one question. Pick fewer agents."
+msgstr "Too many files to name in one question. Pick fewer agents."
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Too many live views were opened. Try again later."
@@ -41445,6 +41599,10 @@ msgstr "Waiting for the owner to answer"
 msgid "Waiting for the owner to approve"
 msgstr "Waiting for the owner to approve"
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Waiting for this computer…"
+msgstr "Waiting for this computer…"
+
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Waiting for uploads to complete…"
 msgstr "Waiting for uploads to complete…"
@@ -41456,6 +41614,10 @@ msgstr "waiting for you"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Waiting for you"
 msgstr "Waiting for you"
+
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Waiting for you in the Computer window. Answer there; this stops waiting if you close it here."
+msgstr "Waiting for you in the Computer window. Answer there; this stops waiting if you close it here."
 
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/thread-list/thread-node.tsx
@@ -41483,7 +41645,7 @@ msgstr "Waiting for your approval"
 msgid "Waits on: {0}"
 msgstr "Waits on: {0}"
 
-#: src/features/chat/thread-list/snooze-until-dialog.tsx
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Wake up at"
 msgstr "Wake up at"
 
@@ -41991,6 +42153,10 @@ msgstr "Which AI models are included?"
 msgid "Which providers are supported?"
 msgstr "Which providers are supported?"
 
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Which settings?"
+msgstr "Which settings?"
+
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Who a pull request's commits are made as"
 msgstr "Who a pull request's commits are made as"
@@ -42044,6 +42210,10 @@ msgstr "Widely trusted for production workloads"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Width"
 msgstr "Width"
+
+#: src/features/settings/components/chat/mcp-import-dialog.tsx
+msgid "Will be added switched off"
+msgstr "Will be added switched off"
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Will be saved as your {provider} API key"
