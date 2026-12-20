@@ -33,7 +33,7 @@ import { SNAPSHOT_DELETES_PER_LINK, deleteSnapshotRows } from "./snapshot-store"
  * The guest's links one call reads, live and expired. Far above what the caps allow a guest (50 as owner and 50 as maker), so only expired
  * links the sweep has not taken can fill it, and a call that meets more moves what it read and reads again.
  */
-export const SNAPSHOT_MERGE_READ = 200;
+const SNAPSHOT_MERGE_READ = 200;
 
 /** `.global()` statements of a link that only changes hands: its patch (2), its body's read (1) and its body's patch (2). */
 const MOVE_STATEMENTS = 5;
@@ -59,7 +59,7 @@ export interface SnapshotMergePage {
 }
 
 /** Moves the guest's two columns of a link's body (`ownerId`, `createdBy`) to the new account, each only where it still names the guest. */
-export const moveSnapshotBody = async (ctx: Pick<MutationCtx, "db">, bodyId: Id<"chatSnapshotBodies">, from: string, to: string): Promise<void> => {
+const moveSnapshotBody = async (ctx: Pick<MutationCtx, "db">, bodyId: Id<"chatSnapshotBodies">, from: string, to: string): Promise<void> => {
     const body = await ctx.db.chatSnapshotBodies.findFirst({ consistency: "primary", where: { _id: bodyId } });
 
     if (body === null) {

@@ -135,7 +135,7 @@ describe("places no link names", () => {
             healthy.push(await place({ ageMs: SNAPSHOT_ORPHAN_GRACE_MS + 1000 + index, link: "maker" }));
         }
 
-        // Orphans placed so that they sort after every healthy place by expiry: a pass that stayed on its first page would never reach them.
+        // Orphans written after every healthy place: a pass that stayed on its first page would never reach them.
         for (let index = 0; index < 3; index += 1) {
             orphans.push(await place({ ageMs: SNAPSHOT_ORPHAN_GRACE_MS + 1000, expiresAt: NOW + 20 * DAY + index }));
         }
