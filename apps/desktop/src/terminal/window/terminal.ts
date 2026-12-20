@@ -214,16 +214,14 @@ const start = async (): Promise<void> => {
 /** On a server the main process refuses until the user allows it. The program is told nothing either way; the user is asked once per shell. */
 const copyFromProgram = async (text: string): Promise<void> => {
     const { generation } = state;
+
+    // Issued now, so newer than a text refused earlier even while its answer is on the way: an Allow answered meanwhile
+    // must not replay that older text over it. A refusal below makes this one the pending text instead.
+    copyPrompt.newer();
+
     const written = await api.programCopy(text);
 
-    if (generation !== state.generation) {
-        return;
-    }
-
-    if (written) {
-        // Newer than a text refused earlier: Allow must not replay that one over it.
-        copyPrompt.copied();
-
+    if (written || generation !== state.generation) {
         return;
     }
 

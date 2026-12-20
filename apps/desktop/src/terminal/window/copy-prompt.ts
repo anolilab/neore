@@ -5,8 +5,8 @@
 export interface CopyPrompt {
     /** The user allowed this shell. Writes the latest refused text once the grant is accepted; a reset meanwhile drops it. */
     allow: (grant: () => Promise<unknown>) => Promise<void>;
-    /** A program's copy was written. It is newer than any refused text, so that text is dropped and never replayed over it. */
-    copied: () => void;
+    /** A program's copy was just issued, before its answer is known. It is newer than any refused text, so that text is dropped: if this copy is refused too, it becomes the pending one. */
+    newer: () => void;
     /** The main process refused a program's copy: keep the text, and ask if this shell has not been asked (or the last ask lapsed). */
     refused: (text: string) => void;
     /** The shell ended or restarted: nothing of it, text or question, outlives it. */
@@ -58,7 +58,7 @@ export const createCopyPrompt = ({ hide, lapseMs, show, write }: CopyPromptOptio
                 await write(text);
             }
         },
-        copied: () => {
+        newer: () => {
             pending = undefined;
         },
         refused: (text) => {

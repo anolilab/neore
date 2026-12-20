@@ -45,7 +45,7 @@ describe("createCopyPrompt", () => {
         expect(calls).toEqual(["latest"]);
     });
 
-    it("does not replay a refused text over a newer copy that was written while the grant was pending", async () => {
+    it("does not replay a refused text over a newer copy issued while the grant was pending, whichever answer comes first", async () => {
         const { calls, prompt } = setup();
 
         prompt.refused("older");
@@ -55,11 +55,22 @@ describe("createCopyPrompt", () => {
                 setTimeout(resolve, 50);
             }));
 
-        prompt.copied();
+        prompt.newer();
         await vi.advanceTimersByTimeAsync(50);
         await answered;
 
         expect(calls).toEqual([]);
+    });
+
+    it("keeps a newer copy as the pending text when it is refused too", async () => {
+        const { calls, prompt } = setup();
+
+        prompt.refused("older");
+        prompt.newer();
+        prompt.refused("newer");
+        await prompt.allow(async () => {});
+
+        expect(calls).toEqual(["newer"]);
     });
 
     it("writes nothing when the grant is refused, and asks again on the next copy", async () => {
