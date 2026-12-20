@@ -278,6 +278,18 @@ mod tests {
     }
 
     #[test]
+    fn a_byte_order_mark_and_crlf_both_survive_an_edit_of_the_first_line_or_another() {
+        let file = "\u{feff}first line\r\nsecond line\r\nthird line\r\n";
+        let first = apply(file, "first line", "FIRST", false).unwrap().text;
+        let later = apply(file, "second line\nthird", "2nd\n3rd", false)
+            .unwrap()
+            .text;
+
+        assert_eq!(first, "\u{feff}FIRST\r\nsecond line\r\nthird line\r\n");
+        assert_eq!(later, "\u{feff}first line\r\n2nd\r\n3rd line\r\n");
+    }
+
+    #[test]
     fn a_unique_near_match_is_accepted_and_says_so() {
         let done = apply(
             "say “hi” – now   \nnext\n",

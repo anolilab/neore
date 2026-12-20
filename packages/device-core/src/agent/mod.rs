@@ -53,6 +53,8 @@ mod replay;
 mod secrets;
 mod toolkit;
 mod tools;
+#[cfg(windows)]
+mod winproc;
 
 use std::fs::OpenOptions;
 use std::io::{self, BufReader};

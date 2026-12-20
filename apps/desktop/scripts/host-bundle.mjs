@@ -2,6 +2,7 @@
 // of their SHA-256 checksums, into `host-bundle/`. electron-builder ships that folder as `resources/neore-host`.
 //
 //   node scripts/host-bundle.mjs build <rust-target>...   build, check and copy binaries
+//   node scripts/host-bundle.mjs refusal <rust-target>...  prove the keyring check would refuse the pairing half
 //   node scripts/host-bundle.mjs sign   Developer ID sign the macOS binaries (macOS only; skipped without CSC_LINK)
 //   node scripts/host-bundle.mjs manifest [--allow-partial]   hash what is in host-bundle/ and write manifest.json
 //
@@ -20,8 +21,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Keep in step with `TARGETS` in packages/device-core/src/install.rs (the Rust side refuses any other name).
-const TARGETS = ["aarch64-apple-darwin", "aarch64-unknown-linux-musl", "x86_64-apple-darwin", "x86_64-unknown-linux-musl"];
+// Keep in step with `TARGETS` (servers) and `COMPUTER_TARGETS` in packages/device-core/src/install.rs: the Rust side
+// refuses any other name, and installs only the server list on a server.
+const SERVER_TARGETS = ["aarch64-apple-darwin", "aarch64-unknown-linux-musl", "x86_64-apple-darwin", "x86_64-unknown-linux-musl"];
+// A Windows binary runs on THIS computer only (the first-party agent, started by the desktop): it is in the manifest so the
+// core can hash it before it starts it, and never an upload target. Required by `manifest` only when it was built, so a
+// release that has no Windows leg yet keeps working.
+const COMPUTER_TARGETS = ["x86_64-pc-windows-msvc"];
+const TARGETS = [...SERVER_TARGETS, ...COMPUTER_TARGETS];
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const crate = path.join(root, "..", "..", "packages", "device-core");
@@ -44,7 +51,19 @@ const crateVersion = () => {
     return match[1];
 };
 
-const binaryName = (triple) => `neore-host-${triple}`;
+const isWindows = (triple) => triple.includes("-windows-");
+
+const binaryName = (triple) => `neore-host-${triple}${isWindows(triple) ? ".exe" : ""}`;
+
+/**
+ * AUTHENTICODE SIGNING HOOK (the owner's, not done here). An unsigned Windows binary makes SmartScreen warn when a person
+ * runs it, and the build says so. When the owner has a code-signing certificate this is where `signtool sign` (or a
+ * cloud signing step) goes, BEFORE `manifest` hashes the file, because signing rewrites the binary and a signature added
+ * after hashing would no longer match the manifest. Nothing is signed by this script.
+ */
+const authenticodeSigningHook = (file) => {
+    console.warn(`host-bundle: ${path.basename(file)} is NOT Authenticode signed (the owner's step); Windows SmartScreen will warn about it`);
+};
 
 const sha256 = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
 
@@ -56,13 +75,19 @@ const forbiddenDependencies = (treeOutput) =>
 
 const cargo = (args) => execFileSync("cargo", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 
+/** What the host's dependency tree for `triple` links that a keyless host must not, for the given features. */
+const linkedForbidden = (triple, features) =>
+    forbiddenDependencies(cargo(["tree", "--manifest-path", manifestPath, ...features, "--target", triple, "-e", "normal", "--prefix", "none"]));
+
+const KEYLESS = ["--no-default-features", "--features", "agent"];
+
 const build = (triple) => {
     if (!TARGETS.includes(triple)) {
         fail(`${triple} is not a host target (${TARGETS.join(", ")})`);
     }
 
-    const common = ["--manifest-path", manifestPath, "--no-default-features", "--features", "agent", "--target", triple];
-    const linked = forbiddenDependencies(cargo(["tree", ...common, "-e", "normal", "--prefix", "none"]));
+    const common = ["--manifest-path", manifestPath, ...KEYLESS, "--target", triple];
+    const linked = linkedForbidden(triple, KEYLESS);
 
     if (linked.length > 0) {
         fail(`neore-host for ${triple} would link ${linked.join(", ")}; it must build with --no-default-features --features agent`);
@@ -70,7 +95,7 @@ const build = (triple) => {
 
     cargo(["build", ...common, "--release", "--locked", "--bin", "neore-host"]);
 
-    const built = path.join(crate, "target", triple, "release", "neore-host");
+    const built = path.join(crate, "target", triple, "release", isWindows(triple) ? "neore-host.exe" : "neore-host");
 
     if (!existsSync(built)) {
         fail(`cargo did not produce ${built}`);
@@ -98,7 +123,26 @@ const build = (triple) => {
 
     mkdirSync(bundle, { recursive: true });
     copyFileSync(built, path.join(bundle, binaryName(triple)));
+
+    if (isWindows(triple)) {
+        authenticodeSigningHook(path.join(bundle, binaryName(triple)));
+    }
+
     console.log(`host-bundle: ${triple} ok`);
+};
+
+/**
+ * Proves the refusal works for `triple`: with the pairing half (the default features) the tree DOES hold a keyring, and the
+ * check above names it. Exits 0 when it does, 1 when the check would have let a keyring through (e.g. a renamed crate).
+ */
+const proveRefusal = (triple) => {
+    const linked = linkedForbidden(triple, []);
+
+    if (!linked.includes("keyring")) {
+        fail(`the keyring check would not notice a keyring in the ${triple} tree (it found: ${linked.join(", ") || "nothing"})`);
+    }
+
+    console.log(`host-bundle: the keyring check refuses the pairing half for ${triple} (${linked.join(", ")})`);
 };
 
 /** Signs the macOS binaries in `host-bundle/` with the Developer ID certificate in `CSC_LINK` (a path or base64 of the .p12), hardened runtime and timestamp, as notarization needs. */
@@ -179,7 +223,8 @@ const renderManifest = (version, dir, triples) => ({
 
 const manifest = (allowPartial) => {
     const present = TARGETS.filter((triple) => existsSync(path.join(bundle, binaryName(triple))));
-    const missing = TARGETS.filter((triple) => !present.includes(triple));
+    // The server targets must all be there; a Windows binary is included when it was built.
+    const missing = SERVER_TARGETS.filter((triple) => !present.includes(triple));
 
     if (missing.length > 0 && !allowPartial) {
         fail(`no binary for ${missing.join(", ")} in ${bundle} (found: ${readdirSync(bundle).join(", ") || "nothing"})`);
@@ -193,10 +238,12 @@ const [command, ...rest] = process.argv.slice(2);
 
 if (command === "build" && rest.length > 0) {
     rest.forEach(build);
+} else if (command === "refusal" && rest.length > 0) {
+    rest.forEach(proveRefusal);
 } else if (command === "sign") {
     sign();
 } else if (command === "manifest") {
     manifest(rest.includes("--allow-partial"));
 } else {
-    fail("usage: host-bundle.mjs build <rust-target>... | sign | manifest [--allow-partial]");
+    fail("usage: host-bundle.mjs build <rust-target>... | refusal <rust-target>... | sign | manifest [--allow-partial]");
 }

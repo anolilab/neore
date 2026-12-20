@@ -17,12 +17,29 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use super::egress;
 use super::sandbox::{Guard, NetworkTier, Policy};
 
+/// Which shell a command line is given to. Only Windows has a choice; everywhere else every dialect is `sh -c`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Dialect {
+    /// `cmd /C` on Windows, as the chat-side tools have always run.
+    #[default]
+    Native,
+    /// PowerShell: `pwsh` when it is installed, else Windows PowerShell 5.1 ([`crate::powershell`]).
+    PowerShell,
+    /// Windows PowerShell 5.1 even where `pwsh` is installed (the tests run both).
+    #[cfg(any(test, feature = "test-support"))]
+    PowerShell51,
+}
+
 #[derive(Debug)]
 pub struct ShellOutput {
     pub exit_code: Option<i32>,
     pub output: String,
     pub timed_out: bool,
     pub truncated: bool,
+    /// The command's own clock ran. False only for a run whose shell never said it was up (it was ended, as a failure to
+    /// start, before it did); true for every other run, a Windows PowerShell run included once its shell signalled.
+    #[doc(hidden)]
+    pub started: bool,
 }
 
 type SpawnGate = Box<dyn Fn() -> Result<(), String>>;
@@ -70,6 +87,7 @@ fn drain_with(
     keep: Keep,
 ) -> io::Result<thread::JoinHandle<()>> {
     thread::Builder::new().spawn(move || {
+        crate::thread_hardening::this_thread();
         let mut chunk = [0u8; 8192];
 
         while !stop.load(Ordering::Relaxed) {
@@ -111,6 +129,7 @@ fn drain_with(
     keep: Keep,
 ) -> io::Result<thread::JoinHandle<()>> {
     thread::Builder::new().spawn(move || {
+        crate::thread_hardening::this_thread();
         let mut chunk = [0u8; 8192];
 
         while let Ok(read) = stream.read(&mut chunk) {
@@ -274,21 +293,55 @@ pub(crate) fn cache_env(
         .collect()
 }
 
-fn command(line: &str, policy: Option<&Policy>) -> Result<(Command, Guard), String> {
+/// Whether a run is to use Windows PowerShell 5.1 even where `pwsh` is installed: only the tests ask.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn classic_only(dialect: Dialect) -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    {
+        dialect == Dialect::PowerShell51
+    }
+    #[cfg(not(any(test, feature = "test-support")))]
+    {
+        let _ = dialect;
+
+        false
+    }
+}
+
+/// The command for `line`, the sandbox guard, and what the shell's own module asks of the run (`None` for every shell that
+/// asks nothing). `cleared` is whether the run's environment is cleared.
+fn command(
+    line: &str,
+    policy: Option<&Policy>,
+    dialect: Dialect,
+    cleared: bool,
+) -> Result<(Command, Guard, Option<crate::powershell::Launch>), String> {
     #[cfg(windows)]
     {
         if policy.is_some() {
-            return Err("there is no shell sandbox on this operating system".into());
+            return Err(crate::sandbox::NO_SANDBOX.into());
+        }
+
+        if dialect != Dialect::Native {
+            let launch = crate::powershell::launch(line, classic_only(dialect), cleared)?;
+            let mut command = Command::new(&launch.program);
+
+            command.args(&launch.args);
+
+            return Ok((command, Guard::default(), Some(launch)));
         }
 
         let mut command = Command::new("cmd");
         command.args(["/C", line]);
-        Ok((command, Guard::default()))
+        Ok((command, Guard::default(), None))
     }
 
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
+
+        // Every dialect is `sh` here, and none of them asks anything of the run.
+        let _ = (dialect, cleared);
 
         // `sh` is looked up on PATH; the sandboxed macOS shell is `sandbox-exec`'s, by absolute path.
         let program = if cfg!(target_os = "macos") {
@@ -324,69 +377,102 @@ fn command(line: &str, policy: Option<&Policy>) -> Result<(Command, Guard), Stri
             });
         }
 
-        Ok((command, guard))
+        Ok((command, guard, None))
     }
 }
 
-/// Windows: the command and everything it starts live in a Job Object that is
-/// killed when the run ends (kill-on-close) and capped at 4 GiB. Not a sandbox.
-#[cfg(windows)]
-struct Job(windows_sys::Win32::Foundation::HANDLE);
+/// Where there are no Job Objects a run has none: the type is there so that the code that holds one reads the same.
+#[cfg(not(windows))]
+struct Job;
 
-#[cfg(windows)]
+#[cfg(not(windows))]
 impl Job {
-    fn attach(child: &Child) -> Option<Job> {
-        use std::os::windows::io::AsRawHandle;
-        use windows_sys::Win32::System::JobObjects::{
-            AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-            SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-            JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION, JOB_OBJECT_LIMIT_JOB_MEMORY,
-            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-        };
+    fn terminate(&self) {}
+}
 
-        // SAFETY: plain Win32 calls on a handle we own and the child's live handle.
-        unsafe {
-            let handle = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+#[cfg(windows)]
+use crate::winsys::Job;
 
-            if handle.is_null() {
-                return None;
+/// Windows: puts the run's process in a job of its own (kill-on-close, a 4 GiB memory limit), or `None` when it cannot be.
+#[cfg(windows)]
+fn job_for(child: &Child) -> Option<std::sync::Arc<Job>> {
+    use std::os::windows::io::AsRawHandle;
+
+    let job = Job::new(true).ok()?;
+
+    job.assign(child.as_raw_handle() as _).ok()?;
+
+    Some(std::sync::Arc::new(job))
+}
+
+#[cfg(not(windows))]
+fn job_for(_child: &Child) -> Option<std::sync::Arc<Job>> {
+    None
+}
+
+/// How long a run whose shell says when it is up may take to say it before the shell is called not started, counted apart
+/// from the command's own timeout (a Windows PowerShell 5.1 start took 17 to 40 s on a loaded CI machine).
+const SHELL_START_LIMIT: Duration = Duration::from_secs(120);
+
+/// A run's two clocks. The command's timeout counts from when it started: from the spawn, or for a shell that says when
+/// it is up, from that signal; the shell's own start has the limit [`SHELL_START_LIMIT`]. Plain data and the instants it is
+/// given, so its tests never wait.
+struct RunClock {
+    spawned_at: Instant,
+    started: Option<Instant>,
+    timeout: Duration,
+}
+
+/// Why a [`RunClock`] ran out.
+#[derive(Debug, PartialEq, Eq)]
+enum Expired {
+    /// The command ran for its whole timeout.
+    Timeout,
+    /// The shell did not say it was up within [`SHELL_START_LIMIT`].
+    NotStarted,
+}
+
+impl RunClock {
+    fn new(spawned_at: Instant, timeout: Duration, awaiting_start: bool) -> RunClock {
+        RunClock {
+            spawned_at,
+            started: (!awaiting_start).then_some(spawned_at),
+            timeout,
+        }
+    }
+
+    /// Whether the run has run out at `now`, given whether its shell is still to say it is up. The command's clock starts at
+    /// the first poll that finds the shell up.
+    fn poll(&mut self, now: Instant, awaiting_start: bool) -> Option<Expired> {
+        if self.started.is_none() && !awaiting_start {
+            self.started = Some(now);
+        }
+
+        match self.started {
+            Some(at) if now.saturating_duration_since(at) >= self.timeout => Some(Expired::Timeout),
+            None if now.saturating_duration_since(self.spawned_at) >= SHELL_START_LIMIT => {
+                Some(Expired::NotStarted)
             }
-
-            let job = Job(handle);
-            let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-
-            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-                | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION
-                | JOB_OBJECT_LIMIT_JOB_MEMORY;
-            limits.JobMemoryLimit = 4 << 30;
-
-            let configured = SetInformationJobObject(
-                handle,
-                JobObjectExtendedLimitInformation,
-                std::ptr::addr_of!(limits).cast(),
-                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-            ) != 0;
-
-            (configured && AssignProcessToJobObject(handle, child.as_raw_handle()) != 0)
-                .then_some(job)
+            _ => None,
         }
+    }
+
+    fn started(&self) -> bool {
+        self.started.is_some()
     }
 }
 
-#[cfg(windows)]
-impl Drop for Job {
-    fn drop(&mut self) {
-        // SAFETY: the handle came from CreateJobObjectW and is closed once.
-        unsafe {
-            windows_sys::Win32::Foundation::CloseHandle(self.0);
-        }
-    }
+/// What the shell's module asks to be done with a run's result.
+struct Post {
+    clean: fn(&str) -> String,
+    not_started_exit: i32,
 }
 
-// SAFETY: the handle names a kernel object, not memory of this thread. The value is moved once, into the thread that
-// waits on the run, and that thread alone closes it, so it is never used from two threads at once.
-#[cfg(windows)]
-unsafe impl Send for Job {}
+/// Whether a shell that exited with `exit` is one that could not signal its start and so never ran the command: it exited
+/// with the code that says so, and the signal never came. (A command's own `exit` of that number, after a signal, is its own.)
+fn never_started(exit: Option<i32>, code: i32, signalled: bool) -> bool {
+    exit == Some(code) && !signalled
+}
 
 /// The runs in flight (their process groups), so a host that is told to stop can end them: only the thread that
 /// started a run enforces its timeout, and that thread dies with the host. Once stopping, a run that registers late
@@ -718,6 +804,44 @@ fn kill_tree(child: &mut Child) {
 /// added on top by `run`.
 const SANDBOX_ENV: &[&str] = &["PATH", "HOME", "LANG", "TERM"];
 
+/// What a Windows program needs to start at all, besides [`SANDBOX_ENV`]: the system folder (Winsock, the loader and
+/// PowerShell fail without it), the shell's own variables, and where the person's profile and temp folder are. Paths and
+/// names only, never a credential. Names are matched without regard to case by the system.
+#[cfg(windows)]
+#[doc(hidden)]
+pub const WINDOWS_ENV: &[&str] = &[
+    "SystemRoot",
+    "windir",
+    "SystemDrive",
+    "ComSpec",
+    "PATHEXT",
+    "USERPROFILE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "ProgramData",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "ProgramW6432",
+    "CommonProgramFiles",
+    "CommonProgramFiles(x86)",
+    "CommonProgramW6432",
+    "NUMBER_OF_PROCESSORS",
+    "PROCESSOR_ARCHITECTURE",
+    "OS",
+    "USERNAME",
+    "USERDOMAIN",
+    "TEMP",
+    "TMP",
+    // A file path (never a secret): a prebuilt module-analysis cache the machine has, which Windows PowerShell 5.1 uses
+    // instead of reading every module manifest. Kept only where the parent has one.
+    "PSModuleAnalysisCachePath",
+];
+#[cfg(not(windows))]
+#[doc(hidden)]
+pub const WINDOWS_ENV: &[&str] = &[];
+
 /// A started command and what must outlive it: its temp folder, the network filter and the sandbox guard. Each is
 /// dropped only after the command (and its process group) has ended.
 struct Spawned {
@@ -726,11 +850,54 @@ struct Spawned {
     proxy: Option<egress::Proxy>,
     #[cfg(unix)]
     tracked: Option<Tracked>,
+    /// The run's job, shared with the [`Group`] that may end it from another thread; `None` where there are no jobs.
+    job: Option<std::sync::Arc<Job>>,
+    /// A shell's start signal (Windows PowerShell); `None` for every other run, whose clock starts at the spawn.
     #[cfg(windows)]
-    _job: Option<Job>,
+    start: Option<crate::winsys::StartEvent>,
+    /// What the shell's module asks to be done with the result.
+    post: Option<Post>,
     // Dropped last (fields drop in order): the Landlock ruleset and the temp folder the command may still use.
     _guard: Guard,
     _temp: Option<TempDir>,
+}
+
+impl Spawned {
+    /// Ends the command and everything it started. With a job (Windows) the job is terminated: every process in it, and no
+    /// process can leave it, which `taskkill /T` could not promise, since it walks parent links that a dead parent breaks
+    /// (and no `taskkill` process is started, which costs a start of its own on every command).
+    fn kill(&mut self) {
+        if let Some(job) = &self.job {
+            job.terminate();
+
+            let _ = self.child.kill();
+
+            return;
+        }
+
+        kill_tree(&mut self.child);
+    }
+
+    /// Whether the command's own clock has not started because its shell has not said it is up.
+    fn awaiting_start(&self) -> bool {
+        #[cfg(windows)]
+        {
+            self.start.as_ref().is_some_and(|event| !event.is_set())
+        }
+        #[cfg(not(windows))]
+        {
+            false
+        }
+    }
+}
+
+/// The variables a cleared run keeps, with the values this process has: [`SANDBOX_ENV`], and on Windows [`WINDOWS_ENV`].
+fn cleared_environment() -> Vec<(&'static str, std::ffi::OsString)> {
+    SANDBOX_ENV
+        .iter()
+        .chain(WINDOWS_ENV)
+        .filter_map(|name| std::env::var_os(name).map(|value| (*name, value)))
+        .collect()
 }
 
 /// Starts `line` in `cwd` with stdout and stderr piped and stdin closed. With a `sandbox` policy it starts confined or
@@ -740,6 +907,8 @@ fn spawn(
     cwd: &Path,
     sandbox: Option<&Policy>,
     clear_env: bool,
+    dialect: Dialect,
+    require_job: bool,
     env: &[(String, String)],
 ) -> Result<Spawned, String> {
     let temp = sandbox.map(|_| TempDir::new("neore-shell")).transpose()?;
@@ -760,18 +929,20 @@ fn spawn(
         policy
     });
     // Holds the Landlock ruleset open until the child has it; closed with the run.
-    let (mut command, guard) = command(line, policy.as_ref())?;
+    let cleared = sandbox.is_some() || clear_env;
+    let (mut command, guard, launch) = command(line, policy.as_ref(), dialect, cleared)?;
 
-    if sandbox.is_some() || clear_env {
+    if cleared {
         // An allowlist, not the user's environment: no D-Bus, ssh-agent, GPG or runtime-dir variables that point at
         // IPC, and none of a parent's secrets. A caller can ask for it without a sandbox (`clear_env`); nothing
         // asks for less than a sandboxed run gets.
         command.env_clear();
 
-        for name in SANDBOX_ENV {
-            if let Some(value) = std::env::var_os(name) {
-                command.env(name, value);
-            }
+        command.envs(cleared_environment());
+
+        // What the shell's own module wants set in a cleared environment.
+        if let Some(launch) = &launch {
+            command.envs(launch.env.iter().map(|(name, value)| (name, value)));
         }
     }
 
@@ -791,21 +962,52 @@ fn spawn(
         command.envs(egress::proxy_env(proxy.port()));
     }
 
+    // A shell that says when it is up is told the name of the event to signal. A start event that cannot be made is a run that
+    // is not started: the clock would otherwise count the shell's start as the command's time.
+    #[cfg(windows)]
+    let start = match &launch {
+        Some(launch) => {
+            let (event, name) = crate::winsys::StartEvent::new()?;
+
+            command.env(launch.start_variable, name);
+
+            Some(event)
+        }
+        None => None,
+    };
+
     SPAWN_GATE.with(|gate| gate.borrow().as_ref().map_or(Ok(()), |gate| gate()))?;
 
+    // Windows: the ordinary form of the folder, which `cmd`, git and node accept as a current folder (a verbatim one is not).
     let spawned = command
-        .current_dir(cwd)
+        .current_dir(crate::winpath::plain(cwd))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn();
 
-    let child = spawned.map_err(|error| match sandbox {
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut child = spawned.map_err(|error| match sandbox {
         Some(_) => format!("could not start the sandboxed shell: {error}"),
-        None => format!("could not start the shell: {error}"),
+        None => format!(
+            "could not start {}: {error}",
+            command.get_program().to_string_lossy()
+        ),
     })?;
+    let job = job_for(&child);
+
+    // A caller that needs the tree held (the first-party agent's tools) gets a command that is ended, not run without its job.
     #[cfg(windows)]
-    let job = Job::attach(&child);
+    if require_job && job.is_none() {
+        let _ = child.kill();
+        let _ = child.wait();
+
+        return Err("the command could not be placed in a job that ends it with its processes, so it was not run".into());
+    }
+
+    #[cfg(not(windows))]
+    let _ = require_job;
+
     #[cfg(unix)]
     let tracked = Some(Tracked::new(child.id()));
 
@@ -814,8 +1016,13 @@ fn spawn(
         proxy,
         #[cfg(unix)]
         tracked,
+        job,
         #[cfg(windows)]
-        _job: job,
+        start,
+        post: launch.map(|launch| Post {
+            clean: launch.clean,
+            not_started_exit: launch.not_started_exit,
+        }),
         _guard: guard,
         _temp: temp,
     })
@@ -856,7 +1063,7 @@ fn abandon<const N: usize>(
     readers: [thread::JoinHandle<()>; N],
     stop: &AtomicBool,
 ) {
-    kill_tree(&mut spawned.child);
+    spawned.kill();
     #[cfg(unix)]
     drop(spawned.tracked.take());
     let _ = spawned.child.wait();
@@ -907,6 +1114,8 @@ pub fn run(
             cap,
             sandbox,
             clear_env: false,
+            dialect: Dialect::Native,
+            require_job: false,
             owner: None,
         },
     )
@@ -918,10 +1127,14 @@ pub struct RunOptions<'a> {
     /// The most output kept; the rest is read and dropped.
     pub cap: usize,
     pub sandbox: Option<&'a Policy>,
-    /// Clear the environment of an unsandboxed command: only the names in [`SANDBOX_ENV`] stay. A sandboxed command is
-    /// cleared either way. Not meant for Windows, where that list is too short for `cmd` to start well (no sandbox
-    /// exists there, so no existing caller reaches it).
+    /// Clear the environment of an unsandboxed command: only the names in [`SANDBOX_ENV`] stay, and on Windows those of
+    /// [`WINDOWS_ENV`]. A sandboxed command is cleared either way.
     pub clear_env: bool,
+    /// The shell on Windows (and nothing elsewhere): `cmd` as ever, or PowerShell for the first-party agent.
+    pub dialect: Dialect,
+    /// Refuse to run a command that cannot be put in a job of its own, so it ends with its whole tree (Windows; where there
+    /// are no jobs a process group does that and this has no effect).
+    pub require_job: bool,
     /// The group that may end this run from outside.
     pub owner: Option<Owner<'a>>,
 }
@@ -938,6 +1151,8 @@ pub struct Group {
 #[derive(Default)]
 struct GroupState {
     pids: Vec<u32>,
+    /// Windows: the run's job, by raw handle, beside its pid. A run leaves the list before its job is closed.
+    jobs: Vec<(u32, std::sync::Arc<Job>)>,
     /// Counts the kills: an [`Owner`] taken before one is ended by it, whether or not its process existed yet.
     epoch: u64,
 }
@@ -953,7 +1168,7 @@ impl Group {
     }
 
     /// Ends every run that belongs to the group now, and every one whose [`Owner`] was taken earlier and has no process
-    /// yet. Where a process group is not the handle (Windows), a run sees the kill in its wait loop and ends itself.
+    /// yet. Where a process group is the handle it is signalled; on Windows each run's job is terminated.
     pub fn kill_all(&self) {
         let mut state = self.state.lock().unwrap();
 
@@ -962,6 +1177,10 @@ impl Group {
         #[cfg(unix)]
         for pid in &state.pids {
             kill_group(*pid);
+        }
+
+        for (_, job) in &state.jobs {
+            job.terminate();
         }
     }
 }
@@ -983,14 +1202,23 @@ impl Owner<'_> {
 struct Member<'a>(&'a Group, u32);
 
 impl<'a> Member<'a> {
-    fn join(owner: &Owner<'a>, pid: u32) -> Member<'a> {
+    fn join(owner: &Owner<'a>, pid: u32, job: Option<std::sync::Arc<Job>>) -> Member<'a> {
         let mut state = owner.group.state.lock().unwrap();
+        // A kill that came between the owner being taken and this process existing ends it on the spot.
+        let ended = state.epoch != owner.epoch;
 
         state.pids.push(pid);
 
-        // A kill that came between the owner being taken and this process existing ends it on the spot.
+        if let Some(job) = job {
+            if ended {
+                job.terminate();
+            }
+
+            state.jobs.push((pid, job));
+        }
+
         #[cfg(unix)]
-        if state.epoch != owner.epoch {
+        if ended {
             kill_group(pid);
         }
 
@@ -1000,26 +1228,32 @@ impl<'a> Member<'a> {
 
 impl Drop for Member<'_> {
     fn drop(&mut self) {
-        self.0
-            .state
-            .lock()
-            .unwrap()
-            .pids
-            .retain(|pid| *pid != self.1);
+        let mut state = self.0.state.lock().unwrap();
+
+        state.pids.retain(|pid| *pid != self.1);
+        state.jobs.retain(|(pid, _)| *pid != self.1);
     }
 }
 
 /// [`run`] with every option. A run its [`Owner`] ended returns `Err("cancelled")`.
 pub fn run_with(line: &str, cwd: &Path, options: &RunOptions) -> Result<ShellOutput, String> {
-    let mut spawned = spawn(line, cwd, options.sandbox, options.clear_env, &[])?;
+    let mut spawned = spawn(
+        line,
+        cwd,
+        options.sandbox,
+        options.clear_env,
+        options.dialect,
+        options.require_job,
+        &[],
+    )?;
     let buffer = Arc::new(Mutex::new(Capture::default()));
     let stop = Arc::new(AtomicBool::new(false));
     let readers = read_output(&mut spawned, &buffer, options.cap, &stop, store)?;
     let member = options
         .owner
         .as_ref()
-        .map(|owner| Member::join(owner, spawned.child.id()));
-    let started = Instant::now();
+        .map(|owner| Member::join(owner, spawned.child.id(), spawned.job.clone()));
+    let mut clock = RunClock::new(Instant::now(), options.timeout, spawned.awaiting_start());
     let (mut timed_out, mut cancelled, mut failure) = (false, false, None);
 
     // The shell is left unreaped until its tree has been killed, so its pid and group id cannot name another process yet.
@@ -1031,11 +1265,20 @@ pub fn run_with(line: &str, cwd: &Path, options: &RunOptions) -> Result<ShellOut
 
         match has_exited(&mut spawned.child) {
             Ok(true) => break,
-            Ok(false) if started.elapsed() >= options.timeout => {
-                timed_out = true;
-                break;
-            }
-            Ok(false) => thread::sleep(Duration::from_millis(25)),
+            Ok(false) => match clock.poll(Instant::now(), spawned.awaiting_start()) {
+                Some(Expired::Timeout) => {
+                    timed_out = true;
+                    break;
+                }
+                Some(Expired::NotStarted) => {
+                    failure = Some(format!(
+                        "the shell did not start within {} s, so the command was not run",
+                        SHELL_START_LIMIT.as_secs()
+                    ));
+                    break;
+                }
+                None => thread::sleep(Duration::from_millis(25)),
+            },
             Err(error) => {
                 failure = Some(error.to_string());
                 break;
@@ -1043,9 +1286,13 @@ pub fn run_with(line: &str, cwd: &Path, options: &RunOptions) -> Result<ShellOut
         }
     }
 
+    // A shell that said it was up and exited before the loop's next look is still a shell that started: look once more,
+    // before it is killed, or a quick command reads as one whose shell never signalled.
+    let _ = clock.poll(Instant::now(), spawned.awaiting_start());
+
     // Whatever the command started and left running dies with it, however the wait ended; output it already
     // wrote stays readable in the pipe.
-    kill_tree(&mut spawned.child);
+    spawned.kill();
 
     // Out of its group before it is reaped: once reaped its number may be someone else's.
     drop(member);
@@ -1059,6 +1306,20 @@ pub fn run_with(line: &str, cwd: &Path, options: &RunOptions) -> Result<ShellOut
     // The readers are joined: once stopped they leave within a poll slice, so nothing is written after the output is read.
     finish_readers(readers, &stop);
 
+    // A shell that said it could not signal its start (the signal is the proof the command ran) never ran the command.
+    if let Some(post) = &spawned.post {
+        if failure.is_none()
+            && !cancelled
+            && never_started(
+                status.and_then(|status| status.code()),
+                post.not_started_exit,
+                !spawned.awaiting_start(),
+            )
+        {
+            failure = Some("the shell could not signal its start (ConstrainedLanguage mode or a policy?), so the command was not run".into());
+        }
+    }
+
     if let Some(error) = failure {
         return Err(error);
     }
@@ -1071,6 +1332,10 @@ pub fn run_with(line: &str, cwd: &Path, options: &RunOptions) -> Result<ShellOut
     let exit_code = status.and_then(|status| status.code());
     let mut output = String::from_utf8_lossy(&bytes).into_owned();
 
+    if let Some(post) = &spawned.post {
+        output = (post.clean)(&output);
+    }
+
     // A failed run that asked the filter for a host it does not list: say so, or the failure reads as a broken network.
     if let Some(proxy) = spawned.proxy.as_ref().filter(|_| exit_code != Some(0)) {
         output.push_str(&proxy.refused_note());
@@ -1081,6 +1346,7 @@ pub fn run_with(line: &str, cwd: &Path, options: &RunOptions) -> Result<ShellOut
         output,
         timed_out,
         truncated,
+        started: clock.started(),
     })
 }
 
@@ -1227,7 +1493,15 @@ impl Terminal {
         cap: usize,
         timeout: Duration,
     ) -> Result<Terminal, String> {
-        let mut spawned = spawn(line, cwd, spec.sandbox, false, spec.env)?;
+        let mut spawned = spawn(
+            line,
+            cwd,
+            spec.sandbox,
+            false,
+            Dialect::Native,
+            false,
+            spec.env,
+        )?;
         let buffer = Arc::new(Mutex::new(Capture::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let readers = read_output(&mut spawned, &buffer, cap, &stop, store_tail)?;
@@ -1249,6 +1523,7 @@ impl Terminal {
             Arc<AtomicBool>,
         )>(1);
         let watcher = thread::Builder::new().spawn(move || {
+            crate::thread_hardening::this_thread();
             let Ok((mut spawned, readers, stop)) = handed.recv() else {
                 return;
             };
@@ -1265,7 +1540,7 @@ impl Terminal {
                 }
             }
 
-            kill_tree(&mut spawned.child);
+            spawned.kill();
             // Reaping returns the group id to the system: from here no signal from `signal_now` or `kill_running` may reach it.
             #[cfg(unix)]
             drop(spawned.tracked.take());
@@ -1395,6 +1670,57 @@ pub fn end_now<'a>(terminals: impl IntoIterator<Item = &'a Terminal>, limit: Dur
 mod tests {
     use super::*;
     use crate::test_dir::TestDir;
+
+    /// The clocks of a run, driven with instants made up here, so nothing waits.
+    #[test]
+    fn a_runs_timeout_counts_from_the_start_signal_and_the_shells_own_start_has_its_limit() {
+        let t0 = Instant::now();
+        let at = |seconds: u64| t0 + Duration::from_secs(seconds);
+        let timeout = Duration::from_secs(10);
+
+        // A run with no start signal: the clock is the spawn's.
+        let mut plain = RunClock::new(t0, timeout, false);
+
+        assert_eq!(plain.poll(at(9), false), None);
+        assert_eq!(plain.poll(at(10), false), Some(Expired::Timeout));
+        assert!(plain.started());
+
+        // A shell that has not said it is up for longer than the timeout, but less than the limit, is not expired: the
+        // command has not started.
+        let mut shell = RunClock::new(t0, timeout, true);
+
+        assert!(!shell.started());
+        assert_eq!(shell.poll(at(30), true), None);
+        assert_eq!(shell.poll(at(119), true), None);
+        assert!(!shell.started());
+
+        // Past the limit with no signal it is a start failure.
+        assert_eq!(shell.poll(at(120), true), Some(Expired::NotStarted));
+
+        // The signal starts the command's clock at the poll that sees it, and the timeout counts from there.
+        let mut signalled = RunClock::new(t0, timeout, true);
+
+        assert_eq!(signalled.poll(at(25), true), None);
+        assert_eq!(signalled.poll(at(26), false), None);
+        assert!(signalled.started());
+        assert_eq!(signalled.poll(at(35), false), None);
+        assert_eq!(signalled.poll(at(36), false), Some(Expired::Timeout));
+
+        // Once started, the start limit no longer applies, however long the command has been going.
+        let mut late = RunClock::new(t0, Duration::from_secs(500), true);
+
+        assert_eq!(late.poll(at(100), false), None);
+        assert_eq!(late.poll(at(300), false), None);
+    }
+
+    #[test]
+    fn a_shell_that_exited_with_the_not_started_code_before_signalling_never_ran_the_command() {
+        assert!(never_started(Some(20051), 20051, false));
+        // After the signal that number is the command's own `exit`.
+        assert!(!never_started(Some(20051), 20051, true));
+        assert!(!never_started(Some(0), 20051, false));
+        assert!(!never_started(None, 20051, false));
+    }
 
     #[allow(dead_code)]
     fn tier(network: bool) -> NetworkTier {
@@ -1881,6 +2207,8 @@ mod tests {
                 cap: 4096,
                 sandbox: None,
                 clear_env: true,
+                dialect: Dialect::Native,
+                require_job: false,
                 owner: Some(owner),
             },
         )
@@ -2027,6 +2355,8 @@ mod tests {
                     cap: 4096,
                     sandbox: None,
                     clear_env,
+                    dialect: Dialect::Native,
+                    require_job: false,
                     owner: None,
                 },
             )

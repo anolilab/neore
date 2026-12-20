@@ -75,6 +75,23 @@ required-features = ["agent"]
 name = "agent_hardening"
 required-features = ["agent"]
 
+# The same agent on Windows: its tools' paths, its PowerShell, its process hardening and its process tree.
+[[test]]
+name = "agent_windows_paths"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_windows_shell"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_windows_process"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_windows_speed"
+required-features = ["agent"]
+
 [dev-dependencies]
 device-core = { path = ".", default-features = false, features = ["test-support"] }
 pretty_assertions = "1"
@@ -106,4 +123,19 @@ keyring = { version = "3", features = ["apple-native"], optional = true }
 [target.'cfg(windows)'.dependencies]
 # The pairing secret (`store.rs`) in the Windows credential store.
 keyring = { version = "3", features = ["windows-native"], optional = true }
-windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading"] }
+# Job Objects (`shell.rs`, `agent/winproc.rs`), the agent's own process security descriptor, console stop events and the
+# file handle checks of `fs.rs`.
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_ErrorReporting",
+    "Win32_System_JobObjects",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }

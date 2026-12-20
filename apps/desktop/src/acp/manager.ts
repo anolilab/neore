@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { CapabilityReport } from "@neore/ai/capabilities";
 
+import { requireSupported } from "./agent-platform";
 import { reportFromHandshake } from "./capabilities";
 import type { CheckpointRoot, Checkpoints } from "./checkpoints";
 import { rootIdOf } from "./checkpoints";
@@ -33,7 +34,6 @@ import { PREVIEW_REASON, PreviewController } from "./preview/controller";
 import type { OpenablePreview } from "./preview/eligibility";
 import { probeHttp } from "./preview/probe";
 import type { AgentProcess, Spawner } from "./process";
-import { acpSupported } from "./process";
 import { PromptNotSentError } from "./prompt-not-sent";
 import type { Handshake } from "./protocol";
 import { initialize } from "./protocol";
@@ -98,12 +98,6 @@ const preparedWithin = async (prepare: () => Promise<string>, ms: number): Promi
         // The build may still fail after it lost the race: nobody is left to hear it.
         // eslint-disable-next-line unicorn/prefer-await -- the race is over; this only keeps a late rejection from being unhandled
         building.catch(() => undefined);
-    }
-};
-
-const requireSupported = (): void => {
-    if (!acpSupported) {
-        throw new Error("coding agents are not supported on Windows yet");
     }
 };
 
@@ -216,8 +210,13 @@ export interface ManagerOptions {
      * agent answered, and closed as soon as it ended or its start failed; the core opens only a session its own check of the start announced.
      */
     openSessions?: { closed: (sessionId: string) => void; opened: (sessionId: string) => boolean };
+
     /** `device-core`'s `acpSpawnPlanAsync`, parsed. Throws when the agent or folder is not allowed. */
     plan: (agentKey: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan;
+    /** The platform the agents' commands are judged for (default this one); a test injects its own. */
+    platform?: NodeJS.Platform;
+    /** The command and arguments `agentKey` is registered with, read from the core's view as it is now: judged before anything is planned or closed. */
+    registered?: (agentKey: string) => Pick<SpawnPlan, "args" | "command"> | undefined;
     /** Held while any of this manager's turns runs, so the computer does not sleep mid-turn (`keep-awake.ts`). */
     sleepLock?: SleepLock;
     spawn: Spawner;
@@ -368,9 +367,10 @@ export class AcpManager {
             secretLength: number;
         }) => Promise<Result>,
     ): Promise<Result> {
-        requireSupported();
+        this.refuseUnsupported(agentKey);
 
         const { child, plan } = await this.planCurrent(agentKey, folder, (made) => {
+            requireSupported(made, this.options.platform);
             // The plan is made off the main thread: the server's removal can have begun meanwhile. A sign-out holds the
             // agent and runs through here itself, so it is not refused.
             this.refuseRetired();
@@ -451,9 +451,10 @@ export class AcpManager {
         folder: string,
         remote?: { forkSessionId?: string; guidanceMayBeHeld?: boolean; nativeSessionId?: string; sessionId: string; threadId: string },
     ): Promise<string> {
-        requireSupported();
-        // Before anything is closed: a start refused for a sign-out must not end the thread's session either.
+        // Before anything is closed: a start refused for a sign-out, or for a platform that cannot run the agent, must not end
+        // the thread's session either.
         this.refuseHeld(agentKey);
+        this.refuseUnsupported(agentKey);
 
         // The backend ends a thread's session when it starts the next one in that thread (an agent switch, `/clear`): the
         // one this computer still runs for it is closed, or every switch or clear would leave an agent process behind.
@@ -483,6 +484,7 @@ export class AcpManager {
             // Spawned and registered in the continuation that checked the plan is current: a revocation queued behind
             // the plan finds the session and closes it, instead of missing a process not registered yet.
             session = await this.planCurrent(agentKey, folder, (plan) => {
+                requireSupported(plan, this.options.platform);
                 // The session takes over the place the start held.
                 this.starting -= 1;
                 holding = false;
@@ -1037,6 +1039,18 @@ export class AcpManager {
         }
 
         return false;
+    }
+
+    /**
+     * Throws when the platform cannot run the agent as registered. The plan is judged again once it is made (it names the
+     * command the core resolved), but by then a superseded session may be closed: this first look comes before any of that.
+     */
+    private refuseUnsupported(agentKey: string): void {
+        const registered = this.options.registered?.(agentKey);
+
+        if (registered !== undefined) {
+            requireSupported(registered, this.options.platform);
+        }
     }
 
     private refuseHeld(agentKey: string): void {

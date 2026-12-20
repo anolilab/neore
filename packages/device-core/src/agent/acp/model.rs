@@ -222,6 +222,7 @@ impl Agent {
         turn.call = call;
 
         thread::spawn(move || {
+            crate::thread_hardening::this_thread();
             let result = catch_unwind(AssertUnwindSafe(|| {
                 provider.stream(&request, &flag, &mut |delta| {
                     let _ = tx.send(Ev::Model(call, ModelEv::Delta(delta)));

@@ -712,7 +712,7 @@ jobs:
               env:
                   NEORE_REQUIRE_SANDBOX: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
                   NEORE_REQUIRE_SSHD: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
-              run: "cargo test --manifest-path packages/device-core/Cargo.toml"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-fail-fast"
 
             # The `headless` feature (a machine that pairs itself by code, `headless/`) is off by default, so the
             # run above never compiles it. Its tests use an in-memory keychain, so they need no desktop keychain.
@@ -730,14 +730,65 @@ jobs:
             # The `agent` feature (`neore-host agent`, the first-party coding agent) is off by default too, yet
             # `host-bundle.mjs` ships the host binary with it. Like the main run it requires the sandbox, so the
             # sandboxed vectors cannot skip silently; its tests drive the agent against a local scripted model (the tools called
-            # directly, over ACP, and the built binary's hardening, whose Unix-only files are empty on Windows). The
+            # directly, over ACP, and the built binary's hardening, whose Unix-only files are empty on Windows, where
+            # the `agent_windows_*` files run in the steps below: paths, PowerShell, the process's own security descriptor and its job). The
             # rest of the suite runs without the feature in the step below, so only what the feature adds runs here.
+            # NEORE_REQUIRE_SANDBOX stays unset on Windows: it has no sandbox until the confinement slice.
             - name: "Run the agent feature's tests"
               timeout-minutes: 20
               shell: "bash"
               env:
                   NEORE_REQUIRE_SANDBOX: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
-              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent --test agent_robustness --test agent_binary --test agent_tools --test agent_guard --test agent_session --test agent_hardening && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --lib -- agent:: net::"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent --test agent_robustness --test agent_binary --test agent_tools --test agent_guard --test agent_session --test agent_hardening --no-fail-fast && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --lib --no-fail-fast -- agent:: net::"
+
+            # The Windows-only agent suites, one binary per step, so a failure in one does not hide behind another's and
+            # one run reports every failing test. Two test threads: each PowerShell start is heavy on a 2-core runner.
+            # `NEORE_REQUIRE_SHORT_NAMES` turns the 8.3 rows from "left out where the volume has no short names" into failures.
+            - name: "Run the Windows agent tests: paths and files"
+              if: "matrix.os == 'windows-latest'"
+              timeout-minutes: 20
+              shell: "bash"
+              env:
+                  NEORE_REQUIRE_SHORT_NAMES: "1"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent_windows_paths --no-fail-fast -- --test-threads=2"
+
+            - name: "Run the Windows agent tests: PowerShell"
+              if: "matrix.os == 'windows-latest'"
+              timeout-minutes: 20
+              shell: "bash"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent_windows_shell --no-fail-fast -- --test-threads=2"
+
+            - name: "Run the Windows agent tests: process, descriptors and handles"
+              if: "matrix.os == 'windows-latest'"
+              timeout-minutes: 20
+              shell: "bash"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent_windows_process --no-fail-fast -- --test-threads=2"
+
+            # The start-time check runs alone, on one thread, so no other test's PowerShell competes for the 2 cores while it
+            # measures; it runs only with the variable set.
+            - name: "Run the Windows agent tests: start time"
+              if: "matrix.os == 'windows-latest'"
+              timeout-minutes: 10
+              shell: "bash"
+              env:
+                  NEORE_REQUIRE_FAST_START: "1"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent_windows_speed --no-fail-fast -- --test-threads=1"
+
+            # The `agent_windows_*.rs` files are empty off Windows and a `cfg` mistake would empty them here too, with the
+            # steps above still green: this one compares the `#[test]` functions in the files with the tests the four
+            # binaries list, so none can go missing unseen.
+            - name: "Require the Windows-only agent tests to be built"
+              if: "matrix.os == 'windows-latest'"
+              shell: "pwsh"
+              run: |
+                  $written = (Get-ChildItem packages/device-core/tests -Filter 'agent_windows_*.rs' | Select-String -Pattern '^\s*#\[test\]').Count
+                  $listed = 0
+                  foreach ($binary in 'agent_windows_paths', 'agent_windows_shell', 'agent_windows_process', 'agent_windows_speed') {
+                      $list = cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test $binary -- --list 2>&1 | Out-String
+                      $listed += ([regex]::Matches($list, ': test')).Count
+                  }
+                  if ($written -eq 0 -or $listed -ne $written) { throw "$listed Windows agent tests are built but $written are written: a cfg gate removed some" }
+                  Write-Output "$listed Windows agent tests are built"
 
             # Records whether this runner's OpenSSH can multiplex (ControlMaster), for the plan's S5 note. The
             # step fails when it cannot reach a verdict (no sshd, no login), so a broken setup gets fixed.
@@ -754,7 +805,7 @@ jobs:
               shell: "bash"
               env:
                   NEORE_REQUIRE_SANDBOX: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
-              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --no-fail-fast"
 
             # The host holds no pairing, so it must not link the keyring (or libdbus, which the
             # keyring's Secret Service backend needs). Runs after libdbus-dev is installed, so a
@@ -991,7 +1042,9 @@ jobs:
             - name: "Cache Rust build"
               uses: "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0" # v2.9.3
               with:
-                  workspaces: "packages/device-core-node -> target"
+                  workspaces: |
+                      packages/device-core-node -> target
+                      packages/device-core -> target
 
             - name: "Build the device-execution addon"
               run: "pnpm --filter @neore/device-core-node run build"
@@ -1006,6 +1059,34 @@ jobs:
 
             - name: "Smoke-test the bundles and the addon"
               run: "pnpm --filter @neore/desktop run smoke"
+
+            # Neore's own agent on Windows, through the desktop's real session code: the per-agent platform gate lets it
+            # start, its stop is the end of its input, and the app's quit ends it. Built here, and a missing binary fails.
+            - name: "Build neore-host with the agent feature (Windows)"
+              run: "cargo build --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --bin neore-host"
+
+            - name: "Run the first-party agent's desktop test (Windows)"
+              env:
+                  NEORE_HOST_BIN: "${{ github.workspace }}\\packages\\device-core\\target\\debug\\neore-host.exe"
+                  NEORE_REQUIRE_AGENT_BIN: "1"
+              run: "pnpm --filter @neore/desktop exec vitest run src/acp/agent-binary.test.ts src/acp/agent-platform.test.ts src/acp/process.tree.test.ts"
+
+            # The host bundle's Windows target: built as the release builds it (no keyring, with the agent), after proving the
+            # keyring check would refuse the pairing half, then run once: the shipped binary carries the agent and ends
+            # when its input does. The binary is NOT Authenticode signed (the owner's step; `host-bundle.mjs` says so).
+            - name: "Prove the keyring refusal for the Windows host"
+              run: "node apps/desktop/scripts/host-bundle.mjs refusal x86_64-pc-windows-msvc"
+
+            - name: "Build the Windows host binary"
+              run: "node apps/desktop/scripts/host-bundle.mjs build x86_64-pc-windows-msvc"
+
+            - name: "Run the Windows host binary and write its manifest entry"
+              shell: "cmd"
+              run: |
+                  apps\desktop\host-bundle\neore-host-x86_64-pc-windows-msvc.exe agent < NUL
+                  if errorlevel 1 exit /b 1
+                  node apps/desktop/scripts/host-bundle.mjs manifest --allow-partial
+                  findstr /C:"x86_64-pc-windows-msvc" apps\desktop\host-bundle\manifest.json
 
             # The shell on a real ConPTY: the host process, the session and the shell selection. The rest of the
             # desktop unit tests are not part of this job yet.

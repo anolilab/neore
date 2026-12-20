@@ -15,7 +15,7 @@ const SECRET_FILES: &[&str] = &[".npmrc", ".netrc", ".pgpass"];
 /// The name as a case-insensitive file system reads it. A plain lower-casing misses spellings those systems fold to ASCII
 /// (`ſ` U+017F is `s`, so `.ſsh` opens `.ssh`); going up to upper case and back down folds them too, and over-folding only
 /// refuses a few more odd names.
-fn folded(name: &str) -> String {
+pub(crate) fn folded(name: &str) -> String {
     name.chars()
         .flat_map(char::to_uppercase)
         .flat_map(char::to_lowercase)

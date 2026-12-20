@@ -1,4 +1,4 @@
-//! The first-party agent's tools: `read_file`, `write_file`, `edit_file`, `list` and `bash`.
+//! The first-party agent's tools: `read_file`, `write_file`, `edit_file`, `list` and `bash` (`powershell` on Windows).
 //!
 //! Every one is planned by the `actions` half of the crate, as the chat-side device tools are, with the confinement the
 //! agent's tool path turns on: the child's environment cleared, other processes hidden, protected paths, no write to a
@@ -27,6 +27,15 @@ use crate::agent_policy::Resolved;
 use crate::fs::{self, Contents};
 use crate::sandbox;
 use crate::shell::{Group, TempDir};
+
+/// What the command tool is called and says about itself: `bash` where the shell is `sh`, `powershell` where it is
+/// PowerShell, with its quoting rules ([`crate::powershell::DESCRIPTION`]), so the model writes the right dialect.
+const SHELL_TOOL: &str = if cfg!(windows) { "powershell" } else { "bash" };
+const SHELL_DESCRIPTION: &str = if cfg!(windows) {
+    crate::powershell::DESCRIPTION
+} else {
+    "Runs one shell command in the working folder, in the sandbox, with no network unless the person allowed it. It stops after timeout seconds (default 60, at most 600). Long output is cut in the middle; the whole of it is kept in a file whose path is given, which read_file can read."
+};
 
 /// Lines `read_file` shows when the model gives no limit, and the most it ever shows.
 const DEFAULT_LINES: usize = 2000;
@@ -273,17 +282,43 @@ impl Toolkit {
         }
     }
 
-    /// A model's path as an absolute one: relative to the session's folder, never to anything else.
-    pub(super) fn absolute(cwd: &Path, raw: &str) -> String {
+    /// A model's path as an absolute one: relative to the session's folder, never to anything else. On Windows the text is
+    /// judged first ([`crate::winpath::refuse`]: a data stream, a trailing dot, a device name, a network path) and an
+    /// existing path is spelled in full, so a short name (`GIT~1`) cannot hide what a protected-path rule looks for.
+    pub(super) fn absolute(cwd: &Path, raw: &str) -> Result<String, String> {
         let raw = raw.trim();
 
-        if raw.is_empty() {
-            cwd.to_string_lossy().into_owned()
-        } else if Path::new(raw).is_absolute() {
-            raw.to_owned()
-        } else {
-            cwd.join(raw).to_string_lossy().into_owned()
+        if cfg!(windows) {
+            crate::winpath::refuse(raw)?;
         }
+
+        let joined = if raw.is_empty() {
+            cwd.to_path_buf()
+        } else if Path::new(raw).is_absolute() {
+            PathBuf::from(raw)
+        } else {
+            cwd.join(raw)
+        };
+        #[cfg(windows)]
+        let joined = crate::winpath::long_path(&joined);
+
+        Ok(joined.to_string_lossy().into_owned())
+    }
+
+    /// Windows has no sandbox yet, and the file tools are one of the two ways the agent changes the person's computer (the
+    /// other is its command tool): they refuse unless the person turned "Require sandbox" off, as the command tool does.
+    /// Elsewhere a file tool needs no sandbox: its confinement is the path check.
+    fn refuse_writes_without_a_sandbox(&self) -> Result<(), String> {
+        let active = self.active()?;
+
+        if !cfg!(windows) {
+            return Ok(());
+        }
+
+        sandbox::require_for_files(
+            &actions::support_for(&active.confinement),
+            active.shell.allow_unsandboxed,
+        )
     }
 
     pub(super) fn plan(&self, tool: &str, input: &Value) -> Result<Action, String> {
@@ -302,7 +337,7 @@ impl Toolkit {
     /// A file's canonical path and what is in it, for a read inside the approved folders or the agent's scratch folder.
     fn read_contents(&self, cwd: &Path, raw: &str) -> Result<(PathBuf, Contents), String> {
         let active = self.active()?;
-        let absolute = Self::absolute(cwd, raw);
+        let absolute = Self::absolute(cwd, raw)?;
         let in_scratch = std::fs::canonicalize(&absolute)
             .is_ok_and(|real| real.starts_with(active.scratch.path()));
 
@@ -400,8 +435,11 @@ impl Toolkit {
         let active = self.active()?;
         let cwd = self.working(ctx)?;
         let content = text_arg(input, "content")?;
+
+        self.refuse_writes_without_a_sandbox()?;
+
         let path = fs::resolve_for_write(
-            &Self::absolute(&cwd, text_arg(input, "path")?),
+            &Self::absolute(&cwd, text_arg(input, "path")?)?,
             &active.roots,
         )?;
 
@@ -461,8 +499,11 @@ impl Toolkit {
             .get("replace_all")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+
+        self.refuse_writes_without_a_sandbox()?;
+
         let path = fs::resolve_for_write(
-            &Self::absolute(&cwd, text_arg(input, "path")?),
+            &Self::absolute(&cwd, text_arg(input, "path")?)?,
             &active.roots,
         )?;
 
@@ -527,7 +568,7 @@ impl Toolkit {
         let active = self.active()?;
         let cwd = self.working(ctx)?;
         let raw = input.get("path").and_then(Value::as_str).unwrap_or("");
-        let planned = self.plan("fs_list", &json!({ "path": Self::absolute(&cwd, raw) }))?;
+        let planned = self.plan("fs_list", &json!({ "path": Self::absolute(&cwd, raw)? }))?;
         let outcome = actions::run(
             planned,
             &active.roots,
@@ -619,8 +660,8 @@ impl Tool for Builtin {
                 json!({ "type": "object", "properties": { "path": { "type": "string" } } }),
             ),
             Kind::Bash => (
-                "bash",
-                "Runs one shell command in the working folder, in the sandbox, with no network unless the person allowed it. It stops after timeout seconds (default 60, at most 600). Long output is cut in the middle; the whole of it is kept in a file whose path is given, which read_file can read.",
+                SHELL_TOOL,
+                SHELL_DESCRIPTION,
                 json!({ "type": "object", "properties": {
                     "command": { "type": "string" },
                     "timeout": { "type": "integer", "minimum": 1, "maximum": 600 },
@@ -688,10 +729,14 @@ impl Tool for Builtin {
                 let Ok(cwd) = self.kit.working(ctx) else {
                     return false;
                 };
-                let asked = PathBuf::from(Toolkit::absolute(
+                // A path the tool will refuse anyway is not worth a question.
+                let Ok(asked) = Toolkit::absolute(
                     &cwd,
                     input.get("path").and_then(Value::as_str).unwrap_or(""),
-                ));
+                ) else {
+                    return false;
+                };
+                let asked = PathBuf::from(asked);
 
                 looks_secret(&asked)
                     || std::fs::canonicalize(&asked).is_ok_and(|real| looks_secret(&real))
@@ -715,5 +760,22 @@ impl Tool for Builtin {
 
     fn shutdown(&self) {
         self.kit.shutdown();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_is_judged_by_its_text_on_windows_only() {
+        let cwd = Path::new(if cfg!(windows) { r"C:\work" } else { "/work" });
+
+        for odd in ["file.txt:stream", "NUL", "a.", "//server/share/x"] {
+            // On Windows these are refused by name; on Unix they are ordinary names (a colon is a legal character).
+            assert_eq!(Toolkit::absolute(cwd, odd).is_err(), cfg!(windows), "{odd}");
+        }
+
+        assert!(Toolkit::absolute(cwd, "src/main.rs").is_ok());
     }
 }

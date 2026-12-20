@@ -30,6 +30,28 @@ pub const TARGETS: [&str; 4] = [
     "x86_64-unknown-linux-musl",
 ];
 
+/// The platforms whose binary only THIS computer runs (the first-party agent, started by the desktop): in the manifest so
+/// the core can hash it before it starts it, and **never an upload target**. A server's `uname` can name none of them
+/// ([`target_for_uname`]), and [`install`] refuses any triple that is not in [`TARGETS`] as well, so a Windows binary
+/// cannot be pushed to a server.
+pub const COMPUTER_TARGETS: [&str; 1] = ["x86_64-pc-windows-msvc"];
+
+/// Whether `triple` may be in the manifest: a server's or this computer's.
+fn is_bundle_target(triple: &str) -> bool {
+    TARGETS.contains(&triple) || COMPUTER_TARGETS.contains(&triple)
+}
+
+/// A server may be given only a binary built for a server platform.
+fn server_installable(triple: &str) -> Result<(), String> {
+    if TARGETS.contains(&triple) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{triple} is not a server platform: its binary runs only on this computer"
+        ))
+    }
+}
+
 /// The checksum manifest beside the binaries in the bundle's folder.
 pub const MANIFEST_FILE: &str = "manifest.json";
 
@@ -103,7 +125,7 @@ impl Bundle {
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
 
-            if !TARGETS.contains(&triple.as_str()) || !plain_name || !is_sha256(&entry.sha256) {
+            if !is_bundle_target(triple) || !plain_name || !is_sha256(&entry.sha256) {
                 return Err(format!("the host software manifest is damaged: {triple}"));
             }
         }
@@ -356,6 +378,9 @@ pub fn install(remote: &Remote, bundle: &Bundle, root: &Root) -> Result<Installe
 
     // Everything that can refuse does so before the upload: the platform, the bundle's file and its checksum.
     let triple = remote.triple()?;
+
+    server_installable(triple)?;
+
     let sha256 = bundle
         .checksum(triple)
         .ok_or_else(|| format!("this build of Neore ships no neore-host for {triple}"))?
@@ -416,6 +441,61 @@ mod tests {
         format!(
             r#"{{"version":"{version}","targets":{{"{triple}":{{"file":"{file}","sha256":"{sha256}"}}}}}}"#
         )
+    }
+
+    #[test]
+    fn a_windows_binary_can_be_in_the_manifest_but_never_goes_to_a_server() {
+        // The computer side knows it: a manifest that lists it loads.
+        let dir = temporary("windows-target");
+
+        fs::write(
+            dir.join(MANIFEST_FILE),
+            manifest(
+                HOST_VERSION,
+                "neore-host-x86_64-pc-windows-msvc.exe",
+                SHA,
+                "x86_64-pc-windows-msvc",
+            ),
+        )
+        .unwrap();
+
+        let bundle = Bundle::load(&dir).unwrap();
+
+        assert_eq!(bundle.checksum("x86_64-pc-windows-msvc"), Some(SHA));
+
+        // The list a server may be given is Linux and macOS only, and says so in its names.
+        assert!(TARGETS
+            .iter()
+            .all(|triple| triple.contains("apple-darwin") || triple.contains("linux-musl")));
+
+        for windows in COMPUTER_TARGETS {
+            assert!(server_installable(windows).is_err(), "{windows}");
+            assert!(!TARGETS.contains(&windows), "{windows}");
+        }
+
+        for server in TARGETS {
+            assert!(server_installable(server).is_ok(), "{server}");
+        }
+
+        // No `uname` a server can answer gives a Windows triple, and an unknown name stays refused by the manifest.
+        for answer in [
+            "Windows x86_64",
+            "Windows_NT x86_64",
+            "MINGW64_NT-10.0-26100 x86_64",
+            "MSYS_NT-10.0 x86_64",
+            "CYGWIN_NT-10.0 x86_64",
+        ] {
+            assert!(target_for_uname(answer).is_err(), "{answer}");
+        }
+
+        let unknown = temporary("windows-unknown");
+
+        fs::write(
+            unknown.join(MANIFEST_FILE),
+            manifest(HOST_VERSION, "neore-host-a", SHA, "aarch64-pc-windows-msvc"),
+        )
+        .unwrap();
+        assert!(Bundle::load(&unknown).is_err());
     }
 
     #[test]

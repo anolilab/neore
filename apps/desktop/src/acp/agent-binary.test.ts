@@ -26,7 +26,8 @@ const crate = fileURLToPath(new URL("../../../../packages/device-core/", import.
 const findBinary = (): string | undefined => {
     // A binary named in the environment is the only one tried: a wrong path must not fall back to another build.
     const named = process.env.NEORE_HOST_BIN;
-    const candidates = named === undefined || named === "" ? [path.join(crate, "target", "debug", "neore-host"), path.join(crate, "target", "release", "neore-host")] : [named];
+    const exe = process.platform === "win32" ? "neore-host.exe" : "neore-host";
+    const candidates = named === undefined || named === "" ? [path.join(crate, "target", "debug", exe), path.join(crate, "target", "release", exe)] : [named];
 
     for (const candidate of candidates) {
         if (existsSync(candidate)) {
@@ -115,11 +116,14 @@ afterEach(async () => {
     scratch.dispose();
 });
 
+const systemRoot: Record<string, string> = process.platform === "win32" ? { SystemRoot: process.env.SystemRoot ?? String.raw`C:\Windows` } : {};
+
 const plan = (cwd: string): SpawnPlan => ({
     args: ["agent"],
     command: binary ?? "",
     cwd,
-    env: { ANTHROPIC_API_KEY: "sk-test-key", ANTHROPIC_BASE_URL: modelUrl, PATH: process.env.PATH ?? "" },
+    // `SystemRoot` is what Windows' networking and loader need; a plan from the core carries it (`agent_env`).
+    env: { ANTHROPIC_API_KEY: "sk-test-key", ANTHROPIC_BASE_URL: modelUrl, PATH: process.env.PATH ?? "", ...systemRoot },
     scratch: false,
     secretNames: ["ANTHROPIC_API_KEY"],
 });
@@ -149,6 +153,35 @@ describe.skipIf(binary === undefined && !required)("neore-host agent", () => {
         } finally {
             manager.killAll();
         }
+    });
+
+    it("ends when the host stops it, by its own stop (unix: SIGTERM; Windows: the end of its input), without a kill", async () => {
+        const agent = spawnAgent(plan(scratch.work), "neore");
+        const started = Date.now();
+
+        try {
+            await agent.stop();
+
+            const { code, signal } = await agent.exited;
+
+            // It exits by itself, well before the kill's grace (2 s); on Windows the end of its input is a clean exit.
+            expect(Date.now() - started, `the agent took ${String(Date.now() - started)} ms to stop (code ${String(code)}, signal ${String(signal)})`).toBeLessThan(1500);
+
+            if (process.platform === "win32") {
+                expect({ code, signal }).toEqual({ code: 0, signal: null });
+            }
+        } finally {
+            agent.killNow();
+        }
+    });
+
+    it("is gone once the app kills it on quit", async () => {
+        const agent = spawnAgent(plan(scratch.work), "neore");
+
+        agent.killNow();
+        await agent.exited;
+
+        expect(() => process.kill(agent.pid ?? -1, 0)).toThrow();
     });
 
     it("keeps the session when the model cannot answer, and answers the next prompt", async () => {

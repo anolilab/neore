@@ -186,6 +186,7 @@ impl Agent {
         turn.tool = run;
 
         thread::spawn(move || {
+            crate::thread_hardening::this_thread();
             let result = catch_unwind(AssertUnwindSafe(|| tool.run(&ctx, input, &cancel)))
                 .unwrap_or_else(|_| Err("the tool failed unexpectedly".into()));
 

@@ -298,9 +298,45 @@ pub fn exit_on_signals(
     Ok(())
 }
 
-/// Windows has no signal to catch: a stop there ends the process outright, and what it started ends with its job object
-/// (`shell.rs`). Nothing is installed.
-#[cfg(not(unix))]
+/// Windows has no signals: a stop there is a console control event (Ctrl+C, Ctrl+Break, the console closing, a logoff or a
+/// shutdown), and `signals` is ignored. The handler runs on a thread the system makes: it runs `then`, which ends the
+/// commands in flight, and exits with the code a Unix process would have (130 for Ctrl+C, 143 for the rest). A process
+/// that the desktop starts without a console gets none of these events: what ends it there is the end of its standard
+/// input, and the job object it is in (`agent/winproc.rs`), whose close ends every process it started.
+#[cfg(windows)]
+pub fn exit_on_signals(_signals: &[i32], then: impl FnOnce() + Send + 'static) -> io::Result<()> {
+    use std::sync::Mutex;
+
+    use windows_sys::Win32::System::Console::{SetConsoleCtrlHandler, CTRL_C_EVENT};
+
+    type Action = Box<dyn FnOnce() + Send>;
+
+    static THEN: Mutex<Option<Action>> = Mutex::new(None);
+
+    unsafe extern "system" fn on_event(event: u32) -> i32 {
+        // Only the first event does the work; the handler is told it handled the event either way.
+        let action = THEN.lock().ok().and_then(|mut slot| slot.take());
+
+        if let Some(action) = action {
+            action();
+            std::process::exit(if event == CTRL_C_EVENT { 130 } else { 143 });
+        }
+
+        1
+    }
+
+    *THEN.lock().unwrap() = Some(Box::new(then));
+
+    // SAFETY: a handler with the signature the system calls, added once.
+    if unsafe { SetConsoleCtrlHandler(Some(on_event), 1) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+
+    Ok(())
+}
+
+/// No signal, no console event: nothing is installed.
+#[cfg(not(any(unix, windows)))]
 pub fn exit_on_signals(_signals: &[i32], _then: impl FnOnce() + Send + 'static) -> io::Result<()> {
     Ok(())
 }

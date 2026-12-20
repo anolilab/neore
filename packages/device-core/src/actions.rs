@@ -78,7 +78,7 @@ pub(crate) fn refused_root(path: &Path, home: Option<&Path>) -> Option<&'static 
         return Some("sharing a whole drive is not allowed");
     }
 
-    home.filter(|home| home.starts_with(path))
+    home.filter(|home| crate::protect::is_below(home, path))
         .map(|_| "sharing your home folder or one of its parents is not allowed")
 }
 
@@ -138,6 +138,12 @@ pub struct Confinement {
     pub protect_files: Option<Vec<PathBuf>>,
     /// [`fs::WriteRules::refuse_hard_links`] for `fs_write`.
     pub refuse_hard_links: bool,
+    /// The shell a command line goes to on Windows (nothing elsewhere): the first-party agent asks for PowerShell, every
+    /// other caller keeps `cmd`.
+    pub dialect: shell::Dialect,
+    /// Refuse a shell command that cannot be put in a job that ends it with its tree ([`shell::RunOptions::require_job`]):
+    /// a containment rule of the first-party agent's tool path, not something its choice of shell implies.
+    pub require_job: bool,
     /// Tests only: plan as on a computer that has no sandbox, so a test can reach the unsandboxed path (and the refusal
     /// where "Require sandbox" is on) on one that has.
     #[cfg(any(test, feature = "test-support"))]
@@ -180,6 +186,10 @@ pub enum Action {
         cwd: PathBuf,
         /// Clear the environment although there is no sandbox ([`Confinement::clear_env`]).
         clear_env: bool,
+        /// The shell on Windows ([`Confinement::dialect`]).
+        dialect: shell::Dialect,
+        /// [`Confinement::require_job`].
+        require_job: bool,
         /// `None` = unsandboxed, which the user allowed.
         sandbox: Option<sandbox::Policy>,
         /// The prompt's line about the sandbox.
@@ -368,6 +378,18 @@ fn plan_write(
     })
 }
 
+/// Whether this computer can sandbox, as `confinement` asks it (a test can pose a computer with no sandbox).
+pub(crate) fn support_for(confinement: &Confinement) -> sandbox::Support {
+    #[cfg(any(test, feature = "test-support"))]
+    if confinement.pretend_no_sandbox {
+        return sandbox::Support::Unavailable("tests pose a computer with no sandbox".into());
+    }
+
+    let _ = confinement;
+
+    sandbox::support()
+}
+
 fn plan_shell(
     input: &Value,
     roots: &[PathBuf],
@@ -396,14 +418,7 @@ fn plan_shell(
         .unwrap_or(SHELL_DEFAULT_TIMEOUT)
         .min(SHELL_MAX_TIMEOUT);
 
-    #[cfg(any(test, feature = "test-support"))]
-    let support = if confinement.pretend_no_sandbox {
-        sandbox::Support::Unavailable("tests pose a computer with no sandbox".into())
-    } else {
-        sandbox::support()
-    };
-    #[cfg(not(any(test, feature = "test-support")))]
-    let support = sandbox::support();
+    let support = support_for(confinement);
     let policy = sandbox::policy_for_call(
         &support,
         shell.allow_unsandboxed,
@@ -427,6 +442,8 @@ fn plan_shell(
         command: command.to_owned(),
         cwd,
         clear_env: confinement.clear_env,
+        dialect: confinement.dialect,
+        require_job: confinement.require_job,
         sandbox_note,
         sandbox: policy,
         timeout,
@@ -551,6 +568,8 @@ pub fn run_as(
             command,
             cwd,
             clear_env,
+            dialect,
+            require_job,
             sandbox,
             timeout,
             ..
@@ -562,6 +581,8 @@ pub fn run_as(
                 cap: run_as.output_cap.unwrap_or(MAX_OUTPUT_BYTES),
                 sandbox: sandbox.as_ref(),
                 clear_env,
+                dialect,
+                require_job,
                 owner: run_as.owner,
             },
         ) {
@@ -797,6 +818,8 @@ mod tests {
             command: "echo planted=${NEORE_TEST_ACTIONS_PLANTED:-absent}".into(),
             cwd: roots[0].clone(),
             clear_env,
+            dialect: shell::Dialect::Native,
+            require_job: false,
             sandbox: None,
             sandbox_note: String::new(),
             timeout: Duration::from_secs(10),

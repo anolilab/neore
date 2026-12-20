@@ -796,6 +796,14 @@ fn linux_support(abi: i64, procfs: bool) -> Support {
     }
 }
 
+/// Why there is no sandbox where there is none. Windows says so in its own words: it has none yet (S1w-b of the plan
+/// builds one). The phrase before the bracket is the one the desktop's diagnostics recognise.
+pub const NO_SANDBOX: &str = if cfg!(windows) {
+    "there is no shell sandbox on this operating system (Windows has no sandbox yet)"
+} else {
+    "there is no shell sandbox on this operating system"
+};
+
 /// Whether `shell_run` can be sandboxed on this computer right now.
 pub fn support() -> Support {
     #[cfg(target_os = "linux")]
@@ -814,7 +822,7 @@ pub fn support() -> Support {
 
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
-        Support::Unavailable("there is no shell sandbox on this operating system".into())
+        Support::Unavailable(NO_SANDBOX.into())
     }
 }
 
@@ -886,6 +894,22 @@ impl Subject {
     }
 }
 
+/// The name of the setting that makes a sandbox a requirement, as the person reads it.
+const REQUIRE_SANDBOX_SETTING: &str = "Require sandbox for shell commands and local MCP servers";
+
+/// Whether changing files may go ahead where `support` says whether there is a sandbox: it may where there is one, and where
+/// the person turned the requirement off. (The first-party agent's file tools ask this on a platform with no sandbox, as its
+/// command tool does through [`policy_for_call`]; the confinement of a file tool itself is the path check.)
+pub fn require_for_files(support: &Support, allow_unsandboxed: bool) -> Result<(), String> {
+    match support {
+        Support::Available(_) => Ok(()),
+        Support::Unavailable(_) if allow_unsandboxed => Ok(()),
+        Support::Unavailable(reason) => Err(format!(
+            "changing files is refused: {reason}, and \"{REQUIRE_SANDBOX_SETTING}\" is on. To let this agent change files and run commands without a sandbox, turn that setting off in this computer's device settings."
+        )),
+    }
+}
+
 /// Decides how a `shell_run` call runs: `Ok(Some)` sandboxed, `Ok(None)`
 /// unsandboxed because the user allowed that, `Err` refused.
 pub fn policy_for_call(
@@ -937,7 +961,7 @@ fn plan_call(
     home: Option<&Path>,
 ) -> Result<Option<Policy>, String> {
     let what = subject.plural();
-    let setting = "Require sandbox for shell commands and local MCP servers";
+    let setting = REQUIRE_SANDBOX_SETTING;
 
     match support {
         Support::Available(_) => match (network_gap, dependencies) {
@@ -1125,12 +1149,39 @@ pub fn sandboxed_command(
     {
         let _ = (policy, program, args);
 
-        Err("there is no shell sandbox on this operating system".to_owned())
+        Err(NO_SANDBOX.to_owned())
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn changing_files_without_a_sandbox_is_refused_until_the_requirement_is_off() {
+        let none = Support::Unavailable(NO_SANDBOX.into());
+        let some = Support::Available("a sandbox".into());
+
+        let refusal = require_for_files(&none, false).unwrap_err();
+
+        assert!(
+            refusal.contains(NO_SANDBOX) && refusal.contains(REQUIRE_SANDBOX_SETTING),
+            "{refusal}"
+        );
+        assert!(require_for_files(&none, true).is_ok());
+        assert!(require_for_files(&some, false).is_ok());
+        assert!(require_for_files(&some, true).is_ok());
+    }
+
+    #[test]
+    fn the_refusal_where_there_is_no_sandbox_names_windows_on_windows_and_keeps_the_phrase_the_desktop_reads(
+    ) {
+        // The desktop's diagnostics recognise this phrase; it must stay in the text.
+        assert!(super::NO_SANDBOX.starts_with("there is no shell sandbox on this operating system"));
+        assert_eq!(
+            super::NO_SANDBOX.contains("Windows has no sandbox yet"),
+            cfg!(windows)
+        );
+    }
+
     use super::*;
 
     #[test]

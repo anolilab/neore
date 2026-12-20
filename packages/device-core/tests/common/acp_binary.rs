@@ -31,8 +31,23 @@ pub struct Start<'a> {
     pub env: Vec<(&'a str, String)>,
 }
 
+/// What a Windows program needs to start besides `PATH` (the folders of the system and of the person's profile, never a
+/// credential), read from the one list the host keeps: empty elsewhere.
+fn windows_environment() -> Vec<(&'static str, std::ffi::OsString)> {
+    device_core::shell::WINDOWS_ENV
+        .iter()
+        .filter_map(|name| std::env::var_os(name).map(|value| (*name, value)))
+        .collect()
+}
+
 impl Run {
     pub fn start(start: Start) -> Run {
+        Run::start_with(start, false)
+    }
+
+    /// [`Run::start`]; on Windows `own_group` makes the agent the leader of its own process group, so a Ctrl+Break event
+    /// can be sent to it alone.
+    pub fn start_with(start: Start, own_group: bool) -> Run {
         let mut command = Command::new(env!("CARGO_BIN_EXE_neore-host"));
 
         command.arg("agent");
@@ -47,6 +62,7 @@ impl Run {
             .env("HOME", std::env::var_os("HOME").unwrap_or_default())
             // Windows sockets need the system folder; nothing else of this process's environment is passed on.
             .envs(std::env::var_os("SystemRoot").map(|root| ("SystemRoot", root)))
+            .envs(windows_environment())
             .envs(
                 start
                     .env
@@ -56,6 +72,16 @@ impl Run {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+
+        #[cfg(not(windows))]
+        let _ = own_group;
+        #[cfg(windows)]
+        if own_group {
+            use std::os::windows::process::CommandExt;
+
+            // CREATE_NEW_PROCESS_GROUP
+            command.creation_flags(0x0000_0200);
+        }
 
         let mut child = command.spawn().unwrap();
         let mut stdin = child.stdin.take().unwrap();

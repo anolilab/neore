@@ -30,7 +30,7 @@ pub fn hardened(cwd: &Path) -> Command {
     let mut command = Command::new("git");
 
     command
-        .current_dir(cwd)
+        .current_dir(crate::winpath::plain(cwd))
         .env_clear()
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", NULL_DEVICE)
@@ -58,6 +58,14 @@ pub fn hardened(cwd: &Path) -> Command {
         command.env("PATH", path);
     }
 
+    // Windows programs start badly without the names of their folders (the system's, the temp ones, the profile's): paths only,
+    // never a credential.
+    for name in crate::shell::WINDOWS_ENV {
+        if let Some(value) = std::env::var_os(name) {
+            command.env(name, value);
+        }
+    }
+
     command
 }
 
@@ -70,6 +78,7 @@ pub fn run(cwd: &Path, args: &[&str]) -> Option<String> {
         .ok()?;
     let mut stdout = child.stdout.take()?;
     let reader = std::thread::spawn(move || {
+        crate::thread_hardening::this_thread();
         let mut text = String::new();
         let _ = (&mut stdout).take(64 * 1024).read_to_string(&mut text);
 
