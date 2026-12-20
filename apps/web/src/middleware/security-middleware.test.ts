@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { ARTIFACT_PREVIEW_PATH, PREVIEW_SHELL_CSP } from "@/features/canvas/lib/preview-shell";
+import { AUTH_PAGES, DESTINATIONS, PATHS, searchOf, spellingNamed } from "@/lib/snapshot-link-test-kit";
 
 import securityMiddleware, { buildCSPDirectives, LOCAL_MODEL_CONNECT_SOURCES } from "./security-middleware";
 
@@ -55,6 +56,17 @@ const invoke = async (url: string) => {
     return { next, nonce, result };
 };
 
+const DEFAULT_REFERRER_POLICY = "strict-origin-when-cross-origin";
+
+/** A short token, as a link in a mail or a chat may carry: the table builds every spelling from whatever token it is given. */
+const TOKEN = "abc123";
+
+const referrerPolicy = async (url: string): Promise<string | null> => {
+    const { result } = await invoke(url);
+
+    return (result as { response: Response }).response.headers.get("Referrer-Policy");
+};
+
 describe("securityMiddleware", () => {
     it("sets the security headers on a ctx-shaped result and keeps the context", async () => {
         const { nonce, result } = await invoke("https://app.example/chat");
@@ -66,38 +78,35 @@ describe("securityMiddleware", () => {
         expect(directive(csp, "script-src")).toContain(`'nonce-${nonce}'`);
         expect(response.headers.get("X-Frame-Options")).toBe("SAMEORIGIN");
         expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
-        expect(response.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
+        expect(response.headers.get("Referrer-Policy")).toBe(DEFAULT_REFERRER_POLICY);
         expect(response.headers.get("Content-Type")).toBe("text/html");
         expect(await response.text()).toBe("<html></html>");
     });
 
-    it("sends no referrer from a snapshot link's page, and keeps the default everywhere else", async () => {
-        const { result: snapshot } = await invoke("https://app.example/snapshot/abc123");
-        const { result: snapshotRoot } = await invoke("https://app.example/snapshot");
-        const { result: localized } = await invoke("https://app.example/de/snapshot/abc123");
-        const { result: lookalike } = await invoke("https://app.example/snapshots-of-chat");
-        const { result: thread } = await invoke("https://app.example/chat/thread-1");
-
-        expect((snapshot as { response: Response }).response.headers.get("Referrer-Policy")).toBe("no-referrer");
-        expect((localized as { response: Response }).response.headers.get("Referrer-Policy")).toBe("no-referrer");
-        expect((snapshotRoot as { response: Response }).response.headers.get("Referrer-Policy")).toBe("no-referrer");
-        expect((lookalike as { response: Response }).response.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
-        expect((thread as { response: Response }).response.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
+    // The spellings are the table in `lib/snapshot-link-test-kit.ts`: the page that holds a snapshot link, however it is written, sends no referrer.
+    it.each(PATHS)("sends no referrer from a snapshot link's page, and keeps the default everywhere else: $name", async (spelling) => {
+        expect(await referrerPolicy(`https://app.example${spelling.path(TOKEN)}`)).toBe(spelling.snapshot ? "no-referrer" : DEFAULT_REFERRER_POLICY);
     });
 
-    it("sends no referrer from a sign-in page that returns to a snapshot link, however it is encoded, and keeps the default for other returns", async () => {
-        const referrerPolicy = async (url: string) => {
-            const { result } = await invoke(url);
+    it.each(DESTINATIONS)(
+        "sends no referrer from a sign-in page that returns to a snapshot link, however it is written, and keeps the default for other returns: $name",
+        async (spelling) => {
+            expect(await referrerPolicy(`https://app.example/auth/sign-in${searchOf(spelling, TOKEN)}`)).toBe(
+                spelling.snapshot ? "no-referrer" : DEFAULT_REFERRER_POLICY,
+            );
+        },
+    );
 
-            return (result as { response: Response }).response.headers.get("Referrer-Policy");
-        };
+    it("does the same on every auth page, under a locale prefix too, and keeps the default when there is no destination", async () => {
+        for (const page of AUTH_PAGES) {
+            for (const name of ["plain", "encoded twice"]) {
+                const search = searchOf(spellingNamed(name), TOKEN);
 
-        expect(await referrerPolicy("https://app.example/auth/sign-in?redirectTo=%2Fsnapshot%2Fabc123")).toBe("no-referrer");
-        expect(await referrerPolicy("https://app.example/auth/sign-in?redirectTo=%252Fsnapshot%252Fabc123")).toBe("no-referrer");
-        expect(await referrerPolicy("https://app.example/de/auth/sign-in?redirectTo=%2Fsnapshot%2Fabc123")).toBe("no-referrer");
-        expect(await referrerPolicy("https://app.example/auth/sign-in?redirectTo=%22%5Cu002fsnapshot%5Cu002fabc123%22")).toBe("no-referrer");
-        expect(await referrerPolicy("https://app.example/auth/sign-in?redirectTo=%2Fchat%2Fthread-1")).toBe("strict-origin-when-cross-origin");
-        expect(await referrerPolicy("https://app.example/auth/sign-in")).toBe("strict-origin-when-cross-origin");
+                expect(await referrerPolicy(`https://app.example${page}${search}`), `${page} ${name}`).toBe("no-referrer");
+            }
+
+            expect(await referrerPolicy(`https://app.example${page}`), page).toBe(DEFAULT_REFERRER_POLICY);
+        }
     });
 
     it("keeps the offline shell out of search results, and only it", async () => {

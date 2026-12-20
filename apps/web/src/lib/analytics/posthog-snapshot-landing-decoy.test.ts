@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { flushPendingCaptures, recordLandingPageview, setMeasurementConsent } from "@/lib/analytics/posthog-client";
 import { everythingStoredOrSent, openPage, startPostHog } from "@/lib/analytics/posthog-snapshot-test-kit";
+import { searchOf, spellingNamed } from "@/lib/snapshot-link-test-kit";
 
 vi.mock("@c15t/react", () => {
     return {
@@ -18,11 +19,12 @@ vi.mock("@c15t/react", () => {
 });
 
 const TOKEN = "6e".repeat(32);
+const SEARCH = searchOf(spellingNamed("a plain decoy after a path with a letter of the segment encoded"), TOKEN);
 const SIGN_IN_WITH_REDACTED_DESTINATION = /\/auth\/sign-in\?redirectTo=[^&]*redacted[^&]*$/u;
 
 describe("the landing page view of a sign-in page that returns to a snapshot link, a decoy snapshot path after it", () => {
     it("keeps the token out of the `$current_url` it sends and of what PostHog keeps", async () => {
-        openPage(`/auth/sign-in?redirectTo=%2F%73napshot%2F${TOKEN}%3Fnext%3D%2Fsnapshot%2Fdecoy`);
+        openPage(`/auth/sign-in${SEARCH}`);
         setMeasurementConsent(true);
         recordLandingPageview();
 

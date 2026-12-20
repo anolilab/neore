@@ -110,6 +110,8 @@ const ESCAPE_BACKSLASH = /\\|%(?:25)*5C/iu;
  * is the replacement. A decoy path that the pattern knows beside a real destination that it does not (a letter of the segment encoded, a
  * character the router drops from the address inside it, a token an escape cuts short) leaves the real token in the re-read, so the whole
  * value goes. So does any destination with a backslash in it, since any character of it, the token's too, can be spelled as an escape.
+ * A destination the router does not read as a snapshot link is returned as it is: the general pass in `redactString` still replaces any
+ * token {@link SNAPSHOT_TOKEN} finds in it, since that pattern may only over-match.
  */
 const redactUnrecognisedBearerDestination = (value: string): string =>
     value.replaceAll(PLAIN_REDIRECT, (match: string, name: string, destination: string) => {
@@ -120,7 +122,8 @@ const redactUnrecognisedBearerDestination = (value: string): string =>
         const redacted = destination.replaceAll(SNAPSHOT_TOKEN, (_token: string, path: string) => `${path}${REDACTED}`);
         const tokensLeft = snapshotTokensOf(`redirectTo=${redacted}`).filter((token) => token !== REDACTED);
 
-        return ESCAPE_BACKSLASH.test(destination) || tokensLeft.length > 0 ? `${name}${REDACTED}` : match;
+        // The tokens are replaced here, not left to the general pass that follows: that one is idempotent over what this returns.
+        return ESCAPE_BACKSLASH.test(destination) || tokensLeft.length > 0 ? `${name}${REDACTED}` : `${name}${redacted}`;
     });
 
 /** Each prompt parameter keeps its name; its value is replaced. Every address loses its fragment. */

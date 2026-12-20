@@ -7,6 +7,7 @@ import { posthog } from "posthog-js";
 import { describe, expect, it, vi } from "vitest";
 
 import { everythingStoredOrSent, startPostHogOn } from "@/lib/analytics/posthog-snapshot-test-kit";
+import { searchOf, spellingNamed } from "@/lib/snapshot-link-test-kit";
 
 vi.mock("@c15t/react", () => {
     return {
@@ -18,11 +19,11 @@ vi.mock("@c15t/react", () => {
 
 const TOKEN = "7d".repeat(32);
 const ORIGIN = globalThis.location.origin;
-const DESTINATION = `%2F%73napshot%2F${TOKEN}%3Fnext%3D%2Fsnapshot%2Fdecoy`;
+const SEARCH = searchOf(spellingNamed("a plain decoy after a path with a letter of the segment encoded"), TOKEN);
 
 describe("a snapshot destination followed by a decoy snapshot path", () => {
     it("keeps the token out of the page view, the referrer and everything PostHog stores or sends", async () => {
-        const started = startPostHogOn(`/auth/sign-in?redirectTo=${DESTINATION}`, { referrer: `${ORIGIN}/auth/sign-in?redirectTo=${DESTINATION}` });
+        const started = startPostHogOn(`/auth/sign-in${SEARCH}`, { referrer: `${ORIGIN}/auth/sign-in${SEARCH}` });
 
         posthog.capture("$pageview");
         posthog.capture("$pageleave");
