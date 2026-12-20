@@ -1,17 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { describe, expect, it } from "vitest";
 
 import { PATHS, TOKEN } from "@/lib/snapshot-link-test-kit";
 
 import { withBearerRedirectReferrerPolicy } from "./bearer-redirect";
 
-vi.mock("@/lib/env", () => {
-    return {
-        default: {
-            VITE_LLM_GATEWAY_URL: "https://gateway.example",
-            VITE_LUNORA_URL: "https://lunora.example",
-        },
-    };
-});
+const IMPORT_OR_EXPORT = /^(?:import|export)\b/u;
 
 const requestFor = (path: string): Request => new Request(`https://app.example${path}`);
 
@@ -53,5 +49,13 @@ describe("withBearerRedirectReferrerPolicy", () => {
         const response = new Response(null, { headers: { Location: "/x", "Referrer-Policy": "no-referrer" }, status: 308 });
 
         expect(withBearerRedirectReferrerPolicy(requestFor(`//snapshot/${TOKEN}`), response)).toBe(response);
+    });
+
+    it("does not import the security middleware, so the Worker's entry does not load its environment and preview shell at start-up", () => {
+        const source = readFileSync(resolve("src/middleware/bearer-redirect.ts"), "utf8");
+        const importing = source.split("\n").filter((line) => IMPORT_OR_EXPORT.test(line) && line.includes("security-middleware"));
+
+        expect(source).toContain("@/lib/snapshot-link");
+        expect(importing).toEqual([]);
     });
 });

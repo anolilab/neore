@@ -664,25 +664,40 @@ Rules in `apps/web/src/AGENTS.md`; the reasoning is here. A bearer address is a 
   carries: a page URL, a pathname, an autocaptured href, a referrer, a link nested in another parameter's value.
   A `redirectTo` that `redirectsToSnapshot` reads as a snapshot link is redacted token by token, then read again
   (`snapshotTokensOf`). Its path and the rest of its query stay when every token that second reading still finds is the
-  replacement. The whole value goes when one is left (a letter of the segment encoded, a character the router drops, a
-  token cut short by an escape, a plain decoy beside the real path) or when a backslash is in it, since any character of it,
+  replacement. The whole value goes when one is left (a token cut short by an escape, a spelling of the segment the pattern
+  lacks) or when a backslash is in it, since any character of it,
   the token's too, can be spelled as an escape. The destination branch returns its own redaction; the general pass that
   follows it in `redactString` is idempotent over that, and it alone reaches a token that no plain `redirectTo` holds (a
   pathname, an autocaptured href, a `redirectTo` nested and encoded in another parameter).
-- **A backslash in a page path.** `isSnapshotPath` matches `/de/\snapshot/<token>`, and so does the general token pass: it takes
-  any run of backslashes, raw or `%5C` (at any `%25` depth), between the slash and the segment, so a raw autocaptured
-  `href="/de/\snapshot/<token>"` (`$elements_chain`) loses its token. `location.href`, `location.pathname` and
-  `document.referrer` never carry one (a URL parser turns the backslash into a slash), and no link in the app is written that way;
-  the pattern covers it because it may only over-match. Every `PATHS` row of the test kit runs in the redaction test.
+- **What the browser rewrites in a page path.** A browser turns a backslash into a slash and drops a tab, a carriage return and a line
+  feed, raw or percent-encoded at any depth, so `/snapshot\<token>`, `\snapshot\<token>`, `/de\snapshot/<token>` and
+  `/snap<TAB>shot/<token>` all open the snapshot route. `isSnapshotPath` reads the path as the router does and again after that rewrite.
+  The general token pass (`SNAPSHOT_TOKEN`) takes one separator (`/`, `\`, `%2F`, `%5C`, at any `%25` depth), the segment, and the
+  separators after it, with those dropped characters allowed between all of them, between the segment's letters and inside the escape of
+  a letter (`%7<TAB>3`), so a raw autocaptured `href="/de\snapshot/<token>"`
+  (`$elements_chain`) loses its token. `location.href`, `location.pathname` and `document.referrer` never carry a backslash or a tab (a URL
+  parser rewrites them), and no link in the app is written that way; the pattern covers it because it may only over-match. The token
+  runs to the next real delimiter (white space, a quote, `<`, `>`, `?`, `#`, `&`, a separator or its encoded form), not just the token's own
+  alphabet, so a character in front of it (`/snapshot/.<token>`, `/snapshot/%09<token>`, `%20`) does not stop the match. Because the pattern
+  reads past a dropped character, a destination with a tab in its segment or a line feed in its token is redacted token by token (`path`
+  rows of the table), not whole. Every `PATHS` row of the test kit runs in the redaction test.
+- **Linear time.** `redactString` runs on every string of every event, so no pattern in `lib/analytics/redact-prompt.ts` may take time
+  quadratic in its input (`?redirectTo=` followed by `a?redirectTo=` repeated took 0.9 s at 100 KB; so did `http://` and `/guest?`
+  repeated). A pattern that must find a `#` or `%23` before it matches reads to the end of the string from every start, so the fragment is an
+  optional part of the match and the callback keeps the match when none follows (`withoutFragment`); the encoded `redirectTo` form
+  (`withoutEncodedRedirectFragments`) finds each start with one pattern and reads each layer's value once, and the encoded guest form cuts
+  the query it matched at its first `%23`. A new pattern follows the same rule. `redact-prompt.test.ts` holds a 100 KB adversarial string
+  for each, with a generous time bound.
 - **What PostHog keeps.** PostHog also stores the page address in its cookie and storage, out of `before_send`'s reach. A
   page load that starts on a bearer address runs with `posthogOptionsForPath` (`providers/analytics-provider.tsx`):
   memory persistence, no stored first address or referrer, no session recording.
-- **The referrer.** The page sends `no-referrer`: the response header (`security-middleware.ts#referrerPolicyFor`, built
+- **The referrer.** The page sends `no-referrer`: the response header (`lib/snapshot-link.ts#referrerPolicyFor`, built
   from the request's own `pathname` and `search`, which `withSecurityHeaders` requires) and a head meta tag for arriving by
   navigating inside the app (`bearerReferrerMeta`; the snapshot route sets its own). Start answers a protocol-relative address
   (`//snapshot/<token>`) with a 308 before any request middleware runs, so the Worker's own entry (`src/server.ts`, named as
   `main` in `wrangler.jsonc`; `middleware/bearer-redirect.ts`) adds the header to a redirect from a bearer path. Keep `main`
-  on that file: the package's default entry skips it.
+  on that file: the package's default entry skips it. `bearer-redirect.ts` imports `referrerPolicyFor` from `lib/snapshot-link.ts`, never
+  from `security-middleware.ts` (a test holds it): the Worker's entry would load the environment and the preview shell at start-up.
 - **Tests.** Every spelling the checks must handle (plain, locale-prefixed, encoded at any depth, protocol-relative,
   backslash, JSON-escaped, nested, decoys) is one row of `lib/snapshot-link-test-kit.ts`. The path matcher, the destination
   reading, the referrer meta, the response header, PostHog's options and the event redaction all run the whole table, so a

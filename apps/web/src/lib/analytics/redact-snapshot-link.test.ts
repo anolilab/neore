@@ -50,6 +50,13 @@ describe("the redaction of a path spelling", () => {
     it.each(PATHS)("takes the token out of the page, its pathname and an autocaptured href: $name", (spelling) => {
         const path = spelling.path(TOKEN);
         const expected = redactedPathOf(spelling, TOKEN);
+
+        if (spelling.redacted) {
+            // A row that spells out its redaction must hold the token, or it proves nothing.
+            expect(path).toContain(TOKEN);
+            expect(expected).not.toContain(TOKEN);
+        }
+
         const redacted = redactPromptFromEvent(
             pageView({ $current_url: `${ORIGIN}${path}`, $elements_chain: `a:href="${path}"nth-child="1"`, $pathname: path }),
         );

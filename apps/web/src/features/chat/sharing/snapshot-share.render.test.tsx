@@ -264,10 +264,10 @@ describe("SnapshotShare", () => {
             return { audience: "anyone", createdAt: 1, expiresAt: 2, id, includesToolDetails: false, messageCount: 1, threadId: "t", title };
         };
 
-        const createLink = async () => {
+        const createLink = async (client?: QueryClient) => {
             Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
             mocks.create.mockResolvedValue({ expiresAt: 1, id: "s1", token: "tok" });
-            setup();
+            setup(client);
             await review();
             fireEvent.click(screen.getByRole("button", { name: "Create link" }));
             await screen.findByDisplayValue(CREATED_LINK_RE);
@@ -297,6 +297,52 @@ describe("SnapshotShare", () => {
                 expect(mocks.toast.success).toHaveBeenCalledWith("Snapshot link revoked");
             });
             expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+            expect(screen.getByDisplayValue(CREATED_LINK_RE)).toBeTruthy();
+        });
+
+        it("stops offering to copy the link once the list no longer holds it (revoked in another tab, or expired), and not while the list loads", async () => {
+            const client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
+            let finishRead: (rows: ReturnType<typeof row>[]) => void = () => {};
+
+            mocks.list.mockResolvedValue([row("s1", "First")]);
+            await createLink(client);
+            await screen.findByRole("button", { name: "Revoke the snapshot link of First" });
+
+            // The next read is slow: the list on screen is still the old one, and it must not be taken for the answer.
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the TypeScript lib of this project predates Promise.withResolvers
+            const slowRead = new Promise<ReturnType<typeof row>[]>((resolve) => {
+                finishRead = resolve;
+            });
+
+            mocks.list.mockImplementation(async () => await slowRead);
+            void client.invalidateQueries({ queryKey: ["list"] });
+            await waitFor(() => {
+                expect(client.isFetching({ queryKey: ["list"] })).toBe(1);
+            });
+            expect(screen.getByDisplayValue(CREATED_LINK_RE)).toBeTruthy();
+
+            // The read finishes without the link: it was revoked elsewhere.
+            finishRead([]);
+            await waitFor(() => {
+                expect(screen.queryByDisplayValue(CREATED_LINK_RE)).toBeNull();
+            });
+            expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
+        });
+
+        it("keeps offering to copy the link when the list read after it was made does not hold it yet, or fails", async () => {
+            const client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
+
+            // The list the link was made against does not hold it: nothing says it is gone.
+            mocks.list.mockResolvedValue([]);
+            await createLink(client);
+            await waitFor(() => {
+                expect(client.isFetching({ queryKey: ["list"] })).toBe(0);
+            });
+            expect(screen.getByDisplayValue(CREATED_LINK_RE)).toBeTruthy();
+
+            // A read that fails leaves the link as it is, too.
+            mocks.list.mockRejectedValue(new Error("network down"));
+            await client.invalidateQueries({ queryKey: ["list"] });
             expect(screen.getByDisplayValue(CREATED_LINK_RE)).toBeTruthy();
         });
     });

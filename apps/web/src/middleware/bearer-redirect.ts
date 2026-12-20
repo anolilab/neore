@@ -1,4 +1,4 @@
-import { referrerPolicyFor } from "./security-middleware";
+import { referrerPolicyFor } from "@/lib/snapshot-link";
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
