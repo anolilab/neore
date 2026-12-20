@@ -16,11 +16,12 @@ import { DEFAULT_GUARDRAIL_CONFIG, scanInput, scanOutput } from "../../lib/guard
 import { inlineRemoteImages, MAX_REMOTE_IMAGES, MAX_REMOTE_IMAGES_TOTAL_BYTES } from "../../lib/remote-image.js";
 import type { JSONSchema } from "../../lib/structured-output.js";
 import { healJsonResponse, repairWithModel, validateJsonResponse } from "../../lib/structured-output.js";
+import type { TokenCounts } from "../../lib/token-counter.js";
 import { extractTokenCounts } from "../../lib/token-counter.js";
 import { estimateMessageTokens } from "../../lib/token-estimator.js";
 import { openAIToolsToToolSet } from "../../lib/tool-set.js";
 import { buildEvent, deliverEvent, validateWebhookUrl } from "../../lib/webhook-delivery.js";
-import { bearerAuth } from "../../middleware/auth.js";
+import { scopedBearerAuth } from "../../middleware/auth.js";
 import { dailyLimitMiddleware } from "../../middleware/daily-limit.js";
 import { idempotencyMiddleware } from "../../middleware/idempotency.js";
 import { rateLimitMiddleware } from "../../middleware/rate-limit.js";
@@ -32,6 +33,8 @@ import { calculateCost, PricingService } from "../../providers/pricing.js";
 import { candidatesForRequest, classifyFailure, extractProviderErrorInfo, selectFallback } from "../../routing/fallback.js";
 import { scoreQuery } from "../../routing/scorer.js";
 import { selectModel } from "../../routing/selector.js";
+import type { BudgetedCall, CallCharge } from "../../usage/key-budget.js";
+import { startBudgetedCall } from "../../usage/key-budget.js";
 import { UsageReporter } from "../../usage/reporter.js";
 import { UsageTracker } from "../../usage/tracker.js";
 
@@ -385,9 +388,10 @@ const toolChoiceOf = (choice: z.infer<typeof requestSchema>["tool_choice"]): Too
 
 // Standard Hono route (not openapi) because streaming returns raw Response,
 // which is incompatible with OpenAPIHono's typed response system.
-// bearerAuth must run before rateLimitMiddleware so that userId/userTier are
+// scopedBearerAuth must run before rateLimitMiddleware so that userId/userTier are
 // available for the per-user KV counter check.
-completionsRouter.use("/v1/chat/completions", bearerAuth);
+// The one route a `host-agent` token may call, and the one that meters a budgeted key (`middleware/auth.ts`).
+completionsRouter.use("/v1/chat/completions", scopedBearerAuth({ metered: true, method: "POST", scope: "host-agent" }));
 completionsRouter.use("/v1/chat/completions", rateLimitMiddleware);
 // Idempotency runs before the daily cap: a retry of a completed call replays its
 // cached reply without a new call, so the cap must not refuse it. A cap 429 is
@@ -614,6 +618,58 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
     const aiTools = openAIToolsToToolSet(body.tools);
     const toolOptions = aiTools ? { toolChoice: toolChoiceOf(body.tool_choice), tools: aiTools } : {};
 
+    // A budgeted key: the call is reserved against the key's budget before a provider is called, and every way out of it below
+    // charges it once (`usage/key-budget.ts`). The caller's `max_tokens` and request body decide nothing about what it may spend.
+    let budget: BudgetedCall | undefined;
+
+    if (c.get("keyBudget") !== undefined) {
+        try {
+            const started = await startBudgetedCall(c.env.USAGE_DB, {
+                apiKeyId,
+                maxTokens: body.max_tokens,
+                messages: effectiveMessages,
+                pricing: await pricingService.getPricing(modelApiId, provider),
+                requestId,
+                tools: body.tools,
+                waitUntil: (promise) => c.executionCtx.waitUntil(promise),
+            });
+
+            if (!started.ok) {
+                if (started.reason === "inactive") {
+                    return c.json({ error: "Invalid API key" }, 401);
+                }
+
+                if (started.reason === "unpriced") {
+                    // Not a client error: a missing price is usually a failed price fetch, and a 4xx would be cached and replayed.
+                    return c.json(
+                        {
+                            error: {
+                                code: "pricing_unavailable",
+                                message: `Model '${modelId}' has no price right now, so a budgeted key cannot call it`,
+                                type: "server_error",
+                            },
+                        },
+                        503,
+                    );
+                }
+
+                return c.json({ error: { code: "budget_exhausted", message: "This key's budget is spent", type: "insufficient_budget" } }, 402);
+            }
+
+            budget = started.call;
+        } catch {
+            // Fails closed: a call that cannot be reserved is not made.
+            return c.json({ error: { message: "Budget service unavailable", type: "server_error" } }, 503);
+        }
+    }
+
+    const maxOutputTokens = budget?.maxOutputTokens ?? body.max_tokens;
+    const costOf = async (tokens: TokenCounts): Promise<number> => {
+        const pricing = await pricingService.getPricing(modelApiId, provider);
+
+        return pricing ? calculateCost(pricing, tokens) : 0;
+    };
+
     try {
         const model = await createProviderModelForEnv(c.env, provider, modelApiId, apiKey);
 
@@ -622,7 +678,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
             const abortController = new AbortController();
             const result = streamText({
                 abortSignal: abortController.signal,
-                maxOutputTokens: body.max_tokens,
+                maxOutputTokens,
                 messages: effectiveMessages as Parameters<typeof streamText>[0]["messages"],
                 model,
                 temperature: body.temperature,
@@ -650,9 +706,51 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                     };
                     let hasFailed = false;
                     let toolCallCount = 0;
+                    let charge: CallCharge | undefined;
+                    // The two records every finished call leaves: its usage row and its report to the backend, which deducts credits.
+                    const recordUsage = (tokens: TokenCounts, costMicrodollars: number, finishReason: string, isError: boolean): Promise<unknown>[] => [
+                        usageTracker.recordAndEvaluate(
+                            {
+                                apiKeyId,
+                                cachedTokens: tokens.cachedTokens,
+                                completionTokens: tokens.completionTokens,
+                                costMicrodollars,
+                                // A provider error inside the stream is a failed call, so its GenAI span must not export as OK.
+                                ...(isError && { errorCode: "PROVIDER_ERROR" }),
+                                finishReason,
+                                guardrailViolations: guardrailViolationsJson,
+                                isStreaming: true,
+                                latencyMs: Date.now() - startTime,
+                                modelApiId,
+                                modelId,
+                                operation: "chat",
+                                orgId,
+                                promptTokens: tokens.promptTokens,
+                                provider,
+                                reasoningTokens: tokens.reasoningTokens,
+                                requestId,
+                                source: "saas_api",
+                                userId,
+                            },
+                            c.var.telemetry,
+                        ),
+                        usageReporter.report({
+                            // Platform env keys only on this route — never BYOK.
+                            billingMode: "platform",
+                            completionTokens: tokens.completionTokens,
+                            costMicrodollars,
+                            modelId,
+                            orgId,
+                            promptTokens: tokens.promptTokens,
+                            requestId,
+                            userId,
+                        }),
+                    ];
 
                     try {
                         for await (const part of result.fullStream) {
+                            budget?.noteOutput(part);
+
                             switch (part.type) {
                                 case "error": {
                                     hasFailed = true;
@@ -697,7 +795,11 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                         // Final chunk with finish_reason
                         const finishReason = await result.finishReason;
                         const finalUsage = await result.usage;
-                        const tokens = extractTokenCounts(finalUsage);
+
+                        // A budgeted call is charged here, once: the provider's usage, else what a cancelled or failed stream consumed.
+                        charge = budget?.finish({ hasFailed, isCancelled, usage: finalUsage });
+
+                        const tokens = charge?.tokens ?? extractTokenCounts(finalUsage);
 
                         // A failed reply already ended with its error finish chunk: a second one would read as a normal stop.
                         if (!hasFailed) {
@@ -718,44 +820,13 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
                         // Record usage
                         const latencyMs = Date.now() - startTime;
-                        const pricing = await pricingService.getPricing(modelApiId, provider);
-                        const costMicrodollars = pricing
-                            ? calculateCost(pricing, {
-                                  cachedTokens: tokens.cachedTokens,
-                                  cacheWriteTokens: tokens.cacheWriteTokens,
-                                  completionTokens: tokens.completionTokens,
-                                  promptTokens: tokens.promptTokens,
-                                  reasoningTokens: tokens.reasoningTokens,
-                              })
-                            : 0;
+                        const costMicrodollars = charge?.costMicrodollars ?? (await costOf(tokens));
+
+                        await charge?.settled;
 
                         execContext.waitUntil(
                             Promise.allSettled([
-                                usageTracker.recordAndEvaluate(
-                                    {
-                                        apiKeyId,
-                                        cachedTokens: tokens.cachedTokens,
-                                        completionTokens: tokens.completionTokens,
-                                        costMicrodollars,
-                                        // A provider error inside the stream is a failed call, so its GenAI span must not export as OK.
-                                        ...(hasFailed && { errorCode: "PROVIDER_ERROR" }),
-                                        finishReason,
-                                        guardrailViolations: guardrailViolationsJson,
-                                        isStreaming: true,
-                                        latencyMs,
-                                        modelApiId,
-                                        modelId,
-                                        operation: "chat",
-                                        orgId,
-                                        promptTokens: tokens.promptTokens,
-                                        provider,
-                                        reasoningTokens: tokens.reasoningTokens,
-                                        requestId,
-                                        source: "saas_api",
-                                        userId,
-                                    },
-                                    c.var.telemetry,
-                                ),
+                                ...recordUsage(tokens, costMicrodollars, finishReason, hasFailed),
                                 ...(isCancelled
                                     ? []
                                     : [
@@ -763,17 +834,6 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                                               ? healthService.recordFailure(provider, modelApiId)
                                               : healthService.recordSuccess(provider, modelApiId, latencyMs),
                                       ]),
-                                usageReporter.report({
-                                    // Platform env keys only on this route — never BYOK.
-                                    billingMode: "platform",
-                                    completionTokens: tokens.completionTokens,
-                                    costMicrodollars,
-                                    modelId,
-                                    orgId,
-                                    promptTokens: tokens.promptTokens,
-                                    requestId,
-                                    userId,
-                                }),
                                 // Fire completion webhook (non-blocking)
                                 ...(hasFailed || isCancelled
                                     ? []
@@ -799,6 +859,15 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                             ]),
                         );
                     } catch (error) {
+                        // The provider was called: a budgeted call is charged what the stream consumed before it broke, and recorded like any other.
+                        if (budget && charge === undefined) {
+                            charge = budget.finish({ hasFailed: !isCancelled, isCancelled, usage: undefined });
+                            execContext.waitUntil(
+                                Promise.allSettled(recordUsage(charge.tokens, charge.costMicrodollars, isCancelled ? "cancelled" : "error", !isCancelled)),
+                            );
+                            await charge.settled;
+                        }
+
                         const errorMessage = error instanceof Error ? error.message : "Unknown error";
                         // SSE frame to client: sanitized payload with requestId.
                         const safe = toSafeErrorPayload(error, { code: "PROVIDER_ERROR", env: c.env, requestId });
@@ -858,7 +927,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
         // ── Non-streaming mode ──
         const result = await generateText({
-            maxOutputTokens: body.max_tokens,
+            maxOutputTokens,
             messages: effectiveMessages as Parameters<typeof generateText>[0]["messages"],
             model,
             temperature: body.temperature,
@@ -867,17 +936,12 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
         } as Parameters<typeof generateText>[0]);
 
         const latencyMs = Date.now() - startTime;
-        const tokens = extractTokenCounts(result.usage);
-        const pricing = await pricingService.getPricing(modelApiId, provider);
-        const costMicrodollars = pricing
-            ? calculateCost(pricing, {
-                  cachedTokens: tokens.cachedTokens,
-                  cacheWriteTokens: tokens.cacheWriteTokens,
-                  completionTokens: tokens.completionTokens,
-                  promptTokens: tokens.promptTokens,
-                  reasoningTokens: tokens.reasoningTokens,
-              })
-            : 0;
+        const charge = budget?.finish({ usage: result.usage });
+        const tokens = charge?.tokens ?? extractTokenCounts(result.usage);
+        const costMicrodollars = charge?.costMicrodollars ?? (await costOf(tokens));
+
+        // Settled before anything below can return (the 422 included): the provider has been paid either way.
+        await charge?.settled;
 
         // Scan output for PII before returning to client
         const outputScan = scanOutput(result.text, DEFAULT_GUARDRAIL_CONFIG);
@@ -903,8 +967,8 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                     responseText = healed1;
                     isHealed = true;
                 } else {
-                    // Tier 2: model-based repair (single pass, max 1 attempt)
-                    const healed2 = await repairWithModel(model, responseText, schemaDesc);
+                    // Tier 2: model-based repair (single pass, max 1 attempt). A budgeted key skips it: the repair is a second provider call that is neither reserved nor settled.
+                    const healed2 = budget ? null : await repairWithModel(model, responseText, schemaDesc);
 
                     if (healed2 !== null && validateJsonResponse(healed2, schema).valid) {
                         responseText = healed2;
@@ -1017,6 +1081,8 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
         return jsonResp;
     } catch (error) {
+        // The call produced nothing to charge (a no-op after a settle).
+        await budget?.release();
         c.executionCtx.waitUntil(healthService.recordFailure(provider, modelApiId));
 
         if (error instanceof GatewayError) {
@@ -1026,7 +1092,8 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
         // ── Typed fallback: classify failure and attempt retry with appropriate model ──
         const { body: errorBody, statusCode: errorStatus } = extractProviderErrorInfo(error);
         const fallbackReason = classifyFailure(errorStatus, errorBody, estimatedPromptTokens, candidateContextWindow);
-        const fallbackCandidate = await selectFallback(fallbackReason, modelId, candidateContextWindow, fallbackPool, healthService);
+        // A budgeted key is not retried on another model: the fallback is neither reserved nor settled against the budget.
+        const fallbackCandidate = budget ? undefined : await selectFallback(fallbackReason, modelId, candidateContextWindow, fallbackPool, healthService);
 
         if (fallbackCandidate) {
             try {

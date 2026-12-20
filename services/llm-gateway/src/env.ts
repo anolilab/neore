@@ -181,6 +181,8 @@ export interface AppEnv {
 /** Hono context variables set by middleware */
 export interface AppVariables {
     apiKeyId: string;
+    /** The key's budget in microdollars, as `budgetOf` read it; set only on a metered route, where each call is reserved against it (`usage/key-budget.ts`). */
+    keyBudget: number | undefined;
     orgId: string | undefined;
     requestId: string;
     /** Root server span — child spans should pass this as `parent`. */

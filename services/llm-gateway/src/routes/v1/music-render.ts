@@ -20,6 +20,7 @@ import type { JSONObject, JSONValue } from "@ai-sdk/provider";
 
 import type { AppEnv } from "../../env.js";
 import { GatewayError } from "../../lib/errors.js";
+import { JOB_STATE_TTL_SECONDS, musicJobKvKey, musicRenderSecretKvKey } from "../../lib/job-kv-keys.js";
 import type { RequestTelemetry } from "../../lib/otel/index.js";
 import { validateWebhookUrl } from "../../lib/webhook-delivery.js";
 import type { FalQueueUrls } from "../../providers/music-factory.js";
@@ -29,7 +30,6 @@ import type { UsageReport } from "../../usage/reporter.js";
 import { UsageReporter } from "../../usage/reporter.js";
 import { UsageTracker } from "../../usage/tracker.js";
 import type { MusicRenderMessage } from "./music-types.js";
-import { musicRenderSecretKvKey } from "./music-types.js";
 
 // ─── Job state (KV — small, fast, eventually consistent) ────────────────────────
 
@@ -59,8 +59,6 @@ export interface MusicJobState {
     userId: string;
 }
 
-export const JOB_TTL_SECONDS = 60 * 60 * 24; // 24h
-
 /**
  * Music renders typically finish in &lt;30s; if a job has been `in_progress`
  * longer than this, the consumer that owned it almost certainly hit a
@@ -70,10 +68,10 @@ export const JOB_TTL_SECONDS = 60 * 60 * 24; // 24h
 export const RENDER_STALL_THRESHOLD_MS = 5 * 60 * 1000;
 
 export const getJob = async (kv: KVNamespace, jobId: string): Promise<MusicJobState | null> =>
-    (await kv.get(`music_job:${jobId}`, "json")) as MusicJobState | null;
+    (await kv.get(musicJobKvKey(jobId), "json")) as MusicJobState | null;
 
 export const putJob = async (kv: KVNamespace, job: MusicJobState): Promise<void> => {
-    await kv.put(`music_job:${job.id}`, JSON.stringify(job), { expirationTtl: JOB_TTL_SECONDS });
+    await kv.put(musicJobKvKey(job.id), JSON.stringify(job), { expirationTtl: JOB_STATE_TTL_SECONDS });
 };
 
 // ─── Webhook delivery ──────────────────────────────────────────────────────────

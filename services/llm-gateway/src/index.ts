@@ -22,6 +22,7 @@ import { adminProviderCacheRouter } from "./routes/internal/admin-provider-cache
 import { adminTierPoolsRouter } from "./routes/internal/admin-tier-pools.js";
 import { canaryRouter } from "./routes/internal/canary.js";
 import { generateRouter } from "./routes/internal/generate.js";
+import { keysRouter } from "./routes/internal/keys.js";
 import { modelProxyRouter } from "./routes/internal/model-proxy.js";
 import { notificationRulesRouter } from "./routes/internal/notification-rules.js";
 import { rerankRouter } from "./routes/internal/rerank.js";
@@ -47,6 +48,7 @@ import { videoRouter } from "./routes/v1/video.js";
 import type { VideoRenderMessage } from "./routes/v1/video-types.js";
 import { recomputeTierPools } from "./routing/tier-assignment.js";
 import { UsageAggregator } from "./usage/aggregator.js";
+import { sweepKeyReservations } from "./usage/key-budget.js";
 import { sweepPendingUsage } from "./usage/pending.js";
 
 export const app = new OpenAPIHono<HonoEnv>();
@@ -103,6 +105,7 @@ app.use("/internal/model/proxy", internalAuth, inputValidationMiddleware, conten
 
 // Routes — Internal API (Backend -> Gateway, service binding only)
 app.route("/", generateRouter);
+app.route("/", keysRouter);
 app.route("/", streamRouter);
 app.route("/", routeRouter);
 app.route("/", modelProxyRouter);
@@ -254,7 +257,7 @@ export default {
                 break;
             }
 
-            // Every 5 minutes — reset expired circuit breakers, retry deferred usage charges
+            // Every 5 minutes — reset expired circuit breakers, retry deferred usage charges, release expired key reservations
             case "*/5 * * * *": {
                 try {
                     await env.USAGE_DB.prepare(
@@ -267,6 +270,9 @@ export default {
                 await sweepPendingUsage(env).catch((error: unknown) =>
                     logger.error("[Cron] Pending usage sweep failed", error instanceof Error ? error : undefined),
                 );
+
+                // Gives back the budget of calls that never settled (an abandoned stream); logs its own errors.
+                await sweepKeyReservations(env);
 
                 break;
             }
