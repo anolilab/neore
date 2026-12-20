@@ -49,10 +49,10 @@ export const importNameKey = (name: string): string => name.replaceAll(NOT_NAME_
 const PROTOTYPE_PROPERTIES = new Set([
     "__proto__",
     "constructor",
-    "prototype",
     "hasownproperty",
     "isprototypeof",
     "propertyisenumerable",
+    "prototype",
     "tolocalestring",
     "tostring",
     "valueof",
