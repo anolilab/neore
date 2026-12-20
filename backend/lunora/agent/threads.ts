@@ -12,6 +12,7 @@ import { ERASE_DRAIN_ROWS, eraseThreadPinsAndRoutesBatch } from "../chat/gdpr";
 import { deleteFollowRowsOfThread } from "../chat/follows/functions";
 import { dropQueuedSteersForThread } from "../chat/lib/steer-cleanup";
 import { revokeGuestLinksForThread, withdrawGuestLinksForThread } from "../chat/lib/guest-link-store";
+import { MAX_COLLECTED_THREADS_READ, MAX_COLLECTIONS_PER_USER } from "../chat/collections/logic";
 import { capSearchTerms } from "../chat/lib/search-terms";
 import { scheduleEndSnapshotsForThread, snapshotsEndedAtFor } from "../chat/lib/snapshot-store";
 import { followupDispatchInFlight } from "./followup-suggestions";
@@ -93,6 +94,8 @@ export const publicThread = (thread: Doc<"threads">): ThreadDoc => {
 const OWNER_STATE_KEYS = [
     "awaitingInput",
     "capOrganizationId",
+    // The id of one of the owner's private collections (`chat/collections/`): no one else may learn that it exists.
+    "collectionId",
     "lastReplyAt",
     "lastViewedAt",
     "permissionMode",
@@ -1413,9 +1416,9 @@ export const getThreadListDataBatchHandler = async (
     // LIMIT, so each `take(n)` read the user's WHOLE index range (fixed in
     // `@lunora/server@alpha.145`, anolilab/lunora#822). The facade compiles the
     // policy into SQL and keeps the limit. The orderings
-    // are the old index walks spelled out. None depends on another, so all five
+    // are the old index walks spelled out. None depends on another, so all seven
     // run at once. `chat/read-cost.test.ts` pins the statement and row counts.
-    const [threadsResult, temporaryThreadRecords, pinnedThreadsRaw, ordered, relationships] = await Promise.all([
+    const [threadsResult, temporaryThreadRecords, pinnedThreadsRaw, ordered, relationships, collections, collected] = await Promise.all([
         // 1. The page (`by_user_and_status_createdAt`, descending): newest CREATED first, so an
         //    imported chat sits where its source was created. Rows from before `createdAt`
         //    existed have it unset, which SQLite sorts below every value: they follow the
@@ -1450,7 +1453,24 @@ export const getThreadListDataBatchHandler = async (
             orderBy: [{ _creationTime: "asc" }],
             where: { userId },
         }),
+        // 6. The person's collections (`by_user_and_createdAt`): a few rows, the list's section headers.
+        context.db.threadCollections.findMany({
+            limit: MAX_COLLECTIONS_PER_USER,
+            orderBy: [{ createdAt: "asc" }, { _creationTime: "asc" }],
+            where: { userId },
+        }),
+        // 7. Their collected chats (`by_user_and_collection`): a member can sit past the page, so it is read on its own. Trashed
+        //    and temporary members are dropped below, after the read, as the page's are; every collection full is exactly this limit.
+        context.db.threads.findMany({
+            limit: MAX_COLLECTED_THREADS_READ,
+            orderBy: [{ collectionId: "asc" }, { _creationTime: "asc" }],
+            where: { collectionId: { isNull: false }, userId },
+        }),
     ]);
+
+    if (collected.page.length >= MAX_COLLECTED_THREADS_READ) {
+        context.log.event("chat.collected_threads_full", { rows: collected.page.length });
+    }
 
     const filteredPage = threadsResult.page
         .filter((t) => {
@@ -1488,6 +1508,10 @@ export const getThreadListDataBatchHandler = async (
     }
 
     return {
+        // As the page's rows are: a chat made temporary after it was filed is in the temporary list, not here as well.
+        collectedThreads: collected.page
+            .filter((t) => !t.deleted && !(excludeTemporary && t.isTemporary))
+            .map((t) => listThreadItem(t as unknown as Doc<"threads">)),
         pinnedThreads,
         relationships: relationships.page.map((r) => {
             return {
@@ -1503,6 +1527,16 @@ export const getThreadListDataBatchHandler = async (
             isDone: true,
             page: temporaryThreads,
         },
+        threadCollections: collections.page.map((collection) => {
+            return {
+                _id: collection._id as string,
+                color: collection.color,
+                createdAt: collection.createdAt,
+                name: collection.name,
+                ...(collection.pinnedAt !== undefined && { pinnedAt: collection.pinnedAt }),
+                updatedAt: collection.updatedAt,
+            };
+        }),
         threadOrders,
         threads: { continueCursor: threadsResult.continueCursor, isDone: threadsResult.isDone, page: filteredPage },
     };

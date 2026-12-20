@@ -41,7 +41,7 @@ const { getSensitiveTermsQuery } = await import("../chat/sensitive-terms-store")
 const { createSensitiveTermMask } = await import("../chat/lib/sensitive-terms");
 const { encryptKey } = await import("../lib/encryption");
 const { default: schema } = await import("../schema");
-const { collectConversations, collectThreadTags } = await import("./steps");
+const { collectConversations, collectThreadCollections, collectThreadTags } = await import("./steps");
 
 const OWNER = "owner";
 const COLLABORATOR = "collaborator";
@@ -52,6 +52,7 @@ describe("collectConversations: a shared thread's masked rows", () => {
         registry.set("agent_messages:listMessagesByThreadIdAdmitted", listMessagesByThreadIdAdmitted);
         registry.set("agent_threads:listThreadsByUserIdInternal", listThreadsByUserIdInternal);
         registry.set("gdpr_steps:collectThreadTags", collectThreadTags);
+        registry.set("gdpr_steps:collectThreadCollections", collectThreadCollections);
         registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
         registry.set("chat_guest_links:listGuestNotesForExport", listGuestNotesForExport);
         registry.set("chat_guest_links:listGuestLinksForExport", listGuestLinksForExport);

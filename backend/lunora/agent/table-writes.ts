@@ -259,6 +259,21 @@ export const setThreadSnooze = async (db: Database, thread: Doc<"threads">, unti
 };
 
 /**
+ * Files the thread in one of its owner's collections, or takes it out with `undefined` (`patchRow` removes a column set to `undefined`).
+ * Leaves `updatedAt` alone: a collection is the owner's filing, not activity, and the lists sort by `updatedAt`. The caller has checked
+ * the thread and the collection are the owner's. Writes nothing when the thread is already as asked.
+ */
+export const setThreadCollection = async (db: Database, thread: Doc<"threads">, collectionId: Id<"threadCollections"> | undefined): Promise<boolean> => {
+    if (thread.collectionId === collectionId) {
+        return false;
+    }
+
+    await patchRow(db, "threads", thread, { collectionId });
+
+    return true;
+};
+
+/**
  * A message row written straight to the table, NOT through `addMessagesHandler`
  * (no branch parent, no leaf advance, no embedding) — what messenger and the
  * chat import have always done. Prefer `addMessagesHandler` for anything new.

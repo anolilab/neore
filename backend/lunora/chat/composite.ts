@@ -332,6 +332,8 @@ const MAX_THREAD_LIST_PAGE = 200;
 
 // Type definitions for thread list composite result
 interface ThreadListDataResult {
+    /** The person's chats that are in a collection, read apart from the page: a member can sit past it. Trashed members are left out. */
+    collectedThreads: ThreadDoc[];
     /** Who else is in each of the caller's chats that is shared with someone: the first few people and the total. Absent chats are not shared. */
     participants: ThreadParticipants[];
     pinnedThreads: ThreadDoc[];
@@ -346,6 +348,8 @@ interface ThreadListDataResult {
     // of their own so the thread list's first paint stays one request.
     tags: { _id: string; color: ThreadTagColor; name: string; order: number }[];
     temporaryThreads: PaginationResult<ThreadDoc>;
+    /** The person's collections, oldest first: the sidebar's section headers. Only ever the caller's own (`where: { userId }`). */
+    threadCollections: { _id: string; color: ThreadTagColor; createdAt: number; name: string; pinnedAt?: number; updatedAt: number }[];
     threadOrders: ThreadDoc[];
     threads: PaginationResult<ThreadDoc>;
 }

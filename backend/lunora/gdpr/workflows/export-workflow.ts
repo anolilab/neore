@@ -368,6 +368,12 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                 async () => await context.run(internal.gdpr.steps.collectThreadTags, { userId }, { dedupId: stepDedupId(scope, "collect-thread-tags") }),
             );
 
+            const threadCollections = await context.step.do(
+                "collect-thread-collections",
+                async () =>
+                    await context.run(internal.gdpr.steps.collectThreadCollections, { userId }, { dedupId: stepDedupId(scope, "collect-thread-collections") }),
+            );
+
             const tasks = await context.step.do(
                 "collect-tasks",
                 async () => await context.run(internal.tasks.gdpr.collectTasksForExport, { userId }, { dedupId: stepDedupId(scope, "collect-tasks") }),
@@ -645,6 +651,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                             tasks,
                             taskSuggestionPages,
                             taskSuggestionsCut,
+                            threadCollections,
                             threadTags,
                             usageKey,
                             userEmail,

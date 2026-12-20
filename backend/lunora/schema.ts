@@ -4269,6 +4269,31 @@ export const schema = defineSchema({
         .index("by_user_and_owner", ["userId", "ownerId"])
         .index("by_owner", ["ownerId"]),
 
+    // A person's named set of their own chats, across projects (`chat/collections/`). Sharded with `threads`: a member holds its id
+    // in `threads.collectionId`, and every write here runs on the owner's shard. A collection holds no archive or snooze state of its
+    // own; those stay on each member.
+    threadCollections: defineTable({
+        // The tag palette (`THREAD_TAG_COLORS`), spelled inline because codegen reads columns only as written here;
+        // `chat/collections/functions.ts` pins it to the palette.
+        color: v.union(
+            v.literal("gray"),
+            v.literal("red"),
+            v.literal("orange"),
+            v.literal("amber"),
+            v.literal("green"),
+            v.literal("teal"),
+            v.literal("blue"),
+            v.literal("violet"),
+            v.literal("pink"),
+        ),
+        createdAt: v.number(),
+        name: v.string(),
+        pinnedAt: v.optional(v.number()),
+        updatedAt: v.number(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_user_and_createdAt", ["userId", "createdAt"]),
     /**
      * A rolling summary of the older rows of ONE path of a thread, made while it
      * sits idle (`agent/thread-summaries.ts`) and fed to the agent ahead of the
@@ -4355,6 +4380,7 @@ export const schema = defineSchema({
                 thread: r.one("threads", { field: "threadId" }),
             };
         }),
+
     /**
      * A guest link for one thread (`chat/guest-links.ts`): what a person without access can use to LEAVE a
      * message for the owner. It grants no read of the thread. Only the SHA-256 of the link token is stored
@@ -4550,6 +4576,9 @@ export const schema = defineSchema({
         // organization while its owner is a member, and keeps this field instead once they left (`placeLastingChat`).
         capOrganizationId: v.optional(v.string()),
         category: v.optional(v.string()),
+        // The person's own `threadCollections` row this chat is filed in, at most one (`chat/collections/functions.ts`). Owner-only
+        // state: a viewer's read never carries it (`OWNER_STATE_KEYS`), and no trigger reads it.
+        collectionId: v.optional(v.id("threadCollections")),
         // The newest context reset on the ACTIVE path, kept by `syncActiveAgent` and the clear writers so a reply reads it in
         // one lookup (`agent/context-reset.ts#resetForTip`). "" = none on the path; unset = not known (walk the path).
         contextResetMessageId: v.optional(v.string()),
@@ -4706,6 +4735,8 @@ export const schema = defineSchema({
         .index("by_user_and_orgSharedWith", ["userId", "orgSharedWith"])
         // The chats that have a share card (`agent/share-card-jobs.ts#reconcileShareCards`): the housekeeping pass repairs a card its writers missed.
         .index("by_user_and_shareCard", ["userId", "shareCard"])
+        // A collection's members, and the person's collected chats for the first-paint list (`chat/collections/`).
+        .index("by_user_and_collection", ["userId", "collectionId"])
         .searchIndex("title", { field: "title", filterFields: ["userId"] })
         .searchIndex("summary", { field: "summary", filterFields: ["userId"] })
         .triggers((t) => {
