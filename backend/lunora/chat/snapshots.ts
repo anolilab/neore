@@ -455,12 +455,15 @@ const vSnapshotPage = v.object({
     createdAt: v.number(),
     expiresAt: v.number(),
     messages: v.array(vSnapshotMessage),
+    /** The chat's own id, only for the viewer who owns it (the page offers Create branch instead of a copy); absent for everyone else. */
+    ownThreadId: v.optional(v.id("threads")),
     title: v.optional(v.string()),
 });
 
 /**
  * The anonymous read of `/snapshot/$token`. Nothing but the frozen messages, the title and the two dates leaves: no owner or chat
- * id, system prompt, model or private field. Every refusal is `null`.
+ * id, system prompt, model or private field, except that the chat's own owner, signed in, is told the chat's id (the same test as
+ * `copySnapshot`'s `own`, so the page can offer Create branch up front). Every refusal is `null`, so a dead link tells its owner nothing.
  */
 export const getSnapshot = publicAction
     .input({ token: v.sensitive(v.string().max(MAX_LENGTH.short)) })
@@ -499,6 +502,8 @@ export const getSnapshot = publicAction
             createdAt: found.createdAt,
             expiresAt: found.expiresAt,
             messages,
+            // Only for the chat's own owner, and only here, after the link is known to be live: the same test `copySnapshot` refuses on.
+            ...(found.ownerId === viewer?.userId && { ownThreadId: found.threadId }),
             ...(found.title !== undefined && { title: found.title }),
         };
     });

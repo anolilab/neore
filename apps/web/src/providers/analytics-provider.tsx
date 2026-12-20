@@ -1,4 +1,5 @@
 import { useEffectivePermissions } from "@c15t/react";
+import { useRouter } from "@tanstack/react-router";
 import type { PostHog, PostHogConfig, PostHogInterface } from "posthog-js";
 import type { FC, PropsWithChildren } from "react";
 import { useEffect, useLayoutEffect, useState } from "react";
@@ -78,13 +79,40 @@ export const POSTHOG_OPTIONS = {
     person_profiles: "always",
 } as const satisfies Partial<PostHogConfig>;
 
-/** What `posthogOptionsForPath` returns: the start-up options PostHog takes for a page that holds a bearer address. */
-interface BearerPageOptions {
-    disable_session_recording?: true;
-    persistence?: "memory";
-    save_campaign_params?: false;
-    save_referrer?: false;
-}
+/**
+ * What PostHog switches off on a page that holds a bearer address, at start-up and at runtime alike: the session recording (a recording
+ * holds the page's text, which is the shared chat) and every extension PostHog loads lazily that can read or act on the page. The remote
+ * settings turn these on for the project; each of these answers them first (`surveys.js`, `dead-clicks-autocapture.js`,
+ * `web-vitals-with-attribution.js` and the heatmap and exception observers were still requested on a snapshot link with only the
+ * recording off). `disable_external_dependency_loading` is the catch-all: PostHog fetches no further script of its own at all, so an
+ * extension a later version adds is kept out too. Every value is restrictive; none touches persistence, so the table is safe to apply to a
+ * running client (`PostHogBearerPageGuard`).
+ */
+export const BEARER_PAGE_EXTENSION_OPTIONS = {
+    capture_dead_clicks: false,
+    capture_exceptions: false,
+    capture_heatmaps: false,
+    capture_performance: false,
+    disable_conversations: true,
+    disable_external_dependency_loading: true,
+    disable_product_tours: true,
+    disable_session_recording: true,
+    disable_surveys: true,
+    disable_web_experiments: true,
+    // Deprecated for `capture_heatmaps`, but a version that reads only this one must find it off too.
+    enable_heatmaps: false,
+} as const satisfies Partial<PostHogConfig>;
+
+/** The start-up options PostHog takes for a page that holds a bearer address: the table above, and nothing of the page written or saved. */
+const BEARER_PAGE_OPTIONS = {
+    ...BEARER_PAGE_EXTENSION_OPTIONS,
+    persistence: "memory",
+    save_campaign_params: false,
+    save_referrer: false,
+} as const satisfies Partial<PostHogConfig>;
+
+/** What `posthogOptionsForPath` returns: the start-up options for a bearer page, or none. */
+type BearerPageOptions = typeof BEARER_PAGE_OPTIONS | Record<never, never>;
 
 /**
  * The options PostHog starts with on the page at `pathname`, beyond the app's own (`POSTHOG_OPTIONS`). `before_send` redacts every
@@ -99,8 +127,107 @@ interface BearerPageOptions {
  * navigating inside the app lands in a session that has started already. Nor is the page recorded, whatever PostHog's remote settings
  * say: a recording holds the page's text, which is the shared chat.
  */
-export const posthogOptionsForPath = (pathname: string, search = ""): BearerPageOptions =>
-    isBearerPage(pathname, search) ? { disable_session_recording: true, persistence: "memory", save_campaign_params: false, save_referrer: false } : {};
+export const posthogOptionsForPath = (pathname: string, search = ""): BearerPageOptions => (isBearerPage(pathname, search) ? BEARER_PAGE_OPTIONS : {});
+
+type ExtensionOptionKey = keyof typeof BEARER_PAGE_EXTENSION_OPTIONS;
+
+/** What the guard replaced while a bearer page is open, each key with the value the client held (`undefined`: it was not set). */
+const heldByBearerGuard = new Map<ExtensionOptionKey, unknown>();
+
+type ExtensionValues = Partial<Record<ExtensionOptionKey, unknown>>;
+
+/** Puts every option of the table on the live client that does not hold it yet, remembering what it held. */
+const applyBearerTable = (posthog: PostHogInterface): void => {
+    const { config } = posthog;
+    const changes: ExtensionValues = {};
+
+    for (const key of Object.keys(BEARER_PAGE_EXTENSION_OPTIONS) as ExtensionOptionKey[]) {
+        const wanted = BEARER_PAGE_EXTENSION_OPTIONS[key];
+
+        if (config[key] === wanted) {
+            continue;
+        }
+
+        if (!heldByBearerGuard.has(key)) {
+            heldByBearerGuard.set(key, config[key]);
+        }
+
+        changes[key] = wanted;
+    }
+
+    if (Object.keys(changes).length > 0) {
+        posthog.set_config(changes as Partial<PostHogConfig>);
+    }
+};
+
+/** Puts back what `applyBearerTable` replaced, and nothing else. */
+const restoreBearerTable = (posthog: PostHogInterface): void => {
+    const { config } = posthog;
+    const restored: ExtensionValues = {};
+
+    for (const [key, value] of heldByBearerGuard) {
+        if (value === undefined) {
+            // `set_config` skips an undefined value, so a key that was not set is taken off the config itself (its remote setting rules again).
+            Reflect.deleteProperty(config, key);
+        } else {
+            restored[key] = value;
+        }
+    }
+
+    heldByBearerGuard.clear();
+    // Also with nothing to restore: every extension reads its option again, so a recording the project's settings allow starts again.
+    posthog.set_config(restored as Partial<PostHogConfig>);
+};
+
+/**
+ * A move inside the app onto a bearer page, or off one. PostHog is running with the page's normal options when the router moves to a
+ * bearer page, so the table is applied to the live client at once. `set_config` re-reads the options of the recorder, dead-click,
+ * heatmap, exception and survey extensions, so a running recording stops and none starts; it does not reach an observer already
+ * running for web vitals (start-up options keep that one off on a page load that begins on the link). Only a key that differs is
+ * replaced, and only what the guard replaced is put back when the location leaves bearer pages, so it never turns on anything it did not
+ * turn off: a page load that STARTED on a bearer page already holds the table from `posthogOptionsForPath` and stays as start-up made it.
+ * The address is read by `isBearerPage`, as everywhere. Putting the options back re-reads them too, and a recorder that starts takes a
+ * snapshot of the page as it is: callers lift only once the new page is rendered (`PostHogBearerPageGuard`).
+ */
+export const guardBearerPage = (posthog: PostHogInterface | undefined, pathname: string, search: string): void => {
+    if (!posthog?.__loaded) {
+        return;
+    }
+
+    if (isBearerPage(pathname, search)) {
+        applyBearerTable(posthog);
+    } else if (heldByBearerGuard.size > 0) {
+        restoreBearerTable(posthog);
+    }
+};
+
+/**
+ * Applies `guardBearerPage` to every move of the router: tightens before the navigation loads anything (`onBeforeNavigate`; `onResolved`
+ * would run after the snapshot's DOM exists, by which time a running recording has buffered the chat's text) and loosens only once the
+ * new page is rendered (`onRendered`, which the router emits after the new matches are committed): at `onBeforeNavigate` the snapshot is
+ * still on screen, and a recorder started then would take a full snapshot of it.
+ */
+export const PostHogBearerPageGuard: FC = () => {
+    const router = useRouter();
+
+    useEffect(() => {
+        const stopBefore = router.subscribe("onBeforeNavigate", ({ toLocation }) => {
+            if (isBearerPage(toLocation.pathname, toLocation.searchStr)) {
+                guardBearerPage(getPostHog(), toLocation.pathname, toLocation.searchStr);
+            }
+        });
+        const stopRendered = router.subscribe("onRendered", ({ toLocation }) => {
+            guardBearerPage(getPostHog(), toLocation.pathname, toLocation.searchStr);
+        });
+
+        return () => {
+            stopBefore();
+            stopRendered();
+        };
+    }, [router]);
+
+    return null;
+};
 
 /**
  * Real-user load timing (`lib/analytics/load-timing/report-load-timing.ts`). Its code and `web-vitals` load when this

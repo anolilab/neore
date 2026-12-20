@@ -11,7 +11,23 @@ vi.mock("@c15t/react", () => {
     };
 });
 
-const MEMORY_ONLY = { disable_session_recording: true, persistence: "memory", save_campaign_params: false, save_referrer: false };
+/** Nothing of the page written or saved, and the recorder and every lazy extension off (the lazy scripts a bearer page was seen requesting among them). */
+const MEMORY_ONLY = {
+    capture_dead_clicks: false,
+    capture_exceptions: false,
+    capture_heatmaps: false,
+    capture_performance: false,
+    disable_conversations: true,
+    disable_external_dependency_loading: true,
+    disable_product_tours: true,
+    disable_session_recording: true,
+    disable_surveys: true,
+    disable_web_experiments: true,
+    enable_heatmaps: false,
+    persistence: "memory",
+    save_campaign_params: false,
+    save_referrer: false,
+};
 
 /** A short token, as a link in a mail or a chat may carry: the table builds every spelling from whatever token it is given. */
 const TOKEN = "abc123";

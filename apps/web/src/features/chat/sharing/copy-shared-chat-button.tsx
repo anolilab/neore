@@ -7,12 +7,13 @@ import type { Id } from "@neore/backend/dataModel";
 import { Button, buttonVariants } from "@neore/ui/components/button";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Copy, LogIn } from "lucide-react";
+import { Copy, GitBranch, LogIn } from "lucide-react";
 import type { FC } from "react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import { useThreadManager } from "@/features/chat/core/hooks/use-thread-manager";
 import { errorCode } from "@/features/chat/guest-links/error-code";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 
@@ -144,18 +145,55 @@ export const CopyPublicChatButton: FC<{ token: string }> = ({ token }) => {
     );
 };
 
+/** What the chat's own owner is offered on their own snapshot instead of a copy: the same Create branch as the chat list's. */
+const CreateBranchOfOwnChat: FC<{ threadId: string }> = ({ threadId }) => {
+    const { t } = useLingui();
+    // Disabled: no thread queries, only the branch call.
+    const { createBranch } = useThreadManager(false);
+    const [isBranching, setIsBranching] = useState(false);
+    const label = isBranching ? t`Creating branch...` : t`Create branch`;
+
+    const handleBranch = async () => {
+        setIsBranching(true);
+
+        try {
+            await createBranch(threadId, undefined);
+        } catch {
+            toast.error(t`Failed to create branch`);
+        }
+
+        setIsBranching(false);
+    };
+
+    const handleClick = () => {
+        handleBranch().catch(() => {});
+    };
+
+    return (
+        <Button disabled={isBranching} onClick={handleClick} size="sm" variant="outline">
+            <GitBranch aria-hidden="true" className="size-4" />
+            {label}
+        </Button>
+    );
+};
+
 /**
  * The same on a snapshot link (`/snapshot/<token>`): the copy holds what the page shows, as it was taken. A person with no account is
  * sent to sign in and back to this same address; the token goes nowhere but that return path and the one call, never an analytics
- * event or a referrer (`lib/snapshot-link.ts`).
+ * event or a referrer (`lib/snapshot-link.ts`). The chat's owner is told so by the page's own read (`ownThreadId`, answered only for a
+ * live link) and is offered Create branch up front, never a copy that would be refused.
  */
-export const CopySnapshotButton: FC<{ token: string }> = ({ token }) => {
+export const CopySnapshotButton: FC<{ ownThreadId?: string; token: string }> = ({ ownThreadId, token }) => {
     const { t } = useLingui();
     const { data: session } = useAuthSession();
     const { copyFromSnapshot, isCopying } = useCopyChat();
 
     if (!session?.user) {
         return <SignInToCopyLink returnTo={`/snapshot/${token}`} />;
+    }
+
+    if (ownThreadId !== undefined) {
+        return <CreateBranchOfOwnChat threadId={ownThreadId} />;
     }
 
     const handleCopy = () => {

@@ -703,6 +703,13 @@ Rules in `apps/web/src/AGENTS.md`; the reasoning is here. A bearer address is a 
   reading, the referrer meta, the response header, PostHog's options and the event redaction all run the whole table, so a
   new spelling is added once and held by every consumer. The PostHog start-up tests (`posthog-snapshot-*.test.ts`) stay
   separate files: each runs against the one `posthog` singleton.
+- **PostHog's lazy extensions.** The recorder is not the only script PostHog loads: remote settings also pull in surveys, dead
+  clicks, web vitals, heatmaps and exception capture. `BEARER_PAGE_EXTENSION_OPTIONS` (`providers/analytics-provider.tsx`) turns
+  all of them off at start-up. When the router moves onto a bearer page, `PostHogBearerPageGuard` applies the table to the live
+  client at `onBeforeNavigate` (`set_config` makes the recorder, dead-click, heatmap, exception and survey extensions read it
+  again; a web-vitals observer already running is not reached) and puts back only what it changed at `onRendered`, never at
+  `onBeforeNavigate`: the snapshot is still on screen then, and a recorder that starts takes a snapshot of it. A new lazy
+  PostHog feature is added to that one table; `posthog-bearer-*.test.ts` run it against the real posthog-js.
 
 ## CONVENTIONS
 

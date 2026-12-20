@@ -11,16 +11,18 @@ import { seo } from "@/lib/seo";
 interface SnapshotLoaderData {
     description: string;
     expiresAt?: number;
+    /** The chat's id, only when the viewer owns it: the page offers Create branch instead of a copy. */
+    ownThreadId?: string;
     status: SharedThreadStatus;
     thread: ShownThread | null;
     title: string;
 }
 
 const SnapshotRoute = () => {
-    const { expiresAt, status, thread } = Route.useLoaderData();
+    const { expiresAt, ownThreadId, status, thread } = Route.useLoaderData();
     const { token } = Route.useParams();
 
-    return <SharedThreadPage snapshot={{ expiresAt, token }} status={status} thread={thread} />;
+    return <SharedThreadPage snapshot={{ expiresAt, ownThreadId, token }} status={status} thread={thread} />;
 };
 
 export const Route = createFileRoute("/(public)/snapshot/$token")({
@@ -44,6 +46,7 @@ export const Route = createFileRoute("/(public)/snapshot/$token")({
             return {
                 description,
                 expiresAt: snapshot.expiresAt,
+                ownThreadId: snapshot.ownThreadId,
                 status: "ok",
                 thread: { createdAt: snapshot.createdAt, messages: snapshot.messages, title: snapshot.title },
                 title: snapshot.title ?? i18n._(msg`Shared snapshot`),

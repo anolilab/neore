@@ -10403,6 +10403,7 @@ msgid "Create bot"
 msgstr "Criar bot"
 
 #: src/components/command-palette.tsx
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Create branch"
 msgstr "Criar ramificação"
@@ -10561,6 +10562,7 @@ msgstr "Cria um link de uso único, válido por 7 dias. Quem abrir o link com lo
 msgid "Creating bot…"
 msgstr "Criando bot…"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Creating branch..."
 msgstr "Criando ramificação..."
@@ -14850,6 +14852,7 @@ msgstr "Falha ao criar um código de pareamento"
 msgid "Failed to create API key"
 msgstr "Falha ao criar a chave de API"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Failed to create branch"
 msgstr "Falha ao criar a ramificação"

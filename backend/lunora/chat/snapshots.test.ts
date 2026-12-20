@@ -240,6 +240,20 @@ describe("what a reader gets", () => {
         expect(page.messages[0]?.parts).toContainEqual({ mediaType: "application/pdf", type: "attachment" });
     });
 
+    it("names the chat only to its own owner, signed in, and only while the link is live", async () => {
+        await seedChat();
+        const { id, token } = await create();
+
+        expect(((await read(token, OWNER)) as { ownThreadId?: string }).ownThreadId).toBe(threadId);
+        // Anyone else, and a reader with no session, are told nothing of whose chat it is.
+        expect(await read(token, STRANGER)).not.toHaveProperty("ownThreadId");
+        expect(await read(token)).not.toHaveProperty("ownThreadId");
+
+        await as(OWNER).mutation(snapshots.revokeSnapshot as never, { snapshotId: id } as never);
+        // A dead link answers its owner as it answers anyone.
+        expect(await read(token, OWNER)).toBeNull();
+    });
+
     it("reads a masked row of a shared chat as the label, never as the placeholder or the term, in the review and in the frozen copy", async () => {
         await addMessage(0, "user", [asText("write to ⟦N0a1b2c3d⟧")], { maskOwner: OWNER });
         await addMessage(1, "assistant", [asText("Dear ⟦N0a1b2c3d⟧, hello")], { maskOwner: OWNER });

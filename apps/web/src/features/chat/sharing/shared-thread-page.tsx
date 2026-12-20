@@ -40,7 +40,7 @@ interface SharedThreadPageProps {
      * Set for a snapshot link: when it expires. The page then says it is a frozen snapshot and shows any tool details it holds. Its
      * `token` (the link's own, which names the snapshot to copy) is NOT the `token` prop below: that one names a live public chat.
      */
-    snapshot?: { expiresAt?: number; token?: string };
+    snapshot?: { expiresAt?: number; ownThreadId?: string; token?: string };
     status: SharedThreadStatus;
     thread: ShownThread | null;
     /** The link's token, which names the chat when a signed-in viewer makes their own copy. */
@@ -177,7 +177,7 @@ const ToolDetails: FC<{ details: ToolDetail[] }> = ({ details }) => {
 };
 
 /** What the page shows a thread as: the live public link, or a snapshot, which always knows when it expires. */
-type ThreadView = { kind: "live" } | { expiresAt: number; kind: "snapshot"; token?: string };
+type ThreadView = { kind: "live" } | { expiresAt: number; kind: "snapshot"; ownThreadId?: string; token?: string };
 
 const SharedThread: FC<{ thread: ShownThread; token?: string; view: ThreadView }> = ({ thread, token, view }) => {
     const { i18n, t } = useLingui();
@@ -260,7 +260,9 @@ const SharedThread: FC<{ thread: ShownThread; token?: string; view: ThreadView }
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2">
                     <StartChatLink />
-                    {view.kind === "snapshot" ? view.token && <CopySnapshotButton token={view.token} /> : token && <CopyPublicChatButton token={token} />}
+                    {view.kind === "snapshot"
+                        ? view.token && <CopySnapshotButton ownThreadId={view.ownThreadId} token={view.token} />
+                        : token && <CopyPublicChatButton token={token} />}
                 </div>
             </aside>
         </>
@@ -273,7 +275,14 @@ const viewOf = (snapshot: SharedThreadPageProps["snapshot"]): ThreadView | undef
         return { kind: "live" };
     }
 
-    return snapshot.expiresAt === undefined ? undefined : { expiresAt: snapshot.expiresAt, kind: "snapshot", ...(snapshot.token && { token: snapshot.token }) };
+    return snapshot.expiresAt === undefined
+        ? undefined
+        : {
+              expiresAt: snapshot.expiresAt,
+              kind: "snapshot",
+              ...(snapshot.ownThreadId && { ownThreadId: snapshot.ownThreadId }),
+              ...(snapshot.token && { token: snapshot.token }),
+          };
 };
 
 const SharedThreadPage: FC<SharedThreadPageProps> = ({ snapshot, status, thread, token }) => {
