@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { AUTH_PAGES, DESTINATIONS, PATHS, searchOf, spellingNamed } from "@/lib/snapshot-link-test-kit";
 import { posthogOptionsForPath } from "@/providers/analytics-provider";
 
 vi.mock("@c15t/react", () => {
@@ -10,25 +11,36 @@ vi.mock("@c15t/react", () => {
     };
 });
 
+const MEMORY_ONLY = { disable_session_recording: true, persistence: "memory", save_campaign_params: false, save_referrer: false };
+
+/** A short token, as a link in a mail or a chat may carry: the table builds every spelling from whatever token it is given. */
+const TOKEN = "abc123";
+
+// The spellings are the table in `lib/snapshot-link-test-kit.ts`.
 describe("posthogOptionsForPath", () => {
-    it("keeps a page load that starts on a snapshot link in memory, out of recordings and without a stored first address, and no other page", () => {
-        const memoryOnly = { disable_session_recording: true, persistence: "memory", save_campaign_params: false, save_referrer: false };
+    it.each(PATHS)(
+        "keeps a page load that starts on a snapshot link in memory, out of recordings and without a stored first address, and no other page: $name",
+        (spelling) => {
+            expect(posthogOptionsForPath(spelling.path(TOKEN))).toStrictEqual(spelling.snapshot ? MEMORY_ONLY : {});
+        },
+    );
 
-        expect(posthogOptionsForPath("/snapshot/abc123")).toStrictEqual(memoryOnly);
-        expect(posthogOptionsForPath("/snapshot")).toStrictEqual(memoryOnly);
-        expect(posthogOptionsForPath("/de/snapshot/abc123")).toStrictEqual(memoryOnly);
-        expect(posthogOptionsForPath("/chat/thread-1")).toStrictEqual({});
-        expect(posthogOptionsForPath("/snapshots-of-chat")).toStrictEqual({});
-        expect(posthogOptionsForPath("/thread/abc123")).toStrictEqual({});
-    });
+    it.each(DESTINATIONS)(
+        "does the same for a page whose redirect target is a snapshot link, and not for one whose target is something else: $name",
+        (spelling) => {
+            expect(posthogOptionsForPath("/auth/sign-in", searchOf(spelling, TOKEN))).toStrictEqual(spelling.snapshot ? MEMORY_ONLY : {});
+        },
+    );
 
-    it("does the same for a page whose redirect target is a snapshot link, and not for one whose target is something else", () => {
-        const memoryOnly = { disable_session_recording: true, persistence: "memory", save_campaign_params: false, save_referrer: false };
+    it("does the same on every auth page, and keeps the defaults when there is no destination", () => {
+        for (const page of AUTH_PAGES) {
+            for (const name of ["plain", "encoded twice"]) {
+                const search = searchOf(spellingNamed(name), TOKEN);
 
-        expect(posthogOptionsForPath("/auth/sign-in", "?redirectTo=%2Fsnapshot%2Fabc123")).toStrictEqual(memoryOnly);
-        expect(posthogOptionsForPath("/de/auth/sign-in", "?redirectTo=%252Fsnapshot%252Fabc123")).toStrictEqual(memoryOnly);
-        expect(posthogOptionsForPath("/auth/sign-in", "?redirectTo=%22%5Cu002fsnapshot%5Cu002fabc123%22")).toStrictEqual(memoryOnly);
-        expect(posthogOptionsForPath("/auth/sign-in", "?redirectTo=%2Fchat%2Fthread-1")).toStrictEqual({});
-        expect(posthogOptionsForPath("/auth/sign-in", "")).toStrictEqual({});
+                expect(posthogOptionsForPath(page, search), `${page} ${name}`).toStrictEqual(MEMORY_ONLY);
+            }
+
+            expect(posthogOptionsForPath(page, ""), page).toStrictEqual({});
+        }
     });
 });

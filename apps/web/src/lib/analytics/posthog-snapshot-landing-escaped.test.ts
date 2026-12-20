@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { flushPendingCaptures, recordLandingPageview, setMeasurementConsent } from "@/lib/analytics/posthog-client";
 import { everythingStoredOrSent, openPage, startPostHog } from "@/lib/analytics/posthog-snapshot-test-kit";
+import { searchOf, spellingNamed } from "@/lib/snapshot-link-test-kit";
 
 vi.mock("@c15t/react", () => {
     return {
@@ -18,11 +19,12 @@ vi.mock("@c15t/react", () => {
 });
 
 const TOKEN = "5c".repeat(32);
+const SEARCH = searchOf(spellingNamed("Unicode escapes"), TOKEN);
 const SIGN_IN_WITH_REDACTED_DESTINATION = /\/auth\/sign-in\?redirectTo=redacted$/u;
 
 describe("the landing page view of a sign-in page that returns to a snapshot link through an escaped destination", () => {
     it("keeps the token out of the `$current_url` it sends and of what PostHog keeps", async () => {
-        openPage(`/auth/sign-in?redirectTo=%22%5Cu002fsnapshot%5Cu002f${TOKEN}%22`);
+        openPage(`/auth/sign-in${SEARCH}`);
         setMeasurementConsent(true);
         recordLandingPageview();
 

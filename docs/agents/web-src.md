@@ -641,6 +641,44 @@ Rules in `apps/web/src/AGENTS.md`; the reasoning is here.
   `device-bridge.ts` and `system-accent.ts`, imported only from lazy code. Interpolate values into inline scripts
   with `toScriptLiteral`.
 
+## Bearer addresses
+
+Rules in `apps/web/src/AGENTS.md`; the reasoning is here. A bearer address is a path whose last segment is a credential
+(`/snapshot/<token>`), and so is any page whose query names one as its destination (a sign-in `redirectTo`).
+
+- **One source.** The path matcher (`isSnapshotPath`, `isBearerPage`), the analytics redaction and the referrer policy all
+  build from `BEARER_PATH_SEGMENTS` in `lib/snapshot-link.ts`. A new token route adds its segment there.
+- **What the router reads decides, and the checks may only over-match.** `isSnapshotPath` reads the segment as the router
+  does (case ignored, percent-encoding decoded, a leading run of slashes and backslashes collapsed, a locale prefix taken
+  off first). `redirectsToSnapshot` and `snapshotTokensOf` read a destination the same way, at each decoding and in each
+  destination nested in another. Whether an address counts is never decided by whether some substring looks like a
+  snapshot path. A check that finds more than the router renders is fine; one that finds less leaks a token.
+- **The event redaction** (`before_send`, `lib/analytics/redact-prompt.ts`) replaces the token of every address an event
+  carries: a page URL, a pathname, an autocaptured href, a referrer, a link nested in another parameter's value.
+  A `redirectTo` that `redirectsToSnapshot` reads as a snapshot link is redacted token by token, then read again
+  (`snapshotTokensOf`). Its path and the rest of its query stay when every token that second reading still finds is the
+  replacement. The whole value goes when one is left (a letter of the segment encoded, a character the router drops, a
+  token cut short by an escape, a plain decoy beside the real path) or when a backslash is in it, since any character of it,
+  the token's too, can be spelled as an escape. The destination branch returns its own redaction; the general pass that
+  follows it in `redactString` is idempotent over that, and it alone reaches a token that no plain `redirectTo` holds (a
+  pathname, an autocaptured href, a `redirectTo` nested and encoded in another parameter).
+- **A backslash in a page path.** `isSnapshotPath` matches `/de/\snapshot/<token>`, and so does the general token pass: it takes
+  any run of backslashes, raw or `%5C` (at any `%25` depth), between the slash and the segment, so a raw autocaptured
+  `href="/de/\snapshot/<token>"` (`$elements_chain`) loses its token. `location.href`, `location.pathname` and
+  `document.referrer` never carry one (a URL parser turns the backslash into a slash), and no link in the app is written that way;
+  the pattern covers it because it may only over-match. Every `PATHS` row of the test kit runs in the redaction test.
+- **What PostHog keeps.** PostHog also stores the page address in its cookie and storage, out of `before_send`'s reach. A
+  page load that starts on a bearer address runs with `posthogOptionsForPath` (`providers/analytics-provider.tsx`):
+  memory persistence, no stored first address or referrer, no session recording.
+- **The referrer.** The page sends `no-referrer`: the response header (`security-middleware.ts#referrerPolicyFor`, built
+  from the request's own `pathname` and `search`, which `withSecurityHeaders` requires) and a head meta tag for arriving by
+  navigating inside the app (`bearerReferrerMeta`; the snapshot route sets its own).
+- **Tests.** Every spelling the checks must handle (plain, locale-prefixed, encoded at any depth, protocol-relative,
+  backslash, JSON-escaped, nested, decoys) is one row of `lib/snapshot-link-test-kit.ts`. The path matcher, the destination
+  reading, the referrer meta, the response header, PostHog's options and the event redaction all run the whole table, so a
+  new spelling is added once and held by every consumer. The PostHog start-up tests (`posthog-snapshot-*.test.ts`) stay
+  separate files: each runs against the one `posthog` singleton.
+
 ## CONVENTIONS
 
 - **Feature-based**: Organize by domain (auth, chat, etc.)

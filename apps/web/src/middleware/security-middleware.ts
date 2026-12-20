@@ -207,12 +207,13 @@ const referrerPolicyFor = (pathname: string, search: string): string => (isBeare
 
 /**
  * Copies `response` with the app's security headers applied. A `fetch`-made
- * Response (better-auth's) has IMMUTABLE headers, so this always rebuilds.
+ * Response (better-auth's) has IMMUTABLE headers, so this always rebuilds. `pathname` and `search` are the request's own and are required:
+ * the referrer policy of a bearer page depends on them, and a caller that left them out would silently send the default.
  */
 export const withSecurityHeaders = (
     response: Response,
     csp: string,
-    { isDevelopment = import.meta.env.DEV, pathname = "", search = "" }: { isDevelopment?: boolean; pathname?: string; search?: string } = {},
+    { isDevelopment = import.meta.env.DEV, pathname, search }: { isDevelopment?: boolean; pathname: string; search: string },
 ): Response => {
     const headers = new Headers(response.headers);
 

@@ -125,12 +125,7 @@ const targetsOf = (candidate: string): URL[] => {
     return [parseTarget(candidate), routerPath === candidate ? undefined : parseTarget(routerPath)].filter((target): target is URL => target !== undefined);
 };
 
-/**
- * The token of every snapshot link the query names as its destination, read the way {@link redirectsToSnapshot} reads it: the last
- * segment of the path the router would open, at each decoding of the value and in each destination nested in another. The analytics
- * redaction asks it of an address it has redacted, to see whether any token is left in what the router would still read.
- */
-export const snapshotTokensOf = (search: SearchInput = "", nesting = 0): string[] => {
+const collectTokens = (search: SearchInput, nesting: number): string[] => {
     const raw = redirectValue(search);
     const tokens: string[] = [];
     let candidate = raw === undefined ? undefined : readAsRouter(raw);
@@ -143,7 +138,7 @@ export const snapshotTokensOf = (search: SearchInput = "", nesting = 0): string[
 
             // A snapshot link may carry a destination of its own, and a token in it is as much a credential as the outer one.
             if (nesting < MAX_NESTING) {
-                tokens.push(...snapshotTokensOf(target.search, nesting + 1));
+                tokens.push(...collectTokens(target.search, nesting + 1));
             }
         }
 
@@ -156,11 +151,18 @@ export const snapshotTokensOf = (search: SearchInput = "", nesting = 0): string[
 };
 
 /**
+ * The token of every snapshot link the query names as its destination, read the way {@link redirectsToSnapshot} reads it: the last
+ * segment of the path the router would open, at each decoding of the value and in each destination nested in another. The analytics
+ * redaction asks it of an address it has redacted, to see whether any token is left in what the router would still read.
+ */
+export const snapshotTokensOf = (search: SearchInput = ""): string[] => collectTokens(search, 0);
+
+/**
  * Whether the query names a snapshot link as the page to return to (`/auth/sign-in?redirectTo=%2Fsnapshot%2F<token>`), however many
  * times the destination is percent-encoded and also when it sits inside another destination. A page that holds the address of a bearer link
  * in its query is as much a credential as the link itself: PostHog would record it, and a link followed from it would send it as the referrer.
  */
-export const redirectsToSnapshot = (search: SearchInput = "", nesting = 0): boolean => snapshotTokensOf(search, nesting).length > 0;
+export const redirectsToSnapshot = (search: SearchInput = ""): boolean => snapshotTokensOf(search).length > 0;
 
 /**
  * The head entry that keeps requests a page makes from naming its address, for a page whose query names a snapshot link (the response
