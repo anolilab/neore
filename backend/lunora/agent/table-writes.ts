@@ -451,3 +451,17 @@ export const markRuleFilesSaved = async (
 
     await db.patch("projects", projectId, { updatedAt: now });
 };
+
+/**
+ * Sets a personal project's worktree option (`acp/lib/worktree-option.ts`). Conditional on the owner and on the project still being
+ * personal, as the row was read: a `.global()` read and this write are not one transaction, and an organization project's option is each
+ * member's own, never this column. Returns whether it applied; false means the project changed hands or moved in between.
+ */
+export const setProjectHostWorktrees = async (db: Database, project: Doc<"projects">, enabled: boolean): Promise<boolean> => {
+    const { applied } = await db.patchIf("projects", project._id, {
+        patch: { hostWorktrees: enabled },
+        where: { organizationId: project.organizationId ?? null, userId: project.userId ?? null },
+    });
+
+    return applied;
+};

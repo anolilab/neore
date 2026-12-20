@@ -15,7 +15,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { newestHostStream } from "./lib/host-streams";
 import { isHostRunThread } from "./lib/host-thread";
 import { resumableFork } from "./lib/sessions";
-import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason } from "./validators";
+import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason, vWorktreeState } from "./validators";
 
 const MAX_LISTED_SESSIONS = 50;
 
@@ -60,6 +60,9 @@ const vHostSessionDetail = v.object({
     optionResult: v.optional(vAcpOptionResult),
     status: vAcpSessionStatus,
     threadId: v.string(),
+    // Present for a thread that runs in its own git worktree. `state` is unset until the computer reports; `reason` is one of the fixed phrases
+    // of `lib/worktree.ts`, only while `failed`. Never a path, a commit or git's own words.
+    worktree: v.optional(v.object({ branch: v.optional(v.string().max(100)), reason: v.optional(v.string().max(200)), state: v.optional(vWorktreeState) })),
 });
 
 const toView = (row: {
@@ -146,6 +149,13 @@ export const getHostSession = authQuery
         return {
             ...toView(row),
             ...(row.agentState !== undefined && { agentState: row.agentState }),
+            ...(row.worktreeId !== undefined && {
+                worktree: {
+                    ...(row.worktreeBranch !== undefined && { branch: row.worktreeBranch }),
+                    ...(row.worktreeReason !== undefined && { reason: row.worktreeReason }),
+                    ...(row.worktreeState !== undefined && { state: row.worktreeState }),
+                },
+            }),
             ...((await resumableFork(ctx, row)) && { canResumeFork: true }),
             ...(last?.hostEndReason !== undefined && { lastEndReason: last.hostEndReason }),
             ...(ended && { lastEndStreamId: String(ended._id) }),

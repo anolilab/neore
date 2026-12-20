@@ -973,6 +973,8 @@ export const vProjectDocFields = {
     createdAt: v.number(),
     // Set when the project changes organization; retires runner defaults from before (`acp/lib/project-runner.ts`).
     organizationChangedAt: v.optional(v.number()),
+    // Written only by `acp/worktree-option.ts`: a personal project's option to start each new coding-agent thread in its own worktree.
+    hostWorktrees: v.optional(v.boolean()),
     // Written by `acp/lib/project-runner.ts`, never by a caller: the runner a new thread here starts on.
     runnerAgentKey: v.optional(v.string()),
     runnerDeviceId: v.optional(v.string()),
