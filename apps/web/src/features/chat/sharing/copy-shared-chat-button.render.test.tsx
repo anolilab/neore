@@ -14,6 +14,7 @@ const backend = vi.hoisted(() => {
     return {
         access: vi.fn(),
         copy: vi.fn(),
+        copySnapshot: vi.fn(),
         navigate: vi.fn(),
         session: { user: { id: "me" } as { id: string } | undefined },
         toastError: vi.fn(),
@@ -32,7 +33,7 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 vi.mock("@neore/backend/api", () => {
-    return { api: { chat: { copy_shared_chat: { copySharedChat: "copySharedChat" } } } };
+    return { api: { chat: { copy_shared_chat: { copySharedChat: "copySharedChat", copySnapshot: "copySnapshot" } } } };
 });
 vi.mock("@tanstack/react-router", () => {
     return {
@@ -51,7 +52,7 @@ vi.mock("@/lib/lunora/crpc", async () => {
     const { skipToken } = await import("@tanstack/react-query");
 
     return {
-        useAction: () => backend.copy,
+        useAction: (reference: string) => (reference === "copySnapshot" ? backend.copySnapshot : backend.copy),
         useCRPC: () => {
             return {
                 chat: {
@@ -72,7 +73,9 @@ vi.mock("@/lib/lunora/crpc", async () => {
     };
 });
 
-const { default: CopySharedChatButton, CopyPublicChatButton } = await import("./copy-shared-chat-button");
+const { default: CopySharedChatButton, CopyPublicChatButton, CopySnapshotButton } = await import("./copy-shared-chat-button");
+const { bearerReferrerMeta, isBearerPage, redirectsToSnapshot, snapshotTokensOf } = await import("@/lib/snapshot-link");
+const { redactPromptFromEvent } = await import("@/lib/analytics/redact-prompt");
 
 const withClient = (children: ReactNode) => (
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>
@@ -81,6 +84,7 @@ const withClient = (children: ReactNode) => (
 beforeEach(() => {
     backend.access.mockResolvedValue({ permission: "read", via: "grant" });
     backend.copy.mockResolvedValue({ threadId: "mine-1" });
+    backend.copySnapshot.mockResolvedValue({ threadId: "mine-2" });
     backend.session.user = { id: "me" };
 });
 
@@ -164,5 +168,74 @@ describe("CopyPublicChatButton", () => {
             expect.stringContaining("/auth/sign-in?redirectTo=%2Fthread%2Ftok-1"),
         );
         expect(screen.queryByRole("button")).toBeNull();
+    });
+});
+
+describe("CopySnapshotButton", () => {
+    const TOKEN = "ab".repeat(32);
+
+    it("copies by the snapshot's token for a signed-in viewer, never through the live-chat copy, and opens the new chat", async () => {
+        render(withClient(<CopySnapshotButton token={TOKEN} />));
+
+        fireEvent.click(screen.getByRole("button", { name: "Make my own copy" }));
+
+        await waitFor(() => expect(backend.navigate).toHaveBeenCalledWith({ params: { threadId: "mine-2" }, to: "/chat/$threadId" }));
+        expect(backend.copySnapshot).toHaveBeenCalledWith({ token: TOKEN });
+        expect(backend.copy).not.toHaveBeenCalled();
+        expect(backend.toastSuccess).toHaveBeenCalledWith("Copied to your chats");
+    });
+
+    it("asks for one copy on a double click", async () => {
+        backend.copySnapshot.mockImplementation(async () => {
+            await new Promise((resolve) => {
+                setTimeout(resolve, 50);
+            });
+
+            return { threadId: "mine-2" };
+        });
+        render(withClient(<CopySnapshotButton token={TOKEN} />));
+
+        const button = screen.getByRole("button", { name: "Make my own copy" });
+
+        fireEvent.click(button);
+        fireEvent.click(button);
+
+        await waitFor(() => expect(backend.navigate).toHaveBeenCalledTimes(1));
+        expect(backend.copySnapshot).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends someone with no account to sign in and back to the snapshot, by an address the bearer-page checks cover, and calls nothing", () => {
+        backend.session.user = undefined;
+
+        render(withClient(<CopySnapshotButton token={TOKEN} />));
+
+        const link = screen.getByRole("link", { name: "Sign in to make your own copy" });
+        const { pathname, search } = new URL((link as HTMLAnchorElement).href);
+
+        expect(pathname).toBe("/auth/sign-in");
+        expect(new URLSearchParams(search).get("redirectTo")).toBe(`/snapshot/${TOKEN}`);
+        // The token sits in a query the analytics redaction and the referrer policy already read as a bearer address.
+        expect(redirectsToSnapshot(search)).toBe(true);
+        expect(snapshotTokensOf(search)).toEqual([TOKEN]);
+        expect(isBearerPage(pathname, search)).toBe(true);
+        expect(bearerReferrerMeta(search)).toStrictEqual([{ content: "no-referrer", name: "referrer" }]);
+        expect(
+            JSON.stringify(
+                redactPromptFromEvent({ event: "$pageview", properties: { $current_url: `https://app.example${pathname}${search}` }, uuid: "event" } as never),
+            ),
+        ).not.toContain(TOKEN);
+        expect(screen.queryByRole("button")).toBeNull();
+        expect(backend.copySnapshot).not.toHaveBeenCalled();
+    });
+
+    it("words a refusal from its code and stays on the page", async () => {
+        backend.copySnapshot.mockRejectedValue(Object.assign(new Error("English words from the server"), { data: { code: "SHARED_CHAT_COPY_NOT_FOUND" } }));
+        render(withClient(<CopySnapshotButton token={TOKEN} />));
+
+        fireEvent.click(screen.getByRole("button", { name: "Make my own copy" }));
+
+        await waitFor(() => expect(backend.toastError).toHaveBeenCalledWith("This chat is not available to you."));
+        expect(backend.navigate).not.toHaveBeenCalled();
+        expect(screen.getByRole("button", { name: "Make my own copy" })).toHaveProperty("disabled", false);
     });
 });

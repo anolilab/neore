@@ -43,7 +43,8 @@ import { viewRowsFor } from "./sensitive-terms-store";
 import { toPublicThreadMessages } from "./lib/public-thread";
 import type { CopyRefusalReason } from "./lib/shared-chat-copy-codes";
 import { COPY_REFUSAL_CODES } from "./lib/shared-chat-copy-codes";
-import { COPY_MAX_BYTES, COPY_MAX_ROWS, copyBytes, copyTurnsOf, withFilesAsPlaceholders } from "./lib/shared-chat-copy";
+import { COPY_MAX_BYTES, COPY_MAX_ROWS, copyBytes, copyTurnsOf, copyTurnsOfSnapshot, withFilesAsPlaceholders } from "./lib/shared-chat-copy";
+import { findLiveSnapshot } from "./lib/snapshot-read";
 
 const COPY_CLAIM_SCOPE = "shared-chat-copy";
 
@@ -163,14 +164,21 @@ export const saveCopy = internalMutation
     .input({
         language: v.optional(v.string().max(MAX_LENGTH.short)),
         model: v.optional(v.string().max(MAX_LENGTH.short)),
-        sourceThreadId: v.id("threads"),
+        // Exactly one names the source: a chat the caller may read, or a snapshot link by its token's hash (never the owner's chat id: a
+        // snapshot reader is shown none, and the claim row is the caller's own data).
+        sourceSnapshotHash: v.optional(v.string().max(MAX_LENGTH.short)),
+        sourceThreadId: v.optional(v.id("threads")),
         title: v.optional(v.string().max(MAX_LENGTH.long)),
         turns: v.array(vCopyTurn),
         userId: v.string().max(MAX_LENGTH.id),
     })
     .output(v.object({ reused: v.boolean(), threadId: v.string() }))
     .mutation(async ({ args, ctx: context }) => {
-        const key = `${args.userId}:${args.sourceThreadId}`;
+        if ((args.sourceThreadId === undefined) === (args.sourceSnapshotHash === undefined)) {
+            throw new LunoraError("BAD_REQUEST", "Name the source by a chat or by a snapshot, not both.");
+        }
+
+        const key = `${args.userId}:${args.sourceThreadId ?? `snapshot:${args.sourceSnapshotHash}`}`;
         const held = await claimRow(context, COPY_CLAIM_SCOPE, key);
 
         if (held?.result !== undefined) {
@@ -293,6 +301,76 @@ export const copySharedChat = authAction
         );
 
         context.log.event("chat.copy_shared_chat", { reused: copy.reused, turns: turns.length, viaPublicLink: publicAccessToken !== undefined });
+
+        return { threadId: copy.threadId };
+    });
+
+/**
+ * "Make my own copy" of a SNAPSHOT link (`/snapshot/<token>`): the same new chat as `copySharedChat`, taken from the link's FROZEN
+ * messages, never from the live chat.
+ *
+ * - What it copies is what the reader of the snapshot page sees and nothing more (`copyTurnsOfSnapshot`): text, an attachment as the
+ *   placeholder line, no tool chip or detail, no source. The title is the link's. No model, language or other setting of the owner
+ *   travels: the snapshot carries none, and the owner's chat is never read, so a later edit, deletion or revoke cannot change or
+ *   reach the copy, and a copy made before one stays.
+ * - The link must be live NOW (`findLiveSnapshot`, the page's own check, an organization link included): unknown, expired, revoked,
+ *   erased, ended with its chat, wrong audience and a body already removed all answer the one `not-found`. A caller who owns the
+ *   chat the link shows is sent to Create branch, after that check, so a dead link tells its owner nothing either.
+ * - Signed in only (`authAction`; a guest account counts), refused while impersonating, charged to the `chat/create` limit like the
+ *   copy of a live chat. The copy writes shard-local rows on the caller's shard and no `.global()` row, and reads no more than the
+ *   page does (the link, the chat's state, the body), so the snapshot's removal order and the account erasure are untouched: the new
+ *   chat is the caller's own data and goes with their account.
+ * - A double click returns the first copy, claimed by the caller and the link's token hash (`saveCopy`).
+ */
+export const copySnapshot = authAction
+    .input({ token: v.string().max(MAX_LENGTH.short) })
+    .use(rateLimit("chat/create"))
+    .output(v.object({ threadId: v.string() }))
+    .action(async ({ args: { token }, ctx: context }): Promise<{ threadId: string }> => {
+        const { impersonatedBy, userId } = context.user;
+
+        if (impersonatedBy) {
+            throw new LunoraError("FORBIDDEN", "A chat cannot be copied while impersonating");
+        }
+
+        const live = await findLiveSnapshot(context, token, userId);
+
+        if (!live) {
+            return refuse("not-found");
+        }
+
+        if (live.ownerId === userId) {
+            return refuse("own");
+        }
+
+        const messages = await context.runQuery(internal.chat.snapshots.readSnapshotBody, { bodyId: live.bodyId });
+
+        if (!messages) {
+            return refuse("not-found");
+        }
+
+        const turns = copyTurnsOfSnapshot(messages);
+
+        if (turns === null) {
+            return refuse("unsupported");
+        }
+
+        if (turns.length === 0) {
+            return refuse("empty");
+        }
+
+        if (copyBytes(turns) > COPY_MAX_BYTES) {
+            return refuse("too-long");
+        }
+
+        const copy = await callOnShard(
+            internal.chat.copy_shared_chat.saveCopy,
+            { sourceSnapshotHash: live.tokenHash, ...(live.title !== undefined && { title: asTitle(live.title) }), turns, userId },
+            { shardKey: userId },
+        );
+
+        // Counts only: never the token, its hash, or an owner, chat or link id.
+        context.log.event("chat.copy_snapshot", { reused: copy.reused, turns: turns.length });
 
         return { threadId: copy.threadId };
     });

@@ -7,6 +7,7 @@
  * Whatever a reader could not see on the share page is therefore never copied, whichever way the chat was shared with them.
  */
 import type { PublicThreadMessage, PublicThreadSourceMessage } from "./public-thread";
+import type { SnapshotMessage } from "./snapshot-validators";
 
 /** The most stored rows of a chat's active path a copy reads (a reply that ran tools spans several rows). A longer chat is refused, not cut. */
 export const COPY_MAX_ROWS = 300;
@@ -54,6 +55,35 @@ export const copyTurnsOf = (messages: ReadonlyArray<PublicThreadMessage>): CopyT
     }
 
     return turns;
+};
+
+/**
+ * The text turns of a snapshot's frozen messages (`chat/lib/snapshot-validators.ts`), or `null` for one a copy does not take: a
+ * group chat's reply names its speaker, and a group chat is not copied from a live chat either. Text stays; an attachment is the
+ * same one placeholder line a file is; a tool chip, its details and a web source are left out, so what a copy holds is the same
+ * whether or not the owner chose to show tool details. Whatever the reader of the snapshot page could not see is never copied.
+ */
+export const copyTurnsOfSnapshot = (messages: ReadonlyArray<SnapshotMessage>): CopyTurn[] | null => {
+    if (messages.some((message) => message.speakerName !== undefined)) {
+        return null;
+    }
+
+    return copyTurnsOf(
+        messages.map((message) => {
+            return {
+                createdAt: message.createdAt,
+                id: message.id,
+                parts: message.parts.flatMap((part): PublicThreadMessage["parts"] => {
+                    if (part.type === "text") {
+                        return [{ text: part.text, type: "text" }];
+                    }
+
+                    return part.type === "attachment" ? [{ text: COPY_FILE_PLACEHOLDER, type: "text" }] : [];
+                }),
+                role: message.role,
+            };
+        }),
+    );
 };
 
 const encoder = new TextEncoder();

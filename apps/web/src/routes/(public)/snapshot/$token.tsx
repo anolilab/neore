@@ -18,8 +18,9 @@ interface SnapshotLoaderData {
 
 const SnapshotRoute = () => {
     const { expiresAt, status, thread } = Route.useLoaderData();
+    const { token } = Route.useParams();
 
-    return <SharedThreadPage snapshot={{ expiresAt }} status={status} thread={thread} />;
+    return <SharedThreadPage snapshot={{ expiresAt, token }} status={status} thread={thread} />;
 };
 
 export const Route = createFileRoute("/(public)/snapshot/$token")({

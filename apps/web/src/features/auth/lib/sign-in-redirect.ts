@@ -1,3 +1,5 @@
+import { isBearerPage } from "@/lib/snapshot-link";
+
 /**
  * Where a completed sign-in or sign-up goes when no destination was given (a form's own, or `?redirectTo=`): the chat.
  * The auth provider's shared `redirectTo` is `/` unless a caller sets it, and the flows that are no sign-in (deleting an
@@ -22,11 +24,16 @@ export const RETURN_TO_HEADER = "x-return-to";
 /**
  * The header for `destination`, as a path on this origin with anything outside ASCII percent-encoded (a header value
  * cannot carry it, and a fetch with one throws), and without a prompt link's text or an invitation token: the server puts
- * it in a mailed link. An address that does not parse sends no header: the sign-in goes ahead without the hint.
+ * it in a mailed link. An address that does not parse sends no header: the sign-in goes ahead without the hint. Neither does a bearer
+ * address (a snapshot link, or a page naming one): its token would end up in a mail, so a verification link from there returns to `/`.
  */
 export const returnToHeader = (destination: string): Record<string, string> => {
     try {
         const url = new URL(destination, "https://local.invalid");
+
+        if (isBearerPage(url.pathname, url.search)) {
+            return {};
+        }
 
         // Only a query that holds one is rewritten, so the rest keeps its bytes.
         for (const name of ["invite", "prompt"]) {
