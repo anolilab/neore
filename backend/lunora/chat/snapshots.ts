@@ -30,7 +30,7 @@ import { SNAPSHOT_MAX_PER_OWNER, SNAPSHOT_MAX_PER_THREAD } from "./lib/snapshot"
 import { buildSnapshotDraft, makerMayStillShare, notShareable, snapshotRefusal } from "./lib/snapshot-draft";
 import { SNAPSHOT_ERROR_CODES } from "./lib/snapshot-error-codes";
 import { snapshotCreateDeadline, snapshotCreateMayWrite } from "./lib/snapshot-lease";
-import { claimMakerSlot, makerIsOverCap } from "./lib/snapshot-slots";
+import { claimMakerSlot, makerIsOverCap, reclaimOrphanSlotsPage } from "./lib/snapshot-slots";
 import {
     deleteSnapshotRows,
     hashSnapshotToken,
@@ -583,6 +583,25 @@ export const sweepExpiredSnapshots = internalMutation
         }
 
         return page.length + bodies.page.length + slots.page.length;
+    });
+
+/**
+ * The places no link names, reclaimed a page at a time (`lib/snapshot-slots.ts#reclaimOrphanSlotsPage`): the ones a create left when it died
+ * before its link, and the ones a rollback to a build that knows no places leaves when it removes the links. A place within its create's
+ * deadline is never taken. The next page is its own run with the cursor in its arguments, as the other daily sweeps chain: a chain that
+ * breaks is started again from the first page by the next daily run, and a place it reclaimed is gone, so nothing is repeated or skipped.
+ */
+export const sweepOrphanSnapshotSlots = internalMutation
+    .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)) })
+    .output(v.object({ cursor: v.union(v.string(), v.null()), deleted: v.number() }))
+    .mutation(async ({ args, ctx: context }) => {
+        const result = await reclaimOrphanSlotsPage(context, args.cursor ?? null);
+
+        if (result.cursor !== null) {
+            await context.scheduler.runAfter(0, internal.chat.snapshots.sweepOrphanSnapshotSlots, { cursor: result.cursor });
+        }
+
+        return result;
     });
 
 /**

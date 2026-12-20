@@ -2462,6 +2462,74 @@ describe("reassignGlobalRows", () => {
             }
         });
 
+        it("keeps the new account at the cap when the guest's live links come on top of its own, each call within the invocation's 50 queries", async () => {
+            const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "chatSnapshotSlots", "shardActivity"]) as never);
+            const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000;
+
+            try {
+                await harness.run(async (context: any) => {
+                    // The new account has 46 links of its own, and the guest 8: only the newest four fit.
+                    for (let index = 0; index < 54; index += 1) {
+                        const account = index < 46 ? "user" : "guest";
+                        const bodyId = await context.db.insert("chatSnapshotBodies", { createdBy: account, expiresAt, messages: [], ownerId: account });
+                        const slotId = await context.db.insert("chatSnapshotSlots", {
+                            claimedAt: 1,
+                            createdBy: account,
+                            expiresAt,
+                            slot: index < 46 ? index : index - 46,
+                        });
+
+                        await context.db.insert("chatSnapshots", {
+                            audience: "anyone",
+                            bodyId,
+                            createdAt: index < 46 ? 1 : 1000 + index,
+                            createdBy: account,
+                            expiresAt,
+                            includesToolDetails: false,
+                            messageCount: 0,
+                            ownerId: account,
+                            slotId,
+                            threadId: `thread-${String(index)}`,
+                            tokenHash: `hash-${String(index)}`,
+                        });
+                    }
+
+                    // The loop that walks the tables must not move a live link past the step's decision: a knowledge collection beside them.
+                    await context.db.insert("knowledgeCollections", { createdAt: 1, name: "Notes", updatedAt: 1, userId: "guest" });
+                });
+
+                const { calls, done } = await reassignCounted(harness);
+                const { page: links } = (await harness.run(async (context: any) => await context.db.chatSnapshots.findMany({}))) as {
+                    page: { createdAt: number; createdBy: string; ownerId: string; tokenHash: string }[];
+                };
+                const { page: slots } = (await harness.run(async (context: any) => await context.db.chatSnapshotSlots.findMany({}))) as {
+                    page: { createdBy: string; slot: number }[];
+                };
+
+                expect(done).toBe(true);
+                expect(calls.length).toBeGreaterThan(1);
+                expect(Math.max(...calls.map((call) => call.queries))).toBeLessThanOrEqual(50);
+                expect(links).toHaveLength(50);
+                expect(links.every((link) => link.ownerId === "user" && link.createdBy === "user")).toBe(true);
+                // The newest four of the guest's eight (indexes 50 to 53) are the ones that moved.
+                expect(
+                    links
+                        .filter((link) => link.createdAt > 1)
+                        .map((link) => link.tokenHash)
+                        .toSorted((a, b) => a.localeCompare(b)),
+                ).toEqual(["hash-50", "hash-51", "hash-52", "hash-53"]);
+                expect(
+                    slots
+                        .filter((slot) => slot.createdBy === "user")
+                        .map((slot) => slot.slot)
+                        .toSorted((a, b) => a - b),
+                ).toEqual(Array.from({ length: 50 }, (_, index) => index));
+                expect(slots.some((slot) => slot.createdBy === "guest")).toBe(false);
+            } finally {
+                harness.close();
+            }
+        });
+
         it("still moves a row of the last table when every table before it is empty, and plans no more than the invocation allows", async () => {
             const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
 

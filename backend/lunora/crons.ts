@@ -277,6 +277,12 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
     },
     // Snapshot links past their expiry (`chat/snapshots.ts`); reads already refuse them, this reclaims the rows.
     { name: "sweepExpiredSnapshots", ref: internal.chat.snapshots.sweepExpiredSnapshots, schedule: { everyMinutes: 30, kind: "interval" } },
+    // Snapshot places no link names, left by a create that died or a build that does not know places (`chat/snapshots.ts`); a daily pass in pages.
+    {
+        name: "sweepOrphanSnapshotSlots",
+        ref: internal.chat.snapshots.sweepOrphanSnapshotSlots,
+        schedule: { hourUTC: 4, kind: "daily", minuteUTC: 55 },
+    },
     // Erasing markers of the admin cleanup whose user is gone, left by a release that failed every retry (`lib/account-moves-sweep.ts`).
     {
         name: "sweepOrphanedEraseMarkers",

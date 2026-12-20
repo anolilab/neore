@@ -872,7 +872,9 @@ export const schema = defineSchema({
         .index("by_thread", ["threadId"])
         .index("by_owner", ["ownerId"])
         .index("by_createdBy", ["createdBy"])
-        .index("by_expiresAt", ["expiresAt"]),
+        .index("by_expiresAt", ["expiresAt"])
+        // The orphan sweep asks which of a page of places a link still names (`chat/snapshots.ts#sweepOrphanSnapshotSlots`), whoever made it.
+        .index("by_slotId", ["slotId"]),
 
     /**
      * One place in a maker's cap of live snapshot links (`chat/lib/snapshot-slots.ts`): `slot` is `0 … SNAPSHOT_MAX_PER_MAKER - 1`, and the
