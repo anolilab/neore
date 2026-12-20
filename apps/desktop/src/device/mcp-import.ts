@@ -26,7 +26,7 @@ export const PLAN_TTL_MS = 5 * 60_000;
 /** How long a review may stay open; ticks are lost after it. */
 export const REVIEW_TTL_MS = 10 * 60_000;
 /** The confirmation names every file; a list too long to show whole is refused, never cut. */
-export const MAX_DETAIL_CHARS = 3000;
+export const MAX_DETAIL_CHARS = 1500;
 
 export const SWITCHED_OFF = "importing MCP servers is switched off on this computer";
 
@@ -150,6 +150,9 @@ export interface McpImportDependencies {
 const CONFIRM_MESSAGE = "Neore reads these files on this computer. Nothing is sent until you tick servers.";
 
 export class McpImport {
+    /** The page that asked is gone: what is in flight ends with nothing for it. */
+    private abandoned = false;
+
     private busy = false;
 
     private review: Review | undefined;
@@ -170,6 +173,7 @@ export class McpImport {
         }
 
         this.busy = true;
+        this.abandoned = false;
 
         try {
             return await this.run(request);
@@ -229,6 +233,12 @@ export class McpImport {
         }
     }
 
+    /** The page that asked closed or loaded another document: nobody is left to take the ticks, so a waiting review and a question still in flight end. */
+    public abandon(): void {
+        this.abandoned = this.busy;
+        this.windowClosed();
+    }
+
     /** The local window closed: whatever it was asking is a "no". */
     public windowClosed(): void {
         if (this.review !== undefined) {
@@ -271,6 +281,12 @@ export class McpImport {
 
         this.sessionAllowed = true;
 
+        if (this.abandoned) {
+            core.mcpImportDiscard(id);
+
+            return [];
+        }
+
         if (this.dependencies.now() - plannedAt > PLAN_TTL_MS) {
             core.mcpImportDiscard(id);
 
@@ -278,6 +294,10 @@ export class McpImport {
         }
 
         const listings = JSON.parse(await core.mcpImportRun(id)) as CoreListing[];
+
+        if (this.abandoned) {
+            return [];
+        }
 
         return await this.open(listings, scope, pairingEpoch);
     }

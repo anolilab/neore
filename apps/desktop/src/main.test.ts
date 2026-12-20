@@ -906,11 +906,12 @@ describe("IPC", () => {
             return false;
         };
 
-        it("is registered, and reachable from the main window's top frame only", () => {
+        it("is registered, and reachable from the main window's top frame only", async () => {
             expect(fake().ipc.has(channel)).toBe(true);
+
             const handler = fake().ipc.get(channel);
 
-            expect(() => handler?.(siteSender(), { not: "a request" })).toThrow("import request is invalid");
+            await expect(handler?.(siteSender(), { not: "a request" })).rejects.toThrow("import request is invalid");
         });
 
         it("refuses a same-origin iframe of the main window and a call with no sender frame", () => {

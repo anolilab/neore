@@ -123,35 +123,6 @@ export const getAddProjectBridge = (): AddProjectMachinesBridge | undefined => {
  */
 export const hasNativeCapability = (capability: string): boolean => getNative()?.capabilities.includes(capability) === true;
 
-/** Whether the shell can look for MCP servers in other agents' settings on this computer. Known synchronously, so a control can show or hide. */
-export const supportsMcpImport = (): boolean => hasNativeCapability("mcp-import") && typeof getNative()?.hostLocal?.mcpImport === "function";
-
-/**
- * Asks this computer for the MCP servers its other coding agents have set up. The computer asks the person, in its own window,
- * which files may be read and which servers to send, so this resolves with the ticked ones only (`[]` when none were, or the
- * person said no) and rejects when the computer refuses (the switch in its window is off). Nothing but a name, a protocol and
- * an address comes back, and a shell that sends anything else is not believed. `[]` outside the shell, which has none.
- */
-export const importMcpServersFromComputer = async (request: NativeMcpImportRequest): Promise<NativeImportedMcpServer[]> => {
-    const hostLocal = getNative()?.hostLocal;
-
-    if (!supportsMcpImport() || hostLocal === undefined) {
-        return [];
-    }
-
-    const answer = await hostLocal.mcpImport({ scope: request.scope, tools: [...request.tools] });
-
-    if (!Array.isArray(answer)) {
-        return [];
-    }
-
-    return answer.flatMap((row: unknown) => {
-        const { name, protocol, url } = (row ?? {}) as Partial<NativeImportedMcpServer>;
-
-        return typeof name === "string" && typeof url === "string" && (protocol === "http" || protocol === "sse") ? [{ name, protocol, url }] : [];
-    });
-};
-
 /** The commands the shell's application menu sends to the page. */
 export type NativeMenuCommand = "new-chat" | "settings";
 

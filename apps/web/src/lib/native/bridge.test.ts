@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
     hasNativeCapability,
-    importMcpServersFromComputer,
     isNativeShell,
     LONG_REPLY_MS,
     notifyNative,
@@ -10,17 +9,18 @@ import {
     openThreadWindow,
     setNativeBadge,
     shouldNotifyReplyFinished,
-    supportsMcpImport,
     supportsThreadWindows,
 } from "./bridge";
 import {
     executeOnNativeDevice,
     getNativeDeviceManifest,
     getNativeDeviceStatus,
+    importMcpServersFromComputer,
     onNativeDeviceChanged,
     onNativeDeviceProgress,
     openNativeDeviceSettings,
     pairNativeDevice,
+    supportsMcpImport,
 } from "./device-bridge";
 import {
     completeNativeSignIn,

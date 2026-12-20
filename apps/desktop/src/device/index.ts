@@ -917,7 +917,27 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     // The page's own question to this computer (not a signed call: no result is stored anywhere). `options.isTrusted` is the
     // main window's top frame; the switch is the person's, in the local window; the ticks happen there too (`mcp-import.ts`).
-    relay(DEVICE_CHANNEL.mcpImport, (_event, request) => mcpImports.request(readMcpImportRequest(request)));
+    relay(DEVICE_CHANNEL.mcpImport, async (event, request) => {
+        const checked = readMcpImportRequest(request);
+        const { sender } = event;
+        // The page that asked closed or loaded another document: nobody is left to take the ticks.
+        const gone = (): void => mcpImports.abandon();
+        const navigated = (details: { isMainFrame?: boolean; isSameDocument?: boolean }): void => {
+            if (details.isMainFrame === true && details.isSameDocument !== true) {
+                gone();
+            }
+        };
+
+        sender.once("destroyed", gone);
+        sender.on("did-start-navigation", navigated);
+
+        try {
+            return await mcpImports.request(checked);
+        } finally {
+            sender.removeListener("destroyed", gone);
+            sender.removeListener("did-start-navigation", navigated);
+        }
+    });
 
     local(LOCAL_CHANNEL.mcpImportCurrent, () => mcpImports.current());
     local(LOCAL_CHANNEL.mcpImportSend, (reviewId, ids) => {
