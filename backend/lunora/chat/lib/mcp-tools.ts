@@ -10,6 +10,7 @@ import { createMCPClient, type MCPClient } from "@ai-sdk/mcp";
 import type { ToolSet } from "ai";
 
 import { toolsLogger } from "../../lib/logger";
+import { urlCarriesLogin } from "../../lib/url-login";
 import { validateDomain } from "../tools/utilities";
 import { createAuthRetrySession, renewBearer, retryOnUnauthorized } from "./mcp-auth-retry";
 import { createProgressCall, runWithProgressCall } from "./mcp-progress";
@@ -138,6 +139,11 @@ export const assertSafeMcpUrl = (url: string): void => {
 
     if (blocked) {
         throw new Error(`MCP server URL is not allowed: ${blocked}`);
+    }
+
+    // A secret in the address is stored and logged as plain text; a header value is kept encrypted (`aiUserPreferences.mcpSecretHeaders`).
+    if (urlCarriesLogin(url)) {
+        throw new Error("MCP server URL is not allowed: put credentials in a header, not in the URL");
     }
 };
 

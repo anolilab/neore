@@ -11,10 +11,9 @@ import { callOnShard } from "../../lib/cross-shard";
 import { toolsLogger } from "../../lib/logger";
 import { checkRateLimit } from "../../lib/rate-limiter";
 import { threadShardFor } from "../../lib/thread-shard";
-import { isSafeUrl } from "../tools/utilities";
 import { renewBearer, retryOnUnauthorized } from "./mcp-auth-retry";
 import type { MCPServerConfig } from "./mcp-tools";
-import { headersToRecord } from "./mcp-tools";
+import { assertSafeMcpUrl, headersToRecord } from "./mcp-tools";
 import type { ThreadPermissionMode } from "./thread-permission-mode";
 import type { ToolAnnotationHints, ToolDescriptor, ToolPermissionMode, ToolPermissionOverrides } from "./tool-permissions";
 import { clampToolPermission, isToolPermissionMode, resolveToolPermission, toolPermissionKey } from "./tool-permissions";
@@ -269,10 +268,9 @@ const createSDKClient = async (config: MCPServerConfig) => {
     // refuse to connect at use-time. The Worker runtime cannot do forward
     // DNS resolution so a malicious DNS record pointing example.com →
     // 10.0.0.1 still slips through here. Egress controls and platform
-    // allowlists are the second layer.
-    if (!isSafeUrl(config.url)) {
-        throw new Error("MCP server URL rejected: only public http(s) URLs are allowed");
-    }
+    // allowlists are the second layer. The guard is the one every other
+    // connection uses, so an address that carries a login is refused here too.
+    assertSafeMcpUrl(config.url);
 
     const headers = headersToRecord(config.headers);
     const url = new URL(config.url);

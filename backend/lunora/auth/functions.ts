@@ -24,6 +24,7 @@ import { aiUserPreferencesFields, userSettingsFieldsWithoutUserId } from "./fiel
 import type { McpSecretHeader } from "./lib/mcp-secret-headers";
 import { assertSettingsWritable } from "./lib/preference-writes";
 import { mcpServersWithSecretHeaders, pruneMcpSecretHeaders } from "./lib/mcp-secret-headers";
+import { newCredentialedMcpServerNames } from "./lib/mcp-url-credentials";
 import { KEY_ENTRY_FIELDS, type KeyEntryInput, mergeKeyEntries, redactPreferences, type StoredKeyEntry } from "./lib/byok-keys";
 import { getMembersByUserId, getOrganization, getUser } from "./lib/better-auth-queries";
 import { getCurrentUserInternal } from "./lib/helper";
@@ -261,12 +262,16 @@ const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, 
 
     // Header secrets (`requestSecret`) belong to a saved server: follow the list when the Settings page sends one.
     if (tableName === "aiUserPreferences" && Array.isArray(toStore.mcpServers)) {
+        const servers = toStore.mcpServers as { headers?: { key: string; value: string }[]; name: string; url: string }[];
+        const credentialed = newCredentialedMcpServerNames(servers, (settings as { mcpServers?: { name: string; url: string }[] } | null)?.mcpServers);
+
+        if (credentialed.length > 0) {
+            throw new LunoraError("BAD_REQUEST", `Put credentials in a header, not in the address of an MCP server: ${credentialed.join(", ")}`);
+        }
+
         const secrets = ((settings as { mcpSecretHeaders?: McpSecretHeader[] } | null)?.mcpSecretHeaders ?? []) as McpSecretHeader[];
 
-        toStore.mcpSecretHeaders = pruneMcpSecretHeaders(
-            secrets,
-            toStore.mcpServers as { headers?: { key: string; value: string }[]; name: string; url: string }[],
-        );
+        toStore.mcpSecretHeaders = pruneMcpSecretHeaders(secrets, servers);
     }
 
     // A server saved away takes its trust with it, so adding the same name and url again does not start trusted.

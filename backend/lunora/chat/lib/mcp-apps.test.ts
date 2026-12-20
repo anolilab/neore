@@ -436,6 +436,20 @@ describe("MCP Apps proxy with an OAuth grant", () => {
         expect(response.status).toBe(403);
     });
 
+    it("does not dial a server whose address carries a login, and does not echo it", async () => {
+        const url = "https://user:secret@docs.example/mcp"; // secret-scanner:allow
+
+        state.config = { enabled: true, name: "Docs", protocol: "http", url };
+
+        const response = await readMCPResourceHttpAction(context, post({ serverName: "Docs", uri: "ui://x" }));
+        const text = await response.text();
+
+        expect(response.status).toBe(502);
+        expect(text).toContain("put credentials in a header");
+        expect(text).not.toContain("secret");
+        expect(state.seenTokens).toStrictEqual([]);
+    });
+
     it("finds only the caller's own servers", async () => {
         oauthConfig("fresh");
 

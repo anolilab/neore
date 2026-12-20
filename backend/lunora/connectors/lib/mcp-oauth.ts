@@ -25,6 +25,7 @@
  */
 import { validateDomain } from "../../chat/tools/utilities";
 import { FETCH_TIMEOUT_SHORT_MS, fetchWithDeadline } from "../../lib/fetch-timeout";
+import { urlCarriesLogin } from "../../lib/url-login";
 
 export type OAuthFetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -74,6 +75,11 @@ export const assertSafeOAuthUrl = (url: string, label: string): string => {
 
     if (blocked) {
         throw new OAuthError("invalid_metadata", `${label} is not allowed: ${blocked}`);
+    }
+
+    // The address is sent on: as `resource` in the authorization URL and to the authorization server.
+    if (urlCarriesLogin(parsed.href)) {
+        throw new OAuthError("invalid_metadata", `${label} must not carry a login`);
     }
 
     return parsed.href;

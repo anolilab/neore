@@ -248,6 +248,13 @@ describe("discoverOAuth", () => {
         // Nothing was ever fetched from the metadata address.
         expect(fetch.calls.some((call) => call.url.includes(METADATA_ADDRESS))).toBe(false);
     });
+
+    it("refuses an MCP address that carries a login before anything is fetched or sent on as the resource", async () => {
+        const fetch = fakeFetch({});
+
+        await expect(discoverOAuth("https://user:secret@mcp.example.com/mcp", fetch)).rejects.toBeInstanceOf(OAuthError); // secret-scanner:allow
+        expect(fetch.calls).toHaveLength(0);
+    });
 });
 
 describe("assertSafeOAuthUrl", () => {
@@ -261,6 +268,7 @@ describe("assertSafeOAuthUrl", () => {
         "https://127.0.0.1/token",
         "https://localhost/token",
         "https://[::1]/token",
+        "https://user:secret@mcp.notion.com/token", // secret-scanner:allow
         // eslint-disable-next-line no-script-url -- the scheme under test
         "javascript:alert(1)",
         "not a url",
@@ -590,6 +598,11 @@ describe("probeRequiresOAuth", () => {
             }),
         ).resolves.toBe(false);
         await expect(probeRequiresOAuth("https://127.0.0.1/mcp", fakeFetch({}))).resolves.toBe(false);
+
+        const withLogin = fakeFetch({ "GET https://user:secret@mcp.example.com/mcp": () => new Response("", { status: 401 }) }); // secret-scanner:allow
+
+        await expect(probeRequiresOAuth("https://user:secret@mcp.example.com/mcp", withLogin)).resolves.toBe(false); // secret-scanner:allow
+        expect(withLogin.calls).toHaveLength(0);
     });
 });
 

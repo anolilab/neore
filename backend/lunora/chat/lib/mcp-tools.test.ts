@@ -5,7 +5,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-import { closeMCPClientsThenSettle, getMCPTools, mcpRuntimeToolName, PROGRESS_FINISH_DEADLINE_MS } from "./mcp-tools";
+import { assertSafeMcpUrl, closeMCPClientsThenSettle, getMCPTools, mcpRuntimeToolName, PROGRESS_FINISH_DEADLINE_MS } from "./mcp-tools";
 import type { MCPServerConfig } from "./mcp-tools";
 
 // One fake client per server URL; `tools()` returns that server's tools.
@@ -250,5 +250,19 @@ describe("closeMCPClientsThenSettle", () => {
         await expect(closeMCPClientsThenSettle([{ close }] as never, settle)).rejects.toThrow("write failed");
         expect(close).toHaveBeenCalledTimes(1);
         expect(settle).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("assertSafeMcpUrl", () => {
+    it("accepts a public https address", () => {
+        expect(() => assertSafeMcpUrl("https://docs.example/mcp")).not.toThrow();
+    });
+
+    it("refuses an address that carries a login", () => {
+        expect(() => assertSafeMcpUrl("https://user:secret@docs.example/mcp")).toThrow("put credentials in a header"); // secret-scanner:allow
+    });
+
+    it("still refuses a private address first", () => {
+        expect(() => assertSafeMcpUrl("https://user:secret@127.0.0.1/mcp")).toThrow("private/reserved address"); // secret-scanner:allow
     });
 });
