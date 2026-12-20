@@ -84,6 +84,7 @@ const copies = await import("./copy-shared-chat");
 const { eraseChatSnapshotsBatch } = await import("./gdpr");
 const { softDeleteThread } = await import("../agent/threads");
 const { COPY_FILE_PLACEHOLDER, COPY_MAX_BYTES } = await import("./lib/shared-chat-copy");
+const { hashSnapshotToken } = await import("./lib/snapshot-store");
 const { COPY_REFUSAL_CODES } = await import("./lib/shared-chat-copy-codes");
 const { ONE_DAY_MS: DAY_MS } = await import("../lib/constants");
 
@@ -418,7 +419,6 @@ describe("what a copy holds", () => {
     it("refuses a snapshot with no turns, a group chat's, and one past the byte cap, never cutting it", async () => {
         const insertLinked = async (messages: unknown[], token: string) =>
             await run(async (ctx) => {
-                const { hashSnapshotToken } = await import("./lib/snapshot-store");
                 const bodyId = await ctx.db.insert("chatSnapshotBodies", { createdBy: OWNER, expiresAt: NOW + DAY_MS, messages, ownerId: OWNER });
 
                 await ctx.db.insert("chatSnapshots", {
