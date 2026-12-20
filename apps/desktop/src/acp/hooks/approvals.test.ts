@@ -19,6 +19,15 @@ afterEach(() => {
 });
 
 describe("HookApprovals", () => {
+    it("gives a worktree of an approved folder no approval of its own until the person gives one", () => {
+        const approvals = new HookApprovals(file);
+
+        approvals.approve("claude", "/work/repo", "hash-1");
+
+        // A worktree session runs in the worktree's folder, which is where its hooks file is read and its approval is looked up.
+        expect(approvals.get("claude", "/work/repo.neore-worktrees/0a1b2c3d")).toBeUndefined();
+    });
+
     it("remembers an approval across restarts, bound to the folder and the hash", () => {
         new HookApprovals(file).approve("claude", "/work/a", "hash-1");
 

@@ -8,7 +8,7 @@ import type { CapabilityReport } from "@neore/ai/capabilities";
 import type { HooksView } from "../../acp/hooks/types";
 import type { RegistryListing } from "../../acp/registry";
 import type { SignInStatus } from "../../acp/sign-in";
-import type { AcpView, ImportSummary, NativeSessionView, PermissionView, SessionSnapshot, SessionSummary, ToolStatus } from "../../acp/types";
+import type { AcpView, AcpWorktree, ImportSummary, NativeSessionView, PermissionView, SessionSnapshot, SessionSummary, ToolStatus } from "../../acp/types";
 import { HooksPanelModel } from "./hooks-panel";
 import { canImportSessions } from "./import-control";
 import { approveAllIds, barSignature, groupBySession } from "./permission-bar";
@@ -428,8 +428,97 @@ const openImport = (agentKey: string, folder: string) =>
         renderImport();
     });
 
+/** What the person is asked before the worktrees switch goes on: it says what an agent in a worktree can reach beyond the folder. */
+const worktreesConfirmation = (folderLabel: string): string =>
+    `Let coding agents work in separate git worktrees of “${folderLabel}”? Each thread gets its own copy of the repository on its own branch, in a folder beside it named “${folderLabel}.neore-worktrees”. `
+    + "An agent working there can change the repository's branches and history, but not its hooks or settings. Turn it off again at any time.";
+
+const setWorktrees = (folderId: string, folderLabel: string, on: boolean): void => {
+    guarded(async () => {
+        try {
+            if (!on) {
+                await globalThis.neoreDevice.settingsUpdate({ folderFeatures: { folderId, worktrees: false } });
+
+                return;
+            }
+
+            // Read before the person is asked: the core refuses the switch if the pairing changed while the dialog was open.
+            const { pairingEpoch } = await globalThis.neoreDevice.settingsGet();
+
+            if (await globalThis.neoreDevice.confirm(worktreesConfirmation(folderLabel))) {
+                await globalThis.neoreDevice.settingsUpdate({ expectPairingEpoch: pairingEpoch, folderFeatures: { folderId, worktrees: true } });
+            }
+        } finally {
+            // Drawn from the core's answer, whether the change was made, declined or refused: the box shows what is set.
+            state.view = await globalThis.neoreDevice.acpView();
+            renderAgents();
+        }
+    });
+};
+
+const removeWorktree = (worktree: AcpWorktree): void => {
+    guarded(async () => {
+        if (!await globalThis.neoreDevice.confirm(`Remove the worktree on branch ${worktree.branch}? Its folder is deleted when it holds no unsaved work. The branch stays.`)) {
+            return;
+        }
+
+        const outcome = await globalThis.neoreDevice.acpWorktreeRemove(worktree.folderId, worktree.id);
+
+        $("acp-notice").textContent = "message" in outcome ? outcome.message : "Removed.";
+        state.view = await globalThis.neoreDevice.acpView();
+        renderAgents();
+    });
+};
+
+/** One row per approved folder (agents share it): its switches, and the worktrees made for it. */
+const renderFolders = (): void => {
+    const { view } = state;
+    // Agents share a folder: it is listed once.
+    const byFolder = new Map(view.consents.map((consent) => [consent.folderId, consent]));
+    const folders = view.consents.filter((consent) => byFolder.get(consent.folderId) === consent);
+
+    $("acp-folders").replaceChildren(
+        ...folders.length === 0
+            ? [item("No folders approved yet.")]
+            : folders.flatMap((folder) => {
+                const box = document.createElement("input");
+                const label = document.createElement("label");
+                const on = view.folderFeatures?.[folder.folderId]?.worktrees === true;
+
+                box.type = "checkbox";
+                box.checked = on;
+                box.addEventListener("change", () => setWorktrees(folder.folderId, folder.folderLabel, box.checked));
+                label.append(box, " Worktrees");
+                label.setAttribute("aria-label", `Worktrees for ${folder.folderPath}`);
+
+                const row = item(folder.folderPath);
+
+                row.append(label);
+
+                return [
+                    row,
+                    ...(view.worktrees ?? [])
+                        .filter((worktree) => worktree.folderId === folder.folderId)
+                        .map((worktree) =>
+                            item(
+                                `↳ ${worktree.branch}${on ? "" : " (switch is off)"}`,
+                                button("Open", `Show the worktree on ${worktree.branch}`, () => {
+                                    guarded(async () => {
+                                        await globalThis.neoreDevice.acpWorktreeOpen(worktree.folderId, worktree.id);
+                                    });
+                                }),
+                                button("Remove", `Remove the worktree on ${worktree.branch}`, () => removeWorktree(worktree)),
+                            ),
+                        ),
+                ];
+            }),
+    );
+};
+
 const renderAgents = (): void => {
     const { view } = state;
+
+    renderFolders();
 
     $("acp-agents").replaceChildren(
         ...view.agents.length === 0

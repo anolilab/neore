@@ -139,6 +139,18 @@ export declare class DeviceCore {
   acpView(): string
   /** Applies an `AcpUpdate` (JSON): save or remove an agent, set or remove a variable. Validation is in Rust. */
   acpUpdate(update: string): string
+  /**
+   * Records a git worktree the main process just made (`WorktreeRegistration`, JSON; the entry back as JSON). The core
+   * makes the path itself and checks the disk. Not reachable through `settings_update` or `acp_update`.
+   */
+  acpWorktreeRegister(request: string): string
+  /**
+   * Where a session of this agent works, by the ids the offers name: the approved folder, or its registered worktree when
+   * `worktree_id` is given and the folder's switch is on. The core alone makes this step; it refuses what it does not cover.
+   */
+  acpSessionRoot(agentKey: string, folderId: string, worktreeId?: string | undefined | null): string
+  /** Forgets a worktree once its folder is gone (`false` when none was registered under that folder and id). */
+  acpWorktreeUnregister(folderId: string, id: string): boolean
   /** A fresh folder for one registry download (its path). Only a file inside it can be installed. */
   acpInstallStage(): string
   /**

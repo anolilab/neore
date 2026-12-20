@@ -56,11 +56,37 @@ export interface AcpInstall {
     version: string;
 }
 
+/** A git worktree the core registered for a thread. `path` is the core's own, made from the approved folder and the id. */
+export interface AcpWorktree {
+    branch: string;
+    /** The device and inode of the container folder, as decimal text. */
+    containerDev: string;
+    containerIno: string;
+    createdAt: number;
+    folderId: string;
+    /** Eight lower-case hex digits; also the folder's name. */
+    id: string;
+    path: string;
+    threadId: string;
+}
+
+/** What the person switched on for one approved folder. */
+export interface FolderFeatures {
+    worktrees: boolean;
+}
+
 export interface AcpView {
     agents: { args: string[]; command: string; envNames: string[]; install: AcpInstall | null; key: string; label: string }[];
     consents: AcpConsent[];
     envNames: string[];
+    /** By folder id; a folder with nothing on is absent. The core's view of this computer always has it, a server's has none. */
+    folderFeatures?: Record<string, FolderFeatures>;
+    /** The worktrees the core registered, which the window lists and removes. */
+    worktrees?: AcpWorktree[];
 }
+
+/** The part of the view that says which folders an agent may work in. */
+export type AcpApprovals = Pick<AcpView, "agents" | "consents" | "folderFeatures" | "worktrees">;
 
 export type AcpUpdate
     = | { args: string[]; command: string; key: string; label: string; op: "saveAgent" }

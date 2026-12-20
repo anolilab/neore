@@ -169,3 +169,24 @@ The rules are summarized in `packages/device-core/AGENTS.md`, which agents load 
   window: a native message box cannot show checkboxes, and a script on the page then gets only what the person ticked. Project-level
   files are offered (their servers have no project scope, so the review says they join the account, off); one constant,
   `PROJECT_FILES_OFFERED`, refuses them again.
+
+- **Worktrees of an approved folder** (`src/acp_worktree.rs`): a linked worktree sits beside its repository
+  (`<repo>.neore-worktrees/<id>`), outside the approval, so it is covered only through the approved folder: the folder's
+  `folderFeatures.worktrees` switch (local window, off by default, one switch per folder because two agents can share a
+  folder) and an entry in the registry the main process fills after git made the folder. `consent_for(settings, agent, path)`
+  and `consent_for_id(settings, agent?, folder_id, worktree_id?)` are the only places a session's folder is turned into an
+  approval; the id form with no worktree id is what a start, a commit and a clone use, so they still name the approved
+  folder. A server's approvals are its own list matched by text and are not touched. The registry never takes a path: the
+  core derives it (`worktree_path`, pinned against `apps/desktop/src/acp/worktree.ts` by `tests/common/worktree_paths.json`),
+  and `acp_worktree_register` checks the disk (the container is the folder this app made, by device and inode; the folder
+  is a real directory; its `.git` file points into `<repo>/.git/worktrees/`, and the folder it names points back with its own
+  `gitdir` file, which the agent cannot write, so a rewritten `.git` cannot borrow another worktree's folder; a relative
+  `gitdir:` is read from the worktree). Every change of the approvals (`acp_update`, and a reinstall in `acp_install`)
+  prunes the switches and the worktrees of a folder no agent is approved for; a switch that is only turned off keeps its
+  entries, so the window can still list and remove the folders. A pairing and an unpair turn every switch off.
+  **The terminal's writable set** for a worktree session is the worktree, the repository's `objects`, `refs`, `logs` and
+  `worktrees/<id>` (each pinned by descriptor on Linux), with the rest of `.git` readable so git finds its configuration:
+  a commit works there (tested in a real sandbox), `hooks`, `config`, `HEAD` and the repository's working tree are not
+  writable. `refs` is writable, so an agent in a worktree can move any branch of the repository; the switch's confirmation
+  says so. Git needs its own configuration out of the person's home, which the sandbox hides: a terminal that runs git sets
+  `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_CONFIG_NOSYSTEM=1`, as it must for a plain folder too.

@@ -443,6 +443,9 @@ impl DeviceState {
                 None => settings.acp_agents.push(agent.clone()),
             }
 
+            // The approvals it dropped take their folders' switches and worktrees with them.
+            crate::acp_worktree::prune(settings);
+
             Ok(())
         });
 
@@ -1430,6 +1433,21 @@ mod tests {
 
         assert_eq!(view.consents.len(), 1);
 
+        // The folder's worktrees switch is on, as the window would have set it.
+        let folder_id = view.consents[0].folder_id.clone();
+        let epoch = state.settings_view().pairing_epoch;
+
+        state
+            .settings_update(
+                serde_json::from_value(serde_json::json!({
+                    "expectPairingEpoch": epoch,
+                    "folderFeatures": { "folderId": folder_id, "worktrees": true },
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        assert!(!state.settings().folder_features.is_empty());
+
         // Same version, same command, different archive: the approval goes.
         let view = state
             .acp_install(request(
@@ -1445,6 +1463,8 @@ mod tests {
             sha(&second)
         );
         assert!(view.consents.is_empty());
+        // ...and the switch of its folder with it, so a later approval of the folder does not find it on.
+        assert!(state.settings().folder_features.is_empty());
         assert_eq!(
             fs::read(dir.join("acp-agents/demo/1.2.3/agent")).unwrap(),
             b"two"

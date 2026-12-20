@@ -20,6 +20,7 @@
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use crate::acp_worktree::consent_for_id;
 use crate::engine::{now_ms, usable_pairing, DeviceState, Outcome};
 use crate::envelope::{self, CallEnvelope, Domain, Signed};
 use crate::store::Host;
@@ -495,14 +496,19 @@ impl DeviceState {
         }
         let settings = self.settings();
         // A server's pairs are its own: an approval for this computer says nothing about a server, or the other way round.
-        let (agents, consents) = match host {
-            Some(host) => (&host.acp_agents, &host.acp_consents),
-            None => (&settings.acp_agents, &settings.acp_consents),
-        };
+        let agents = host.map_or(&settings.acp_agents, |host| &host.acp_agents);
         let agent = agents.iter().find(|agent| agent.key == agent_key);
-        let consent = consents
-            .iter()
-            .find(|consent| consent.agent_key == agent_key && consent.folder_id == folder_id);
+        // This computer's approvals go through the one function that matches a session to its approval, here with no
+        // worktree: a start works in the approved folder itself. A server's are its own list, matched by text.
+        let consent = match host {
+            Some(host) => host
+                .acp_consents
+                .iter()
+                .find(|consent| consent.agent_key == agent_key && consent.folder_id == folder_id)
+                .cloned(),
+            None => consent_for_id(&settings, Some(&agent_key), &folder_id, None)
+                .map(|root| root.consent),
+        };
 
         match (agent, consent) {
             (Some(agent), Some(consent)) => Ok(AcpCommand::Start {
@@ -513,8 +519,8 @@ impl DeviceState {
                     |host| format!("{} on {}", agent.label, host.name),
                 ),
                 folder_id,
-                folder_label: consent.folder_label.clone(),
-                folder_path: consent.folder_path.clone(),
+                folder_label: consent.folder_label,
+                folder_path: consent.folder_path,
                 fork_session_id,
                 native_session_id,
                 session_id,

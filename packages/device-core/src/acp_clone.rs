@@ -74,6 +74,7 @@ mod command {
     use serde_json::Value;
 
     use crate::acp_call::{id_of, refusal, AcpCommand};
+    use crate::acp_worktree::{consent_for_id, SessionRoot};
     use crate::engine::DeviceState;
     use crate::store::Host;
 
@@ -99,18 +100,13 @@ mod command {
                 },
                 None => return refusal("a clone names a repository"),
             };
-            let settings = self.settings();
-
-            match settings
-                .acp_consents
-                .iter()
-                .find(|consent| consent.folder_id == folder_id)
-            {
-                Some(consent) => Ok(AcpCommand::Clone {
+            // Always the approved folder itself, even for a worktree thread: the clone lands in the shared folder.
+            match consent_for_id(&self.settings(), None, &folder_id, None) {
+                Some(SessionRoot { consent, .. }) => Ok(AcpCommand::Clone {
                     directory: repo.directory,
                     folder_id,
-                    folder_label: consent.folder_label.clone(),
-                    folder_path: consent.folder_path.clone(),
+                    folder_label: consent.folder_label,
+                    folder_path: consent.folder_path,
                     url: repo.url,
                 }),
                 None => refusal("not approved on this computer"),

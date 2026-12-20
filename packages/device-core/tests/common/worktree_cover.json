@@ -1,0 +1,14 @@
+[
+  {"name": "the approved folder itself", "agent": "claude", "path": "/code/repo", "approved": true, "switch": true, "registered": true, "expect": "folder"},
+  {"name": "its registered worktree while the switch is on", "agent": "claude", "path": "/code/repo.neore-worktrees/0a1b2c3d", "approved": true, "switch": true, "registered": true, "expect": "worktree"},
+  {"name": "the worktree while the switch is off", "agent": "claude", "path": "/code/repo.neore-worktrees/0a1b2c3d", "approved": true, "switch": false, "registered": true, "expect": null},
+  {"name": "a worktree nobody registered", "agent": "claude", "path": "/code/repo.neore-worktrees/0a1b2c3d", "approved": true, "switch": true, "registered": false, "expect": null},
+  {"name": "the folder when nothing is approved", "agent": "claude", "path": "/code/repo", "approved": false, "switch": true, "registered": true, "expect": null},
+  {"name": "the worktree when nothing is approved", "agent": "claude", "path": "/code/repo.neore-worktrees/0a1b2c3d", "approved": false, "switch": true, "registered": true, "expect": null},
+  {"name": "another agent in the worktree", "agent": "other", "path": "/code/repo.neore-worktrees/0a1b2c3d", "approved": true, "switch": true, "registered": true, "expect": null},
+  {"name": "a folder inside the approved one", "agent": "claude", "path": "/code/repo/sub", "approved": true, "switch": true, "registered": true, "expect": null},
+  {"name": "a folder inside the worktree", "agent": "claude", "path": "/code/repo.neore-worktrees/0a1b2c3d/sub", "approved": true, "switch": true, "registered": true, "expect": null},
+  {"name": "another worktree id", "agent": "claude", "path": "/code/repo.neore-worktrees/ffffffff", "approved": true, "switch": true, "registered": true, "expect": null},
+  {"name": "the container", "agent": "claude", "path": "/code/repo.neore-worktrees", "approved": true, "switch": true, "registered": true, "expect": null},
+  {"name": "no path", "agent": "claude", "path": "", "approved": true, "switch": true, "registered": true, "expect": null}
+]

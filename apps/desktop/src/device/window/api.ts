@@ -6,6 +6,7 @@ import type { PortView, StopResult, StopTarget } from "../../acp/ports/ports";
 import type { RegistryListing } from "../../acp/registry";
 import type { SignInStatus } from "../../acp/sign-in";
 import type { AcpUpdate, AcpView, ImportSummary, NativeSessionView, PermissionView, ProbeResult, SessionSnapshot, SessionSummary } from "../../acp/types";
+import type { RemovalOutcome } from "../../acp/worktree-registry";
 import type { Availability } from "../../terminal/shell";
 import type { ReviewView } from "../mcp-import";
 import type { Download, FileRead, FilesPage, HostProbe, HostUpgrade, Prompt, SettingsView } from "../types";
@@ -54,6 +55,10 @@ export interface DeviceWindowApi {
     acpStart: (agentKey: string, folder: string) => Promise<string>;
     acpUpdate: (update: AcpUpdate) => Promise<AcpView>;
     acpView: () => Promise<AcpView>;
+    /** Shows a registered worktree in the file manager. The window names the folder and the id; the path is the core's. */
+    acpWorktreeOpen: (folderId: string, id: string) => Promise<void>;
+    /** Removes a registered worktree when it holds no unsaved work; the branch stays. */
+    acpWorktreeRemove: (folderId: string, id: string) => Promise<RemovalOutcome>;
     auditTail: () => Promise<string[]>;
     confirm: (message: string) => Promise<boolean>;
     /** Puts the diagnostics of this computer (no id) or of one server on the clipboard. The text holds no secret. */

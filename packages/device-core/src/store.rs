@@ -9,7 +9,7 @@
 //! Only Rust writes it, and only on the local window's commands or a confirmed
 //! pairing — the remote page has no command that changes it.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -17,6 +17,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::acp::{AcpAgent, AcpConsent, EnvVars};
+use super::acp_worktree::{AcpWorktree, FolderFeatures};
 use super::mcp::McpServerConfig;
 use super::sandbox::NetworkTier;
 
@@ -87,6 +88,14 @@ pub struct Settings {
     /// Environment variables every agent gets, on top of the built environment. Values are secrets.
     #[serde(default)]
     pub acp_env: EnvVars,
+    /// The git worktrees the desktop made for threads of the approved folders, by this computer's registry
+    /// (`acp_worktree.rs`). Only the main process writes it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub acp_worktrees: Vec<AcpWorktree>,
+    /// What the person switched on for each approved folder, by folder id. Off unless set in the local window; a
+    /// signed call cannot change it, and a pairing or an unpair switches every folder off.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub folder_features: BTreeMap<String, FolderFeatures>,
     /// Tool names the user chose "Always allow" for. Cleared on every (re)pairing.
     #[serde(default)]
     pub allow_rules: Vec<String>,

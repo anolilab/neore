@@ -1,0 +1,8 @@
+[
+  {"folder": "/home/me/code/repo", "id": "0a1b2c3d", "path": "/home/me/code/repo.neore-worktrees/0a1b2c3d"},
+  {"folder": "/srv/app", "id": "ffffffff", "path": "/srv/app.neore-worktrees/ffffffff"},
+  {"folder": "/a/b.c/d-e_f", "id": "00000000", "path": "/a/b.c/d-e_f.neore-worktrees/00000000"},
+  {"folder": "/home/me/code/repo", "id": "0A1B2C3D", "path": null},
+  {"folder": "/home/me/code/repo", "id": "0a1b2c3", "path": null},
+  {"folder": "/home/me/code/repo", "id": "../../etc", "path": null}
+]

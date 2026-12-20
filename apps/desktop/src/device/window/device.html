@@ -197,6 +197,12 @@
                 <!-- Requests an agent is waiting on. Rendered with textContent only: everything in them came from the agent. -->
                 <div id="acp-requests" role="region" aria-label="Requests from coding agents waiting for you" aria-live="assertive" hidden></div>
                 <ul id="acp-agents" aria-labelledby="acp-heading"></ul>
+                <h2 id="acp-folders-heading">Folder features</h2>
+                <p class="muted">
+                    Switches for each folder you approved, all off until you turn one on. Worktrees: a coding agent's thread can work in its own git worktree of the folder, on its
+                    own branch, in a folder beside it, so two threads do not edit the same files.
+                </p>
+                <ul id="acp-folders" aria-labelledby="acp-folders-heading"></ul>
                 <form id="acp-agent-form" novalidate>
                     <label for="acp-name">Name</label>
                     <input id="acp-name" type="text" maxlength="60" required autocomplete="off" />
