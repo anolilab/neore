@@ -161,13 +161,10 @@ const notifier = createShellNotifier({
     },
     // The page decides what is worth a notification; the shell only holds it back while the person is looking.
     isUserLooking: () => state.mainWindow?.isFocused() === true && state.mainWindow.isVisible(),
-    open: (target) => handOffNavigate(target),
+    // A click always shows the window; only a notification that named a path also sends the page there.
+    open: (target) => (target === undefined ? focusMain() : handOffNavigate(target)),
     origin,
 });
-
-const showNotification = (title: string, body?: string): void => {
-    notifier.system(title, body);
-};
 
 /**
  * The call came from the TOP frame of the contents it names. A same-origin iframe inside a trusted
@@ -962,19 +959,13 @@ const handOffCompose = (text: string): void => {
 };
 
 /**
- * A clicked notification brings the main window forward and, when it named an in-app path, hands it to the page through
- * `takePendingNavigate`; the event only tells the page to ask. The path was validated in `notifier.ts`.
+ * Like `handOffCompose`: a clicked notification's in-app path is held for `takePendingNavigate`, and the event only tells
+ * the page to ask. The path was validated in `notifier.ts`.
  */
-const handOffNavigate = (target: string | undefined): void => {
-    if (target !== undefined) {
-        state.pendingNavigate = target;
-    }
-
+const handOffNavigate = (target: string): void => {
+    state.pendingNavigate = target;
     focusMain();
-
-    if (target !== undefined) {
-        state.mainWindow?.webContents.send(CHANNEL.navigate);
-    }
+    state.mainWindow?.webContents.send(CHANNEL.navigate);
 };
 
 /** A deep link's text goes into the composer for the user to read and send. The shell never sends it. */
@@ -1263,7 +1254,7 @@ const createTray = (): void => {
         // Without a tray, closing the window quits the app and stops its agents (see `canHideOnClose`). macOS hides regardless, so it needs no notice.
         if (process.platform !== "darwin") {
             try {
-                showNotification(
+                notifier.system(
                     "Neore has no tray icon",
                     "Closing the window will quit Neore and stop any running agent. Your desktop needs a system tray for Neore to keep running in the background.",
                 );
@@ -1483,7 +1474,7 @@ const noticeUnappliedUpdate = (): void => {
             clearPendingUpdate(file);
         } else if (outcome.kind === "not-applied") {
             writePendingUpdate(file, { noticed: true, version: outcome.version });
-            showNotification(
+            notifier.system(
                 "Neore was not updated",
                 `Version ${outcome.version} was downloaded but ${outcome.current} is still running. Install it from github.com/anolilab/neore/releases.`,
             );
@@ -1511,7 +1502,7 @@ const checkForUpdates = async (): Promise<void> => {
         autoUpdater.on("update-downloaded", (info) => {
             rememberDownloadedUpdate(info.version);
             // Applied on the next launch; a restart mid-reply would lose the stream.
-            showNotification("Neore update installed", `Version ${info.version} will be used after you restart Neore.`);
+            notifier.system("Neore update installed", `Version ${info.version} will be used after you restart Neore.`);
         });
         autoUpdater.on("error", (error) => {
             log(`update failed: ${error.message}`);
