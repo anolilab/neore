@@ -251,24 +251,17 @@ describe("where the chat of a worktree stands", () => {
         ]);
     });
 
-    it("reads every session of a worktree before it names its chat: a chat with many sessions is still answered, another chat's older session makes it unknown", async () => {
+    it("reads the newest sessions of a worktree too: another chat's newest session, past the first twenty, makes it unknown", async () => {
         const device = await pairedDevice();
         const long = await worktreeChat(device, "aaaaaaaa", { thread: { archivedAt: 1000, status: "archived" } });
         const shared = await worktreeChat(device, "bbbbbbbb", { thread: { archivedAt: 1000, status: "archived" } });
+        const other = await run(async (ctx) => await ctx.db.insert("threads", { runner: "host", status: "active", title: "x", userId: ownerId }));
 
         // Past one page of sessions, all of the same chat: certain.
         await moreSessions(device, long.threadId, "aaaaaaaa", 30);
-        // The chat of the newest sessions is archived; an older session of another chat, beyond the first page, carries the same id: not certain.
+        // Twenty-five sessions of one chat, then the newest of all belongs to another chat under the same id: the oldest page alone would not show it.
         await moreSessions(device, shared.threadId, "bbbbbbbb", 25);
-
-        const other = await run(async (ctx) => await ctx.db.insert("threads", { runner: "host", status: "active", title: "x", userId: ownerId }));
-
-        await run(async (ctx) => {
-            const { page } = await ctx.db.acpSessions.findMany({ where: { threadId: shared.threadId } });
-            const oldest = [...page].toSorted((a, b) => a._creationTime - b._creationTime)[0];
-
-            await ctx.db.patch("acpSessions", oldest?._id as never, { threadId: other });
-        });
+        await moreSessions(device, other as string, "bbbbbbbb", 1);
 
         expect(await answersFor(device, ["aaaaaaaa", "bbbbbbbb"])).toEqual([
             { id: "aaaaaaaa", since: 1000, state: "archived" },
