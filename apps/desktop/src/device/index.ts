@@ -29,6 +29,7 @@ import { SleepLock } from "../acp/keep-awake";
 import { AcpManager } from "../acp/manager";
 import { findNodeTools } from "../acp/node-tools";
 import { coreGate } from "../acp/permission";
+import { openPreviewWindow } from "../acp/preview/window";
 import { acpSupported, spawnAgent } from "../acp/process";
 import { AgentRegistry } from "../acp/registry";
 import { RemoteAgents } from "../acp/remote-process";
@@ -72,6 +73,7 @@ import {
     readOptionId,
     readPairing,
     readPortTarget,
+    readPreviewRequest,
     readPrompt,
     readPromptAnswer,
     readRequestId,
@@ -421,6 +423,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             log: (message) => console.error(message),
             observer: host,
             onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
+            openPreviewWindow,
             // Off the main thread: the plan hashes an installed npm agent's files before it answers.
             plan: async (agentKey, folder) => JSON.parse(await core.acpSpawnPlanAsync(agentKey, folder)) as SpawnPlan,
             sleepLock,
@@ -1294,6 +1297,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpPorts, (id) => requireAcp().ports(readSessionId(id)));
 
     local(LOCAL_CHANNEL.acpPortStop, (id, pid, startedAt, name) => requireAcp().stopPort(readSessionId(id), readPortTarget(pid, startedAt, name)));
+
+    // Local window only, like the ports list: no page, backend call or ACP command can open a preview. The request names a process and
+    // a port; the manager re-checks both and builds the address itself.
+    local(LOCAL_CHANNEL.acpPreviewOpen, async (id, pid, startedAt, name, port) => await requireAcp().openPreview(readSessionId(id), readPreviewRequest(pid, startedAt, name, port)));
+
+    local(LOCAL_CHANNEL.acpPreviewClose, (id) => requireAcp().closePreview(readSessionId(id)));
 
     local(LOCAL_CHANNEL.acpSession, (id) => requireAcp().snapshot(readSessionId(id)));
 

@@ -7,8 +7,8 @@ import { existsSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { PortsSystem } from "./ports";
-import type { Listener } from "./process-table";
-import { parseLsof, parsePs, parseSs } from "./process-table";
+import type { Listener, PortListeners } from "./process-table";
+import { groupListeners, parseLsof, parsePs, parseSs, parseSsListeners } from "./process-table";
 
 const PS = ["/bin/ps", "/usr/bin/ps"];
 const LSOF = ["/usr/sbin/lsof", "/usr/bin/lsof", "/sbin/lsof", "/bin/lsof"];
@@ -60,6 +60,29 @@ const requireSupported = (): void => {
     if (process.platform !== "darwin" && process.platform !== "linux") {
         throw new Error("The ports list is not available on this computer: it needs ps and lsof or ss, which exist on macOS and Linux only.");
     }
+};
+
+/**
+ * Every listening TCP socket on this computer, whoever owns it, for the check that no other process could answer in
+ * place of an agent's server. `ss` shows every user's addresses (owners only for ours); `lsof` without root shows this
+ * user's sockets only, so that read says it is not complete.
+ */
+export const readPortListeners = async (): Promise<PortListeners> => {
+    requireSupported();
+
+    const ss = firstExisting(SS);
+
+    if (ss !== undefined) {
+        return { complete: true, listeners: parseSsListeners(await run(ss, ["-ltnpH"])) };
+    }
+
+    const lsof = firstExisting(LSOF);
+
+    if (lsof === undefined) {
+        throw new Error("neither ss nor lsof is installed, so listening ports cannot be read");
+    }
+
+    return { complete: false, listeners: groupListeners(parseLsof(await run(lsof, ["-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pn"]))) };
 };
 
 export const realPortsSystem: PortsSystem = {

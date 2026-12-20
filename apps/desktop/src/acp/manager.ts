@@ -22,9 +22,13 @@ import { JsonRpcConnection } from "./jsonrpc";
 import type { SleepLock } from "./keep-awake";
 import type { PermissionGate } from "./permission";
 import { declineGate } from "./permission";
-import type { PortView, StopResult, StopTarget } from "./ports/ports";
+import type { StopResult, StopTarget } from "./ports/ports";
 import { PortsService } from "./ports/ports";
-import { realPortsSystem } from "./ports/system";
+import { readPortListeners, realPortsSystem } from "./ports/system";
+import type { PortRow, PreviewOutcome, PreviewRequest, PreviewWindowHandle } from "./preview/controller";
+import { PREVIEW_REASON, PreviewController } from "./preview/controller";
+import type { OpenablePreview } from "./preview/eligibility";
+import { probeHttp } from "./preview/probe";
 import type { AgentProcess, Spawner } from "./process";
 import { acpSupported } from "./process";
 import { PromptNotSentError } from "./prompt-not-sent";
@@ -199,6 +203,8 @@ export interface ManagerOptions {
     observer?: SessionObserver;
     /** Told that the window should read the sessions again. */
     onChange: () => void;
+    /** Opens the isolated window a port preview shows in (`preview/window.ts`). Without it no preview opens. */
+    openPreviewWindow?: (target: OpenablePreview) => PreviewWindowHandle;
     /** `device-core`'s `acpSpawnPlanAsync`, parsed. Throws when the agent or folder is not allowed. */
     plan: (agentKey: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan;
     /** Held while any of this manager's turns runs, so the computer does not sleep mid-turn (`keep-awake.ts`). */
@@ -282,7 +288,24 @@ export class AcpManager {
 
     private readonly portsService = new PortsService(realPortsSystem);
 
-    public constructor(private readonly options: ManagerOptions) {}
+    /** The one preview each session may have open (`preview/controller.ts`). */
+    private readonly previews: PreviewController;
+
+    public constructor(private readonly options: ManagerOptions) {
+        this.previews = new PreviewController({
+            list: async (agentPid) => await this.portsService.list(agentPid),
+            listeners: readPortListeners,
+            log: (message) => options.log?.(message),
+            onChange: () => this.changed(),
+            openWindow: options.openPreviewWindow,
+            probe: probeHttp,
+            repeat: (run, ms) => {
+                const timer = setInterval(run, ms);
+
+                return () => clearInterval(timer);
+            },
+        });
+    }
 
     /**
      * Starts the agent, runs the handshake and stops it. Opens no session, so it creates nothing in the agent's
@@ -713,15 +736,30 @@ export class AcpManager {
         await Promise.all(closing);
     }
 
-    /** The ports the session's agent processes listen on (`ports/ports.ts`). Empty for a session with no local process. */
-    public async ports(sessionId: string): Promise<PortView[]> {
+    /** The ports the session's agent processes listen on (`ports/ports.ts`), each marked when a preview is open for it. Empty for a session with no local process. */
+    public async ports(sessionId: string): Promise<PortRow[]> {
         const session = this.require(sessionId);
         const { agentPid } = session;
         const ports = await this.portsService.list(agentPid);
 
         // A pid is reused only after its process ended, which ends the session: an agent that ended while its ports were
         // read may have handed its pid to another process, so its answer is dropped.
-        return session.agentPid === agentPid ? ports : [];
+        return session.agentPid === agentPid ? this.previews.mark(sessionId, ports) : [];
+    }
+
+    /**
+     * Opens the listed server `request` names in an isolated window, after fresh checks (`preview/controller.ts`). The
+     * request carries a process and a port, never an address: the window's URL is built from the live row.
+     */
+    public async openPreview(sessionId: string, request: PreviewRequest): Promise<PreviewOutcome> {
+        const session = this.require(sessionId);
+
+        return await this.previews.open(sessionId, request, () => session.agentPid);
+    }
+
+    /** Closes the session's preview window, if one is open. */
+    public closePreview(sessionId: string): void {
+        this.previews.close(sessionId);
     }
 
     /** Ends one listening server of the session and its own descendants; never the agent (`ports/ports.ts`). */
@@ -748,6 +786,7 @@ export class AcpManager {
             return;
         }
 
+        this.previews.forget(sessionId);
         this.sessions.delete(sessionId);
         this.runners.delete(sessionId);
         this.refusals.delete(sessionId);
@@ -795,6 +834,8 @@ export class AcpManager {
      * `will-quit` cannot await.
      */
     public killAll(): void {
+        this.previews.closeAll();
+
         for (const child of this.processes) {
             try {
                 child.killNow();
@@ -1241,9 +1282,19 @@ export class AcpManager {
      */
     private sessionChanged(): void {
         this.changed();
+
+        const summaries = this.summaries();
+
+        // A preview ends with its session, not at its next check.
+        for (const summary of summaries) {
+            if (summary.status === "ended") {
+                this.previews.close(summary.id, PREVIEW_REASON.sessionEnded);
+            }
+        }
+
         this.options.sleepLock?.report(
             this,
-            this.summaries().some((summary) => summary.status === "busy"),
+            summaries.some((summary) => summary.status === "busy"),
         );
     }
 

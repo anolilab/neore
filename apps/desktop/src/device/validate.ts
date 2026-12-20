@@ -269,6 +269,20 @@ export const readPortTarget = (pid: unknown, startedAt: unknown, name: unknown):
     return { name: text(name, "process name", 40), pid, startedAt: text(startedAt, "start time", 40) };
 };
 
+/** The server a preview is for: the process the ports list gave and its port. Never an address or a URL; the main process builds the address from the live row. */
+export const readPreviewRequest = (
+    pid: unknown,
+    startedAt: unknown,
+    name: unknown,
+    port: unknown,
+): { name: string; pid: number; port: number; startedAt: string } => {
+    if (typeof port !== "number" || !Number.isSafeInteger(port) || port < 1 || port > 65_535) {
+        throw new Error("device: port is invalid");
+    }
+
+    return { ...readPortTarget(pid, startedAt, name), port };
+};
+
 /** The agent's own id for a saved session; it comes from the agent's list and goes back to the same agent. */
 export const readNativeSessionId = (value: unknown): string => text(value, "saved session", 256);
 

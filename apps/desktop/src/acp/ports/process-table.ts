@@ -133,25 +133,62 @@ export const parseLsof = (output: string): Listener[] => {
     return listeners;
 };
 
-/** Parses `ss -ltnpH`: the fourth column is the local endpoint, and `pid=` names each owner. */
-export const parseSs = (output: string): Listener[] => {
-    const listeners: Listener[] = [];
+/** A listening socket and every pid that holds it. `pids` is empty when the tool could not name an owner (another user's socket, read without root). */
+export interface PortListener {
+    address: string;
+    pids: number[];
+    port: number;
+}
+
+/** Every listening socket a read found, and whether it could see the sockets of other users. */
+export interface PortListeners {
+    /** False when the tool lists only this user's sockets (`lsof` without root): then a second listener on a port cannot be ruled out. */
+    complete: boolean;
+    listeners: PortListener[];
+}
+
+/** Parses `ss -ltnpH` into every listening socket, owned or not: a row with no readable owner keeps an empty `pids`, so it is never mistaken for a socket of ours. */
+export const parseSsListeners = (output: string): PortListener[] => {
+    const listeners: PortListener[] = [];
 
     for (const line of output.split("\n")) {
         const columns = line.trim().split(SPACES);
         const endpoint = columns[3] === undefined ? undefined : splitAddress(columns[3]);
 
-        if (endpoint === undefined) {
-            continue;
-        }
-
-        for (const pid of ssOwnerPids(line)) {
-            listeners.push({ ...endpoint, pid });
+        if (endpoint !== undefined) {
+            listeners.push({ ...endpoint, pids: ssOwnerPids(line) });
         }
     }
 
     return listeners;
 };
+
+/** Groups `parseLsof` rows by socket, so a socket held by several processes is one entry. */
+export const groupListeners = (rows: ReadonlyArray<Listener>): PortListener[] => {
+    const grouped = new Map<string, PortListener>();
+
+    for (const { address, pid, port } of rows) {
+        const key = `${address}:${String(port)}`;
+        const entry = grouped.get(key) ?? { address, pids: [], port };
+
+        if (!entry.pids.includes(pid)) {
+            entry.pids.push(pid);
+        }
+
+        grouped.set(key, entry);
+    }
+
+    // eslint-disable-next-line unicorn/prefer-iterator-to-array -- the TypeScript lib in use has no `Iterator#toArray`
+    return [...grouped.values()];
+};
+
+/** Parses `ss -ltnpH`: the fourth column is the local endpoint, and `pid=` names each owner. A socket with no readable owner gives nothing. */
+export const parseSs = (output: string): Listener[] =>
+    parseSsListeners(output).flatMap(({ pids, ...endpoint }) =>
+        pids.map((pid) => {
+            return { ...endpoint, pid };
+        }),
+    );
 
 /** Every process below `rootPid`, never `rootPid` itself. A table with a cycle (a bad read) still ends. */
 export const descendantsOf = (table: ReadonlyArray<ProcessInfo>, rootPid: number): ProcessInfo[] => {
