@@ -124,6 +124,9 @@ export const vAcpOptionResult = v.object({
     valueId: v.string().max(128),
 });
 
+/** Where a session's worktree stands. Unset on a session that never asked for one, and until the computer reports. */
+export const vWorktreeState = v.union(v.literal("active"), v.literal("removed"), v.literal("kept"), v.literal("failed"));
+
 export const vAcpSessionStatus = v.union(v.literal("starting"), v.literal("idle"), v.literal("busy"), v.literal("offline"), v.literal("ended"));
 
 /**
@@ -147,6 +150,15 @@ export const vHostEvent = v.union(
         // For a session started with a saved session id (harness switch S4): whether the agent loaded it, and why not (`load_failed`, or
         // `load_unsupported` for an agent that does not load saved sessions; any other text is read as `load_failed`).
         reattach: v.optional(v.object({ loaded: v.boolean(), reason: v.optional(v.string().max(500)) })),
+        // For a session the backend started in a worktree (`acp_start` with `worktree`): the branch the computer made it on. Never a path.
+        // A session opened in the shared folder itself leaves it out, which the backend records as a worktree that was not used.
+        worktree: v.optional(v.object({ branch: v.string().min(1).max(100) })),
+    }),
+    // The computer could not make the worktree a start asked for, so no agent was started (`worktree_failed`, posted turn-less on its own). `reason` is
+    // one of the fixed phrases of `acp/lib/worktree.ts`; any other text is kept as the generic one.
+    v.object({
+        kind: v.literal("worktree_failed"),
+        reason: v.string().max(200),
     }),
     // An import (S6) of an agent's saved session: `import_open` finds or makes the thread, each `import_turn` is one
     // prompt and its reply, `import_end` closes the transcript. Posted as session-level (`import_open`) or turn-level posts.

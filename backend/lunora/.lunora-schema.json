@@ -21,6 +21,7 @@
     "add-run-args-system-context",
     "add-steer-text-length",
     "add-tool-kind-permission-chunks",
+    "add-worktree-persistent-chunks",
     "backfill-approval-organization",
     "backfill-approval-reply-key",
     "backfill-memory-retired-at",
@@ -3397,6 +3398,60 @@
           "nullable": false,
           "optional": false,
           "unique": false
+        },
+        "worktreeBranch": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "worktreeId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "worktreeReason": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "worktreeState": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"active\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"failed\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"kept\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"removed\""
+            }
+          ]
         }
       },
       "indexes": {
@@ -19483,6 +19538,21 @@
                       "refined": true
                     }
                   }
+                },
+                "worktree": {
+                  "kind": "object",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "fields": {
+                    "branch": {
+                      "kind": "string",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "refined": true
+                    }
+                  }
                 }
               }
             },
@@ -23288,6 +23358,28 @@
                   "literal": "\"turn_start\""
                 },
                 "text": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "refined": true
+                }
+              }
+            },
+            {
+              "kind": "object",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "fields": {
+                "kind": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"worktree_failed\""
+                },
+                "reason": {
                   "kind": "string",
                   "nullable": false,
                   "optional": false,

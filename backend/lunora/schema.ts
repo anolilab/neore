@@ -13,7 +13,7 @@ import { paymentExtension } from "@lunora/payment";
 import { MAX_THREAD_TITLE_INSTRUCTIONS_LENGTH } from "@neore/ai/constants";
 import { defineSchema, defineTable, v } from "lunorash/server";
 
-import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason, vHostEvent, vHostState } from "./acp/validators";
+import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason, vHostEvent, vHostState, vWorktreeState } from "./acp/validators";
 import { vAgentRef } from "./agent/agent-switch-validators";
 import { shareCardTriggers } from "./agent/share-card-triggers";
 import { threadSearchMessageTriggers, threadSearchTriggers } from "./agent/thread-search-triggers";
@@ -266,6 +266,14 @@ export const schema = defineSchema({
         threadId: v.id("threads"),
         updatedAt: v.number(),
         userId: v.string(),
+        // The thread's own git worktree on the computer, when the session was started to run in one. `worktreeId` is eight hex digits of the thread's
+        // id and is carried by every session of the thread (`acp/lib/worktree.ts`); `worktreeBranch` is the branch the computer reported (at most 100
+        // characters, validated); `worktreeState` and `worktreeReason` (a fixed phrase, only while `failed`) say where it stands. Never a path, a commit
+        // or git's own words.
+        worktreeBranch: v.optional(v.string()),
+        worktreeId: v.optional(v.string()),
+        worktreeReason: v.optional(v.string()),
+        worktreeState: v.optional(vWorktreeState),
     })
         .shardBy("userId")
         .index("by_threadId", ["threadId"])

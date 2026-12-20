@@ -1,0 +1,104 @@
+import { describe, expect, it, vi } from "vitest";
+
+import type { StartCommand } from "./requested-start";
+import { runRequestedStart } from "./requested-start";
+import { WorktreeStartFailed } from "./worktree-start";
+
+const COMMAND: StartCommand = {
+    agentKey: "claude",
+    agentLabel: "Claude Code",
+    folderId: "f1",
+    folderLabel: "repo",
+    folderPath: "/code/repo",
+    kind: "start",
+    sessionId: "s1",
+    threadId: "t1",
+};
+const WORKTREE_COMMAND: StartCommand = { ...COMMAND, worktree: { id: "0a1b2c3d" } };
+
+const dependenciesFor = (folderOf: (command: StartCommand) => Promise<string>) => {
+    const startSession = vi.fn(async (_agent: string, _label: string, _folder: string, _remote: object) => "local-1");
+    const early = { failed: vi.fn(), opened: vi.fn() };
+    const finished = vi.fn(async () => {});
+    const worktreeFailed = vi.fn();
+
+    return {
+        deps: {
+            early: () => early,
+            finished,
+            folderOf,
+            guidanceMayBeHeld: false,
+            log: vi.fn(),
+            manager: () => {
+                return { startSession };
+            },
+            worktreeFailed,
+        },
+        early,
+        finished,
+        startSession,
+        worktreeFailed,
+    };
+};
+
+describe("a start the backend asked for", () => {
+    it("runs the agent in the folder the start names, and tells the held messages it opened", async () => {
+        const { deps, early, finished, startSession } = dependenciesFor(async (command) => command.folderPath);
+
+        await runRequestedStart(COMMAND, deps);
+
+        expect(startSession).toHaveBeenCalledWith("claude", "Claude Code", "/code/repo", { guidanceMayBeHeld: false, sessionId: "s1", threadId: "t1" });
+        expect(early.opened).toHaveBeenCalledWith("local-1");
+        expect(finished).toHaveBeenCalledTimes(1);
+    });
+
+    it("runs the agent in the worktree and never in the approved folder when the start asked for one", async () => {
+        const { deps, startSession } = dependenciesFor(async () => "/code/repo.neore-worktrees/0a1b2c3d");
+
+        await runRequestedStart(WORKTREE_COMMAND, deps);
+
+        expect(startSession).toHaveBeenCalledTimes(1);
+        expect(startSession.mock.calls[0]?.[2]).toBe("/code/repo.neore-worktrees/0a1b2c3d");
+        expect(startSession.mock.calls.flat()).not.toContain("/code/repo");
+    });
+
+    it("starts no agent anywhere when the worktree could not be made, tells the backend with the phrase, and fails the held messages with it", async () => {
+        const phrase = "git could not make or read the worktree";
+        const { deps, early, finished, startSession, worktreeFailed } = dependenciesFor(async () => {
+            throw new WorktreeStartFailed(phrase);
+        });
+
+        await runRequestedStart(WORKTREE_COMMAND, deps);
+
+        // The fail-without-fix check: a build that fell back to the approved folder would call this with `/code/repo`.
+        expect(startSession).not.toHaveBeenCalled();
+        expect(worktreeFailed).toHaveBeenCalledWith("s1", phrase);
+        expect(early.failed).toHaveBeenCalledWith("s1", phrase);
+        expect(early.opened).not.toHaveBeenCalled();
+        expect(finished).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not report a worktree failure for any other failure, and still lets the receipt go", async () => {
+        const { deps, early, finished, worktreeFailed } = dependenciesFor(async (command) => command.folderPath);
+
+        deps.manager = () => {
+            throw new Error("agents cannot run on this platform");
+        };
+
+        await runRequestedStart(WORKTREE_COMMAND, deps);
+
+        expect(worktreeFailed).not.toHaveBeenCalled();
+        expect(early.failed).toHaveBeenCalledWith("s1", "agents cannot run on this platform");
+        expect(finished).toHaveBeenCalledTimes(1);
+    });
+
+    it("fails closed when the worktree could not be found for a reason the engine did not name: still no agent in the approved folder", async () => {
+        const { deps, startSession } = dependenciesFor(async () => {
+            throw new Error("something else");
+        });
+
+        await runRequestedStart(WORKTREE_COMMAND, deps);
+
+        expect(startSession).not.toHaveBeenCalled();
+    });
+});

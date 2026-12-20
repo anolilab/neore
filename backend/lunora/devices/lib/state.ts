@@ -12,6 +12,7 @@ import {
     MIN_COMMIT_PROTOCOL,
     MIN_CONTEXT_PROTOCOL,
     MIN_DEVICE_PROTOCOL,
+    MIN_WORKTREE_PROTOCOL,
 } from "./constants";
 
 /** Whether the computer reported (in its signed manifest) a protocol older than the backend still serves. Unreported is not outdated. */
@@ -24,6 +25,13 @@ export const isDeviceOutdated = (device: Pick<Doc<"devices">, "hostProtocol">): 
  */
 export const isCommitCapable = (device: Pick<Doc<"devices">, "hostProtocol">): boolean =>
     device.hostProtocol !== undefined && device.hostProtocol >= MIN_COMMIT_PROTOCOL;
+
+/**
+ * Whether a thread may run in a worktree on this device: the desktop app itself (not a server over SSH, not a machine paired by code) that
+ * reported a protocol which knows the key. Unreported is NOT capable: an older build drops the key and starts in the shared folder.
+ */
+export const isWorktreeCapable = (device: Pick<Doc<"devices">, "hostProtocol" | "transport" | "viaDeviceId">): boolean =>
+    device.transport === undefined && device.viaDeviceId === undefined && device.hostProtocol !== undefined && device.hostProtocol >= MIN_WORKTREE_PROTOCOL;
 
 /**
  * Whether the computer takes a `context` on `acp_send`: it reported a protocol that knows the key AND its owner switched the

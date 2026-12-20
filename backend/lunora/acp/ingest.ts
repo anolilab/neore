@@ -49,11 +49,13 @@ import { reapExpiredHostStreams } from "./lib/reap";
 import { dropBranchLinks, settleForkFallback } from "./lib/fork-fallback";
 import { markReattachFailed, nativeIdFits, reattachFailureOf } from "./lib/reattach";
 import { pendingHandoffOf } from "./lib/pending-handoff";
+import { endStartingSession } from "./lib/calls";
 import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
 import { recordFirstSignedUse } from "../devices/lib/state";
 import { notifyQuietly } from "../notifications/notify";
 import { HOST_PERMISSION_ALERT_GRACE_MS, hostPermissionKey, markHostPermissionAlertsRead } from "./lib/permission-alert";
 import { verifyDeviceRequest } from "./lib/verify-device";
+import { isWorktreeBranch, markWorktreeFailed, WORKTREE_NOT_USED_REASON } from "./lib/worktree";
 import type { vAgentUsage } from "./validators";
 import { vHostEvent } from "./validators";
 
@@ -85,6 +87,12 @@ const REFUSED: ApplyResult = { outcome: "refused" };
 
 /** A host thread's title: the agent and the folder, never a path. */
 const sessionTitle = (event: Extract<Event, { kind: "session_open" }>): string => `${event.agentLabel} · ${event.folderLabel}`.slice(0, MAX_LENGTH.short);
+
+/** What an open says of the worktree a session was started for: the branch the computer made, or that the session runs in the shared folder itself. */
+const worktreeOpenFields = (reported: { branch: string } | undefined) =>
+    reported !== undefined && isWorktreeBranch(reported.branch)
+        ? { worktreeBranch: reported.branch, worktreeState: "active" as const }
+        : { worktreeReason: WORKTREE_NOT_USED_REASON, worktreeState: "failed" as const };
 
 /**
  * `session_open`: creates the host thread and its session, or finds them again. The desktop's own session id
@@ -147,6 +155,10 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
         const reportedAt = open.capabilities ? Math.min(open.capabilities.reportedAt, now) : 0;
         const newerReport = open.capabilities !== undefined && reportedAt > (existing.capabilities?.reportedAt ?? 0);
         const opened = existing.status === "starting";
+        // What the computer says of the worktree this session was started for, once, as it opens: the branch it made (a name git takes, never a
+        // path), or that the session runs in the shared folder itself (the folder is not a repository, or has no commit; or a build that did not
+        // read the key). A session that asked for none ignores the field.
+        const worktreeFields = opened && existing.worktreeId !== undefined ? worktreeOpenFields(open.worktree) : {};
 
         // A session the backend started with a saved session id (`openHostSession` records it on the row) that the agent
         // did not end up in: the thread says so and hands the conversation over instead. An agent that cannot say it
@@ -177,6 +189,7 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
         if (existing.status !== "ended" && (opened || newerReport || learnedNativeId !== undefined)) {
             await ctx.db.patch("acpSessions", existing._id, {
                 updatedAt: now,
+                ...worktreeFields,
                 ...(newerReport && open.capabilities && { capabilities: { ...open.capabilities, reportedAt } }),
                 ...(learnedNativeId !== undefined && { nativeSessionId: learnedNativeId }),
                 ...(opened && { lastEventAt: now, status: opening ? ("busy" as const) : ("idle" as const) }),
@@ -309,6 +322,39 @@ const applySessionState = async (
     });
 
     return { ended: false, next: 0, outcome: "applied" };
+};
+
+/**
+ * `worktree_failed`: the computer could not make the worktree this session was started for, so it started no agent. The session row says so
+ * with a phrase from the fixed list (`acp/lib/worktree.ts`), and the session ends as one whose start was refused: a message held for it fails now
+ * instead of waiting out the grace. Only for a session still `starting` that asked for a worktree and was not told it has one; a repeat of a
+ * report already applied is answered as applied. Never starts anything.
+ */
+const applyWorktreeFailure = async (
+    ctx: MutationCtx,
+    device: Doc<"devices">,
+    hostSessionId: string,
+    event: Extract<Event, { kind: "worktree_failed" }>,
+    now: number,
+): Promise<ApplyResult> => {
+    const session = await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId } });
+
+    if (!session || session.userId !== device.userId || session.worktreeId === undefined) {
+        return REFUSED;
+    }
+
+    if (session.worktreeState === "failed") {
+        return { ended: session.status === "ended", next: 0, outcome: "applied", threadId: session.threadId as string };
+    }
+
+    if (session.status !== "starting") {
+        return REFUSED;
+    }
+
+    await markWorktreeFailed(ctx, session, event.reason);
+    await endStartingSession(ctx, device._id, hostSessionId, now);
+
+    return { ended: true, next: 0, outcome: "applied", threadId: session.threadId as string };
 };
 
 /**
@@ -670,6 +716,17 @@ export const applyHostEvents = internalMutation
 
         if (args.events.some((event) => event.kind === "session_state") && !isStateReport) {
             return REFUSED;
+        }
+
+        // The same for the report that a worktree could not be made: one event, turn-less, on its own.
+        const isWorktreeFailure = args.threadId === undefined && args.events.length === 1 && first?.kind === "worktree_failed";
+
+        if (args.events.some((event) => event.kind === "worktree_failed") && !isWorktreeFailure) {
+            return REFUSED;
+        }
+
+        if (isWorktreeFailure && first?.kind === "worktree_failed") {
+            return await applyWorktreeFailure(ctx, device, args.sessionId, first, now);
         }
 
         if (isStateReport && first?.kind === "session_state") {

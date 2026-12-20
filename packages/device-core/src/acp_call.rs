@@ -20,7 +20,7 @@
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::acp_worktree::consent_for_id;
+use crate::acp_worktree::{consent_for_id, start_worktree, StartWorktree};
 use crate::engine::{now_ms, usable_pairing, DeviceState, Outcome};
 use crate::envelope::{self, CallEnvelope, Domain, Signed};
 use crate::store::Host;
@@ -136,6 +136,10 @@ pub enum AcpCommand {
         native_session_id: Option<String>,
         session_id: String,
         thread_id: String,
+        /// The thread's own worktree, when the start asks for one ([`start_worktree`]). Set, the session works in that
+        /// worktree and nowhere else: `folder_path` is the approved folder it belongs to, never where the agent runs.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        worktree: Option<StartWorktree>,
     },
 }
 
@@ -498,8 +502,9 @@ impl DeviceState {
         // A server's pairs are its own: an approval for this computer says nothing about a server, or the other way round.
         let agents = host.map_or(&settings.acp_agents, |host| &host.acp_agents);
         let agent = agents.iter().find(|agent| agent.key == agent_key);
-        // This computer's approvals go through the one function that matches a session to its approval, here with no
-        // worktree: a start works in the approved folder itself. A server's are its own list, matched by text.
+        // This computer's approvals go through the one function that matches a session to its approval, here by the
+        // folder id alone: the approved folder, which a start's worktree (below) belongs to. A server's are its own
+        // list, matched by text.
         let consent = match host {
             Some(host) => host
                 .acp_consents
@@ -508,6 +513,18 @@ impl DeviceState {
                 .cloned(),
             None => consent_for_id(&settings, Some(&agent_key), &folder_id, None)
                 .map(|root| root.consent),
+        };
+
+        // Judged after the approval, so a pair the person never approved is refused as that and not as a worktree. Never
+        // ignored: a start that names a worktree it cannot have fails, and nothing starts in the approved folder instead.
+        let worktree = match (&agent, &consent) {
+            (Some(_), Some(_)) => {
+                match start_worktree(&settings, host.is_some(), input, &folder_id, &thread_id) {
+                    Ok(worktree) => worktree,
+                    Err(reason) => return refusal(&reason),
+                }
+            }
+            _ => None,
         };
 
         match (agent, consent) {
@@ -525,6 +542,7 @@ impl DeviceState {
                 native_session_id,
                 session_id,
                 thread_id,
+                worktree,
             }),
             _ => refusal("not approved on this computer"),
         }
@@ -617,36 +635,41 @@ mod tests {
     }
 
     fn state_with_context(name: &str, acp_context: bool) -> (DeviceState, TestDir, Events) {
+        state_with(name, |settings| settings.acp_context = acp_context)
+    }
+
+    fn state_with(
+        name: &str,
+        change: impl FnOnce(&mut Settings),
+    ) -> (DeviceState, TestDir, Events) {
         crate::store::test_keychain::install();
         let dir = TestDir::at(&format!("acp-call-{name}"));
         std::fs::create_dir_all(&dir).unwrap();
-        store::save(
-            &dir.join("device.json"),
-            &Settings {
-                acp_agents: vec![AcpAgent {
-                    args: Vec::new(),
-                    command: "/bin/agent".into(),
-                    env: EnvVars::default(),
-                    install: None,
-                    key: "claude".into(),
-                    label: "Claude Code".into(),
-                }],
-                acp_consents: vec![AcpConsent {
-                    agent_key: "claude".into(),
-                    folder_id: "f1".into(),
-                    folder_label: "neore".into(),
-                    folder_path: "/home/me/neore".into(),
-                }],
-                acp_context,
-                pairing: Some(Pairing {
-                    account_label: "me".into(),
-                    device_id: "dev1".into(),
-                    secret: secret(),
-                }),
-                ..Default::default()
-            },
-        )
-        .unwrap();
+        let mut settings = Settings {
+            acp_agents: vec![AcpAgent {
+                args: Vec::new(),
+                command: "/bin/agent".into(),
+                env: EnvVars::default(),
+                install: None,
+                key: "claude".into(),
+                label: "Claude Code".into(),
+            }],
+            acp_consents: vec![AcpConsent {
+                agent_key: "claude".into(),
+                folder_id: "f1".into(),
+                folder_label: "neore".into(),
+                folder_path: "/home/me/neore".into(),
+            }],
+            pairing: Some(Pairing {
+                account_label: "me".into(),
+                device_id: "dev1".into(),
+                secret: secret(),
+            }),
+            ..Default::default()
+        };
+
+        change(&mut settings);
+        store::save(&dir.join("device.json"), &settings).unwrap();
 
         let events: Events = Arc::new(Mutex::new(Vec::new()));
         let seen = Arc::clone(&events);
@@ -728,9 +751,231 @@ mod tests {
                 native_session_id: None,
                 session_id: "s1".into(),
                 thread_id: "t1".into(),
+                worktree: None,
             })
         );
         assert_eq!(prepared.call_id, "c1");
+    }
+
+    fn with_worktrees_on(settings: &mut Settings) {
+        settings.folder_features.insert(
+            "f1".into(),
+            crate::acp_worktree::FolderFeatures { worktrees: true },
+        );
+    }
+
+    fn registered(id: &str, thread: &str) -> crate::acp_worktree::AcpWorktree {
+        crate::acp_worktree::AcpWorktree {
+            branch: format!("neore/{id}"),
+            container_dev: "1".into(),
+            container_ino: "2".into(),
+            created_at: 1,
+            folder_id: "f1".into(),
+            id: id.into(),
+            path: format!("/home/me/neore.neore-worktrees/{id}"),
+            thread_id: thread.into(),
+        }
+    }
+
+    fn start_with_worktree(worktree: Value) -> Value {
+        let mut input = start_input("claude", "f1");
+
+        input["worktree"] = worktree;
+        input
+    }
+
+    fn start_refusal(state: &DeviceState, input: Value) -> Option<String> {
+        let prepared = state.acp_prepare(&call("acp_start", input)).unwrap();
+
+        assert!(prepared.command.is_none() || prepared.refusal.is_none());
+
+        prepared.refusal
+    }
+
+    #[test]
+    fn a_start_may_ask_for_the_threads_worktree_when_the_folders_switch_is_on() {
+        let (state, _dir, _) = state_with("worktree-on", with_worktrees_on);
+        let prepared = state
+            .acp_prepare(&call(
+                "acp_start",
+                start_with_worktree(json!({ "id": "0a1b2c3d", "branch": "neore/0a1b2c3d" })),
+            ))
+            .unwrap();
+
+        assert_eq!(prepared.refusal, None);
+        assert!(matches!(
+            prepared.command,
+            Some(AcpCommand::Start { worktree: Some(ref worktree), ref folder_path, .. })
+                if worktree.id == "0a1b2c3d"
+                    && worktree.branch.as_deref() == Some("neore/0a1b2c3d")
+                    && folder_path == "/home/me/neore"
+        ));
+
+        // No branch: a first start.
+        let first = state
+            .acp_prepare(&call(
+                "acp_start",
+                start_with_worktree(json!({ "id": "0a1b2c3d" })),
+            ))
+            .unwrap();
+
+        assert!(matches!(
+            first.command,
+            Some(AcpCommand::Start { worktree: Some(ref worktree), .. }) if worktree.branch.is_none()
+        ));
+    }
+
+    #[test]
+    fn a_start_that_asks_for_a_worktree_it_cannot_have_is_refused_and_never_started_in_the_folder()
+    {
+        let (off, _dir, _) = state("worktree-off");
+
+        assert_eq!(
+            start_refusal(&off, start_with_worktree(json!({ "id": "0a1b2c3d" }))).as_deref(),
+            Some(crate::acp_worktree::START_OFF)
+        );
+
+        let (on, _dir2, _) = state_with("worktree-bad", with_worktrees_on);
+
+        for bad in [
+            json!("0a1b2c3d"),
+            json!(7),
+            json!([]),
+            json!({}),
+            json!({ "id": "0A1B2C3D" }),
+            json!({ "id": "0a1b2c3" }),
+            json!({ "id": "../../tmp" }),
+            json!({ "id": "0a1b2c3d", "branch": "-bad" }),
+            json!({ "id": "0a1b2c3d", "branch": "a..b" }),
+            json!({ "id": "0a1b2c3d", "branch": 5 }),
+            json!({ "id": "0a1b2c3d", "path": "/tmp/x" }),
+        ] {
+            assert_eq!(
+                start_refusal(&on, start_with_worktree(bad.clone())).as_deref(),
+                Some(crate::acp_worktree::START_INVALID),
+                "{bad}"
+            );
+        }
+
+        // A pair that was never approved is refused as that, whatever the worktree says.
+        let mut stranger = start_input("claude", "someone-elses-folder");
+
+        stranger["worktree"] = json!({ "id": "0a1b2c3d" });
+
+        assert_eq!(
+            start_refusal(&on, stranger).as_deref(),
+            Some("not approved on this computer")
+        );
+    }
+
+    #[test]
+    fn a_start_with_a_worktree_respects_the_registry() {
+        let (state, _dir, _) = state_with("worktree-registry", |settings| {
+            with_worktrees_on(settings);
+            settings.acp_worktrees.push(registered("0a1b2c3d", "t1"));
+            settings
+                .acp_worktrees
+                .push(registered("0a1b2c3e", "other-thread"));
+        });
+
+        // The thread's own entry: a resume.
+        assert_eq!(
+            start_refusal(&state, start_with_worktree(json!({ "id": "0a1b2c3d" }))),
+            None
+        );
+        // Another thread's id.
+        assert_eq!(
+            start_refusal(&state, start_with_worktree(json!({ "id": "0a1b2c3e" }))).as_deref(),
+            Some(crate::acp_worktree::START_OTHER_THREAD)
+        );
+
+        let (full, _dir2, _) = state_with("worktree-full", |settings| {
+            with_worktrees_on(settings);
+
+            for n in 0..crate::acp_worktree::MAX_PER_FOLDER {
+                settings
+                    .acp_worktrees
+                    .push(registered(&format!("0000000{n}"), "t9"));
+            }
+        });
+
+        assert_eq!(
+            start_refusal(&full, start_with_worktree(json!({ "id": "0a1b2c3d" }))).as_deref(),
+            Some(crate::acp_worktree::START_TOO_MANY)
+        );
+        // A resume of an entry the folder already holds is not a new one.
+        assert_eq!(
+            start_refusal(&full, start_with_worktree(json!({ "id": "00000001" }))).as_deref(),
+            Some(crate::acp_worktree::START_OTHER_THREAD)
+        );
+    }
+
+    #[test]
+    fn a_new_worktree_may_start_from_the_branch_of_another_one_of_the_same_folder_only() {
+        let (state, _dir, _) = state_with("worktree-base", |settings| {
+            with_worktrees_on(settings);
+            settings.acp_worktrees.push(registered("0a1b2c3d", "other"));
+        });
+
+        let prepared = state
+            .acp_prepare(&call(
+                "acp_start",
+                start_with_worktree(json!({ "id": "11111111", "baseBranch": "neore/0a1b2c3d" })),
+            ))
+            .unwrap();
+
+        assert!(matches!(
+            prepared.command,
+            Some(AcpCommand::Start { worktree: Some(ref worktree), .. })
+                if worktree.base_branch.as_deref() == Some("neore/0a1b2c3d") && worktree.branch.is_none()
+        ));
+
+        for bad in [
+            // A branch of the repository that no worktree of this folder holds.
+            json!({ "id": "11111111", "baseBranch": "main" }),
+            // Both ways to name a branch at once.
+            json!({ "id": "11111111", "baseBranch": "neore/0a1b2c3d", "branch": "neore/11111111" }),
+            json!({ "id": "11111111", "baseBranch": "-x" }),
+            json!({ "id": "11111111", "baseBranch": 3 }),
+        ] {
+            assert_eq!(
+                start_refusal(&state, start_with_worktree(bad.clone())).as_deref(),
+                Some(crate::acp_worktree::START_INVALID),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_server_never_takes_a_worktree_and_a_null_one_is_none() {
+        let mut on = Settings::default();
+
+        with_worktrees_on(&mut on);
+
+        assert_eq!(
+            crate::acp_worktree::start_worktree(
+                &on,
+                true,
+                &json!({ "worktree": { "id": "0a1b2c3d" } }),
+                "f1",
+                "t1"
+            ),
+            Err(crate::acp_worktree::START_ON_SERVER.to_owned())
+        );
+        assert_eq!(
+            crate::acp_worktree::start_worktree(&on, true, &json!({}), "f1", "t1"),
+            Ok(None)
+        );
+
+        let (state, _dir, _) = state("worktree-null");
+        let prepared = state
+            .acp_prepare(&call("acp_start", start_with_worktree(Value::Null)))
+            .unwrap();
+
+        assert!(matches!(
+            prepared.command,
+            Some(AcpCommand::Start { worktree: None, .. })
+        ));
     }
 
     #[test]

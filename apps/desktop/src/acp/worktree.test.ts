@@ -236,6 +236,39 @@ describe(createWorktree, () => {
         expect(readFileSync(path.join(again.path, "work.txt"), "utf8")).toBe("saved\n");
     });
 
+    it("starts a new branch from another branch's tip when it is named, and from the folder's own commit otherwise", async () => {
+        const fixture = await makeRepo();
+        const first = await created(fixture);
+
+        await writeFile(path.join(first.path, "work.txt"), "saved\n");
+        git(first.path, "add", "work.txt");
+        git(first.path, "commit", "-q", "-m", "work");
+
+        const tip = git(first.path, "rev-parse", "HEAD").trim();
+        const parentHead = git(fixture.folder, "rev-parse", "HEAD").trim();
+        const forked = await created(fixture, { baseBranch: first.branch, container: first.container, id: OTHER_ID, live: 1 });
+
+        expect(tip).not.toBe(parentHead);
+        expect(forked.base).toBe(tip);
+        expect(forked.branch).toBe(`neore/${OTHER_ID}`);
+        expect(readFileSync(path.join(forked.path, "work.txt"), "utf8")).toBe("saved\n");
+
+        // The source's own folder and branch are left as they were.
+        expect(git(first.path, "rev-parse", "HEAD").trim()).toBe(tip);
+    });
+
+    it("refuses a base branch that does not exist or is not a branch name, and makes nothing", async () => {
+        const fixture = await makeRepo();
+
+        for (const baseBranch of ["neore/nothing", "-x", "a..b", "HEAD", "refs/heads/main"]) {
+            // eslint-disable-next-line no-await-in-loop -- one case at a time
+            await expect(create(fixture, { baseBranch })).rejects.toMatchObject(refused("git_failed"));
+        }
+
+        expect(existsSync(containerPath(fixture.folder))).toBe(false);
+        expect(git(fixture.folder, "branch", "--list", "neore/*")).toBe("");
+    });
+
     it("refuses a branch that is checked out in another folder", async () => {
         const fixture = await makeRepo();
 

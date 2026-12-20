@@ -91,6 +91,11 @@ export interface StartHostSessionInput {
     taintedBy?: ReadonlyArray<DeviceTaintSource>;
     /** The team a forked chat belongs to (`threads.teamId`), carried from its source as a switch and a side chat do; no client names it. */
     teamId?: string;
+    /**
+     * Run the new thread in a worktree of its own. A caller inside the backend sets it (the project's option, once it exists); it is not an argument
+     * of any public procedure, so a client cannot ask for one. A computer that cannot make it refuses the start and nothing is written.
+     */
+    worktree?: boolean;
 }
 
 /**
@@ -234,6 +239,7 @@ export const startHostSessionFor = async (
             ...(args.taintedBy !== undefined && { taintedBy: args.taintedBy }),
             threadId,
             userId,
+            ...(args.worktree === true && { worktree: {} }),
         },
         ctx.now,
     );
@@ -649,6 +655,11 @@ export const openHostFork = internalMutation
                 ...(args.taintedBy !== undefined && { taintedBy: args.taintedBy }),
                 threadId: thread._id,
                 userId,
+                // A fork of a thread that runs in a worktree gets one of its own (never the source's), made from where the source's branch stands
+                // while that worktree is live: the agent's forked session then finds the work it continues. The same computer and folder, checked above.
+                ...(current.worktreeId !== undefined && {
+                    worktree: current.worktreeState === "active" && current.worktreeBranch !== undefined ? { baseBranch: current.worktreeBranch } : {},
+                }),
             },
             ctx.now,
         );

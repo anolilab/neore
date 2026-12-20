@@ -1,5 +1,5 @@
 /** A session's link to its thread on the backend: `session_open` until the backend answers, `close` when the session is over. */
-import type { HostSessionInfo, PostResult } from "./host-events";
+import type { PostResult, SessionOpenInfo } from "./host-events";
 import { jitteredBackoff } from "./host-events";
 
 /** A close that cannot be delivered is tried this many times; after that the backend's reaper and the session list are what remain. */
@@ -33,7 +33,7 @@ export class SessionLink {
 
     public constructor(
         private readonly sessionId: string,
-        private readonly info: HostSessionInfo,
+        private readonly info: SessionOpenInfo,
         private readonly poster: {
             bound: (sessionId: string, threadId: string) => void;
             deviceId: () => string | undefined;

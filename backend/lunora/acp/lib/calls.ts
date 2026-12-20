@@ -27,6 +27,7 @@ import { dropBranchLinks } from "./fork-fallback";
 import { markReattachFailed } from "./reattach";
 import { endSessionRow } from "./sessions";
 import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE } from "./start";
+import { markWorktreeFailed } from "./worktree";
 
 type Call = Doc<"deviceCalls">;
 
@@ -230,6 +231,14 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
             await ctx.scheduler.runAfter(START_GRACE_MS, internal.acp.calls.endUnopenedSession, { deviceId: call.deviceId, hostSessionId: input.sessionId });
 
             return;
+        }
+
+        // A start the computer refused or failed: a worktree it was asked for is not made, and the session says why with a fixed phrase, never the
+        // computer's own words (`worktreeReasonOf` keeps only a phrase on the list).
+        const refused = await ctx.db.acpSessions.findFirst({ where: { deviceId: call.deviceId, hostSessionId: input.sessionId } });
+
+        if (refused?.status === "starting") {
+            await markWorktreeFailed(ctx, refused, end.error);
         }
 
         await endStartingSession(ctx, call.deviceId, input.sessionId, now);

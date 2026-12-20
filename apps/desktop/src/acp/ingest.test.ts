@@ -375,6 +375,21 @@ describe("opening a session", () => {
         expect(backend.posts[0]?.post.events[0]).not.toHaveProperty("nativeSessionId");
     });
 
+    it("carries the branch of the worktree the session works in, and neither its id nor anything about its path", async () => {
+        const host = poster();
+
+        host.sessionOpened("s1", { ...INFO, worktreeBranch: "neore/0a1b2c3d", worktreeId: "0a1b2c3d" });
+        host.sessionOpened("s2", INFO);
+        host.sessionOpened("s3", { ...INFO, worktreeBranch: "b".repeat(101), worktreeId: "0a1b2c3d" });
+        await settle();
+
+        expect(backend.posts[0]?.post.events[0]).toMatchObject({ kind: "session_open", worktree: { branch: "neore/0a1b2c3d" } });
+        expect(backend.posts[0]?.post.events[0]).not.toHaveProperty("worktreeId");
+        expect(backend.posts[1]?.post.events[0]).not.toHaveProperty("worktree");
+        // A branch the backend would refuse is left out, so the open itself is not refused.
+        expect(backend.posts[2]?.post.events[0]).not.toHaveProperty("worktree");
+    });
+
     it("posts nothing while the computer is not paired", async () => {
         paired = undefined;
 
@@ -2343,5 +2358,52 @@ describe("when the backend has recorded a turn's start", () => {
 
         // A turn with no channel (the session is not posted, or the turn is over) has nothing to wait for.
         await expect(host.turnStartPosted("no-such-turn")).resolves.toBeUndefined();
+    });
+});
+
+describe("telling the backend a worktree could not be made", () => {
+    it("posts one turn-less worktree_failed for the session, signed, with the phrase and nothing else", async () => {
+        const host = poster();
+
+        await host.worktreeFailed("s1", "git could not make or read the worktree");
+
+        const [post] = backend.posts;
+
+        expect(post?.post).toMatchObject({ deviceId: "dev1", events: [{ kind: "worktree_failed", reason: "git could not make or read the worktree" }], kind: "turn", sessionId: "s1", v: 1 });
+        expect(post?.post.threadId).toBeUndefined();
+        expect(post?.post.turnId).toBeUndefined();
+        expect(post?.signature).toMatch(SIGNED);
+        expect(backend.redirects).toEqual(["error"]);
+    });
+
+    it("tries again after a failed post, a few times, and then lets it go without throwing", async () => {
+        const host = poster();
+
+        backend.failNext = ["network", 500, "network", "network"];
+
+        const done = host.worktreeFailed("s1", "git could not make or read the worktree");
+
+        await settle(60_000);
+        await done;
+
+        // Three tries; the fourth failure was never made.
+        expect(backend.posts).toHaveLength(3);
+    });
+
+    it("stops after the backend answers, also when it refuses", async () => {
+        const host = poster();
+
+        backend.respond = () => Response.json({ outcome: "refused" }, { status: 403 });
+        await host.worktreeFailed("s1", "git could not make or read the worktree");
+
+        expect(backend.posts).toHaveLength(1);
+    });
+
+    it("posts nothing while the computer is not paired", async () => {
+        paired = undefined;
+
+        await poster().worktreeFailed("s1", "git could not make or read the worktree");
+
+        expect(backend.posts).toEqual([]);
     });
 });

@@ -397,6 +397,11 @@ const noticesFor = async (step: Step): Promise<WorktreeNotice[]> => {
 };
 
 export interface CreateRequest {
+    /**
+     * A new branch starts from the tip of this branch instead of the folder's own commit: the branch of another worktree of this folder (a fork of a
+     * worktree thread starts where its source stands). Ignored when the thread's own branch comes back. It must exist, or the step is refused.
+     */
+    baseBranch?: string;
     /** From the registry: the identity `createWorktree` returned the first time. A container that exists without it is refused. */
     container?: ContainerIdentity;
     /** The shared folder's canonical path, from the person's approval. */
@@ -450,11 +455,26 @@ const tipOf = async (step: Step, branch: string): Promise<string> => {
     return trimmed(tip.stdout);
 };
 
+/** The commit a new branch starts from: the tip of `baseBranch` when one is named (it must be a branch name that exists), else the folder's own commit. */
+const startOf = async (step: Step, baseBranch: string | undefined, head: string): Promise<string> => {
+    if (baseBranch === undefined) {
+        return head;
+    }
+
+    const format = await step(["check-ref-format", "--branch", baseBranch]);
+
+    if (format.code !== 0) {
+        throw new WorktreeRefused("git_failed");
+    }
+
+    return await tipOf(step, baseBranch);
+};
+
 /**
  * The branch the worktree goes on, and the commit it starts from. This thread's own branch comes first wherever it still is, even when a
  * lower-numbered name is free again; otherwise the first free name.
  */
-const chooseBranch = async (step: Step, request: CreateRequest, prefix: string, head: string): Promise<Target> => {
+const chooseBranch = async (step: Step, request: CreateRequest, prefix: string, startFrom: () => Promise<string>): Promise<Target> => {
     const format = await step(["check-ref-format", "--branch", branchName(prefix, request.id)]);
 
     if (format.code !== 0) {
@@ -467,14 +487,23 @@ const chooseBranch = async (step: Step, request: CreateRequest, prefix: string, 
         return { base: await tipOf(step, request.ownBranch), branch: request.ownBranch, isNew: false };
     }
 
+    let free: string | undefined;
+
     for (const branch of names) {
         // eslint-disable-next-line no-await-in-loop -- the names are tried in order, and at most nine
         if (!(await refExists(step, branch))) {
-            return { base: head, branch, isNew: true };
+            free = branch;
+
+            break;
         }
     }
 
-    throw new WorktreeRefused("branch_taken");
+    if (free === undefined) {
+        throw new WorktreeRefused("branch_taken");
+    }
+
+    // After the loop: the base is read once, for the one name taken.
+    return { base: await startFrom(), branch: free, isNew: true };
 };
 
 /** Drops git's registration of a worktree folder that is gone, this one's alone: other worktrees whose folders are away (a drive not mounted) are left registered. */
@@ -582,7 +611,7 @@ export const createWorktree = async (request: CreateRequest, dependencies: Workt
 
     await requireRoom(context, step, { folder, live: request.live, target });
 
-    const chosen = await chooseBranch(step, request, prefix, trimmed(head.stdout));
+    const chosen = await chooseBranch(step, request, prefix, async () => await startOf(step, request.baseBranch, trimmed(head.stdout)));
 
     if (!chosen.isNew && (await isCheckedOut(step, chosen.branch))) {
         throw new WorktreeRefused("branch_in_use");

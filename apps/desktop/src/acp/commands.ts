@@ -62,6 +62,12 @@ export type AcpCommand =
           nativeSessionId?: string;
           sessionId: string;
           threadId: string;
+
+          /**
+           * The thread's own worktree, when the start asks for one (the core judged it: `acp_worktree.rs`). Set, the agent runs in that worktree
+           * and in no other folder: `folderPath` is the approved folder it belongs to, only the place the worktree is made beside.
+           */
+          worktree?: { baseBranch?: string; branch?: string; id: string };
       };
 
 interface Prepared {

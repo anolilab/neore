@@ -15,7 +15,7 @@ import type { QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { vCapabilityReport } from "../lib/capability-report";
 import type { AgentState } from "./lib/agent-state";
-import { vAcpOptionResult, vAcpSessionStatus, vAgentUsage, vHostEvent } from "./validators";
+import { vAcpOptionResult, vAcpSessionStatus, vAgentUsage, vHostEvent, vWorktreeState } from "./validators";
 
 const BATCH = 200;
 
@@ -92,6 +92,11 @@ const vExportSession = v.object({
     optionResult: v.optional(vAcpOptionResult),
     status: vAcpSessionStatus,
     threadId: v.string(),
+    // The thread's worktree on the computer: its id and branch, where it stands, and the fixed phrase of a failure. No path ever reaches the backend.
+    worktreeBranch: v.optional(v.string()),
+    worktreeId: v.optional(v.string()),
+    worktreeReason: v.optional(v.string()),
+    worktreeState: v.optional(vWorktreeState),
 });
 
 /**
@@ -198,6 +203,10 @@ export const collectAcpSessionsForExport = internalQuery
                     optionResult,
                     status,
                     threadId,
+                    worktreeBranch,
+                    worktreeId,
+                    worktreeReason,
+                    worktreeState,
                 }) => {
                     return {
                         agentKey,
@@ -214,6 +223,10 @@ export const collectAcpSessionsForExport = internalQuery
                         ...(lastEventAt !== undefined && { lastEventAt }),
                         ...(nativeSessionId !== undefined && { nativeSessionId }),
                         ...(optionResult !== undefined && { optionResult }),
+                        ...(worktreeBranch !== undefined && { worktreeBranch }),
+                        ...(worktreeId !== undefined && { worktreeId }),
+                        ...(worktreeReason !== undefined && { worktreeReason }),
+                        ...(worktreeState !== undefined && { worktreeState }),
                     };
                 },
             );
