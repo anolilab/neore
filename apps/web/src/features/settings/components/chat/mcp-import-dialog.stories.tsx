@@ -17,6 +17,18 @@ const TICKED = [
 
 const mcpImport = fn();
 
+/** The longest a loaded runner may hold the dialog's fade-in back, as it moves on only when the browser draws frames. */
+const FADE_IN_WAIT = 5000;
+
+/**
+ * Waits until an opened dialog is shown. It fades in from `opacity: 0`, and `toBeVisible` reads that opacity, so it is what is waited on:
+ * the animation list alone can be empty for a moment before the browser has flushed the style that starts the transition.
+ */
+const shown = async (popup: Element): Promise<void> => {
+    await waitFor(async () => await expect(getComputedStyle(popup).opacity).not.toBe("0"), { timeout: FADE_IN_WAIT });
+    await transitionsEnded(popup);
+};
+
 /** The desktop shell's preload API, as far as the dialog reads it. Removed again after each story. */
 const installShell = () => {
     const shell = {
@@ -76,8 +88,7 @@ export const Default: Story = {
 
         const dialog = await screen.findByRole("dialog");
 
-        // The dialog fades in from `opacity: 0`: nothing in it is visible before that ends.
-        await transitionsEnded(dialog);
+        await shown(dialog);
         const claude = await screen.findByRole("checkbox", { name: "Claude Code" });
 
         await expect(claude).toHaveAttribute("aria-checked", "false");
@@ -113,7 +124,7 @@ export const SwitchedOff: Story = {
         mcpImport.mockRejectedValue(new Error("importing MCP servers is switched off on this computer"));
 
         await userEvent.click(await canvas.findByRole("button", { name: "Import from other agents" }));
-        await transitionsEnded(await screen.findByRole("dialog"));
+        await shown(await screen.findByRole("dialog"));
         await userEvent.click(await screen.findByRole("checkbox", { name: "Cursor" }));
         await userEvent.click(await pressable(screen, "Look on this computer"));
 
@@ -128,7 +139,7 @@ export const NothingSent: Story = {
         mcpImport.mockResolvedValue([]);
 
         await userEvent.click(await canvas.findByRole("button", { name: "Import from other agents" }));
-        await transitionsEnded(await screen.findByRole("dialog"));
+        await shown(await screen.findByRole("dialog"));
         await userEvent.click(await screen.findByRole("checkbox", { name: "Gemini CLI" }));
         await userEvent.click(await pressable(screen, "Look on this computer"));
 
