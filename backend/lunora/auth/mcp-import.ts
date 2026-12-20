@@ -10,6 +10,7 @@
  * Only the `mcpServers` column is written, through `saveAiUserPreferences` (the organization lock and the table's owner rules
  * apply); `mcpSecretHeaders` and `lowRiskTrustedServers` are never in the patch. Nothing in a log or an answer names a server.
  */
+import type { Infer } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
 
 import { validateDomain } from "../chat/tools/utilities";
@@ -17,12 +18,14 @@ import { authMutation, rateLimit } from "../lib/crpc";
 import { hasAccountMove, isErasing } from "../lib/account-moves";
 import { onOwnShard } from "../lib/own-shard";
 import { MAX_LENGTH } from "../lib/validators";
-import type { AddressRefusal } from "./lib/mcp-import-address";
 import { classifyImportUrl, cleanImportName, comparableUrl, importNameKey, isReservedImportName } from "./lib/mcp-import-address";
 import { saveAiUserPreferences } from "./lib/preference-writes";
 
 /** The most servers one import writes. */
 export const MAX_IMPORT_SERVERS = 25;
+
+/** The most servers an account holds once an import has added to its list: the settings page saves the whole list in one request. */
+export const MAX_SAVED_SERVERS = 100;
 
 const statusValidator = v.union(v.literal("written"), v.literal("already_added"), v.literal("refused"));
 const codeValidator = v.union(
@@ -32,15 +35,15 @@ const codeValidator = v.union(
     v.literal("bad_address"),
     v.literal("may_carry_key"),
     v.literal("needs_computer"),
+    v.literal("list_full"),
 );
 
-type Code = AddressRefusal | "invalid_name" | "name_taken" | "reserved_name";
-type Result = { code?: Code; status: "already_added" | "refused" | "written" };
+type Result = { code?: Infer<typeof codeValidator>; status: Infer<typeof statusValidator> };
 
 type Draft = { enabled: false; name: string; protocol: "http" | "sse"; url: string };
 
 /** What is saved already (and, as the loop goes, what this request has added), spelt for comparison. */
-type Taken = { addresses: Set<string>; names: Set<string> };
+type Taken = { addresses: Set<string>; names: Set<string>; room: number };
 
 /** One entry: the draft to save, or why not. The sets in `taken` gain the entry when it is written. */
 const judgeServer = (server: { name: string; protocol: "http" | "sse"; url: string }, taken: Taken): { draft?: Draft; result: Result } => {
@@ -51,7 +54,7 @@ const judgeServer = (server: { name: string; protocol: "http" | "sse"; url: stri
         return { result: { code: "invalid_name", status: "refused" } };
     }
 
-    if (isReservedImportName(key)) {
+    if (isReservedImportName(name)) {
         return { result: { code: "reserved_name", status: "refused" } };
     }
 
@@ -76,6 +79,11 @@ const judgeServer = (server: { name: string; protocol: "http" | "sse"; url: stri
         return { result: { code: "name_taken", status: "refused" } };
     }
 
+    if (taken.room <= 0) {
+        return { result: { code: "list_full", status: "refused" } };
+    }
+
+    taken.room -= 1;
     taken.names.add(key);
     taken.addresses.add(comparable);
 
@@ -124,7 +132,7 @@ export const importMcpServers = authMutation
         const saved = existing?.mcpServers ?? [];
         const names = new Set(saved.map((server) => importNameKey(server.name)));
         const addresses = new Set(saved.map((server) => comparableUrl(server.url)));
-        const taken = { addresses, names };
+        const taken = { addresses, names, room: MAX_SAVED_SERVERS - saved.length };
         const drafts: Draft[] = [];
         const results: Result[] = [];
 

@@ -5,6 +5,7 @@
  * again here, over the raw string and in the same order: a possible key anywhere in the address, a private or non-`https`
  * address, a name that could pass for a reserved one. Nothing in an address is expanded or resolved.
  */
+import { hostSpelling } from "../../lib/url-host";
 
 /** Longest server name kept, in characters. */
 const MAX_IMPORT_NAME_CHARS = 64;
@@ -16,9 +17,10 @@ const KEY_MIN_LENGTH = 20;
 export type AddressRefusal = "bad_address" | "may_carry_key" | "needs_computer";
 
 // Control, bidirectional-override, zero-width, tag, variation-selector and filler characters, which can make a name read as something it is not.
-// eslint-disable-next-line no-control-regex, no-misleading-character-class -- the point is to match control and combining characters
+/* eslint-disable no-control-regex, no-misleading-character-class -- the point is to match control and combining characters */
 const HIDDEN =
     /[\u{0}-\u{1F}\u{7F}-\u{9F}\u{AD}\u{34F}\u{61C}\u{115F}\u{1160}\u{180E}\u{200B}-\u{200F}\u{2028}-\u{202E}\u{2060}-\u{206F}\u{3164}\u{FE00}-\u{FE0F}\u{FEFF}\u{E0000}-\u{E007F}]/gu;
+/* eslint-enable no-control-regex, no-misleading-character-class */
 const NOT_NAME_CHARACTER = /[^a-z0-9]/gi;
 const KEY_CHARACTERS = /^[\w-]+$/;
 const LETTER = /[a-z]/i;
@@ -38,13 +40,18 @@ const PRIVATE_SUFFIXES = ["localhost", "local", "internal", "lan", "home", "corp
 export const cleanImportName = (raw: string): string => [...raw.replaceAll(HIDDEN, "").trim()].slice(0, MAX_IMPORT_NAME_CHARS).join("").trim();
 
 /**
- * The form two names are compared in: how a run spells a server (`mcp_<name>__<tool>` with every character outside `a-z0-9`
- * replaced), lowercased and cut. Two names with one key are one server to a run.
+ * The form two names are compared in: every character outside `a-z0-9` replaced as a run does when it names a server's tools
+ * (`mcpRuntimeToolName`), then lowercased and cut, which is stricter than the run so two names that differ only in case or
+ * punctuation cannot both be saved.
  */
 export const importNameKey = (name: string): string => name.replaceAll(NOT_NAME_CHARACTER, "_").toLowerCase().slice(0, MAX_IMPORT_NAME_CHARS);
 
 /** Names the plugin servers use (`p_<slug>`), and the properties every object has, which later code keys by name. */
-export const isReservedImportName = (key: string): boolean => key.startsWith("p_") || key === "__proto__" || key === "constructor" || key === "prototype";
+export const isReservedImportName = (name: string): boolean => {
+    const lower = name.toLowerCase();
+
+    return lower.startsWith("p_") || lower === "__proto__" || lower === "constructor" || lower === "prototype";
+};
 
 /** A path segment or host label that may be a key: 20 or more of `A-Z a-z 0-9 _ -`, at least one letter and one digit. */
 export const keyLike = (part: string): boolean => part.length >= KEY_MIN_LENGTH && KEY_CHARACTERS.test(part) && LETTER.test(part) && DIGIT.test(part);
@@ -96,7 +103,9 @@ const judgeHost = (host: string, refusals: Set<AddressRefusal>): void => {
         refusals.add("bad_address");
     } else if (ALL_DIGITS.test(last) || last.startsWith("0x")) {
         // Numeric forms (`2130706433`, `0x7f.1`) are read by some stacks as an address: only the plain dotted form is accepted.
-        const octets = labels.every((label) => label.length <= MAX_OCTET_DIGITS && ALL_DIGITS.test(label)) ? labels.map(Number) : [];
+        const octets = labels.every((label) => label.length <= MAX_OCTET_DIGITS && ALL_DIGITS.test(label) && (label === "0" || !label.startsWith("0")))
+            ? labels.map(Number)
+            : [];
 
         if (octets.length !== 4 || octets.some((octet) => octet > 255)) {
             refusals.add("bad_address");
@@ -114,16 +123,6 @@ const judgeHost = (host: string, refusals: Set<AddressRefusal>): void => {
 
 /** Whether `raw` holds a reference a tool would expand, a character outside printable ASCII, a backslash, or is too long. */
 const unreadable = (raw: string): boolean => REFERENCE.test(raw) || !PRINTABLE_ASCII.test(raw) || raw.length > MAX_URL_BYTES || raw.includes("\\");
-
-const withoutTrailingDots = (host: string): string => {
-    let end = host.length;
-
-    while (end > 0 && host[end - 1] === ".") {
-        end -= 1;
-    }
-
-    return host.slice(0, end);
-};
 
 /** `text` cut at its first character matching `delimiter`: what comes before, and the rest (empty when there is none). */
 const splitAt = (text: string, delimiter: RegExp): [string, string] => {
@@ -159,7 +158,7 @@ export const classifyImportUrl = (raw: string): { ok: true; url: string } | { co
     }
 
     const { host, port } = splitHostPort(authority.slice(authority.lastIndexOf("@") + 1), refusals);
-    const lowered = host === undefined ? undefined : withoutTrailingDots(host).toLowerCase();
+    const lowered = host === undefined ? undefined : hostSpelling(host);
 
     if (port !== undefined && badPort(port)) {
         refusals.add("bad_address");
@@ -190,14 +189,14 @@ export const classifyImportUrl = (raw: string): { ok: true; url: string } | { co
 };
 
 /**
- * An address spelt for comparison with another: scheme, host and path, the host lowercased and without a trailing dot. Never
+ * An address spelt for comparison with another: scheme, host, port, path and query, the host lowercased and without a trailing dot. Never
  * throws, because a saved address can be anything an older version accepted.
  */
 export const comparableUrl = (url: string): string => {
     try {
         const parsed = new URL(url);
 
-        return `${parsed.protocol}//${withoutTrailingDots(parsed.hostname)}${parsed.port ? `:${parsed.port}` : ""}${parsed.pathname}${parsed.search}`;
+        return `${parsed.protocol}//${hostSpelling(parsed.hostname)}${parsed.port ? `:${parsed.port}` : ""}${parsed.pathname}${parsed.search}`;
     } catch {
         return url;
     }

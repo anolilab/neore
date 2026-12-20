@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { beginAccountMove } from "../lib/account-moves";
 import schema from "../schema";
-import { importMcpServers, MAX_IMPORT_SERVERS } from "./mcp-import";
+import { importMcpServers, MAX_IMPORT_SERVERS, MAX_SAVED_SERVERS } from "./mcp-import";
 
 /** The scheme the import must refuse, spelt apart so no lint rule rewrites the test data. */
 const PLAIN = "http";
@@ -145,18 +145,10 @@ describe("importing MCP servers as drafts", () => {
 
     it.each([
         ["a private name", "https://intranet/mcp", "needs_computer"],
-        ["a loopback address", "https://127.0.0.1/mcp", "needs_computer"],
-        ["a metadata host", "https://metadata.google.internal/mcp", "needs_computer"],
+        ["a host only the runtime's own guard knows", "https://metadata.aws/mcp", "needs_computer"],
         ["plain http", `${PLAIN}://example.com/mcp`, "needs_computer"],
-        ["an IPv6 literal", "https://[::1]/mcp", "needs_computer"],
         ["userinfo", "https://user:pw@example.com/mcp", "may_carry_key"],
-        ["a query", "https://example.com/mcp?x=1", "may_carry_key"],
-        ["a fragment", "https://example.com/mcp#x", "may_carry_key"],
-        ["a key-like path segment", `https://example.com/mcp/${canary("p")}`, "may_carry_key"],
-        ["a key-like host label", `https://${canary("h")}.example.com/mcp`, "may_carry_key"],
         ["a variable", "https://example.com/${HOME}/mcp", "bad_address"],
-        ["another scheme", "ftp://example.com/mcp", "bad_address"],
-        ["an address over 2 KiB", `https://example.com/${"a".repeat(2100)}`, "bad_address"],
     ])("refuses %s, with a code and no write", async (_label, url, code) => {
         const { results } = await send([entry("Server", url)]);
 
@@ -169,13 +161,14 @@ describe("importing MCP servers as drafts", () => {
 
         const { results } = await send([
             entry("p_notes", "https://a.example.com/mcp"),
-            entry("P-notes", "https://b.example.com/mcp"),
+            entry("P_Notes", "https://b.example.com/mcp"),
             entry("__proto__", "https://c.example.com/mcp"),
             entry("\u{200B} ", "https://d.example.com/mcp"),
             entry("my_server", "https://e.example.com/mcp"),
             entry("Fine", "https://f.example.com/mcp"),
             entry("fine", "https://g.example.com/mcp"),
             entry("Twin", "https://f.example.com/mcp"),
+            entry("P&L", "https://h.example.com/mcp"),
         ]);
 
         expect(results).toStrictEqual([
@@ -187,11 +180,12 @@ describe("importing MCP servers as drafts", () => {
             { status: "written" },
             { code: "name_taken", status: "refused" },
             { status: "already_added" },
+            { status: "written" },
         ]);
         const stored = await servers();
         const names = stored.map((server) => server.name);
 
-        expect(names).toStrictEqual(["My Server", "Fine"]);
+        expect(names).toStrictEqual(["My Server", "Fine", "P&L"]);
     });
 
     it("cleans a name of hidden characters and cuts it to 64", async () => {
@@ -200,6 +194,20 @@ describe("importing MCP servers as drafts", () => {
         const [server] = await servers();
 
         expect(server?.name).toBe(`Bad${"n".repeat(61)}`);
+    });
+
+    it("stops adding once the saved list holds 100, and says so per entry", async () => {
+        const saved = Array.from({ length: MAX_SAVED_SERVERS - 1 }, (_value, index) => {
+            return { enabled: true, name: `old${String(index)}`, protocol: "http" as const, url: `https://old${String(index)}.example.com/mcp` };
+        });
+
+        await seed({ mcpServers: saved });
+
+        const { results } = await send([entry("One", "https://one.example.com/mcp"), entry("Two", "https://two.example.com/mcp")]);
+        const stored = await servers();
+
+        expect(results).toStrictEqual([{ status: "written" }, { code: "list_full", status: "refused" }]);
+        expect(stored).toHaveLength(MAX_SAVED_SERVERS);
     });
 
     it("refuses more than 25 servers in one request, and accepts 25", async () => {

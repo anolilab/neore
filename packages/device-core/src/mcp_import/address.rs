@@ -359,6 +359,7 @@ mod tests {
             ("https://2130706433/mcp", Err(vec![Issue::BadAddress])),
             ("https://0x7f.1/mcp", Err(vec![Issue::BadAddress])),
             ("https://127.1/mcp", Err(vec![Issue::BadAddress])),
+            ("https://8.8.8.010/mcp", Err(vec![Issue::BadAddress])),
             (
                 "https://example.com:99999/mcp",
                 Err(vec![Issue::BadAddress]),

@@ -8,10 +8,10 @@ import { describe, expect, it } from "vitest";
 
 import { classifyImportUrl, cleanImportName, comparableUrl, importNameKey, isReservedImportName, keyLike } from "./mcp-import-address";
 
-/** A secret-looking string, assembled here so no literal in the source looks like one. */
 /** The scheme the import must refuse, spelt apart so no lint rule rewrites the test data. */
 const PLAIN = "http";
 
+/** A secret-looking string, assembled here so no literal in the source looks like one. */
 const token = (tag: string): string => `${tag}${"k3J9x".repeat(6)}`;
 
 describe("keyLike", () => {
@@ -78,6 +78,9 @@ describe("classifyImportUrl", () => {
         ["https://2130706433/mcp", refused("bad_address")],
         ["https://0x7f.1/mcp", refused("bad_address")],
         ["https://127.1/mcp", refused("bad_address")],
+        ["https://8.8.8.010/mcp", refused("bad_address")],
+        ["https://012.0.0.1/mcp", refused("bad_address")],
+        ["https://8.8.0.8/mcp", ok("https://8.8.0.8/mcp")],
         ["https://example.com:99999/mcp", refused("bad_address")],
         ["https://example.com:/mcp", refused("bad_address")],
         ["https://exa mple.com/mcp", refused("bad_address")],
@@ -121,15 +124,16 @@ describe("names", () => {
 
         for (const [name, reserved] of [
             ["p_notes", true],
-            ["P-notes", true],
-            ["p notes", true],
+            ["P_Notes", true],
+            ["P-notes", false],
+            ["P&L", false],
             ["__proto__", true],
-            ["constructor", true],
+            ["Constructor", true],
             ["prototype", true],
             ["pnotes", false],
             ["notes", false],
         ] as const) {
-            expect(isReservedImportName(importNameKey(name)), name).toBe(reserved);
+            expect(isReservedImportName(name), name).toBe(reserved);
         }
     });
 });
