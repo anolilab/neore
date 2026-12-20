@@ -19,7 +19,7 @@ export const isProjectFolderPath = (path: string): boolean =>
  * The project as `viewerId` may see it. A machine belongs to its owner alone, so the machine and folder (a device id and
  * an absolute path that often carries the OS username) are dropped for anyone else, such as another member of the
  * project's organization. So is the owner's runner (`acp/lib/project-runner.ts`): a project moved into an organization
- * keeps the id and start time of the owner's last host thread, which no member reads. Every project row a client reads
+ * keeps the id and start time of the owner's last host thread, which no member reads; the same for the owner's worktree option (`hostWorktrees`). Every project row a client reads
  * passes through here.
  */
 export const forViewer = <T extends { machineId?: unknown; path?: unknown; userId?: string | null }>(project: T, viewerId: string): T => {
@@ -30,6 +30,7 @@ export const forViewer = <T extends { machineId?: unknown; path?: unknown; userI
     // The names are dropped by the rest pattern, never read: that is how the fields leave the row.
     /* eslint-disable sonarjs/no-unused-vars -- the rest pattern is the point of this statement */
     const {
+        hostWorktrees: _hostWorktrees,
         machineId: _machineId,
         path: _path,
         runnerAgentKey: _runnerAgentKey,
@@ -39,7 +40,7 @@ export const forViewer = <T extends { machineId?: unknown; path?: unknown; userI
         runnerThreadAt: _runnerThreadAt,
         runnerThreadId: _runnerThreadId,
         ...rest
-    } = project as Partial<Record<`runner${"AgentKey" | "DeviceId" | "FolderId" | "Kind" | "ThreadAt" | "ThreadId"}`, unknown>> & T;
+    } = project as Partial<Record<`runner${"AgentKey" | "DeviceId" | "FolderId" | "Kind" | "ThreadAt" | "ThreadId"}` | "hostWorktrees", unknown>> & T;
     /* eslint-enable sonarjs/no-unused-vars */
 
     return rest as T;

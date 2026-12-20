@@ -25646,6 +25646,12 @@
           "optional": true,
           "unique": false
         },
+        "hostWorktrees": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "icon": {
           "kind": "string",
           "nullable": false,
@@ -38551,6 +38557,24 @@
                 "unique": false
               }
             }
+          }
+        },
+        "projectWorktrees": {
+          "kind": "record",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "key": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          },
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
           }
         },
         "resumeAfterUsageLimit": {

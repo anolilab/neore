@@ -1200,7 +1200,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 state={session?.agentState}
                 threadId={threadId}
             />
-            <HostFork capabilities={session?.capabilities} disabled={starting} threadId={threadId} />
+            <HostFork capabilities={session?.capabilities} disabled={starting} inWorktree={session?.worktree?.state === "active"} threadId={threadId} />
             <div className="flex items-end gap-2">
                 <div className="relative min-w-0 flex-1">
                     {menuOpen && (

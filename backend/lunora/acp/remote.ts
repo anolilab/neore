@@ -45,6 +45,7 @@ import { hostOrganizationRefusal } from "./lib/organization-cap";
 import { nativeIdFits } from "./lib/reattach";
 import { sessionOfThread } from "./lib/sessions";
 import { projectRunnerOf, runnerStillOffered } from "./lib/project-runner";
+import { worktreeOptionFor } from "./lib/worktree-option";
 import { HOST_START_OUT_OF_SCOPE, offerOf, startFailureMessage, webSessionId } from "./lib/start";
 import { openHostSession } from "./lib/start-session";
 import type { DeviceTaintSource } from "../devices/lib/taint";
@@ -92,8 +93,10 @@ export interface StartHostSessionInput {
     /** The team a forked chat belongs to (`threads.teamId`), carried from its source as a switch and a side chat do; no client names it. */
     teamId?: string;
     /**
-     * Run the new thread in a worktree of its own. A caller inside the backend sets it (the project's option, once it exists); it is not an argument
-     * of any public procedure, so a client cannot ask for one. A computer that cannot make it refuses the start and nothing is written.
+     * Run the new thread in a worktree of its own. Unset, the project's option decides (`lib/worktree-option.ts`, read here for the caller); `true`
+     * asks for one whatever it says and `false` asks for none (a start that must work on a branch already checked out in the folder, like the
+     * pull-request guide's). It is not an argument of any public procedure, so a client never asks for one: it only turns the project's option on.
+     * A fork asks only through its source (`openHostFork`). A computer that cannot make a worktree refuses the start and nothing is written.
      */
     worktree?: boolean;
 }
@@ -229,6 +232,8 @@ export const startHostSessionFor = async (
         return { claimedAt, started: true, threadId: threadId as string };
     }
 
+    // The project's option, for the caller, when the caller did not say. (A fork returned above, and asks through its source chat.)
+    const inOwnWorktree = args.worktree ?? (project !== null && (await worktreeOptionFor(ctx, project, userId)));
     const call = await openHostSession(
         ctx,
         {
@@ -239,7 +244,7 @@ export const startHostSessionFor = async (
             ...(args.taintedBy !== undefined && { taintedBy: args.taintedBy }),
             threadId,
             userId,
-            ...(args.worktree === true && { worktree: {} }),
+            ...(inOwnWorktree && { worktree: {} }),
         },
         ctx.now,
     );

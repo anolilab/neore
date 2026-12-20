@@ -971,6 +971,9 @@ export const vProjectDocFields = {
     _creationTime: v.number(),
     _id: v.string(),
     createdAt: v.number(),
+    // A personal project's option to start each new coding-agent thread in its own worktree: set by `acp/worktree-option.ts` (through
+    // `agent/table-writes.ts#setProjectHostWorktrees`) and turned off by `updateProject` when the project changes organization.
+    hostWorktrees: v.optional(v.boolean()),
     // Set when the project changes organization; retires runner defaults from before (`acp/lib/project-runner.ts`).
     organizationChangedAt: v.optional(v.number()),
     // Written by `acp/lib/project-runner.ts`, never by a caller: the runner a new thread here starts on.

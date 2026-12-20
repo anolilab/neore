@@ -294,6 +294,9 @@ export const collectOwnedProjectsForExport = internalQuery
                     // Its legacy context, for the rule files' pass (`attachProjectRuleFiles`), read while the project was
                     // the user's; never exported as a project's own field.
                     context: v.optional(v.string()),
+                    // The personal project's option to start each new host thread in its own worktree (`acp/lib/worktree-option.ts`). An organization
+                    // project's is each person's own, exported with their settings.
+                    hostWorktrees: v.optional(v.boolean()),
                     machineId: v.optional(v.string()),
                     path: v.optional(v.string()),
                     projectId: v.string(),
@@ -323,6 +326,7 @@ export const collectOwnedProjectsForExport = internalQuery
 
             return {
                 ...(row.context && { context: row.context }),
+                ...(row.hostWorktrees === true && { hostWorktrees: true }),
                 ...(row.machineId !== undefined && { machineId: row.machineId }),
                 ...(row.path !== undefined && { path: row.path }),
                 projectId: row._id,

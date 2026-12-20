@@ -72,6 +72,9 @@ import { savedSessionFor } from "./lib/reattach";
 import { endSessionRow, sessionOfThread } from "./lib/sessions";
 import { offerOf, startFailureMessage, webSessionId } from "./lib/start";
 import { openHostSession } from "./lib/start-session";
+import type { WorktreeAsk } from "./lib/worktree";
+import { worktreeOptionFor } from "./lib/worktree-option";
+import { readableProject } from "../projects/functions";
 import { liveHostStream } from "./lib/waiting-requests";
 import { isWorkerThread } from "../sub-agents/worker-thread";
 
@@ -607,6 +610,8 @@ const startOn = async (
         taintedBy: DeviceTaintSource[];
         threadId: Id<"threads">;
         userId: string;
+        /** The new thread asks for a worktree of its own (the project's option, for a thread that takes over from a cloud one). */
+        worktree?: WorktreeAsk;
     },
 ) => {
     const hostSessionId = await webSessionId(args.userId, args.clientId, { kind: "switch", threadId: args.sourceThreadId });
@@ -627,6 +632,7 @@ const startOn = async (
             taintedBy: args.taintedBy,
             threadId: args.threadId,
             userId: args.userId,
+            ...(args.worktree !== undefined && { worktree: args.worktree }),
         },
         args.now,
     );
@@ -736,6 +742,9 @@ const write = async (ctx: MutationCtx, args: WriteArgs): Promise<SwitchResult> =
     }
 
     if (target.kind === "host") {
+        // The thread that takes over from a cloud one is a new host thread in the same project: the project's option decides for it as for any start.
+        const project = thread.projectId ? await readableProject(ctx, thread.projectId, userId, { primary: true }) : null;
+
         await startOn(ctx, {
             clientId: args.clientId,
             device: target.device,
@@ -745,6 +754,7 @@ const write = async (ctx: MutationCtx, args: WriteArgs): Promise<SwitchResult> =
             taintedBy,
             threadId: forkId,
             userId,
+            ...(project !== null && (await worktreeOptionFor(ctx, project, userId)) && { worktree: {} }),
         });
     }
 

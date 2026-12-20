@@ -21,6 +21,7 @@ import { create } from "zustand";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import { startRefusalText } from "@/features/chat/host/start-refusal";
 import { saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { isDeviceOnline } from "@/features/devices/lib/device-relay";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -82,6 +83,7 @@ const startHost = async (
     navigate: ReturnType<typeof useNavigate>,
     refusal: string,
     copied: string | undefined,
+    describeError: (error: unknown) => string,
 ): Promise<void> => {
     // The account that started it, captured now: after a switch, or any change of the signed-in user, the start finishes on the server,
     // but its outcome is no business of the account now signed in, so it opens nothing and says nothing. The lock belongs to that
@@ -110,7 +112,7 @@ const startHost = async (
         }
     } catch (error) {
         if (stillSame()) {
-            toast.error((error as Error).message);
+            toast.error(describeError(error));
         }
     } finally {
         // Only this account's own lock: a newer account's start holds its own.
@@ -126,7 +128,7 @@ const startHost = async (
  * approved agent are listed, and one limited to some projects offers those projects instead.
  */
 const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> = ({ disabled = false, projectId }) => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
     const crpc = useCRPC();
     const navigate = useNavigate();
     // The clock the online check reads: it moves while the menu is open, so a heartbeat that lapses disables its computer.
@@ -169,6 +171,8 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
     // Online only, and never held: a mutation that pauses (the connection drops after the click, or the shard is not yet connected)
     // would run on the reconnect, perhaps after an account switch, and spend the new account's start slots.
     const start = useMutation(crpc.acp.remote.startHostSession.mutationOptions({ networkMode: "always", retry: 0 }, { onlineOnly: true }));
+    // What a refused start says: the worktree refusal in the person's words, any other as the backend worded it.
+    const describeError = (error: unknown): string => startRefusalText(error, i18n);
     const lock = useHostStartStore((state) => state.account);
     const starting = lock !== undefined && lock.epoch === epoch && lock.userId === userId;
 
@@ -287,6 +291,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                                                     navigate,
                                                     t`The agent could not be started on that computer.`,
                                                     typed.trim() === "" ? undefined : typed,
+                                                    describeError,
                                                 );
                                             }}
                                         >

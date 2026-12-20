@@ -13,6 +13,15 @@ import ComposerContext from "./composer-context";
 import { useDraftTaskStore } from "./draft-task-store";
 
 // Unit tests do not compile the Lingui macros.
+// The start refusal text is made of messages (`msg`), which unit tests do not compile: a message keeps its text as its id.
+vi.mock("@lingui/core/macro", () => {
+    return {
+        msg: (strings: TemplateStringsArray, ...values: unknown[]) => {
+            return { id: String.raw({ raw: strings }, ...values) };
+        },
+    };
+});
+
 vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {

@@ -168,6 +168,8 @@ export const beginHostGuide = internalMutation
             folderId: args.folderId,
             organizationId: args.organizationId,
             ...(filed.project && { projectId: filed.project._id }),
+            // The guide works on a pull request's own branch, which may be checked out in the folder already: never in a worktree of its own.
+            worktree: false,
         }).catch((error: unknown) => {
             // A computer too old to start an agent, or one limited to other projects, says so, rather than passing for busy.
             let reason = "busy";

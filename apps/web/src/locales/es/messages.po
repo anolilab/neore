@@ -2572,6 +2572,14 @@ msgstr "Un webhook solo le indica a Neore que vuelva a mirar antes. El sondeo si
 msgid "A weekly routine. A playhead moves along the week; each slot shows its run, and the Wednesday run is skipped because the last one was still going."
 msgstr "Una rutina semanal. Un cabezal se mueve a lo largo de la semana; cada franja muestra su ejecución, y la del miércoles se omite porque la anterior seguía en marcha."
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "A worktree folder with this name already exists."
+msgstr "Ya existe una carpeta de worktree con este nombre."
+
+#: src/features/projects/components/project-worktree-option.tsx
+msgid "A worktree for each thread"
+msgstr "Un worktree para cada hilo"
+
 #: src/features/prompts/components/prompt-list.tsx
 msgid "A-Z"
 msgstr "A-Z"
@@ -12830,6 +12838,10 @@ msgstr "Cada mensaje se comprueba por frescura y duplicados, se limita por remit
 msgid "Each minute the scheduler starts the due runs for the current slot, oldest first. A sweep takes a limited number, so the rest start in a later minute. After an outage it starts one catch-up run, not a burst of missed runs."
 msgstr "Cada minuto el programador inicia las ejecuciones vencidas de la franja actual, de la más antigua a la más nueva. Un barrido toma un número limitado, así que el resto arranca en un minuto posterior. Tras una caída, inicia una sola ejecución de puesta al día, no una ráfaga de ejecuciones perdidas."
 
+#: src/features/projects/components/project-worktree-option.tsx
+msgid "Each new coding-agent thread in this project works in its own copy of the folder, on a branch of its own, so two threads in one repository do not edit the same files. In an organization's project this is your own choice, and no one else sees it."
+msgstr "Cada hilo nuevo de un agente de programación en este proyecto trabaja en su propia copia de la carpeta, en una rama propia, para que dos hilos de un mismo repositorio no editen los mismos archivos. En el proyecto de una organización es una decisión tuya y nadie más la ve."
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Each participant runs with its own instructions, model and tools, and each speaker's usage is recorded on its own."
 msgstr "Cada participante se ejecuta con sus propias instrucciones, modelo y herramientas, y el uso de cada interlocutor se registra por separado."
@@ -17223,19 +17235,29 @@ msgstr "texto fantasma"
 msgid "GIF image"
 msgstr "Imagen GIF"
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "Git could not make or read the worktree."
+msgstr "Git no pudo crear ni leer el worktree."
+
 #: src/features/chat/header/commit-reasons.ts
 msgid "Git could not make the commit (a hook or signing may have refused it)."
 msgstr "Git no pudo hacer el commit (puede que un hook o la firma lo hayan rechazado)."
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "Git could not remove the worktree."
+msgstr "Git no pudo eliminar el worktree."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "Git could not stage this chat's files."
 msgstr "Git no pudo preparar los archivos de este chat."
 
 #: src/features/chat/header/commit-reasons.ts
+#: src/features/chat/host/worktree-reasons.ts
 msgid "Git did not finish in time."
 msgstr "Git no terminó a tiempo."
 
 #: src/features/chat/header/commit-reasons.ts
+#: src/features/chat/host/worktree-reasons.ts
 msgid "Git is not installed on this computer."
 msgstr "Git no está instalado en este ordenador."
 
@@ -19665,6 +19687,14 @@ msgstr "Puede que haya caducado, se haya revocado o ya se haya usado. Pide un en
 msgid "It opened a different session than its own, so the conversation was handed over"
 msgstr "Abrió una sesión distinta de la suya, así que se transfirió la conversación"
 
+#: src/features/chat/host/host-worktree.tsx
+msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+msgstr "Parte del último commit de la carpeta. Los cambios de la carpeta que no están confirmados y los archivos que el repositorio ignora no están incluidos."
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "It still holds work that is not committed, so it was not removed. Open the folder on that computer to look at it."
+msgstr "Aún contiene trabajo sin confirmar, así que no se eliminó. Abre la carpeta en ese ordenador para verla."
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "It was not saved. Paste it again and save."
 msgstr "No se guardó. Vuelve a pegarlo y guarda."
@@ -19672,6 +19702,10 @@ msgstr "No se guardó. Vuelve a pegarlo y guarda."
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "It will be visible once approved by a moderator"
 msgstr "Será visible cuando un moderador lo apruebe"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "It works in its own copy of the folder, so another thread in the same repository does not change its files. The branch is kept when the copy is removed."
+msgstr "Trabaja en su propia copia de la carpeta, así que otro hilo del mismo repositorio no cambia sus archivos. La rama se conserva cuando se elimina la copia."
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "It works only in this browser, on this computer, while the server is running."
@@ -19710,6 +19744,10 @@ msgstr "Iteración"
 #: src/features/marketing/data/models-data.ts
 msgid "Iterative video creation where live previews help refine results before committing to final generation"
 msgstr "Creación iterativa de video en la que las vistas previas en directo ayudan a pulir los resultados antes de la generación final"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "Its branch is still there. The next message makes the folder again from that branch."
+msgstr "La rama sigue ahí. El siguiente mensaje vuelve a crear la carpeta a partir de esa rama."
 
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
@@ -19897,6 +19935,10 @@ msgstr "Kenia"
 #: src/features/admin/components/changed-by-admin-mark.tsx
 msgid "Kept as yours"
 msgstr "Conservado como tuyo"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "Kept: unsaved work"
+msgstr "Conservado: trabajo sin guardar"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Key file (optional, absolute path)"
@@ -21688,6 +21730,14 @@ msgstr "Acortar"
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Make sure you have access to your authenticator app and backup codes before disabling 2FA."
 msgstr "Asegúrate de tener acceso a tu app de autenticación y a tus códigos de respaldo antes de desactivar la 2FA."
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "Making a worktree…"
+msgstr "Creando un worktree…"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "Making this thread's worktree"
+msgstr "Creando el worktree de este hilo"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Malay"
@@ -24312,6 +24362,10 @@ msgstr "Ninguna distancia focal seleccionada"
 msgid "No folders in here."
 msgstr "No hay carpetas aquí."
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "No free branch name was left for this worktree."
+msgstr "No quedó ningún nombre de rama libre para este worktree."
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "No goal"
 msgstr "Sin objetivo"
@@ -24857,6 +24911,10 @@ msgstr "No se encontraron flujos de trabajo"
 #: src/routes/(chat)/workflow/index.tsx
 msgid "No workflows yet"
 msgstr "Aún no hay flujos de trabajo"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "No worktree"
+msgstr "Sin worktree"
 
 #. placeholder {0}: model.name
 #. placeholder {1}: model.provider
@@ -26001,6 +26059,10 @@ msgstr "Abre la paleta de comandos y la búsqueda global ({0})"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Open the Computer window"
 msgstr "Abrir la ventana del ordenador"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "Open the desktop app's window"
+msgstr "Abrir la ventana de la app de escritorio"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Open the Developer tab and start the server."
@@ -36171,6 +36233,10 @@ msgstr "Para ese commit no se puede abrir un pull request desde aquí."
 msgid "That commit message is too long."
 msgstr "Ese mensaje de commit es demasiado largo."
 
+#: src/features/chat/host/start-refusal.ts
+msgid "That computer cannot run this thread in its own worktree. Update the Neore app on it, or start the thread from a computer that can."
+msgstr "Ese ordenador no puede ejecutar este hilo en su propio worktree. Actualiza la app de Neore en él o inicia el hilo desde un ordenador que pueda."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "That computer is busy. Try again in a moment."
 msgstr "Ese ordenador está ocupado. Inténtalo de nuevo en un momento."
@@ -36207,6 +36273,10 @@ msgstr "No funcionó. Inténtalo de nuevo."
 msgid "That folder is already shared with this server."
 msgstr "Esa carpeta ya está compartida con este servidor."
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "That folder is not a worktree of this repository."
+msgstr "Esa carpeta no es un worktree de este repositorio."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "That folder is not offered for this repository on that computer."
 msgstr "Esa carpeta no se ofrece para este repositorio en ese ordenador."
@@ -36214,6 +36284,10 @@ msgstr "Esa carpeta no se ofrece para este repositorio en ese ordenador."
 #: src/features/chat/header/commit-reasons.ts
 msgid "That folder is not the top of a git repository."
 msgstr "Esa carpeta no es la raíz de un repositorio git."
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "That folder is not the top of a plain git repository."
+msgstr "Esa carpeta no es la raíz de un repositorio git simple."
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "That folder is the server's home folder or a folder above it. Choose a folder inside it."
@@ -36318,6 +36392,10 @@ msgstr "Esa sugerencia ya no se puede añadir."
 msgid "That suggestion is gone."
 msgstr "Esa sugerencia ya no existe."
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "That worktree belongs to another thread."
+msgstr "Ese worktree pertenece a otro hilo."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "The {requestNoun} changed while the guide was being written. Write it again."
 msgstr "El {requestNoun} cambió mientras se escribía la guía. Vuelve a escribirla."
@@ -36374,6 +36452,7 @@ msgstr "El agente confirmó: {0} ahora es {1}."
 msgid "The agent confirmed. Waiting for {0} to show {1}."
 msgstr "El agente confirmó. Esperando a que {0} muestre {1}."
 
+#: src/features/chat/host/start-refusal.ts
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "The agent could not be started on that computer."
 msgstr "No se pudo iniciar el agente en ese ordenador."
@@ -36565,6 +36644,10 @@ msgstr "Se guardaron las herramientas del bot"
 msgid "The branch name is not one this app can report."
 msgstr "El nombre de la rama no es uno que esta app pueda informar."
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The branch prefix is not one this app can use."
+msgstr "Esta app no puede usar el prefijo de rama."
+
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "The browser cannot be taken over right now. Ask the agent to look at the page again if it is still needed."
 msgstr "Ahora mismo no se puede tomar el control del navegador. Pide al agente que vuelva a mirar la página si aún la necesita."
@@ -36620,6 +36703,10 @@ msgstr "El cambio tiene commits nuevos desde que empezaste esta revisión. Enví
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "The change is too large to show in full."
 msgstr "El cambio es demasiado grande para mostrarlo completo."
+
+#: src/features/projects/components/project-worktree-option.tsx
+msgid "The change was not saved. Try again."
+msgstr "El cambio no se guardó. Inténtalo de nuevo."
 
 #: src/features/chat/host/host-options.tsx
 msgid "the change was refused"
@@ -36733,6 +36820,14 @@ msgstr "El ordenador no respondió."
 #: src/features/chat/header/direct-commit.tsx
 msgid "The computer did not answer. Check the repository there before trying again."
 msgstr "El ordenador no respondió. Revisa el repositorio allí antes de volver a intentarlo."
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "The computer is making a folder of its own for this thread. The agent starts when it is ready."
+msgstr "El ordenador está creando una carpeta propia para este hilo. El agente se inicia cuando esté lista."
+
+#: src/features/projects/components/project-worktree-option.tsx
+msgid "The computer must allow worktrees for the folder (Folder features, in the Neore desktop app), and run a version that supports them. Otherwise a new thread here does not start, and says why."
+msgstr "El ordenador debe permitir worktrees para la carpeta (Funciones de carpeta, en la app de escritorio de Neore) y ejecutar una versión que los admita. Si no, un hilo nuevo aquí no se inicia y explica por qué."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
@@ -36905,13 +37000,29 @@ msgstr "El texto final de cada turno se guarda en tu historial de chat, como cua
 msgid "The first two other participants debate, for and against, in list order."
 msgstr "Los dos primeros de los demás participantes debaten, a favor y en contra, en el orden de la lista."
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The folder for worktrees could not be made."
+msgstr "No se pudo crear la carpeta para worktrees."
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The folder for worktrees is not one this app made."
+msgstr "La carpeta para worktrees no es una que haya creado esta app."
+
 #: src/features/knowledge/hooks/use-knowledge-import.ts
 msgid "The folder has no supported documents."
 msgstr "La carpeta no contiene documentos compatibles."
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The folder next to the repository is not writable."
+msgstr "La carpeta junto al repositorio no se puede escribir."
+
 #: src/features/chat/host/host-fork.tsx
 msgid "The fork continues from this conversation in a new chat on the same computer and folder. Both chats work in that folder, so they can change the same files, and a git worktree there is shared too."
 msgstr "La bifurcación continúa esta conversación en un chat nuevo en el mismo equipo y la misma carpeta. Ambos chats trabajan en esa carpeta, así que pueden modificar los mismos archivos, y un worktree de git que haya allí también se comparte."
+
+#: src/features/chat/host/host-fork.tsx
+msgid "The fork continues from this conversation in a new chat on the same computer and folder. It gets a worktree of its own, made from where this chat's branch stands, so the two chats do not change the same files. Changes in this chat's worktree that are not committed are not in it."
+msgstr "El fork continúa esta conversación en un chat nuevo en el mismo ordenador y carpeta. Tiene su propio worktree, creado desde donde está la rama de este chat, así que los dos chats no cambian los mismos archivos. Los cambios del worktree de este chat que no estén confirmados no están en él."
 
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "The forwarded messages were shortened to fit."
@@ -37487,9 +37598,17 @@ msgstr "No se pudo medir la huella de shards."
 msgid "The share of prompt tokens providers served from their own cache. Days and hours count the provider and model pairs that cached in the last 30 days; the model table lists the top 50 models by prompt tokens. Only chat calls count, and answers from the gateway's response cache are left out. Days and hours are in {timeZone}."
 msgstr "La parte de los tokens de prompt que los proveedores sirvieron desde su propia caché. Los días y las horas cuentan los pares de proveedor y modelo que usaron la caché en los últimos 30 días; la tabla de modelos muestra los 50 modelos con más tokens de prompt. Solo cuentan las llamadas de chat, y las respuestas de la caché de respuestas del gateway no se incluyen. Días y horas en {timeZone}."
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The shared folder is not available on this computer."
+msgstr "La carpeta compartida no está disponible en este ordenador."
+
 #: src/features/vault/components/site-logins.tsx
 msgid "The sign-in page must be an https:// address on the same site, with no username or password in it."
 msgstr "La página de inicio de sesión debe ser una dirección https:// del mismo sitio, sin usuario ni contraseña."
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The size of the repository could not be read."
+msgstr "No se pudo leer el tamaño del repositorio."
 
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "The skill could not be imported."
@@ -37608,6 +37727,26 @@ msgstr "El archivo del flujo de trabajo es demasiado grande."
 msgid "The workflow has too many nodes."
 msgstr "El flujo de trabajo tiene demasiados nodos."
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The worktree could not be made."
+msgstr "No se pudo crear el worktree."
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "The worktree could not be used"
+msgstr "No se pudo usar el worktree"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The worktree id is not one this app makes."
+msgstr "El id del worktree no es uno que cree esta app."
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The worktree step was cancelled."
+msgstr "Se canceló el paso del worktree."
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The worktree's path would be too long."
+msgstr "La ruta del worktree sería demasiado larga."
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Theme for Mermaid diagrams in chat."
 msgstr "Tema para los diagramas Mermaid del chat."
@@ -37623,6 +37762,14 @@ msgstr "No quedan créditos para responder a esto. Añade créditos e inténtalo
 #: ../../packages/ui/src/components/image-gallery.tsx
 msgid "There are no items to display."
 msgstr "No hay elementos que mostrar."
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "There are too many worktrees; remove one first."
+msgstr "Hay demasiados worktrees; elimina uno primero."
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "There is not enough free disk space for another worktree."
+msgstr "No hay suficiente espacio libre en disco para otro worktree."
 
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "There is nothing to compact yet."
@@ -38170,6 +38317,10 @@ msgstr "Este archivo es demasiado grande ({0} KB) para previsualizarlo o editarl
 msgid "This file is too large (~{0} tokens) and exceeds the model's context window. The model may not be able to process this file effectively."
 msgstr "Este archivo es demasiado grande (~{0} tokens) y supera la ventana de contexto del modelo. Es posible que el modelo no pueda procesarlo bien."
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "This folder already has as many worktrees as this app keeps."
+msgstr "Esta carpeta ya tiene tantos worktrees como esta app conserva."
+
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This folder cannot be read."
 msgstr "No se puede leer esta carpeta."
@@ -38484,6 +38635,7 @@ msgid "This repository was not found."
 msgstr "No se encontró este repositorio."
 
 #: src/features/chat/header/commit-reasons.ts
+#: src/features/chat/host/worktree-reasons.ts
 msgid "This repository's own git settings are not ones this app will run git under."
 msgstr "La configuración de git propia de este repositorio no es una bajo la que esta app ejecute git."
 
@@ -38616,9 +38768,29 @@ msgstr "Este hilo ha cambiado desde entonces, así que esto no se aplicó."
 msgid "This thread has been deleted"
 msgstr "Esta conversación se ha eliminado"
 
+#: src/features/chat/host/host-worktree.tsx
+msgid "This thread works in its own worktree"
+msgstr "Este hilo trabaja en su propio worktree"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "This thread works in the folder itself, not in a worktree. The folder is not a git repository with a commit."
+msgstr "Este hilo trabaja en la propia carpeta, no en un worktree. La carpeta no es un repositorio git con un commit."
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "This thread's branch is checked out in another folder."
+msgstr "La rama de este hilo está extraída en otra carpeta."
+
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
 msgid "This thread's system prompt changed while you were editing."
 msgstr "El prompt del sistema de este hilo cambió mientras editabas."
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "This thread's worktree was not valid, so nothing was started."
+msgstr "El worktree de este hilo no era válido, así que no se inició nada."
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "This thread's worktree was removed"
+msgstr "Se eliminó el worktree de este hilo"
 
 #: src/features/knowledge/hooks/use-knowledge-import.ts
 msgid "This URL cannot be added."
@@ -38709,6 +38881,10 @@ msgstr "Este archivo de flujo de trabajo usa una versión que esta aplicación n
 #: src/routes/(chat)/workflow/shared/$token.tsx
 msgid "This workflow may have been unpublished or deleted."
 msgstr "Es posible que este flujo de trabajo se haya despublicado o eliminado."
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "This worktree was kept"
+msgstr "Este worktree se conservó"
 
 #: src/features/chat/thread/composer-research-depth.tsx
 msgid "Thorough"
@@ -39138,6 +39314,10 @@ msgstr "Demasiados mensajes. Inténtalo más tarde."
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "Too many new contexts in a short while. Try again in a minute."
 msgstr "Demasiados contextos nuevos en poco tiempo. Inténtalo de nuevo en un minuto."
+
+#: src/features/projects/components/project-worktree-option.tsx
+msgid "Too many projects have this turned on. Turn it off in one first."
+msgstr "Demasiados proyectos lo tienen activado. Desactívalo primero en uno."
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "Too many pull requests were opened lately. The branch is pushed; try again in a while."
@@ -39687,6 +39867,10 @@ msgstr "Activar la memoria"
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "Turn on memory to import a file."
 msgstr "Activa la memoria para importar un archivo."
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "Turn on Worktrees for this folder under Folder features, in the Neore desktop app on that computer. Until then, new threads in a project that asks for worktrees cannot start there."
+msgstr "Activa los worktrees de esta carpeta en «Funciones de carpeta», en la app de escritorio de Neore de ese ordenador. Hasta entonces, los hilos nuevos de un proyecto que pide worktrees no pueden iniciarse allí."
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Turns these tools off:"
@@ -42333,6 +42517,26 @@ msgstr "Trabajando…"
 #: src/features/layout/components/workspace-switch.tsx
 msgid "Workspace"
 msgstr "Espacio de trabajo"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "Worktree"
+msgstr "Worktree"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "Worktree removed"
+msgstr "Worktree eliminado"
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "Worktree: {label}"
+msgstr "Worktree: {label}"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "Worktrees are not available on a server."
+msgstr "Los worktrees no están disponibles en un servidor."
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "Worktrees are off for that folder."
+msgstr "Los worktrees están desactivados para esa carpeta."
 
 #: src/features/marketing/data/models-data.ts
 msgid "world knowledge"

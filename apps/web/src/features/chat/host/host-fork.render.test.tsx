@@ -83,6 +83,7 @@ const { default: HostFork } = await import("./host-fork");
 
 const FORKS = { groups: { sessions: { fork: { degradation: "none", supported: true } } }, reportedAt: 1, version: 1 } as never;
 const CANNOT = { groups: { sessions: { fork: { reason: "not_offered", supported: false } } }, reportedAt: 1, version: 1 } as never;
+const OWN_WORKTREE = /It gets a worktree of its own, made from where this chat's branch stands/u;
 const WARNING = /Both chats work in that folder, so they can change the same files, and a git worktree there is shared too\./u;
 
 /** Lets everything the click started finish: every promise it awaits settles before the macrotask this waits for runs, so nothing is polled for. */
@@ -95,12 +96,12 @@ const settle = async (): Promise<void> => {
 };
 
 const queryClient = () => new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
-const tree = (capabilities: unknown, disabled: boolean, client: QueryClient) => (
+const tree = (capabilities: unknown, disabled: boolean, client: QueryClient, inWorktree = false) => (
     <QueryClientProvider client={client}>
-        <HostFork capabilities={capabilities as never} disabled={disabled} threadId="thread-1" />
+        <HostFork capabilities={capabilities as never} disabled={disabled} inWorktree={inWorktree} threadId="thread-1" />
     </QueryClientProvider>
 );
-const mount = (capabilities: unknown, disabled = false) => render(tree(capabilities, disabled, queryClient()));
+const mount = (capabilities: unknown, disabled = false, inWorktree = false) => render(tree(capabilities, disabled, queryClient(), inWorktree));
 
 beforeEach(() => {
     harness.calls = [];
@@ -137,6 +138,16 @@ describe("HostFork", () => {
 
         await user.click(screen.getByRole("button", { name: "Cancel" }));
         expect(harness.calls).toEqual([]);
+    });
+
+    it("says a chat in its own worktree forks into one of its own, not into the shared folder", async () => {
+        const user = userEvent.setup();
+
+        mount(FORKS, false, true);
+        await user.click(screen.getByRole("button", { name: "Fork here" }));
+
+        expect(await screen.findByText(OWN_WORKTREE)).toBeTruthy();
+        expect(screen.queryByText(WARNING)).toBeNull();
     });
 
     it("forks the chat it was opened on, with an id for the click, and opens the new chat", async () => {

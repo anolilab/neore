@@ -300,6 +300,8 @@ export const updateProject = internalMutation
 
             await ctx.db.patch("projects", project._id, {
                 ...withoutUndefined(changes),
+                // The owner's worktree option is theirs alone, as the runner is: it neither shows to the members nor comes back with the project.
+                hostWorktrees: false,
                 organizationChangedAt: ctx.now,
                 runnerAgentKey: "",
                 runnerDeviceId: "",

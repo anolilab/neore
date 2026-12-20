@@ -41,6 +41,11 @@ vi.mock("./direct-commit", () => {
     return { default: () => null };
 });
 
+// The worktree chip reads the thread's session: it has its own test (`host-worktree.render.test.tsx`).
+vi.mock("@/features/chat/host/host-worktree", () => {
+    return { default: () => null };
+});
+
 vi.mock("@neore/ui/components/sidebar", () => {
     return { SidebarTrigger: () => null };
 });

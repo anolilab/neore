@@ -8,6 +8,7 @@ import { useCommandDialogStore } from "@/components/command-dialog-store";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { useGoalComposer } from "@/features/chat/goal/goal-store";
+import type { HostWorktreeInfo } from "@/features/chat/host/host-worktree";
 import { useDraftTaskStore } from "@/features/chat/thread/draft-task-store";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -490,6 +491,75 @@ export const HostThreadComposer: Story = {
         await waitFor(() => expect(context).toHaveTextContent("nova"), STATE_WAIT);
         await expect(context).toHaveTextContent("~/Projects/billing");
         await expect(context).toHaveTextContent("Claude Code");
+        await lunoraIdle();
+    },
+};
+
+/** A coding-agent chat on a paired computer, as the session read answers it; `worktree` is what the backend says about the thread's own worktree. */
+const hostThreadWithWorktree = (worktree: HostWorktreeInfo): Story["parameters"] => {
+    return {
+        // The host composer's textarea carries `role="combobox"` (axe `aria-allowed-role`): it predates these stories, as in `HostThreadHeader`.
+        // Axe checks the worktree chip and its popup alone.
+        a11y: { context: { include: ['[aria-label^="Worktree"]', '[role="dialog"]'] } },
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({
+                        thread: thread({ _id: THREAD_IDS.main, runner: "host", title: "Refactor the billing worker" } as Parameters<typeof thread>[0]),
+                    }),
+                    lunora(api.acp.functions.getHostSession, {
+                        _id: "acp_session_1",
+                        agentKey: "claude-code",
+                        agentLabel: "Claude Code",
+                        createdAt: ago(HOUR),
+                        deviceId: "device_nova",
+                        folderLabel: "~/Projects/billing",
+                        status: "idle",
+                        threadId: THREAD_IDS.main,
+                        worktree,
+                    } as never),
+                ),
+            },
+        },
+    };
+};
+
+/** The popup fades in: axe and the assertions read it settled, not mid-fade. */
+const openWorktreePopup = async (canvas: Parameters<NonNullable<Story["play"]>>[0]["canvas"], name: RegExp): Promise<HTMLElement> => {
+    const chip = await canvas.findByRole("button", { name }, STATE_WAIT);
+
+    await userEvent.click(chip);
+
+    const popup = await within(document.body).findByRole("dialog", undefined, STATE_WAIT);
+
+    await animationsEnded(popup);
+
+    return popup;
+};
+
+/** A chat that runs in a worktree of its own: the header names the branch, and the popup says what that means. */
+export const HostThreadWorktree: Story = {
+    parameters: hostThreadWithWorktree({ branch: "neore/0a1b2c3d", state: "active" }),
+    play: async ({ canvas }) => {
+        const popup = await openWorktreePopup(canvas, /^Worktree: neore\/0a1b2c3d$/u);
+
+        await expect(within(popup).getByText("This thread works in its own worktree")).toBeVisible();
+        await expect(within(popup).getByText("neore/0a1b2c3d")).toBeVisible();
+        await lunoraIdle();
+    },
+};
+
+/** A worktree that could not be made: the chip says so and the popup gives the fixed reason in words, with where to turn the folder's switch on. */
+export const HostThreadWorktreeOff: Story = {
+    parameters: hostThreadWithWorktree({ reason: "worktrees are off for that folder", state: "failed" }),
+    play: async ({ canvas }) => {
+        const popup = await openWorktreePopup(canvas, /^Worktree: No worktree$/u);
+
+        await expect(within(popup).getByText("Worktrees are off for that folder.")).toBeVisible();
+        await expect(within(popup).getByText(/Turn on Worktrees for this folder under Folder features/u)).toBeVisible();
         await lunoraIdle();
     },
 };
