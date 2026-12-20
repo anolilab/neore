@@ -96,10 +96,8 @@ const environment = (overrides: Partial<OpenEnvironment> = {}): OpenEnvironment 
     return {
         exists: (candidate) => candidate === "/usr/bin/code",
         home: "/home/me",
-        localAppData: undefined,
         pathDirs: ["/usr/bin"],
         platform: "linux",
-        programFiles: undefined,
         ...overrides,
     };
 };

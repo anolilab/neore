@@ -1,7 +1,15 @@
 /**
  * What a thread's folder can be opened with: the file manager and a FIXED table of editors. The page sends an id from this table
- * and nothing else; the shell finds the launcher and builds the arguments. Every launcher below is a documented one
- * (`code <folder>`, `zed <folder>`); none is documented to honour `--`, so none gets it, and the resolver refuses a folder whose
+ * and nothing else; the shell finds the launcher and builds the arguments.
+ *
+ * Every row below names a launcher the editor's own documentation or repository gives:
+ * - VS Code: `code <folder>` (code.visualstudio.com/docs/editor/command-line); on macOS its launcher inside the app bundle,
+ *   `Visual Studio Code.app/Contents/Resources/app/bin/code` (code.visualstudio.com/docs/setup/mac).
+ * - Zed: `zed <folder>` on Linux (zed.dev/docs/getting-started); on macOS the bundle id `dev.zed.Zed` of the stable build
+ *   (`crates/zed/Cargo.toml` in the Zed repository), opened with `open -b`.
+ * Not listed, because nothing citable gives a launcher the shell can start without a shell: VS Code on Windows (its documented
+ * launcher is the `code.cmd` shim, which Node refuses to spawn, and `Code.exe` is not documented), Zed on Windows, and any
+ * other editor. None of these launchers is documented to honour `--`, so none gets it; the resolver refuses a folder whose
  * first character is `-` instead (`open-folder.ts#resolveFolder`).
  */
 import { spawn } from "node:child_process";
@@ -19,29 +27,28 @@ export interface OpenTarget {
 
 interface EditorDefinition {
     /** macOS: the app's bundle id, opened with `open -b`, and where its app bundle may be (under the home folder when it starts with `~`). */
-    darwin?: { apps: string[]; bundleId: string };
+    darwinBundle?: { apps: string[]; bundleId: string };
+    /** macOS: the editor's own launcher inside its app bundle; the first one that exists is started with the folder. */
+    darwinLaunchers?: string[];
     id: string;
     label: string;
     /** Linux: the editor's own launcher binary, looked up in the search folders. */
-    linux?: { launchers: string[] };
-    /** Windows: the editor's `.exe` under `%LOCALAPPDATA%` or `%ProgramFiles%`; a `.cmd` shim cannot be started without a shell. */
-    win32?: { executables: string[] };
+    linuxLaunchers?: string[];
 }
 
-/** Add an editor only with a launcher its documentation names; an editor that cannot be justified stays out. */
+/** Add an editor only with a launcher its documentation names; an editor that cannot be justified stays out (see the header). */
 const EDITORS: ReadonlyArray<EditorDefinition> = [
     {
-        darwin: { apps: ["/Applications/Visual Studio Code.app", "~/Applications/Visual Studio Code.app"], bundleId: "com.microsoft.VSCode" },
+        darwinLaunchers: ["/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"],
         id: "vscode",
         label: "Visual Studio Code",
-        linux: { launchers: ["code"] },
-        win32: { executables: ["%LOCALAPPDATA%/Programs/Microsoft VS Code/Code.exe", "%ProgramFiles%/Microsoft VS Code/Code.exe"] },
+        linuxLaunchers: ["code"],
     },
     {
-        darwin: { apps: ["/Applications/Zed.app", "~/Applications/Zed.app"], bundleId: "dev.zed.Zed" },
+        darwinBundle: { apps: ["/Applications/Zed.app", "~/Applications/Zed.app"], bundleId: "dev.zed.Zed" },
         id: "zed",
         label: "Zed",
-        linux: { launchers: ["zed"] },
+        linuxLaunchers: ["zed"],
     },
 ];
 
@@ -49,21 +56,17 @@ const EDITORS: ReadonlyArray<EditorDefinition> = [
 export interface OpenEnvironment {
     exists: (candidate: string) => boolean;
     home: string;
-    localAppData: string | undefined;
     /** The folders of `PATH`. */
     pathDirs: ReadonlyArray<string>;
     platform: NodeJS.Platform;
-    programFiles: string | undefined;
 }
 
 export const nodeEnvironment = (home: string): OpenEnvironment => {
     return {
         exists: (candidate) => existsSync(candidate),
         home,
-        localAppData: process.env.LOCALAPPDATA,
         pathDirs: (process.env.PATH ?? "").split(path.delimiter).filter((entry) => entry !== ""),
         platform: process.platform,
-        programFiles: process.env.ProgramFiles,
     };
 };
 
@@ -75,61 +78,34 @@ interface Launcher {
 
 const OPEN_COMMAND = "/usr/bin/open";
 
-const expand = (entry: string, env: OpenEnvironment): string | undefined => {
-    if (entry.startsWith("~/")) {
-        return path.join(env.home, entry.slice(2));
+const withHome = (entry: string, env: OpenEnvironment): string => (entry.startsWith("~/") ? path.join(env.home, entry.slice(2)) : entry);
+
+const firstExisting = (candidates: ReadonlyArray<string>, env: OpenEnvironment): string | undefined => candidates.find((candidate) => env.exists(candidate));
+
+const linuxFolders = (env: OpenEnvironment): string[] => [...env.pathDirs, path.join(env.home, ".local", "bin"), "/usr/local/bin", "/usr/bin", "/snap/bin"];
+
+const findOnDarwin = (editor: EditorDefinition, env: OpenEnvironment): Launcher | undefined => {
+    const launcher = firstExisting(editor.darwinLaunchers ?? [], env);
+
+    if (launcher !== undefined) {
+        return { command: launcher, leading: [] };
     }
 
-    if (entry.startsWith("%LOCALAPPDATA%/")) {
-        return env.localAppData === undefined ? undefined : path.win32.join(env.localAppData, entry.slice("%LOCALAPPDATA%/".length));
-    }
+    const bundle = editor.darwinBundle;
 
-    if (entry.startsWith("%ProgramFiles%/")) {
-        return env.programFiles === undefined ? undefined : path.win32.join(env.programFiles, entry.slice("%ProgramFiles%/".length));
-    }
-
-    return entry;
-};
-
-const linuxFolders = (env: OpenEnvironment): string[] => [
-    ...env.pathDirs,
-    path.join(env.home, ".local", "bin"),
-    "/usr/local/bin",
-    "/usr/bin",
-    "/snap/bin",
-];
-
-const existingPath = (entries: ReadonlyArray<string>, env: OpenEnvironment): string | undefined => {
-    for (const entry of entries) {
-        const candidate = expand(entry, env);
-
-        if (candidate !== undefined && env.exists(candidate)) {
-            return candidate;
-        }
-    }
-
-    return undefined;
-};
-
-const findOnDarwin = (editor: EditorDefinition, env: OpenEnvironment): Launcher | undefined =>
-    editor.darwin !== undefined && existingPath(editor.darwin.apps, env) !== undefined
-        ? { command: OPEN_COMMAND, leading: ["-b", editor.darwin.bundleId] }
+    return bundle !== undefined && firstExisting(bundle.apps.map((app) => withHome(app, env)), env) !== undefined
+        ? { command: OPEN_COMMAND, leading: ["-b", bundle.bundleId] }
         : undefined;
+};
 
 const findOnLinux = (editor: EditorDefinition, env: OpenEnvironment): Launcher | undefined => {
-    const candidates = linuxFolders(env).flatMap((folder) => (editor.linux?.launchers ?? []).map((name) => path.join(folder, name)));
-    const command = existingPath(candidates, env);
+    const candidates = linuxFolders(env).flatMap((folder) => (editor.linuxLaunchers ?? []).map((name) => path.join(folder, name)));
+    const command = firstExisting(candidates, env);
 
     return command === undefined ? undefined : { command, leading: [] };
 };
 
-const findOnWindows = (editor: EditorDefinition, env: OpenEnvironment): Launcher | undefined => {
-    const command = existingPath(editor.win32?.executables ?? [], env);
-
-    return command === undefined ? undefined : { command, leading: [] };
-};
-
-/** The launcher of an editor on this computer, or `undefined` when it is not installed here. */
+/** The launcher of an editor on this computer, or `undefined` when it is not installed here (or this OS has no row for it). */
 const findLauncher = (editor: EditorDefinition, env: OpenEnvironment): Launcher | undefined => {
     switch (env.platform) {
         case "darwin": {
@@ -137,9 +113,6 @@ const findLauncher = (editor: EditorDefinition, env: OpenEnvironment): Launcher 
         }
         case "linux": {
             return findOnLinux(editor, env);
-        }
-        case "win32": {
-            return findOnWindows(editor, env);
         }
         default: {
             return undefined;

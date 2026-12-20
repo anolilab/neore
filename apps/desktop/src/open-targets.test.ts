@@ -15,10 +15,8 @@ const environment = (installed: string[], overrides: Partial<OpenEnvironment> = 
     return {
         exists: (candidate) => installed.includes(candidate),
         home: "/home/me",
-        localAppData: undefined,
         pathDirs: ["/usr/bin"],
         platform: "linux",
-        programFiles: undefined,
         ...overrides,
     };
 };
@@ -57,30 +55,30 @@ describe("launching an editor", () => {
         expect(calls[0]?.command).toBe("/home/me/.local/bin/zed");
     });
 
-    it("opens a macOS editor by bundle id through open, the folder last", async () => {
+    it("starts VS Code's own launcher inside its macOS app bundle, the folder last", async () => {
         const { calls, spawner } = recorder();
-        const env = environment(["/Applications/Visual Studio Code.app"], { platform: "darwin" });
+        const launcher = "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code";
+        const env = environment([launcher], { platform: "darwin" });
 
         expect(await launchEditor({ editorId: "vscode", env, folder: "/Users/me/work", spawner })).toBe("ok");
-        expect(calls).toStrictEqual([{ args: ["-b", "com.microsoft.VSCode", "/Users/me/work"], command: "/usr/bin/open" }]);
+        expect(calls).toStrictEqual([{ args: ["/Users/me/work"], command: launcher }]);
     });
 
-    it("finds a macOS app in the user's own Applications folder", async () => {
+    it("opens Zed on macOS by its bundle id through open, the folder last, and finds the app in the user's own Applications folder", async () => {
         const { calls, spawner } = recorder();
         const env = environment(["/Users/me/Applications/Zed.app"], { home: "/Users/me", platform: "darwin" });
 
-        await launchEditor({ editorId: "zed", env, folder: "/Users/me/work", spawner });
-        expect(calls[0]?.args).toStrictEqual(["-b", "dev.zed.Zed", "/Users/me/work"]);
+        expect(await launchEditor({ editorId: "zed", env, folder: "/Users/me/work", spawner })).toBe("ok");
+        expect(calls).toStrictEqual([{ args: ["-b", "dev.zed.Zed", "/Users/me/work"], command: "/usr/bin/open" }]);
     });
 
-    it("starts the Windows editor's .exe, never a .cmd shim", async () => {
+    it("offers no editor on Windows, where no launcher is documented that can start without a shell", async () => {
         const { calls, spawner } = recorder();
-        const exe = path.win32.join(String.raw`C:\Users\me\AppData\Local`, "Programs/Microsoft VS Code/Code.exe");
-        const env = environment([exe], { localAppData: String.raw`C:\Users\me\AppData\Local`, platform: "win32" });
+        const env = environment([String.raw`C:\Users\me\AppData\Local\Programs\Microsoft VS Code\Code.exe`], { platform: "win32" });
 
-        expect(await launchEditor({ editorId: "vscode", env, folder: String.raw`C:\work`, spawner })).toBe("ok");
-        expect(calls).toStrictEqual([{ args: [String.raw`C:\work`], command: exe }]);
-        expect(calls[0]?.command.endsWith(".cmd")).toBe(false);
+        expect(await launchEditor({ editorId: "vscode", env, folder: String.raw`C:\work`, spawner })).toBe("missing");
+        expect(calls).toStrictEqual([]);
+        expect(idsOf(await listTargets(env, "/nonexistent/pick.json"))).toStrictEqual(["files"]);
     });
 
     it("refuses an editor that is not installed, and an id outside the table, without a start", async () => {
