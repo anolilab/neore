@@ -503,7 +503,7 @@ export const getSnapshot = publicAction
             expiresAt: found.expiresAt,
             messages,
             // Only for the chat's own owner, and only here, after the link is known to be live: the same test `copySnapshot` refuses on.
-            ...(viewer !== null && viewer !== undefined && found.ownerId === viewer.userId && { ownThreadId: found.threadId }),
+            ...(found.ownerId === viewer?.userId && { ownThreadId: found.threadId }),
             ...(found.title !== undefined && { title: found.title }),
         };
     });
