@@ -662,11 +662,11 @@ Rules in `apps/web/src/AGENTS.md`; the reasoning is here. A bearer address is a 
   the token's too, can be spelled as an escape. The destination branch returns its own redaction; the general pass that
   follows it in `redactString` is idempotent over that, and it alone reaches a token that no plain `redirectTo` holds (a
   pathname, an autocaptured href, a `redirectTo` nested and encoded in another parameter).
-- **Known gap: a backslash in a page path.** `isSnapshotPath` matches `/de/\snapshot/<token>`, but the general token pass does
-  not look for a backslash before the segment, so a raw autocaptured `href="/de/\snapshot/<token>"` (`$elements_chain`) keeps its
-  token. `location.href`, `location.pathname` and `document.referrer` never carry one (a URL parser turns the backslash into a
-  slash), and no link in the app is written that way. The two rows marked `unreachable` in the test kit are the only spellings
-  the event redaction test does not run; remove the mark when the pattern learns the backslash.
+- **A backslash in a page path.** `isSnapshotPath` matches `/de/\snapshot/<token>`, and so does the general token pass: it takes
+  any run of backslashes, raw or `%5C` (at any `%25` depth), between the slash and the segment, so a raw autocaptured
+  `href="/de/\snapshot/<token>"` (`$elements_chain`) loses its token. `location.href`, `location.pathname` and
+  `document.referrer` never carry one (a URL parser turns the backslash into a slash), and no link in the app is written that way;
+  the pattern covers it because it may only over-match. Every `PATHS` row of the test kit runs in the redaction test.
 - **What PostHog keeps.** PostHog also stores the page address in its cookie and storage, out of `before_send`'s reach. A
   page load that starts on a bearer address runs with `posthogOptionsForPath` (`providers/analytics-provider.tsx`):
   memory persistence, no stored first address or referrer, no session recording.

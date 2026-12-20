@@ -556,11 +556,10 @@ export interface PathSpelling {
     path: (token: string) => string;
 
     /**
-     * How an event redacts the page address: `path` keeps the path and replaces the token, `unchanged` leaves it, and `unreachable` is a path that
-     * a browser never reports. A URL parser turns a backslash in a path into a slash, so `location.href`, `location.pathname` and
-     * `document.referrer` never carry one, and the token pattern does not look for it.
+     * How an event redacts the page address: `path` keeps the path and replaces the token, `unchanged` leaves it. A backslash before the
+     * segment is a `path` row too: a URL parser never reports one, but a raw autocaptured href can write it and the router reads it.
      */
-    redaction: "path" | "unchanged" | "unreachable";
+    redaction: "path" | "unchanged";
     /** Whether the router matches the path as a snapshot link. */
     snapshot: boolean;
 }
@@ -583,10 +582,10 @@ export const PATHS: ReadonlyArray<PathSpelling> = [
     snapshotPath("a locale prefix in capitals, the segment with a capital", (token) => `/DE/Snapshot/${token}`),
     snapshotPath("a locale prefix and a letter of the segment encoded", (token) => `/de/%53napshot/${token}`),
     snapshotPath("a doubled slash after the locale prefix", (token) => `/de//snapshot/${token}`),
-    snapshotPath("a backslash after the locale prefix", (token) => String.raw`/de/\snapshot/${token}`, "unreachable"),
+    snapshotPath("a backslash after the locale prefix", (token) => String.raw`/de/\snapshot/${token}`),
     snapshotPath("a doubled slash first", (token) => `//snapshot/${token}`),
     snapshotPath("a doubled slash before the locale prefix", (token) => `//de/snapshot/${token}`),
-    snapshotPath("a doubled slash before the locale prefix and a backslash after", (token) => String.raw`//de/\snapshot/${token}`, "unreachable"),
+    snapshotPath("a doubled slash before the locale prefix and a backslash after", (token) => String.raw`//de/\snapshot/${token}`),
     snapshotPath("a backslash before the locale prefix", (token) => String.raw`/\de/snapshot/${token}`),
     snapshotPath("a locale prefix written with an escape", (token) => `/%64e/snapshot/${token}`),
     snapshotPath("a locale prefix in capitals written with an escape, a letter of the segment encoded", (token) => `/%44E/%53napshot/${token}`),

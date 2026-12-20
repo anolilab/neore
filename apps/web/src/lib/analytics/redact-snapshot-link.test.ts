@@ -46,26 +46,20 @@ describe("the redaction of a destination spelling", () => {
     });
 });
 
-// The two `unreachable` rows are the only spellings left out: a raw backslash before the segment is a known gap (see `PathSpelling` in the kit).
 describe("the redaction of a path spelling", () => {
-    it.todo('takes the token out of a raw autocaptured href that writes a backslash before the segment (`a:href="/de/\\snapshot/<token>"`)');
+    it.each(PATHS)("takes the token out of the page, its pathname and an autocaptured href: $name", (spelling) => {
+        const path = spelling.path(TOKEN);
+        const expected = redactedPathOf(spelling, TOKEN);
+        const redacted = redactPromptFromEvent(
+            pageView({ $current_url: `${ORIGIN}${path}`, $elements_chain: `a:href="${path}"nth-child="1"`, $pathname: path }),
+        );
 
-    it.each(PATHS.filter((spelling) => spelling.redaction !== "unreachable"))(
-        "takes the token out of the page, its pathname and an autocaptured href: $name",
-        (spelling) => {
-            const path = spelling.path(TOKEN);
-            const expected = redactedPathOf(spelling, TOKEN);
-            const redacted = redactPromptFromEvent(
-                pageView({ $current_url: `${ORIGIN}${path}`, $elements_chain: `a:href="${path}"nth-child="1"`, $pathname: path }),
-            );
+        expect(propertiesOf(redacted).$current_url).toBe(`${ORIGIN}${expected}`);
+        expect(propertiesOf(redacted).$elements_chain).toBe(`a:href="${expected}"nth-child="1"`);
+        expect(propertiesOf(redacted).$pathname).toBe(expected);
 
-            expect(propertiesOf(redacted).$current_url).toBe(`${ORIGIN}${expected}`);
-            expect(propertiesOf(redacted).$elements_chain).toBe(`a:href="${expected}"nth-child="1"`);
-            expect(propertiesOf(redacted).$pathname).toBe(expected);
-
-            if (spelling.snapshot) {
-                expect(JSON.stringify(redacted)).not.toContain(TOKEN);
-            }
-        },
-    );
+        if (spelling.snapshot) {
+            expect(JSON.stringify(redacted)).not.toContain(TOKEN);
+        }
+    });
 });

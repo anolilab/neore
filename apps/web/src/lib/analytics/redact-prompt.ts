@@ -88,8 +88,14 @@ const ENCODED_REDIRECT_FRAGMENT = new RegExp(
  * href and a sign-in page's `redirectTo` (the token's slash encoded, at any depth) all name it.
  */
 const ENCODED_TOKEN_CHARACTER = /%(?:25)*(?:3\d|[46][1-9A-F]|[57][\dA]|5F|2D)/u;
+
+/**
+ * Any run of backslashes between the slash and the segment (`/de/\snapshot/<token>`): the router reads one as a slash (`isSnapshotPath`), and a
+ * raw autocaptured href can write it though a URL parser never reports one. The pattern only over-matches by it.
+ */
+const BACKSLASH_RUN = String.raw`(?:\\|%(?:25)*5C)*`;
 const SNAPSHOT_TOKEN = new RegExp(
-    String.raw`((?:/|%(?:25)*2F)${keyPattern(["%(?:25)*"], BEARER_PATH_SEGMENTS)}(?:/|%(?:25)*2F))(?:[\w-]|${ENCODED_TOKEN_CHARACTER.source})+`,
+    String.raw`((?:/|%(?:25)*2F)${BACKSLASH_RUN}${keyPattern(["%(?:25)*"], BEARER_PATH_SEGMENTS)}(?:/|%(?:25)*2F))(?:[\w-]|${ENCODED_TOKEN_CHARACTER.source})+`,
     "giu",
 );
 
