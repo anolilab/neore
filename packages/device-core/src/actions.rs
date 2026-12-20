@@ -49,6 +49,17 @@ pub fn cap_utf8(text: &str, max: usize) -> (String, bool) {
     (text[..end].to_owned(), true)
 }
 
+/// The last `max` bytes of `text`, starting on a character.
+pub fn tail_utf8(text: &str, max: usize) -> &str {
+    let mut start = text.len().saturating_sub(max);
+
+    while !text.is_char_boundary(start) {
+        start += 1;
+    }
+
+    &text[start..]
+}
+
 pub fn platform() -> &'static str {
     if cfg!(target_os = "macos") {
         "macos"
@@ -127,6 +138,10 @@ pub struct Confinement {
     pub protect_files: Option<Vec<PathBuf>>,
     /// [`fs::WriteRules::refuse_hard_links`] for `fs_write`.
     pub refuse_hard_links: bool,
+    /// Tests only: plan as on a computer that has no sandbox, so a test can reach the unsandboxed path (and the refusal
+    /// where "Require sandbox" is on) on one that has.
+    #[cfg(any(test, feature = "test-support"))]
+    pub pretend_no_sandbox: bool,
 }
 
 impl Confinement {
@@ -137,7 +152,7 @@ impl Confinement {
         })
     }
 
-    fn write_rules(&self, roots: &[PathBuf]) -> fs::WriteRules {
+    pub(crate) fn write_rules(&self, roots: &[PathBuf]) -> fs::WriteRules {
         fs::WriteRules {
             protect: self.protect(roots),
             refuse_hard_links: self.refuse_hard_links,
@@ -381,6 +396,13 @@ fn plan_shell(
         .unwrap_or(SHELL_DEFAULT_TIMEOUT)
         .min(SHELL_MAX_TIMEOUT);
 
+    #[cfg(any(test, feature = "test-support"))]
+    let support = if confinement.pretend_no_sandbox {
+        sandbox::Support::Unavailable("tests pose a computer with no sandbox".into())
+    } else {
+        sandbox::support()
+    };
+    #[cfg(not(any(test, feature = "test-support")))]
     let support = sandbox::support();
     let policy = sandbox::policy_for_call(
         &support,
@@ -479,6 +501,15 @@ impl Outcome {
     }
 }
 
+/// What a caller adds when it runs a planned action. The default is what every chat-side caller gets.
+#[derive(Clone, Copy, Default)]
+pub struct RunAs<'a> {
+    /// The group that may end a shell command from outside (a cancel): [`shell::Group`].
+    pub owner: Option<shell::Owner<'a>>,
+    /// The most output a shell command keeps; [`MAX_OUTPUT_BYTES`] when unset.
+    pub output_cap: Option<usize>,
+}
+
 /// Runs a planned action. `roots` are the [`shareable_roots`] the action was planned against, `remaining`
 /// the time left before the call expires. An MCP action needs `mcp`; a host passes `None` and has none.
 pub fn run(
@@ -486,6 +517,17 @@ pub fn run(
     roots: &[PathBuf],
     remaining: Duration,
     mcp: Option<&McpManager>,
+) -> Outcome {
+    run_as(action, roots, remaining, mcp, RunAs::default())
+}
+
+/// [`run`] with what the first-party agent adds: a shell command its owner can end, and a larger output cap.
+pub fn run_as(
+    action: Action,
+    roots: &[PathBuf],
+    remaining: Duration,
+    mcp: Option<&McpManager>,
+    run_as: RunAs,
 ) -> Outcome {
     match action {
         Action::GlobalInstructions(request) => Outcome::completed(request.run(roots)),
@@ -515,10 +557,13 @@ pub fn run(
         } => match shell::run_with(
             &command,
             &cwd,
-            timeout.min(remaining),
-            MAX_OUTPUT_BYTES,
-            sandbox.as_ref(),
-            clear_env,
+            &shell::RunOptions {
+                timeout: timeout.min(remaining),
+                cap: run_as.output_cap.unwrap_or(MAX_OUTPUT_BYTES),
+                sandbox: sandbox.as_ref(),
+                clear_env,
+                owner: run_as.owner,
+            },
         ) {
             Ok(result) if result.timed_out => Outcome {
                 output: Some(result.output),
@@ -585,6 +630,7 @@ mod tests {
             hide_processes: true,
             protect_files: Some(Vec::new()),
             refuse_hard_links: true,
+            ..Confinement::default()
         }
     }
 

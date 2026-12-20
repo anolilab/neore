@@ -74,7 +74,7 @@ impl Agent {
         };
         let request = Request {
             model,
-            system: system_prompt(&session.cwd, &session.mode),
+            system: system_prompt(&session.cwd, &session.mode) + &session.context,
             messages,
             tools: self.cfg.tools.iter().map(|tool| tool.spec()).collect(),
             effort: self.session(turn).effort,

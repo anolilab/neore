@@ -33,6 +33,13 @@ impl Read for Pipe {
 #[derive(Clone, Default)]
 pub struct Sink(Arc<Mutex<Vec<u8>>>);
 
+impl Sink {
+    /// Everything written so far, as text.
+    pub fn text(&self) -> String {
+        String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+    }
+}
+
 impl Write for Sink {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         self.0.lock().unwrap().extend_from_slice(buf);
@@ -92,7 +99,7 @@ impl Client {
 
     /// Everything the agent wrote, as text.
     pub fn output_text(&self) -> String {
-        String::from_utf8(self.output.0.lock().unwrap().clone()).unwrap()
+        self.output.text()
     }
 
     pub fn write(&self, frame: Value) {
@@ -173,6 +180,11 @@ impl Client {
 
     /// Handshake and one session; returns the session id.
     pub fn open(&mut self) -> String {
+        self.open_in("/work")
+    }
+
+    /// [`Client::open`] in a folder.
+    pub fn open_in(&mut self, cwd: &str) -> String {
         let init = self.request(
             "initialize",
             json!({ "protocolVersion": 1, "clientCapabilities": {} }),
@@ -180,7 +192,7 @@ impl Client {
 
         assert_eq!(self.response(init)["result"]["protocolVersion"], 1);
 
-        let new = self.request("session/new", json!({ "cwd": "/work", "mcpServers": [] }));
+        let new = self.request("session/new", json!({ "cwd": cwd, "mcpServers": [] }));
         let answer = self.response(new);
 
         answer["result"]["sessionId"]
@@ -201,6 +213,39 @@ pub fn stop_reason(answer: &Value) -> &str {
     answer["result"]["stopReason"]
         .as_str()
         .unwrap_or_else(|| panic!("no stop reason: {answer}"))
+}
+
+impl Client {
+    /// One prompt, run to its answer, with every permission request on the way answered with the allow option or the
+    /// reject option.
+    pub fn drive(&mut self, session: &str, text: &str, allow: bool) -> Value {
+        let id = self.prompt(session, text);
+        let mut answered = std::collections::HashSet::new();
+        let until = Instant::now() + Duration::from_secs(20);
+
+        while Instant::now() < until {
+            for frame in self.frames() {
+                if frame["method"] == "session/request_permission" {
+                    let request = frame["id"].as_u64().unwrap();
+
+                    if answered.insert(request) {
+                        self.write(json!({
+                            "id": request,
+                            "result": { "outcome": { "outcome": "selected", "optionId": if allow { "allow" } else { "reject" } } },
+                        }));
+                    }
+                }
+
+                if frame["id"] == json!(id) && frame.get("method").is_none() {
+                    return frame;
+                }
+            }
+
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        panic!("the prompt was not answered: {:#?}", self.frames());
+    }
 }
 
 /// A failed turn: the host ends a whole session on an error answer, so the reason is told in the transcript and the

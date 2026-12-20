@@ -1085,8 +1085,17 @@ pub(crate) fn handle_path(file: &fs::File) -> io::Result<PathBuf> {
     confined::final_path(file)
 }
 
-/// Up to [`MAX_FILE_BYTES`] of a file as text. Binary files are described, not dumped.
-pub fn read(roots: &[PathBuf], path: &Path) -> Result<String, String> {
+/// What [`read_text`] found in a file.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Contents {
+    /// The first [`MAX_FILE_BYTES`] of the file, as text (bytes that are not UTF-8 are replaced), and the file's size.
+    Text { text: String, size: u64 },
+    /// A file with a NUL in what was read: its size, not its bytes.
+    Binary(u64),
+}
+
+/// Up to [`MAX_FILE_BYTES`] of a file, opened as every read here is, and told apart as text or binary.
+pub fn read_text(roots: &[PathBuf], path: &Path) -> Result<Contents, String> {
     if roots.iter().any(|root| root == path) {
         return Err("is a folder; use fs_list".into());
     }
@@ -1105,19 +1114,29 @@ pub fn read(roots: &[PathBuf], path: &Path) -> Result<String, String> {
         .map_err(|error| error.to_string())?;
 
     if bytes.contains(&0) {
-        return Ok(format!("[binary file, {} bytes]", meta.len()));
+        return Ok(Contents::Binary(meta.len()));
     }
 
-    let mut text = String::from_utf8_lossy(&bytes).into_owned();
+    Ok(Contents::Text {
+        text: String::from_utf8_lossy(&bytes).into_owned(),
+        size: meta.len(),
+    })
+}
 
-    if meta.len() > MAX_FILE_BYTES {
-        text.push_str(&format!(
-            "\n[… file is {} bytes; only the first {MAX_FILE_BYTES} were read]",
-            meta.len()
-        ));
-    }
+/// Up to [`MAX_FILE_BYTES`] of a file as text. Binary files are described, not dumped.
+pub fn read(roots: &[PathBuf], path: &Path) -> Result<String, String> {
+    Ok(match read_text(roots, path)? {
+        Contents::Binary(size) => format!("[binary file, {size} bytes]"),
+        Contents::Text { mut text, size } => {
+            if size > MAX_FILE_BYTES {
+                text.push_str(&format!(
+                    "\n[… file is {size} bytes; only the first {MAX_FILE_BYTES} were read]"
+                ));
+            }
 
-    Ok(text)
+            text
+        }
+    })
 }
 
 /// `raw` as a path inside `root`, decided on the text alone: `.` and `..` are folded without touching the disk, a

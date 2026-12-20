@@ -28,9 +28,13 @@ use super::provider::{
     Block, Completion, Delta, Effort, Message, ModelInfo, Provider, ProviderError, Request, Role,
     Stop,
 };
-use super::tools::{self, Tool, Tools};
+use super::secrets::Scrubber;
+use super::tools::{self, Ctx, Tool, Tools};
 
 pub const PROTOCOL_VERSION: u64 = 1;
+
+/// What a session is told besides the agent's own prompt, from the folder it opened in.
+pub type ContextFn = Arc<dyn Fn(&str) -> String + Send + Sync>;
 
 pub struct Config {
     pub providers: Vec<Arc<dyn Provider>>,
@@ -58,6 +62,11 @@ pub struct Config {
     pub default_context: u64,
     /// US dollars per token, input and output, for a model whose list gives no price.
     pub price: Option<(f64, f64)>,
+    /// Removes the agent's keys from every tool result before the model sees it.
+    pub scrub: Scrubber,
+    /// What a session is told besides the agent's own prompt, from the folder it was opened in (project instructions);
+    /// called once, when the session opens.
+    pub context: Option<ContextFn>,
 }
 
 impl Config {
@@ -80,6 +89,8 @@ impl Config {
             max_tokens: 16_384,
             default_context: 128_000,
             price: None,
+            scrub: Scrubber::default(),
+            context: None,
         }
     }
 }
@@ -213,6 +224,11 @@ pub fn run<R: BufRead + Send + 'static, W: Write + Send + 'static>(
             Ok(_) => {}
         }
     }
+
+    // The input ended or the output closed: whatever a tool still runs is ended, and its scratch folder removed.
+    for tool in &agent.cfg.tools {
+        tool.shutdown();
+    }
 }
 
 impl Agent {
@@ -310,13 +326,16 @@ impl Agent {
         }
     }
 
-    /// The first thing a cancel does is end every process a tool started; nothing waits for anything else first.
+    /// The first thing a cancel does is end every process a tool started; nothing waits for anything else first. The flag
+    /// is set before the tools are told: a tool that starts a process just after `cancel_all` looked sees the flag when it
+    /// registers the process, and ends it itself, so no process of the turn outlives the answer.
     fn cancel(&mut self, turn: &mut Turn) {
+        turn.cancel.store(true, Ordering::SeqCst);
+
         for tool in &self.cfg.tools {
             tool.cancel_all();
         }
 
-        turn.cancel.store(true, Ordering::SeqCst);
         turn.cancelled = true;
     }
 }

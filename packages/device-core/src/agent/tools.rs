@@ -1,5 +1,4 @@
-//! What the model may call. S1a registers none; the next slice registers the file and shell tools, and the tests here
-//! register their own.
+//! What the model may call: the file and shell tools of `toolkit`, and whatever a test registers.
 
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -7,6 +6,17 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use super::provider::ToolSpec;
+
+/// What a call is made in. It comes from the agent's own state (the session the client opened, the mode the person
+/// chose), never from the model's arguments.
+#[derive(Clone, Debug)]
+pub struct Ctx {
+    pub session: String,
+    /// The folder the client opened the session in; a tool uses it only when it lies inside an approved folder.
+    pub cwd: String,
+    /// Plan mode: describe changes, make none.
+    pub read_only: bool,
+}
 
 pub trait Tool: Send + Sync {
     fn spec(&self) -> ToolSpec;
@@ -22,15 +32,19 @@ pub trait Tool: Send + Sync {
     }
 
     /// Whether this call is asked about first, as an ACP permission request. A tool that answers `false` runs at once.
-    fn needs_permission(&self, _input: &Value) -> bool {
+    fn needs_permission(&self, _ctx: &Ctx, _input: &Value) -> bool {
         true
     }
 
     /// Runs the call, on a thread of its own. `cancel` is set when the turn is cancelled.
-    fn run(&self, input: Value, cancel: &AtomicBool) -> Result<String, String>;
+    fn run(&self, ctx: &Ctx, input: Value, cancel: &AtomicBool) -> Result<String, String>;
 
     /// Ends everything this tool started (its process tree), called first on a cancel, before anything else is done.
     fn cancel_all(&self) {}
+
+    /// The agent's input ended and it is stopping: whatever the tool holds beyond a call (a scratch folder) is let go.
+    /// A call still running was ended by `cancel_all` first.
+    fn shutdown(&self) {}
 }
 
 pub type Tools = Vec<Arc<dyn Tool>>;
@@ -184,7 +198,7 @@ mod tests {
                 }
             }
 
-            fn run(&self, _: Value, _: &AtomicBool) -> Result<String, String> {
+            fn run(&self, _: &Ctx, _: Value, _: &AtomicBool) -> Result<String, String> {
                 Ok(String::new())
             }
         }
