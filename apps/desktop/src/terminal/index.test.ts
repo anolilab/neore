@@ -460,6 +460,13 @@ describe.skipIf(process.platform === "win32")("a terminal on a server", () => {
             expect(fake.copied).toEqual([]);
         });
 
+        it("is refused once the shell has ended, even if it was never allowed", async () => {
+            hosts[0]?.emit({ exitCode: 255, signal: 0, type: "exit" });
+
+            expect(await programCopy()).toBe(false);
+            expect(fake.copied).toEqual([]);
+        });
+
         it("is revoked when the page reloads", async () => {
             await invoke(TERMINAL_CHANNEL.allowProgramCopy, pageEvent());
             loadEvent(lastWindow(), "did-start-loading");

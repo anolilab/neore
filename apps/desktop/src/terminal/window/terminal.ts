@@ -88,6 +88,8 @@ const copyPrompt = createCopyPrompt({
     },
     lapseMs: ASK_MS,
     show: () => {
+        // Text set as the row appears is what makes the polite live region announce it, as the notice does.
+        $("allow-text").textContent = "This session asked to copy to the clipboard.";
         $("allow").hidden = false;
     },
     write: (text) => quietly(api.programCopy(text)),
@@ -214,7 +216,8 @@ const copyFromProgram = async (text: string): Promise<void> => {
     const { generation } = state;
     const written = await api.programCopy(text);
 
-    if (written || generation !== state.generation) {
+    // A copy parsed after the shell's exit (the view writes asynchronously) is refused for want of a shell; nobody can answer for it.
+    if (written || state.ended || generation !== state.generation) {
         return;
     }
 
