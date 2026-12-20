@@ -1,0 +1,922 @@
+/**
+ * The git worktree engine: gives one thread its own checkout of a repository the person shared, on its own branch, and takes it away again
+ * when nothing in it would be lost.
+ *
+ * Every function takes the shared folder and the worktree's id, never a path: the path is made here, as
+ * `<parent of the folder>/<folder name>.neore-worktrees/<id>`, so nothing signed, typed or read from a repository can steer where this code
+ * creates or removes a folder. That container lies outside every grant, so it is made with an exclusive `mkdir`, its device and inode are
+ * handed back, and a later call must pass them again: a container that is a link, or a different folder from the recorded one, is refused.
+ *
+ * git runs through the one runner the commit uses (`commit.ts`), in the environment `isolatedGitEnvironment` builds, with hooks and the
+ * file-system monitor off, every protocol but https off, and the repository's own config held to the allowlist of `settingsArePlain`.
+ * Large-file filters are not run (`GIT_LFS_SKIP_SMUDGE`), submodules are not initialised or looked into, and nothing from the person's folder is
+ * copied or run. Every refusal is a fixed phrase: no path and no git line leaves this module, because the phrase may be stored by the backend.
+ *
+ * A worktree is removed only when it is clean: nothing tracked changed, no untracked file, no ignored file with content, no merge, rebase or
+ * cherry-pick under way, no commit that only this worktree's HEAD holds, and nothing git is told not to report (a file marked skip-worktree or
+ * assume-unchanged, a folder where a submodule would be). Anything git cannot say for sure counts as not clean. The branch is never deleted. A stash is not looked at (it is
+ * shared by every worktree of the repository), and neither is whether the branch was merged.
+ */
+import { constants } from "node:fs";
+import { access, lstat, mkdir, open, readdir, realpath, rm, rmdir, statfs } from "node:fs/promises";
+import path from "node:path";
+
+import type { Git, GitResult } from "./commit";
+import { CANCELLED, GIT_MISSING, isApprovedFolder, isolatedGitEnvironment, realpathOrEmpty, requireRepo, runGitCommand, SAFE_FLAGS, SETTINGS_REFUSED, TIMED_OUT } from "./commit";
+import { settingsArePlain } from "./git-env";
+
+/** What a folder may hold and how long a step may take; the numbers are provisional, so a caller can narrow them in a test. */
+export interface WorktreeLimits {
+    /** The longest `git worktree add` may take: a checkout of a large repository. */
+    addTimeoutMs: number;
+    /** The most worktrees one folder may have alive. */
+    maxLive: number;
+    /** The least free space left on the volume, in bytes. */
+    minFreeBytes: number;
+    /** The most output of `git status` and `git ls-tree` read; a longer one reads as a failed step, never as an empty one. */
+    outputBytes: number;
+    /** The longest a worktree's path may be on Windows, which the checkout's own files are added to. */
+    windowsPathMax: number;
+}
+
+export const WORKTREE_LIMITS: WorktreeLimits = {
+    addTimeoutMs: 5 * 60_000,
+    maxLive: 10,
+    minFreeBytes: 2 * 1024 ** 3,
+    outputBytes: 64 * 1024 * 1024,
+    windowsPathMax: 200,
+};
+
+/** The free space needed beside the repository's tracked files, as a multiple of their size. */
+const SIZE_MULTIPLE = 2;
+const STEP_TIMEOUT_MS = 90_000;
+const STATUS_TIMEOUT_MS = 3 * 60_000;
+/** Ignored files are measured this many at a time. */
+const STAT_BATCH = 64;
+/** The most branch names tried: the plain one, then `-2` to `-9`. */
+const MAX_ATTEMPTS = 9;
+const PREFIX_MAX_BYTES = 40;
+
+export const DEFAULT_BRANCH_PREFIX = "neore/";
+const CONTAINER_SUFFIX = ".neore-worktrees";
+
+const ID = /^[0-9a-f]{8}$/u;
+const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
+const CONTROL_OR_SPACE = /[\s\p{Cc}\\]/u;
+const REFUSED_CODES = new Set(["EACCES", "EPERM", "EROFS"]);
+const LFS_FILTER_LINE = /\bfilter=lfs\b/u;
+const NEWLINE_END = /\n$/u;
+
+/** Every way this module refuses, each with the one phrase that leaves the computer. */
+export const WORKTREE_PHRASES = {
+    already_exists: "a worktree folder with this name already exists",
+    branch_in_use: "this thread's branch is checked out in another folder",
+    branch_taken: "no free branch name was left for this worktree",
+    cancelled: "the worktree step was cancelled",
+    container_failed: "the folder for worktrees could not be made",
+    container_foreign: "the folder for worktrees is not one this app made",
+    folder_not_approved: "the shared folder is not available on this computer",
+    git_failed: "git could not make or read the worktree",
+    git_missing: GIT_MISSING,
+    invalid_id: "the worktree id is not one this app makes",
+    invalid_prefix: "the branch prefix is not one this app can use",
+    low_disk_space: "there is not enough free disk space for another worktree",
+    not_a_worktree: "that folder is not a worktree of this repository",
+    not_plain_repository: "that folder is not the top of a plain git repository",
+    parent_not_writable: "the folder next to the repository is not writable",
+    path_too_long: "the worktree's path would be too long",
+    remove_failed: "git could not remove the worktree",
+    settings_refused: SETTINGS_REFUSED,
+    size_unknown: "the size of the repository could not be read",
+    timed_out: TIMED_OUT,
+    too_many: "this folder already has as many worktrees as this app keeps",
+} as const;
+
+export type WorktreeReason = keyof typeof WORKTREE_PHRASES;
+
+/** A refusal with a fixed phrase for a message. */
+export class WorktreeRefused extends Error {
+    public readonly reason: WorktreeReason;
+
+    public constructor(reason: WorktreeReason) {
+        super(WORKTREE_PHRASES[reason]);
+        this.name = "WorktreeRefused";
+        this.reason = reason;
+    }
+}
+
+/** Things worth telling the person when a worktree was made. */
+export const WORKTREE_NOTICES = {
+    large_files_skipped: "large files are left as pointers in the worktree",
+    parent_has_changes: "the folder has changes that are not in the worktree",
+    submodules_not_initialised: "submodules are not set up in the worktree",
+} as const;
+
+export type WorktreeNotice = keyof typeof WORKTREE_NOTICES;
+
+/** The device and inode of the container folder, as decimal text: what the registry keeps to know the folder is still the one this app made. */
+export interface ContainerIdentity {
+    dev: string;
+    ino: string;
+}
+
+export interface WorktreeDependencies {
+    /** Free bytes on the volume of a folder; tests swap it. */
+    freeBytes?: (directory: string) => Promise<number>;
+    git?: Git;
+    limits?: Partial<WorktreeLimits>;
+    platform?: NodeJS.Platform;
+}
+
+interface Context {
+    env: NodeJS.ProcessEnv;
+    freeBytes: (directory: string) => Promise<number>;
+    git: Git;
+    limits: WorktreeLimits;
+    platform: NodeJS.Platform;
+}
+
+const contextOf = (dependencies: WorktreeDependencies): Context => {
+    const platform = dependencies.platform ?? process.platform;
+
+    return {
+        // The environment is the real system's, whatever `platform` a test pretends for the path rules.
+        env: isolatedGitEnvironment(process.env, process.platform),
+        freeBytes:
+            dependencies.freeBytes ??
+            (async (directory) => {
+                const { bavail, bsize } = await statfs(directory);
+
+                return Number(bavail) * Number(bsize);
+            }),
+        git: dependencies.git ?? runGitCommand,
+        limits: { ...WORKTREE_LIMITS, ...dependencies.limits },
+        platform,
+    };
+};
+
+/** The id every worktree of a thread carries: 8 lower-case hex digits. */
+export const isWorktreeId = (value: string): boolean => ID.test(value);
+
+/** The container folder next to the repository. */
+export const containerPath = (folderPath: string): string => path.join(path.dirname(folderPath), `${path.basename(folderPath)}${CONTAINER_SUFFIX}`);
+
+/** Where the worktree of this id lives. Made, never read: nothing outside this module names a worktree path. */
+export const worktreePath = (folderPath: string, id: string): string => {
+    if (!isWorktreeId(id)) {
+        throw new WorktreeRefused("invalid_id");
+    }
+
+    return path.join(containerPath(folderPath), id);
+};
+
+/** The prefix with exactly one trailing slash, or a refusal when it cannot start a branch name. */
+const normalisedPrefix = (prefix: string): string => {
+    let end = prefix.length;
+
+    while (end > 0 && prefix[end - 1] === "/") {
+        end -= 1;
+    }
+
+    const stripped = prefix.slice(0, end);
+
+    if (stripped === "" || stripped.startsWith("-") || Buffer.byteLength(stripped) > PREFIX_MAX_BYTES || CONTROL_OR_SPACE.test(stripped) || stripped.includes("//")) {
+        throw new WorktreeRefused("invalid_prefix");
+    }
+
+    return `${stripped}/`;
+};
+
+/** The branch of a worktree: the prefix, the id, and `-2` to `-9` when the plain name is taken by another ref. */
+export const branchName = (prefix: string, id: string, attempt = 1): string => {
+    if (!isWorktreeId(id)) {
+        throw new WorktreeRefused("invalid_id");
+    }
+
+    if (!Number.isSafeInteger(attempt) || attempt < 1 || attempt > MAX_ATTEMPTS) {
+        throw new WorktreeRefused("branch_taken");
+    }
+
+    return `${normalisedPrefix(prefix)}${id}${attempt === 1 ? "" : `-${attempt}`}`;
+};
+
+const REFUSALS = new Map<string, WorktreeReason>([
+    [CANCELLED, "cancelled"],
+    [GIT_MISSING, "git_missing"],
+    [TIMED_OUT, "timed_out"],
+]);
+
+/** Runs git in a folder; a missing git, a deadline and a cancel become their phrases, and anything else git threw is a failed step. */
+type Step = (args: ReadonlyArray<string>, options?: { maxOutputBytes?: number; timeoutMs?: number }) => Promise<GitResult>;
+
+const stepIn = (cwd: string, context: Context, signal: AbortSignal | undefined): Step => async (args, { maxOutputBytes, timeoutMs = STEP_TIMEOUT_MS } = {}) => {
+        if (signal?.aborted === true) {
+            throw new WorktreeRefused("cancelled");
+        }
+
+        try {
+            // Hooks are off for every step, and a status read takes no lock that could race the agent's own git.
+            return await context.git([...SAFE_FLAGS, "-c", "core.hooksPath=", "--no-optional-locks", ...args], { cwd, env: context.env, maxOutputBytes, signal, timeoutMs });
+        } catch (error) {
+            throw new WorktreeRefused(REFUSALS.get(error instanceof Error ? error.message : "") ?? "git_failed");
+        }
+    };
+
+const trimmed = (output: string): string => output.replace(NEWLINE_END, "");
+
+const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === "ENOENT";
+
+const exists = async (target: string): Promise<boolean> => {
+    try {
+        await lstat(target);
+
+        return true;
+    } catch (error) {
+        if (isMissing(error)) {
+            return false;
+        }
+
+        throw error;
+    }
+};
+
+/** The shared folder as the approval holds it: its canonical path, which must still be that path. */
+const approvedFolder = async (folderPath: string, platform: NodeJS.Platform): Promise<string> => {
+    const resolved = await realpathOrEmpty(folderPath);
+
+    if (resolved === "" || !path.isAbsolute(folderPath) || !isApprovedFolder(resolved, folderPath, platform) || path.basename(resolved) === "") {
+        throw new WorktreeRefused("folder_not_approved");
+    }
+
+    return resolved;
+};
+
+/** The container's device and inode, read without following a link; a link, a file or a folder that is not the same one twice is refused. */
+const identityOf = async (container: string): Promise<ContainerIdentity> => {
+    try {
+        const found = await lstat(container, { bigint: true });
+
+        if (found.isSymbolicLink() || !found.isDirectory()) {
+            throw new WorktreeRefused("container_foreign");
+        }
+
+        // Where the system has `O_NOFOLLOW`, the folder is opened that way too, so a link swapped in after the first read is not followed.
+        if (constants.O_NOFOLLOW !== undefined && constants.O_NOFOLLOW !== 0) {
+            // eslint-disable-next-line no-bitwise -- open flags are combined with `|`
+            const handle = await open(container, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+
+            try {
+                const opened = await handle.stat({ bigint: true });
+
+                if (opened.dev !== found.dev || opened.ino !== found.ino) {
+                    throw new WorktreeRefused("container_foreign");
+                }
+            } finally {
+                await handle.close();
+            }
+        }
+
+        // A file system that reports no inode number cannot tell two folders apart, so it cannot vouch for this one.
+        if (found.ino === 0n) {
+            throw new WorktreeRefused("container_failed");
+        }
+
+        return { dev: found.dev.toString(), ino: found.ino.toString() };
+    } catch (error) {
+        throw error instanceof WorktreeRefused ? error : new WorktreeRefused("container_foreign");
+    }
+};
+
+const sameIdentity = (left: ContainerIdentity, right: ContainerIdentity): boolean => left.dev === right.dev && left.ino === right.ino;
+
+interface Container {
+    created: boolean;
+    identity: ContainerIdentity;
+}
+
+/**
+ * Makes the container, or accepts the one this app made before. An existing folder is accepted only with the recorded identity: one that
+ * nobody recorded was not made here, and nothing is created inside it.
+ */
+const ensureContainer = async (container: string, recorded: ContainerIdentity | undefined): Promise<Container> => {
+    try {
+        await mkdir(container);
+    } catch (error) {
+        const { code } = error as NodeJS.ErrnoException;
+
+        if (code !== "EEXIST") {
+            throw new WorktreeRefused(REFUSED_CODES.has(code ?? "") ? "parent_not_writable" : "container_failed");
+        }
+
+        const identity = await identityOf(container);
+
+        if (recorded === undefined || !sameIdentity(identity, recorded)) {
+            throw new WorktreeRefused("container_foreign");
+        }
+
+        return { created: false, identity };
+    }
+
+    return { created: true, identity: await identityOf(container) };
+};
+
+const isWritable = async (directory: string): Promise<boolean> => {
+    try {
+        await access(directory, constants.W_OK);
+
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+/** The sum of the sizes of the files in the last commit, or `undefined` when git could not say (a listing past the limit included). */
+const trackedBytes = async (step: Step, limits: WorktreeLimits): Promise<number | undefined> => {
+    const listing = await step(["ls-tree", "-r", "-l", "-z", "HEAD"], { maxOutputBytes: limits.outputBytes });
+
+    if (listing.code !== 0) {
+        return undefined;
+    }
+
+    let total = 0;
+
+    for (const record of listing.stdout.split("\0")) {
+        // `<mode> <type> <object> <size>\t<name>`: the size is the last field before the tab, and `-` for a submodule.
+        const size = Number(record.split("\t", 1)[0]?.split(" ").at(-1));
+
+        total += Number.isFinite(size) ? size : 0;
+    }
+
+    return total;
+};
+
+const refExists = async (step: Step, branch: string): Promise<boolean> => {
+    const found = await step(["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]);
+
+    return found.code === 0;
+};
+
+/** Whether git lists this branch as checked out in a worktree whose folder is still there, the parent's own included. */
+const isCheckedOut = async (step: Step, branch: string): Promise<boolean> => {
+    const listing = await step(["worktree", "list", "--porcelain", "-z"]);
+
+    if (listing.code !== 0) {
+        throw new WorktreeRefused("git_failed");
+    }
+
+    // Records are separated by an empty field; one whose folder is gone carries a `prunable` field and holds nothing.
+    return listing.stdout.split("\0\0").some((record) => {
+        const fields = record.split("\0");
+
+        return fields.includes(`branch refs/heads/${branch}`) && fields.every((field) => !field.startsWith("prunable"));
+    });
+};
+
+const noticesFor = async (step: Step): Promise<WorktreeNotice[]> => {
+    const notices: WorktreeNotice[] = [];
+    // A failed read is not "nothing changed": the notice is the cautious answer.
+    const changes = await step(["status", "--porcelain=v1", "-z", "--untracked-files=no", "--ignore-submodules=all"]);
+
+    if (changes.code !== 0 || changes.stdout !== "") {
+        notices.push("parent_has_changes");
+    }
+
+    const modules = await step(["ls-tree", "-z", "HEAD", "--", ".gitmodules"]);
+
+    if (modules.stdout !== "") {
+        notices.push("submodules_not_initialised");
+    }
+
+    const attributes = await step(["cat-file", "blob", "HEAD:.gitattributes"]);
+
+    if (attributes.code === 0 && LFS_FILTER_LINE.test(attributes.stdout)) {
+        notices.push("large_files_skipped");
+    }
+
+    return notices;
+};
+
+export interface CreateRequest {
+    /** From the registry: the identity `createWorktree` returned the first time. A container that exists without it is refused. */
+    container?: ContainerIdentity;
+    /** The shared folder's canonical path, from the person's approval. */
+    folderPath: string;
+    /** 8 lower-case hex digits: the thread's worktree id. */
+    id: string;
+    /** How many worktrees of this folder are alive, from the registry. */
+    live: number;
+    /** The branch this thread already has, when it comes back (resume after a removal): reused instead of counted as a collision. */
+    ownBranch?: string;
+    /** The project's branch prefix; `neore/` when absent. */
+    prefix?: string;
+    signal?: AbortSignal;
+}
+
+export type CreateResult =
+    | {
+          base: string;
+          branch: string;
+          container: ContainerIdentity;
+          id: string;
+          notices: WorktreeNotice[];
+          path: string;
+          status: "created";
+      }
+    // Nothing was made and nothing is wrong: the folder is not a repository, or has no commit. The thread starts in the folder, with a notice.
+      | { reason: "no_commits" | "not_a_repository"; status: "not_created" };
+
+const refusalOfRepo = (error: unknown): WorktreeRefused => {
+    if (error instanceof WorktreeRefused) {
+        return error;
+    }
+
+    return new WorktreeRefused(error instanceof Error && error.message === SETTINGS_REFUSED ? "settings_refused" : "not_plain_repository");
+};
+
+interface Target {
+    base: string;
+    branch: string;
+    isNew: boolean;
+}
+
+/** The commit a branch points at, or a refusal when git cannot say. */
+const tipOf = async (step: Step, branch: string): Promise<string> => {
+    const tip = await step(["rev-parse", "--verify", "-q", `refs/heads/${branch}`]);
+
+    if (tip.code !== 0 || !COMMIT_ID.test(trimmed(tip.stdout))) {
+        throw new WorktreeRefused("git_failed");
+    }
+
+    return trimmed(tip.stdout);
+};
+
+/**
+ * The branch the worktree goes on, and the commit it starts from. This thread's own branch comes first wherever it still is, even when a
+ * lower-numbered name is free again; otherwise the first free name.
+ */
+const chooseBranch = async (step: Step, request: CreateRequest, prefix: string, head: string): Promise<Target> => {
+    const format = await step(["check-ref-format", "--branch", branchName(prefix, request.id)]);
+
+    if (format.code !== 0) {
+        throw new WorktreeRefused("invalid_prefix");
+    }
+
+    const names = Array.from({ length: MAX_ATTEMPTS }, (_unused, index) => branchName(prefix, request.id, index + 1));
+
+    if (request.ownBranch !== undefined && names.includes(request.ownBranch) && (await refExists(step, request.ownBranch))) {
+        return { base: await tipOf(step, request.ownBranch), branch: request.ownBranch, isNew: false };
+    }
+
+    for (const branch of names) {
+        // eslint-disable-next-line no-await-in-loop -- the names are tried in order, and at most nine
+        if (!(await refExists(step, branch))) {
+            return { base: head, branch, isNew: true };
+        }
+    }
+
+    throw new WorktreeRefused("branch_taken");
+};
+
+/** Drops git's registration of a worktree folder that is gone, this one's alone: other worktrees whose folders are away (a drive not mounted) are left registered. */
+const forgetMissing = async (step: Step, folder: string): Promise<void> => {
+    await step(["worktree", "remove", "--", folder]);
+};
+
+/** Removes what a failed `worktree add` left: the folder this call made, its registration, and the branch it made while it still points where it started. */
+const undoAdd = async (step: Step, target: Target, folder: string, madeContainer: boolean, container: string): Promise<void> => {
+    try {
+        await rm(folder, { force: true, recursive: true });
+
+        if (madeContainer) {
+            await rmdir(container);
+        }
+    } catch {
+        // The reason of the failure is the answer; a cleanup error would replace it.
+    }
+
+    try {
+        await forgetMissing(step, folder);
+
+        if (target.isNew) {
+            // With the commit it was made at as the expected value, the branch is deleted only while nothing was committed on it.
+            await step(["update-ref", "-d", `refs/heads/${target.branch}`, target.base]);
+        }
+    } catch {
+        // The same: the next attempt finds the branch taken and names another.
+    }
+};
+
+interface Room {
+    folder: string;
+    live: number;
+    target: string;
+}
+
+/** The limits: how many worktrees the folder has, how long the path is, whether the parent can be written, and whether the disk has room for the checkout. */
+const requireRoom = async (context: Context, step: Step, room: Room): Promise<void> => {
+    const { limits } = context;
+
+    if (room.live >= limits.maxLive) {
+        throw new WorktreeRefused("too_many");
+    }
+
+    if (context.platform === "win32" && room.target.length > limits.windowsPathMax) {
+        throw new WorktreeRefused("path_too_long");
+    }
+
+    const parent = path.dirname(room.folder);
+
+    if (!(await isWritable(parent))) {
+        throw new WorktreeRefused("parent_not_writable");
+    }
+
+    const size = await trackedBytes(step, limits);
+
+    if (size === undefined) {
+        throw new WorktreeRefused("size_unknown");
+    }
+
+    const free = await context.freeBytes(parent);
+
+    if (free < limits.minFreeBytes || free < size * SIZE_MULTIPLE) {
+        throw new WorktreeRefused("low_disk_space");
+    }
+};
+
+/**
+ * Makes the worktree of this thread: on `<prefix>/<id>` (or this thread's own branch again), at the folder's current commit, in the
+ * container beside the repository. A folder that is no repository, or has no commit, is `not_created`, not an error. Anything else that
+ * stands in the way is a `WorktreeRefused`; nothing is created before every check has passed.
+ */
+export const createWorktree = async (request: CreateRequest, dependencies: WorktreeDependencies = {}): Promise<CreateResult> => {
+    const context = contextOf(dependencies);
+    const { limits } = context;
+    const prefix = request.prefix ?? DEFAULT_BRANCH_PREFIX;
+
+    // The id and the prefix are checked before anything is read.
+    branchName(prefix, request.id);
+
+    const folder = await approvedFolder(request.folderPath, context.platform);
+    const step = stepIn(folder, context, request.signal);
+    const top = await step(["rev-parse", "--show-toplevel"]);
+
+    // A folder inside a larger repository is not that repository: a worktree would be of the whole of it, so none is made.
+    if (top.code !== 0 || !isApprovedFolder(await realpathOrEmpty(trimmed(top.stdout)), folder, context.platform)) {
+        return { reason: "not_a_repository", status: "not_created" };
+    }
+
+    const head = await step(["rev-parse", "--verify", "-q", "HEAD^{commit}"]);
+
+    if (head.code !== 0 || !COMMIT_ID.test(trimmed(head.stdout))) {
+        return { reason: "no_commits", status: "not_created" };
+    }
+
+    try {
+        await requireRepo(async (args) => await step(args), folder);
+    } catch (error) {
+        throw refusalOfRepo(error);
+    }
+
+    const container = containerPath(folder);
+    const target = path.join(container, request.id);
+
+    await requireRoom(context, step, { folder, live: request.live, target });
+
+    const chosen = await chooseBranch(step, request, prefix, trimmed(head.stdout));
+
+    if (!chosen.isNew && (await isCheckedOut(step, chosen.branch))) {
+        throw new WorktreeRefused("branch_in_use");
+    }
+
+    const notices = await noticesFor(step);
+    const made = await ensureContainer(container, request.container);
+
+    // Whatever was there is not this call's to remove, so a folder already in the way is a refusal before the add, not a cleanup after it.
+    if (await exists(target)) {
+        throw new WorktreeRefused("already_exists");
+    }
+
+    // Flags: no hook (every step), no file-system monitor (`SAFE_FLAGS`), long paths on Windows, no submodule update. Large-file filters stay
+    // pointers through `GIT_LFS_SKIP_SMUDGE` in the environment.
+    let add: GitResult;
+
+    try {
+        // A registration of this folder from an earlier worktree that was deleted by hand would make git refuse the add.
+        await forgetMissing(step, target);
+        add = await step(
+            ["-c", "core.longpaths=true", "-c", "submodule.recurse=false", "worktree", "add", "--quiet", ...(chosen.isNew ? ["-b", chosen.branch] : []), "--", target, chosen.isNew ? chosen.base : chosen.branch],
+            { timeoutMs: limits.addTimeoutMs },
+        );
+    } catch (error) {
+        await undoAdd(stepIn(folder, context, undefined), chosen, target, made.created, container);
+
+        throw error;
+    }
+
+    if (add.code !== 0) {
+        await undoAdd(stepIn(folder, context, undefined), chosen, target, made.created, container);
+
+        throw new WorktreeRefused("git_failed");
+    }
+
+    return { base: chosen.base, branch: chosen.branch, container: made.identity, id: request.id, notices, path: target, status: "created" };
+};
+
+export interface WorktreeRequest {
+    /** From the registry: the identity `createWorktree` returned. */
+    container: ContainerIdentity;
+    /** The shared folder's canonical path, from the person's approval. */
+    folderPath: string;
+    id: string;
+    signal?: AbortSignal;
+}
+
+/** What `inspectWorktree` found. Only `clean` and `missing` allow a removal. */
+export type Inspection =
+    | { status: "clean" }
+    | { status: "missing" }
+    | { reason: WorktreeReason; status: "unreadable" }
+    | {
+          /** Files marked skip-worktree or assume-unchanged, and folders where a submodule would be that hold something: git does not report changes to either. */
+          hidden: number;
+          ignoredBytes: number;
+          ignoredFiles: number;
+          inProgress: boolean;
+          status: "unsaved";
+          tracked: number;
+          /** HEAD is detached and no branch or tag holds its commit, so removing the worktree would leave the commit to be collected. */
+          unreachable: boolean;
+          untracked: number;
+      };
+
+/** The files git leaves in a git directory while a merge, rebase, cherry-pick, revert or bisect is under way. */
+const IN_PROGRESS = ["BISECT_LOG", "CHERRY_PICK_HEAD", "MERGE_HEAD", "REBASE_HEAD", "REVERT_HEAD", "rebase-apply", "rebase-merge", "sequencer"];
+
+interface Located {
+    folder: string;
+    gitDirectory: string;
+    root: string;
+}
+
+/**
+ * Finds the worktree and checks that it is what the registry says: the container is the recorded folder, the worktree is a real folder in it,
+ * and git agrees that it is a linked worktree of this very repository. `undefined` when it is not there at all.
+ */
+const locate = async (request: WorktreeRequest, context: Context, step: (cwd: string) => Step): Promise<Located | undefined> => {
+    if (!isWorktreeId(request.id)) {
+        throw new WorktreeRefused("invalid_id");
+    }
+
+    const folder = await approvedFolder(request.folderPath, context.platform);
+    const container = containerPath(folder);
+
+    if (!(await exists(container))) {
+        return undefined;
+    }
+
+    const root = worktreePath(folder, request.id);
+
+    if (!sameIdentity(await identityOf(container), request.container)) {
+        throw new WorktreeRefused("container_foreign");
+    }
+
+    if (!(await exists(root))) {
+        return undefined;
+    }
+
+    const found = await lstat(root);
+
+    if (found.isSymbolicLink() || !found.isDirectory()) {
+        throw new WorktreeRefused("not_a_worktree");
+    }
+
+    const run = step(root);
+    const [top, absolute, common] = [await run(["rev-parse", "--show-toplevel"]), await run(["rev-parse", "--absolute-git-dir"]), await run(["rev-parse", "--git-common-dir"])];
+
+    if (top.code !== 0 || absolute.code !== 0 || common.code !== 0) {
+        throw new WorktreeRefused("not_a_worktree");
+    }
+
+    const parentGit = await realpathOrEmpty(path.join(folder, ".git"));
+    const gitDirectory = await realpathOrEmpty(trimmed(absolute.stdout));
+    const reportedTop = await realpathOrEmpty(trimmed(top.stdout));
+    const reportedCommon = await realpathOrEmpty(path.resolve(root, trimmed(common.stdout)));
+    const realRoot = await realpath(root);
+    const { platform } = context;
+    const isLinked =
+        parentGit !== "" &&
+        gitDirectory !== "" &&
+        isApprovedFolder(reportedTop, realRoot, platform) &&
+        isApprovedFolder(reportedCommon, parentGit, platform) &&
+        isApprovedFolder(path.dirname(gitDirectory), path.join(parentGit, "worktrees"), platform);
+
+    if (!isLinked) {
+        throw new WorktreeRefused("not_a_worktree");
+    }
+
+    return { folder, gitDirectory, root };
+};
+
+interface StatusCounts {
+    ignored: string[];
+    tracked: number;
+    untracked: number;
+}
+
+/** The records of `git status --porcelain=v2 -z`: changed (`1`, `2`, `u`), untracked (`?`) and ignored (`!`); a rename names its source in one more field. */
+const countStatus = (output: string): StatusCounts => {
+    const counts: StatusCounts = { ignored: [], tracked: 0, untracked: 0 };
+    const fields = output.split("\0");
+
+    for (let index = 0; index < fields.length; index += 1) {
+        const field = fields[index] ?? "";
+
+        if (field.startsWith("1 ") || field.startsWith("u ")) {
+            counts.tracked += 1;
+        } else if (field.startsWith("2 ")) {
+            counts.tracked += 1;
+            index += 1;
+        } else if (field.startsWith("? ")) {
+            counts.untracked += 1;
+        } else if (field.startsWith("! ")) {
+            counts.ignored.push(field.slice(2));
+        }
+    }
+
+    return counts;
+};
+
+interface IgnoredTotals {
+    bytes: number;
+    files: number;
+}
+
+/**
+ * The ignored files that hold something: a file with no bytes is nothing to lose. What cannot be measured, and a folder git did not open, count as
+ * holding something, so a doubt keeps the worktree.
+ */
+const measureIgnored = async (root: string, names: ReadonlyArray<string>): Promise<IgnoredTotals> => {
+    const totals: IgnoredTotals = { bytes: 0, files: 0 };
+
+    for (let start = 0; start < names.length; start += STAT_BATCH) {
+        // eslint-disable-next-line no-await-in-loop -- bounded batches: a tree of ignored files can hold hundreds of thousands
+        const sizes = await Promise.all(
+            names.slice(start, start + STAT_BATCH).map(async (name) => {
+                try {
+                    const found = await lstat(path.join(root, name));
+
+                    return found.isDirectory() ? Infinity : found.size;
+                } catch {
+                    return Infinity;
+                }
+            }),
+        );
+
+        for (const size of sizes) {
+            totals.files += size > 0 ? 1 : 0;
+            totals.bytes += size > 0 && Number.isFinite(size) ? size : 0;
+        }
+    }
+
+    return totals;
+};
+
+const hasInProgressState = async (gitDirectory: string): Promise<boolean> => {
+    const found = await Promise.all(IN_PROGRESS.map(async (name) => await exists(path.join(gitDirectory, name))));
+
+    return found.includes(true);
+};
+
+/** Entries git is told not to report: skip-worktree (`S`) and assume-unchanged (a lower-case tag) in `ls-files -v`, and a folder where a gitlink is that holds anything. */
+const countHidden = async (run: Step, root: string, limits: WorktreeLimits): Promise<number | undefined> => {
+    const flags = await run(["ls-files", "-v", "-z"], { maxOutputBytes: limits.outputBytes });
+    const staged = await run(["ls-files", "-s", "-z"], { maxOutputBytes: limits.outputBytes });
+
+    if (flags.code !== 0 || staged.code !== 0) {
+        return undefined;
+    }
+
+    const flagged = flags.stdout.split("\0").filter((record) => record !== "" && (record[0] === "S" || record[0] !== record[0]?.toUpperCase())).length;
+    const gitlinks = staged.stdout
+        .split("\0")
+        .filter((record) => record.startsWith("160000 "))
+        .map((record) => record.slice(record.indexOf("\t") + 1));
+    const filled = await Promise.all(
+        gitlinks.map(async (name) => {
+            try {
+                const entries = await readdir(path.join(root, name));
+
+                return entries.length > 0;
+            } catch (error) {
+                // A folder that is not there holds nothing; anything else (a file, a link, no access) cannot be shown to hold nothing.
+                return !isMissing(error);
+            }
+        }),
+    );
+
+    return flagged + filled.filter(Boolean).length;
+};
+
+/** Whether the worktree's HEAD is detached on a commit that no branch or tag holds. `undefined` when git could not say. */
+const isUnreachable = async (run: Step): Promise<boolean | undefined> => {
+    const branch = await run(["symbolic-ref", "-q", "HEAD"]);
+
+    if (branch.code === 0) {
+        return false;
+    }
+
+    // Only the refs that outlive the worktree count: `refs/worktree/*` and `refs/bisect/*` live in its own git directory and go with it.
+    const holders = await run(["for-each-ref", "--contains", "HEAD", "--count=1", "--format=%(refname)", "refs/heads", "refs/tags", "refs/remotes"]);
+
+    return holders.code === 0 ? trimmed(holders.stdout) === "" : undefined;
+};
+
+const inspectLocated = async (located: Located, context: Context, signal: AbortSignal | undefined): Promise<Inspection> => {
+    const run = stepIn(located.root, context, signal);
+    // The repository's config is shared by its worktrees: it is held to the same allowlist every time the worktree is touched.
+    const settings = await run(["config", "--local", "--list", "-z"]);
+
+    if (settings.code !== 0 || !settingsArePlain(settings.stdout)) {
+        return { reason: "settings_refused", status: "unreadable" };
+    }
+
+    // `--ignore-submodules=all`: git would otherwise run `git status` inside every nested repository, under that repository's own config and filters.
+    const status = await run(["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignored", "--ignore-submodules=all"], {
+        maxOutputBytes: context.limits.outputBytes,
+        timeoutMs: STATUS_TIMEOUT_MS,
+    });
+    const hidden = await countHidden(run, located.root, context.limits);
+    const unreachable = await isUnreachable(run);
+
+    // A status cut off at the output limit comes back as a failed step: it never reads as an empty one.
+    if (hidden === undefined || unreachable === undefined || status.code !== 0) {
+        return { reason: "git_failed", status: "unreadable" };
+    }
+
+    const counts = countStatus(status.stdout);
+    const ignored = await measureIgnored(located.root, counts.ignored);
+    const inProgress = await hasInProgressState(located.gitDirectory);
+
+    if (!inProgress && !unreachable && hidden === 0 && counts.tracked === 0 && counts.untracked === 0 && ignored.files === 0) {
+        return { status: "clean" };
+    }
+
+    return { hidden, ignoredBytes: ignored.bytes, ignoredFiles: ignored.files, inProgress, status: "unsaved", tracked: counts.tracked, unreachable, untracked: counts.untracked };
+};
+
+/** The inspection, with the one context a removal goes on to use. */
+const inspectWith = async (request: WorktreeRequest, context: Context): Promise<Inspection> => {
+    try {
+        const located = await locate(request, context, (cwd) => stepIn(cwd, context, request.signal));
+
+        return located === undefined ? { status: "missing" } : await inspectLocated(located, context, request.signal);
+    } catch (error) {
+        return { reason: error instanceof WorktreeRefused ? error.reason : "git_failed", status: "unreadable" };
+    }
+};
+
+/**
+ * Whether the worktree holds anything that would be lost by removing it. Reads only; fails closed: a git step that did not finish or whose
+ * output was cut off is `unreadable`, never "nothing there".
+ */
+export const inspectWorktree = async (request: WorktreeRequest, dependencies: WorktreeDependencies = {}): Promise<Inspection> => await inspectWith(request, contextOf(dependencies));
+
+export type RemoveResult =
+    // The folder was not there; a registration git still held for it was dropped.
+    | { status: "missing" }
+    // Something would be lost, or git could not say that nothing would: the folder is untouched.
+    | { inspection: Inspection; status: "kept" }
+    | { status: "removed" };
+
+/**
+ * Removes the worktree's folder and git's registration of it when it is clean, and nothing else: the branch stays, and no `--force` is passed.
+ * `git worktree remove` does not look at ignored files, so the inspection before it is what keeps them. A file made between the inspection and
+ * the removal is not seen.
+ */
+export const removeWorktree = async (request: WorktreeRequest, dependencies: WorktreeDependencies = {}): Promise<RemoveResult> => {
+    const context = contextOf(dependencies);
+    const inspection = await inspectWith(request, context);
+
+    if (inspection.status !== "clean" && inspection.status !== "missing") {
+        return { inspection, status: "kept" };
+    }
+
+    const folder = await approvedFolder(request.folderPath, context.platform);
+    const step = stepIn(folder, context, request.signal);
+
+    const root = worktreePath(folder, request.id);
+
+    if (inspection.status === "missing") {
+        await forgetMissing(step, root);
+
+        return { status: "missing" };
+    }
+
+    const removal = await step(["worktree", "remove", "--", root]);
+
+    if (removal.code !== 0 || (await exists(root))) {
+        throw new WorktreeRefused("remove_failed");
+    }
+
+    return { status: "removed" };
+};
