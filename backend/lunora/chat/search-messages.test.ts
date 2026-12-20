@@ -241,10 +241,15 @@ describe("textSearch with more terms than the index reads", () => {
 });
 
 describe("searchThreads", () => {
-    const titlesFor = async (harness: ReturnType<typeof lunoraTest>, searchQuery: string) => {
+    const titlesFor = async (
+        harness: ReturnType<typeof lunoraTest>,
+        searchQuery: string,
+        scope: { excludeTemporary?: boolean; organizationId?: string | null; pageSize?: number } = {},
+    ) => {
+        const { pageSize = 10, ...rest } = scope;
         const result: any = await harness
             .withIdentity({ userId: OWNER } as never)
-            .query(searchThreads as never, { paginationOpts: { cursor: null, numItems: 10 }, searchQuery } as never);
+            .query(searchThreads as never, { paginationOpts: { cursor: null, numItems: pageSize }, searchQuery, ...rest } as never);
 
         return (result.page as { title: string }[]).map((thread) => thread.title);
     };
@@ -262,6 +267,54 @@ describe("searchThreads", () => {
             });
 
             expect(await titlesFor(harness, "日本")).toEqual(["日本旅行の計画"]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("applies the organization and temporary rules of the short-query scan to an indexed query", async () => {
+        const harness = lunoraTest(schema as never);
+        const titlesIn = async (scope: { excludeTemporary?: boolean; organizationId?: string | null }) => {
+            const titles = await titlesFor(harness, "quarterly", scope);
+
+            return titles.toSorted((a, b) => a.localeCompare(b));
+        };
+
+        try {
+            await harness.run(async (context: any) => {
+                const base = { model: "gpt-4o", status: "active", userId: OWNER };
+
+                await context.db.insert("threads", { ...base, title: "quarterly personal" });
+                await context.db.insert("threads", { ...base, organizationId: "org-1", title: "quarterly in org-1" });
+                await context.db.insert("threads", { ...base, organizationId: "org-2", title: "quarterly in org-2" });
+                await context.db.insert("threads", { ...base, isTemporary: true, organizationId: "org-1", title: "quarterly temporary" });
+            });
+
+            expect(await titlesIn({ organizationId: "org-1" })).toEqual(["quarterly in org-1"]);
+            expect(await titlesIn({ organizationId: null })).toEqual(["quarterly personal"]);
+            expect(await titlesIn({})).toEqual(["quarterly in org-1", "quarterly in org-2", "quarterly personal"]);
+            expect(await titlesIn({ excludeTemporary: false, organizationId: "org-1" })).toEqual(["quarterly in org-1", "quarterly temporary"]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("finds the caller's own organization chats when other organizations' hits fill the index window", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                const base = { model: "gpt-4o", status: "active", userId: OWNER };
+
+                await context.db.insert("threads", { ...base, organizationId: "org-1", title: "budget review" });
+
+                // Four hits of another organization against a first window of two (`pageSize` 1, doubled): the one in scope is read only after widening.
+                for (let i = 0; i < 4; i += 1) {
+                    await context.db.insert("threads", { ...base, organizationId: "org-2", title: "budget" });
+                }
+            });
+
+            expect(await titlesFor(harness, "budget", { organizationId: "org-1", pageSize: 1 })).toEqual(["budget review"]);
         } finally {
             harness.close();
         }

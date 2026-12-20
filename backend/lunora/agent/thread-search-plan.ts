@@ -126,6 +126,14 @@ export const claimHolds = (claim: SearchClaim | undefined, texts: ReadonlyArray<
 export const isSearchEligible = (row: SearchRow): boolean =>
     row.userId !== undefined && !row.deleted && row.deletingAt === undefined && !row.isTemporary && (row.lockedAt === undefined || row.lockedAt === null);
 
+/**
+ * Whether a thread is filed under the organization context a thread list names: `null` is the personal space (no organization),
+ * `undefined` is every context. The in-memory twin of the `by_user_and_organization` clause of `listThreadsByUserId`, for a path
+ * that cannot read through that index (the title and summary search, a pull request's linked threads).
+ */
+export const isInOrganizationScope = (thread: { organizationId?: string | null }, organizationId: string | null | undefined): boolean =>
+    organizationId === undefined || (thread.organizationId ?? null) === organizationId;
+
 /** Whether a thread has MORE than {@link MIN_TURNS_TO_EMBED} user turns. */
 export const hasEnoughTurns = (userTurns: number): boolean => userTurns > MIN_TURNS_TO_EMBED;
 
