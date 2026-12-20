@@ -1,0 +1,313 @@
+//! The session surface of ACP: the handshake, the model catalogue and the options of a session.
+
+use super::*;
+
+pub(super) const MAX_MODELS: usize = 100;
+
+pub(super) const MODES: [(&str, &str); 2] = [
+    ("default", "Default"),
+    ("plan", "Plan: describe changes, make none"),
+];
+
+#[derive(Clone)]
+pub(super) struct ModelEntry {
+    pub(super) value: String,
+    pub(super) name: String,
+    pub(super) context: Option<u64>,
+    pub(super) price: Option<(f64, f64)>,
+}
+
+pub(super) struct Session {
+    pub(super) model: String,
+    pub(super) effort: Effort,
+    pub(super) mode: String,
+    pub(super) cwd: String,
+    pub(super) history: Vec<Message>,
+    pub(super) models: Arc<Vec<ModelEntry>>,
+    pub(super) cost: f64,
+}
+
+pub(super) fn system_prompt(cwd: &str, mode: &str) -> String {
+    let mut text = format!(
+        "You are Neore, a coding agent working in the folder {cwd}. Answer briefly and say what you did. \
+         Never reveal API keys or other secrets."
+    );
+
+    if mode == "plan" {
+        text.push_str(
+            " You are in plan mode: describe the changes you would make and do not make any.",
+        );
+    }
+
+    text
+}
+
+impl Agent {
+    pub(super) fn initialize(&mut self, id: Value) {
+        self.out.send(json!({
+            "id": id,
+            "result": {
+                "protocolVersion": PROTOCOL_VERSION,
+                "agentCapabilities": {
+                    // A saved session is S3b's: until then a session lives as long as this process.
+                    "loadSession": false,
+                    "promptCapabilities": { "image": false, "audio": false, "embeddedContext": false },
+                    "mcpCapabilities": { "http": false, "sse": false },
+                },
+                "agentInfo": { "name": "neore", "title": "Neore", "version": env!("CARGO_PKG_VERSION") },
+                "authMethods": [],
+            },
+        }));
+    }
+
+    /// The models of every provider that is set up: its own list, and the typed id.
+    pub(super) fn models(&mut self) -> Result<Arc<Vec<ModelEntry>>, (i64, String)> {
+        if let Some(models) = &self.models {
+            return Ok(Arc::clone(models));
+        }
+
+        if self.cfg.providers.is_empty() {
+            return Err((
+                -32000,
+                format!("authentication required: {}", self.cfg.setup_hint),
+            ));
+        }
+
+        let (tx, rx) = mpsc::channel();
+
+        for provider in &self.cfg.providers {
+            let (provider, tx) = (Arc::clone(provider), tx.clone());
+
+            thread::spawn(move || {
+                let list = catch_unwind(AssertUnwindSafe(|| provider.list_models()))
+                    .unwrap_or(Err("failed".into()));
+
+                let _ = tx.send((provider.name(), list));
+            });
+        }
+
+        drop(tx);
+
+        let deadline = Instant::now() + self.cfg.list_timeout;
+        let mut found: HashMap<&'static str, Vec<ModelInfo>> = HashMap::new();
+
+        while let Ok((name, list)) =
+            rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        {
+            match list {
+                Ok(list) => {
+                    found.insert(name, list);
+                }
+                // The list is a convenience: a provider that has none, or is slow, still takes a typed model id.
+                Err(reason) => eprintln!("neore-host agent: no model list from {name} ({reason})"),
+            }
+        }
+
+        let mut entries = Vec::new();
+
+        for provider in &self.cfg.providers {
+            for info in found.remove(provider.name()).unwrap_or_default() {
+                entries.push(ModelEntry {
+                    value: format!("{}:{}", provider.name(), info.id),
+                    name: info.name,
+                    context: info.context,
+                    price: info.price,
+                });
+            }
+        }
+
+        entries.truncate(MAX_MODELS);
+
+        if let Some(typed) = self.cfg.typed_model.clone() {
+            // A model id may hold a colon of its own (`llama3:8b`): the part before the first one names a provider only
+            // when a provider of that name is set up.
+            let named = typed
+                .split_once(':')
+                .is_some_and(|(prefix, _)| self.cfg.providers.iter().any(|p| p.name() == prefix));
+            let value = match (named, self.cfg.providers.as_slice()) {
+                (true, _) => typed,
+                (false, [only]) => format!("{}:{typed}", only.name()),
+                (false, _) => {
+                    let names: Vec<String> = self
+                        .cfg
+                        .providers
+                        .iter()
+                        .map(|provider| format!("{}:", provider.name()))
+                        .collect();
+
+                    return Err((
+                        -32603,
+                        format!(
+                            "the typed model id must start with its provider's name ({})",
+                            names.join(" or ")
+                        ),
+                    ));
+                }
+            };
+
+            // The typed id leads, so it is the one a new session starts with.
+            entries.retain(|entry| entry.value != value);
+            entries.insert(
+                0,
+                ModelEntry {
+                    name: value.clone(),
+                    value,
+                    context: None,
+                    price: None,
+                },
+            );
+        }
+
+        if entries.is_empty() {
+            return Err((
+                -32603,
+                format!(
+                    "no model is available: the provider gave no list; {}",
+                    self.cfg.model_hint
+                ),
+            ));
+        }
+
+        let models = Arc::new(entries);
+
+        self.models = Some(Arc::clone(&models));
+
+        Ok(models)
+    }
+
+    pub(super) fn options(&self, session: &Session) -> Value {
+        let list = |values: Vec<(String, String)>| -> Vec<Value> {
+            values
+                .into_iter()
+                .map(|(value, name)| json!({ "value": value, "name": name }))
+                .collect()
+        };
+
+        json!([
+            {
+                "id": "model", "name": "Model", "category": "model", "type": "select",
+                "currentValue": session.model,
+                "options": list(session.models.iter().map(|m| (m.value.clone(), m.name.clone())).collect()),
+            },
+            {
+                "id": "effort", "name": "Reasoning effort", "category": "thought_level", "type": "select",
+                "currentValue": session.effort.id(),
+                "options": list(Effort::ALL.iter().map(|e| (e.id().to_owned(), e.id().to_owned())).collect()),
+            },
+            {
+                "id": "mode", "name": "Mode", "category": "mode", "type": "select",
+                "currentValue": session.mode,
+                "options": list(MODES.iter().map(|(id, name)| ((*id).to_owned(), (*name).to_owned())).collect()),
+            },
+        ])
+    }
+
+    pub(super) fn new_session(&mut self, id: Value, params: &Value) {
+        let Some(cwd) = params
+            .get("cwd")
+            .and_then(Value::as_str)
+            .filter(|cwd| !cwd.is_empty())
+        else {
+            return self.out.send(error_frame(id, -32602, "cwd is required"));
+        };
+        let models = match self.models() {
+            Ok(models) => models,
+            Err((code, message)) => return self.out.send(error_frame(id, code, &message)),
+        };
+
+        self.next_session += 1;
+
+        let session_id = format!("neore-{}-{:x}", self.next_session, std::process::id());
+        let session = Session {
+            model: models[0].value.clone(),
+            effort: Effort::Default,
+            mode: MODES[0].0.to_owned(),
+            cwd: cwd.to_owned(),
+            history: Vec::new(),
+            models,
+            cost: 0.0,
+        };
+        let result = json!({
+            "sessionId": session_id,
+            "configOptions": self.options(&session),
+            "modes": {
+                "currentModeId": session.mode,
+                "availableModes": MODES.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
+            },
+        });
+
+        self.sessions.insert(session_id, session);
+        self.out.send(json!({ "id": id, "result": result }));
+    }
+
+    pub(super) fn set_mode(&mut self, id: Value, params: &Value) {
+        let mode = params.get("modeId").and_then(Value::as_str).unwrap_or("");
+        let session = params
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .and_then(|sid| self.sessions.get_mut(sid));
+
+        match session {
+            Some(session) if MODES.iter().any(|(known, _)| *known == mode) => {
+                session.mode = mode.to_owned();
+                self.out.send(json!({ "id": id, "result": {} }));
+            }
+            _ => self
+                .out
+                .send(error_frame(id, -32602, "unknown session or mode")),
+        }
+    }
+
+    pub(super) fn set_option(&mut self, id: Value, params: &Value) {
+        let text = |key: &str| {
+            params
+                .get(key)
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned()
+        };
+        let (config, value) = (text("configId"), text("value"));
+        let Some(session) = params
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .and_then(|sid| self.sessions.get_mut(sid))
+        else {
+            return self.out.send(error_frame(id, -32602, "unknown session"));
+        };
+        let accepted = match config.as_str() {
+            "model" if session.models.iter().any(|model| model.value == value) => {
+                session.model = value;
+
+                true
+            }
+            "effort" => Effort::parse(&value)
+                .map(|effort| session.effort = effort)
+                .is_some(),
+            "mode" if MODES.iter().any(|(known, _)| *known == value) => {
+                session.mode = value;
+
+                true
+            }
+            _ => false,
+        };
+
+        if !accepted {
+            return self.out.send(error_frame(
+                id,
+                -32602,
+                "that option or value is not offered",
+            ));
+        }
+
+        let options = self.options(&self.sessions[params["sessionId"].as_str().unwrap_or("")]);
+
+        self.out
+            .send(json!({ "id": id, "result": { "configOptions": options } }));
+    }
+
+    pub(super) fn session(&mut self, turn: &Turn) -> &mut Session {
+        self.sessions
+            .get_mut(&turn.session)
+            .expect("a turn's session exists as long as the turn")
+    }
+}

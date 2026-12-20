@@ -79,6 +79,33 @@ const isFinal = (tool: ToolState): boolean => tool.status === "cancelled" || too
 const TOOL_STATUSES = new Set<ToolStatus>(["completed", "failed", "in_progress", "pending"]);
 const STOP_REASONS = new Set<StopReason>(["cancelled", "end_turn", "max_tokens", "max_turn_requests", "refusal"]);
 
+/**
+ * A prompt answered `end_turn` that says in `_meta` that it did not get its answer (Neore's own agent: the model refused its key, was
+ * busy past its retries, ...). An error answer would end the session and the conversation with it, so this keeps the session and ends
+ * only the turn, as failed. The reason is a short code, and what the backend is told is the app's own sentence about it, never the agent's.
+ */
+const TURN_FAILED_META = "neore/turnFailed";
+const FAILURE_CODE = /^[a-z_]{1,32}$/u;
+
+/** How a child the turn spawned and never heard from ends with the turn. */
+const childEndOf = (reason: StopReason, cancelRequested: boolean): "cancelled" | "completed" | "failed" => {
+    if (reason === "cancelled" || cancelRequested) {
+        return "cancelled";
+    }
+
+    return reason === "failed" || reason === "usage_limit" ? "failed" : "completed";
+};
+
+const turnFailureOf = (response: unknown): string | undefined => {
+    const meta = isRecord(response) && isRecord(response._meta) ? response._meta[TURN_FAILED_META] : undefined;
+
+    if (!isRecord(meta)) {
+        return undefined;
+    }
+
+    return `the agent's model did not answer (${typeof meta.reason === "string" && FAILURE_CODE.test(meta.reason) ? meta.reason : "failed"})`;
+};
+
 /** How the backend is told a request ended: an allow option, a reject option, or neither. */
 const resolutionOf = (params: Record<string, unknown>, outcome: PermissionOutcome): "allowed" | "cancelled" | "declined" => {
     if (outcome.outcome === "cancelled") {
@@ -1175,7 +1202,13 @@ export class AgentSession {
             // is sealed once that is recorded, or after a bounded wait, so the command's last output still reaches the turn.
             await this.terminals?.settleKilled(turn.id, KILLED_TERMINAL_WAIT_MS);
 
-            this.finishTurn(turn, STOP_REASONS.has(reason as StopReason) ? (reason as StopReason) : "end_turn");
+            const failure = turnFailureOf(response);
+
+            if (failure === undefined) {
+                this.finishTurn(turn, STOP_REASONS.has(reason as StopReason) ? (reason as StopReason) : "end_turn");
+            } else {
+                this.finishTurn(turn, "failed", failure);
+            }
         } catch (error) {
             if (await this.endOnUsageLimit(turn, error)) {
                 return;
@@ -1340,9 +1373,7 @@ export class AgentSession {
         this.options.lifecycle?.turnEnded();
         this.forgetToolOutput(turn);
         // A child whose spawn call never reported its end is over with the turn: it must not take output from a later one.
-        const childOutcome = reason === "usage_limit" ? "failed" : "completed";
-
-        this.children.endAll(reason === "cancelled" || this.cancelRequested ? "cancelled" : childOutcome);
+        this.children.endAll(childEndOf(reason, this.cancelRequested));
         this.children.discardUnclaimed();
 
         const settleMs = this.options.cancelSettleMs ?? DEFAULT_CANCEL_SETTLE_MS;

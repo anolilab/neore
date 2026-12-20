@@ -725,7 +725,18 @@ jobs:
             - name: "Run the mcp-bridge feature's tests"
               timeout-minutes: 20
               shell: "bash"
-              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features mcp-bridge --test mcp_bridge && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features mcp-bridge --lib mcp_bridge::"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features mcp-bridge --test mcp_bridge && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features mcp-bridge --lib -- mcp_bridge:: net::"
+
+            # The `agent` feature (`neore-host agent`, the first-party coding agent) is off by default too, yet
+            # `host-bundle.mjs` ships the host binary with it. Like the main run it requires the sandbox, so the
+            # sandboxed vectors cannot skip silently; its tests drive the agent against a local scripted model. The
+            # rest of the suite runs without the feature in the step below, so only what the feature adds runs here.
+            - name: "Run the agent feature's tests"
+              timeout-minutes: 20
+              shell: "bash"
+              env:
+                  NEORE_REQUIRE_SANDBOX: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent --test agent_robustness --test agent_binary && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --lib -- agent:: net::"
 
             # Records whether this runner's OpenSSH can multiplex (ControlMaster), for the plan's S5 note. The
             # step fails when it cannot reach a verdict (no sshd, no login), so a broken setup gets fixed.
@@ -756,11 +767,12 @@ jobs:
                   # `cargo tree -i` exits 0 when the package is in the tree and non-zero when it is not,
                   # so the default build is the control that the command can find it at all.
                   cargo tree --manifest-path "$manifest" --target all -e normal,build -i keyring > /dev/null
-                  if cargo tree --manifest-path "$manifest" --no-default-features --target all -e normal,build -i keyring; then
+                  # The host that ships is built with `--features agent` (`host-bundle.mjs`), so that is the graph checked.
+                  if cargo tree --manifest-path "$manifest" --no-default-features --features agent --target all -e normal,build -i keyring; then
                       echo "keyring is in the neore-host dependency tree" >&2
                       exit 1
                   fi
-                  cargo build --manifest-path "$manifest" --release --no-default-features --bin neore-host
+                  cargo build --manifest-path "$manifest" --release --no-default-features --features agent --bin neore-host
                   binary=packages/device-core/target/release/neore-host
                   # Captured first: under pipefail an early `grep -q` exit could SIGPIPE the producer and hide a match.
                   deps="$(ldd "$binary")"
@@ -778,17 +790,34 @@ jobs:
             # The binary that gets copied to a remote machine must not depend on that machine's libc.
             # A static musl build runs on any Linux of the same architecture, so it is built, checked for
             # dynamic dependencies, and put through the stdio tests (`NEORE_HOST_BIN` points them at it).
+            # `--features agent` links aws-lc (C), and the runner has no musl cross compiler (the release `host` job
+            # needs the same one): zig's `cc` builds it for both targets. Its variables reach the next step.
+            - name: "Install a C compiler for the musl targets"
+              if: "matrix.os == 'ubuntu-22.04'"
+              shell: "bash"
+              run: "bash .github/scripts/musl-cross.sh"
+
             - name: "Build neore-host static (musl) and run the stdio tests against it"
               if: "matrix.os == 'ubuntu-22.04'"
               shell: "bash"
               env:
                   NEORE_REQUIRE_SANDBOX: "1"
+                  # As the release `host` job links them: rustc's own linker for both targets.
+                  CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: "rust-lld"
+                  CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: "rust-lld"
               run: |
                   set -euo pipefail
                   bash .github/scripts/apt-retry.sh sudo apt-get install -y musl-tools
-                  rustup target add x86_64-unknown-linux-musl
+                  rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
                   manifest=packages/device-core/Cargo.toml
-                  cargo build --manifest-path "$manifest" --release --no-default-features --bin neore-host --target x86_64-unknown-linux-musl
+                  # What the release `host` job ships: the aarch64 build too, linked by rust-lld, and static.
+                  cargo build --manifest-path "$manifest" --release --no-default-features --features agent --bin neore-host --target aarch64-unknown-linux-musl
+                  arm="$PWD/packages/device-core/target/aarch64-unknown-linux-musl/release/neore-host"
+                  if readelf -l "$arm" | grep -q INTERP || readelf -d "$arm" | grep -q NEEDED; then
+                      echo "neore-host (aarch64) is dynamically linked" >&2
+                      exit 1
+                  fi
+                  cargo build --manifest-path "$manifest" --release --no-default-features --features agent --bin neore-host --target x86_64-unknown-linux-musl
                   binary="$PWD/packages/device-core/target/x86_64-unknown-linux-musl/release/neore-host"
                   file "$binary"
                   ldd "$binary" || true
@@ -797,6 +826,8 @@ jobs:
                       echo "neore-host is dynamically linked" >&2
                       exit 1
                   fi
+                  # The shipped binary carries the agent: it starts and ends with its input.
+                  "$binary" agent < /dev/null
                   NEORE_HOST_BIN="$binary" cargo test --manifest-path "$manifest" --no-default-features --test host_stdio
 
     # Packages the desktop shell without signing, so a packager break (the xmldom override,
@@ -890,7 +921,9 @@ jobs:
             - name: "Cache Rust build"
               uses: "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0" # v2.9.3
               with:
-                  workspaces: "packages/device-core-node -> target"
+                  workspaces: |
+                      packages/device-core-node -> target
+                      packages/device-core -> target
 
             - name: "Build the device-execution addon"
               run: "pnpm --filter @neore/device-core-node run build"
@@ -910,6 +943,17 @@ jobs:
             # shell is gone after quit. Only the terminal cases run here; the rest of the suite is not green yet.
             - name: "Run the terminal end-to-end tests"
               run: "pnpm --filter @neore/desktop exec playwright test --grep terminal"
+
+            # Neore's own agent through the desktop's real session code. The unit test skips when no binary is built,
+            # so a missing one would pass unseen: here it is built, and a missing one fails.
+            - name: "Build neore-host with the agent feature"
+              run: "cargo build --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --bin neore-host"
+
+            - name: "Run the first-party agent's desktop test"
+              env:
+                  NEORE_HOST_BIN: "${{ github.workspace }}/packages/device-core/target/debug/neore-host"
+                  NEORE_REQUIRE_AGENT_BIN: "1"
+              run: "pnpm --filter @neore/desktop exec vitest run src/acp/agent-binary.test.ts"
 
     # The Windows half of the desktop check, for the terminal: its shell runs on ConPTY, which only a Windows
     # runner can exercise. It builds the addon and the bundles, runs the terminal's unit and real-pty tests, packages

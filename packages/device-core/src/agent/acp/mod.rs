@@ -1,0 +1,322 @@
+//! The agent's side of ACP version 1, and the loop of a turn.
+//!
+//! One thread reads standard input and nothing else, so a cancel or a permission answer is seen while a model call or a
+//! tool is running. Each model call and each tool runs on a thread of its own and reports through the same channel.
+//! The main thread is the only writer of the output, so once a prompt is answered nothing more of that turn can be sent.
+
+mod exec;
+mod model;
+mod out;
+mod session;
+mod turn;
+
+use std::collections::HashMap;
+use std::io::{BufRead, Write};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+
+pub use self::exec::{read_outcome, Outcome};
+use self::out::*;
+use self::session::*;
+use super::provider::{
+    Block, Completion, Delta, Effort, Message, ModelInfo, Provider, ProviderError, Request, Role,
+    Stop,
+};
+use super::tools::{self, Tool, Tools};
+
+pub const PROTOCOL_VERSION: u64 = 1;
+
+pub struct Config {
+    pub providers: Vec<Arc<dyn Provider>>,
+    pub tools: Tools,
+    /// `provider:model` (or a bare model id when one provider is set up): the model for a provider with no list.
+    pub typed_model: Option<String>,
+    /// How a person sets a provider up, said when a session opens with none (the words belong to whoever reads the
+    /// environment: `config_from_env`).
+    pub setup_hint: String,
+    /// How a person names a model, said when no provider gave a list.
+    pub model_hint: String,
+    pub step_cap: u32,
+    pub empty_retries: u32,
+    /// Retries of a busy or dropped model, each after twice the pause before.
+    pub retries: u32,
+    pub backoff: Duration,
+    /// Fractions of the conversation kept by each retry of a call that was too long for the model.
+    pub shrink_targets: Vec<f64>,
+    pub first_byte: Duration,
+    pub idle: Duration,
+    pub total: Duration,
+    pub list_timeout: Duration,
+    pub max_tokens: u32,
+    /// The context size reported when the provider's list says none.
+    pub default_context: u64,
+    /// US dollars per token, input and output, for a model whose list gives no price.
+    pub price: Option<(f64, f64)>,
+}
+
+impl Config {
+    pub fn new(providers: Vec<Arc<dyn Provider>>) -> Config {
+        Config {
+            providers,
+            tools: Vec::new(),
+            typed_model: None,
+            setup_hint: "set up a provider".into(),
+            model_hint: "name a model".into(),
+            step_cap: 50,
+            empty_retries: 5,
+            retries: 4,
+            backoff: Duration::from_secs(2),
+            shrink_targets: vec![0.75, 0.5, 0.25],
+            first_byte: Duration::from_secs(120),
+            idle: Duration::from_secs(90),
+            total: Duration::from_secs(15 * 60),
+            list_timeout: Duration::from_secs(4),
+            max_tokens: 16_384,
+            default_context: 128_000,
+            price: None,
+        }
+    }
+}
+
+enum Ev {
+    Input(Value),
+    Eof,
+    Model(u64, ModelEv),
+    Tool(u64, Result<String, String>),
+}
+
+enum ModelEv {
+    Delta(Delta),
+    Done(Result<Completion, ProviderError>),
+}
+
+/// How a turn ends.
+enum End {
+    Done(&'static str),
+    Cancelled,
+    /// The per-prompt cap of model calls.
+    Cap,
+    /// The model could not answer: a short code for the host, and the words for the person.
+    Failed {
+        code: &'static str,
+        message: String,
+    },
+    /// The pipe closed: nothing can be answered.
+    Closed,
+}
+
+enum Wake {
+    Model(ModelEv),
+    Tool(Result<String, String>),
+    /// A frame was handled; look at the turn again.
+    Input,
+    Timeout,
+    Cancelled,
+    Closed,
+}
+
+struct Turn {
+    session: String,
+    cancelled: bool,
+    calls: u32,
+    /// How many of the shrink targets this prompt has used up.
+    shrink: usize,
+    /// The model call and the tool run this turn is waiting for (0: none).
+    call: u64,
+    tool: u64,
+    cancel: Arc<AtomicBool>,
+    answers: HashMap<u64, Value>,
+    /// Tool calls shown as pending or running, which a cancel or an error closes.
+    open: Vec<String>,
+}
+
+impl End {
+    fn failed(code: &'static str, message: impl Into<String>) -> End {
+        End::Failed {
+            code,
+            message: message.into(),
+        }
+    }
+}
+
+struct Agent {
+    cfg: Config,
+    tx: Sender<Ev>,
+    rx: Receiver<Ev>,
+    out: Out,
+    /// Standard input ended: nothing more will come, and what is running is ended.
+    input_ended: bool,
+    sessions: HashMap<String, Session>,
+    models: Option<Arc<Vec<ModelEntry>>>,
+    next_session: u64,
+    next_request: u64,
+    next_call: u64,
+}
+
+/// Serves ACP on `input` and `output` until the input ends.
+pub fn run<R: BufRead + Send + 'static, W: Write + Send + 'static>(
+    input: R,
+    output: W,
+    cfg: Config,
+) {
+    let (tx, rx) = mpsc::channel();
+    let reader = tx.clone();
+
+    thread::spawn(move || {
+        for line in input.lines() {
+            let Ok(line) = line else { break };
+
+            if line.trim().is_empty() {
+                continue;
+            }
+
+            match serde_json::from_str::<Value>(&line) {
+                Ok(frame) => {
+                    if reader.send(Ev::Input(frame)).is_err() {
+                        return;
+                    }
+                }
+                Err(_) => eprintln!("neore-host agent: a line that is not JSON was ignored"),
+            }
+        }
+
+        let _ = reader.send(Ev::Eof);
+    });
+
+    let mut agent = Agent {
+        cfg,
+        tx,
+        rx,
+        out: Out {
+            writer: Box::new(output),
+            closed: false,
+        },
+        input_ended: false,
+        sessions: HashMap::new(),
+        models: None,
+        next_session: 0,
+        next_request: 0,
+        next_call: 0,
+    };
+
+    while !agent.out.closed && !agent.input_ended {
+        match agent.rx.recv() {
+            Ok(Ev::Input(frame)) => agent.handle(frame, None),
+            Ok(Ev::Eof) | Err(_) => break,
+            // The late word of a call or a tool of a turn that is over.
+            Ok(_) => {}
+        }
+    }
+}
+
+impl Agent {
+    /// The next thing that matters to `turn`. Frames from the client are handled here, so a cancel is never left waiting.
+    fn wait(&mut self, turn: &mut Turn, until: Option<Instant>) -> Wake {
+        loop {
+            if turn.cancelled {
+                return Wake::Cancelled;
+            }
+
+            if self.out.closed {
+                return Wake::Closed;
+            }
+
+            let event = match until {
+                None => self.rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                Some(until) => self
+                    .rx
+                    .recv_timeout(until.saturating_duration_since(Instant::now())),
+            };
+
+            match event {
+                Err(RecvTimeoutError::Timeout) => return Wake::Timeout,
+                Err(RecvTimeoutError::Disconnected) | Ok(Ev::Eof) => {
+                    self.input_ended = true;
+
+                    return Wake::Closed;
+                }
+                Ok(Ev::Input(frame)) => {
+                    self.handle(frame, Some(turn));
+
+                    return Wake::Input;
+                }
+                Ok(Ev::Model(call, event)) if call == turn.call => return Wake::Model(event),
+                Ok(Ev::Tool(run, result)) if run == turn.tool => return Wake::Tool(result),
+                // The late word of a call or a tool nobody waits for.
+                Ok(_) => {}
+            }
+        }
+    }
+
+    fn pause(&mut self, turn: &mut Turn, duration: Duration) -> Result<(), End> {
+        let until = Instant::now() + duration;
+
+        loop {
+            match self.wait(turn, Some(until)) {
+                Wake::Timeout => return Ok(()),
+                Wake::Cancelled => return Err(End::Cancelled),
+                Wake::Closed => return Err(End::Closed),
+                _ => {}
+            }
+        }
+    }
+
+    fn handle(&mut self, frame: Value, turn: Option<&mut Turn>) {
+        let method = frame
+            .get("method")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let id = frame.get("id").cloned();
+        let params = frame.get("params").cloned().unwrap_or(Value::Null);
+
+        match (method.as_deref(), id) {
+            // An answer to something the agent asked.
+            (None, Some(id)) => {
+                if let (Some(turn), Some(id)) = (turn, id.as_u64()) {
+                    turn.answers.insert(id, frame);
+                }
+            }
+            (Some("session/cancel"), None) => {
+                if let Some(turn) = turn {
+                    if params
+                        .get("sessionId")
+                        .and_then(Value::as_str)
+                        .is_none_or(|id| id == turn.session)
+                    {
+                        self.cancel(turn);
+                    }
+                }
+            }
+            (Some("initialize"), Some(id)) => self.initialize(id),
+            (Some("session/new"), Some(id)) => self.new_session(id, &params),
+            (Some("session/set_mode"), Some(id)) => self.set_mode(id, &params),
+            (Some("session/set_config_option"), Some(id)) => self.set_option(id, &params),
+            (Some("session/prompt"), Some(id)) if turn.is_some() => {
+                self.out.send(error_frame(
+                    id,
+                    -32600,
+                    "a prompt is already running in this session",
+                ));
+            }
+            (Some("session/prompt"), Some(id)) => self.prompt(id, &params),
+            (Some(_), Some(id)) => self.out.send(error_frame(id, -32601, "method not found")),
+            _ => {}
+        }
+    }
+
+    /// The first thing a cancel does is end every process a tool started; nothing waits for anything else first.
+    fn cancel(&mut self, turn: &mut Turn) {
+        for tool in &self.cfg.tools {
+            tool.cancel_all();
+        }
+
+        turn.cancel.store(true, Ordering::SeqCst);
+        turn.cancelled = true;
+    }
+}

@@ -1,0 +1,229 @@
+//! The tools of a reply: permission, the run on a thread of its own, and the result that goes back to the model.
+
+use super::*;
+
+use crate::acp_permission::{ALLOW_ONCE, REJECT_ONCE};
+
+/// The ids of the two options a request offers; the host answers with one of them.
+const ALLOW_ID: &str = "allow";
+const REJECT_ID: &str = "reject";
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Allow,
+    Reject,
+    Cancelled,
+}
+
+/// What the person answered. Only a selection of the one allow option is approval: a refusal, a cancel, another option's
+/// id, an error and a malformed answer are all a refusal.
+pub fn read_outcome(response: &Value, allow_id: &str) -> Outcome {
+    let outcome = response.pointer("/result/outcome");
+    let named = |key: &str| {
+        outcome
+            .and_then(|outcome| outcome.get(key))
+            .and_then(Value::as_str)
+    };
+
+    match named("outcome") {
+        Some("selected") if named("optionId") == Some(allow_id) => Outcome::Allow,
+        Some("cancelled") => Outcome::Cancelled,
+        _ => Outcome::Reject,
+    }
+}
+
+impl Agent {
+    /// Runs the calls of one reply in order. Every call gets a result, also those a cancel or a failure cut short.
+    pub(super) fn run_tools(
+        &mut self,
+        turn: &mut Turn,
+        calls: Vec<(String, String, Result<Value, String>)>,
+    ) -> (Vec<Block>, Option<End>) {
+        let mut results: Vec<Block> = Vec::new();
+        let mut ended = None;
+
+        for (id, name, input) in &calls {
+            if ended.is_some() {
+                results.push(Block::ToolResult {
+                    id: id.clone(),
+                    content: "cancelled before it ran".into(),
+                    is_error: true,
+                });
+
+                continue;
+            }
+
+            match self.run_tool(turn, id, name, input) {
+                Ok((content, is_error)) => results.push(Block::ToolResult {
+                    id: id.clone(),
+                    content,
+                    is_error,
+                }),
+                Err(end) => {
+                    results.push(Block::ToolResult {
+                        id: id.clone(),
+                        content: "cancelled before it finished".into(),
+                        is_error: true,
+                    });
+                    ended = Some(end);
+                }
+            }
+        }
+
+        (results, ended)
+    }
+
+    pub(super) fn run_tool(
+        &mut self,
+        turn: &mut Turn,
+        id: &str,
+        name: &str,
+        input: &Result<Value, String>,
+    ) -> Result<(String, bool), End> {
+        let Some(tool) = tools::find(&self.cfg.tools, name).cloned() else {
+            let known: Vec<String> = self.cfg.tools.iter().map(|tool| tool.spec().name).collect();
+            let message = format!(
+                "there is no tool named {name}; the tools are: {}",
+                known.join(", ")
+            );
+
+            self.tool_call(
+                turn,
+                id,
+                &format!("Unknown tool {name}"),
+                "other",
+                ToolStatus::Failed,
+                None,
+            );
+
+            return Ok((message, true));
+        };
+        let input = match input {
+            Ok(input) => input.clone(),
+            Err(message) => {
+                self.tool_call(
+                    turn,
+                    id,
+                    &tool.spec().name,
+                    tool.kind(),
+                    ToolStatus::Failed,
+                    None,
+                );
+
+                return Ok((message.clone(), true));
+            }
+        };
+        let title = tool.title(&input);
+
+        self.tool_call(
+            turn,
+            id,
+            &title,
+            tool.kind(),
+            ToolStatus::Pending,
+            Some(&input),
+        );
+
+        if tool.needs_permission(&input) {
+            match self.ask(turn, id, &title, tool.kind(), &input)? {
+                Outcome::Allow => {}
+                Outcome::Reject | Outcome::Cancelled => {
+                    self.tool_update(turn, id, ToolStatus::Failed, Some("declined"));
+
+                    return Ok((
+                        "the person declined this call; do not repeat it, ask what to do instead"
+                            .into(),
+                        true,
+                    ));
+                }
+            }
+        }
+
+        self.tool_update(turn, id, ToolStatus::InProgress, None);
+
+        let result = self.run_on_thread(turn, tool, input)?;
+
+        match &result {
+            Ok(text) => self.tool_update(turn, id, ToolStatus::Completed, Some(text)),
+            Err(text) => self.tool_update(turn, id, ToolStatus::Failed, Some(text)),
+        }
+
+        Ok(match result {
+            Ok(text) => (text, false),
+            Err(text) => (text, true),
+        })
+    }
+
+    pub(super) fn run_on_thread(
+        &mut self,
+        turn: &mut Turn,
+        tool: Arc<dyn Tool>,
+        input: Value,
+    ) -> Result<Result<String, String>, End> {
+        self.next_call += 1;
+
+        let run = self.next_call;
+        let (tx, cancel) = (self.tx.clone(), Arc::clone(&turn.cancel));
+
+        turn.tool = run;
+
+        thread::spawn(move || {
+            let result = catch_unwind(AssertUnwindSafe(|| tool.run(input, &cancel)))
+                .unwrap_or_else(|_| Err("the tool failed unexpectedly".into()));
+
+            let _ = tx.send(Ev::Tool(run, result));
+        });
+
+        loop {
+            match self.wait(turn, None) {
+                Wake::Tool(result) => {
+                    turn.tool = 0;
+
+                    return Ok(result);
+                }
+                Wake::Cancelled => return Err(End::Cancelled),
+                Wake::Closed => return Err(End::Closed),
+                _ => {}
+            }
+        }
+    }
+
+    /// `session/request_permission`: always an allow-once and a reject-once, never an "always".
+    pub(super) fn ask(
+        &mut self,
+        turn: &mut Turn,
+        id: &str,
+        title: &str,
+        kind: &str,
+        input: &Value,
+    ) -> Result<Outcome, End> {
+        self.next_request += 1;
+
+        let request = self.next_request;
+
+        self.out.send(json!({
+            "id": request,
+            "method": "session/request_permission",
+            "params": {
+                "sessionId": turn.session,
+                "toolCall": { "toolCallId": id, "title": title, "kind": kind, "status": ToolStatus::Pending.as_str(), "rawInput": input },
+                "options": [
+                    { "optionId": ALLOW_ID, "name": "Allow once", "kind": ALLOW_ONCE },
+                    { "optionId": REJECT_ID, "name": "Reject", "kind": REJECT_ONCE },
+                ],
+            },
+        }));
+
+        loop {
+            if let Some(answer) = turn.answers.remove(&request) {
+                return Ok(read_outcome(&answer, ALLOW_ID));
+            }
+
+            match self.wait(turn, None) {
+                Wake::Cancelled => return Err(End::Cancelled),
+                Wake::Closed => return Err(End::Closed),
+                _ => {}
+            }
+        }
+    }
+}

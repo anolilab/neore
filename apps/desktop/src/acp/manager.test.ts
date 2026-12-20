@@ -259,6 +259,22 @@ describe("a session", () => {
         });
     });
 
+    it("ends a turn the agent says it could not answer as failed, keeps the session and answers the next prompt", async () => {
+        const id = await start();
+
+        manager.send(id, "failmeta");
+        await idle(id);
+
+        expect(snapshot(id).turns[0]).toMatchObject({ stopReason: "failed", text: "The model could not answer" });
+        expect(snapshot(id).status).toBe("idle");
+
+        manager.send(id, "hello");
+        await expect.poll(() => snapshot(id).turns[1]?.stopReason, { timeout: 8000 }).toBe("end_turn");
+
+        expect(snapshot(id).turns[1]).toMatchObject({ text: "Hello world" });
+        expect(scratch.violations()).toEqual([]);
+    });
+
     it("answers a prompt", async () => {
         const id = await start();
 
