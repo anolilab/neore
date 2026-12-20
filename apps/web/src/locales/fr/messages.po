@@ -10403,6 +10403,7 @@ msgid "Create bot"
 msgstr "Créer un bot"
 
 #: src/components/command-palette.tsx
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Create branch"
 msgstr "Créer une branche"
@@ -10561,6 +10562,7 @@ msgstr "Crée un lien à usage unique, valable 7 jours. Toute personne connecté
 msgid "Creating bot…"
 msgstr "Création du bot…"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Creating branch..."
 msgstr "Création de la branche..."
@@ -14850,6 +14852,7 @@ msgstr "Impossible de créer un code d’appairage"
 msgid "Failed to create API key"
 msgstr "Impossible de créer la clé API"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Failed to create branch"
 msgstr "Impossible de créer la branche"

@@ -10403,6 +10403,7 @@ msgid "Create bot"
 msgstr "Utwórz bota"
 
 #: src/components/command-palette.tsx
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Create branch"
 msgstr "Utwórz gałąź"
@@ -10561,6 +10562,7 @@ msgstr "Tworzy jednorazowy link ważny przez 7 dni. Kto otworzy go po zalogowani
 msgid "Creating bot…"
 msgstr "Tworzenie bota…"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Creating branch..."
 msgstr "Tworzenie gałęzi..."
@@ -14850,6 +14852,7 @@ msgstr "Nie udało się utworzyć kodu parowania"
 msgid "Failed to create API key"
 msgstr "Nie udało się utworzyć klucza API"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Failed to create branch"
 msgstr "Nie udało się utworzyć gałęzi"

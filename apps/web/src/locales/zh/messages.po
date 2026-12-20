@@ -10403,6 +10403,7 @@ msgid "Create bot"
 msgstr "创建机器人"
 
 #: src/components/command-palette.tsx
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Create branch"
 msgstr "创建分支"
@@ -10561,6 +10562,7 @@ msgstr "创建一个一次性链接，有效期 7 天。任何已登录的人打
 msgid "Creating bot…"
 msgstr "正在创建机器人…"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Creating branch..."
 msgstr "正在创建分支..."
@@ -14850,6 +14852,7 @@ msgstr "创建配对码失败"
 msgid "Failed to create API key"
 msgstr "创建 API 密钥失败"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Failed to create branch"
 msgstr "创建分支失败"

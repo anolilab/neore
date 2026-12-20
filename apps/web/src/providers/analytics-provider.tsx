@@ -180,11 +180,14 @@ const restoreBearerTable = (posthog: PostHogInterface): void => {
 };
 
 /**
- * A navigation inside the app to a bearer page, or off one. PostHog is running with the page's normal options when the router moves to a
- * bearer page, so the table is applied to the live client at once: `set_config` stops a running recording and the observers and keeps
- * the lazy loader from fetching more. Only a key that differs is replaced, and only what the guard replaced is put back when the location
- * leaves bearer pages, so it never turns on anything it did not turn off: a page load that STARTED on a bearer page already holds the
- * table from `posthogOptionsForPath` and stays as start-up made it. The address is read by `isBearerPage`, as everywhere.
+ * A move inside the app onto a bearer page, or off one. PostHog is running with the page's normal options when the router moves to a
+ * bearer page, so the table is applied to the live client at once. `set_config` re-reads the options of the recorder, dead-click,
+ * heatmap, exception and survey extensions, so a running recording stops and none starts; it does not reach an observer already
+ * running for web vitals (start-up options keep that one off on a page load that begins on the link). Only a key that differs is
+ * replaced, and only what the guard replaced is put back when the location leaves bearer pages, so it never turns on anything it did not
+ * turn off: a page load that STARTED on a bearer page already holds the table from `posthogOptionsForPath` and stays as start-up made it.
+ * The address is read by `isBearerPage`, as everywhere. Putting the options back re-reads them too, and a recorder that starts takes a
+ * snapshot of the page as it is: callers lift only once the new page is rendered (`PostHogBearerPageGuard`).
  */
 export const guardBearerPage = (posthog: PostHogInterface | undefined, pathname: string, search: string): void => {
     if (!posthog?.__loaded) {
@@ -199,19 +202,29 @@ export const guardBearerPage = (posthog: PostHogInterface | undefined, pathname:
 };
 
 /**
- * Applies `guardBearerPage` to every move of the router. Subscribes before the navigation loads anything: `onResolved` would run after
- * the snapshot's DOM exists, by which time a running recording has buffered the chat's text.
+ * Applies `guardBearerPage` to every move of the router: tightens before the navigation loads anything (`onBeforeNavigate`; `onResolved`
+ * would run after the snapshot's DOM exists, by which time a running recording has buffered the chat's text) and loosens only once the
+ * new page is rendered (`onRendered`, which the router emits after the new matches are committed): at `onBeforeNavigate` the snapshot is
+ * still on screen, and a recorder started then would take a full snapshot of it.
  */
 export const PostHogBearerPageGuard: FC = () => {
     const router = useRouter();
 
-    useEffect(
-        () =>
-            router.subscribe("onBeforeNavigate", ({ toLocation }) => {
+    useEffect(() => {
+        const stopBefore = router.subscribe("onBeforeNavigate", ({ toLocation }) => {
+            if (isBearerPage(toLocation.pathname, toLocation.searchStr)) {
                 guardBearerPage(getPostHog(), toLocation.pathname, toLocation.searchStr);
-            }),
-        [router],
-    );
+            }
+        });
+        const stopRendered = router.subscribe("onRendered", ({ toLocation }) => {
+            guardBearerPage(getPostHog(), toLocation.pathname, toLocation.searchStr);
+        });
+
+        return () => {
+            stopBefore();
+            stopRendered();
+        };
+    }, [router]);
 
     return null;
 };

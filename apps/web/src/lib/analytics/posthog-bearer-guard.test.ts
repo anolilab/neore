@@ -38,16 +38,31 @@ describe("moving from a normal page to a snapshot link inside the app", () => {
         expect(started.requests.length).toBeGreaterThan(0);
         expect(posthog.config.disable_session_recording).toBeFalsy();
 
+        // The recorder cannot run in jsdom, so what is asserted is what it is asked: every `set_config` makes it read `disable_session_recording`
+        // again (`startIfEnabledOrStop`), and a running recording stops on exactly that call. Record the option as it stood at each call.
+        const recorder = posthog.sessionRecording as unknown as { startIfEnabledOrStop: () => void };
+
+        expect(recorder).toBeDefined();
+
+        const original = recorder.startIfEnabledOrStop.bind(recorder);
+        const askedWhile: unknown[] = [];
+
+        vi.spyOn(recorder, "startIfEnabledOrStop").mockImplementation(() => {
+            askedWhile.push(posthog.config.disable_session_recording);
+            original();
+        });
+
         // The router moves to the snapshot link (the address is read by `isBearerPage`, here with the token in the path).
         guardBearerPage(posthog, `/snapshot/${TOKEN}`, "");
 
         expect(heldOptions()).toStrictEqual(BEARER_PAGE_EXTENSION_OPTIONS);
-        // The recorder reads the option again: a recording that was running stops, and none is started while the page stays.
-        expect(posthog.sessionRecordingStarted()).toBe(false);
+        // The recorder was told to stop, with the option already on, and was not asked again.
+        expect(askedWhile).toStrictEqual([true]);
 
         // Another move inside bearer pages keeps what the first one held: the way back puts back the original values, not the table's.
         guardBearerPage(posthog, `/snapshot/${"78".repeat(32)}`, "");
         expect(heldOptions()).toStrictEqual(BEARER_PAGE_EXTENSION_OPTIONS);
+        expect(askedWhile).toStrictEqual([true]);
 
         expect(extensionScripts()).toStrictEqual(scriptsBefore);
 
@@ -55,6 +70,9 @@ describe("moving from a normal page to a snapshot link inside the app", () => {
         guardBearerPage(posthog, "/chat", "");
 
         expect(heldOptions()).toStrictEqual(before);
+        // The recorder is asked once more, with the option off again.
+        expect(askedWhile).toHaveLength(2);
+        expect(askedWhile[1]).toBeFalsy();
         expect(posthog.config.persistence).not.toBe("memory");
     });
 

@@ -10406,6 +10406,7 @@ msgid "Create bot"
 msgstr "Create bot"
 
 #: src/components/command-palette.tsx
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Create branch"
 msgstr "Create branch"
@@ -10564,6 +10565,7 @@ msgstr "Creates a single-use link, valid for 7 days. Whoever opens it signed in 
 msgid "Creating bot…"
 msgstr "Creating bot…"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Creating branch..."
 msgstr "Creating branch..."
@@ -14853,6 +14855,7 @@ msgstr "Failed to create a pairing code"
 msgid "Failed to create API key"
 msgstr "Failed to create API key"
 
+#: src/features/chat/sharing/copy-shared-chat-button.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Failed to create branch"
 msgstr "Failed to create branch"
