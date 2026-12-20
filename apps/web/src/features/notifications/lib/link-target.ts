@@ -27,4 +27,15 @@ const linkTarget = (link: string): { search?: Record<string, string> | SearchUpd
     return entries.length === 0 ? { to: url.pathname } : { search, to: url.pathname };
 };
 
+/**
+ * The stored link as props for the router's `<Link>` and options for its `navigate`: `<Link {...linkOptions(link)} />`,
+ * `navigate(linkOptions(link))`.
+ *
+ * The router types `to` as the union of this app's route paths and `search` by the matched route, and a stored link is
+ * only known at run time, so neither can be checked against it. That is the one cast, kept here so no caller has to make
+ * it: an unknown path resolves to the router's not-found page, and a query the route does not declare is dropped by its
+ * search validation.
+ */
+export const linkOptions = (link: string): { search: never; to: never } => linkTarget(link) as { search: never; to: never };
+
 export default linkTarget;

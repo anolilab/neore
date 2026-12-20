@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { SIGNED_OUT } from "@/features/chat/core/utils/signed-out";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
-import linkTarget from "@/features/notifications/lib/link-target";
+import { linkOptions } from "@/features/notifications/lib/link-target";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
 import { trackEvent } from "@/lib/analytics";
 
@@ -175,9 +175,7 @@ const NativeBridge = (): JSX.Element | null => {
     useEffect(
         () =>
             onNativeNavigate((path) => {
-                const target = linkTarget(path);
-
-                void navigate({ search: target.search as never, to: target.to as never });
+                void navigate(linkOptions(path));
             }),
         [navigate],
     );
