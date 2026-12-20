@@ -187,6 +187,28 @@ describe("restoring to before a prompt", () => {
         expect(last.otherSession).toBe(false);
     });
 
+    it("reads the folder under the chosen state's ignore rules, so a rule the agent added later does not hide what it changed", async () => {
+        const made = world();
+
+        made.write(".gitignore", "*.log\n");
+        made.write("src/a.ts", "v1\n");
+
+        const original = made.readAll();
+        const first = await turn(made, "t1", () => made.write("other.txt", "x\n"));
+
+        await turn(made, "t2", () => made.write(".gitignore", "*.log\nsrc/\n"));
+        await turn(made, "t3", () => made.write("src/a.ts", "v3 by the agent\n"));
+
+        const plan = await planOf(made, first);
+
+        expect(plan.rows.map((row) => [row.path, row.op])).toContainEqual(["src/a.ts", "restore"]);
+
+        const done = await made.checkpoints.apply(made.root, first, plan.token, everything(plan.rows));
+
+        expect(done).toMatchObject({ result: { skipped: 0 }, status: "done" });
+        expect(made.readAll()).toEqual(original);
+    });
+
     it("shows every differing path as possibly someone else's when a turn left no after state", async () => {
         const made = world();
 
@@ -245,6 +267,25 @@ describe("a restore that does not finish, and undoing one", () => {
         const undone = await made.checkpoints.undo(made.root, journal?.id ?? "");
 
         expect(undone).toMatchObject({ phrase: "restored" });
+        expect(made.readAll()).toEqual(before);
+    });
+
+    it("undoes a change that landed just before the app stopped, though the journal never heard of it", async () => {
+        const made = world();
+        const [, second] = await threeTurns(made);
+        const before = made.readAll();
+        const plan = await planOf(made, second);
+
+        made.set.crashAfterWrite = 1;
+        await expect(made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows))).rejects.toThrow("the app stopped here");
+        made.set.crashAfterWrite = undefined;
+
+        const [journal] = await made.checkpoints.interrupted(made.root);
+
+        expect(journal?.ops.map((op) => op.done)).toEqual([false, false, false]);
+        expect(made.readAll()).not.toEqual(before);
+
+        await made.checkpoints.undo(made.root, journal?.id ?? "");
         expect(made.readAll()).toEqual(before);
     });
 

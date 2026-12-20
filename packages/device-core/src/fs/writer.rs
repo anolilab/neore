@@ -21,6 +21,7 @@ use crate::folder_view::check_relative;
 use crate::secret_names::is_secret_name;
 
 /// A link target longer than this is refused (the longest a file system takes).
+#[cfg(unix)]
 const MAX_LINK_TARGET: usize = 4096;
 
 /// Why a write was refused. Each has a fixed phrase and none carries a path.
@@ -84,6 +85,7 @@ pub enum Expect {
 }
 
 /// The relative path judged on its text. A path to write is never empty.
+#[cfg(unix)]
 fn judged(rel: &str) -> Result<Vec<&str>, WriteError> {
     let segments = check_relative(rel).map_err(|_| WriteError::Path)?;
 
@@ -152,6 +154,8 @@ mod unix {
         Ok(Some(dir))
     }
 
+    // `st_dev` is 32 bits wide on macOS, 64 on Linux: the cast is a no-op on one and a widening on the other.
+    #[allow(clippy::unnecessary_cast)]
     fn stamp_of(stat: &libc::stat) -> Stamp {
         let kind = match stat.st_mode & libc::S_IFMT {
             libc::S_IFDIR => StampKind::Dir,

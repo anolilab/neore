@@ -23,7 +23,14 @@ export interface World {
     folder: string;
     readAll: () => Record<string, string>;
     root: CheckpointRoot;
-    set: { beforeWrite: ((relativePath: string) => void) | undefined; busy: boolean; enabled: boolean; failWriteAfter: number | undefined };
+    set: {
+        beforeWrite: ((relativePath: string) => void) | undefined;
+        busy: boolean;
+        /** The app stops right after this many changes have landed, before the journal hears of the last. */
+        crashAfterWrite: number | undefined;
+        enabled: boolean;
+        failWriteAfter: number | undefined;
+    };
     shared: string[];
     write: (relativePath: string, content: Buffer | string) => void;
 }
@@ -60,7 +67,7 @@ export const makeWorld = (options: WorldOptions = {}): World => {
     mkdirSync(folder, { recursive: true });
     mkdirSync(dataDirectory, { recursive: true });
 
-    const set: World["set"] = { beforeWrite: undefined, busy: false, enabled: true, failWriteAfter: undefined };
+    const set: World["set"] = { beforeWrite: undefined, busy: false, crashAfterWrite: undefined, enabled: true, failWriteAfter: undefined };
     const shared = options.shared?.(folder, dataDirectory) ?? [folder];
     let writes = 0;
     const abs = (relativePath: string): string => path.join(folder, relativePath);
@@ -82,10 +89,16 @@ export const makeWorld = (options: WorldOptions = {}): World => {
 
         return `${abs(relativePath)}.new-${String(writes)}`;
     };
+    const landed = (): void => {
+        if (set.crashAfterWrite === writes) {
+            throw new Error("the app stopped here");
+        }
+    };
     const writer: RootWriter = {
         remove: (relativePath, expect) => {
             begin(relativePath, expect);
             rmSync(abs(relativePath), { force: true });
+            landed();
         },
         removeEmptyDir: (relativePath) => {
             rmdirSync(abs(relativePath));
@@ -97,12 +110,14 @@ export const makeWorld = (options: WorldOptions = {}): World => {
             writeFileSync(temporary, bytes);
             chmodSync(temporary, executable ? 0o755 : 0o644);
             renameSync(temporary, abs(relativePath));
+            landed();
         },
         writeLink: (relativePath, target, expect) => {
             const temporary = begin(relativePath, expect);
 
             symlinkSync(target, temporary);
             renameSync(temporary, abs(relativePath));
+            landed();
         },
     };
     const checkpoints = new Checkpoints({

@@ -354,6 +354,15 @@ export class Checkpoints {
         return captured;
     }
 
+    /** Why a restore of this root may not start now: its switch is off (or the platform has no checkpoints), or a session of it runs. */
+    private blockedFor(root: CheckpointRoot): "not_enabled" | "session_running" | undefined {
+        if (this.deps.platform === "win32" || !this.deps.enabled(root.folderId)) {
+            return "not_enabled";
+        }
+
+        return this.deps.rootBusy(root) ? "session_running" : undefined;
+    }
+
     /** What a plan and an apply both need: the checks that refuse them, the store, the record and the folder as it is now. */
     private async prepare(
         root: CheckpointRoot,
@@ -362,12 +371,10 @@ export class Checkpoints {
         | { checkpoint: CheckpointRecord; current: Captured; index: Awaited<ReturnType<CheckpointStore["readIndex"]>>; phrase?: undefined; plain: Environment["plain"]; store: CheckpointStore }
         | { phrase: Refusal }
     > {
-        if (this.deps.platform === "win32" || !this.deps.enabled(root.folderId)) {
-            return { phrase: "not_enabled" };
-        }
+        const blocked = this.blockedFor(root);
 
-        if (this.deps.rootBusy(root)) {
-            return { phrase: "session_running" };
+        if (blocked !== undefined) {
+            return { phrase: blocked };
         }
 
         let store: CheckpointStore;
@@ -403,7 +410,10 @@ export class Checkpoints {
         }
 
         try {
-            return { checkpoint, current: await this.captureNow(root, store, latestTree(index.checkpoints)), index, plain, store };
+            // The folder is read under the rules the chosen state was recorded under: a rule the agent added since must not hide the files it changed.
+            const rulesFrom = checkpoint.before.status === "recorded" ? checkpoint.before.tree : latestTree(index.checkpoints);
+
+            return { checkpoint, current: await this.captureNow(root, store, rulesFrom), index, plain, store };
         } catch (error) {
             return { phrase: error instanceof CaptureRefused && error.reason === "git_missing" ? "git_missing" : "checkpoint_gone" };
         }

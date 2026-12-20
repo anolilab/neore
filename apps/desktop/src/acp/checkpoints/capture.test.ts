@@ -160,7 +160,7 @@ describe("what a capture records", () => {
         expect(listing).not.toContain("content that");
     });
 
-    it("lists the ignore files of the folder only for the very first state of a root", async () => {
+    it("reads the folder's own ignore files for the very first state of a root", async () => {
         const made = world();
 
         mkdirSync(path.join(made.folder, "src"), { recursive: true });

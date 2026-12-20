@@ -715,6 +715,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const guidanceStillAllowed = (call: AppliedCall): boolean =>
         contextAllowed(call.deviceId) && (call.guidanceEpoch === undefined || requireCore().guidanceEpoch(call.deviceId) === call.guidanceEpoch);
 
+    /** Deletes the file checkpoints of every folder that is not in `approved`: an unshared folder, a removed agent, an unpair. */
+    const dropCheckpointStores = async (approved: ReadonlySet<string>): Promise<void> => {
+        await orUndefined(async () => await removeUnapprovedStores(app.getPath("userData"), approved));
+    };
+
     /** Carries out one command the backend sent, after its receipt is written (`acp/commands.ts`). */
     const applyCommand = (command: AcpCommand, call: AppliedCall): string | Promise<string> | typeof HELD => {
         // The core judged the switch when it prepared the call, and the receipt was written since: a switch turned off in between, or an
@@ -1254,8 +1259,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                         // A commit under way in such a worktree stops with them: its later git steps do not start.
                         stopUnapprovedCommits(covered);
                         await state.acp?.closeUnapproved(covered);
-                        // Copies kept for a folder that is no longer approved (unshared, or an unpair) are deleted with it.
-                        await orUndefined(async () => await removeUnapprovedStores(app.getPath("userData"), new Set(covered.consents.map((consent) => consent.folderId))));
+                        // Copies kept for a folder that is no longer approved are deleted with it, and an unpair keeps the consents but ends the account's: all of them go.
+                        await dropCheckpointStores(unpair === true ? new Set() : new Set(covered.consents.map((consent) => consent.folderId)));
                     }
 
                     // A server's shared folders may have shrunk, and the core dropped the approvals outside them: the agents that were started
@@ -1351,6 +1356,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         // A running agent was started under an approval this update may have taken away.
         await state.acp?.closeUnapproved(view);
+        await dropCheckpointStores(new Set(view.consents.map((consent) => consent.folderId)));
         // The variables for every agent reach a server's agents as well, and the core drops their approvals the same way.
         await state.servers?.reviewApprovals();
 

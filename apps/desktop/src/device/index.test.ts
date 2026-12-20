@@ -2312,6 +2312,21 @@ describe("the copies kept for file checkpoints", () => {
         expect(left()).toStrictEqual(["fedcba9876543210"]);
     });
 
+    it("is deleted when the folder is no longer approved and, for every folder, on an unpair", async () => {
+        make("0123456789abcdef", "fedcba9876543210");
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        // Removing one approval leaves the other folder's copies.
+        core.acpUpdate.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [{ agentKey: "alpha", folderId: "fedcba9876543210", folderLabel: "b", folderPath: "/b" }], envNames: [] }));
+        await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { agentKey: "alpha", folderId: "0123456789abcdef", op: "revoke" });
+        expect(left()).toStrictEqual(["fedcba9876543210"]);
+
+        // An unpair keeps the approvals in the core, and the copies of every folder go all the same.
+        core.acpView.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [{ agentKey: "alpha", folderId: "fedcba9876543210", folderLabel: "b", folderPath: "/b" }], envNames: [] }));
+        await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+        expect(left()).toStrictEqual([]);
+    });
+
     it("takes an id and never a path", async () => {
         make("0123456789abcdef");
         await invoke(DEVICE_CHANNEL.openSettings, siteEvent());

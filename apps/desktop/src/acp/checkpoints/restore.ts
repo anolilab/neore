@@ -241,7 +241,7 @@ export interface Environment {
 
 const expectOf = (op: JournalOp): "absent" | { is: Stamp } => (op.expect === "absent" ? "absent" : { is: op.expect });
 
-/** Puts one row in place, held to what was there when it was planned. `true` when done; `false` when the path changed and is left alone. */
+/** Puts one row in place, held to what was there when it was planned: `done`, `skipped` (the path changed and is left alone) or `outside` (the writer refused a link or a path out of the folder). */
 const perform = (writer: RootWriter, op: JournalOp, content: Buffer | undefined): "done" | "outside" | "skipped" => {
     try {
         if (content === undefined || op.entry === undefined) {
@@ -448,9 +448,14 @@ export const undoJournal = async (env: Environment, journal: Journal): Promise<A
     const before = await listTree(env.plain, journal.preRestore);
     const inverse: JournalOp[] = [];
 
-    const done = journal.ops.filter((candidate) => candidate.done);
+    for (const op of journal.ops) {
+        // A change that landed just before the app stopped has no marker in the journal, and is the restore's all the same.
+        const applied = await alreadyApplied(env, op);
 
-    for (const op of done) {
+        if (!applied && !op.done) {
+            continue;
+        }
+
         const stamp = env.writer.stat(op.path);
         const entry = before.get(op.path);
 
@@ -461,7 +466,7 @@ export const undoJournal = async (env: Environment, journal: Journal): Promise<A
             op: opFor(entry, stamp !== null),
             path: op.path,
             // What the restore left must still be there.
-            skipped: !(await alreadyApplied(env, op)),
+            skipped: !applied,
         });
     }
 
