@@ -50,6 +50,27 @@ describe(redactPromptFromEvent, () => {
         expect(event?.properties.$referrer).toBe("https://app.test/auth/sign-in?redirectTo=%2Fsnapshot%2Fredacted&x=1");
     });
 
+    it("removes a snapshot token from a sign-in return address written protocol-relative, and the whole value when it holds a backslash", () => {
+        const token = "ab12".repeat(16);
+        const at = (redirectTo: string): string | undefined =>
+            redactPromptFromEvent(pageView({ $current_url: `https://app.test/auth/sign-in?redirectTo=${redirectTo}&x=1` }))?.properties.$current_url as
+                | string
+                | undefined;
+
+        expect(at(`%2F%2Fsnapshot%2F${token}`)).toBe("https://app.test/auth/sign-in?redirectTo=%2F%2Fsnapshot%2Fredacted&x=1");
+        expect(at(`//snapshot/${token}`)).toBe("https://app.test/auth/sign-in?redirectTo=//snapshot/redacted&x=1");
+
+        for (const redirectTo of [
+            `%2F%5Csnapshot%2F${token}`,
+            String.raw`/\snapshot/${token}`,
+            String.raw`%22\/\/snapshot\/${token}%22`,
+            String.raw`%22//\u0073napshot/${token}%22`,
+            String.raw`%22\u002f\u002fsnapshot\u002f${token}%22`,
+        ]) {
+            expect(at(redirectTo), redirectTo).toBe("https://app.test/auth/sign-in?redirectTo=redacted&x=1");
+        }
+    });
+
     it("removes a snapshot token whose characters are percent-encoded, wholly", () => {
         const event = redactPromptFromEvent(
             pageView({
