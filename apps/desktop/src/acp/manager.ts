@@ -231,6 +231,9 @@ const savedSessionFields = (remote: {
 /** What the person is told when a prompt typed here is refused for a chat whose fork is still being copied (or that could not be checked). */
 export { FORK_HELD_MESSAGE } from "./fork-held";
 
+/** Whether a session still holds its folder: not ended, or ended with the agent's process not yet gone. */
+const holdsFolder = (session: AgentSession): boolean => session.summary().status !== "ended" || session.holdsProcess();
+
 export class AcpManager {
     private changeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -823,16 +826,30 @@ export class AcpManager {
 
     /**
      * Whether a session that has not ended works in this folder or belongs to this thread. A thread's session in another folder is still the
-     * thread's: the removal of its worktree waits for it as well.
+     * thread's: the removal of its worktree waits for it as well. An ended session counts until its process has exited: its status flips first,
+     * and the agent may still run in the folder during the stop's grace period.
      */
     public hasLiveSession(folder: string, threadId: string): boolean {
         for (const session of this.sessions.values()) {
-            if (session.summary().status !== "ended" && (session.summary().folder === folder || session.threadId === threadId)) {
+            if (holdsFolder(session) && (session.summary().folder === folder || session.threadId === threadId)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /** How many sessions still hold their folder: not ended, or ended with the process not yet gone. The cleanup asks again when it drops. */
+    public holdingCount(): number {
+        let count = 0;
+
+        for (const session of this.sessions.values()) {
+            if (holdsFolder(session)) {
+                count += 1;
+            }
+        }
+
+        return count;
     }
 
     public summaries(): SessionSummary[] {

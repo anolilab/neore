@@ -149,6 +149,26 @@ describe("committing the work of a worktree to its branch", () => {
         expect(git(fixture.worktree, "diff", "--cached", "--name-only")).toContain("a.txt");
     });
 
+    it("puts the person's own index back exactly when the commit is refused: a file staged in one version and edited again keeps the staged one", async () => {
+        const fixture = await setup();
+        const hooks = path.join(fixture.folder, ".git", "hooks");
+
+        await writeFile(path.join(hooks, "pre-commit"), "#!/bin/sh\nexit 1\n");
+        await chmod(path.join(hooks, "pre-commit"), 0o755);
+        await writeFile(path.join(fixture.worktree, "a.txt"), "staged version\n");
+        git(fixture.worktree, "add", "a.txt");
+        await writeFile(path.join(fixture.worktree, "a.txt"), "edited after staging\n");
+        await writeFile(path.join(fixture.worktree, "new.txt"), "new\n");
+
+        await expect(saveWork(request(fixture))).rejects.toMatchObject({ message: SAVE_PHRASES.commit_failed });
+
+        // The index holds the version that was staged, not the edited one, and not the new file; the working files are untouched.
+        expect(git(fixture.worktree, "show", ":a.txt")).toBe("staged version\n");
+        expect(git(fixture.worktree, "diff", "--cached", "--name-only").trim()).toBe("a.txt");
+        expect(await readFile(path.join(fixture.worktree, "a.txt"), "utf8")).toBe("edited after staging\n");
+        expect(await readFile(path.join(fixture.worktree, "new.txt"), "utf8")).toBe("new\n");
+    });
+
     it("refuses when only ignored files are left, and on a detached HEAD", async () => {
         const fixture = await setup();
 

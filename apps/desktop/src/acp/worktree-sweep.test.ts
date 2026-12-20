@@ -145,6 +145,7 @@ const rig = (
         inspect?: () => Promise<Inspection>;
         keeps?: string[];
         now?: () => number;
+        onChange?: () => void;
         remove?: ReturnType<typeof vi.fn>;
         save?: (request: unknown) => Promise<void>;
     } = {},
@@ -168,6 +169,7 @@ const rig = (
         keeps,
         locks,
         now: extra.now ?? (() => NOW),
+        ...(extra.onChange !== undefined && { onChange: extra.onChange }),
         remove: remove as never,
         ...(extra.inspect !== undefined && { inspect: extra.inspect as never }),
         ...(extra.save !== undefined && { save: extra.save as never }),
@@ -374,6 +376,73 @@ describe("the cleanup of worktrees whose chat is gone", () => {
         });
     });
 
+    describe("a Keep that comes while the removal waits for the worktree's lock", () => {
+        const gated = () => {
+            let release!: () => void;
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+            const gate = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+
+            return { gate, release };
+        };
+
+        it("is seen inside the lock: nothing is removed", async () => {
+            const { keeps, locks, remove, sweep } = rig([entry("0a1b2c3d")], { "0a1b2c3d": { since: 0, state: "archived" } });
+            const { gate, release } = gated();
+            // Holds the lock: the pass has passed its first look at the keeps and waits behind it.
+            const holder = locks.run(worktreeKey("f1", "0a1b2c3d"), async () => await gate);
+            const pass = sweep.run();
+
+            await flush();
+            await keeps.add("f1", "0a1b2c3d");
+            release();
+            await Promise.all([holder, pass]);
+
+            expect(remove).not.toHaveBeenCalled();
+        });
+
+        it("waits for a removal that holds the lock, and is refused when it has taken the folder", async () => {
+            const { core, keeps, locks, sweep } = rig([entry("0a1b2c3d")], {});
+            const { gate, release } = gated();
+            const holder = locks.run(worktreeKey("f1", "0a1b2c3d"), async () => await gate);
+            const keeping = sweep.keep("f1", "0a1b2c3d");
+            const refused = expect(keeping).rejects.toThrow("not registered");
+
+            await flush();
+            expect(keeps.add).not.toHaveBeenCalled();
+
+            core.registry.length = 0;
+            release();
+            await holder;
+            await refused;
+            expect(keeps.add).not.toHaveBeenCalled();
+        });
+
+        it("is refused once the folder is gone, instead of reporting a success", async () => {
+            const { sweep } = rig([entry("0a1b2c3d")], { "0a1b2c3d": { since: 0, state: "archived" } });
+
+            await sweep.run();
+
+            await expect(sweep.keep("f1", "0a1b2c3d")).rejects.toThrow("not registered");
+        });
+
+        it("is not recorded for a worktree that is not registered", async () => {
+            const { keeps, sweep } = rig([], {});
+
+            await expect(sweep.keep("f1", "0a1b2c3d")).rejects.toThrow();
+            expect(keeps.add).not.toHaveBeenCalled();
+        });
+
+        it("does not stop the person's own Remove", async () => {
+            const { remove, sweep } = rig([entry("0a1b2c3d")], {}, { keeps: [worktreeKey("f1", "0a1b2c3d")] });
+
+            await sweep.removeNow("f1", "0a1b2c3d");
+
+            expect(remove).toHaveBeenCalledOnce();
+        });
+    });
+
     describe("a worktree that holds unsaved work", () => {
         const heldBack = () =>
             vi.fn(async (): Promise<RemoveResult> => {
@@ -436,6 +505,23 @@ describe("the cleanup of worktrees whose chat is gone", () => {
             expect(remove).toHaveBeenCalledOnce();
             expect(sweep.view().kept).toEqual([]);
         });
+    });
+
+    it("tells the window when a pass changed what it lists, and not when it did not", async () => {
+        const onChange = vi.fn();
+        const states: Record<string, Answer> = { "0a1b2c3d": { state: "unknown" } };
+        const { sweep } = rig([entry("0a1b2c3d")], states, { onChange });
+
+        await sweep.run();
+        expect(sweep.view().unlinked).toHaveLength(1);
+        expect(onChange).toHaveBeenCalledOnce();
+
+        await sweep.run();
+        expect(onChange).toHaveBeenCalledOnce();
+
+        states["0a1b2c3d"] = { state: "active" };
+        await sweep.run();
+        expect(onChange).toHaveBeenCalledTimes(2);
     });
 
     it("runs one pass at a time: a second call while one runs shares it", async () => {

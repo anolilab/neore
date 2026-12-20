@@ -61,6 +61,8 @@ interface RemoveRegisteredOptions {
     before?: (worktree: AcpWorktree, folderPath: string) => Promise<string | undefined>;
     /** Takes the empty container of the repository's worktrees away once its last one is gone; tests swap it. */
     dropContainer?: (folderPath: string, recorded: ContainerIdentity) => Promise<void>;
+    /** Whether the person chose to keep the worktree. Asked inside the lock, so a Keep that was made while the removal waited for it is seen. Only the cleanup asks; the window's Remove is the person's later word. */
+    kept?: (worktree: AcpWorktree) => Promise<boolean>;
     /** The locks of the worktree and of its repository's folder, shared with a start in it; absent only in a test that has no second party. */
     locks?: WorktreeLocks;
     remove?: Removal;
@@ -104,6 +106,10 @@ export const removeRegistered = async (core: RegistryCore, folderId: string, id:
 
         if (options.running?.(worktree) === true) {
             return { message: "A coding agent or a commit is running in that worktree. Wait for it, or stop it first.", status: "refused" };
+        }
+
+        if ((await options.kept?.(worktree)) === true) {
+            return { message: "The person chose to keep that worktree.", status: "refused" };
         }
 
         const refusal = await options.before?.(worktree, consent.folderPath);

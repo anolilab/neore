@@ -4,7 +4,7 @@ import type { WorktreeKeeps } from "./worktree-keeps";
 import type { WorktreeLocks } from "./worktree-locks";
 import { worktreeKey } from "./worktree-locks";
 import type { RegistryCore, Removal, RemovalOutcome } from "./worktree-registry";
-import { keptMessage, removeRegistered } from "./worktree-registry";
+import { keptMessage, registeredWorktree, removeRegistered } from "./worktree-registry";
 import type { SaveRequest } from "./worktree-save";
 import { saveWork, WorktreeSaveRefused } from "./worktree-save";
 
@@ -67,6 +67,8 @@ export interface SweepOptions {
     log?: (message: string) => void;
     /** The sweep's clock, which decides when a worktree is old enough. Tests and the development build's "run as of" move it; the time a request is signed with is always `Date.now()`. */
     now?: () => number;
+    /** Told when a pass changed what the window shows (`view()`), so a window that read before the pass finished asks again. */
+    onChange?: () => void;
     remove?: Removal;
     /** Commits the work of a worktree to its branch (`worktree-save.ts`). Tests swap it. */
     save?: (request: SaveRequest) => Promise<void>;
@@ -190,6 +192,7 @@ export class WorktreeSweep {
             await settled(running);
         }
 
+        const shown = JSON.stringify(this.view());
         const pass = this.pass(options.asOf ?? this.now());
 
         this.running = pass;
@@ -199,6 +202,10 @@ export class WorktreeSweep {
         } finally {
             if (this.running === pass) {
                 this.running = undefined;
+            }
+
+            if (JSON.stringify(this.view()) !== shown) {
+                this.options.onChange?.();
             }
         }
     }
@@ -211,11 +218,22 @@ export class WorktreeSweep {
         return await this.remove(folderId, id);
     }
 
-    /** Keeps a worktree: the person's word that it stays, whatever its chat does. */
+    /**
+     * Keeps a worktree: the person's word that it stays, whatever its chat does. Inside the worktree's lock, like a removal, so a removal that was
+     * under way has ended (and the folder may be gone: then there is nothing to keep and it says so) or has not yet looked at the choice.
+     */
     public async keep(folderId: string, id: string): Promise<void> {
-        await this.options.keeps.add(folderId, id);
-        this.keptNow.delete(worktreeKey(folderId, id));
-        this.unlinkedNow.delete(worktreeKey(folderId, id));
+        const key = worktreeKey(folderId, id);
+
+        await this.options.locks.run(key, async () => {
+            if (registeredWorktree(JSON.parse(this.options.core().acpView()) as AcpView, folderId, id) === undefined) {
+                throw new Error("That worktree is not registered any more, so there is nothing to keep.");
+            }
+
+            await this.options.keeps.add(folderId, id);
+            this.keptNow.delete(key);
+            this.unlinkedNow.delete(key);
+        });
     }
 
     /**
@@ -241,6 +259,7 @@ export class WorktreeSweep {
         folderId: string,
         id: string,
         before?: (worktree: AcpWorktree, folderPath: string) => Promise<string | undefined>,
+        automatic = false,
     ): Promise<RemovalOutcome> {
         return await removeRegistered(this.options.core(), folderId, id, {
             after: async (outcome, worktree) => {
@@ -248,6 +267,8 @@ export class WorktreeSweep {
                 this.record(worktreeKey(folderId, id), worktree, outcome);
             },
             ...(before !== undefined && { before }),
+            // Only the cleanup honours a Keep: the person's own Remove or "commit and remove" is a later word than the Keep.
+            ...(automatic && { kept: async (worktree: AcpWorktree) => await this.options.keeps.has(worktree.folderId, worktree.id) }),
             locks: this.options.locks,
             ...(this.options.remove !== undefined && { remove: this.options.remove }),
             running: this.options.inUse,
@@ -340,7 +361,7 @@ export class WorktreeSweep {
                 break;
             }
             case "remove": {
-                await this.removeNow(worktree.folderId, worktree.id);
+                await this.remove(worktree.folderId, worktree.id, undefined, true);
                 break;
             }
             case "unlinked": {

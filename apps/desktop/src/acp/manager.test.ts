@@ -31,12 +31,12 @@ const plans: { env: Record<string, string>; folder: string | null; key: string }
 
 const make = (
     env: Record<string, string> = {},
-    options: { cancelGraceMs?: number; plan?: (key: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan } = {},
+    options: { cancelGraceMs?: number; onChange?: () => void; plan?: (key: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan } = {},
 ): AcpManager =>
     new AcpManager({
         appVersion: "9.9.9",
         cancelGraceMs: options.cancelGraceMs ?? 400,
-        onChange: () => {},
+        onChange: options.onChange ?? (() => {}),
         plan:
             options.plan ??
             ((key, folder) => {
@@ -118,6 +118,41 @@ describe("a session", () => {
 
         expect(manager.hasLiveSession("/somewhere/else", "thread-9")).toBe(false);
         expect(manager.hasLiveSession(scratch.work, "nobody")).toBe(false);
+    });
+
+    it("still holds the folder of an ended session until its process has exited, and tells the app when it has", async () => {
+        const held: number[] = [];
+        const watched: { manager?: AcpManager } = {};
+
+        manager.killAll();
+        manager = make(
+            {},
+            {
+                onChange: () => {
+                    held.push(watched.manager?.holdingCount() ?? -1);
+                },
+            },
+        );
+        watched.manager = manager;
+
+        const id = await start();
+
+        await idle(id);
+        held.length = 0;
+
+        const closing = manager.close(id);
+
+        // The status flips at once; the agent's process is still stopping (SIGTERM, then a grace period).
+        expect(snapshot(id).status).toBe("ended");
+        expect(manager.hasLiveSession(scratch.work, "nobody")).toBe(true);
+        expect(manager.holdingCount()).toBe(1);
+
+        await closing;
+
+        expect(manager.hasLiveSession(scratch.work, "nobody")).toBe(false);
+        expect(manager.holdingCount()).toBe(0);
+        // The change that says the process is gone reaches the app's callback (it is coalesced), with the count already down.
+        await expect.poll(() => held.at(-1), { timeout: 2000 }).toBe(0);
     });
 
     it("answers a prompt", async () => {

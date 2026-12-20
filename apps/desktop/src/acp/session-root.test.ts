@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { AcpCommand } from "./commands";
-import { commitFolder, coveredFolders, coveredPaths, coveringFor } from "./session-root";
+import { beginCommitInWorktree, commitFolder, coveredFolders, coveredPaths, coveringFor } from "./session-root";
 import type { AcpApprovals, AcpWorktree } from "./types";
+import { worktreeKey, WorktreeLocks } from "./worktree-locks";
 
 const agent = { args: [], command: "x", envNames: [], install: null, key: "claude", label: "Claude" };
 const consent = { agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath: "/code/repo" };
@@ -132,5 +133,42 @@ describe("the rule as the core answers it", () => {
         const found = covering?.worktree === undefined ? "folder" : "worktree";
 
         expect(covering === undefined ? null : found).toBe(row.expect);
+    });
+});
+
+describe("a worktree's commit and the removal of that worktree", () => {
+    const target = { folderId: "f1", folderPath: "/code/repo", worktree: { id: "0a1b2c3d", path: "/code/repo.neore-worktrees/0a1b2c3d" } };
+
+    it("registers its run in the worktree's lock, after a removal that holds it, and sees the worktree gone", async () => {
+        const locks = new WorktreeLocks();
+        let current = view();
+        let release!: () => void;
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const gate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const removal = locks.run(worktreeKey("f1", "0a1b2c3d"), async () => {
+            await gate;
+            current = view({ worktrees: [] });
+        });
+        const begin = vi.fn((folder: string) => folder);
+        const commit = beginCommitInWorktree(locks, target, () => current, begin);
+
+        await new Promise<void>((resolve) => {
+            setImmediate(resolve);
+        });
+        expect(begin).not.toHaveBeenCalled();
+
+        release();
+        await removal;
+
+        await expect(commit).resolves.toBeUndefined();
+        expect(begin).not.toHaveBeenCalled();
+    });
+
+    it("registers the run at the worktree's path when it is still registered", async () => {
+        const begin = vi.fn((folder: string) => folder);
+
+        await expect(beginCommitInWorktree(new WorktreeLocks(), target, () => view(), begin)).resolves.toBe(target.worktree.path);
     });
 });

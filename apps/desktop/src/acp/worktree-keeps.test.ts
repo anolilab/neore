@@ -59,6 +59,24 @@ describe("the worktrees the person chose to keep", () => {
         },
     );
 
+    it("never writes the file torn when a keep and a prune overlap, and sees a file that is still loading", async () => {
+        const file = await fileIn();
+        const first = new WorktreeKeeps(file);
+
+        await first.add("f1", "0a1b2c3d");
+        await first.add("f1", "ffeeddcc");
+
+        const keeps = new WorktreeKeeps(file);
+
+        // Overlapping calls on a fresh instance: the one that reads must not be skipped by the others, and the writes go one after the other.
+        const wanted = worktreeKey("f1", "0a1b2c3d");
+        const added = worktreeKey("f2", "11223344");
+        const [early] = await Promise.all([keeps.has("f1", "0a1b2c3d"), keeps.prune(new Set([wanted])), keeps.add("f2", "11223344"), keeps.prune(new Set([added, wanted]))]);
+
+        expect(early).toBe(true);
+        expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ keeps: ["f1/0a1b2c3d", "f2/11223344"] });
+    });
+
     it("holds a keep that could not be written until the app quits, and says so", async () => {
         const log = vi.fn();
         const keeps = new WorktreeKeeps(path.join(await fileIn(), "no-such-folder", "keeps.json"), log);

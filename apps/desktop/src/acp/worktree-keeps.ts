@@ -17,7 +17,11 @@ const keysOf = (parsed: unknown): string[] => {
 export class WorktreeKeeps {
     private readonly keys = new Set<string>();
 
-    private loaded = false;
+    /** The one read of the file, shared by every caller that comes while it is under way: none of them sees a half-loaded set. */
+    private loading: Promise<void> | undefined;
+
+    /** The end of the queue of changes. `add` and `prune` (with their writes) run one after the other, so two writes never share the temporary file. */
+    private tail: Promise<void> = Promise.resolve();
 
     public constructor(
         private readonly file: string,
@@ -31,44 +35,64 @@ export class WorktreeKeeps {
     }
 
     public async add(folderId: string, id: string): Promise<void> {
-        await this.load();
-        this.keys.add(worktreeKey(folderId, id));
-        await this.save();
+        await this.enqueue(async () => {
+            await this.load();
+            this.keys.add(worktreeKey(folderId, id));
+            await this.save();
+        });
     }
 
     /** Forgets every key that is not in `registered`: a worktree that is gone has nothing left to keep. */
     public async prune(registered: ReadonlySet<string>): Promise<void> {
-        await this.load();
+        await this.enqueue(async () => {
+            await this.load();
 
-        const stale = [...this.keys].filter((key) => !registered.has(key));
+            const stale = [...this.keys].filter((key) => !registered.has(key));
 
-        if (stale.length === 0) {
-            return;
+            if (stale.length === 0) {
+                return;
+            }
+
+            for (const key of stale) {
+                this.keys.delete(key);
+            }
+
+            await this.save();
+        });
+    }
+
+    private async enqueue(work: () => Promise<void>): Promise<void> {
+        const before = this.tail;
+        let done!: () => void;
+
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        this.tail = new Promise<void>((resolve) => {
+            done = resolve;
+        });
+        await before;
+
+        try {
+            await work();
+        } finally {
+            // The queue goes on whatever `work` did; its caller has the error.
+            done();
         }
-
-        for (const key of stale) {
-            this.keys.delete(key);
-        }
-
-        await this.save();
     }
 
     private async load(): Promise<void> {
-        if (this.loaded) {
-            return;
-        }
+        this.loading ??= (async () => {
+            try {
+                const stored = keysOf(JSON.parse(await readFile(this.file, "utf8")));
 
-        this.loaded = true;
-
-        try {
-            const stored = keysOf(JSON.parse(await readFile(this.file, "utf8")));
-
-            for (const key of stored) {
-                this.keys.add(key);
+                for (const key of stored) {
+                    this.keys.add(key);
+                }
+            } catch {
+                // No file yet, or one that is not ours: nothing is kept.
             }
-        } catch {
-            // No file yet, or one that is not ours: nothing is kept.
-        }
+        })();
+
+        await this.loading;
     }
 
     private async save(): Promise<void> {

@@ -49,10 +49,13 @@ export interface SaveRequest {
 
 const STEP_TIMEOUT_MS = 90_000;
 
+/** A tree id as `git write-tree` prints it (SHA-1 or SHA-256). */
+const TREE_ID = /^[\da-f]{40}(?:[\da-f]{24})?$/u;
+
 type Run = (args: ReadonlyArray<string>, options?: { untilDeadline?: boolean }) => Promise<GitResult>;
 
 /** The branch is the worktree's own, everything git does not ignore is staged, and the commit is made with the repository's hooks. */
-const stageAndCommit = async (run: Run, branch: string, staging: (indexWasClean: boolean) => void): Promise<void> => {
+const stageAndCommit = async (run: Run, branch: string, staging: (originalIndex: string) => void): Promise<void> => {
     const head = await run(["symbolic-ref", "-q", "HEAD"]);
 
     if (head.code !== 0 || !head.stdout.startsWith("refs/heads/")) {
@@ -63,9 +66,15 @@ const stageAndCommit = async (run: Run, branch: string, staging: (indexWasClean:
         throw new WorktreeSaveRefused(SAVE_PHRASES.elsewhere);
     }
 
-    const before = await run(["diff", "--cached", "--quiet", "--ignore-submodules=all"]);
+    // The index as the person left it, as a tree: what a failed commit puts back. A plain reset cannot, when part of a file was staged and the file was edited again.
+    const original = await run(["write-tree"]);
+    const tree = original.stdout.trim();
 
-    staging(before.code === 0);
+    if (original.code !== 0 || !TREE_ID.test(tree)) {
+        throw new WorktreeSaveRefused(SAVE_PHRASES.other);
+    }
+
+    staging(tree);
 
     // Tracked changes, deletions and new files; what a `.gitignore` names is left where it is. Literal pathspecs, so `.` is this folder.
     const added = await run(["add", "-A", "--", "."], { untilDeadline: true });
@@ -96,8 +105,8 @@ const stageAndCommit = async (run: Run, branch: string, staging: (indexWasClean:
 /**
  * Commits everything git sees changed or new in the worktree, on the branch it is on, and nothing more: no push, no new branch, no force. It is an
  * ordinary commit, so the repository's own commit hooks and signing run (`--no-verify` is never passed): the person asked for it in the window,
- * and a hook that refuses stops it with the files where they were, and with the index as it was when it started: what this call staged is taken out
- * again, unless something was staged before it (that is the person's and stays, with the rest of it). Files git ignores are not committed and stay; the worktree is judged again
+ * and a hook that refuses stops it with the files where they were, and with the index exactly as it was when it started: what the person had staged
+ * (even part of a file that was edited again) stays staged, and what this call staged is taken out again. Files git ignores are not committed and stay; the worktree is judged again
  * afterwards by the caller, and kept if they are still there. The repository is held to the same checks as a commit from a chat
  * (`commit.ts#requireRepo`): the worktree is the linked one of this folder and its own git settings are plain.
  */
@@ -135,19 +144,19 @@ export const saveWork = async (request: SaveRequest, git: Git = runGitCommand, n
         });
     };
 
-    // Whether `add` has run, and whether the index held nothing before it: only then is everything staged now this call's own.
-    let ownStaging = false;
+    // The index as it was before `add` ran, as a tree; set only once `write-tree` has answered, so a failure before it has nothing to put back.
+    let originalIndex: string | undefined;
 
     try {
         await requireRepo(run, folder, approved);
-        await stageAndCommit(run, request.branch, (indexWasClean) => {
-            ownStaging = indexWasClean;
+        await stageAndCommit(run, request.branch, (tree) => {
+            originalIndex = tree;
         });
     } catch (error) {
-        if (ownStaging) {
+        if (originalIndex !== undefined) {
             // Outside the deadline and the cancel, as the commit's own clean-up is: a failure leaves the files staged, and says so nowhere.
             try {
-                await git([...SAFE_FLAGS, "reset", "-q"], { cwd: folder, env, timeoutMs: STEP_TIMEOUT_MS });
+                await git([...SAFE_FLAGS, "read-tree", originalIndex], { cwd: folder, env, timeoutMs: STEP_TIMEOUT_MS });
             } catch {
                 // The next commit from a chat is refused as one with other files staged, and the person is told so.
             }

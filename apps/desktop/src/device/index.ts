@@ -35,7 +35,7 @@ import { AgentRegistry } from "../acp/registry";
 import { RemoteAgents } from "../acp/remote-process";
 import { runRequestedStart } from "../acp/requested-start";
 import { ServerAgents } from "../acp/servers";
-import { commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
+import { beginCommitInWorktree, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
 import { AgentSignIn } from "../acp/sign-in";
 import { coreTerminals } from "../acp/terminals";
 import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, SpawnPlan } from "../acp/types";
@@ -598,15 +598,17 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             keeps: new WorktreeKeeps(keepsFile, (message) => console.error(message)),
             locks: worktreeLocks,
             log: (message) => console.error(message),
+            // A pass that ran in the background (launch, the timer, a session's end) changed what the window lists: it asks again.
+            onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
         });
 
         return state.sweep;
     };
 
-    /** The sessions that are not ended, as of the last change: a drop is a session that ended, and what it held may be free to clean. */
+    /** The sessions that still hold their folder (not ended, or ended with the agent's process still stopping), as of the last change: a drop is a session that is over, and what it held may be free to clean. */
     let liveSessions = 0;
     const sessionsChanged = (): void => {
-        const live = (state.acp?.summaries() ?? []).filter((session) => session.status !== "ended").length;
+        const live = state.acp?.holdingCount() ?? 0;
         const ended = live < liveSessions;
 
         liveSessions = live;
@@ -754,7 +756,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // Like a clone, the call stays open until git ends (the receipt says it was cut off until then): the signed detail is the answer.
                 return (async () => {
                     // Kept under the folder git runs in, so taking away that folder's cover (not only the repository's) stops it.
-                    const signal = beginRun(call.callId, root);
+                    const signal =
+                        command.worktree === undefined
+                            ? beginRun(call.callId, root)
+                            : await beginCommitInWorktree(worktreeLocks, command, () => JSON.parse(core.acpView()) as AcpView, (folder) => beginRun(call.callId, folder));
+
+                    if (signal === undefined) {
+                        throw new Error(FOLDER_NOT_APPROVED);
+                    }
 
                     try {
                         const result = await commitAndPush({
