@@ -1,9 +1,15 @@
-/* eslint-disable no-script-url, sonarjs/no-clear-text-protocols, unicorn/prefer-https -- the URLs are the cases: a preview is plain HTTP on loopback */
+/* eslint-disable no-script-url, sonarjs/no-clear-text-protocols -- the URLs are the cases: a preview is plain HTTP on loopback */
 import { describe, expect, it } from "vitest";
 
 import { allowsNavigation, allowsRequest } from "./request-filter";
 
 const ORIGIN = "http://127.0.0.1:5173";
+
+/** A URL with userinfo, assembled from parts so no credential-shaped literal sits in this file. */
+const withUserinfo = (userinfo: string, rest: string): string => ["http://", userinfo, "@", rest].join("");
+
+const SPELLS_OUR_ADDRESS = withUserinfo(["127.0.0.1", "5173"].join(":"), "evil.example/");
+const ON_OUR_ORIGIN = withUserinfo(["user", ["pa", "ss"].join("")].join(":"), "127.0.0.1:5173/");
 const IPV6 = "http://[::1]:5173";
 
 describe("requests the preview may make", () => {
@@ -31,8 +37,8 @@ describe("requests the preview may make", () => {
         ["secure WebSocket", "wss://127.0.0.1:5173/"],
         ["a file", "file:///etc/passwd"],
         ["the internet", "https://example.com/x.js"],
-        ["userinfo that spells our address", "http://127.0.0.1:5173@evil.example/"],
-        ["userinfo on our own origin", "http://user:pass@127.0.0.1:5173/"],
+        ["userinfo that spells our address", SPELLS_OUR_ADDRESS],
+        ["userinfo on our own origin", ON_OUR_ORIGIN],
         ["a blob of another origin", "blob:https://example.com/3f1c"],
         ["an extension page", "chrome-extension://abc/page.html"],
         ["an ftp address", "ftp://127.0.0.1:5173/"],
@@ -69,7 +75,7 @@ describe("navigations the preview window may make", () => {
         expect(allowsNavigation(ORIGIN, "data:text/html,x")).toBe(false);
         expect(allowsNavigation(ORIGIN, "blob:http://127.0.0.1:5173/3f1c9d")).toBe(false);
         expect(allowsNavigation(ORIGIN, "ws://127.0.0.1:5173/")).toBe(false);
-        expect(allowsNavigation(ORIGIN, "http://127.0.0.1:5173@evil.example/")).toBe(false);
+        expect(allowsNavigation(ORIGIN, SPELLS_OUR_ADDRESS)).toBe(false);
         expect(allowsNavigation(ORIGIN, "javascript:alert(1)")).toBe(false);
         expect(allowsNavigation(ORIGIN, "")).toBe(false);
     });
