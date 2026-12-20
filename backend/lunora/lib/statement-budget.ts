@@ -1,4 +1,4 @@
-/** What is left of a call's budget (of `.global()` statements, or of whatever unit the caller counts in: a Worker invocation may send 50 on the Free plan); `spend` takes one. */
+/** What is left of a call's budget, in the unit the caller counts (a Worker invocation may send 50 `.global()` statements on the Free plan). */
 export interface StatementBudget {
     left: number;
 }
