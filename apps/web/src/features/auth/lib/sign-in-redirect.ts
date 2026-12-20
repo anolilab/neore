@@ -1,4 +1,4 @@
-import { isBearerPage, redirectsToSnapshot } from "@/lib/snapshot-link";
+import { redirectsToSnapshot } from "@/lib/snapshot-link";
 
 /**
  * Where a completed sign-in or sign-up goes when no destination was given (a form's own, or `?redirectTo=`): the chat.
@@ -14,32 +14,18 @@ export const SIGN_IN_REDIRECT = "/chat";
 export const resolveSignInRedirect = (explicit: string | undefined, query: string | undefined, provider: string): string =>
     explicit || query || (provider === "/" ? SIGN_IN_REDIRECT : provider);
 
-/** What a callback or return address the server may put in mail or store falls back to when the destination is a bearer address. */
-const NEUTRAL_DESTINATION = "/";
-
-/** The same two readings `isBearerPage` makes, of a destination written as a path with a query (`/snapshot/<token>`, `/auth/sign-in?redirectTo=…`). */
-const isBearerDestination = (destination: string): boolean => {
-    // The destination as the router opens it (a doubled slash is the path, not a host) and as a URL parser reads it (a host and a path).
-    // Fed to `redirectsToSnapshot` as a `redirectTo` as well, so every spelling of the shared table is read by the one matcher.
-    if (redirectsToSnapshot({ redirectTo: destination })) {
-        return true;
-    }
-
-    try {
-        const url = new URL(destination, "https://local.invalid");
-
-        return isBearerPage(url.pathname, url.search);
-    } catch {
-        return false;
-    }
-};
+/**
+ * Whether a destination is a bearer address: a snapshot link, or a page whose query names one. It is read as a `redirectTo`, so a doubled
+ * slash is the path the router opens and a URL parser's host reading counts too, at every encoding and nesting `redirectsToSnapshot` follows.
+ */
+const isBearerDestination = (destination: string): boolean => redirectsToSnapshot({ redirectTo: destination });
 
 /**
  * `destination` for a callback or return address that leaves the client (a sign-up's `callbackURL`, a magic link's, an OAuth round trip's:
  * the server puts it in a mailed link or keeps it), or `/` when it is a bearer address (a snapshot link, or a page naming one): its token
  * would end up in a mail. Where the person goes after signing in on this device is decided by the redirect the page itself follows, not this.
  */
-export const outboundDestination = (destination: string): string => (isBearerDestination(destination) ? NEUTRAL_DESTINATION : destination);
+export const outboundDestination = (destination: string): string => (isBearerDestination(destination) ? "/" : destination);
 
 interface CallbackURLOptions {
     basePath: string;
