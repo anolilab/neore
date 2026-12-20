@@ -1,4 +1,6 @@
-import type { ThreadTag } from "@/features/chat/tags/thread-tag-logic";
+import type { MemberState } from "@neore/client-runtime";
+
+import type { ThreadTag, ThreadTagColor } from "@/features/chat/tags/thread-tag-logic";
 
 export interface ThreadParticipants {
     /** Live grantees read; a floor unless `coverage` is "complete". */
@@ -19,6 +21,8 @@ export interface BranchNode {
     branchType: string;
     category?: string; // AI-assigned category
     children: BranchNode[];
+    /** The person's own collection this chat is filed in (owned chats only). */
+    collectionId?: string;
     createdAt: number;
     depth: number;
     expiresAt?: number; // Present if thread is temporary
@@ -55,7 +59,25 @@ export interface BranchNode {
     updatedAt?: number; // Last activity, when the row recorded it
 }
 
+/** What a collection's header shows besides its name. */
+export interface CollectionSummary {
+    /** Members filed in it that are archived: they sit in Archived, and an emptied collection says so. */
+    archivedCount: number;
+    color: ThreadTagColor;
+    id: string;
+    pinnedAt?: number;
+
+    /**
+     * The most urgent state among the members, and how many chats wait on the person. Both are absent while the list is the stored
+     * copy: it holds no read state, so it would show a status the chats do not have.
+     */
+    status?: MemberState;
+    waiting?: number;
+}
+
 export interface ThreadGroup {
+    /** Set on a collection's section. */
+    collection?: CollectionSummary;
     groupType?: GroupType;
     isCollapsed?: boolean;
     /** A stand-in or derived group (stored project chats before the project list answers; Needs you, Working, Snoozed): read-only, nothing in it may be reordered or moved. */
@@ -76,6 +98,7 @@ export type GroupType =
     | "pinned"
     | "temporary"
     | "stateless"
+    | "threadCollection"
     | "project"
     | "today"
     | "last7days"

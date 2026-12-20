@@ -93,10 +93,13 @@ type Primitive = boolean | number | string;
 type PersistedRecord = Record<string, Primitive | string[]>;
 
 export interface PersistedThreadList {
+    /** The person's collected chats, read apart from the page: one can sit past it. */
+    collectedThreads: PersistedRecord[];
     pinnedThreads: PersistedRecord[];
     relationships: PersistedRecord[];
     tags: PersistedRecord[];
     temporaryThreads: PersistedRecord[];
+    threadCollections: PersistedRecord[];
     threadOrders: PersistedRecord[];
     threads: PersistedRecord[];
 }
@@ -106,6 +109,7 @@ const THREAD_FIELDS = [
     "_id",
     "autoModel",
     "category",
+    "collectionId",
     "createdAt",
     "expiresAt",
     "lastReplyAt",
@@ -125,6 +129,7 @@ const PIN_FIELDS = ["_id"] as const;
 const ORDER_FIELDS = ["_id", "order"] as const;
 const RELATIONSHIP_FIELDS = ["branchPoint", "branchType", "createdAt", "parentThreadId", "threadId"] as const;
 const TAG_FIELDS = ["_id", "color", "name", "order"] as const;
+const COLLECTION_FIELDS = ["_id", "color", "createdAt", "name", "pinnedAt", "updatedAt"] as const;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -186,35 +191,42 @@ export const projectThreadList = (data: unknown, userId: string): PersistedThrea
 
     const temporaryPage = isRecord(data.temporaryThreads) ? data.temporaryThreads.page : undefined;
 
-    if ([...data.threads.page, ...(Array.isArray(temporaryPage) ? temporaryPage : [])].some((row) => isForeignRow(row, userId))) {
+    const collectedPage = Array.isArray(data.collectedThreads) ? data.collectedThreads : [];
+
+    if ([...data.threads.page, ...collectedPage, ...(Array.isArray(temporaryPage) ? temporaryPage : [])].some((row) => isForeignRow(row, userId))) {
         return undefined;
     }
 
     return {
+        collectedThreads: pickThreads(collectedPage),
         pinnedThreads: pickAll(data.pinnedThreads, PIN_FIELDS),
         relationships: pickAll(data.relationships, RELATIONSHIP_FIELDS),
         tags: pickAll(data.tags, TAG_FIELDS),
         // Temporary chats are short-lived by design: the sidebar shows them from live data, and a stored title would outlive the chat.
         temporaryThreads: [],
+        threadCollections: pickAll(data.threadCollections, COLLECTION_FIELDS),
         threadOrders: pickAll(data.threadOrders, ORDER_FIELDS),
         threads: pickThreads(data.threads.page).filter((row) => row.expiresAt === undefined),
     };
 };
 
+const withActiveAgent = ({ activeAgentModel, ...row }: PersistedRecord): Record<string, unknown> =>
+    typeof activeAgentModel === "string" ? { ...row, activeAgent: { model: activeAgentModel } } : row;
+
 /** The query-result shape the sidebar reads, rebuilt from a stored projection. */
 export const toThreadListData = (persisted: PersistedThreadList) => {
     return {
+        collectedThreads: persisted.collectedThreads.map((row) => withActiveAgent(row)),
         pinnedThreads: persisted.pinnedThreads,
         relationships: persisted.relationships,
         tags: persisted.tags,
         temporaryThreads: { continueCursor: "", isDone: true, page: persisted.temporaryThreads },
+        threadCollections: persisted.threadCollections,
         threadOrders: persisted.threadOrders,
         threads: {
             continueCursor: "",
             isDone: true,
-            page: persisted.threads.map(({ activeAgentModel, ...row }): Record<string, unknown> =>
-                typeof activeAgentModel === "string" ? { ...row, activeAgent: { model: activeAgentModel } } : row,
-            ),
+            page: persisted.threads.map((row) => withActiveAgent(row)),
         },
     };
 };
@@ -236,6 +248,7 @@ const FIELD_TYPES: Record<string, (value: unknown) => boolean> = {
     branchPoint: (value) => typeof value === "number",
     branchType: (value) => typeof value === "string",
     category: (value) => typeof value === "string",
+    collectionId: (value) => typeof value === "string",
     color: (value) => typeof value === "string",
     createdAt: (value) => typeof value === "number",
     expiresAt: (value) => typeof value === "number",
@@ -246,6 +259,7 @@ const FIELD_TYPES: Record<string, (value: unknown) => boolean> = {
     name: (value) => typeof value === "string",
     order: (value) => typeof value === "number",
     parentThreadId: (value) => typeof value === "string",
+    pinnedAt: (value) => typeof value === "number",
     projectId: (value) => typeof value === "string",
     source: (value) => typeof value === "string",
     runner: (value) => typeof value === "string",
@@ -258,13 +272,18 @@ const FIELD_TYPES: Record<string, (value: unknown) => boolean> = {
 };
 
 const REQUIRED_FIELDS: Record<keyof PersistedThreadList, ReadonlyArray<string>> = {
+    collectedThreads: ["_id", "status"],
     pinnedThreads: ["_id"],
     relationships: ["parentThreadId", "threadId"],
     tags: ["_id"],
     temporaryThreads: ["_id"],
+    threadCollections: ["_id"],
     threadOrders: ["_id"],
     threads: ["_id", "status"],
 };
+
+/** Lists a copy written before collections existed lacks: absent reads as empty, never as a corrupt copy. */
+const OPTIONAL_LISTS: ReadonlySet<keyof PersistedThreadList> = new Set(["collectedThreads", "threadCollections"]);
 
 const isFiniteNumber = (value: unknown): boolean => typeof value === "number" && Number.isFinite(value);
 
@@ -282,7 +301,14 @@ const isPersistedList = (value: unknown): value is PersistedThreadList =>
     (Object.keys(REQUIRED_FIELDS) as (keyof PersistedThreadList)[]).every((name) => {
         const rows = value[name];
 
-        return Array.isArray(rows) && rows.every((row) => (name === "threads" ? isPersistedThread(row) : isPersistedRow(row, REQUIRED_FIELDS[name])));
+        if (rows === undefined && OPTIONAL_LISTS.has(name)) {
+            return true;
+        }
+
+        return (
+            Array.isArray(rows) &&
+            rows.every((row) => (name === "threads" || name === "collectedThreads" ? isPersistedThread(row) : isPersistedRow(row, REQUIRED_FIELDS[name])))
+        );
     });
 
 /**
@@ -314,7 +340,9 @@ export const readThreadListCache = (userId: string | undefined, storage: Storage
 
             return {
                 ...entry.data,
+                collectedThreads: (entry.data.collectedThreads ?? []).filter((row) => typeof row.expiresAt !== "number" || row.expiresAt > now),
                 temporaryThreads: [],
+                threadCollections: entry.data.threadCollections ?? [],
                 threads: entry.data.threads.filter((row) => typeof row.expiresAt !== "number" || row.expiresAt > now),
             };
         }

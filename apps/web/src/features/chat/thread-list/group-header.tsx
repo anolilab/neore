@@ -18,8 +18,12 @@ import {
     Loader2,
     MoreVertical,
     Pin,
+    TriangleAlert,
 } from "lucide-react";
 import type { FC } from "react";
+
+import CollectionHeaderMenu from "@/features/chat/collections/collection-header-menu";
+import { THREAD_TAG_DOT_CLASSES } from "@/features/chat/tags/thread-tag-colors";
 
 import ProjectIcon from "./project-icon";
 import type { GroupType, ThreadGroup } from "./types";
@@ -78,8 +82,57 @@ const GroupHeader: FC<GroupHeaderProperties> = ({
 
     const needsAttention = groupType === "needsYou";
     const GroupIcon = GROUP_ICONS[groupType];
+    const { collection } = group;
+
+    // A collection's most urgent state, shown collapsed or not: a person reads it without opening the section.
+    const renderStatusMark = (waiting: number) => {
+        switch (collection?.status) {
+            case "failed": {
+                return (
+                    <span className="text-destructive shrink-0">
+                        <TriangleAlert aria-hidden className="size-3.5" />
+                        <span className="sr-only">{t`Failed`}</span>
+                    </span>
+                );
+            }
+            case "needsYou": {
+                return (
+                    <span className="text-attention flex shrink-0 items-center gap-1 tabular-nums">
+                        <CircleAlert aria-hidden className="size-3.5" />
+                        <span aria-hidden="true">{waiting}</span>
+                        <span className="sr-only">{t`Needs you, ${waiting} waiting`}</span>
+                    </span>
+                );
+            }
+            case "unread": {
+                return (
+                    <span className="shrink-0">
+                        <span aria-hidden="true" className="bg-primary block size-2 rounded-full" />
+                        <span className="sr-only">{t`Unread`}</span>
+                    </span>
+                );
+            }
+            case "working": {
+                return (
+                    <span className="shrink-0">
+                        <Hammer aria-hidden className="size-3.5" />
+                        <span className="sr-only">{t`Working`}</span>
+                    </span>
+                );
+            }
+            default: {
+                return null;
+            }
+        }
+    };
+
+    const statusMark = renderStatusMark(collection?.waiting ?? 0);
 
     const renderLeading = () => {
+        if (collection) {
+            return <span aria-hidden="true" className={cn("size-2.5 shrink-0 rounded-full", THREAD_TAG_DOT_CLASSES[collection.color])} />;
+        }
+
         if (group.projectId) {
             // An 18 px tile holds the project's icon, in the project's colour.
             return (
@@ -143,9 +196,22 @@ const GroupHeader: FC<GroupHeaderProperties> = ({
                         </Tooltip>
                     </TooltipProvider>
                 )}
+                {collection?.pinnedAt !== undefined && <Pin aria-hidden className="size-3 shrink-0 fill-current" />}
+                {statusMark !== null && (
+                    <>
+                        {/* The hidden comma and the space keep the spoken name "Release, Needs you, 1 waiting, 3". */}
+                        <span className="sr-only">,</span> {statusMark}
+                    </>
+                )}
                 {/* The hidden comma and the space (a flex row draws no gap for it) keep the name "Pinned, 1", not "Pinned1". */}
                 <span className="sr-only">,</span> <span className="ml-auto tabular-nums">{group.threads.length}</span>
+                {collection && group.threads.length === 0 && collection.archivedCount > 0 && (
+                    <span className="shrink-0">
+                        <span aria-hidden="true">·</span> {t`all archived`}
+                    </span>
+                )}
             </button>
+            {collection && <CollectionHeaderMenu collection={collection} shown={group.threads.length} title={group.title} />}
             {isProjectGroup && group.projectId && (
                 <div className="ml-auto">
                     <DropdownMenu>

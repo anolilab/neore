@@ -23,7 +23,7 @@ export const useThreadTags = (): ThreadTag[] | undefined => {
 };
 
 /** Query key of the thread-list entry that carries the tags. */
-const useThreadListQueryKey = () => {
+export const useThreadListQueryKey = () => {
     const crpc = useCRPC();
 
     // Memoised: a fresh key array per render would churn every callback built on it.
@@ -35,7 +35,7 @@ const useThreadListQueryKey = () => {
  * updates it. This invalidation is the fallback for when the subscription is
  * unavailable; while one is open it is answered from it without an RPC.
  */
-const useRefreshThreadList = () => {
+export const useRefreshThreadList = () => {
     const queryClient = useQueryClient();
     const listQueryKey = useThreadListQueryKey();
 

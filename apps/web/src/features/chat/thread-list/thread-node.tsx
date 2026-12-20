@@ -38,6 +38,7 @@ import {
     DownloadIcon,
     ExternalLink,
     Folder,
+    FolderPlus,
     GitBranch,
     GitCompareArrows,
     GitPullRequestArrow,
@@ -58,6 +59,7 @@ import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useStat
 
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
+import ThreadCollectionMenuItems from "@/features/chat/collections/thread-collection-menu-items";
 import { DEFAULT_PAGINATION_OPTS } from "@/features/chat/core/constants/query-options";
 import { pauseQueueForStop, useStopErrorToast } from "@/features/chat/core/utils/owner-run-refusal";
 import type { ThreadLockMode } from "@/features/chat/lock/thread-lock-dialog";
@@ -434,6 +436,11 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     );
 
     const isTemporary = node.expiresAt !== undefined;
+    // Only a lasting root chat joins a collection, and an admin acting as the owner may not file one (the server refuses it).
+    const canFileInCollection = isRootThread && !isTemporary && node.statelessMode !== true && !isImpersonating;
+    // A snoozed chat stays in its collection, dimmed and last, with its wake time.
+    const isSnoozedMember = isRootThread && node.collectionId !== undefined && isSnoozed(snoozedUntil, clock);
+    const when = isSnoozedMember ? new Date(snoozedUntil ?? 0).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "";
     const sourceName = node.source ? messengerSourceName(node.source) : "";
     const categoryLabel = node.category ? THREAD_CATEGORY_LABELS[node.category] : undefined;
     const remainingTime = isTemporary ? formatRemainingTime(node.expiresAt) : null;
@@ -518,9 +525,10 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 isKeyboardSelected && "ring-ring ring-2",
                 isSelectionMode && isSelected && "bg-surface-row-active web:hover:bg-surface-row-active",
                 !isRootThread && "ml-4",
+                isSnoozedMember && "opacity-60",
                 (isDeleting || loadingStates.reordering) && "pointer-events-none opacity-50",
             ),
-        [isActive, isKeyboardSelected, isSelectionMode, isSelected, isRootThread, isDeleting, loadingStates.reordering],
+        [isActive, isKeyboardSelected, isSelectionMode, isSelected, isRootThread, isSnoozedMember, isDeleting, loadingStates.reordering],
     );
 
     const handleDeleteClick = () => {
@@ -611,6 +619,17 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 <Folder aria-hidden="true" />
                 {t`Move to project`}
             </DropdownMenuItem>
+            {canFileInCollection && (
+                <DropdownMenuSub>
+                    <DropdownMenuSubTrigger aria-label={named(node.collectionId === undefined ? t`Add to collection` : t`Move to collection`)}>
+                        <FolderPlus aria-hidden="true" />
+                        {node.collectionId === undefined ? t`Add to collection` : t`Move to collection`}
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                        <ThreadCollectionMenuItems collectionId={node.collectionId} threadId={node.threadId} />
+                    </DropdownMenuSubContent>
+                </DropdownMenuSub>
+            )}
             {canOpenWindow && (
                 <DropdownMenuItem
                     aria-label={named(t`Open in new window`)}
@@ -811,6 +830,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         linkedPullRequests > 0 ||
         hasDraft ||
         isIdle ||
+        isSnoozedMember ||
         isTemporary ||
         isArchived ||
         !!node.source ||
@@ -1049,6 +1069,12 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     )}
                     {hasDraft && <span className="shrink-0">{t`Draft`}</span>}
                     {isIdle && <span className="shrink-0">{t`Idle`}</span>}
+                    {isSnoozedMember && (
+                        <span className="inline-flex shrink-0 items-center gap-1">
+                            <AlarmClock aria-hidden="true" className="size-3" />
+                            {t`Snoozed until ${when}`}
+                        </span>
+                    )}
                     {isTemporary && (
                         <Tooltip>
                             <TooltipTrigger

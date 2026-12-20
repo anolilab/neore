@@ -23,6 +23,7 @@ apps/web/src/features/chat/
 ├── sidebar/            # thread-sidebar.tsx: right panel tabs summary, prompts, variables, pins
 ├── pins/               # pins-sidebar-tab.tsx, pin-item.tsx
 ├── tags/               # Thread tagging system
+├── collections/        # A person's named sets of their own chats: menus, dialogs, "Archive all" (backend: chat/collections)
 ├── header/             # chat-header.tsx and header actions
 ├── components/         # Shared chat components (cinema-studio, reference-picker, ...)
 ├── prompt-improvement/ # AI prompt enhancement
@@ -85,3 +86,8 @@ Tabs: `"summary"` | `"prompts"` | `"variables"` | `"pins"` (and any future tabs 
 - Never send a draft attachment that is not complete. A send pressed during an upload waits (`thread/upload-send-wait.ts`);
   a failed upload stops it, any edit (removing a file included) ends it with a notice, and a chat or account change, a
   manual Stop or a manual send that goes out ends it quietly. Keep the pending check in `handleSubmit` when changing it.
+- A collected chat renders once, inside its collection section (`use-thread-groups.ts` cuts it out before every other bucket), and the
+  collection's status is read from its chats as their rows show it (`thread-list/lib/collection-state.ts`, the rank in
+  `@neore/client-runtime`). A drop on a collection header or its chats files the dragged chat and changes nothing else; a member dropped
+  anywhere else only leaves the collection (`apply-drag-end.ts`). While the list is the stored copy no status is shown: it holds no read
+  state. "Archive all" always asks, is one call, and offers "Restore all" for ten seconds only for the batch it wrote.

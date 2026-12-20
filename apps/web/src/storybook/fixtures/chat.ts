@@ -114,16 +114,20 @@ export const threadList = (
     relationships: ThreadRelationship[] = [],
     tags: ThreadList["tags"] = [],
     participants: ThreadList["participants"] = [],
+    collections: ThreadList["threadCollections"] = [],
 ): ThreadList => {
     // A thread that expires is a temporary chat: the list reads those from their own page.
     const isTemporary = (item: Thread): boolean => (item as { expiresAt?: number }).expiresAt !== undefined;
 
     return {
+        // The chats filed in a collection ride in the page here; the live list also reads the ones past it.
+        collectedThreads: [],
         participants,
         pinnedThreads: threads.filter((item) => item.pinnedAt !== undefined).map(listItem),
         relationships,
         tags,
         temporaryThreads: pageOf(threads.filter(isTemporary).map(listItem)),
+        threadCollections: collections,
         threads: pageOf(threads.filter((item) => !isTemporary(item)).map(listItem)),
     } as unknown as ThreadList;
 };
@@ -166,6 +170,8 @@ interface ChatFixtureOptions {
     participants?: ThreadList["participants"];
     /** The user's tags, which threads name in `tagIds`. */
     tags?: ThreadList["tags"];
+    /** The user's collections, which threads name in `collectionId`. */
+    collections?: ThreadList["threadCollections"];
     thread?: Thread;
     threads?: Thread[];
 }
@@ -181,7 +187,9 @@ export const chatFixtures = (options: ChatFixtureOptions = {}): LunoraFixture[] 
     const messages = options.messages ?? CONVERSATION;
 
     return [
-        lunora(api.chat.composite.getThreadListData, () => threadList(options.threads, options.relationships, options.tags, options.participants)),
+        lunora(api.chat.composite.getThreadListData, () =>
+            threadList(options.threads, options.relationships, options.tags, options.participants, options.collections),
+        ),
         lunora(api.projects.functions.listProjects, () => pageOf([]) as ReturnOf<typeof api.projects.functions.listProjects>),
         lunora(api.chat.functions.getThread, () => ownedBy(current)),
         lunora(api.chat.composite.getThreadWithData, () => {

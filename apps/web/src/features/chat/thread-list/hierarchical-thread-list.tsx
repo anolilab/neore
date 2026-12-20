@@ -18,6 +18,9 @@ import { useMediaMatch } from "rooks";
 
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
+import CollectionDialogs from "@/features/chat/collections/collection-dialogs";
+import SelectionCollectionMenu from "@/features/chat/collections/selection-collection-menu";
+import { useCollectionActions } from "@/features/chat/collections/use-collection-actions";
 import { PullRequestCountsProvider } from "@/features/develop/components/pull-request-counts";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import {
@@ -35,6 +38,7 @@ import settle from "@/lib/settle";
 import { showError, showInfo } from "@/lib/toast";
 
 import applyDragEnd from "./apply-drag-end";
+import CollectionDropTarget from "./components/collection-drop-target";
 import ThreadGroupRenderer from "./components/thread-group-renderer";
 import { KeyboardSelectionProvider } from "./contexts/keyboard-selection-context";
 import { SearchQueryContext } from "./contexts/search-query-context";
@@ -55,7 +59,7 @@ import { selectSectionFilter, useThreadListUIStore } from "./stores/thread-list-
 import { isThreadLocked } from "./thread-lock";
 import type { BranchNode, GroupType, HierarchicalThreadListProperties, MinimalThreadRelationship, ThreadGroup } from "./types";
 import type { ThreadDateRange } from "./utilities";
-import { getGroupType, isDragBlocked, isGroupFullySelected, selectThreadIdsByDate } from "./utilities";
+import { getGroupType, groupCollapseKey, isDragBlocked, isGroupFullySelected, selectThreadIdsByDate } from "./utilities";
 
 /** The most projects beyond the project list's first page whose titles the list reads by id. */
 const MAX_UNLISTED_PROJECT_LOOKUPS = 20;
@@ -76,7 +80,8 @@ const SelectionToolbar: FC<{
     onSelectAll: () => void;
     onSelectByDate: (range: ThreadDateRange) => void;
     selectedCount: number;
-}> = memo(({ isAllSelected, onClearSelection, onDeleteSelected, onDone, onSelectAll, onSelectByDate, selectedCount }) => {
+    selectedThreadIds: ReadonlyArray<string>;
+}> = memo(({ isAllSelected, onClearSelection, onDeleteSelected, onDone, onSelectAll, onSelectByDate, selectedCount, selectedThreadIds }) => {
     const { t } = useLingui();
     // An admin acting as the owner may not delete their chats: the server refuses it.
     const isImpersonating = useImpersonating();
@@ -120,6 +125,7 @@ const SelectionToolbar: FC<{
                     >
                         {t`Select by date`}
                     </Button>
+                    {!isImpersonating && <SelectionCollectionMenu disabled={selectedCount === 0} onFiled={onDone} selectedThreadIds={selectedThreadIds} />}
                     {selectedCount > 0 && !isImpersonating && (
                         <Button className="text-destructive hover:bg-destructive/20 h-6 px-2 text-xs" onClick={handleDeleteClick} size="sm" variant="ghost">
                             <Trash2 className="mr-1 h-3 w-3" />
@@ -342,9 +348,8 @@ const VirtualizedThreadList: FC<{
                                 (() => {
                                     const project = item.group.projectId ? props.projectsMap.get(item.group.projectId) : null;
                                     const isProjectGroup = item.groupType === "project" && Boolean(item.group.projectId);
-
-                                    return (
-                                        <ProjectGroupContainer isProjectGroup={isProjectGroup} projectId={item.group.projectId}>
+                                    const header = (
+                                        <>
                                             <GroupHeader
                                                 group={item.group}
                                                 groupThreadIds={props.getGroupThreadIds(item.group)}
@@ -355,7 +360,7 @@ const VirtualizedThreadList: FC<{
                                                 onPinProject={props.handlePinProject}
                                                 onToggleCollapse={() => {
                                                     if (!props.isSelectionMode) {
-                                                        props.toggleGroupCollapsed(item.groupType, item.group.projectId);
+                                                        props.toggleGroupCollapsed(item.groupType, groupCollapseKey(item.group));
                                                     }
                                                 }}
                                                 onToggleSelection={(e) => props.handleGroupToggle(item.group, e)}
@@ -367,6 +372,22 @@ const VirtualizedThreadList: FC<{
                                                     {t`Drop threads here to add them to this project`}
                                                 </div>
                                             )}
+                                            {!item.group.isCollapsed && item.group.threads.length === 0 && item.group.collection && (
+                                                <div className="text-muted-foreground px-2 py-4 text-center text-xs">
+                                                    {t`Drop threads here to add them to this collection`}
+                                                </div>
+                                            )}
+                                        </>
+                                    );
+
+                                    // A collection's header takes drops; its members are rows of their own below it, which take them too.
+                                    if (item.group.collection) {
+                                        return <CollectionDropTarget collectionId={item.group.collection.id}>{header}</CollectionDropTarget>;
+                                    }
+
+                                    return (
+                                        <ProjectGroupContainer isProjectGroup={isProjectGroup} projectId={item.group.projectId}>
+                                            {header}
                                         </ProjectGroupContainer>
                                     );
                                 })()
@@ -482,7 +503,12 @@ const HierarchicalThreadList: FC<
         threadRelationships,
         threadSearchResults,
         messageSearchResults,
+        currentThreadId,
     );
+
+    // The collections' sections: the dialogs they open name a collection and count its chats from these.
+    const collectionGroups = useMemo(() => allThreadGroups.filter((group) => group.collection !== undefined), [allThreadGroups]);
+    const { fileThreads } = useCollectionActions();
 
     // The section bar's choice. A search looks through every thread, so while one is typed or shown the filter stands aside.
     const sectionFilter = useThreadListUIStore(selectSectionFilter);
@@ -505,7 +531,7 @@ const HierarchicalThreadList: FC<
 
         for (const group of groupsToOpenOnPick(allThreadGroups, previous, sectionFilter)) {
             if (group.groupType) {
-                toggleGroupCollapsed(group.groupType, group.projectId);
+                toggleGroupCollapsed(group.groupType, groupCollapseKey(group));
             }
         }
     }, [allThreadGroups, sectionFilter, toggleGroupCollapsed]);
@@ -768,6 +794,8 @@ const HierarchicalThreadList: FC<
         [visibleThreadIds, selectedThreadIds],
     );
 
+    const selectedIdList = useMemo(() => [...selectedThreadIds], [selectedThreadIds]);
+
     const handleSelectAll = useCallback(() => {
         if (isAllSelected) {
             setSelectedThreadIds((previous) => {
@@ -1000,6 +1028,7 @@ const HierarchicalThreadList: FC<
             try {
                 await applyDragEnd(active, over, allThreadGroups, {
                     moveThreadToProject,
+                    setThreadCollection: ({ collectionId, threadId }) => fileThreads([threadId], collectionId),
                     updateProjectOrder: updateProjectOrderMutation,
                     updateThreadOrder: updateThreadOrderMutation,
                 });
@@ -1011,7 +1040,7 @@ const HierarchicalThreadList: FC<
                 return { ...previous, reordering: false };
             });
         },
-        [setLoadingStates, updateThreadOrderMutation, updateProjectOrderMutation, allThreadGroups, isPlaceholderData, moveThreadToProject, t],
+        [setLoadingStates, updateThreadOrderMutation, updateProjectOrderMutation, allThreadGroups, fileThreads, isPlaceholderData, moveThreadToProject, t],
     );
 
     // Keyboard shortcuts - extracted to dedicated hook
@@ -1192,7 +1221,8 @@ const HierarchicalThreadList: FC<
         if (!shouldUseVirtualScrolling) {
             // Non-virtualized rendering for small lists
             // Separate project groups from other groups for sorting
-            const topGroups = threadGroups.filter((g) => g.groupType === "needsYou" || g.groupType === "working");
+            // Collections sit with them, in the order the groups are in: the keyboard and send-and-next follow that order.
+            const topGroups = threadGroups.filter((g) => g.groupType === "needsYou" || g.groupType === "working" || g.collection !== undefined);
             const projectGroups = threadGroups.filter((g) => g.projectId);
             const otherGroups = threadGroups.filter((g) => !g.projectId && !topGroups.includes(g));
             const projectGroupIds = projectGroups.map((g) => `project-group-${g.projectId}`);
@@ -1201,39 +1231,52 @@ const HierarchicalThreadList: FC<
                 const project = group.projectId ? projectsMap.get(group.projectId) : null;
                 const isProjectGroup = getGroupType(group) === "project" && Boolean(group.projectId);
 
+                const section = (
+                    <ThreadGroupRenderer
+                        expandedThreads={expandedThreads}
+                        flattenedThreads={flattenedThreads}
+                        getGroupThreadIds={getGroupThreadIds}
+                        group={group}
+                        handleCreateBranch={handleCreateBranch}
+                        handleDeleteProject={handleDeleteProject}
+                        handleDeleteThread={handleDeleteThread}
+                        handleDownloadThread={handleDownloadThread}
+                        handleEditProject={handleEditProject}
+                        handleGroupToggle={handleGroupToggle}
+                        handleMouseEnter={handleMouseEnter}
+                        handlePinProject={handlePinProject}
+                        handlePinThread={handlePinThread}
+                        handleThreadToggle={handleThreadToggle}
+                        handleUnpinThread={handleUnpinThread}
+                        isSelectionMode={isSelectionMode}
+                        loadingStates={loadingStates}
+                        projectPinnedAt={project?.pinnedAt}
+                        selectedThreadIds={selectedThreadIds}
+                        toggleExpanded={toggleExpanded}
+                        toggleGroupCollapsed={toggleGroupCollapsed}
+                        updateThread={updateThread}
+                    />
+                );
+
+                // Keyed by what names the section: a collection can be called "Today" or "Pinned".
+                if (group.collection) {
+                    return (
+                        <CollectionDropTarget collectionId={group.collection.id} key={`collection:${group.collection.id}`}>
+                            {section}
+                        </CollectionDropTarget>
+                    );
+                }
+
                 return (
                     <ProjectGroupContainer isProjectGroup={isProjectGroup} key={group.title} projectId={group.projectId}>
-                        <ThreadGroupRenderer
-                            expandedThreads={expandedThreads}
-                            flattenedThreads={flattenedThreads}
-                            getGroupThreadIds={getGroupThreadIds}
-                            group={group}
-                            handleCreateBranch={handleCreateBranch}
-                            handleDeleteProject={handleDeleteProject}
-                            handleDeleteThread={handleDeleteThread}
-                            handleDownloadThread={handleDownloadThread}
-                            handleEditProject={handleEditProject}
-                            handleGroupToggle={handleGroupToggle}
-                            handleMouseEnter={handleMouseEnter}
-                            handlePinProject={handlePinProject}
-                            handlePinThread={handlePinThread}
-                            handleThreadToggle={handleThreadToggle}
-                            handleUnpinThread={handleUnpinThread}
-                            isSelectionMode={isSelectionMode}
-                            loadingStates={loadingStates}
-                            projectPinnedAt={project?.pinnedAt}
-                            selectedThreadIds={selectedThreadIds}
-                            toggleExpanded={toggleExpanded}
-                            toggleGroupCollapsed={toggleGroupCollapsed}
-                            updateThread={updateThread}
-                        />
+                        {section}
                     </ProjectGroupContainer>
                 );
             };
 
             return (
                 <>
-                    {/* Derived sections sit above everything, Snoozed sits with the others; none of them is a drop target. */}
+                    {/* Derived sections sit above everything, Snoozed sits with the others; none of them is a drop target, a collection is. */}
                     {topGroups.map((group) => renderPlainGroup(group))}
                     {projectGroups.length > 0 && (
                         <SortableContext items={projectGroupIds} strategy={verticalListSortingStrategy}>
@@ -1336,6 +1379,7 @@ const HierarchicalThreadList: FC<
                                     onSelectAll={handleSelectAll}
                                     onSelectByDate={handleSelectByDate}
                                     selectedCount={selectedThreadIds.size}
+                                    selectedThreadIds={selectedIdList}
                                 />
                             )}
                             <DndContext collisionDetection={closestCorners} onDragEnd={handleDragEnd} sensors={sensors}>
@@ -1364,6 +1408,7 @@ const HierarchicalThreadList: FC<
                                 title={t`Delete Project`}
                             />
                             {threadHandlers.confirmDialog}
+                            <CollectionDialogs groups={collectionGroups} />
                             {snoozeThread && (
                                 <SnoozeUntilDialog
                                     key={snoozeThread.threadId}

@@ -714,3 +714,78 @@ export const SharedChats: Story = {
         await expect(root.queryByText("Older")).not.toBeInTheDocument();
     },
 };
+
+const COLLECTION_IDS = { empty: "0193c1b2-7d1e-7a3c-9f00-0000000000c2", release: "0193c1b2-7d1e-7a3c-9f00-0000000000c1" } as const;
+
+const COLLECTIONS = [
+    { _id: COLLECTION_IDS.release, color: "blue", createdAt: ago(5 * DAY), name: "Release", updatedAt: ago(DAY) },
+    { _id: COLLECTION_IDS.empty, color: "violet", createdAt: ago(4 * DAY), name: "Later", updatedAt: ago(4 * DAY) },
+] as ReturnOf<typeof api.chat.composite.getThreadListData>["threadCollections"];
+
+/** Chats of different projects filed in one collection, one of them waiting for an approval. */
+const COLLECTED_THREADS = SIDEBAR_THREADS.map((item) =>
+    ([SIDEBAR_IDS.needsYou, SIDEBAR_IDS.working, THREAD_IDS.recent] as string[]).includes(item._id) ? { ...item, collectionId: COLLECTION_IDS.release } : item,
+);
+
+/** A collection shows its chats once, with the most urgent state in its header; a collection with no chats still takes drops. */
+export const Collections: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({ collections: COLLECTIONS, relationships: SIDEBAR_RELATIONSHIPS, threads: COLLECTED_THREADS }),
+                ),
+            },
+        },
+    },
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        // One chat waits for an approval, which outranks the one that is working: the header says so without opening the collection.
+        await expect(await root.findByRole("button", { name: /^Release\s*,\s*Needs you, 1 waiting\s*,\s*3$/u }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(await root.findByRole("button", { name: /^Later\s*,\s*0$/u }, PAGE_WAIT)).toBeInTheDocument();
+        // Filed once: the chats are in the collection, not also in Needs you, Working or a date section.
+        await expect(root.getAllByRole("link", { name: "Deploy the billing migration" })).toHaveLength(1);
+        await expect(root.getAllByRole("link", { name: "Draft the launch email sequence" })).toHaveLength(1);
+        await expect(root.queryByRole("button", { name: /^Needs you,/u })).not.toBeInTheDocument();
+    },
+};
+
+/** Past 15 rows the list is virtualized: the collection's header and its chats still show once, and its header still takes drops. */
+export const CollectionInALongList: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({
+                        collections: COLLECTIONS,
+                        relationships: SIDEBAR_RELATIONSHIPS,
+                        threads: [
+                            ...COLLECTED_THREADS,
+                            ...Array.from({ length: 20 }, (_, index) =>
+                                thread({
+                                    _id: `0193c1b2-7d1e-7a3c-9f00-0000000001${String(index).padStart(2, "0")}`,
+                                    lastReplyAt: ago((index + 2) * HOUR),
+                                    title: `Spare chat ${String(index + 1)}`,
+                                }),
+                            ),
+                        ],
+                    }),
+                ),
+            },
+        },
+    },
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        await expect(await root.findByRole("button", { name: /^Release\s*,\s*Needs you, 1 waiting\s*,\s*3$/u }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(root.getAllByRole("link", { name: "Deploy the billing migration" })).toHaveLength(1);
+        await expect(await root.findByRole("button", { name: /^Later\s*,\s*0$/u }, PAGE_WAIT)).toBeInTheDocument();
+    },
+};

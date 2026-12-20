@@ -288,6 +288,30 @@ vi.mock("./group-header", () => {
     return { default: () => null };
 });
 
+vi.mock("@/features/chat/collections/use-collection-actions", () => {
+    return {
+        useCollectionActions: () => {
+            return {
+                fileThreads: async () => {
+                    return { applied: [], refused: [] };
+                },
+            };
+        },
+    };
+});
+
+vi.mock("@/features/chat/collections/collection-dialogs", () => {
+    return { default: () => null };
+});
+
+vi.mock("@/features/chat/collections/selection-collection-menu", () => {
+    return { default: () => null };
+});
+
+vi.mock("@/features/chat/collections/thread-collection-menu-items", () => {
+    return { default: () => null };
+});
+
 vi.mock("./rename-thread-dialog", () => {
     return { default: () => null };
 });
