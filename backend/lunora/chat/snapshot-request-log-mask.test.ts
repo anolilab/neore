@@ -1,10 +1,10 @@
 /**
  * The request log must not hold a snapshot token or a copied chat's text.
  *
- * Runs the real path: the generated shard Durable Object's own `sensitiveArgNames` override (fed by `LUNORA_FUNCTIONS`, whose
- * `sensitiveArgs` codegen bakes in from each `v.sensitive(...)`, even while the handler is not loaded), then the same two calls
- * `ShardDO.recordRequestLog` makes: `maskSensitiveArgs`, then `buildRequestLogRow` (the persisted row) and `emitRequestLogEvent` (the
- * console line written on an error or with `LUNORA_REQUEST_LOG_EMIT=1`).
+ * Runs the generated shard Durable Object's own `sensitiveArgNames` override (fed by `LUNORA_FUNCTIONS`, whose `sensitiveArgs` codegen
+ * bakes in from each `v.sensitive(...)`, even while the handler is not loaded), then the same pure functions `ShardDO.recordRequestLog`
+ * calls on its result: `maskSensitiveArgs`, then `buildRequestLogRow` (the persisted row) and `emitRequestLogEvent` (the console line). It
+ * does not run `recordRequestLog` itself, which needs a Durable Object runtime.
  */
 import { buildRequestLogRow, emitRequestLogEvent, maskSensitiveArgs, SENSITIVE_ARG_MASK } from "lunorash/observability";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -130,9 +130,23 @@ describe("snapshot call arguments in the request log", () => {
         expect(entry.redactedArgs).toMatchObject({ sourceThreadId: THREAD_ID, userId: "user-1" });
     });
 
-    it("masks a public-link token whether it is optional or required", () => {
-        expect(requestLogFor("chat_copy_shared_chat:copySharedChat", { publicAccessToken: TOKEN }, "ok").row).not.toContain(TOKEN);
-        expect(requestLogFor("chat_sharing:getPublicThread", { publicAccessToken: TOKEN }, "ok").row).not.toContain(TOKEN);
-        expect(requestLogFor("chat_sharing:readPublicThread", { publicAccessToken: TOKEN }, "ok").row).not.toContain(TOKEN);
+    it.each([
+        "chat_copy_shared_chat:copySharedChat",
+        "chat_copy_shared_chat:readCopySource",
+        "chat_sharing:getPublicThread",
+        "chat_sharing:getPublicThreadOwner",
+        "chat_sharing:readPublicThread",
+    ])("masks a public-link token in %s", (functionPath) => {
+        const { entry, row } = requestLogFor(functionPath, { publicAccessToken: TOKEN }, "ok");
+
+        expect(entry.redactedArgs).toEqual({ publicAccessToken: SENSITIVE_ARG_MASK });
+        expect(row).not.toContain(TOKEN);
+    });
+
+    it("masks the token hash a snapshot is resolved by", () => {
+        const { entry, row } = requestLogFor("chat_snapshots:resolveSnapshot", { tokenHash: HASH, viewerId: "user-1" }, "ok");
+
+        expect(entry.redactedArgs).toEqual({ tokenHash: SENSITIVE_ARG_MASK, viewerId: "user-1" });
+        expect(row).not.toContain(HASH);
     });
 });

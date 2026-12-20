@@ -99,6 +99,7 @@ const { registerModule } = await import("../../test/registered-api");
 
 registerModule(registry, "agent_sharing", await import("../agent/sharing"));
 registerModule(registry, "lib_shard_routes", await import("../lib/shard-routes"));
+registerModule(registry, "chat_sharing", await import("./sharing"));
 
 const NOW = new Date("2026-06-01T12:00:00Z").getTime();
 const OWNER = "copy-owner";

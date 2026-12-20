@@ -271,7 +271,7 @@ export const copySharedChat = authAction
         // Who holds the chat: a grantee's or organization member's owner, else a public chat's owner. No route: not found.
         const ownerId =
             threadId === undefined
-                ? await context.runQuery(internal.lib.shard_routes.getRouteOwner, { kind: "thread-public", value: publicAccessToken ?? "" })
+                ? await context.runQuery(internal.chat.sharing.getPublicThreadOwner, { publicAccessToken: publicAccessToken ?? "" })
                 : ((await context.runQuery(internal.agent.sharing.getGrantOwner, { threadId, userId })) ??
                   (await context.runQuery(internal.lib.shard_routes.getRouteOwner, { kind: "thread-share", value: threadId })));
 
