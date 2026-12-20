@@ -67,17 +67,24 @@ type SlotWrite = (slot: number) => Promise<Id<"chatSnapshotSlots">>;
  * Picks the lowest free place in the maker's range and writes it through `write`, for at most `rounds` rounds. A place whose link has
  * lapsed is free: its row is deleted here (one) and taken, so a claim never waits for the sweep.
  */
-const placeMakerSlot = async (ctx: Pick<MutationCtx, "db" | "now">, makerId: string, write: SlotWrite, rounds: number): Promise<SlotClaim> => {
+const placeMakerSlot = async (
+    ctx: Pick<MutationCtx, "db" | "now">,
+    makerId: string,
+    write: SlotWrite,
+    rounds: number,
+    /** A link the maker already holds that is being given its place: it counts as neither a link nor a placeless one, it is the one that will hold the place. */
+    placing?: Id<"chatSnapshots">,
+): Promise<SlotClaim> => {
     const db = systemDb(ctx);
     const readLive = async () => {
-        // A page as long as the cap is a maker at it, whatever their places say.
+        // A page as long as the cap is a maker at it, whatever their places say (one more when a link of theirs is being placed and left out).
         const { page } = await db.chatSnapshots.findMany({
             consistency: "primary",
-            limit: SNAPSHOT_MAX_PER_MAKER,
+            limit: SNAPSHOT_MAX_PER_MAKER + (placing === undefined ? 0 : 1),
             where: { createdBy: makerId, expiresAt: { gt: ctx.now } },
         });
 
-        return page;
+        return placing === undefined ? page : page.filter((link) => link._id !== placing);
     };
     let live = await readLive();
     /**
@@ -199,6 +206,26 @@ export const claimMakerSlotOnce = async (ctx: Pick<MutationCtx, "db" | "now">, m
         // No deadline to keep: a merge moves links that already exist, it is no create an erasure waits out (`snapshot-lease.ts`).
         insertingPlace(ctx, makerId, expiresAt, () => {}),
         1,
+    );
+
+/**
+ * One round of giving a link the maker already holds, and that holds no place, the lowest free place of the maker's range (the cap repair,
+ * `snapshot-cap-repair.ts`). Unlike {@link claimMakerSlotOnce} the link is left out of the maker's links, which would otherwise count it
+ * twice (as a live link and as a link holding none) and answer `full` at the cap whatever the places say. `expiresAt` is the link's. The
+ * caller patches the link's `slotId` with the place and frees the place when it cannot.
+ */
+export const claimMakerSlotForLink = async (
+    ctx: Pick<MutationCtx, "db" | "now">,
+    makerId: string,
+    link: { _id: Id<"chatSnapshots">; expiresAt: number },
+): Promise<SlotClaim> =>
+    await placeMakerSlot(
+        ctx,
+        makerId,
+        // A repair of links that already exist: no create deadline to keep (`snapshot-lease.ts`).
+        insertingPlace(ctx, makerId, link.expiresAt, () => {}),
+        1,
+        link._id,
     );
 
 /**
