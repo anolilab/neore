@@ -236,6 +236,28 @@ describe(createWorktree, () => {
         expect(readFileSync(path.join(again.path, "work.txt"), "utf8")).toBe("saved\n");
     });
 
+    it("refuses, and does not report an empty or missing repository, when git refuses to read a folder that has a .git", async () => {
+        const fixture = await makeRepo();
+        const refusing = (failing: "head" | "top"): WorktreeDependencies => {
+            return {
+                ...roomy,
+                git: async (args, options) => {
+                    const joined = args.join(" ");
+
+                    if ((failing === "top" && joined.includes("--show-toplevel")) || (failing === "head" && joined.includes("HEAD^{commit}"))) {
+                        return { code: 128, stdout: "" };
+                    }
+
+                    return await runGitCommand(args, options);
+                },
+            };
+        };
+
+        await expect(create(fixture, {}, refusing("top"))).rejects.toMatchObject(refused("not_plain_repository"));
+        await expect(create(fixture, {}, refusing("head"))).rejects.toMatchObject(refused("git_failed"));
+        expect(existsSync(containerPath(fixture.folder))).toBe(false);
+    });
+
     it("starts a new branch from another branch's tip when it is named, and from the folder's own commit otherwise", async () => {
         const fixture = await makeRepo();
         const first = await created(fixture);

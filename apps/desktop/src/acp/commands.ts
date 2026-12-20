@@ -43,6 +43,13 @@ const MAX_RECEIPTS = 1000;
  */
 const UNREADABLE_LOG_WAIT_MS = 5 * 60_000 + KEEP_AFTER_EXPIRY_MS;
 
+/** The thread's worktree a start asks for, as the core judged it (`StartWorktree` in `acp_worktree.rs`). */
+export interface StartWorktree {
+    baseBranch?: string;
+    branch?: string;
+    id: string;
+}
+
 export type AcpCommand =
     | { keepQueue?: boolean; kind: "cancel"; sessionId: string; turnId: string }
     | { directory: string; folderId: string; folderLabel: string; folderPath: string; kind: "clone"; url: string }
@@ -67,7 +74,7 @@ export type AcpCommand =
            * The thread's own worktree, when the start asks for one (the core judged it: `acp_worktree.rs`). Set, the agent runs in that worktree
            * and in no other folder: `folderPath` is the approved folder it belongs to, only the place the worktree is made beside.
            */
-          worktree?: { baseBranch?: string; branch?: string; id: string };
+          worktree?: StartWorktree;
       };
 
 interface Prepared {

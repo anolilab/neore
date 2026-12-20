@@ -444,6 +444,17 @@ interface Target {
     isNew: boolean;
 }
 
+/** Whether a `.git` (a folder, or the file a linked worktree has) stands in the folder or in any folder above it. */
+const hasGitEntry = async (folder: string): Promise<boolean> => {
+    if (await exists(path.join(folder, ".git"))) {
+        return true;
+    }
+
+    const parent = path.dirname(folder);
+
+    return parent === folder ? false : await hasGitEntry(parent);
+};
+
 /** The commit a branch points at, or a refusal when git cannot say. */
 const tipOf = async (step: Step, branch: string): Promise<string> => {
     const tip = await step(["rev-parse", "--verify", "-q", `refs/heads/${branch}`]);
@@ -589,12 +600,27 @@ export const createWorktree = async (request: CreateRequest, dependencies: Workt
     const step = stepIn(folder, context, request.signal);
     const top = await step(["rev-parse", "--show-toplevel"]);
 
+    // Git could not say where a repository is. With no `.git` here or above, there is none; with one, git refused to look (a repository owned by
+    // another account, a setting it cannot read), which is a refusal and not "no repository": the caller would start the thread in the folder itself.
+    if (top.code !== 0) {
+        if (await hasGitEntry(folder)) {
+            throw new WorktreeRefused("not_plain_repository");
+        }
+
+        return { reason: "not_a_repository", status: "not_created" };
+    }
+
     // A folder inside a larger repository is not that repository: a worktree would be of the whole of it, so none is made.
-    if (top.code !== 0 || !isApprovedFolder(await realpathOrEmpty(trimmed(top.stdout)), folder, context.platform)) {
+    if (!isApprovedFolder(await realpathOrEmpty(trimmed(top.stdout)), folder, context.platform)) {
         return { reason: "not_a_repository", status: "not_created" };
     }
 
     const head = await step(["rev-parse", "--verify", "-q", "HEAD^{commit}"]);
+
+    // `--verify -q` says "no such commit" with exit 1 and nothing else; any other failure is git refusing, not an empty repository.
+    if (head.code > 1) {
+        throw new WorktreeRefused("git_failed");
+    }
 
     if (head.code !== 0 || !COMMIT_ID.test(trimmed(head.stdout))) {
         return { reason: "no_commits", status: "not_created" };

@@ -1,5 +1,6 @@
 import { lstat } from "node:fs/promises";
 
+import type { StartWorktree } from "./commands";
 import type { AcpView, AcpWorktree } from "./types";
 import type { ContainerIdentity, CreateRequest, CreateResult } from "./worktree";
 import { createWorktree, removeWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
@@ -34,7 +35,7 @@ export interface WorktreeStartRequest {
     /** The approved folder's path, from the core's approval. It is where the worktree is made beside; a session with a worktree never runs here. */
     folderPath: string;
     threadId: string;
-    worktree: { baseBranch?: string; branch?: string; id: string };
+    worktree: StartWorktree;
 }
 
 export interface WorktreeStartDependencies {
@@ -160,7 +161,7 @@ export interface StartFolderRequest {
     folderId: string;
     folderPath: string;
     threadId: string;
-    worktree?: { baseBranch?: string; branch?: string; id: string };
+    worktree?: StartWorktree;
 }
 
 /**

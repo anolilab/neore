@@ -51,9 +51,10 @@ const FORK_HOLD_TIMEOUT_MS = 5000;
 const MAX_TURN_TEXT_CHARS = 256_000;
 const REFUSED_STATUSES = new Set([400, 403, 413]);
 
-/** Agent state is coalesced to one post per session per this many ms; a failed post waits this long before its retry. */
 /** How many times the report that a worktree could not be made is posted before it is given up on (the backend then ends the session without a phrase). */
 const WORKTREE_FAILED_ATTEMPTS = 3;
+
+/** Agent state is coalesced to one post per session per this many ms; a failed post waits this long before its retry. */
 const STATE_DEBOUNCE_MS = 2000;
 const STATE_RETRY_MS = 30_000;
 

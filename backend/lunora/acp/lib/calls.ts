@@ -238,7 +238,7 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
         const refused = await ctx.db.acpSessions.findFirst({ where: { deviceId: call.deviceId, hostSessionId: input.sessionId } });
 
         if (refused?.status === "starting") {
-            await markWorktreeFailed(ctx, refused, end.error);
+            await markWorktreeFailed(ctx, refused, (end.error ?? "").replace(REFUSAL_PREFIX, ""));
         }
 
         await endStartingSession(ctx, call.deviceId, input.sessionId, now);

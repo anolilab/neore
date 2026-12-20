@@ -790,3 +790,21 @@ fn the_view_lists_the_worktrees_and_the_switches() {
     assert_eq!(view.worktrees[0].path, world.worktree.to_str().unwrap());
     assert!(view.folder_features[&world.folder_id].worktrees);
 }
+
+#[test]
+fn a_branch_name_is_judged_as_the_backend_judges_it() {
+    // `backend/lunora/acp/worktree.test.ts` reads the same file.
+    let names: Value =
+        serde_json::from_str(include_str!("../../tests/common/worktree_branches.json")).unwrap();
+
+    for name in names["accepted"].as_array().unwrap() {
+        assert!(valid_branch(name.as_str().unwrap()), "{name}");
+    }
+
+    for name in names["refused"].as_array().unwrap() {
+        assert!(!valid_branch(name.as_str().unwrap()), "{name}");
+    }
+
+    assert!(valid_branch(&"x".repeat(100)));
+    assert!(!valid_branch(&"x".repeat(101)));
+}

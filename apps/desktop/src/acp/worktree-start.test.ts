@@ -70,7 +70,7 @@ const fakeCore = (folderPath: string, entries: AcpWorktree[] = [], failRegister?
     const worktrees = [...entries];
     const core: WorktreeStartCore & { registered: unknown[]; unregistered: string[] } = {
         acpSessionRoot: vi.fn((_agent: string, _folder: string, id?: string) => (id === undefined ? folderPath : path.join(`${folderPath}.neore-worktrees`, id))),
-        acpView: () => {
+        acpView: vi.fn(() => {
             const view: AcpView = {
                 agents: [],
                 consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath }],
@@ -80,7 +80,7 @@ const fakeCore = (folderPath: string, entries: AcpWorktree[] = [], failRegister?
             };
 
             return JSON.stringify(view);
-        },
+        }),
         acpWorktreeRegister: vi.fn((request: string) => {
             if (failRegister !== undefined) {
                 throw new Error(failRegister);
@@ -272,7 +272,7 @@ describe("the folder a start runs in", () => {
         const core = fakeCore("/code/repo");
 
         expect(await startFolderOf(start("/code/repo"), core)).toBe("/code/repo");
-        expect(core.acpView).toBeDefined();
+        expect(core.acpView).not.toHaveBeenCalled();
         expect(core.registered).toHaveLength(0);
     });
 

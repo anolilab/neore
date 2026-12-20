@@ -272,6 +272,37 @@ describe("every later session of the thread", () => {
         expect(second).toMatchObject({ worktreeId: first?.worktreeId });
     });
 
+    it("keeps the branch across a session that failed before it opened, which reports none", async () => {
+        const device = await pairedDevice();
+        const { threadId } = await openedWorktreeThread(device);
+        const [first] = await sessionsOf(threadId);
+
+        await run(async (ctx) => await ctx.db.patch("acpSessions", first?._id as never, { status: "ended" }));
+        await clearCalls();
+        await run(async (ctx) => {
+            const live = await ctx.db.devices.findFirst({ where: { _id: device.deviceId } });
+
+            return await openHostSession(ctx, { device: live, hostSessionId: "failed-start", offer: OFFER, threadId, userId: ownerId } as never, Date.now());
+        });
+
+        const both = await sessionsOf(threadId);
+        const [, failed] = both.toSorted((a, b) => a._creationTime - b._creationTime);
+
+        // That start never opened: its row has the id and no branch. The one after it still names the branch the first session made.
+        expect(failed?.worktreeBranch).toBeUndefined();
+        await run(async (ctx) => await ctx.db.patch("acpSessions", failed?._id as never, { status: "ended" }));
+        await clearCalls();
+        await run(async (ctx) => {
+            const live = await ctx.db.devices.findFirst({ where: { _id: device.deviceId } });
+
+            return await openHostSession(ctx, { device: live, hostSessionId: "after-failure", offer: OFFER, threadId, userId: ownerId } as never, Date.now());
+        });
+
+        const next = await startCallOf("after-failure");
+
+        expect(inputOf(next).worktree).toEqual({ branch: "neore/0a1b2c3d", id: first?.worktreeId });
+    });
+
     it("keeps asking for the worktree on another folder, without the branch that belongs to the first folder", async () => {
         const device = await pairedDevice();
         const { threadId } = await openedWorktreeThread(device);
@@ -606,38 +637,17 @@ describe("the fixed phrases", () => {
     });
 
     it("name a branch the way the computer does", () => {
-        const accepted = ["neore/0a1b2c3d", "feature/a-b", "x"];
-        const refused = [
-            "",
-            "-x",
-            "/x",
-            ".x",
-            "x/",
-            "x.",
-            "a..b",
-            "a//b",
-            "a@{b",
-            "@",
-            "a b",
-            "a~b",
-            "a^b",
-            "a:b",
-            "a?b",
-            "a*b",
-            "a[b",
-            String.raw`a\b`,
-            "a.lock",
-            "a/.b",
-            "a/b.lock",
-            "x".repeat(101),
-        ];
+        const names = JSON.parse(read("packages/device-core/tests/common/worktree_branches.json")) as { accepted: string[]; refused: string[] };
 
-        for (const branch of accepted) {
+        for (const branch of names.accepted) {
             expect(isWorktreeBranch(branch), branch).toBe(true);
         }
 
-        for (const branch of refused) {
+        for (const branch of names.refused) {
             expect(isWorktreeBranch(branch), branch).toBe(false);
         }
+
+        expect(isWorktreeBranch("x".repeat(100))).toBe(true);
+        expect(isWorktreeBranch("x".repeat(101))).toBe(false);
     });
 });

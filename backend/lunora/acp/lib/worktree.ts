@@ -23,7 +23,6 @@ export const worktreeIdOf = async (threadId: Id<"threads">): Promise<string> => 
 const BRANCH_FORBIDDEN = /[\p{Cc}\s~^:?*[\\]/u;
 const BRANCH_EDGE_START = /^[-/.]/u;
 const BRANCH_EDGE_END = /[/.]$/u;
-const REFUSED_PREFIX = /^refused:\s*/u;
 
 /** A branch name git takes and the computer accepts: `git check-ref-format` without git, as `valid_branch` in `acp_worktree.rs` reads it. */
 export const isWorktreeBranch = (branch: string): boolean =>
@@ -85,11 +84,11 @@ export const WORKTREE_REASONS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The phrase to keep for text a computer sent: itself when it is on the list (a refusal arrives as `refused: <phrase>`), else the
- * generic one. Nothing the computer sends is kept as it came.
+ * The phrase to keep for text a computer sent (a refusal's prefix already taken off): itself when it is on the list, else the generic
+ * one. Nothing the computer sends is kept as it came.
  */
 export const worktreeReasonOf = (text: string | undefined): string => {
-    const phrase = (text ?? "").replace(REFUSED_PREFIX, "").trim();
+    const phrase = (text ?? "").trim();
 
     return WORKTREE_REASONS.has(phrase) ? phrase : WORKTREE_OTHER_REASON;
 };
@@ -108,6 +107,29 @@ export interface WorktreeAsk {
     /** A fork's source branch (`acpSessions.worktreeBranch` of the chat it forks), when that chat's worktree is live on this computer and folder. */
     baseBranch?: string;
 }
+
+/**
+ * The branch the thread's worktree has on this computer and folder: the newest session there that reported one. A session that failed before it
+ * opened reports none, and must not make the next start forget a branch an earlier session made (a new one would start from the folder's commit,
+ * without the thread's work).
+ */
+const branchOnTarget = async (
+    ctx: Pick<MutationCtx, "db">,
+    threadId: Id<"threads">,
+    deviceId: Id<"devices">,
+    folderId: string,
+): Promise<string | undefined> => {
+    const { page } = await ctx.db.acpSessions.findMany({
+        limit: SESSIONS_LOOKED_AT,
+        orderBy: [{ _creationTime: "desc" }],
+        where: { deviceId, folderId, threadId },
+    });
+
+    return page.find((session) => session.worktreeBranch !== undefined)?.worktreeBranch;
+};
+
+/** How many of a thread's newest sessions on one computer and folder are read for its branch. */
+const SESSIONS_LOOKED_AT = 20;
 
 /**
  * What the new session of `threadId` asks of `device` for a worktree, or undefined when it asks for none.
@@ -134,8 +156,7 @@ export const worktreeStartFor = async (
     }
 
     const id = carried ?? (await worktreeIdOf(args.threadId));
-    const sameTarget = earlier !== null && earlier.deviceId === args.device._id && earlier.folderId === args.folderId;
-    const branch = carried !== undefined && sameTarget ? earlier.worktreeBranch : undefined;
+    const branch = carried === undefined ? undefined : await branchOnTarget(ctx, args.threadId, args.device._id, args.folderId);
     const baseBranch = carried === undefined ? args.ask?.baseBranch : undefined;
 
     return { id, ...(branch !== undefined && { branch }), ...(baseBranch !== undefined && { baseBranch }) };

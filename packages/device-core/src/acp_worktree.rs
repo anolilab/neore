@@ -273,6 +273,37 @@ pub(crate) fn worktree_path(consent_path: &str, id: &str) -> Result<PathBuf, Str
     Ok(parent.join(container).join(id))
 }
 
+/// Whether the registry may hold worktree `id` of `folder_id` for `thread_id`: the entry is this thread's own, or there is none and both caps
+/// have room. The one rule a start and a registration share, with the one set of phrases.
+fn admission(
+    settings: &Settings,
+    folder_id: &str,
+    id: &str,
+    thread_id: &str,
+) -> Result<(), &'static str> {
+    match settings
+        .acp_worktrees
+        .iter()
+        .find(|known| known.folder_id == folder_id && known.id == id)
+    {
+        Some(known) if known.thread_id != thread_id => Err(START_OTHER_THREAD),
+        Some(_) => Ok(()),
+        None => {
+            let in_folder = settings
+                .acp_worktrees
+                .iter()
+                .filter(|known| known.folder_id == folder_id)
+                .count();
+
+            if in_folder >= MAX_PER_FOLDER || settings.acp_worktrees.len() >= MAX_WORKTREES {
+                Err(START_TOO_MANY)
+            } else {
+                Ok(())
+            }
+        }
+    }
+}
+
 /// The `worktree` a start carries: absent or null is none, and anything else is judged here and never ignored (an older build
 /// that did not know the key would drop it and start in the approved folder, which is why the backend never sends it to one).
 /// Refused on a server, for a folder whose switch is off, for a malformed id or branch, past the caps, and for an id another
@@ -332,25 +363,7 @@ pub(crate) fn start_worktree(
         return Err(START_INVALID.into());
     }
 
-    match settings
-        .acp_worktrees
-        .iter()
-        .find(|known| known.folder_id == folder_id && known.id == id)
-    {
-        Some(known) if known.thread_id != thread_id => return Err(START_OTHER_THREAD.into()),
-        Some(_) => {}
-        None => {
-            let in_folder = settings
-                .acp_worktrees
-                .iter()
-                .filter(|known| known.folder_id == folder_id)
-                .count();
-
-            if in_folder >= MAX_PER_FOLDER || settings.acp_worktrees.len() >= MAX_WORKTREES {
-                return Err(START_TOO_MANY.into());
-            }
-        }
-    }
+    admission(settings, folder_id, id, thread_id)?;
 
     Ok(Some(StartWorktree {
         base_branch,
@@ -590,7 +603,7 @@ impl DeviceState {
             .ok_or("that folder is not approved for any agent")?;
 
         if !worktrees_on(&settings, &request.folder_id) {
-            return Err("worktrees are off for that folder".into());
+            return Err(START_OFF.into());
         }
 
         let path = worktree_path(&consent.folder_path, &request.id)?;
@@ -616,32 +629,18 @@ impl DeviceState {
                     .iter()
                     .any(|consent| consent.folder_id == entry.folder_id)
             {
-                return Err("worktrees are off for that folder".into());
+                return Err(START_OFF.into());
             }
+
+            admission(settings, &entry.folder_id, &entry.id, &entry.thread_id)?;
 
             match settings
                 .acp_worktrees
                 .iter_mut()
                 .find(|known| known.folder_id == entry.folder_id && known.id == entry.id)
             {
-                Some(known) if known.thread_id != entry.thread_id => {
-                    return Err("that worktree belongs to another thread".into());
-                }
                 Some(known) => *known = entry.clone(),
-                None => {
-                    let in_folder = settings
-                        .acp_worktrees
-                        .iter()
-                        .filter(|known| known.folder_id == entry.folder_id)
-                        .count();
-
-                    if in_folder >= MAX_PER_FOLDER || settings.acp_worktrees.len() >= MAX_WORKTREES
-                    {
-                        return Err("too many worktrees; remove one first".into());
-                    }
-
-                    settings.acp_worktrees.push(entry.clone());
-                }
+                None => settings.acp_worktrees.push(entry.clone()),
             }
 
             Ok(())
