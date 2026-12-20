@@ -806,7 +806,7 @@ describe("IPC", () => {
         const sentBefore = mainWindow().sent.length;
 
         mainWindow().focused = false;
-        notify?.(siteSender(), { body: "Chat", path: "/chat/abc", tag: "click-1", title: "A question is waiting for you" });
+        notify?.(siteSender(), { body: "Chat", dedupeKey: "click-1", path: "/chat/abc", title: "A question is waiting for you" });
         mainWindow().focused = true;
 
         fake().notificationHandlers.at(-1)?.get("click")?.();
@@ -836,11 +836,11 @@ describe("IPC", () => {
         const before = fake().notifications.length;
 
         mainWindow().focused = true;
-        notify?.(siteSender(), { tag: "focus-1", title: "waiting" });
+        notify?.(siteSender(), { dedupeKey: "focus-1", title: "waiting" });
         expect(fake().notifications).toHaveLength(before);
 
-        notify?.(siteSender(), { alwaysShow: true, tag: "focus-1", title: "waiting" });
-        notify?.(siteSender(), { alwaysShow: true, tag: "focus-1", title: "waiting" });
+        notify?.(siteSender(), { alwaysShow: true, dedupeKey: "focus-1", title: "waiting" });
+        notify?.(siteSender(), { alwaysShow: true, dedupeKey: "focus-1", title: "waiting" });
         expect(fake().notifications).toHaveLength(before + 1);
 
         expect(() => notify?.(sender("https://example.org/"), { alwaysShow: true, title: "waiting" })).toThrow("untrusted sender");

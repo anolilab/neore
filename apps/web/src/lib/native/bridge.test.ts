@@ -112,12 +112,24 @@ describe("inside the desktop shell", () => {
         expect(native.notify).toHaveBeenNthCalledWith(2, "Only a title", undefined);
     });
 
-    it("hands the click path, tag and alwaysShow to the shell, and only then", async () => {
+    it("hands the click path, dedupe key and alwaysShow to the shell, and only those", async () => {
         const native = installNative();
 
-        await notifyNative({ alwaysShow: true, body: "Chat", path: "/chat/abc", tag: "n1", title: "A question is waiting for you" });
+        await notifyNative({ alwaysShow: true, body: "Chat", dedupeKey: "n1", path: "/chat/abc", title: "A question is waiting for you" });
 
-        expect(native.notify).toHaveBeenCalledExactlyOnceWith("A question is waiting for you", "Chat", { alwaysShow: true, path: "/chat/abc", tag: "n1" });
+        expect(native.notify).toHaveBeenCalledExactlyOnceWith("A question is waiting for you", "Chat", {
+            alwaysShow: true,
+            dedupeKey: "n1",
+            path: "/chat/abc",
+        });
+    });
+
+    it("passes the legacy tag through next to the dedupe key, for a shell that only reads `tag`", async () => {
+        const native = installNative();
+
+        await notifyNative({ dedupeKey: "n1", tag: "n1", title: "Waiting" });
+
+        expect(native.notify).toHaveBeenCalledExactlyOnceWith("Waiting", undefined, { dedupeKey: "n1", tag: "n1" });
     });
 
     it("swallows a rejected notify", async () => {

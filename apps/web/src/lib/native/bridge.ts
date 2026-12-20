@@ -110,9 +110,16 @@ export type NativeMenuCommand = "new-chat" | "settings";
 export interface NativeNotifyOptions {
     /** Show it even while the window has focus: for an alert about a chat the person is not looking at. */
     alwaysShow?: boolean;
+    /** A second notification with the same key is not shown, ever: a re-render or a re-delivery never repeats an alert. */
+    dedupeKey?: string;
     /** The in-app path a click opens (`/chat/<id>`); anything that is not a path of this site is dropped by the shell. */
     path?: string;
-    /** A second notification with the same tag is not shown: a re-render or a re-delivery never repeats an alert. */
+
+    /**
+     * The legacy name of `dedupeKey`, which shells older than the rename read instead. A caller that wants a repeat
+     * dropped sends the same value in both. It is not a "replace" key: do not forward a browser notification's tag.
+     * Drop it once no shell older than that change is in use.
+     */
     tag?: string;
 }
 
@@ -126,11 +133,11 @@ export interface NativeNotification extends NativeNotifyOptions {
  * its window is focused, so callers need not check visibility. Never throws: a
  * notification is best-effort and must not break the flow that triggered it.
  */
-export const notifyNative = async ({ alwaysShow, body, path, tag, title }: NativeNotification): Promise<void> => {
+export const notifyNative = async ({ alwaysShow, body, dedupeKey, path, tag, title }: NativeNotification): Promise<void> => {
     try {
-        const hasOptions = alwaysShow !== undefined || path !== undefined || tag !== undefined;
+        const hasOptions = alwaysShow !== undefined || dedupeKey !== undefined || path !== undefined || tag !== undefined;
 
-        await (hasOptions ? getNative()?.notify(title, body, { alwaysShow, path, tag }) : getNative()?.notify(title, body));
+        await (hasOptions ? getNative()?.notify(title, body, { alwaysShow, dedupeKey, path, tag }) : getNative()?.notify(title, body));
     } catch {
         // Permission denied (not the app's origin), notifications disabled, …
     }
