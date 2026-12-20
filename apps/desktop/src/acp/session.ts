@@ -302,6 +302,9 @@ export class AgentSession {
     /** The process stop that `end` started; `close` and a failed start wait for it. */
     private stopping: Promise<void> = Promise.resolve();
 
+    /** Set once the stop has finished: the process has exited (or could not be signalled). */
+    private processGone = false;
+
     private readonly queue: QueuedPrompt[] = [];
 
     /** Counts the times the queue was dropped (a stop, a failure, the end): a prompt submitted before a drop is not one the person means to send after it. */
@@ -710,6 +713,11 @@ export class AgentSession {
     public async close(): Promise<void> {
         this.end("closed");
         await this.stopping;
+    }
+
+    /** Whether the agent's process may still run: a session that has `ended` keeps it until the stop has finished (the SIGTERM grace period). The folder it works in is not free before. */
+    public holdsProcess(): boolean {
+        return !this.processGone;
     }
 
     /** The agent's pid on this computer while the session is live; undefined for a server's agent or an ended session. */
@@ -1139,6 +1147,10 @@ export class AgentSession {
         } catch {
             // A group that cannot be signalled is not this session's to fix; it is already over.
         }
+
+        this.processGone = true;
+        // The folder it worked in may be free to clean now: the change callback is how the cleanup hears of it.
+        this.options.onChange();
     }
 
     /** Resolves when the process exits, or shortly after the call if it has not. */

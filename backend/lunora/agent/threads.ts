@@ -35,6 +35,7 @@ import { assert } from "../lib/error-helpers";
 import { patchById, patchRow, withoutUndefined } from "../lib/patch";
 import { paginationOptionsValidator, MAX_LENGTH } from "../lib/validators";
 import { endHostThread, restoreHostThread } from "../acp/lib/thread-removed";
+import { recordWorktreesGone } from "../acp/lib/worktree-gone";
 import { settleOwedMergesOf } from "../source-control/pr-thread-links";
 import { groupFingerprint } from "../chat/group/fingerprint";
 import { threadOwnerCustomized, threadSharedPrivately } from "../chat/group/shared";
@@ -769,6 +770,9 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
             // this page schedules, which runs only if the page commits: a page that throws leaves the chat live and unmarked.
             await runAfterWithRetry(context.scheduler, 0, internal.agent.threads.markThreadDeleting, { threadId: args.threadId }, CLEANUP_RETRY);
             await endHostThread(context, host, context.now);
+
+            // The sessions that link a worktree to this chat go with it: the computer's cleanup is told the chat is gone before they do.
+            await recordWorktreesGone(context, host);
 
             // A sub-agent waiting on this thread's request, or one this thread delegated, ends with it. Loaded lazily, as
             // every reader of the sub-agent module from the chat path.

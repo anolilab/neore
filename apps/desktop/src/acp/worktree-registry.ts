@@ -1,6 +1,8 @@
 import type { AcpView, AcpWorktree } from "./types";
-import type { Inspection, RemoveResult } from "./worktree";
-import { removeWorktree, WorktreeRefused } from "./worktree";
+import type { ContainerIdentity, Inspection, RemoveResult } from "./worktree";
+import { dropEmptyContainer, removeWorktree, WorktreeRefused } from "./worktree";
+import type { WorktreeLocks } from "./worktree-locks";
+import { folderKey, worktreeKey } from "./worktree-locks";
 
 /** The part of the core the removal needs. */
 export interface RegistryCore {
@@ -41,46 +43,111 @@ export const keptMessage = (inspection: Inspection): string => {
 export const registeredWorktree = (view: AcpView, folderId: string, id: string): AcpWorktree | undefined =>
     view.worktrees?.find((candidate) => candidate.folderId === folderId && candidate.id === id);
 
+/** The approval of a folder, by the id the core lists it under. */
+export const approvalOf = (view: AcpView, folderId: string): AcpView["consents"][number] | undefined =>
+    view.consents.find((candidate) => candidate.folderId === folderId);
+
+interface RemoveRegisteredOptions {
+    /**
+     * Runs inside the worktree's lock, once the outcome is known and before the lock is given up, for what must happen before anything else can
+     * start in or remove that worktree (telling the backend what became of it). It never changes the outcome: a failure is the caller's to log.
+     */
+    after?: (outcome: RemovalOutcome, worktree: AcpWorktree) => Promise<void>;
+
+    /**
+     * Runs inside the lock, once nothing runs in the worktree, before it is looked at for removal: a refusal (its message) ends the removal, nothing
+     * else changes the outcome. "Commit to the branch and remove" saves the work here, so the whole of it is one hold of the lock.
+     */
+    before?: (worktree: AcpWorktree, folderPath: string) => Promise<string | undefined>;
+    /** Takes the empty container of the repository's worktrees away once its last one is gone; tests swap it. */
+    dropContainer?: (folderPath: string, recorded: ContainerIdentity) => Promise<void>;
+    /** Whether the person chose to keep the worktree. Asked inside the lock, so a Keep that was made while the removal waited for it is seen. Only the cleanup asks; the window's Remove is the person's later word. */
+    kept?: (worktree: AcpWorktree) => Promise<boolean>;
+    /** The locks of the worktree and of its repository's folder, shared with a start in it; absent only in a test that has no second party. */
+    locks?: WorktreeLocks;
+    remove?: Removal;
+    /** Whether a session or a commit works in the worktree now. Asked inside the lock, so a start that held it has registered its session. */
+    running?: (worktree: AcpWorktree) => boolean;
+}
+
 /**
  * Removes one registered worktree from disk when it is clean, and then from the registry. The window names the folder and the id,
  * nothing else: the path, the container identity and the repository come from the core's own list. The branch is never deleted.
  * A folder that is gone is only forgotten.
  */
-export const removeRegistered = async (
-    core: RegistryCore,
-    folderId: string,
-    id: string,
-    options: { remove?: Removal; running?: (worktree: AcpWorktree) => boolean } = {},
-): Promise<RemovalOutcome> => {
-    const view = JSON.parse(core.acpView()) as AcpView;
-    const worktree = registeredWorktree(view, folderId, id);
-    const consent = view.consents.find((candidate) => candidate.folderId === folderId);
+export const removeRegistered = async (core: RegistryCore, folderId: string, id: string, options: RemoveRegisteredOptions = {}): Promise<RemovalOutcome> => {
+    const { locks } = options;
 
-    if (worktree === undefined || consent === undefined) {
-        return { message: "That worktree is not registered.", status: "refused" };
-    }
+    /**
+     * Takes the worktree out of the registry and, when it was the repository's last, its empty container with it (the registry holds its identity
+     * no longer). Under the repository's lock, which a start that makes a worktree there also takes: the container is shared, and only this part of
+     * a removal touches it, so the git work and the commit before it hold nothing of the repository.
+     */
+    const forgetWorktree = async (worktree: AcpWorktree, folderPath: string): Promise<void> => {
+        const forget = async (): Promise<void> => {
+            core.acpWorktreeUnregister(folderId, id);
 
-    if (options.running?.(worktree) === true) {
-        return { message: "A coding agent or a commit is running in that worktree. Wait for it, or stop it first.", status: "refused" };
-    }
+            if (!(JSON.parse(core.acpView()) as AcpView).worktrees?.some((other) => other.folderId === folderId)) {
+                await (options.dropContainer ?? dropEmptyContainer)(folderPath, { dev: worktree.containerDev, ino: worktree.containerIno });
+            }
+        };
 
-    let result: RemoveResult;
+        await (locks === undefined ? forget() : locks.run(folderKey(folderId), forget));
+    };
 
-    try {
-        result = await (options.remove ?? removeWorktree)({ container: { dev: worktree.containerDev, ino: worktree.containerIno }, folderPath: consent.folderPath, id });
-    } catch (error) {
-        if (error instanceof WorktreeRefused) {
-            return { message: error.message, status: "refused" };
+    const work = async (): Promise<RemovalOutcome> => {
+        const view = JSON.parse(core.acpView()) as AcpView;
+        const worktree = registeredWorktree(view, folderId, id);
+        const consent = approvalOf(view, folderId);
+
+        if (worktree === undefined || consent === undefined) {
+            return { message: "That worktree is not registered.", status: "refused" };
         }
 
-        throw error;
-    }
+        if (options.running?.(worktree) === true) {
+            return { message: "A coding agent or a commit is running in that worktree. Wait for it, or stop it first.", status: "refused" };
+        }
 
-    if (result.status === "kept") {
-        return { message: keptMessage(result.inspection), status: "kept" };
-    }
+        if ((await options.kept?.(worktree)) === true) {
+            return { message: "The person chose to keep that worktree.", status: "refused" };
+        }
 
-    core.acpWorktreeUnregister(folderId, id);
+        const refusal = await options.before?.(worktree, consent.folderPath);
 
-    return { status: result.status };
+        if (refusal !== undefined) {
+            return { message: refusal, status: "refused" };
+        }
+
+        let result: RemoveResult;
+
+        try {
+            result = await (options.remove ?? removeWorktree)({
+                container: { dev: worktree.containerDev, ino: worktree.containerIno },
+                folderPath: consent.folderPath,
+                id,
+            });
+        } catch (error) {
+            if (error instanceof WorktreeRefused) {
+                return { message: error.message, status: "refused" };
+            }
+
+            throw error;
+        }
+
+        let outcome: RemovalOutcome;
+
+        if (result.status === "kept") {
+            outcome = { message: keptMessage(result.inspection), status: "kept" };
+        } else {
+            outcome = { status: result.status };
+            await forgetWorktree(worktree, consent.folderPath);
+        }
+
+        await options.after?.(outcome, worktree);
+
+        return outcome;
+    };
+
+    // The worktree's own lock outside, the repository's inside: a start takes them in the same order.
+    return locks === undefined ? await work() : await locks.run(worktreeKey(folderId, id), work);
 };

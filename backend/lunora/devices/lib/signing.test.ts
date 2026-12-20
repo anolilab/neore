@@ -14,6 +14,7 @@ const VECTORS = [
     { domain: "progress", payload: '{"v":1,"kind":"progress"}', signature: "11754e18ca1e841537e220af075d8908a42cb8bca86d8f0f133068e3a5d479c0" },
     { domain: "turn", payload: '{"v":1,"kind":"turn"}', signature: "8b75ddba17829fcc48f06be01cd218becd5ebe06877e6b92800587cba4a946b4" },
     { domain: "upload", payload: '{"v":1,"kind":"upload"}', signature: "2eb42cf81aa660042f1289aa45be5f1625595dbe5575ddde914114cde70a0d1d" },
+    { domain: "worktree_state", payload: '{"v":1,"kind":"worktree_state"}', signature: "77804c01580db102373da77dce6870b801a1c0e4f4bde4209470865ebf646b5d" },
 ] as const;
 
 describe("device signing", () => {
@@ -44,6 +45,19 @@ describe("device signing", () => {
 
         await expect(verifyDevicePayload(SECRET, "turn", upload.payload, upload.signature)).resolves.toBe(false);
         await expect(verifyDevicePayload(SECRET, "upload", turn.payload, turn.signature)).resolves.toBe(false);
+    });
+
+    it("refuses a worktree_state signature presented as any other domain, and the reverse", async () => {
+        const worktree = VECTORS.find(({ domain }) => domain === "worktree_state")!;
+
+        for (const { domain, payload, signature } of VECTORS) {
+            if (domain === "worktree_state") {
+                continue;
+            }
+
+            await expect(verifyDevicePayload(SECRET, domain, worktree.payload, worktree.signature)).resolves.toBe(false);
+            await expect(verifyDevicePayload(SECRET, "worktree_state", payload, signature)).resolves.toBe(false);
+        }
     });
 
     it("refuses an altered payload, another secret and a malformed signature", async () => {

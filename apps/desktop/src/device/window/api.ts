@@ -8,10 +8,14 @@ import type { RegistryListing } from "../../acp/registry";
 import type { SignInStatus } from "../../acp/sign-in";
 import type { AcpUpdate, AcpView, ImportSummary, NativeSessionView, PermissionView, ProbeResult, SessionSnapshot, SessionSummary } from "../../acp/types";
 import type { RemovalOutcome } from "../../acp/worktree-registry";
+import type { CleanupView } from "../../acp/worktree-sweep";
 import type { Availability } from "../../terminal/shell";
 import type { CommandsResult, CommandsView } from "../mcp-commands";
 import type { ReviewView } from "../mcp-import";
 import type { Download, FileRead, FilesPage, HostProbe, HostUpgrade, Prompt, SettingsView } from "../types";
+
+/** What the cleanup card needs: the held-back worktrees, and whether this is a development build. */
+export type CleanupWindow = CleanupView & { dev: boolean };
 
 declare global {
     // The preload exposes this on the page's global object; the device page reads it from there.
@@ -61,10 +65,18 @@ export interface DeviceWindowApi {
     acpStart: (agentKey: string, folder: string) => Promise<string>;
     acpUpdate: (update: AcpUpdate) => Promise<AcpView>;
     acpView: () => Promise<AcpView>;
+    /** The worktrees the cleanup held back for unsaved work, and those no chat is known for; `dev` is true in a development build. */
+    acpWorktreeCleanup: () => Promise<CleanupWindow>;
+    /** Asks for a native confirmation, commits what the worktree holds to its branch (the repository's hooks run, nothing is pushed) and removes it. */
+    acpWorktreeCommitRemove: (folderId: string, id: string) => Promise<RemovalOutcome>;
+    /** The person's word that a worktree stays, whatever happens to its chat. */
+    acpWorktreeKeep: (folderId: string, id: string) => Promise<void>;
     /** Shows a registered worktree in the file manager. The window names the folder and the id; the path is the core's. */
     acpWorktreeOpen: (folderId: string, id: string) => Promise<void>;
     /** Removes a registered worktree when it holds no unsaved work; the branch stays. */
     acpWorktreeRemove: (folderId: string, id: string) => Promise<RemovalOutcome>;
+    /** Development builds only: the cleanup as of this time (epoch milliseconds). Refused in a packaged app. */
+    acpWorktreeRunCleanup: (asOf: number) => Promise<CleanupWindow>;
     auditTail: () => Promise<string[]>;
     confirm: (message: string) => Promise<boolean>;
     /** Puts the diagnostics of this computer (no id) or of one server on the clipboard. The text holds no secret. */

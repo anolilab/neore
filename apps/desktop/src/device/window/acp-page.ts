@@ -9,6 +9,9 @@ import type { HooksView } from "../../acp/hooks/types";
 import type { RegistryListing } from "../../acp/registry";
 import type { SignInStatus } from "../../acp/sign-in";
 import type { AcpView, AcpWorktree, ImportSummary, NativeSessionView, PermissionView, SessionSnapshot, SessionSummary, ToolStatus } from "../../acp/types";
+import type { CleanupWindow } from "./api";
+import type { CardAction } from "./cleanup-card";
+import { CLEANUP_EMPTY, cleanupActionKey, cleanupRows, cleanupSignature, parseCleanupDate } from "./cleanup-card";
 import { HooksPanelModel } from "./hooks-panel";
 import { canImportSessions } from "./import-control";
 import { approveAllIds, barSignature, groupBySession } from "./permission-bar";
@@ -457,7 +460,7 @@ const setWorktrees = (folderId: string, folderLabel: string, on: boolean): void 
     });
 };
 
-const removeWorktree = (worktree: AcpWorktree): void => {
+const removeWorktree = (worktree: Pick<AcpWorktree, "branch" | "folderId" | "id">): void => {
     guarded(async () => {
         if (!await globalThis.neoreDevice.confirm(`Remove the worktree on branch ${worktree.branch}? Its folder is deleted when it holds no unsaved work. The branch stays.`)) {
             return;
@@ -468,6 +471,7 @@ const removeWorktree = (worktree: AcpWorktree): void => {
         $("acp-notice").textContent = "message" in outcome ? outcome.message : "Removed.";
         state.view = await globalThis.neoreDevice.acpView();
         renderAgents();
+        await refreshCleanup();
     });
 };
 
@@ -514,6 +518,95 @@ const renderFolders = (): void => {
                 ];
             }),
     );
+};
+
+/** The rows the card shows now, so a refresh that changes nothing can be told from one that does. */
+const cleanupShown: { signature: string | undefined } = { signature: undefined };
+
+/** The worktrees the cleanup held back, as of the last read: the main process decides, this only shows them. */
+const renderCleanup = (view: CleanupWindow): void => {
+    const rows = cleanupRows(view);
+    const act = (action: CardAction, row: { branch: string; folderId: string; id: string }): void => {
+        const { folderId, id } = row;
+
+        guarded(async () => {
+            switch (action) {
+            case "commit": {
+                // The main process asks in a native dialog of its own wording.
+                const outcome = await globalThis.neoreDevice.acpWorktreeCommitRemove(folderId, id);
+
+                $("acp-notice").textContent = "message" in outcome ? outcome.message : "Committed to the branch and removed.";
+
+            break;
+            }
+            case "keep": {
+                await globalThis.neoreDevice.acpWorktreeKeep(folderId, id);
+
+            break;
+            }
+            case "open": {
+                await globalThis.neoreDevice.acpWorktreeOpen(folderId, id);
+
+            break;
+            }
+            case "remove": {
+                // The same confirmed removal as the folder list's Remove, which refreshes this card itself.
+                removeWorktree(row);
+
+                return;
+            }
+            default: {
+                break;
+            }
+            }
+
+            state.view = await globalThis.neoreDevice.acpView();
+            renderAgents();
+            await refreshCleanup();
+        });
+    };
+
+    $("acp-cleanup-dev").hidden = !view.dev;
+
+    // A background refresh (another agent streaming output) that finds the same rows leaves the buttons alone: a rebuilt list would drop the keyboard focus.
+    const signature = cleanupSignature(rows);
+
+    if (signature === cleanupShown.signature) {
+        return;
+    }
+
+    cleanupShown.signature = signature;
+
+    const list = $("acp-cleanup");
+    const focused = document.activeElement instanceof HTMLElement && list.contains(document.activeElement) ? document.activeElement.dataset.cleanupAction : undefined;
+
+    list.replaceChildren(
+        ...rows.length === 0
+            ? [item(CLEANUP_EMPTY)]
+            : rows.map((row) =>
+                item(
+                    row.label,
+                    ...row.actions.map((entry) => {
+                        const element = button(entry.text, entry.ariaLabel, () => act(entry.action, row));
+
+                        element.dataset.cleanupAction = cleanupActionKey(row, entry.action);
+
+                        return element;
+                    }),
+                ),
+            ),
+    );
+
+    if (focused !== undefined) {
+        // The same action on the same worktree if it is still listed, else the first control that is left.
+        const same = [...list.querySelectorAll<HTMLElement>("button")].find((candidate) => candidate.dataset.cleanupAction === focused);
+
+        (same ?? list.querySelector<HTMLElement>("button"))?.focus();
+    }
+};
+
+const refreshCleanup = async (): Promise<void> => {
+    renderCleanup(await globalThis.neoreDevice.acpWorktreeCleanup());
 };
 
 const renderAgents = (): void => {
@@ -1487,6 +1580,24 @@ export const initAcp = async (): Promise<void> => {
         });
     });
 
+    $("acp-cleanup-dev").addEventListener("submit", (event) => {
+        event.preventDefault();
+        guarded(async () => {
+            const asOf = parseCleanupDate($<HTMLInputElement>("acp-cleanup-date").value);
+
+            if (asOf === undefined) {
+                $("acp-notice").textContent = "Pick the day to run the cleanup as of.";
+
+                return;
+            }
+
+            renderCleanup(await globalThis.neoreDevice.acpWorktreeRunCleanup(asOf));
+            state.view = await globalThis.neoreDevice.acpView();
+            renderAgents();
+            $("acp-notice").textContent = "The cleanup ran as of that day.";
+        });
+    });
+
     $("acp-import-close").addEventListener("click", () => {
         state.importing = undefined;
         renderImport();
@@ -1507,7 +1618,7 @@ export const initAcp = async (): Promise<void> => {
 
     globalThis.neoreDevice.onAcpChanged(async () => {
         try {
-            await Promise.all([refreshRequests(), refreshSessions(), refreshReports()]);
+            await Promise.all([refreshRequests(), refreshSessions(), refreshReports(), refreshCleanup()]);
         } catch (error) {
             showError(error);
         }
@@ -1516,6 +1627,6 @@ export const initAcp = async (): Promise<void> => {
     await guarded(async () => {
         state.view = await globalThis.neoreDevice.acpView();
         renderAgents();
-        await Promise.all([refreshRequests(), refreshSessions(), refreshReports()]);
+        await Promise.all([refreshRequests(), refreshSessions(), refreshReports(), refreshCleanup()]);
     });
 };

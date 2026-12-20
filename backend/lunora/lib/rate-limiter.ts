@@ -331,6 +331,9 @@ export const RATE_LIMIT_CONFIGS = {
     "hosts/start:premium": Ratelimit.fixedWindow(10, MINUTE),
     // A paired computer's uploads (`acp/upload-http.ts`), apart from the person's own, so an agent cannot spend their budget.
     "hosts/uploads/create": Ratelimit.tokenBucket(30, MINUTE, 30),
+    // A paired computer's question about its worktrees and its report of what it did (`acp/worktree-state.ts`), per verified device: it asks
+    // on launch, when a session ends and every few hours, and tells the backend once for each worktree it removes, so a clean-up of a dozen is well inside it.
+    "hosts/worktree-state": Ratelimit.fixedWindow(120, MINUTE),
     // Adding a file to the knowledge base schedules its ingestion.
     "knowledge/add:free": Ratelimit.fixedWindow(20, MINUTE),
     "knowledge/add:premium": Ratelimit.fixedWindow(60, MINUTE),

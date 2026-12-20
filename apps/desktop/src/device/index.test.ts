@@ -37,6 +37,8 @@ const fake = vi.hoisted(() => {
         coreThrows: false,
         handlers: new Map<string, (...args: unknown[]) => unknown>(),
         notifications: [] as { body?: string; title: string }[],
+        /** `app.isPackaged`: a development build can move the worktree cleanup's clock, a packaged one cannot. */
+        packaged: false,
         /** `app.getPath("userData")`: a real folder, since coding-agent commands write their receipts there. */
         userData: "",
         windows: [] as { close: () => void; webContents: WebContents }[],
@@ -95,6 +97,9 @@ vi.mock("electron", () => {
         app: {
             getPath: () => fake.userData,
             getVersion: () => "1.2.3",
+            get isPackaged() {
+                return fake.packaged;
+            },
             on: (event: string, listener: () => void) => fake.appListeners.set(event, [...(fake.appListeners.get(event) ?? []), listener]),
         },
         BrowserWindow,
@@ -334,6 +339,7 @@ const makeCore = () => {
         settingsGet: vi.fn(() => JSON.stringify({ hosts: [], paired: false, roots: [] })),
         settingsUpdate: vi.fn(() => JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: ["/x"] })),
         signTurn: vi.fn((payload: string) => `sig:${String(payload.length)}`),
+        signWorktreeState: vi.fn((payload: string) => `wt:${String(payload.length)}`),
         status: vi.fn(() => JSON.stringify({ accountLabel: null, deviceId: null, platform: "macos" })),
         stop: vi.fn(),
     };
@@ -528,7 +534,14 @@ describe("relay channels (the site window)", () => {
     it("refuse the worktree commands from the site, and take only ids from the window", async () => {
         invoke(DEVICE_CHANNEL.openSettings, siteEvent());
 
-        for (const channel of [LOCAL_CHANNEL.acpWorktreeOpen, LOCAL_CHANNEL.acpWorktreeRemove]) {
+        for (const channel of [
+            LOCAL_CHANNEL.acpWorktreeOpen,
+            LOCAL_CHANNEL.acpWorktreeRemove,
+            LOCAL_CHANNEL.acpWorktreeCleanup,
+            LOCAL_CHANNEL.acpWorktreeKeep,
+            LOCAL_CHANNEL.acpWorktreeCommitRemove,
+            LOCAL_CHANNEL.acpWorktreeRunCleanup,
+        ]) {
             expect(() => invoke(channel, siteEvent(), "0123456789abcdef", "0a1b2c3d")).toThrow("device: not the device window");
         }
 
@@ -539,6 +552,109 @@ describe("relay channels (the site window)", () => {
         core.acpView.mockReturnValue(JSON.stringify({ agents: [], consents: [], envNames: [], folderFeatures: {}, worktrees: [] }));
         await expect(invoke(LOCAL_CHANNEL.acpWorktreeRemove, localEvent(), "0123456789abcdef", "0a1b2c3d")).resolves.toMatchObject({ status: "refused" });
         expect(core.acpWorktreeUnregister).not.toHaveBeenCalled();
+    });
+
+    describe("the worktree cleanup", () => {
+        const FOLDER = "0123456789abcdef";
+        const registered = {
+            agents: [],
+            consents: [{ agentKey: "claude", folderId: FOLDER, folderLabel: "repo", folderPath: "/code/repo" }],
+            envNames: [],
+            folderFeatures: { [FOLDER]: { worktrees: true } },
+            worktrees: [
+                {
+                    branch: "neore/0a1b2c3d",
+                    containerDev: "1",
+                    containerIno: "2",
+                    createdAt: 1,
+                    folderId: FOLDER,
+                    id: "0a1b2c3d",
+                    path: "/code/repo.neore-worktrees/0a1b2c3d",
+                    threadId: "t1",
+                },
+            ],
+        };
+
+        beforeEach(() => {
+            invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+            core.acpView.mockReturnValue(JSON.stringify(registered));
+            fake.packaged = false;
+        });
+
+        afterEach(() => {
+            fake.packaged = false;
+        });
+
+        it("asks the backend about its worktrees once the app is up, signed by the core, and sends it nothing but their ids", async () => {
+            const asked: Record<string, unknown>[] = [];
+
+            // The instance `beforeEach` registered asks too once the device is paired; it must not reach a network.
+            vi.stubGlobal("fetch", vi.fn(async () => Response.json({ answers: [] })));
+            core.status.mockReturnValue(JSON.stringify({ accountLabel: "a", deviceId: "dev1", platform: "linux" }));
+            registerDeviceIpc({
+                ...options,
+                fetch: vi.fn(async (_url: unknown, init?: { body?: string }) => {
+                    const { payload } = JSON.parse(String(init?.body)) as { payload: string };
+
+                    asked.push(JSON.parse(payload) as Record<string, unknown>);
+
+                    return Response.json({ answers: [{ id: "0a1b2c3d", state: "active" }] });
+                }) as never,
+            });
+
+            await vi.waitFor(() => expect(asked).toHaveLength(1));
+
+            expect(asked[0]).toMatchObject({ deviceId: "dev1", ids: ["0a1b2c3d"], kind: "worktree_state", v: 1 });
+            expect(Object.keys(asked[0] ?? {}).toSorted((a, b) => a.localeCompare(b))).toEqual(["deviceId", "ids", "issuedAt", "kind", "v"]);
+            expect(core.signWorktreeState).toHaveBeenCalled();
+        });
+
+        it("shows the window what is held back, and that it is a development build", async () => {
+            expect(await invoke(LOCAL_CHANNEL.acpWorktreeCleanup, localEvent())).toEqual({ dev: true, kept: [], unlinked: [] });
+
+            fake.packaged = true;
+            expect(await invoke(LOCAL_CHANNEL.acpWorktreeCleanup, localEvent())).toMatchObject({ dev: false });
+        });
+
+        it.each([LOCAL_CHANNEL.acpWorktreeKeep, LOCAL_CHANNEL.acpWorktreeCommitRemove])("takes only ids for %s, never a path", async (channel) => {
+            await expect(invoke(channel, localEvent(), "/home/me/repo", "0a1b2c3d")).rejects.toThrow("device: folder is invalid");
+            await expect(invoke(channel, localEvent(), FOLDER, "../../etc")).rejects.toThrow("device: worktree is invalid");
+        });
+
+        it("asks in a native dialog worded from the core's own list, with Cancel the default, and commits nothing when it is cancelled", async () => {
+            vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ checkboxChecked: false, response: 0 });
+
+            await expect(invoke(LOCAL_CHANNEL.acpWorktreeCommitRemove, localEvent(), FOLDER, "0a1b2c3d")).resolves.toEqual({ message: "Cancelled.", status: "refused" });
+
+            const [shown] = vi.mocked(dialog.showMessageBox).mock.calls.at(-1)?.slice(-1) as [{ buttons: string[]; defaultId: number; detail: string; message: string }];
+
+            expect(shown.message).toContain("neore/0a1b2c3d");
+            expect(shown.buttons[shown.defaultId]).toBe("Cancel");
+            expect(shown.detail).toContain("commit hooks run");
+            expect(shown.detail).toContain("Nothing is pushed");
+            expect(shown.message + shown.detail).not.toContain("/code");
+            expect(core.acpWorktreeUnregister).not.toHaveBeenCalled();
+        });
+
+        it("refuses the commit for ids the core does not list, without a dialog", async () => {
+            vi.mocked(dialog.showMessageBox).mockClear();
+
+            await expect(invoke(LOCAL_CHANNEL.acpWorktreeCommitRemove, localEvent(), FOLDER, "ffffffff")).resolves.toMatchObject({ message: "That worktree is not registered.", status: "refused" });
+            expect(dialog.showMessageBox).not.toHaveBeenCalled();
+        });
+
+        it.each(["2027-01-05", NaN, -1, Date.UTC(2200, 0, 1), undefined])("refuses %j as the time to run the cleanup as of", async (bad) => {
+            await expect(invoke(LOCAL_CHANNEL.acpWorktreeRunCleanup, localEvent(), bad)).rejects.toThrow("device: time is invalid");
+        });
+
+        it("runs the cleanup as of a day only in a development build", async () => {
+            const asOf = Date.UTC(2027, 0, 5);
+
+            await expect(invoke(LOCAL_CHANNEL.acpWorktreeRunCleanup, localEvent(), asOf)).resolves.toMatchObject({ dev: true });
+
+            fake.packaged = true;
+            await expect(invoke(LOCAL_CHANNEL.acpWorktreeRunCleanup, localEvent(), asOf)).rejects.toThrow("device: not available in this build");
+        });
     });
 
     it("refuse a settings write from the site, so the page can never add a server or change its network tier", () => {
