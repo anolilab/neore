@@ -10,6 +10,7 @@ import { Terminal } from "@xterm/xterm";
 import { SCROLLBACK_LINES } from "../scrollback";
 import { MAX_COPY_CHARS, MAX_INPUT_CHARS } from "../validate";
 import type { TerminalExit } from "./api";
+import { createCopyPrompt } from "./copy-prompt";
 import { createInputHold } from "./input-hold";
 import { parseOsc52 } from "./osc52";
 
@@ -60,8 +61,7 @@ const { fit, term } = createView();
 // Page-wide state, kept on one object so the functions below assign properties rather than module bindings.
 // `generation` names the shell the page is on, so a reply that outlives its shell can be told apart; `ended` is
 // set when the current one has already exited, which can happen before its start request is answered.
-const state: { asked: boolean; ended: boolean; generation: number; notice?: ReturnType<typeof setTimeout>; running: boolean; starting: boolean } = {
-    asked: false,
+const state: { ended: boolean; generation: number; notice?: ReturnType<typeof setTimeout>; running: boolean; starting: boolean } = {
     ended: false,
     generation: 0,
     running: false,
@@ -70,18 +70,28 @@ const state: { asked: boolean; ended: boolean; generation: number; notice?: Retu
 
 const NOTICE_MS = 5000;
 const ASK_MS = 20_000;
-/** `ask` adds the button that lets this session write the clipboard; it stays up longer so there is time to read it. */
-const showNotice = (text: string, ask = false): void => {
+const showNotice = (text: string): void => {
     const notice = $("notice");
 
     $("notice-text").textContent = text;
-    $("allow-copy").hidden = !ask;
     notice.hidden = false;
     clearTimeout(state.notice);
     state.notice = setTimeout(() => {
         notice.hidden = true;
-    }, ask ? ASK_MS : NOTICE_MS);
+    }, NOTICE_MS);
 };
+
+/** The question has its own row, so no notice (a remote program can raise one itself) can hide it. */
+const copyPrompt = createCopyPrompt({
+    hide: () => {
+        $("allow").hidden = true;
+    },
+    lapseMs: ASK_MS,
+    show: () => {
+        $("allow").hidden = false;
+    },
+    write: (text) => quietly(api.programCopy(text)),
+});
 
 const pasteFromClipboard = async (): Promise<void> => {
     const { generation } = state;
@@ -169,7 +179,7 @@ const start = async (): Promise<void> => {
     state.starting = true;
     state.generation += 1;
     state.ended = false;
-    state.asked = false;
+    copyPrompt.reset();
     startupInput.clear();
     $("ended").hidden = true;
     // A new shell starts on an empty screen and an empty buffer.
@@ -204,12 +214,11 @@ const copyFromProgram = async (text: string): Promise<void> => {
     const { generation } = state;
     const written = await api.programCopy(text);
 
-    if (written || state.asked || generation !== state.generation) {
+    if (written || generation !== state.generation) {
         return;
     }
 
-    state.asked = true;
-    showNotice("This session asked to copy to the clipboard.", true);
+    copyPrompt.refused(text);
 };
 
 // OSC 52 (tmux, vim, anything over SSH): write only, and never answered. It writes whichever window the shell is in, focused or
@@ -256,13 +265,13 @@ api.onData((data) => {
 api.onExit((exit: TerminalExit) => {
     state.ended = true;
     state.running = false;
+    copyPrompt.reset();
     showEnded(endedText(exit));
 });
 
 $("restart").addEventListener("click", () => start());
 $("allow-copy").addEventListener("click", () => {
-    $("notice").hidden = true;
-    quietly(api.allowProgramCopy());
+    quietly(copyPrompt.allow(() => api.allowProgramCopy()));
 });
 
 window.addEventListener("resize", () => fit.fit());

@@ -38,7 +38,8 @@ body {
     display: none;
 }
 
-#ended {
+#ended,
+#allow {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -47,7 +48,8 @@ body {
     background: #252525;
 }
 
-#ended[hidden] {
+#ended[hidden],
+#allow[hidden] {
     display: none;
 }
 
