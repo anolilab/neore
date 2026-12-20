@@ -56,6 +56,13 @@ pub fn is_acp_tool(tool: &str) -> bool {
 
 /// What the main process does once the call has its receipt. Everything in it was signed by the backend, except
 /// `folder_path`, which comes from the user's own approval and never leaves this computer.
+/// The worktree a commit runs in: its id and its canonical path, from the core's registry.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct CommitWorktree {
+    pub id: String,
+    pub path: String,
+}
+
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(
     rename_all = "camelCase",
@@ -89,6 +96,11 @@ pub enum AcpCommand {
         message: String,
         /// The files the chat changed, as relative paths ([`crate::acp_commit::paths`]); the desktop stages these and nothing else.
         paths: Vec<String>,
+        /// The thread's worktree, when the call named one and the core found it registered with its folder's switch on
+        /// ([`crate::acp_worktree::consent_for_id`]). The commit then runs there, never in `folder_path`, which is only the
+        /// repository that worktree belongs to.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        worktree: Option<CommitWorktree>,
     },
     PermissionAnswer {
         option_id: String,
@@ -1163,6 +1175,7 @@ mod tests {
                 folder_path: "/home/me/neore".into(),
                 message: "fix: one thing\n\nWhy.".into(),
                 paths: vec!["src/a.ts".into(), "README.md".into()],
+                worktree: None,
             })
         );
     }

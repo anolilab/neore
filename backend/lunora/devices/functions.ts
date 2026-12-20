@@ -45,12 +45,12 @@ import { announceNewDevice, assertRoomForDevice, insertDevice } from "./lib/regi
 import { parseAcpOffers, parseManifestTools } from "./lib/manifest";
 import { filterOwnProjectIds, isDeviceInScope, ownProjectTitles, resolveThreadProject } from "./lib/scope";
 import {
+    canTakeCommit,
     carriesContext,
     claimWindowMs,
     expireOpenCalls,
     inputWithoutContext,
     isAcpTool,
-    isCommitCapable,
     isContextCapable,
     isDeviceOutdated,
     isForwardPhase,
@@ -629,6 +629,15 @@ export const listPendingDeviceCalls = authQuery
         return calls;
     });
 
+/** A queued commit's input. One that cannot be read is judged as naming a worktree: the stricter gate. */
+const commitInputOf = (input: string): Record<string, unknown> => {
+    try {
+        return JSON.parse(input) as Record<string, unknown>;
+    } catch {
+        return { worktreeId: null };
+    }
+};
+
 /**
  * Why a queued commit is not handed out as it stands now, or `undefined`: the computer fell below the commit protocol after it was queued,
  * or the chat was locked or removed since. The commit writes to the person's repository and pushes, so it is judged again at the claim.
@@ -638,7 +647,7 @@ const commitRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, devi
         return undefined;
     }
 
-    if (!isCommitCapable(device)) {
+    if (!canTakeCommit(device, commitInputOf(call.input))) {
         return COMMIT_OUTDATED_REASON;
     }
 

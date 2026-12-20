@@ -114,6 +114,13 @@ export const MIN_COMMIT_PROTOCOL = 5;
  */
 export const MIN_WORKTREE_PROTOCOL = 6;
 
+/**
+ * The first protocol whose `acp_commit` takes a `worktreeId`. A build below it reads only the keys it knows and drops this one, so it
+ * would commit the thread's files in the shared folder, which is another tree. A commit for a worktree thread therefore goes only to a
+ * computer that reports this: a manifest that reports none is NOT capable. `constants.test.ts` pins it at or below the Rust constant.
+ */
+export const MIN_WORKTREE_COMMIT_PROTOCOL = 7;
+
 /** A signed manifest or result older (or further ahead) than this is refused. */
 export const DEVICE_SIGNATURE_WINDOW_MS = 10 * 60_000;
 

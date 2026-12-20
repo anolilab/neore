@@ -39,7 +39,6 @@ import { sessionOfThread } from "./lib/sessions";
 import { HOST_START_OUT_OF_SCOPE } from "./lib/start";
 import { ownHostThread } from "./lib/host-thread";
 import { liveHostStream } from "./lib/waiting-requests";
-import { WORKTREE_COMMIT_CODE, WORKTREE_COMMIT_NOTICE } from "./lib/worktree";
 
 /** Characters, not bytes: the bytes are judged by `checkCommitInput`. A message of 4096 bytes is at most 4096 characters. */
 const COMMIT_MESSAGE_CHARS = 4096;
@@ -99,12 +98,6 @@ export const commitAndPush = authMutation
             return { reason: "ended" as const, sent: false };
         }
 
-        // The chat's files are in a worktree: the computer commits only in the shared folder itself for now, so a commit here would stage another
-        // tree's files. Judged from the session row, which keeps the id for every session of the thread, so no state of the worktree gets round it.
-        if (session.worktreeId !== undefined) {
-            throw new LunoraError("BAD_REQUEST", WORKTREE_COMMIT_NOTICE, { data: { code: WORKTREE_COMMIT_CODE } });
-        }
-
         // Its agent has not opened yet (a switch or a restart): the folder it will run in is not settled, and it may never open.
         if (session.status === "starting") {
             return { reason: "busy" as const, sent: false };
@@ -140,11 +133,18 @@ export const commitAndPush = authMutation
             return { reason: "busy" as const, sent: false };
         }
 
+        // The chat's files are in its worktree, not in the shared folder: the call names the worktree whenever the session row holds an id, whatever
+        // state it reports (the row keeps the id for every session of the thread), so the computer commits there or refuses; it is never left out.
         const call = await createAcpCall(
             ctx,
             {
                 deviceId: session.deviceId,
-                input: { folderId: session.folderId, message: input.message, paths: input.paths },
+                input: {
+                    folderId: session.folderId,
+                    message: input.message,
+                    paths: input.paths,
+                    ...(session.worktreeId !== undefined && { worktreeId: session.worktreeId }),
+                },
                 kind: "acp_commit",
                 threadId: args.threadId,
                 userId,

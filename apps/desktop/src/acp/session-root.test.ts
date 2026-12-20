@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { coveredFolders, coveringFor } from "./session-root";
+import type { AcpCommand } from "./commands";
+import { commitFolder, coveredFolders, coveredPaths, coveringFor } from "./session-root";
 import type { AcpApprovals, AcpWorktree } from "./types";
 
 const agent = { args: [], command: "x", envNames: [], install: null, key: "claude", label: "Claude" };
@@ -23,6 +24,54 @@ const worktree = (overrides: Partial<AcpWorktree> = {}): AcpWorktree => {
 const view = (overrides: Partial<AcpApprovals> = {}): AcpApprovals => {
     return { agents: [agent], consents: [consent], folderFeatures: { f1: { worktrees: true } }, worktrees: [worktree()], ...overrides };
 };
+
+describe("where a commit may run now", () => {
+    const path = "/code/repo.neore-worktrees/0a1b2c3d";
+    const repo = { folderId: "f1", folderPath: "/code/repo" };
+    const named = { ...repo, worktree: { id: "0a1b2c3d", path } };
+
+    it("is the approved folder, or the registered worktree the core named while the switch is on", () => {
+        expect(commitFolder(view(), repo)).toBe("/code/repo");
+        expect(commitFolder(view(), named)).toBe(path);
+    });
+
+    it("reads a commit command as the core serialises it (`worktree: { id, path }`, beside `folderPath`)", () => {
+        const wire = JSON.parse(`{"kind":"commit","folderId":"f1","folderLabel":"repo","folderPath":"/code/repo","message":"m","paths":["a"],"worktree":{"id":"0a1b2c3d","path":"${path}"}}`) as AcpCommand;
+
+        expect(wire.kind === "commit" && commitFolder(view(), wire)).toBe(path);
+        // The same command with the key renamed names no worktree, which would be the repository: the shape is what this pins.
+        const renamed = JSON.parse(`{"kind":"commit","folderId":"f1","folderLabel":"repo","folderPath":"/code/repo","message":"m","paths":["a"],"worktrees":{"id":"0a1b2c3d","path":"${path}"}}`) as AcpCommand;
+
+        expect(renamed.kind === "commit" && commitFolder(view(), renamed)).not.toBe(path);
+    });
+
+    it("is nothing once the folder's approval went, or for a folder the id and path do not both name", () => {
+        expect(commitFolder(view({ consents: [] }), repo)).toBeUndefined();
+        expect(commitFolder(view({ consents: [] }), named)).toBeUndefined();
+        expect(commitFolder(view(), { ...repo, folderPath: "/code/other" })).toBeUndefined();
+        expect(commitFolder(view(), { folderId: "f2", folderPath: "/code/repo" })).toBeUndefined();
+    });
+
+    it("is nothing for a worktree that is not registered, at another path, another folder's, or switched off; never the folder in its place", () => {
+        const another = view({ worktrees: [worktree({ folderId: "f2" })] });
+
+        expect(commitFolder(view({ worktrees: [] }), named)).toBeUndefined();
+        expect(commitFolder(view(), { ...repo, worktree: { id: "ffffffff", path } })).toBeUndefined();
+        expect(commitFolder(view(), { ...repo, worktree: { id: "0a1b2c3d", path: "/code/repo" } })).toBeUndefined();
+        expect(commitFolder(another, named)).toBeUndefined();
+        expect(commitFolder(view({ folderFeatures: {} }), named)).toBeUndefined();
+        expect(commitFolder(view({ folderFeatures: { f1: { worktrees: false } } }), named)).toBeUndefined();
+        // A view with neither field (a server's) covers its approved folders only.
+        expect(commitFolder({ agents: [agent], consents: [consent] }, named)).toBeUndefined();
+    });
+
+    it("lists the approved folders and the worktrees that are covered now, whichever agent", () => {
+        expect(coveredPaths(view())).toEqual(["/code/repo", path]);
+        expect(coveredPaths(view({ folderFeatures: {} }))).toEqual(["/code/repo"]);
+        expect(coveredPaths(view({ consents: [] }))).toEqual([]);
+        expect(coveredPaths({ agents: [agent], consents: [consent] })).toEqual(["/code/repo"]);
+    });
+});
 
 describe("the folder an agent may work in", () => {
     it("is the approved folder, or a registered worktree of it while the switch is on", () => {

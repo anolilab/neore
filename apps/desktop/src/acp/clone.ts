@@ -387,6 +387,11 @@ export class CloneRuns {
         return controller.signal;
     }
 
+    /** Whether a run given exactly this folder is under way: what removing the folder must wait for. */
+    public isRunningIn(folderPath: string): boolean {
+        return [...this.folders].some(([callId, folder]) => folder === folderPath && this.running.has(callId));
+    }
+
     /** The clone ended, whichever way. */
     public end(callId: string): void {
         this.running.delete(callId);

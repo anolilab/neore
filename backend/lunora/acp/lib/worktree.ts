@@ -165,12 +165,6 @@ export const worktreeStartFor = async (
 /** `error.data.code` of a start refused because the computer cannot make a worktree. */
 export const WORKTREE_UNAVAILABLE_CODE = "WORKTREE_UNAVAILABLE";
 
-/** `error.data.code` of a commit refused because the chat's files are in a worktree. */
-export const WORKTREE_COMMIT_CODE = "WORKTREE_COMMIT_REFUSED";
-
-/** What a commit from a worktree thread is refused with, until the computer commits there. */
-export const WORKTREE_COMMIT_NOTICE = "This thread works in its own worktree. Commit and push its files with the agent for now.";
-
 /** The session row says its worktree failed, with a phrase from the list. Only while the session is still starting: a worktree that is live is not marked failed by a late report. */
 export const markWorktreeFailed = async (ctx: Pick<MutationCtx, "db">, session: Session, text: string | undefined): Promise<void> => {
     if (session.worktreeId === undefined || session.worktreeState === "active") {

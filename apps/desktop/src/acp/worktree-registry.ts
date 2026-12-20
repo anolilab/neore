@@ -61,7 +61,7 @@ export const removeRegistered = async (
     }
 
     if (options.running?.(worktree) === true) {
-        return { message: "A coding agent is running in that worktree. Stop it first.", status: "refused" };
+        return { message: "A coding agent or a commit is running in that worktree. Wait for it, or stop it first.", status: "refused" };
     }
 
     let result: RemoveResult;

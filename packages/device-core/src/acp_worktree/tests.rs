@@ -529,6 +529,86 @@ fn an_id_with_no_worktree_names_the_approved_folder_whatever_worktrees_exist() {
     assert_eq!(root.path(), repo);
 }
 
+fn commit_command(world: &World, extra: Value) -> Result<crate::acp_call::AcpCommand, String> {
+    let mut input = json!({ "folderId": world.folder_id, "message": "fix: x", "paths": ["a.txt"] });
+
+    if let (Some(into), Some(from)) = (input.as_object_mut(), extra.as_object()) {
+        into.extend(from.clone());
+    }
+
+    world.state.acp_commit_command(&input, None)
+}
+
+#[test]
+fn a_commit_names_the_registered_worktree_and_the_repository_it_belongs_to() {
+    let world = registered("commit-worktree");
+
+    match commit_command(&world, json!({ "worktreeId": ID })).unwrap() {
+        crate::acp_call::AcpCommand::Commit {
+            folder_path,
+            worktree,
+            ..
+        } => {
+            assert_eq!(folder_path, world.repo.to_str().unwrap());
+            assert_eq!(
+                worktree,
+                Some(crate::acp_call::CommitWorktree {
+                    id: ID.into(),
+                    path: world.worktree.to_str().unwrap().into(),
+                })
+            );
+        }
+        other => panic!("not a commit: {other:?}"),
+    }
+
+    // What the desktop reads, by name: a renamed key would leave it reading no worktree and committing in the repository.
+    let wire =
+        serde_json::to_value(commit_command(&world, json!({ "worktreeId": ID })).unwrap()).unwrap();
+
+    assert_eq!(wire["kind"], "commit");
+    assert_eq!(wire["folderPath"], world.repo.to_str().unwrap());
+    assert_eq!(wire["worktree"]["id"], ID);
+    assert_eq!(wire["worktree"]["path"], world.worktree.to_str().unwrap());
+
+    // No id: the approved folder, as before, with no worktree.
+    match commit_command(&world, json!({})).unwrap() {
+        crate::acp_call::AcpCommand::Commit { worktree, .. } => assert!(worktree.is_none()),
+        other => panic!("not a commit: {other:?}"),
+    }
+}
+
+#[test]
+fn a_commit_that_names_a_worktree_never_runs_in_the_approved_folder_instead() {
+    let world = registered("commit-never-parent");
+    let refused = "not approved on this computer";
+
+    // Not registered, another folder's, malformed, the wrong type, null: each is a refusal, never the parent's path.
+    for id in [
+        json!("ffffffff"),
+        json!("0A1B2C3D"),
+        json!("../etc"),
+        json!(""),
+        json!(7),
+        json!(null),
+        json!(["0a1b2c3d"]),
+    ] {
+        assert_eq!(
+            commit_command(&world, json!({ "worktreeId": id.clone() })).unwrap_err(),
+            refused,
+            "{id}"
+        );
+    }
+
+    // The folder's switch is off: the registry entry stays, and a commit there is refused.
+    switch(&world.state, &world.folder_id, false);
+    assert_eq!(
+        commit_command(&world, json!({ "worktreeId": ID })).unwrap_err(),
+        refused
+    );
+    // The folder itself is still committed in, by a call that names no worktree.
+    assert!(commit_command(&world, json!({})).is_ok());
+}
+
 /// Every file of the core with its production text: what comes before its `mod tests`.
 fn production_sources() -> Vec<(String, String)> {
     fn walk(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
