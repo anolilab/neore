@@ -231,10 +231,18 @@ fn a_terminal_pinned_to_a_worktree_alone_cannot_use_the_parents_git_directory() 
     let exit = terminal.wait(Duration::from_secs(30)).expect("ended");
     let output = terminal.output().output;
 
-    // Refused by the sandbox, not by a missing identity or a git setting: the repository cannot even be read.
+    // Refused by the sandbox, not by a missing identity or a git setting. Landlock denies the read as well ("Permission
+    // denied", or git finds no repository); Seatbelt lets the repository be read and denies the write with EPERM
+    // ("Operation not permitted"). What is checked below is the same on both: nothing was written.
     assert_ne!(exit.exit_code, Some(0), "{output}");
     assert!(
-        output.contains("Permission denied") || output.contains("not a git repository"),
+        [
+            "Permission denied",
+            "Operation not permitted",
+            "not a git repository"
+        ]
+        .iter()
+        .any(|denial| output.contains(denial)),
         "{output}"
     );
     assert!(!world.repo.join(".git/objects/leak").exists());
