@@ -359,6 +359,9 @@ export const RATE_LIMIT_CONFIGS = {
     // outbound registry call, so free text cannot be an unbounded fan-out.
     "mcp/registry:free": Ratelimit.tokenBucket(30, MINUTE, 40),
     "mcp/registry:premium": Ratelimit.tokenBucket(60, MINUTE, 90),
+    // Saving servers ticked in an import from another agent's config file (`auth/mcp-import.ts`): drafts only, one review each time.
+    "mcpImport/write:free": Ratelimit.fixedWindow(10, MINUTE),
+    "mcpImport/write:premium": Ratelimit.fixedWindow(20, MINUTE),
     // Downloading one's own memories as Markdown: per call, at most six reads of up to 1,000 memory rows (5,001 in all),
     // the timezone, and one bot-name lookup: eight calls at most, however many bots.
     "memory/export:free": Ratelimit.fixedWindow(10, HOUR),
