@@ -6401,6 +6401,12 @@
           ],
           "unique": false
         },
+        "by_slotId": {
+          "fields": [
+            "slotId"
+          ],
+          "unique": false
+        },
         "by_thread": {
           "fields": [
             "threadId"

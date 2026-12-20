@@ -108,6 +108,7 @@ import schema from "../schema";
 import { dropPushDevicesOf } from "../notifications/push-device-writes";
 import { GRANT_PAGE_STATEMENTS, INVOCATION_D1_QUERIES, mergeGrantRevisionsPage, mergeGrantsPage, reassignOwnedRevisionsPage } from "../agent/grant-revision";
 import { mergeThreadFollowsPage } from "../chat/follows/follow-writes";
+import { mergeSnapshotLinksPage } from "../chat/lib/snapshot-merge";
 import { firstPinRouteOf, moveSharedPinRoute, pinRouteOwnerOf } from "../chat/pins/pin-route-writes";
 import { ORGANIZATION_RECORD_LATE_MS } from "../usage/activity-logic";
 import { patchRow } from "./patch";
@@ -272,8 +273,10 @@ export const GLOBAL_USER_COLUMNS: Readonly<Record<string, ReadonlyArray<string>>
     // id it would be reached by neither the new account's erasure nor its sweep until its expiry. A body holds up to `SNAPSHOT_MAX_BYTES`
     // of messages, charged whole by every read: a few a call (`REASSIGN_BATCH_BY_TABLE`).
     chatSnapshotBodies: ["ownerId", "createdBy"],
-    // A link is its chat's: it follows the owner, and the maker (an admin grantee) when that account is the one merged.
-    chatSnapshots: ["ownerId", "createdBy"],
+    // A link is its chat's: it follows the owner, and the maker (an admin grantee) when that account is the one merged. Moved by its own step
+    // ahead of this loop (`mergeSnapshotLinksPage`), never by the loop: a link takes room under the new account's caps (the newest links
+    // fit, the rest are revoked) and its place moves with it, which a generic re-point would skip.
+    chatSnapshots: [],
     feedback: ["userId"],
     // Without this a guest's collection stays the guest's: the files that moved
     // point at it, and `requireOwnCollectionId` refuses the new owner.
@@ -320,7 +323,7 @@ export const GLOBAL_USER_TABLES_NOT_REASSIGNED: Readonly<Record<string, string>>
     accountMoves:
         "the move marker of the account being merged or erased: it refuses pin writes from that account and names no content, and that account ends with the move, so nothing re-points it",
     chatSnapshotSlots:
-        "one place of a maker's cap, holding no content: a merged guest's links keep the places they were made under (a link frees its own, by id), so the guest's places lapse with those links within 30 days, and the new account's places are its own to claim",
+        "one place of a maker's cap, holding no content: the place of a link a merge moves is moved with it (`mergeSnapshotLinksPage`), one a link revoked by the merge held is freed with it, and a place no link names (a create that stopped) lapses with its expiry or is reclaimed by the orphan sweep",
     deviceCode: "a guest cannot approve a code, and a pending one lapses in 30 minutes",
     documentHistory: "an audit trail records who acted; it is not re-attributed",
     member: "a guest joins no organization",
@@ -2464,17 +2467,8 @@ export const GLOBAL_PRELUDE_QUERIES = 14;
  */
 export const GLOBAL_TAIL_QUERIES = 4;
 
-/** Queries a snapshot link takes to move with its body: the link's patch (2), the body's read (1) and the body's patch (2). */
-const SNAPSHOT_LINK_QUERIES = 5;
-
 /** Queries a row of a table takes to move: a read and a write; a contributor's also looks for the new account's own entry first. */
-const globalRowQueries = (table: string): number => {
-    if (table === "usageOrganizationContributors") {
-        return 3;
-    }
-
-    return table === "chatSnapshots" ? SNAPSHOT_LINK_QUERIES : 2;
-};
+const globalRowQueries = (table: string): number => (table === "usageOrganizationContributors" ? 3 : 2);
 
 /** Queries a contributor entry of the hand-over settle takes: the lookup of the new account's rows (1) and the write (2). */
 const SETTLE_ENTRY_QUERIES = 3;
@@ -2485,27 +2479,6 @@ const SETTLE_ENTRY_QUERIES = 3;
  */
 const MOVED_LAST: ReadonlySet<string> = new Set(["chatSnapshotBodies"]);
 
-/**
- * Moves the guest's two columns of a snapshot link's body (`ownerId`, `createdBy`) to the new account, each only where it still names the
- * guest: the link's own columns say whose they were, and the body carries the same two. A body already moved, or gone, is left as it is.
- */
-const moveSnapshotBody = async (ctx: Pick<MutationCtx, "db">, bodyId: Id<"chatSnapshotBodies">, from: string, to: string): Promise<void> => {
-    const body = await ctx.db.chatSnapshotBodies.findFirst({ consistency: "primary", where: { _id: bodyId } });
-
-    if (body === null) {
-        return;
-    }
-
-    const moved = {
-        ...(body.ownerId === from && { ownerId: to }),
-        ...(body.createdBy === from && { createdBy: to }),
-    };
-
-    if (Object.keys(moved).length > 0) {
-        await ctx.db.patch("chatSnapshotBodies", body._id, moved);
-    }
-};
-
 /** The tables and user columns of {@link GLOBAL_USER_COLUMNS} in the order a call walks them, {@link MOVED_LAST} last. */
 const globalTablesInMoveOrder = (): [string, ReadonlyArray<string>][] =>
     Object.entries(GLOBAL_USER_COLUMNS).toSorted(([first], [second]) => Number(MOVED_LAST.has(first)) - Number(MOVED_LAST.has(second)));
@@ -2513,9 +2486,9 @@ const globalTablesInMoveOrder = (): [string, ReadonlyArray<string>][] =>
 /**
  * Fewer rows per call for a table whose rows are large: each read row is charged whole against the call's read limit,
  * a rule-file row may hold up to `MAX_RULE_FILES_BYTES`, and a snapshot body up to `SNAPSHOT_MAX_BYTES` of messages (a link is
- * moved with its body, which the link's step reads).
+ * moved with its body by `mergeSnapshotLinksPage`, which reads it).
  */
-const REASSIGN_BATCH_BY_TABLE: Readonly<Record<string, number>> = { chatSnapshotBodies: 8, chatSnapshots: 8, projectRuleFiles: 8 };
+const REASSIGN_BATCH_BY_TABLE: Readonly<Record<string, number>> = { chatSnapshotBodies: 8, projectRuleFiles: 8 };
 
 /** Installs one `mergePluginInstallsPage` call moves: each costs a read, and a patch that reads before it writes (3 D1 queries). */
 const PLUGIN_MERGE_INSTALLS = 6;
@@ -2883,6 +2856,19 @@ export const reassignGlobalRows = internalMutation
         let spent = GLOBAL_PRELUDE_QUERIES + reassigned;
         const loopLimit = GLOBAL_CALL_QUERIES - GLOBAL_TAIL_QUERIES - (settleContributors ? 1 : 0);
 
+        // The guest's snapshot links, ahead of the loop and never inside it: a link takes room under the new account's caps (the newest
+        // fit, the rest are revoked) and its place moves with it. A call that did work stops there, like the grant steps: the next call
+        // reads what is left, so an interrupted or repeated call decides the same again.
+        const snapshots = await mergeSnapshotLinksPage(ctx, args.from, args.to, loopLimit - spent);
+
+        spent += snapshots.statements;
+
+        if (!snapshots.done) {
+            return { done: false, reassigned: reassigned + Math.max(snapshots.moved + snapshots.revoked, 1) };
+        }
+
+        reassigned += snapshots.moved + snapshots.revoked;
+
         for (const [table, columns] of globalTablesInMoveOrder()) {
             if (table === "usageOrganizationContributors" && !settleContributors) {
                 continue;
@@ -2942,18 +2928,6 @@ export const reassignGlobalRows = internalMutation
                 const moved = Object.fromEntries(columns.filter((column) => row[column] === args.from).map((column) => [column, args.to]));
 
                 await ctx.db.patch(table as never, row._id as never, moved as never);
-
-                // A link's body follows it in the same step: the account that owns the link is the one whose erasure removes the body
-                // (through the link's `bodyId`), and a body left under the guest while its link is the new account's would be taken by
-                // the guest's own erasure and leave the link live with no content. Link first, then its body, so that at the only
-                // moment they differ the link is already the account that can reach the body. The two writes are not one transaction: a
-                // step that stops between them leaves the link moved and the body with the guest, and the next run moves the body (a
-                // moved link's body is found by its id, whoever the link names). An erasure of the guest that comes first does not
-                // delete such a body: it finds the link by the body's id and hands the body to the link's accounts
-                // (`chat/gdpr.ts#eraseChatSnapshotsBatch`), so the pair is whole or both gone at every point.
-                if (table === "chatSnapshots") {
-                    await moveSnapshotBody(ctx, row.bodyId as Id<"chatSnapshotBodies">, args.from, args.to);
-                }
 
                 reassigned += 1;
             }

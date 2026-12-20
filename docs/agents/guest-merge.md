@@ -81,6 +81,12 @@ nothing to move already spends about 40 of the Free plan's 50 per invocation, so
 `done: false` before a table it could not finish; the merge calls it again until nothing is left. A test pins the constants
 against what an empty call measures and that a row of the last table still moves, so a table added to the loop cannot starve it.
 
+The guest's snapshot links are not moved by that loop (`GLOBAL_USER_COLUMNS.chatSnapshots` is `[]`) but by their own step ahead of it
+(`chat/lib/snapshot-merge.ts#mergeSnapshotLinksPage`): the new account keeps the newest links up to 50 live as chat owner and 50 as maker, a
+link's place moving under it first through the unique index, and the rest are revoked whole. The step reads one statement when nothing is
+left, spends the worst case of each link against the call's room (a link the guest made 13, a revoke 6), and decides again from what it
+reads on every call, so a repeated or interrupted call needs no record. Reference: `docs/agents/backend-chat.md`, "Snapshot links".
+
 The `guest` step calls `reassignGlobalRows` again before `deleteMergedGuest` (a second call, so the deletion keeps its
 own D1 budget): a `.global()` row the guest wrote after the `global` step (a project made meanwhile) is moved there, and
 when it moved any (or is not done) the merge goes back to the `global` step and keeps the guest until the next pass
