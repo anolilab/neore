@@ -2013,10 +2013,36 @@ describe("main window reveal and saved state", () => {
         expect(capabilitiesOf(win)).toStrictEqual(expect.arrayContaining(["thread-windows", "page-windows"]));
     });
 
-    it("does not advertise open-folder without the device core, since the consents it reads come from the core", async () => {
-        const { win } = await restart("linux");
+    // The real `registerDeviceIpc` loads the native core when the addon is built (CI) and not when it is not (a bare checkout), so a test
+    // that depends on the core being there or not must stand in for it, or it passes on one machine and fails on the other.
+    const withCore = async (loaded: boolean): Promise<FakeWindow> => {
+        vi.doMock("./device/index.js", () => {
+            return {
+                registerDeviceIpc: (options: { onFolders?: (folders: { consents: () => never[]; ownDeviceId: () => null }) => void }): boolean => {
+                    if (loaded) {
+                        options.onFolders?.({ consents: () => [], ownDeviceId: () => null });
+                    }
 
-        expect(capabilitiesOf(win)).not.toContain("open-folder");
+                    return loaded;
+                },
+            };
+        });
+
+        try {
+            const { win } = await restart("linux");
+
+            return win;
+        } finally {
+            vi.doUnmock("./device/index.js");
+        }
+    };
+
+    it("does not advertise open-folder without the device core, since the consents it reads come from the core", async () => {
+        expect(capabilitiesOf(await withCore(false))).not.toContain("open-folder");
+    });
+
+    it("advertises open-folder once the device core has loaded and reported the computer's folders", async () => {
+        expect(capabilitiesOf(await withCore(true))).toContain("open-folder");
     });
 
     it("on macOS draws the sidebar material through a transparent window and advertises it", async () => {
