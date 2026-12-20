@@ -797,7 +797,7 @@ const vPublicThread = v.object({
  */
 export const getPublicThread = publicAction
     .input({
-        publicAccessToken: v.string().max(MAX_LENGTH.short),
+        publicAccessToken: v.sensitive(v.string().max(MAX_LENGTH.short)),
     })
     .use(rateLimit("share/view"))
     .output(v.from(v.union(vPublicThread, v.null())))
@@ -876,14 +876,14 @@ export const readThreadShareToken = internalQuery
     });
 
 export const getPublicThreadOwner = internalQuery
-    .input({ publicAccessToken: v.string() })
+    .input({ publicAccessToken: v.sensitive(v.string()) })
     .output(v.union(v.string(), v.null()))
     .query(async ({ args: { publicAccessToken }, ctx }) => await shardRouteOwner(ctx, "thread-public", publicAccessToken));
 
 /** `getPublicThread`'s read, on the thread owner's shard. */
 export const readPublicThread = internalQuery
     .input({
-        publicAccessToken: v.string(),
+        publicAccessToken: v.sensitive(v.string()),
     })
     .output(v.from(v.union(vPublicThread, v.null())))
     .query(async ({ args: { publicAccessToken }, ctx: context }): Promise<Infer<typeof vPublicThread> | null> => {

@@ -1,0 +1,138 @@
+/**
+ * The request log must not hold a snapshot token or a copied chat's text.
+ *
+ * Runs the real path: the generated shard Durable Object's own `sensitiveArgNames` override (fed by `LUNORA_FUNCTIONS`, whose
+ * `sensitiveArgs` codegen bakes in from each `v.sensitive(...)`, even while the handler is not loaded), then the same two calls
+ * `ShardDO.recordRequestLog` makes: `maskSensitiveArgs`, then `buildRequestLogRow` (the persisted row) and `emitRequestLogEvent` (the
+ * console line written on an error or with `LUNORA_REQUEST_LOG_EMIT=1`).
+ */
+import { buildRequestLogRow, emitRequestLogEvent, maskSensitiveArgs, SENSITIVE_ARG_MASK } from "lunorash/observability";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { createShardDO } from "../_generated/shard";
+import { LUNORA_FUNCTIONS } from "../_generated/functions";
+
+const TOKEN = "link-value-under-test";
+const TURN_TEXT = "my private question about the merger";
+const TITLE = "Merger notes";
+const HASH = "digest-under-test";
+const THREAD_ID = "thread_abc123";
+
+const shardPrototype = createShardDO().prototype as unknown as { sensitiveArgNames: (functionPath: string) => ReadonlySet<string> };
+
+/** `sensitiveArgNames` reads no instance state, so the real override runs without a Durable Object runtime. */
+const sensitiveNamesOf = (functionPath: string): ReadonlySet<string> => shardPrototype.sensitiveArgNames.call({}, functionPath);
+
+/** What the shard builds for the request log, run through the same functions it calls. */
+const requestLogFor = (functionPath: string, args: Record<string, unknown>, outcome: "error" | "ok") => {
+    const entry = {
+        cacheHit: false,
+        durationMs: 3,
+        errorMessage: outcome === "error" ? "boom" : undefined,
+        functionPath,
+        identity: undefined,
+        outcome,
+        redactedArgs: maskSensitiveArgs(args, sensitiveNamesOf(functionPath)),
+        shardKey: "shard-1",
+        tablesRead: [],
+        tablesWritten: [],
+        traceId: "trace-1",
+        ts: 1,
+        userId: "user-1",
+    };
+
+    return { entry, row: JSON.stringify(buildRequestLogRow(entry)) };
+};
+
+const SNAPSHOT_FUNCTIONS = {
+    chat_copy_shared_chat: ["copySharedChat", "copySnapshot", "readCopySource", "saveCopy"],
+    chat_sharing: ["getPublicThread", "getPublicThreadOwner", "readPublicThread"],
+    chat_snapshots: ["getSnapshot", "resolveSnapshot"],
+} as const;
+
+describe("snapshot call arguments in the request log", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("registers the sensitive names for every snapshot and shared-chat call", () => {
+        expect(sensitiveNamesOf("chat_snapshots:getSnapshot")).toEqual(new Set(["token"]));
+        expect(sensitiveNamesOf("chat_copy_shared_chat:copySnapshot")).toEqual(new Set(["token"]));
+        expect(sensitiveNamesOf("chat_copy_shared_chat:copySharedChat")).toEqual(new Set(["publicAccessToken"]));
+        expect(sensitiveNamesOf("chat_copy_shared_chat:saveCopy")).toEqual(new Set(["sourceSnapshotHash", "title", "turns"]));
+        expect(sensitiveNamesOf("chat_snapshots:resolveSnapshot")).toEqual(new Set(["tokenHash"]));
+
+        for (const [moduleId, names] of Object.entries(SNAPSHOT_FUNCTIONS)) {
+            for (const name of names) {
+                const registered = LUNORA_FUNCTIONS[`${moduleId}:${name}`];
+
+                expect(registered, `${moduleId}:${name} is registered`).toBeDefined();
+                expect(registered?.sensitiveArgs?.length ?? 0, `${moduleId}:${name} carries sensitiveArgs`).toBeGreaterThan(0);
+            }
+        }
+    });
+
+    it("keeps ids and the thread id readable", () => {
+        // `revokeSnapshot`, `listSnapshots`, `previewSnapshot` and `createSnapshot` carry ids and flags, never a token or chat text.
+        for (const path of [
+            "chat_snapshots:revokeSnapshot",
+            "chat_snapshots:listSnapshots",
+            "chat_snapshots:previewSnapshot",
+            "chat_snapshots:createSnapshot",
+        ]) {
+            expect(sensitiveNamesOf(path), path).toEqual(new Set());
+        }
+
+        expect(sensitiveNamesOf("chat_copy_shared_chat:saveCopy").has("sourceThreadId")).toBe(false);
+        expect(sensitiveNamesOf("chat_copy_shared_chat:saveCopy").has("userId")).toBe(false);
+    });
+
+    it.each(["error", "ok"] as const)("masks a snapshot token in the persisted row and the console line (%s)", (outcome) => {
+        const log = vi.spyOn(console, outcome === "error" ? "error" : "log").mockImplementation(() => undefined);
+        const { entry, row } = requestLogFor("chat_snapshots:getSnapshot", { token: TOKEN }, outcome);
+
+        emitRequestLogEvent(entry);
+
+        // The mask is applied to the argument first; the row writer's own key-name redaction then renders a `token` key as `<TOKEN>`.
+        expect(entry.redactedArgs).toEqual({ token: SENSITIVE_ARG_MASK });
+        expect(row).not.toContain(TOKEN);
+
+        const line = String(log.mock.calls[0]?.[0]);
+
+        expect(line).not.toContain(TOKEN);
+    });
+
+    it("masks a copied chat's text, title and source hash, and leaves the ids", () => {
+        const { entry, row } = requestLogFor(
+            "chat_copy_shared_chat:saveCopy",
+            {
+                sourceSnapshotHash: HASH,
+                sourceThreadId: THREAD_ID,
+                title: TITLE,
+                turns: [{ createdAt: 1, role: "user", text: TURN_TEXT }],
+                userId: "user-1",
+            },
+            "ok",
+        );
+
+        for (const secret of [HASH, TITLE, TURN_TEXT]) {
+            expect(row).not.toContain(secret);
+        }
+
+        expect(row).toContain(SENSITIVE_ARG_MASK);
+
+        // Control: with no sensitive names the same call lands in the row in plaintext, so the assertions above can fail.
+        const unmasked = JSON.stringify(buildRequestLogRow({ ...entry, redactedArgs: maskSensitiveArgs({ title: TITLE }, new Set()) }));
+
+        expect(unmasked).toContain(TITLE);
+
+        expect(entry.redactedArgs).toMatchObject({ sourceSnapshotHash: SENSITIVE_ARG_MASK, title: SENSITIVE_ARG_MASK, turns: SENSITIVE_ARG_MASK });
+        expect(entry.redactedArgs).toMatchObject({ sourceThreadId: THREAD_ID, userId: "user-1" });
+    });
+
+    it("masks a public-link token whether it is optional or required", () => {
+        expect(requestLogFor("chat_copy_shared_chat:copySharedChat", { publicAccessToken: TOKEN }, "ok").row).not.toContain(TOKEN);
+        expect(requestLogFor("chat_sharing:getPublicThread", { publicAccessToken: TOKEN }, "ok").row).not.toContain(TOKEN);
+        expect(requestLogFor("chat_sharing:readPublicThread", { publicAccessToken: TOKEN }, "ok").row).not.toContain(TOKEN);
+    });
+});

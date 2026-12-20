@@ -77,7 +77,7 @@ const vCopySource = v.union(
  * `callerId` comes from the action's session, never from a client. A chat is named by its id, or, for the public page, its token.
  */
 export const readCopySource = internalQuery
-    .input({ callerId: v.string(), publicAccessToken: v.optional(v.string().max(MAX_LENGTH.short)), threadId: v.optional(v.id("threads")) })
+    .input({ callerId: v.string(), publicAccessToken: v.optional(v.sensitive(v.string().max(MAX_LENGTH.short))), threadId: v.optional(v.id("threads")) })
     .output(vCopySource)
     .query(async ({ args, ctx: context }) => {
         const { publicAccessToken } = args;
@@ -166,10 +166,10 @@ export const saveCopy = internalMutation
         model: v.optional(v.string().max(MAX_LENGTH.short)),
         // Exactly one names the source: a chat the caller may read, or a snapshot link by its token's hash (never the owner's chat id: a
         // snapshot reader is shown none, and the claim row is the caller's own data).
-        sourceSnapshotHash: v.optional(v.string().max(MAX_LENGTH.short)),
+        sourceSnapshotHash: v.optional(v.sensitive(v.string().max(MAX_LENGTH.short))),
         sourceThreadId: v.optional(v.id("threads")),
-        title: v.optional(v.string().max(MAX_LENGTH.long)),
-        turns: v.array(vCopyTurn),
+        title: v.optional(v.sensitive(v.string().max(MAX_LENGTH.long))),
+        turns: v.sensitive(v.array(vCopyTurn)),
         userId: v.string().max(MAX_LENGTH.id),
     })
     .output(v.object({ reused: v.boolean(), threadId: v.string() }))
@@ -254,7 +254,7 @@ const refuse = (reason: CopyRefusalReason): never => {
 
 export const copySharedChat = authAction
     .use(rateLimit("chat/create"))
-    .input({ publicAccessToken: v.optional(v.string().max(MAX_LENGTH.short)), threadId: v.optional(v.id("threads")) })
+    .input({ publicAccessToken: v.optional(v.sensitive(v.string().max(MAX_LENGTH.short))), threadId: v.optional(v.id("threads")) })
     .output(v.object({ threadId: v.string() }))
     .action(async ({ args: { publicAccessToken, threadId }, ctx: context }): Promise<{ threadId: string }> => {
         const { impersonatedBy, userId } = context.user;
@@ -323,7 +323,7 @@ export const copySharedChat = authAction
  * - A double click returns the first copy, claimed by the caller and the link's token hash (`saveCopy`).
  */
 export const copySnapshot = authAction
-    .input({ token: v.string().max(MAX_LENGTH.short) })
+    .input({ token: v.sensitive(v.string().max(MAX_LENGTH.short)) })
     .use(rateLimit("chat/create"))
     .output(v.object({ threadId: v.string() }))
     .action(async ({ args: { token }, ctx: context }): Promise<{ threadId: string }> => {

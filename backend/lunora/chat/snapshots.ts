@@ -394,7 +394,7 @@ const vReadable = v.union(
  * effective on the next request. `viewerId` comes from the action's own session, never from a client.
  */
 export const resolveSnapshot = internalQuery
-    .input({ tokenHash: v.string().max(MAX_LENGTH.short), viewerId: v.optional(v.string().max(MAX_LENGTH.id)) })
+    .input({ tokenHash: v.sensitive(v.string().max(MAX_LENGTH.short)), viewerId: v.optional(v.string().max(MAX_LENGTH.id)) })
     .output(vReadable)
     .query(async ({ args, ctx: context }) => {
         const row = await systemDb(context).chatSnapshots.findFirst({ consistency: "primary", where: { tokenHash: args.tokenHash } });
@@ -463,7 +463,7 @@ const vSnapshotPage = v.object({
  * id, system prompt, model or private field. Every refusal is `null`.
  */
 export const getSnapshot = publicAction
-    .input({ token: v.string().max(MAX_LENGTH.short) })
+    .input({ token: v.sensitive(v.string().max(MAX_LENGTH.short)) })
     .use(rateLimit("share/view"))
     .output(v.from(v.union(vSnapshotPage, v.null())))
     .action(async ({ args: { token }, ctx: context }) => {
