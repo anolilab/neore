@@ -13,19 +13,17 @@ export const previewTransitions = (seen: ReadonlyMap<string, string>, ports: Rea
     const next = new Map<string, string>();
     const announcements: string[] = [];
 
-    for (const port of ports) {
-        const state = port.preview?.state;
-
-        if (state === undefined) {
+    for (const { name, pid, port, preview, startedAt } of ports) {
+        if (preview === undefined) {
             continue;
         }
 
-        const key = JSON.stringify([port.pid, port.startedAt, port.name, port.port]);
+        const key = JSON.stringify([pid, startedAt, name, port]);
 
-        next.set(key, state);
+        next.set(key, preview.state);
 
-        if (port.preview?.state === "ended" && seen.get(key) === "open") {
-            announcements.push(`The preview of ${port.name} on port ${String(port.port)} closed: ${port.preview.reason}.`);
+        if (preview.state === "ended" && seen.get(key) === "open") {
+            announcements.push(`The preview of ${name} on port ${String(port)} closed: ${preview.reason}.`);
         }
     }
 
