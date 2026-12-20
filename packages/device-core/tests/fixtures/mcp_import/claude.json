@@ -1,0 +1,27 @@
+{
+  "numStartups": 12,
+  "userID": "@ACCOUNT@",
+  "oauthAccount": { "emailAddress": "person@example.com" },
+  "history": [{ "display": "@ACCOUNT@" }],
+  "mcpServers": {
+    "docs": { "type": "http", "url": "https://docs.example.com/mcp", "headers": { "Authorization": "Bearer @HEADER@" } },
+    "legacy": { "type": "sse", "url": "https://events.example.com/sse" },
+    "files": { "command": "npx", "args": ["-y", "files-server", "--token", "@ENV@"], "env": { "FILES_KEY": "@ENV@", "FROM_SHELL": "${HOME}" } },
+    "keyed-query": { "type": "http", "url": "https://api.example.com/mcp?key=@QUERY@" },
+    "keyed-path": { "type": "http", "url": "https://api.example.com/mcp/@PATH@" },
+    "keyed-label": { "type": "http", "url": "https://@LABEL@.example.com/" },
+    "local": { "type": "http", "url": "http://localhost:3000/mcp" },
+    "typeless": { "url": "https://x.example.com/mcp" },
+    "expanding": { "type": "http", "url": "${BASE}/mcp" }
+  },
+  "projects": {
+    "/work/app": {
+      "allowedTools": [],
+      "history": [],
+      "mcpServers": {
+        "app-db": { "command": "/usr/bin/db-mcp", "args": ["--dsn", "@ENV@"] },
+        "docs": { "type": "http", "url": "https://other.example.com/mcp" }
+      }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "inputs": [{ "type": "promptString", "id": "k", "password": true, "description": "@ACCOUNT@" }],
+  "servers": {
+    "remote": { "type": "http", "url": "https://v.example.com/mcp", "headers": { "Authorization": "Bearer ${input:k}" } },
+    "plain": { "type": "http", "url": "https://p.example.com/mcp", "headers": { "X-Key": "@HEADER@" } },
+    "needs-input": { "type": "stdio", "command": "node", "env": { "K": "${input:k}" } },
+    "arg-input": { "type": "stdio", "command": "node", "args": ["--key", "${input:k}"] },
+    "legacy": { "type": "sse", "url": "https://s.example.com/sse" },
+    "untyped": { "command": "node" }
+  }
+}

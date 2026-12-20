@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "remote": { "serverUrl": "https://w.example.com/mcp", "headers": { "Authorization": "Bearer @HEADER@" } },
+    "plain-url": { "url": "https://u.example.com/mcp" },
+    "both": { "serverUrl": "https://a.example.com/mcp", "url": "https://b.example.com/mcp" },
+    "local": { "command": "uvx", "args": ["srv"], "env": { "K": "@ENV@" } }
+  }
+}

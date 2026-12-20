@@ -100,12 +100,12 @@ fn hard_linked(metadata: &Metadata) -> bool {
     }
 }
 
-const CHANGED: &str = "it changed after it was approved";
-const HARD_LINKED: &str = "it has another name (a hard link)";
+pub(crate) const CHANGED: &str = "it changed after it was approved";
+pub(crate) const HARD_LINKED: &str = "it has another name (a hard link)";
 
 /// Where one file resolved, and which file it was there.
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Resolved {
+pub(crate) enum Resolved {
     Missing,
     Refused(&'static str),
     At(PathBuf, Identity),
@@ -248,14 +248,7 @@ impl Request {
                     Resolved::At(real, _) => Some(real.clone()),
                     _ => None,
                 };
-                let opened = match now {
-                    Resolved::At(real, approved) if now_matches(planned, &real, approved) => {
-                        open(&self.home, &real, approved)
-                    }
-                    Resolved::Refused(reason) => Err(Resolved::Refused(reason)),
-                    _ if now != *planned => Err(Resolved::Refused(CHANGED)),
-                    other => Err(other),
-                };
+                let opened = reopen(planned, now, &self.home);
 
                 // Hard links are refused, so only a link leads two names to one file: its real path says so.
                 if let (Ok(_), Some(place)) = (&opened, place) {
@@ -364,9 +357,9 @@ fn fit(entries: &mut [Value]) {
 /// Links followed on the way to one file; a longer chain, or a loop, is refused.
 const MAX_LINKS: usize = 8;
 
-const SHARED: &str = "it is in a folder shared with the assistant";
+pub(crate) const SHARED: &str = "it is in a folder shared with the assistant";
 const OUTSIDE_HOME: &str = "it links outside the home folder";
-const UNREADABLE: &str = "it could not be looked up (no permission or a read error)";
+pub(crate) const UNREADABLE: &str = "it could not be looked up (no permission or a read error)";
 
 /// Follows `path` one name at a time, as the system would, so that every place on the way is seen: each name is
 /// joined to its folder's real path and refused when that place is in a shared folder (the agent could re-point a
@@ -493,12 +486,33 @@ fn system_owned(folder: &Path, link: &Metadata) -> bool {
     }
 }
 
+/// What kind of file a resolved link must end at.
+pub(crate) struct FileKind {
+    pub extension: &'static str,
+    pub refusal: &'static str,
+}
+
+const MARKDOWN: FileKind = FileKind {
+    extension: "md",
+    refusal: "it links to a file that is not Markdown",
+};
+
 /// Where one allowlisted file leads. Links are followed by [`walk`], which refuses a chain with any link or place in
-/// a shared folder; the file it ends at must be a regular Markdown file inside `home` (already canonical) and not in
+/// a shared folder; the file it ends at must be a regular file of `kind` inside `home` (already canonical) and not in
 /// a shared folder either.
 fn resolve(home: &Path, file: &GlobalFile, roots: &[PathBuf]) -> Resolved {
+    resolve_file(home, file.relative, &MARKDOWN, roots)
+}
+
+/// [`resolve`] for a path under `home` named by `relative`.
+pub(crate) fn resolve_file(
+    home: &Path,
+    relative: &str,
+    kind: &FileKind,
+    roots: &[PathBuf],
+) -> Resolved {
     let shared = |place: &Path| roots.iter().any(|root| place.starts_with(root));
-    let real = match walk(home, &home.join(file.relative), shared) {
+    let real = match walk(home, &home.join(relative), shared) {
         Ok(Some(real)) => real,
         Ok(None) => return Resolved::Missing,
         Err(reason) => return Resolved::Refused(reason),
@@ -514,17 +528,39 @@ fn resolve(home: &Path, file: &GlobalFile, roots: &[PathBuf]) -> Resolved {
 
     if !real
         .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("md"))
+        .is_some_and(|extension| extension.eq_ignore_ascii_case(kind.extension))
     {
-        return Resolved::Refused("it links to a file that is not Markdown");
+        return Resolved::Refused(kind.refusal);
     }
 
+    regular_file(real)
+}
+
+/// `real` as an approved place if it is a regular file with no other name.
+pub(crate) fn regular_file(real: PathBuf) -> Resolved {
     match fs::metadata(&real) {
         Ok(metadata) if metadata.is_file() && hard_linked(&metadata) => {
             Resolved::Refused(HARD_LINKED)
         }
         Ok(metadata) if metadata.is_file() => Resolved::At(real, identity(&metadata)),
         _ => Resolved::Refused("it is not a regular file"),
+    }
+}
+
+/// Opens what a plan approved, from where it resolves now (`within` is the folder it must stay inside): a file that
+/// is not the one approved, or that appeared or went since, is refused as changed.
+pub(crate) fn reopen(
+    planned: &Resolved,
+    now: Resolved,
+    within: &Path,
+) -> Result<(File, u64), Resolved> {
+    match now {
+        Resolved::At(real, approved) if now_matches(planned, &real, approved) => {
+            open(within, &real, approved)
+        }
+        Resolved::Refused(reason) => Err(Resolved::Refused(reason)),
+        _ if now != *planned => Err(Resolved::Refused(CHANGED)),
+        other => Err(other),
     }
 }
 
