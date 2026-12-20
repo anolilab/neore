@@ -216,8 +216,19 @@ const copyFromProgram = async (text: string): Promise<void> => {
     const { generation } = state;
     const written = await api.programCopy(text);
 
+    if (generation !== state.generation) {
+        return;
+    }
+
+    if (written) {
+        // Newer than a text refused earlier: Allow must not replay that one over it.
+        copyPrompt.copied();
+
+        return;
+    }
+
     // A copy parsed after the shell's exit (the view writes asynchronously) is refused for want of a shell; nobody can answer for it.
-    if (written || state.ended || generation !== state.generation) {
+    if (state.ended) {
         return;
     }
 

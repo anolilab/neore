@@ -45,6 +45,23 @@ describe("createCopyPrompt", () => {
         expect(calls).toEqual(["latest"]);
     });
 
+    it("does not replay a refused text over a newer copy that was written while the grant was pending", async () => {
+        const { calls, prompt } = setup();
+
+        prompt.refused("older");
+
+        // The grant takes a moment to answer; meanwhile the shell yanks again and the main process, which holds the grant, writes it.
+        const answered = prompt.allow(() => new Promise((resolve) => {
+                setTimeout(resolve, 50);
+            }));
+
+        prompt.copied();
+        await vi.advanceTimersByTimeAsync(50);
+        await answered;
+
+        expect(calls).toEqual([]);
+    });
+
     it("writes nothing when the grant is refused, and asks again on the next copy", async () => {
         const { calls, prompt, show } = setup();
 
