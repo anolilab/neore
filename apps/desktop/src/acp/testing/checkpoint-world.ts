@@ -1,0 +1,179 @@
+import { execFileSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterEach } from "vitest";
+
+import type { CheckpointRoot } from "../checkpoints";
+import { Checkpoints } from "../checkpoints";
+import type { Expect } from "../checkpoints/types";
+import type { RootWriter } from "../checkpoints/writer";
+import { WriteRefused } from "../checkpoints/writer";
+import { stampOfSync } from "./stamp";
+
+/**
+ * A temp folder to be a session root, a temp app-data folder, and a `Checkpoints` over them. The writer is a plain-`fs` stand-in for the Rust
+ * confined writer (which has its own tests in `device-core/src/fs/writer/tests.rs`): it holds a write to the identity it expects and replaces a
+ * name by renaming, so the journal and plan logic is tested without the native addon.
+ */
+export interface World {
+    checkpoints: Checkpoints;
+    dataDirectory: string;
+    folder: string;
+    readAll: () => Record<string, string>;
+    root: CheckpointRoot;
+    set: { beforeWrite: ((relativePath: string) => void) | undefined; busy: boolean; enabled: boolean; failWriteAfter: number | undefined };
+    shared: string[];
+    write: (relativePath: string, content: Buffer | string) => void;
+}
+
+export interface WorldOptions {
+    clock?: () => number;
+    env?: NodeJS.ProcessEnv;
+    onTooLarge?: (folderId: string) => void;
+    shared?: (folder: string, dataDirectory: string) => string[];
+}
+
+export const git = (cwd: string, ...args: string[]): string =>
+    // eslint-disable-next-line sonarjs/no-os-command-from-path -- the person's own git, run in a temp folder of the test
+    execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
+
+const stampMatches = (file: string, expect: Expect): boolean => {
+    if (expect === "any") {
+        return true;
+    }
+
+    const now = stampOfSync(file);
+
+    return expect === "absent" ? now === null : JSON.stringify(now) === JSON.stringify(expect.is);
+};
+
+const isSecret = (relativePath: string): boolean => relativePath.split("/").some((segment) => segment === ".env" || segment.endsWith(".pem"));
+
+export const makeWorld = (options: WorldOptions = {}): World => {
+    const made = mkdtempSync(path.join(tmpdir(), "checkpoints-"));
+    const base = realpathSync(made);
+    const folder = path.join(base, "folder");
+    const dataDirectory = path.join(base, "data");
+
+    mkdirSync(folder, { recursive: true });
+    mkdirSync(dataDirectory, { recursive: true });
+
+    const set: World["set"] = { beforeWrite: undefined, busy: false, enabled: true, failWriteAfter: undefined };
+    const shared = options.shared?.(folder, dataDirectory) ?? [folder];
+    let writes = 0;
+    const abs = (relativePath: string): string => path.join(folder, relativePath);
+    // The write is refused when the file is not what the plan read; a new name is made beside it and renamed over it, as the real writer does.
+    const begin = (relativePath: string, expect: Expect): string => {
+        writes += 1;
+
+        if (set.failWriteAfter !== undefined && writes > set.failWriteAfter) {
+            throw new Error("the app stopped here");
+        }
+
+        set.beforeWrite?.(relativePath);
+
+        if (!stampMatches(abs(relativePath), expect)) {
+            throw new WriteRefused("changed");
+        }
+
+        mkdirSync(path.dirname(abs(relativePath)), { recursive: true });
+
+        return `${abs(relativePath)}.new-${String(writes)}`;
+    };
+    const writer: RootWriter = {
+        remove: (relativePath, expect) => {
+            begin(relativePath, expect);
+            rmSync(abs(relativePath), { force: true });
+        },
+        removeEmptyDir: (relativePath) => {
+            rmdirSync(abs(relativePath));
+        },
+        stat: (relativePath) => stampOfSync(abs(relativePath)),
+        writeFile: (relativePath, bytes, executable, expect) => {
+            const temporary = begin(relativePath, expect);
+
+            writeFileSync(temporary, bytes);
+            chmodSync(temporary, executable ? 0o755 : 0o644);
+            renameSync(temporary, abs(relativePath));
+        },
+        writeLink: (relativePath, target, expect) => {
+            const temporary = begin(relativePath, expect);
+
+            symlinkSync(target, temporary);
+            renameSync(temporary, abs(relativePath));
+        },
+    };
+    const checkpoints = new Checkpoints({
+        clock: options.clock,
+        dataDirectory,
+        enabled: () => set.enabled,
+        env: options.env,
+        isSecret,
+        onTooLarge: options.onTooLarge,
+        rootBusy: () => set.busy,
+        shared: () => shared,
+        writerFor: () => writer,
+    });
+
+    const readAll = (): Record<string, string> => {
+        const found: Record<string, string> = {};
+        const walk = (directory: string): void => {
+            const entries = readdirSync(path.join(folder, directory), { withFileTypes: true });
+
+            for (const entry of entries) {
+                const relativePath = directory === "" ? entry.name : `${directory}/${entry.name}`;
+
+                if (entry.isDirectory()) {
+                    walk(relativePath);
+                } else if (entry.isSymbolicLink()) {
+                    found[relativePath] = `-> ${readlinkSync(abs(relativePath))}`;
+                } else {
+                    found[relativePath] = readFileSync(abs(relativePath)).toString("latin1");
+                }
+            }
+        };
+
+        walk("");
+
+        return found;
+    };
+
+    return {
+        checkpoints,
+        dataDirectory,
+        folder,
+        readAll,
+        root: { folderId: "f1", path: folder },
+        set,
+        shared,
+        write: (relativePath, content) => {
+            mkdirSync(path.dirname(abs(relativePath)), { recursive: true });
+            writeFileSync(abs(relativePath), content);
+        },
+    };
+};
+
+/** Makes worlds for a test file and removes them all after each test. */
+export const trackedWorlds = (): ((options?: WorldOptions) => World) => {
+    const made: World[] = [];
+
+    afterEach(() => {
+        const finished = [...made];
+
+        made.length = 0;
+
+        for (const world of finished) {
+            rmSync(path.dirname(world.folder), { force: true, recursive: true });
+        }
+    });
+
+    return (options) => {
+        const world = makeWorld(options);
+
+        made.push(world);
+
+        return world;
+    };
+};

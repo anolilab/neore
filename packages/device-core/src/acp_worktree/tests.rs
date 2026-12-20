@@ -731,6 +731,59 @@ fn revoking_the_approval_drops_the_switch_and_the_worktrees() {
 }
 
 #[test]
+fn the_checkpoints_switch_is_its_own_and_follows_the_epoch_and_revoke_rules() {
+    let world = registered("checkpoints");
+    let folder = world.folder_id.clone();
+    let update = |epoch: Option<u64>, on: bool| {
+        world.state.settings_update(
+            serde_json::from_value(json!({
+                "expectPairingEpoch": epoch,
+                "folderFeatures": { "folderId": folder, "checkpoints": on }
+            }))
+            .unwrap(),
+        )
+    };
+    let epoch = world.state.settings_view().pairing_epoch;
+
+    // On names the epoch the window read; a stale or missing one is refused and nothing changes.
+    assert!(update(None, true).is_err());
+    assert!(update(Some(epoch + 1), true).is_err());
+    assert!(!crate::acp_worktree::checkpoints_on(
+        &world.state.settings(),
+        &folder
+    ));
+
+    update(Some(epoch), true).unwrap();
+
+    let settings = world.state.settings();
+
+    assert!(crate::acp_worktree::checkpoints_on(&settings, &folder));
+    // The other two switches are the folder's own and were not touched.
+    assert!(worktrees_on(&settings, &folder));
+    assert!(!crate::acp_worktree::files_on(&settings, &folder));
+    assert!(world.state.acp_view().folder_features[&folder].checkpoints);
+
+    // Off needs nothing and leaves the others alone.
+    update(None, false).unwrap();
+    assert!(!crate::acp_worktree::checkpoints_on(
+        &world.state.settings(),
+        &folder
+    ));
+    assert!(worktrees_on(&world.state.settings(), &folder));
+
+    // A pairing's end turns it off with the rest.
+    update(Some(world.state.settings_view().pairing_epoch), true).unwrap();
+    world
+        .state
+        .settings_update(serde_json::from_value(json!({ "unpair": true })).unwrap())
+        .unwrap();
+    assert!(!crate::acp_worktree::checkpoints_on(
+        &world.state.settings(),
+        &folder
+    ));
+}
+
+#[test]
 fn removing_the_agent_or_changing_its_program_drops_them_too() {
     for change in ["remove", "program"] {
         let world = registered(&format!("agent-{change}"));

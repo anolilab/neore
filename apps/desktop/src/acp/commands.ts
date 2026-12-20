@@ -66,6 +66,18 @@ export type AcpCommand =
       }
       | { kind: "permissionAnswer"; optionId: string; requestId: string; sessionId: string }
       | { kind: "permissionDecline"; requestId: string; sessionId: string }
+      | {
+          checkpointId: string;
+          dryRun: boolean;
+          folderId: string;
+          folderLabel: string;
+          folderPath: string;
+          kind: "restore";
+          planToken?: string;
+          /** Indexes of the plan's rows the person ticked, never paths. */
+          selected: number[];
+          worktree?: { id: string; path: string };
+      }
       | { context?: string; kind: "send"; sessionId: string; text: string; turnId: string }
       | { kind: "setConfig"; optionId?: string; sessionId: string; valueId: string }
       | {

@@ -21,6 +21,8 @@ use serde_json::{json, Value};
 
 use crate::media::{self, Kind};
 
+pub mod writer;
+
 /// Largest file `fs_read` opens and `fs_write` writes.
 pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
 /// Directory entries `fs_list` returns.
@@ -187,7 +189,11 @@ mod confined {
         }
     }
 
-    fn openat(dir: libc::c_int, name: &OsStr, flags: libc::c_int) -> io::Result<OwnedFd> {
+    pub(super) fn openat(
+        dir: libc::c_int,
+        name: &OsStr,
+        flags: libc::c_int,
+    ) -> io::Result<OwnedFd> {
         let name = CString::new(name.as_bytes())
             .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
         // SAFETY: `name` is a NUL-terminated string that outlives the call; the fd is owned from here on.
@@ -211,13 +217,17 @@ mod confined {
     /// How a component that is only passed through is opened: search permission is enough to traverse a folder, so a
     /// shared folder under a `0711` parent still works. Linux has `O_PATH`, macOS `O_SEARCH`; elsewhere a plain read.
     #[cfg(any(target_os = "linux", target_os = "android"))]
-    const SEARCH: libc::c_int = libc::O_PATH | libc::O_DIRECTORY;
+    pub(super) const SEARCH: libc::c_int = libc::O_PATH | libc::O_DIRECTORY;
     #[cfg(target_vendor = "apple")]
-    const SEARCH: libc::c_int = libc::O_SEARCH;
+    pub(super) const SEARCH: libc::c_int = libc::O_SEARCH;
     #[cfg(not(any(target_os = "linux", target_os = "android", target_vendor = "apple")))]
-    const SEARCH: libc::c_int = libc::O_RDONLY | libc::O_DIRECTORY;
+    pub(super) const SEARCH: libc::c_int = libc::O_RDONLY | libc::O_DIRECTORY;
 
-    fn traverse(dir: libc::c_int, name: &OsStr, flags: libc::c_int) -> io::Result<OwnedFd> {
+    pub(super) fn traverse(
+        dir: libc::c_int,
+        name: &OsStr,
+        flags: libc::c_int,
+    ) -> io::Result<OwnedFd> {
         openat(dir, name, flags).or_else(|error| {
             // An older kernel that does not know the search-only flag: a plain read still follows no link.
             if flags == SEARCH && error.raw_os_error() == Some(libc::EINVAL) {

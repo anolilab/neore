@@ -56,6 +56,13 @@ where
     })
 }
 
+/// Whether a relative, `/`-separated path holds a credential name on the shared list (`device_core::secret_names`):
+/// the one list every reader of a person's folder uses, so the desktop keeps no copy of it.
+#[napi]
+pub fn is_secret_path(path: String) -> bool {
+    device_core::secret_names::is_secret_path(&path)
+}
+
 /// What a tool file is, for "is this still the file the person confirmed": take it for `node` and `npm` when the
 /// person confirms an npm agent install (in the confirmation, not just before the install runs) and pass the two
 /// values back unchanged as `nodeIdentity` and `npmIdentity` of `acpInstallNpm`, which refuses a tool that is no
@@ -880,6 +887,87 @@ impl DeviceCore {
         to_json(&entry)
     }
 
+    /// What `rel` is in a session root's folder (a JSON stamp, or `null` when nothing is there), through the confined
+    /// writer. The folder comes from the approval and only while its checkpoints switch is on; a link anywhere on the way
+    /// refuses. Throws a fixed phrase (`not_enabled`, `outside_folder`, `path`, `secret`, `io`, `unsupported_platform`).
+    #[napi]
+    pub fn checkpoint_stat(
+        &self,
+        folder_id: String,
+        worktree_id: Option<String>,
+        rel: String,
+    ) -> Result<Option<String>> {
+        self.state
+            .checkpoint_stat(&folder_id, worktree_id.as_deref(), &rel)
+            .map_err(Error::from_reason)
+    }
+
+    /// Writes one file of a restore: made beside the name and renamed over it, never through a link. `expect` is `any`,
+    /// `absent` or the JSON stamp the capture read; a file that is not that is left alone and the call throws `changed`.
+    #[napi]
+    pub fn checkpoint_write_file(
+        &self,
+        folder_id: String,
+        worktree_id: Option<String>,
+        rel: String,
+        bytes: Buffer,
+        executable: bool,
+        expect: String,
+    ) -> Result<()> {
+        self.state
+            .checkpoint_write_file(
+                &folder_id,
+                worktree_id.as_deref(),
+                &rel,
+                &bytes,
+                executable,
+                &expect,
+            )
+            .map_err(Error::from_reason)
+    }
+
+    /// Makes `rel` a link to `target` (kept as text, never followed) under the same rules as `checkpointWriteFile`.
+    #[napi]
+    pub fn checkpoint_write_link(
+        &self,
+        folder_id: String,
+        worktree_id: Option<String>,
+        rel: String,
+        target: String,
+        expect: String,
+    ) -> Result<()> {
+        self.state
+            .checkpoint_write_link(&folder_id, worktree_id.as_deref(), &rel, &target, &expect)
+            .map_err(Error::from_reason)
+    }
+
+    /// Removes a file or a link (never a folder, never what a link points to) under the same rules.
+    #[napi]
+    pub fn checkpoint_remove(
+        &self,
+        folder_id: String,
+        worktree_id: Option<String>,
+        rel: String,
+        expect: String,
+    ) -> Result<()> {
+        self.state
+            .checkpoint_remove(&folder_id, worktree_id.as_deref(), &rel, &expect)
+            .map_err(Error::from_reason)
+    }
+
+    /// Removes a folder a restore emptied; one that holds anything stays.
+    #[napi]
+    pub fn checkpoint_remove_empty_dir(
+        &self,
+        folder_id: String,
+        worktree_id: Option<String>,
+        rel: String,
+    ) -> Result<()> {
+        self.state
+            .checkpoint_remove_empty_dir(&folder_id, worktree_id.as_deref(), &rel)
+            .map_err(Error::from_reason)
+    }
+
     /// Where a session of this agent works, by the ids the offers name: the approved folder, or its registered worktree when
     /// `worktree_id` is given and the folder's switch is on. The core alone makes this step; it refuses what it does not cover.
     #[napi]
@@ -1210,6 +1298,29 @@ impl DeviceCore {
                     signature,
                 },
                 &detail,
+            )
+            .map_err(Error::from_reason)?;
+
+        to_json(&signed)
+    }
+
+    /// The signed result of an `acp_restore`: a plan's list of rows or a result phrase with counts, as one closed JSON
+    /// document of at most 16 KiB and 200 paths. Throws for any other call and for anything else.
+    #[napi]
+    pub fn acp_sign_list(
+        &self,
+        envelope: String,
+        signature: String,
+        body: String,
+    ) -> Result<String> {
+        let signed = self
+            .state
+            .acp_sign_list(
+                &Signed {
+                    payload: envelope,
+                    signature,
+                },
+                &body,
             )
             .map_err(Error::from_reason)?;
 

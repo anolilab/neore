@@ -1,0 +1,329 @@
+import { symlinkSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import type { World } from "../testing/checkpoint-world";
+import { trackedWorlds } from "../testing/checkpoint-world";
+import type { PlanRow } from "./types";
+
+const world = trackedWorlds();
+
+/** One agent turn: the state before, what `change` does to the folder, the state after. Returns the checkpoint's id. */
+const turn = async (made: World, name: string, change: () => void, sessionId = "s1"): Promise<string> => {
+    const event = await made.checkpoints.beforeTurn(made.root, { sessionId, turnId: name });
+
+    change();
+    await made.checkpoints.afterTurn(made.root, name);
+
+    return event.id;
+};
+
+const planOf = async (made: World, id: string) => {
+    const result = await made.checkpoints.plan(made.root, id);
+
+    if (result.status !== "planned") {
+        throw new Error(`refused: ${result.phrase}`);
+    }
+
+    return result.plan;
+};
+
+const paths = (rows: ReadonlyArray<PlanRow>): string[] => rows.map((row) => row.path);
+const everything = (rows: ReadonlyArray<PlanRow>): number[] => rows.map((_row, index) => index);
+const unedited = (rows: ReadonlyArray<PlanRow>): number[] => rows.flatMap((row, index) => (row.edited || row.conflict ? [] : [index]));
+
+/** Three prompts: the first makes a.txt, the second edits it and adds b.txt, the third adds c.txt and removes nothing. Returns each checkpoint's id. */
+const threeTurns = async (made: World): Promise<[string, string, string]> => {
+    made.write("unrelated.txt", "mine\n");
+
+    const first = await turn(made, "t1", () => made.write("a.txt", "a v1\n"));
+    const second = await turn(made, "t2", () => {
+        made.write("a.txt", "a v2\n");
+        made.write("b.txt", "b\n");
+    });
+    const third = await turn(made, "t3", () => made.write("c.txt", "c\n"));
+
+    return [first, second, third];
+};
+
+describe("restoring to before a prompt", () => {
+    it("lists exactly what later prompts changed and puts those files back, leaving the rest alone", async () => {
+        const made = world();
+        const [, second] = await threeTurns(made);
+        const plan = await planOf(made, second);
+
+        expect(plan.rows).toEqual([
+            { conflict: false, edited: false, op: "restore", path: "a.txt" },
+            { conflict: false, edited: false, op: "delete", path: "b.txt" },
+            { conflict: false, edited: false, op: "delete", path: "c.txt" },
+        ]);
+
+        const done = await made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows));
+
+        expect(done).toMatchObject({ result: { phrase: "restored", restored: 3, skipped: 0 }, status: "done" });
+        expect(made.readAll()).toEqual({ "a.txt": "a v1\n", "unrelated.txt": "mine\n" });
+    });
+
+    it("shows a change made between turns as edited and unticked, keeps it unless ticked, and replaces it when ticked", async () => {
+        const made = world();
+        const [, second] = await threeTurns(made);
+
+        // The person edits a file after the last turn ended.
+        made.write("b.txt", "b edited by hand\n");
+
+        const plan = await planOf(made, second);
+
+        expect(plan.rows.find((row) => row.path === "b.txt")).toMatchObject({ edited: true, op: "delete" });
+        expect(plan.rows.find((row) => row.path === "c.txt")).toMatchObject({ edited: false });
+
+        await made.checkpoints.apply(made.root, second, plan.token, unedited(plan.rows));
+        expect(made.readAll()).toEqual({ "a.txt": "a v1\n", "b.txt": "b edited by hand\n", "unrelated.txt": "mine\n" });
+
+        const again = await planOf(made, second);
+
+        expect(paths(again.rows)).toEqual(["b.txt"]);
+        await made.checkpoints.apply(made.root, second, again.token, everything(again.rows));
+        expect(made.readAll()).toEqual({ "a.txt": "a v1\n", "unrelated.txt": "mine\n" });
+    });
+
+    it("lists a file that is on disk and in no recorded state as a conflict, and does not touch it unless it is ticked", async () => {
+        const made = world();
+        const [, second] = await threeTurns(made);
+
+        made.write("notes-by-hand.txt", "typed after the last turn\n");
+
+        const plan = await planOf(made, second);
+        const row = plan.rows.find((candidate) => candidate.path === "notes-by-hand.txt");
+
+        expect(row).toEqual({ conflict: true, edited: true, op: "delete", path: "notes-by-hand.txt" });
+
+        await made.checkpoints.apply(made.root, second, plan.token, unedited(plan.rows));
+        expect(made.readAll()["notes-by-hand.txt"]).toBe("typed after the last turn\n");
+    });
+
+    it("leaves a secret-named file and a file under an ignored folder exactly as they are", async () => {
+        const made = world();
+
+        made.write(".gitignore", "node_modules/\n");
+
+        const first = await turn(made, "t1", () => {
+            made.write(".env", "TOKEN=agent\n");
+            made.write("node_modules/pkg/index.js", "agent\n");
+            made.write("src/a.ts", "agent\n");
+        });
+        const plan = await planOf(made, first);
+
+        expect(paths(plan.rows)).toEqual(["src/a.ts"]);
+        await made.checkpoints.apply(made.root, first, plan.token, everything(plan.rows));
+
+        const left = made.readAll();
+
+        expect(left[".env"]).toBe("TOKEN=agent\n");
+        expect(left["node_modules/pkg/index.js"]).toBe("agent\n");
+        expect(left["src/a.ts"]).toBeUndefined();
+    });
+
+    it("restores a link as a link", async () => {
+        const made = world();
+
+        made.write("target.txt", "t\n");
+
+        const first = await turn(made, "t1", () => {
+            symlinkSync("target.txt", path.join(made.folder, "ln"));
+        });
+        const plan = await planOf(made, first);
+
+        expect(plan.rows).toEqual([{ conflict: false, edited: false, op: "delete", path: "ln" }]);
+        await made.checkpoints.apply(made.root, first, plan.token, [0]);
+        expect(made.readAll()).toEqual({ "target.txt": "t\n" });
+    });
+
+    it("refuses a plan the folder has moved on from, and a plan used once", async () => {
+        const made = world();
+        const [, second] = await threeTurns(made);
+        const plan = await planOf(made, second);
+
+        made.write("c.txt", "changed after the dialog opened\n");
+
+        const refused = await made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows));
+
+        expect(refused).toEqual({ phrase: "folder_changed", status: "refused" });
+        expect(made.readAll()["c.txt"]).toBe("changed after the dialog opened\n");
+
+        const fresh = await planOf(made, second);
+
+        await made.checkpoints.apply(made.root, second, fresh.token, everything(fresh.rows));
+        expect(await made.checkpoints.apply(made.root, second, fresh.token, everything(fresh.rows))).toEqual({ phrase: "folder_changed", status: "refused" });
+    });
+
+    it("refuses while a session of the root runs, with the switch off, and for a checkpoint that is gone", async () => {
+        const made = world();
+        const [, second] = await threeTurns(made);
+
+        made.set.busy = true;
+        expect(await made.checkpoints.plan(made.root, second)).toEqual({ phrase: "session_running", status: "refused" });
+        expect(await made.checkpoints.apply(made.root, second, "0".repeat(64), [])).toEqual({ phrase: "session_running", status: "refused" });
+        made.set.busy = false;
+        made.set.enabled = false;
+        expect(await made.checkpoints.plan(made.root, second)).toEqual({ phrase: "not_enabled", status: "refused" });
+        made.set.enabled = true;
+        expect(await made.checkpoints.plan(made.root, `ckpt_${"0".repeat(40)}`)).toEqual({ phrase: "checkpoint_gone", status: "refused" });
+        expect(made.readAll()["c.txt"]).toBe("c\n");
+    });
+
+    it("warns when another session recorded a state in the root after the point", async () => {
+        const made = world();
+        const first = await turn(made, "t1", () => made.write("a.txt", "one\n"));
+
+        await turn(made, "t2", () => made.write("b.txt", "two\n"), "another-session");
+
+        const plan = await planOf(made, first);
+
+        expect(plan.otherSession).toBe(true);
+        const records = await made.checkpoints.list(made.root);
+        const last = await planOf(made, records.at(-1)?.id ?? "");
+
+        expect(last.otherSession).toBe(false);
+    });
+
+    it("shows every differing path as possibly someone else's when a turn left no after state", async () => {
+        const made = world();
+
+        made.write("a.txt", "a v1\n");
+
+        const first = await turn(made, "t1", () => made.write("a.txt", "a v2\n"));
+
+        // The app died during the next turn: it has a `before` and no `after`.
+        await made.checkpoints.beforeTurn(made.root, { sessionId: "s1", turnId: "t2" });
+        made.write("a.txt", "a v3\n");
+        made.write("new.txt", "made by the dead turn\n");
+
+        const plan = await planOf(made, first);
+
+        expect(plan.rows.every((row) => row.edited)).toBe(true);
+        expect(paths(plan.rows)).toEqual(["a.txt", "new.txt"]);
+    });
+});
+
+describe("a restore that does not finish, and undoing one", () => {
+    it("leaves a journal that says how far it got, and Finish completes it", async () => {
+        const made = world();
+        const [, second] = await threeTurns(made);
+        const plan = await planOf(made, second);
+
+        // The app stops after the first file is written.
+        made.set.failWriteAfter = 1;
+        await expect(made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows))).rejects.toThrow("the app stopped here");
+        made.set.failWriteAfter = undefined;
+
+        const [journal] = await made.checkpoints.interrupted(made.root);
+
+        expect(journal).toMatchObject({ state: "applying" });
+        expect(journal?.ops.map((op) => op.done)).toEqual([true, false, false]);
+        // Nothing starts over a half restore: a new plan is refused until it is finished or undone.
+        expect(await made.checkpoints.plan(made.root, second)).toEqual({ phrase: "interrupted", status: "refused" });
+
+        const finished = await made.checkpoints.finish(made.root, journal?.id ?? "");
+
+        expect(finished).toMatchObject({ phrase: "restored", restored: 3, skipped: 0 });
+        expect(made.readAll()).toEqual({ "a.txt": "a v1\n", "unrelated.txt": "mine\n" });
+        expect(await made.checkpoints.interrupted(made.root)).toEqual([]);
+    });
+
+    it("undoes an interrupted restore byte for byte", async () => {
+        const made = world();
+        const [, second] = await threeTurns(made);
+        const before = made.readAll();
+        const plan = await planOf(made, second);
+
+        made.set.failWriteAfter = 2;
+        await expect(made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows))).rejects.toThrow();
+        made.set.failWriteAfter = undefined;
+
+        const [journal] = await made.checkpoints.interrupted(made.root);
+        const undone = await made.checkpoints.undo(made.root, journal?.id ?? "");
+
+        expect(undone).toMatchObject({ phrase: "restored" });
+        expect(made.readAll()).toEqual(before);
+    });
+
+    it("undoes a finished restore, and keeps a file the person changed since", async () => {
+        const made = world();
+        const [, second] = await threeTurns(made);
+        const before = made.readAll();
+        const plan = await planOf(made, second);
+        const done = await made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows));
+
+        if (done.status !== "done") {
+            throw new Error("the restore was refused");
+        }
+
+        expect(made.readAll()).not.toEqual(before);
+        // After the restore the person writes a new a.txt of their own.
+        made.write("a.txt", "a, written after the restore\n");
+
+        const undone = await made.checkpoints.undo(made.root, done.result.restoreId);
+
+        expect(undone).toMatchObject({ phrase: "partly_restored", restored: 2, skipped: 1 });
+
+        const left = made.readAll();
+
+        expect(left["a.txt"]).toBe("a, written after the restore\n");
+        expect(left["b.txt"]).toBe("b\n");
+        expect(left["c.txt"]).toBe("c\n");
+    });
+
+    it("leaves a file alone that changed after the folder was captured, and says the restore was partial", async () => {
+        const made = world();
+        const [, second] = await threeTurns(made);
+        const plan = await planOf(made, second);
+
+        // A background process the agent started writes c.txt after the capture and before the restore reaches it.
+        made.set.beforeWrite = (relativePath) => {
+            if (relativePath === "c.txt") {
+                writeFileSync(path.join(made.folder, "c.txt"), "written by a background process, longer than before\n");
+            }
+        };
+
+        const done = await made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows));
+
+        expect(done).toMatchObject({ result: { phrase: "partly_restored", restored: 2, skipped: 1 }, status: "done" });
+        expect(made.readAll()).toEqual({
+            "a.txt": "a v1\n",
+            "c.txt": "written by a background process, longer than before\n",
+            "unrelated.txt": "mine\n",
+        });
+    });
+});
+
+describe("what a root keeps", () => {
+    it("drops checkpoints older than the limit and their refs when a later turn ends", async () => {
+        let at = Date.now();
+        const aged = world({ clock: () => at });
+
+        const old = await turn(aged, "t1", () => aged.write("a.txt", "one\n"));
+
+        at += 31 * 24 * 60 * 60 * 1000;
+        await turn(aged, "t2", () => aged.write("b.txt", "two\n"));
+
+        const kept = await aged.checkpoints.list(aged.root);
+
+        expect(kept.map((record) => record.id)).not.toContain(old);
+        expect(kept).toHaveLength(1);
+    });
+
+    it("deletes a root's store, and the stores of folders that are no longer approved", async () => {
+        const made = world();
+
+        await turn(made, "t1", () => made.write("a.txt", "one\n"));
+        expect(await made.checkpoints.list(made.root)).toHaveLength(1);
+        expect(await made.checkpoints.forgetUnapproved(new Set(["f1"]))).toEqual([]);
+        expect(await made.checkpoints.forgetUnapproved(new Set(["other"]))).toEqual(["f1"]);
+        expect(await made.checkpoints.list(made.root)).toEqual([]);
+
+        await turn(made, "t2", () => made.write("b.txt", "two\n"));
+        await made.checkpoints.deleteStore(made.root);
+        expect(await made.checkpoints.list(made.root)).toEqual([]);
+    });
+});

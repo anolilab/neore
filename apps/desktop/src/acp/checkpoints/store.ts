@@ -1,0 +1,201 @@
+import { chmod, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+import { isInside } from "../clone";
+import type { RunGit } from "./git";
+import { createGit, storeEnvironment } from "./git";
+import { orUndefined } from "./quiet";
+import type { CheckpointRecord } from "./types";
+
+/** The store cannot be kept where the agent can rewrite it. Fixed text: it is shown in the local window. */
+export const STORE_SHARED = "the app's data folder is inside a shared folder, so checkpoints cannot be kept safely";
+export const STORE_FAILED = "the checkpoint store could not be made on this computer";
+/** What a restore call is answered with until the engine is wired into turns. Fixed text, never carried out. */
+export const RESTORE_UNAVAILABLE = "restoring files is not available in this version of the app";
+
+const ROOT_ID = /^[\w-]{1,80}$/u;
+const REF_PREFIX = "refs/neore/";
+const JOURNAL_FILE = /^restore-([\da-f]{16})\.json$/u;
+
+export interface StoreIndex {
+    checkpoints: CheckpointRecord[];
+    /** Plan tokens an apply has used: a token is good for one apply. */
+    used: string[];
+    v: 1;
+}
+
+export interface OpenOptions {
+    dataDirectory: string;
+    env: NodeJS.ProcessEnv;
+    rootId: string;
+    /** The folders the person shared (any agent): the store must not be inside one. */
+    shared: ReadonlyArray<string>;
+}
+
+const writeAtomic = async (file: string, text: string): Promise<void> => {
+    const temporary = `${file}.tmp`;
+
+    await writeFile(temporary, text, { mode: 0o600 });
+    await rename(temporary, file);
+};
+
+/**
+ * One session root's private store: a bare git directory (its own objects, refs and index) with an index file of the checkpoints it holds.
+ * It lives under the app's own data, outside every shared folder, so nothing an agent writes in the folder can redirect it. The agent runs
+ * as the person and could still read or write the store: it is a place to keep copies, not a security boundary.
+ */
+export class CheckpointStore {
+    public static async open(options: OpenOptions): Promise<CheckpointStore> {
+        if (!ROOT_ID.test(options.rootId)) {
+            throw new Error(STORE_FAILED);
+        }
+
+        const base = path.join(options.dataDirectory, "checkpoints");
+
+        let real: string;
+
+        try {
+            await mkdir(base, { mode: 0o700, recursive: true });
+            real = await realpath(base);
+        } catch {
+            throw new Error(STORE_FAILED);
+        }
+
+        // A share that is not there any more cannot hold the store: its own path stands in for it.
+        const shares = await Promise.all(
+            options.shared.map(async (folder) => {
+                try {
+                    return await realpath(folder);
+                } catch {
+                    return folder;
+                }
+            }),
+        );
+
+        if (shares.some((share) => isInside(share, real))) {
+            throw new Error(STORE_SHARED);
+        }
+
+        const store = new CheckpointStore(path.join(real, options.rootId), options.rootId, storeEnvironment(options.env));
+
+        try {
+            await mkdir(store.directory, { mode: 0o700, recursive: true });
+            await chmod(store.directory, 0o700);
+        } catch {
+            throw new Error(STORE_FAILED);
+        }
+
+        return store;
+    }
+
+    public readonly directory: string;
+
+    public readonly gitDir: string;
+
+    public readonly rootId: string;
+
+    private readonly env: NodeJS.ProcessEnv;
+
+    private constructor(directory: string, rootId: string, env: NodeJS.ProcessEnv) {
+        this.directory = directory;
+        this.gitDir = path.join(directory, "git");
+        this.rootId = rootId;
+        this.env = env;
+    }
+
+    /** Makes the git directory once. A git that is not installed throws the error `createGit` gives. */
+    public async init(): Promise<void> {
+        if ((await orUndefined(async () => await stat(path.join(this.gitDir, "HEAD")))) !== undefined) {
+            return;
+        }
+
+        // `--work-tree` is for every step after this one: a bare repository is made without it.
+        await this.gitFor(undefined)(["init", "--bare", "--quiet"]);
+    }
+
+    /** A git runner on this store, with the work tree at `workTree` (the scratch folder of ignore rules), or none. */
+    public gitFor(workTree: string | undefined, options: { indexFile?: string } = {}): RunGit {
+        const env = options.indexFile === undefined ? this.env : { ...this.env, GIT_INDEX_FILE: options.indexFile };
+
+        return createGit({ env, gitDir: this.gitDir, workTree });
+    }
+
+    public async readIndex(): Promise<StoreIndex> {
+        try {
+            const parsed = JSON.parse(await readFile(path.join(this.directory, "index.json"), "utf8")) as Partial<StoreIndex>;
+
+            return { checkpoints: Array.isArray(parsed.checkpoints) ? parsed.checkpoints : [], used: Array.isArray(parsed.used) ? parsed.used : [], v: 1 };
+        } catch {
+            return { checkpoints: [], used: [], v: 1 };
+        }
+    }
+
+    public async writeIndex(index: StoreIndex): Promise<void> {
+        await writeAtomic(path.join(this.directory, "index.json"), JSON.stringify(index));
+    }
+
+    public journalPath(restoreId: string): string {
+        return path.join(this.directory, `restore-${restoreId}.json`);
+    }
+
+    public async journals(): Promise<string[]> {
+        const names = (await orUndefined(async () => await readdir(this.directory))) ?? [];
+
+        return names.flatMap((name) => JOURNAL_FILE.exec(name)?.[1] ?? []);
+    }
+
+    public async readJournal<Journal>(restoreId: string): Promise<Journal | undefined> {
+        try {
+            return JSON.parse(await readFile(this.journalPath(restoreId), "utf8")) as Journal;
+        } catch {
+            return undefined;
+        }
+    }
+
+    public async writeJournal(restoreId: string, journal: unknown): Promise<void> {
+        await writeAtomic(this.journalPath(restoreId), JSON.stringify(journal));
+    }
+}
+
+/** The names of the root stores under the data folder. */
+export const storeNames = async (dataDirectory: string): Promise<string[]> =>
+    (await orUndefined(async () => await readdir(path.join(dataDirectory, "checkpoints")))) ?? [];
+
+/** Keeps a tree alive under a ref, so a prune that removes the ref is what lets `gc` drop it. */
+export const pin = async (run: RunGit, name: string, tree: string): Promise<void> => {
+    await run(["update-ref", `${REF_PREFIX}${name}`, tree]);
+};
+
+export const unpin = async (run: RunGit, name: string): Promise<void> => {
+    await orUndefined(async () => await run(["update-ref", "-d", `${REF_PREFIX}${name}`]));
+};
+
+/** Removes one root's store without opening it. Safe for a name this module made; any other name is refused. */
+export const removeStore = async (dataDirectory: string, rootId: string): Promise<void> => {
+    if (ROOT_ID.test(rootId)) {
+        await rm(path.join(dataDirectory, "checkpoints", rootId), { force: true, maxRetries: 2, recursive: true });
+    }
+};
+
+const ownedBy = (name: string, folderId: string): boolean => name === folderId || name.startsWith(`${folderId}-`);
+
+/** Removes every store of one folder (the folder's own and its worktrees'). Returns how many went. */
+export const removeFolderStores = async (dataDirectory: string, folderId: string): Promise<number> => {
+    const names = await storeNames(dataDirectory);
+    const owned = names.filter((name) => ownedBy(name, folderId));
+
+    await Promise.all(owned.map(async (name) => await removeStore(dataDirectory, name)));
+
+    return owned.length;
+};
+
+/** Removes the stores of folders that are no longer approved: an unshared folder, an unpair. Returns the names removed. */
+export const removeUnapprovedStores = async (dataDirectory: string, approvedFolderIds: ReadonlySet<string>): Promise<string[]> => {
+    const names = await storeNames(dataDirectory);
+    const approved = [...approvedFolderIds];
+    const gone = names.filter((name) => approved.every((folderId) => !ownedBy(name, folderId)));
+
+    await Promise.all(gone.map(async (name) => await removeStore(dataDirectory, name)));
+
+    return gone;
+};

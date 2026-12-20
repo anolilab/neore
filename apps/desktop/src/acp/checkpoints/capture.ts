@@ -1,0 +1,477 @@
+/* eslint-disable no-await-in-loop -- the walk reads a disk and runs git in order, one folder and one file at a time, with the deadline checked between steps */
+import type { Dirent } from "node:fs";
+import { constants } from "node:fs";
+import { lstat, mkdir, mkdtemp, open, readdir, readlink, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+import type { SecretTest } from "./exclude";
+import { awkwardName, GIT_ENTRY, MAX_FILE_BYTES, MAX_FILES, MAX_NEW_BYTES, MAX_RULES_BYTES } from "./exclude";
+import type { RunGit } from "./git";
+import { GitError } from "./git";
+import { orUndefined } from "./quiet";
+import type { CheckpointStore } from "./store";
+import type { Entry, EntryMode } from "./tree";
+import { blobOid, listTree, presentBlobs, readBlobs, writeTree } from "./tree";
+import type { NotRecordedReason, Stamp } from "./types";
+
+/** A capture that could not be made. `reason` is the fixed token that goes into the state's record. */
+export class CaptureRefused extends Error {
+    public readonly reason: NotRecordedReason;
+
+    public constructor(reason: NotRecordedReason) {
+        super(reason);
+        this.reason = reason;
+    }
+}
+
+/** A file's identity as the last capture saw it: while it is the same and old enough, its blob is not read again. */
+export interface CacheEntry {
+    key: string;
+    mode: EntryMode;
+    oid: string;
+}
+
+export interface CaptureOptions {
+    /** Blobs of the last capture of this root, by path. Updated by the caller from {@link Captured.cache}. */
+    cache?: ReadonlyMap<string, CacheEntry>;
+    /** When this capture must be over (epoch ms). */
+    deadline: number;
+    isSecret: SecretTest;
+    now: () => number;
+    root: string;
+
+    /**
+     * The tree whose own `.gitignore` files give the ignore rules. The folder's current ones are read only when there is none (the very
+     * first state of a root): an agent that adds a rule during a turn then still has the files it hides recorded.
+     */
+    rulesFrom?: string;
+    store: CheckpointStore;
+}
+
+export interface Captured {
+    cache: Map<string, CacheEntry>;
+    entries: Map<string, Entry>;
+    fileCount: number;
+    /** Paths on disk that were seen and not recorded, with why. Never leaves this computer. */
+    skipped: Map<string, string>;
+    stamps: Map<string, Stamp>;
+    tree: string;
+}
+
+/** A file touched this recently may still be written to within the clock's granularity: its cached blob is not trusted. */
+const RACY_NS = 2000n * 1_000_000n;
+const MAX_LINK_BYTES = 4096;
+
+const stampOf = (info: { dev: bigint; ino: bigint; mtimeNs: bigint; size: bigint }, kind: Stamp["kind"]): Stamp => {
+ return {
+    dev: info.dev.toString(),
+    ino: info.ino.toString(),
+    kind,
+    mtimeNs: info.mtimeNs.toString(),
+    size: Number(info.size),
+};
+};
+
+// eslint-disable-next-line no-bitwise -- the execute bits of a file mode
+export const modeOf = (mode: bigint): EntryMode => ((mode & 0o111n) === 0n ? "100644" : "100755");
+
+const cacheKey = (stamp: Stamp, mode: EntryMode): string => `${stamp.dev}:${stamp.ino}:${String(stamp.size)}:${stamp.mtimeNs}:${mode}`;
+
+interface Candidate {
+    isDirectory: boolean;
+    relativePath: string;
+}
+
+interface Seen {
+    abs: string;
+    cached: boolean;
+    entry: Entry;
+    relativePath: string;
+    size: number;
+    /** What the file was when it was looked at: the identity a later write is held to. */
+    stamp: Stamp;
+    /** A link's target text; a regular file's bytes are written from the path. */
+    target?: Buffer;
+}
+
+/** Reads a regular file through `O_NOFOLLOW`, checks the open handle is the file that was looked at, and returns its bytes. */
+export const readRegular = async (abs: string, expected: { dev: bigint; ino: bigint }): Promise<Buffer | undefined> => {
+    // eslint-disable-next-line no-bitwise -- open flags are a bit set
+    const handle = await orUndefined(async () => await open(abs, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK));
+
+    if (handle === undefined) {
+        return undefined;
+    }
+
+    try {
+        const info = await handle.stat({ bigint: true });
+
+        if (!info.isFile() || info.dev !== expected.dev || info.ino !== expected.ino || info.nlink > 1n || info.size > BigInt(MAX_FILE_BYTES)) {
+            return undefined;
+        }
+
+        return await handle.readFile();
+    } catch {
+        return undefined;
+    } finally {
+        await handle.close();
+    }
+};
+
+/** The folder's own `.gitignore`, only for the very first state of a root: a regular file of a sane size, never through a link. */
+const readIgnoreFile = async (abs: string): Promise<Buffer | undefined> => {
+    const info = await orUndefined(async () => await lstat(abs, { bigint: true }));
+
+    if (info === undefined || !info.isFile() || info.size > BigInt(MAX_RULES_BYTES)) {
+        return undefined;
+    }
+
+    return await readRegular(abs, info);
+};
+
+type Inspected = { seen: Seen } | { skip: string };
+
+interface Looking {
+    cache: ReadonlyMap<string, CacheEntry> | undefined;
+    root: string;
+    startNs: bigint;
+}
+
+const inspectLink = async (abs: string, relativePath: string, info: { dev: bigint; ino: bigint; mtimeNs: bigint; size: bigint }): Promise<Inspected> => {
+    const target = await orUndefined(async () => await readlink(abs, { encoding: "buffer" }));
+
+    if (target === undefined || target.length === 0 || target.length > MAX_LINK_BYTES) {
+        return { skip: "unreadable" };
+    }
+
+    return { seen: { abs, cached: false, entry: { mode: "120000", oid: blobOid(target) }, relativePath, size: target.length, stamp: stampOf(info, "link"), target } };
+};
+
+/** What one path of the folder is: a link or a file to record, or why it is not. A file whose identity is unchanged and old enough keeps its blob. */
+const inspect = async (relativePath: string, looking: Looking): Promise<Inspected> => {
+    const abs = path.join(looking.root, relativePath);
+    const info = await orUndefined(async () => await lstat(abs, { bigint: true }));
+
+    if (info === undefined) {
+        return { skip: "unreadable" };
+    }
+
+    if (info.isSymbolicLink()) {
+        return await inspectLink(abs, relativePath, info);
+    }
+
+    if (!info.isFile()) {
+        return { skip: "special" };
+    }
+
+    if (info.size > BigInt(MAX_FILE_BYTES)) {
+        return { skip: "too_large_file" };
+    }
+
+    if (info.nlink > 1n) {
+        return { skip: "hard_linked" };
+    }
+
+    const stamp = stampOf(info, "file");
+    const mode = modeOf(info.mode);
+    const known = looking.cache?.get(relativePath);
+
+    if (known?.key === cacheKey(stamp, mode) && info.mtimeNs < looking.startNs - RACY_NS) {
+        return { seen: { abs, cached: true, entry: { mode, oid: known.oid }, relativePath, size: stamp.size, stamp } };
+    }
+
+    const bytes = await readRegular(abs, info);
+
+    return bytes === undefined ? { skip: "unreadable" } : { seen: { abs, cached: false, entry: { mode, oid: blobOid(bytes) }, relativePath, size: bytes.length, stamp } };
+};
+
+const gitReason = (error: GitError): NotRecordedReason => {
+    if (error.missing) {
+        return "git_missing";
+    }
+
+    return error.timedOut ? "too_slow" : "unreadable";
+};
+
+const guarded = async <Result>(work: () => Promise<Result>): Promise<Result> => {
+    try {
+        return await work();
+    } catch (error) {
+        if (error instanceof CaptureRefused) {
+            throw error;
+        }
+
+        throw new CaptureRefused(error instanceof GitError ? gitReason(error) : "unreadable");
+    }
+};
+
+interface Walk {
+    left: () => number;
+    options: CaptureOptions;
+    plain: RunGit;
+    rules: RunGit;
+    scratch: string;
+    skipped: Map<string, string>;
+}
+
+/** The ignore files of the tree this state follows, put where git can read them as a work tree of ignore files only. */
+const seedRules = async (walk: Walk, rulesFrom: string): Promise<void> => {
+    const tree = await listTree(walk.plain, rulesFrom);
+    const ignoreFiles = [...tree].filter(([file, entry]) => entry.mode !== "120000" && path.posix.basename(file) === ".gitignore");
+    const blobs = await readBlobs(walk.plain, ignoreFiles.map(([, entry]) => entry.oid));
+
+    for (const [file, entry] of ignoreFiles) {
+        await mkdir(path.join(walk.scratch, path.posix.dirname(file)), { recursive: true });
+        await writeFile(path.join(walk.scratch, file), blobs.get(entry.oid) ?? "");
+    }
+};
+
+/** Sorts what a folder holds into what may be recorded and what is skipped: `.git`, awkward names and secrets. */
+const candidatesOf = async (walk: Walk, folder: string, listing: ReadonlyArray<Dirent>): Promise<Candidate[]> => {
+    const { options, scratch, skipped } = walk;
+    const found: Candidate[] = [];
+
+    for (const item of listing) {
+        const relativePath = folder === "" ? item.name : `${folder}/${item.name}`;
+
+        if (item.name === GIT_ENTRY) {
+            skipped.set(relativePath, "git");
+        } else if (awkwardName(item.name)) {
+            skipped.set(relativePath, "name");
+        } else if (options.isSecret(relativePath)) {
+            skipped.set(relativePath, "secret");
+        } else {
+            found.push({ isDirectory: item.isDirectory(), relativePath });
+
+            if (item.isDirectory()) {
+                // The rules see a folder as a folder, so a rule that names only folders (`build/`) applies.
+                await mkdir(path.join(scratch, relativePath), { recursive: true });
+            }
+        }
+    }
+
+    return found;
+};
+
+/** What one folder holds that may be recorded: `.git`, secrets and awkward names are skipped here, and a nested repository is not entered at all. */
+const readFolder = async (walk: Walk, folder: string): Promise<Candidate[]> => {
+    const { options, scratch, skipped } = walk;
+    const listing = await orUndefined(async () => await readdir(path.join(options.root, folder), { withFileTypes: true }));
+
+    if (listing === undefined) {
+        if (folder === "") {
+            throw new CaptureRefused("unreadable");
+        }
+
+        skipped.set(folder, "unreadable");
+
+        return [];
+    }
+
+    // A repository of its own inside the folder is a boundary: its files are its own history's.
+    if (folder !== "" && listing.some((item) => item.name === GIT_ENTRY)) {
+        skipped.set(folder, "nested_repository");
+
+        return [];
+    }
+
+    await mkdir(path.join(scratch, folder), { recursive: true });
+
+    if (options.rulesFrom === undefined) {
+        const ignoreFile = await readIgnoreFile(path.join(options.root, folder, ".gitignore"));
+
+        if (ignoreFile !== undefined) {
+            await writeFile(path.join(scratch, folder, ".gitignore"), ignoreFile);
+        }
+    }
+
+    return await candidatesOf(walk, folder, listing);
+};
+
+/** Which of these paths the rules ignore. */
+const ignoredAmong = async (walk: Walk, candidates: ReadonlyArray<Candidate>): Promise<Set<string>> => {
+    if (candidates.length === 0) {
+        return new Set();
+    }
+
+    try {
+        const out = await walk.rules(["check-ignore", "--no-index", "-z", "--stdin"], {
+            input: candidates.map((item) => `${item.relativePath}\0`).join(""),
+            timeoutMs: walk.left(),
+        });
+
+        return new Set(out.toString("utf8").split("\0").filter((name) => name !== ""));
+    } catch (error) {
+        // `check-ignore` says 1 when nothing is ignored.
+        if (error instanceof GitError && error.code === 1) {
+            return new Set();
+        }
+
+        throw error;
+    }
+};
+
+/**
+ * Records the state of a session root as a git tree in its store, without touching the folder.
+ *
+ * Nothing goes through git's `add`: the files are listed here, judged (the shared secret-name list, a size cap, one name per file, no
+ * devices or pipes, a nested repository is a boundary, `.git` is never entered), hashed here, written as blobs only when the store lacks them
+ * (`hash-object --no-filters`, so no attribute, line-ending or filter setting changes a byte), and put in a tree through a private index.
+ * Reading a blob back with `cat-file` returns exactly what was on disk.
+ */
+export const capture = async (options: CaptureOptions): Promise<Captured> => {
+    const { deadline, now, store } = options;
+    const left = (): number => {
+        const remaining = deadline - now();
+
+        if (remaining <= 0) {
+            throw new CaptureRefused("too_slow");
+        }
+
+        return remaining;
+    };
+    const scratch = await mkdtemp(path.join(store.directory, "rules-"));
+    const walk: Walk = { left, options, plain: store.gitFor(undefined), rules: store.gitFor(scratch), scratch, skipped: new Map() };
+    const looking: Looking = { cache: options.cache, root: options.root, startNs: BigInt(now()) * 1_000_000n };
+    const seen: Seen[] = [];
+
+    try {
+        return await guarded(async () => {
+            if (options.rulesFrom !== undefined) {
+                await seedRules(walk, options.rulesFrom);
+            }
+
+            for (let level = [""]; level.length > 0;) {
+                left();
+
+                const candidates: Candidate[] = [];
+
+                for (const folder of level) {
+                    candidates.push(...(await readFolder(walk, folder)));
+                }
+
+                const ignored = await ignoredAmong(walk, candidates);
+
+                const kept = candidates.filter((item) => !ignored.has(item.relativePath));
+                const files = kept.filter((item) => !item.isDirectory);
+
+                level = kept.filter((item) => item.isDirectory).map((item) => item.relativePath);
+
+                for (const item of files) {
+                    const result = await inspect(item.relativePath, looking);
+
+                    if ("seen" in result) {
+                        seen.push(result.seen);
+                    } else {
+                        walk.skipped.set(item.relativePath, result.skip);
+                    }
+
+                    if (seen.length > MAX_FILES) {
+                        throw new CaptureRefused("too_large");
+                    }
+                }
+            }
+
+            return await record(walk, seen);
+        });
+    } finally {
+        await rm(scratch, { force: true, recursive: true });
+    }
+};
+
+/** Writes the blobs the store lacks and makes the tree of what was seen. */
+const record = async (walk: Walk, seen: ReadonlyArray<Seen>): Promise<Captured> => {
+    const { left, plain, skipped } = walk;
+    const fresh = seen.filter((file) => !file.cached);
+    const present = await presentBlobs(plain, [...new Set(fresh.map((file) => file.entry.oid))]);
+    const missing = fresh.filter((file) => !present.has(file.entry.oid));
+    const sizes = new Map(missing.map((file) => [file.entry.oid, file.size]));
+    let newBytes = 0;
+
+    for (const size of sizes.values()) {
+        newBytes += size;
+    }
+
+    if (newBytes > MAX_NEW_BYTES) {
+        throw new CaptureRefused("too_large");
+    }
+
+    await writeBlobs(plain, missing, skipped, left);
+
+    const entries = new Map<string, Entry>();
+    const stamps = new Map<string, Stamp>();
+    const cache = new Map<string, CacheEntry>();
+
+    for (const file of seen) {
+        if (skipped.has(file.relativePath)) {
+            continue;
+        }
+
+        entries.set(file.relativePath, file.entry);
+        stamps.set(file.relativePath, file.stamp);
+
+        if (file.entry.mode !== "120000") {
+            cache.set(file.relativePath, { key: cacheKey(file.stamp, file.entry.mode), mode: file.entry.mode, oid: file.entry.oid });
+        }
+    }
+
+    left();
+
+    return { cache, entries, fileCount: entries.size, skipped, stamps, tree: await writeTree(walk.options.store, entries) };
+};
+
+/**
+ * Writes the blobs the store lacks. Regular files go through one `hash-object --stdin-paths` (git opens each path itself); the blob it made
+ * must be the one that was hashed here, or the file changed or was swapped meanwhile and it is not recorded. A link's target goes in on
+ * standard input, since git would otherwise read the file the link points at.
+ */
+const writeBlobs = async (run: RunGit, missing: ReadonlyArray<Seen>, skipped: Map<string, string>, left: () => number): Promise<void> => {
+    const files = missing.filter((file) => file.target === undefined);
+    const links = missing.filter((file) => file.target !== undefined);
+
+    const attempt = async (group: ReadonlyArray<Seen>): Promise<void> => {
+        const out = await run(["hash-object", "-w", "--no-filters", "--stdin-paths"], {
+            input: `${group.map((file) => file.abs).join("\n")}\n`,
+            timeoutMs: left(),
+        });
+        const made = out.toString("utf8").split("\n");
+
+        for (const [index, file] of group.entries()) {
+            if (made[index] !== file.entry.oid) {
+                skipped.set(file.relativePath, "unreadable");
+            }
+        }
+    };
+
+    if (files.length > 0) {
+        try {
+            await attempt(files);
+        } catch (error) {
+            if (!(error instanceof GitError) || error.missing || error.timedOut) {
+                throw error;
+            }
+
+            // A path that vanished fails the whole call: one by one, the others are still recorded.
+            for (const file of files) {
+                try {
+                    await attempt([file]);
+                } catch {
+                    skipped.set(file.relativePath, "unreadable");
+                }
+            }
+        }
+    }
+
+    await writeLinks(run, links, skipped, left);
+};
+
+/** A link's target goes in on standard input: git would otherwise read the file the link points at. */
+const writeLinks = async (run: RunGit, links: ReadonlyArray<Seen>, skipped: Map<string, string>, left: () => number): Promise<void> => {
+    for (const link of links) {
+        const made = await run(["hash-object", "-w", "--no-filters", "--stdin"], { input: link.target, timeoutMs: left() });
+
+        if (made.toString("utf8").trim() !== link.entry.oid) {
+            skipped.set(link.relativePath, "unreadable");
+        }
+    }
+};

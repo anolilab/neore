@@ -16,6 +16,8 @@ import { pathToFileURL } from "node:url";
 import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, WebContents } from "electron";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker, shell } from "electron";
 
+import { orUndefined } from "../acp/checkpoints/quiet";
+import { removeFolderStores, removeUnapprovedStores, RESTORE_UNAVAILABLE } from "../acp/checkpoints/store";
 import { cloneRepo, CloneRuns } from "../acp/clone";
 import type { AcpCommand, AppliedCall } from "../acp/commands";
 import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
@@ -815,6 +817,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
                 return "accepted";
             }
+            case "restore": {
+                // The backend has no such call yet and the engine is not wired into turns: refused with a fixed phrase, never carried out.
+                throw new Error(RESTORE_UNAVAILABLE);
+            }
             case "send": {
                 // Sent now, or held until the session opens (`acp/early-sends.ts`).
                 return (server?.early ?? requireEarly()).submit(command, call);
@@ -1099,6 +1105,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     // When the page last looked at each folder this run, for the switch's row in this window.
     local(LOCAL_CHANNEL.hostFilesLast, () => hostFiles.last());
 
+    // "Delete checkpoints" of a folder: its stores in the app's data go (the folder itself is not touched). The id is read as an id, never a path.
+    local(LOCAL_CHANNEL.checkpointsDelete, async (folderId) => await removeFolderStores(app.getPath("userData"), readFolderId(folderId)));
+
     local(LOCAL_CHANNEL.mcpImportCurrent, () => mcpImports.current());
     local(LOCAL_CHANNEL.mcpImportSend, (reviewId, ids) => {
         const ticks = readMcpImportTicks(reviewId, ids);
@@ -1245,6 +1254,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                         // A commit under way in such a worktree stops with them: its later git steps do not start.
                         stopUnapprovedCommits(covered);
                         await state.acp?.closeUnapproved(covered);
+                        // Copies kept for a folder that is no longer approved (unshared, or an unpair) are deleted with it.
+                        await orUndefined(async () => await removeUnapprovedStores(app.getPath("userData"), new Set(covered.consents.map((consent) => consent.folderId))));
                     }
 
                     // A server's shared folders may have shrunk, and the core dropped the approvals outside them: the agents that were started

@@ -78,6 +78,8 @@ export interface DeviceWindowApi {
     /** Development builds only: the cleanup as of this time (epoch milliseconds). Refused in a packaged app. */
     acpWorktreeRunCleanup: (asOf: number) => Promise<CleanupWindow>;
     auditTail: () => Promise<string[]>;
+    /** Deletes the file checkpoints kept for a folder (and its worktrees); how many stores went. */
+    checkpointsDelete: (folderId: string) => Promise<number>;
     confirm: (message: string) => Promise<boolean>;
     /** Puts the diagnostics of this computer (no id) or of one server on the clipboard. The text holds no secret. */
     copyDiagnostics: (deviceId?: string) => Promise<void>;

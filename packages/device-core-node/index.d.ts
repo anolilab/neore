@@ -168,6 +168,23 @@ export declare class DeviceCore {
    */
   acpWorktreeRegister(request: string): string
   /**
+   * What `rel` is in a session root's folder (a JSON stamp, or `null` when nothing is there), through the confined
+   * writer. The folder comes from the approval and only while its checkpoints switch is on; a link anywhere on the way
+   * refuses. Throws a fixed phrase (`not_enabled`, `outside_folder`, `path`, `secret`, `io`, `unsupported_platform`).
+   */
+  checkpointStat(folderId: string, worktreeId: string | undefined | null, rel: string): string | null
+  /**
+   * Writes one file of a restore: made beside the name and renamed over it, never through a link. `expect` is `any`,
+   * `absent` or the JSON stamp the capture read; a file that is not that is left alone and the call throws `changed`.
+   */
+  checkpointWriteFile(folderId: string, worktreeId: string | undefined | null, rel: string, bytes: Buffer, executable: boolean, expect: string): void
+  /** Makes `rel` a link to `target` (kept as text, never followed) under the same rules as `checkpointWriteFile`. */
+  checkpointWriteLink(folderId: string, worktreeId: string | undefined | null, rel: string, target: string, expect: string): void
+  /** Removes a file or a link (never a folder, never what a link points to) under the same rules. */
+  checkpointRemove(folderId: string, worktreeId: string | undefined | null, rel: string, expect: string): void
+  /** Removes a folder a restore emptied; one that holds anything stays. */
+  checkpointRemoveEmptyDir(folderId: string, worktreeId: string | undefined | null, rel: string): void
+  /**
    * Where a session of this agent works, by the ids the offers name: the approved folder, or its registered worktree when
    * `worktree_id` is given and the folder's switch is on. The core alone makes this step; it refuses what it does not cover.
    */
@@ -274,6 +291,11 @@ export declare class DeviceCore {
    */
   acpSignDetail(envelope: string, signature: string, detail: string): string
   /**
+   * The signed result of an `acp_restore`: a plan's list of rows or a result phrase with counts, as one closed JSON
+   * document of at most 16 KiB and 200 paths. Throws for any other call and for anything else.
+   */
+  acpSignList(envelope: string, signature: string, body: string): string
+  /**
    * Answers the coding-agent request the backend named, under the device window's rules. Throws
    * `already_answered` when it is no longer waiting.
    */
@@ -333,6 +355,11 @@ export interface HostFilesAnswer {
   meta: string
 }
 
+/**
+ * Whether a relative, `/`-separated path holds a credential name on the shared list (`device_core::secret_names`):
+ * the one list every reader of a person's folder uses, so the desktop keeps no copy of it.
+ */
+export declare function isSecretPath(path: string): boolean
 /**
  * What a tool file is, for "is this still the file the person confirmed": take it for `node` and `npm` when the
  * person confirms an npm agent install (in the confirmation, not just before the install runs) and pass the two

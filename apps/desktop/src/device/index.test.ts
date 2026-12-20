@@ -4,7 +4,7 @@
  * relay, who may call the local window's commands, where events go, and what
  * happens to a prompt when its window closes.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -2288,6 +2288,39 @@ describe("the page's question about the files of an open thread", () => {
         const last = invoke(LOCAL_CHANNEL.hostFilesLast, localEvent()) as Record<string, number>;
 
         expect(Object.keys(last)).toStrictEqual(["f1"]);
+    });
+});
+
+describe("the copies kept for file checkpoints", () => {
+    const stores = (): string => path.join(fake.userData, "checkpoints");
+    const make = (...names: string[]): void => {
+        for (const name of names) {
+            mkdirSync(path.join(stores(), name), { recursive: true });
+            writeFileSync(path.join(stores(), name, "index.json"), "{}");
+        }
+    };
+    const left = (): string[] => readdirSync(stores()).toSorted((first, second) => first.localeCompare(second));
+
+    it("is deleted only from the device window, for the folder named by id and its worktrees, and no other folder", async () => {
+        make("0123456789abcdef", "0123456789abcdef-0a1b2c3d", "fedcba9876543210");
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        expect(() => invoke(LOCAL_CHANNEL.checkpointsDelete, siteEvent(), "0123456789abcdef")).toThrow("not the device window");
+        expect(left()).toHaveLength(3);
+
+        expect(await invoke(LOCAL_CHANNEL.checkpointsDelete, localEvent(), "0123456789abcdef")).toBe(2);
+        expect(left()).toStrictEqual(["fedcba9876543210"]);
+    });
+
+    it("takes an id and never a path", async () => {
+        make("0123456789abcdef");
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        const bad = ["../checkpoints", "/etc", "0123456789abcdef/..", 7, undefined];
+
+        await Promise.all(bad.map(async (id) => await expect(invoke(LOCAL_CHANNEL.checkpointsDelete, localEvent(), id) as Promise<unknown>).rejects.toThrow("folder is invalid")));
+
+        expect(left()).toStrictEqual(["0123456789abcdef"]);
     });
 });
 

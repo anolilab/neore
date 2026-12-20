@@ -1,0 +1,76 @@
+/** The words and shapes the file checkpoints share. Nothing here leaves the computer: a checkpoint's trees and paths stay in its own store. */
+
+/** Why a state was not recorded. Fixed tokens: the backend and the window match them. */
+export type NotRecordedReason = "disabled" | "git_missing" | "too_large" | "too_slow" | "unreadable" | "unsupported_platform";
+
+export type StateRecord = { fileCount: number; status: "recorded"; tree: string } | { reason: NotRecordedReason; status: "not_recorded" };
+
+export type CheckpointState = "expired" | "ready" | "restored";
+
+/** One turn's two states. `after` is missing while the turn runs, and for good when the app died during it. */
+export interface CheckpointRecord {
+    after?: StateRecord;
+    before: StateRecord;
+    capturedAt: number;
+    id: string;
+    sessionId: string;
+    state: CheckpointState;
+    turnId: string;
+}
+
+/** What a name is on disk: the same shape the Rust writer reads and compares (`fs/writer.rs`). Numbers are decimal text. */
+export interface Stamp {
+    dev: string;
+    ino: string;
+    kind: "dir" | "file" | "link" | "other";
+    mtimeNs: string;
+    size: number;
+}
+
+/** What the last component must be when a write replaces it. */
+export type Expect = "absent" | "any" | { is: Stamp };
+
+/** The posted shape of a state, for the slice that wires it into turns. */
+export interface CheckpointEvent {
+    fileCount?: number;
+    id: string;
+    kind: "checkpoint";
+    reason?: NotRecordedReason;
+    state: "after" | "before";
+    status: "not_recorded" | "recorded";
+}
+
+/** The session root a checkpoint belongs to: the ids the core knows it by, and where it is. */
+export interface CheckpointRoot {
+    folderId: string;
+    path: string;
+    worktreeId?: string;
+}
+
+/** `folderId`, or `folderId-worktreeId`: the name of a root's store. */
+export const rootIdOf = (root: Pick<CheckpointRoot, "folderId" | "worktreeId">): string =>
+    root.worktreeId === undefined ? root.folderId : `${root.folderId}-${root.worktreeId}`;
+
+/** The one place every restore row says what it does to a path. */
+export type RestoreOp = "delete" | "recreate" | "restore";
+
+export interface PlanRow {
+    conflict: boolean;
+    edited: boolean;
+    op: RestoreOp;
+    path: string;
+}
+
+/** Fixed phrases a restore ends with; the same tokens as `acp_checkpoint.rs`. */
+export type RestorePhrase =
+    | "checkpoint_gone"
+    | "folder_changed"
+    | "git_missing"
+    | "interrupted"
+    | "not_enabled"
+    | "outside_folder"
+    | "partly_restored"
+    | "planned"
+    | "restored"
+    | "session_running"
+    | "too_many";

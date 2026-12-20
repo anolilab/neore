@@ -46,6 +46,7 @@ const api: DeviceWindowApi = {
     acpWorktreeRemove: (folderId, id) => ipcRenderer.invoke(LOCAL_CHANNEL.acpWorktreeRemove, folderId, id),
     acpWorktreeRunCleanup: (asOf) => ipcRenderer.invoke(LOCAL_CHANNEL.acpWorktreeRunCleanup, asOf),
     auditTail: () => ipcRenderer.invoke(LOCAL_CHANNEL.auditTail),
+    checkpointsDelete: (folderId: string) => ipcRenderer.invoke(LOCAL_CHANNEL.checkpointsDelete, folderId),
     confirm: (message) => ipcRenderer.invoke(LOCAL_CHANNEL.confirm, message),
     copyDiagnostics: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.copyDiagnostics, deviceId),
     hostAcpUpdate: (deviceId, update) => ipcRenderer.invoke(LOCAL_CHANNEL.hostAcpUpdate, deviceId, update),

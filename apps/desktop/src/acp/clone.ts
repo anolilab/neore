@@ -221,7 +221,7 @@ const publish = async (from: string, to: string): Promise<void> => {
 };
 
 /** Whether `child` is `folder` itself or somewhere under it. */
-const isInside = (folder: string, child: string): boolean => {
+export const isInside = (folder: string, child: string): boolean => {
     const relative = path.relative(folder, child);
 
     return relative === "" || !(relative.startsWith("..") || path.isAbsolute(relative));

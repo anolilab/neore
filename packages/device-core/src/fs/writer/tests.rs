@@ -1,0 +1,371 @@
+use super::*;
+use crate::test_dir::TestDir;
+use std::fs;
+use std::os::unix::fs::{symlink, PermissionsExt};
+use std::path::PathBuf;
+
+/// `<scratch>/root` (canonical) beside `<scratch>/outside`, which holds a file nothing may touch.
+struct Fixture {
+    _dir: TestDir,
+    outside: PathBuf,
+    root: PathBuf,
+}
+
+fn fixture(name: &str) -> Fixture {
+    let dir = TestDir::new(&format!("writer-{name}")).canonical();
+    let root = dir.join("root");
+    let outside = dir.join("outside");
+
+    fs::create_dir_all(&root).unwrap();
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join("keep.txt"), "untouched").unwrap();
+
+    Fixture {
+        _dir: dir,
+        outside,
+        root,
+    }
+}
+
+fn outside_is_untouched(fixture: &Fixture) {
+    assert_eq!(
+        fs::read_to_string(fixture.outside.join("keep.txt")).unwrap(),
+        "untouched"
+    );
+    assert_eq!(fs::read_dir(&fixture.outside).unwrap().count(), 1);
+}
+
+fn no_temp_left(dir: &Path) {
+    let left: Vec<_> = fs::read_dir(dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".neore-restore-")
+        })
+        .collect();
+
+    assert!(left.is_empty(), "a temp file was left behind");
+}
+
+#[test]
+fn writes_a_file_and_the_folders_on_the_way_with_the_asked_mode() {
+    let fixture = fixture("make");
+
+    write_file(&fixture.root, "a/b/c.txt", b"hello", false, &Expect::Absent).unwrap();
+    write_file(
+        &fixture.root,
+        "a/run.sh",
+        b"#!/bin/sh\n",
+        true,
+        &Expect::Absent,
+    )
+    .unwrap();
+
+    assert_eq!(fs::read(fixture.root.join("a/b/c.txt")).unwrap(), b"hello");
+    assert_eq!(
+        fs::metadata(fixture.root.join("a/b/c.txt"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o644
+    );
+    assert_eq!(
+        fs::metadata(fixture.root.join("a/run.sh"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o755
+    );
+    no_temp_left(&fixture.root.join("a"));
+}
+
+#[test]
+fn replaces_a_file_whose_identity_is_the_expected_one() {
+    let fixture = fixture("replace");
+
+    fs::write(fixture.root.join("f.txt"), "old").unwrap();
+
+    let stamp = stat(&fixture.root, "f.txt").unwrap().unwrap();
+
+    write_file(&fixture.root, "f.txt", b"new", false, &Expect::Is(stamp)).unwrap();
+
+    assert_eq!(
+        fs::read_to_string(fixture.root.join("f.txt")).unwrap(),
+        "new"
+    );
+}
+
+#[test]
+fn a_file_that_changed_since_it_was_read_is_left_alone() {
+    let fixture = fixture("changed");
+
+    fs::write(fixture.root.join("f.txt"), "old").unwrap();
+
+    let stamp = stat(&fixture.root, "f.txt").unwrap().unwrap();
+
+    fs::write(fixture.root.join("f.txt"), "someone typed more").unwrap();
+
+    assert_eq!(
+        write_file(&fixture.root, "f.txt", b"new", false, &Expect::Is(stamp)),
+        Err(WriteError::Changed)
+    );
+    assert_eq!(
+        write_file(&fixture.root, "f.txt", b"new", false, &Expect::Absent),
+        Err(WriteError::Changed)
+    );
+    assert_eq!(
+        fs::read_to_string(fixture.root.join("f.txt")).unwrap(),
+        "someone typed more"
+    );
+    no_temp_left(&fixture.root);
+}
+
+#[test]
+fn a_link_in_the_middle_of_the_path_is_refused_and_nothing_is_written_through_it() {
+    let fixture = fixture("middle");
+
+    symlink(&fixture.outside, fixture.root.join("inner")).unwrap();
+
+    for result in [
+        write_file(
+            &fixture.root,
+            "inner/x.txt",
+            b"escaped",
+            false,
+            &Expect::Any,
+        ),
+        write_file(
+            &fixture.root,
+            "inner/deeper/x.txt",
+            b"escaped",
+            false,
+            &Expect::Any,
+        ),
+        write_link(&fixture.root, "inner/l", "target", &Expect::Any),
+        remove(&fixture.root, "inner/keep.txt", &Expect::Any),
+    ] {
+        assert_eq!(result, Err(WriteError::Outside));
+    }
+
+    assert_eq!(
+        stat(&fixture.root, "inner/keep.txt"),
+        Err(WriteError::Outside)
+    );
+    outside_is_untouched(&fixture);
+}
+
+#[test]
+fn a_link_at_the_leaf_is_replaced_never_followed() {
+    let fixture = fixture("leaf");
+
+    symlink(
+        fixture.outside.join("keep.txt"),
+        fixture.root.join("leaf.txt"),
+    )
+    .unwrap();
+    write_file(&fixture.root, "leaf.txt", b"inside", false, &Expect::Any).unwrap();
+
+    assert!(fs::symlink_metadata(fixture.root.join("leaf.txt"))
+        .unwrap()
+        .is_file());
+    assert_eq!(
+        fs::read_to_string(fixture.root.join("leaf.txt")).unwrap(),
+        "inside"
+    );
+    outside_is_untouched(&fixture);
+}
+
+#[test]
+fn removing_a_link_removes_the_link_and_not_what_it_points_to() {
+    let fixture = fixture("remove-link");
+
+    symlink(fixture.outside.join("keep.txt"), fixture.root.join("l")).unwrap();
+    remove(&fixture.root, "l", &Expect::Any).unwrap();
+
+    assert!(fs::symlink_metadata(fixture.root.join("l")).is_err());
+    outside_is_untouched(&fixture);
+}
+
+#[test]
+fn a_folder_swapped_for_a_link_after_the_plan_is_refused() {
+    let fixture = fixture("swap");
+
+    fs::create_dir(fixture.root.join("dir")).unwrap();
+    fs::write(fixture.root.join("dir/f.txt"), "old").unwrap();
+
+    let stamp = stat(&fixture.root, "dir/f.txt").unwrap().unwrap();
+
+    fs::remove_dir_all(fixture.root.join("dir")).unwrap();
+    symlink(&fixture.outside, fixture.root.join("dir")).unwrap();
+
+    assert_eq!(
+        write_file(
+            &fixture.root,
+            "dir/f.txt",
+            b"new",
+            false,
+            &Expect::Is(stamp)
+        ),
+        Err(WriteError::Outside)
+    );
+    outside_is_untouched(&fixture);
+}
+
+#[test]
+fn a_root_reached_through_a_link_is_refused() {
+    let fixture = fixture("root-link");
+    let alias = fixture.root.parent().unwrap().join("alias");
+
+    symlink(&fixture.root, &alias).unwrap();
+
+    assert_eq!(
+        write_file(&alias, "f.txt", b"x", false, &Expect::Any),
+        Err(WriteError::Outside)
+    );
+    assert!(!fixture.root.join("f.txt").exists());
+}
+
+#[test]
+fn a_file_where_a_folder_is_needed_is_refused() {
+    let fixture = fixture("not-a-folder");
+
+    fs::write(fixture.root.join("plain"), "x").unwrap();
+
+    assert_eq!(
+        write_file(&fixture.root, "plain/f.txt", b"x", false, &Expect::Any),
+        Err(WriteError::Outside)
+    );
+}
+
+#[test]
+fn a_path_that_is_not_plain_text_is_refused_before_the_disk_is_touched() {
+    let fixture = fixture("paths");
+
+    for rel in [
+        "",
+        "..",
+        "../x",
+        "a/../../x",
+        "/abs",
+        "a//b",
+        "./a",
+        "a\\b",
+        "c:x",
+        "a\0b",
+    ] {
+        assert_eq!(
+            write_file(&fixture.root, rel, b"x", false, &Expect::Any),
+            Err(WriteError::Path),
+            "{rel:?}"
+        );
+    }
+
+    assert!(fs::read_dir(&fixture.root).unwrap().next().is_none());
+}
+
+#[test]
+fn git_folders_and_credential_names_are_never_written_or_removed() {
+    let fixture = fixture("secrets");
+
+    fs::create_dir(fixture.root.join(".git")).unwrap();
+
+    for rel in [
+        ".git/config",
+        "sub/.GIT/hooks/pre-commit",
+        ".env",
+        ".env.local",
+        "k/server.pem",
+        "id_rsa",
+        ".ssh/authorized_keys",
+        "x/credentials.json",
+    ] {
+        assert_eq!(
+            write_file(&fixture.root, rel, b"x", false, &Expect::Any),
+            Err(WriteError::Secret),
+            "{rel}"
+        );
+        assert_eq!(
+            write_link(&fixture.root, rel, "t", &Expect::Any),
+            Err(WriteError::Secret),
+            "{rel}"
+        );
+        assert_eq!(
+            remove(&fixture.root, rel, &Expect::Any),
+            Err(WriteError::Secret),
+            "{rel}"
+        );
+    }
+
+    assert!(fs::read_dir(fixture.root.join(".git"))
+        .unwrap()
+        .next()
+        .is_none());
+}
+
+#[test]
+fn a_link_is_recorded_as_text_and_a_target_that_leaves_the_folder_is_still_only_a_link() {
+    let fixture = fixture("link");
+
+    write_link(
+        &fixture.root,
+        "d/l",
+        "../../outside/keep.txt",
+        &Expect::Absent,
+    )
+    .unwrap();
+
+    assert_eq!(
+        fs::read_link(fixture.root.join("d/l")).unwrap(),
+        PathBuf::from("../../outside/keep.txt")
+    );
+    // A later write below that link is refused: it is a link, whatever it points at.
+    assert_eq!(
+        write_file(&fixture.root, "d/l/x", b"x", false, &Expect::Any),
+        Err(WriteError::Outside)
+    );
+    assert_eq!(
+        write_link(&fixture.root, "d/l2", "", &Expect::Any),
+        Err(WriteError::Path)
+    );
+    outside_is_untouched(&fixture);
+}
+
+#[test]
+fn removal_keeps_a_folder_and_a_missing_name_is_done() {
+    let fixture = fixture("remove");
+
+    fs::create_dir(fixture.root.join("dir")).unwrap();
+    fs::write(fixture.root.join("dir/f.txt"), "x").unwrap();
+
+    assert_eq!(
+        remove(&fixture.root, "dir", &Expect::Any),
+        Err(WriteError::Io)
+    );
+    assert_eq!(remove(&fixture.root, "gone.txt", &Expect::Any), Ok(()));
+    assert_eq!(
+        remove(&fixture.root, "gone/deeper.txt", &Expect::Any),
+        Ok(())
+    );
+    assert_eq!(
+        remove(
+            &fixture.root,
+            "gone.txt",
+            &Expect::Is(stat(&fixture.root, "dir/f.txt").unwrap().unwrap())
+        ),
+        Err(WriteError::Changed)
+    );
+
+    remove(&fixture.root, "dir/f.txt", &Expect::Any).unwrap();
+    // Not empty yet (a folder that holds something stays); empty now.
+    fs::write(fixture.root.join("dir/keep"), "x").unwrap();
+    assert_eq!(remove_empty_dir(&fixture.root, "dir"), Ok(()));
+    assert!(fixture.root.join("dir").exists());
+    fs::remove_file(fixture.root.join("dir/keep")).unwrap();
+    assert_eq!(remove_empty_dir(&fixture.root, "dir"), Ok(()));
+    assert!(!fixture.root.join("dir").exists());
+}
