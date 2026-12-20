@@ -163,23 +163,58 @@ export const parseSsListeners = (output: string): PortListener[] => {
     return listeners;
 };
 
-/** Groups `parseLsof` rows by socket, so a socket held by several processes is one entry. */
-export const groupListeners = (rows: ReadonlyArray<Listener>): PortListener[] => {
-    const grouped = new Map<string, PortListener>();
+/** The `lsof -F` fields that name one open socket: the device (a kernel address on both macOS and Linux), the file structure address and the inode. */
+const SOCKET_FIELDS: ReadonlySet<string> = new Set(["D", "F", "i"]);
 
-    for (const { address, pid, port } of rows) {
-        const key = `${address}:${String(port)}`;
-        const entry = grouped.get(key) ?? { address, pids: [], port };
+/**
+ * Parses `lsof -F pfDFin` into every listening socket. A file set starts at `f`, and its fields may come in any order,
+ * so one is read whole before it is judged. Two entries are one socket only when lsof gave them the same identifier
+ * (a socket shared by a fork); two sockets on one address and port (reuse-port) stay apart, and a socket with no
+ * identifier is never merged with another, so it can only ever look less shared than it is.
+ */
+export const parseLsofListeners = (output: string): PortListener[] => {
+    const sockets = new Map<string, PortListener>();
+    let pid: number | undefined;
+    let file: { fd: string; identifier: string[]; name?: string } | undefined;
 
-        if (!entry.pids.includes(pid)) {
-            entry.pids.push(pid);
+    const flush = (): void => {
+        const endpoint = file?.name === undefined ? undefined : splitAddress(file.name);
+
+        if (file !== undefined && endpoint !== undefined && pid !== undefined && Number.isSafeInteger(pid)) {
+            const identity = file.identifier.length > 0 ? file.identifier.join("|") : `pid${String(pid)}:fd${file.fd}`;
+            const key = `${endpoint.address}:${String(endpoint.port)}:${identity}`;
+            const entry = sockets.get(key) ?? { ...endpoint, pids: [] };
+
+            if (!entry.pids.includes(pid)) {
+                entry.pids.push(pid);
+            }
+
+            sockets.set(key, entry);
         }
 
-        grouped.set(key, entry);
+        file = undefined;
+    };
+
+    for (const line of output.split("\n")) {
+        const field = line.slice(1);
+
+        if (line.startsWith("p")) {
+            flush();
+            pid = Number(field);
+        } else if (line.startsWith("f")) {
+            flush();
+            file = { fd: field, identifier: [] };
+        } else if (file !== undefined && SOCKET_FIELDS.has(line.charAt(0))) {
+            file.identifier.push(line);
+        } else if (file !== undefined && line.startsWith("n")) {
+            file.name = field;
+        }
     }
 
+    flush();
+
     // eslint-disable-next-line unicorn/prefer-iterator-to-array -- the TypeScript lib in use has no `Iterator#toArray`
-    return [...grouped.values()];
+    return [...sockets.values()];
 };
 
 /** Parses `ss -ltnpH`: the fourth column is the local endpoint, and `pid=` names each owner. A socket with no readable owner gives nothing. */

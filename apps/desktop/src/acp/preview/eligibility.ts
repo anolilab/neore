@@ -6,7 +6,7 @@
  * device supplies. No name is ever resolved.
  */
 import type { PortView } from "../ports/ports";
-import type { PortListeners } from "../ports/process-table";
+import type { PortListener, PortListeners } from "../ports/process-table";
 
 /** Below this a port is a system service, never a dev server. */
 export const MIN_PREVIEW_PORT = 1024;
@@ -49,6 +49,7 @@ export const PREVIEW_REFUSAL = {
     denied: "that port is one of the debug, database or service ports that are never opened",
     port: "only ports from 1024 up are opened for a preview",
     shadowed: "another process also listens on that port and could answer in its place",
+    unconfirmed: "that server's own listening socket could not be seen, so it may have stopped",
     unverifiable: "the listening sockets of other users cannot be read here, so a second listener on that port could not be ruled out",
 } as const;
 
@@ -128,15 +129,20 @@ export const previewTarget = (row: PortView, read: PortListeners, siblings: Read
 
     // The processes below the agent that hold a socket on this port, never the agent itself.
     const tree = new Set(siblings.filter((sibling) => sibling.port === row.port && !sibling.agent).map((sibling) => sibling.pid));
+    const taking = read.listeners.filter((socket) => socket.port === row.port && accepts(socket.address, address));
+    const isOurs = (socket: PortListener): boolean => socket.pids.includes(row.pid) && socket.pids.every((pid) => tree.has(pid));
+
     // A socket that would take a connection to the address we dial is acceptable only if this row's own process holds it
     // (with workers that share it). Anything else (a wildcard socket, a second loopback socket, a reuse-port twin, the agent's
     // or a sibling's socket, one whose owner cannot be read) could answer in place of the process the identity check named.
-    const shadowed = read.listeners.some(
-        (socket) => socket.port === row.port && accepts(socket.address, address) && !(socket.pids.includes(row.pid) && socket.pids.every((pid) => tree.has(pid))),
-    );
-
-    if (shadowed) {
+    if (taking.some((socket) => !isOurs(socket))) {
         return refuse(PREVIEW_REFUSAL.shadowed);
+    }
+
+    // Nothing in the way is not enough: the process must be seen holding the socket we would dial. The listener can have
+    // closed between the process-table read and this one, and an empty read must not pass as "nothing shadows it".
+    if (taking.length === 0) {
+        return refuse(PREVIEW_REFUSAL.unconfirmed);
     }
 
     const host = `${address.includes(":") ? `[${address}]` : address}:${String(row.port)}`;

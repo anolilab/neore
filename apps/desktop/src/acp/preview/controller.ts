@@ -84,6 +84,9 @@ interface Live {
 }
 
 export class PreviewController {
+    /** The opens that were cancelled while they ran, with why: an open that finds itself here creates no window. */
+    private readonly cancelled = new Map<string, string>();
+
     /** The previews whose guard is reading right now: a tick that finds its preview here is skipped, so reads never pile up. */
     private readonly checking = new Set<Live>();
 
@@ -124,6 +127,7 @@ export class PreviewController {
         }
 
         this.opening.add(sessionId);
+        this.cancelled.delete(sessionId);
         this.ended.delete(sessionId);
 
         try {
@@ -146,16 +150,28 @@ export class PreviewController {
                 return { opened: false, reason: second.reason };
             }
 
+            // The session was closed, forgotten or the app quit while these checks ran: nothing is left to show it in.
+            const cancelled = this.cancelled.get(sessionId);
+
+            if (cancelled !== undefined) {
+                return { opened: false, reason: cancelled };
+            }
+
             this.start(sessionId, request, agentPid, second.target, openWindow(second.target));
 
             return { opened: true };
         } finally {
             this.opening.delete(sessionId);
+            this.cancelled.delete(sessionId);
         }
     }
 
     /** Closes the session's preview, if it has one. The window is told by the change event. */
     public close(sessionId: string, reason: string = PREVIEW_REASON.requested): void {
+        if (this.opening.has(sessionId)) {
+            this.cancelled.set(sessionId, reason);
+        }
+
         const live = this.live.get(sessionId);
 
         if (live !== undefined) {
@@ -165,6 +181,10 @@ export class PreviewController {
 
     /** Closes every preview, synchronously: the app is quitting. */
     public closeAll(reason: string = PREVIEW_REASON.quit): void {
+        for (const sessionId of this.opening) {
+            this.cancelled.set(sessionId, reason);
+        }
+
         for (const [sessionId, live] of this.live) {
             this.end(sessionId, live, reason);
         }

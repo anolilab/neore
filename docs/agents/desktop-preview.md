@@ -28,6 +28,10 @@ The rules are in `apps/desktop/src/acp/preview/AGENTS.md`; this is the reasoning
      process on `0.0.0.0` or `127.0.0.1` refuses it;
    - a second socket on the same address (reuse-port) refuses it;
    - a socket whose owner `ss` cannot show (another user's) counts as not ours.
+   - the process's own socket must be seen: a read with nothing on that port (the listener closed between the two reads) refuses
+     too, since "nothing shadows it" is not evidence that the server is still there;
+   - `lsof` sockets are told apart by their own identifier (`-F` fields `D`, `F`, `i`), so two reuse-port sockets held by two
+     processes of the tree are two entries and the second one shadows the first. A socket with no identifier is never merged.
    `ss` lists every user's addresses. `lsof` without root does not, and that is the only tool on macOS, so on macOS a
    wildcard row is refused. A row bound to loopback is not shadowed by a wildcard socket there, so it still opens.
 4. **Probe** (`probe.ts`). One `GET /` over a raw socket to the literal address, `Host` the literal, 2 s, cut after the first

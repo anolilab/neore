@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { PortsSystem } from "./ports";
 import type { Listener, PortListeners } from "./process-table";
-import { groupListeners, parseLsof, parsePs, parseSs, parseSsListeners } from "./process-table";
+import { parseLsof, parseLsofListeners, parsePs, parseSs, parseSsListeners } from "./process-table";
 
 const PS = ["/bin/ps", "/usr/bin/ps"];
 const LSOF = ["/usr/sbin/lsof", "/usr/bin/lsof", "/sbin/lsof", "/bin/lsof"];
@@ -82,7 +82,7 @@ export const readPortListeners = async (): Promise<PortListeners> => {
         throw new Error("neither ss nor lsof is installed, so listening ports cannot be read");
     }
 
-    return { complete: false, listeners: groupListeners(parseLsof(await run(lsof, ["-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pn"]))) };
+    return { complete: false, listeners: parseLsofListeners(await run(lsof, ["-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pfDFin"])) };
 };
 
 export const realPortsSystem: PortsSystem = {

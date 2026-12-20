@@ -48,7 +48,7 @@ describe.skipIf(process.platform !== "darwin" && process.platform !== "linux")("
 
     // Only lsof exists in this file (see the fs mock): its read sees this user's sockets only, and says so.
     it("reads every listening socket through lsof and reports the read as incomplete", async () => {
-        answer(null, "p30\nn*:3000\np31\nn127.0.0.1:3000\n", "");
+        answer(null, "p30\nf4\nD0x1\nn*:3000\np31\nf6\nD0x2\nn127.0.0.1:3000\n", "");
 
         expect(await readPortListeners()).toEqual({
             complete: false,

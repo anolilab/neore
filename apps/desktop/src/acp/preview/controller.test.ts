@@ -226,6 +226,36 @@ describe("opening a preview", () => {
         expect(other.windows).toHaveLength(0);
     });
 
+    it("refuses when the server's socket is gone by the time the sockets are read", async () => {
+        const t = setup();
+
+        t.world.listeners = [];
+
+        expect(await t.open()).toEqual({ opened: false, reason: PREVIEW_REFUSAL.unconfirmed });
+        expect(t.windows).toHaveLength(0);
+    });
+
+    it.each([
+        ["closed", (c: PreviewController) => c.close("s1"), PREVIEW_REASON.requested],
+        ["forgotten", (c: PreviewController) => c.forget("s1"), PREVIEW_REASON.sessionEnded],
+        ["quit", (c: PreviewController) => c.closeAll(), PREVIEW_REASON.quit],
+    ])("opens no window for an open that was %s while its checks ran", async (_name, cancel, reason) => {
+        const t = setup();
+
+        t.probe.mockImplementationOnce(async () => {
+            cancel(t.controller);
+            await Promise.resolve();
+
+            return { ok: true as const };
+        });
+
+        expect(await t.open()).toEqual({ opened: false, reason });
+        expect(t.windows).toHaveLength(0);
+        expect(t.log).not.toHaveBeenCalledWith("[preview] open session=s1 port=5173");
+        // The cancel was for that open only: the next one goes through.
+        expect(await t.open()).toEqual({ opened: true });
+    });
+
     it("refuses when the sockets cannot be read, instead of opening on trust", async () => {
         const t = setup();
 

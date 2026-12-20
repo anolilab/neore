@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { PortView } from "../ports/ports";
 import type { PortListener, PortListeners } from "../ports/process-table";
+import { parseLsofListeners } from "../ports/process-table";
 import { MIN_PREVIEW_PORT, PREVIEW_REFUSAL, previewTarget } from "./eligibility";
 
 const view = (over: Partial<PortView> = {}): PortView => {
@@ -152,6 +153,24 @@ describe("a listener that could answer in place of the agent's", () => {
         const row = view();
 
         expect(refusalOf(row, [listener("127.0.0.1", [30, 999])])).toBe(PREVIEW_REFUSAL.shadowed);
+    });
+
+    it("refuses a row when no socket of its own process was found: the listener closed between the two reads", () => {
+        expect(refusalOf(view(), [])).toBe(PREVIEW_REFUSAL.unconfirmed);
+        expect(refusalOf(view(), [listener("127.0.0.1", [30], 5174)])).toBe(PREVIEW_REFUSAL.unconfirmed);
+        // A socket on this address that only another process of the tree holds is not this process's.
+        const sibling = view({ name: "node", pid: 31 });
+
+        expect(refusalOf(view(), [listener("127.0.0.1", [31])], [view(), sibling])).toBe(PREVIEW_REFUSAL.shadowed);
+    });
+
+    it("refuses two independent reuse-port sockets held by two processes of the tree, as lsof reports them", () => {
+        const sockets = parseLsofListeners("p30\nf5\nD0xaaa\nn127.0.0.1:5173\np31\nf7\nD0xbbb\nn127.0.0.1:5173\n");
+        const row = view();
+        const sibling = view({ name: "node", pid: 31 });
+        const target = previewTarget(row, read(sockets, false), [row, sibling]);
+
+        expect(target).toEqual({ ok: false, reason: PREVIEW_REFUSAL.shadowed });
     });
 
     it("refuses an all-interfaces row when the read cannot see other users' sockets (macOS without root)", () => {

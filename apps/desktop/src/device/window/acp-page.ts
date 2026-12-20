@@ -12,6 +12,7 @@ import type { AcpView, AcpWorktree, ImportSummary, NativeSessionView, Permission
 import { HooksPanelModel } from "./hooks-panel";
 import { canImportSessions } from "./import-control";
 import { approveAllIds, barSignature, groupBySession } from "./permission-bar";
+import { previewTransitions } from "./preview-announce";
 import { PromptDrafts } from "./prompt-drafts";
 import { PromptSubmit } from "./prompt-submit";
 import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";
@@ -1016,7 +1017,7 @@ const PORTS_POLL_MS = 5000;
 const MAX_QUIET_SKIPS = 5;
 
 /** The newest port read. A read that finishes after a newer one is dropped, so an older answer never replaces a newer one. */
-const portsRead = { busy: false, latest: 0, quiet: 0, shown: undefined as string | undefined, skip: 0 };
+const portsRead = { busy: false, latest: 0, previews: new Map<string, string>(), quiet: 0, shown: undefined as string | undefined, skip: 0 };
 
 /**
  * The one place the open session changes. The previous session's ports must not stay on screen under the new one:
@@ -1030,6 +1031,7 @@ const selectSession = (id: string | undefined): void => {
     portsRead.quiet = 0;
     portsRead.shown = undefined;
     portsRead.skip = 0;
+    portsRead.previews = new Map();
     $("acp-ports-status").textContent = id === undefined ? "" : "Loading ports…";
     $("acp-ports-list").replaceChildren(...id === undefined ? [item("None.")] : []);
 
@@ -1071,7 +1073,11 @@ const showPorts = (selected: string | undefined, ports: Awaited<ReturnType<typeo
     // The status region is polite and live, so a server that starts or stops is announced, once per change.
     const servers = ports.length === 1 ? "1 server listening." : `${String(ports.length)} servers listening.`;
 
-    setPortsStatus(ports.length === 0 ? "No servers listening." : servers);
+    // A preview that ended on its own while its server keeps listening is said here too: the row's text is not live.
+    const { announcements, seen } = previewTransitions(portsRead.previews, ports);
+
+    portsRead.previews = seen;
+    setPortsStatus([ports.length === 0 ? "No servers listening." : servers, ...announcements].join(" "));
     $("acp-ports-list").replaceChildren(
         ...ports.length === 0
             ? [item("None.")]
