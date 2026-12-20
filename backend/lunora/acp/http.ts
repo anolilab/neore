@@ -642,6 +642,11 @@ export const hostWorktreeStateHttpAction = async (context: HttpActionCtx, reques
         return unauthorized();
     }
 
+    // A signed question is a sign-in too: the desktop asks at launch, before any heartbeat, so the first one a device without a heartbeat makes sets `lastSeenAt`.
+    if (!verified.seen) {
+        await systemRunners(ownerId).runMutation(internal.devices.internal.recordDeviceSignedUse, { deviceId, userId: ownerId });
+    }
+
     // Signed, so the question is the computer's own; the shape is checked all the same, as the core signs only these two.
     const wanted = worktreeRequest(isRecord(claimed) ? claimed : {});
 

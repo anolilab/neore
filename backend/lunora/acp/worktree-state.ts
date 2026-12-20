@@ -24,8 +24,11 @@ import { WORKTREE_STATE_MAX_IDS } from "./lib/constants";
 import { forgetWorktreeGone, worktreeGoneAt } from "./lib/worktree-gone";
 import { verifyDeviceRequest } from "./lib/verify-device";
 
-/** The sessions of one worktree read: a chat has one per agent switch or `/clear`, and a worktree is the chat's alone. */
+/** The sessions of one worktree read per page: a chat has one per agent switch or `/clear`, and a worktree is the chat's alone. */
 const SESSIONS_PER_WORKTREE = 20;
+
+/** The pages a question reads before it gives up on telling whose worktree this is (100 sessions: far more than a chat has). */
+const ANSWER_PAGES = 5;
 
 const WORKTREE_ID = /^[\da-f]{8}$/u;
 
@@ -40,18 +43,44 @@ type WorktreeAnswer = Infer<typeof vWorktreeAnswer>;
 /** Verifies a signed question or report: the device is live and the payload names it, under the `worktree_state` domain and a fresh time. */
 export const verifyWorktreeStatePost = internalQuery
     .input({ deviceId: v.string().max(MAX_LENGTH.id), now: v.number(), payload: v.string().max(MAX_LENGTH.document), signature: v.string().max(128) })
-    .output(v.union(v.null(), v.object({ userId: v.string() })))
+    .output(v.union(v.null(), v.object({ seen: v.boolean(), userId: v.string() })))
     .query(async ({ args, ctx }) => {
         const verified = await verifyDeviceRequest(ctx, { ...args, domain: "worktree_state" });
 
-        return verified ? { userId: verified.userId } : null;
+        return verified ? { seen: verified.seen, userId: verified.userId } : null;
     });
 
-/** The sessions of one worktree of this device, for its owner only. */
-const sessionsOf = async (ctx: Pick<MutationCtx, "db">, device: Doc<"devices">, id: string): Promise<Doc<"acpSessions">[]> => {
-    const { page } = await ctx.db.acpSessions.findMany({ limit: SESSIONS_PER_WORKTREE, where: { deviceId: device._id, worktreeId: id } });
+/**
+ * The sessions of one worktree of this device, for its owner only, newest first, and whether that is ALL of them: a set that was cut short
+ * (more pages than `pages`) says nothing sure about whose worktree this is, so a caller that decides on it treats it as unknown.
+ */
+const sessionsOf = async (
+    ctx: Pick<MutationCtx, "db">,
+    device: Doc<"devices">,
+    id: string,
+    pages: number,
+): Promise<{ complete: boolean; sessions: Doc<"acpSessions">[] }> => {
+    const sessions: Doc<"acpSessions">[] = [];
+    let cursor: string | undefined;
 
-    return page.filter((session) => session.userId === device.userId);
+    for (let read = 0; read < pages; read += 1) {
+        const { continueCursor, isDone, page } = await ctx.db.acpSessions.findMany({
+            cursor,
+            limit: SESSIONS_PER_WORKTREE,
+            orderBy: [{ _creationTime: "desc" }],
+            where: { deviceId: device._id, worktreeId: id },
+        });
+
+        sessions.push(...page.filter((session) => session.userId === device.userId));
+
+        if (isDone) {
+            return { complete: true, sessions };
+        }
+
+        cursor = continueCursor ?? undefined;
+    }
+
+    return { complete: false, sessions };
 };
 
 const answerFor = async (ctx: Pick<MutationCtx, "db">, device: Doc<"devices">, id: string): Promise<WorktreeAnswer> => {
@@ -61,8 +90,13 @@ const answerFor = async (ctx: Pick<MutationCtx, "db">, device: Doc<"devices">, i
         return unknown;
     }
 
-    const sessions = await sessionsOf(ctx, device, id);
+    const { complete, sessions } = await sessionsOf(ctx, device, id, ANSWER_PAGES);
     const [first] = sessions;
+
+    // Sessions that were not all read could belong to another chat than the ones that were: nothing is known of this worktree.
+    if (!complete) {
+        return unknown;
+    }
 
     // Two chats under one id (a collision of the short id) cannot be told apart: nothing is removed for either.
     if (sessions.some((session) => session.threadId !== first?.threadId)) {
@@ -173,7 +207,8 @@ export const recordWorktreeOutcomes = internalMutation
                 continue;
             }
 
-            const sessions = await sessionsOf(ctx, device, id);
+            // The newest sessions are the ones a chat's header shows: one page of them is enough.
+            const { sessions } = await sessionsOf(ctx, device, id, 1);
 
             for (const session of sessions) {
                 const marked = session.worktreeState !== undefined && session.worktreeState !== "failed";

@@ -47,6 +47,7 @@ const { hostWorktreeStateHttpAction, resetFloodGuard, resetOwnerCache } = await 
 
 registerModule(registry, "acp_worktree_state", state);
 registerModule(registry, "lib_shard_routes", await import("../lib/shard-routes"));
+registerModule(registry, "devices_internal", await import("../devices/internal"));
 
 type Row = Record<string, any>;
 
@@ -128,6 +129,36 @@ const worktreeChat = async (device: Device, id: string, options: { owner?: strin
         return { sessionId: sessionId as string, threadId: threadId as string };
     });
 };
+
+/** More sessions in a chat that already has one (a switch or `/clear` each time), the newest last. */
+const moreSessions = async (device: Device, threadId: string, id: string, count: number, options: { deviceId?: string; worktreeId?: string } = {}) =>
+    await run(async (ctx) => {
+        const made: string[] = [];
+
+        for (let index = 0; index < count; index += 1) {
+            counter += 1;
+            made.push(
+                (await ctx.db.insert("acpSessions", {
+                    agentKey: "claude",
+                    agentLabel: "Claude Code",
+                    createdAt: Date.now() + counter,
+                    deviceId: options.deviceId ?? device.deviceId,
+                    folderId: "f1",
+                    folderLabel: "neore",
+                    hostSessionId: `host-${String(counter)}`,
+                    status: "ended",
+                    threadId,
+                    updatedAt: Date.now(),
+                    userId: ownerId,
+                    worktreeBranch: `neore/${id}`,
+                    worktreeId: options.worktreeId ?? id,
+                    worktreeState: "active",
+                })) as string,
+            );
+        }
+
+        return made;
+    });
 
 const ask = async (device: Device, ids: string[]) =>
     (await run(async (ctx) => await ctx.runMutation(state.answerWorktreeState, { deviceId: device.deviceId, ids }))) as Row;
@@ -220,6 +251,40 @@ describe("where the chat of a worktree stands", () => {
         ]);
     });
 
+    it("reads every session of a worktree before it names its chat: a chat with many sessions is still answered, another chat's older session makes it unknown", async () => {
+        const device = await pairedDevice();
+        const long = await worktreeChat(device, "aaaaaaaa", { thread: { archivedAt: 1000, status: "archived" } });
+        const shared = await worktreeChat(device, "bbbbbbbb", { thread: { archivedAt: 1000, status: "archived" } });
+
+        // Past one page of sessions, all of the same chat: certain.
+        await moreSessions(device, long.threadId, "aaaaaaaa", 30);
+        // The chat of the newest sessions is archived; an older session of another chat, beyond the first page, carries the same id: not certain.
+        await moreSessions(device, shared.threadId, "bbbbbbbb", 25);
+
+        const other = await run(async (ctx) => await ctx.db.insert("threads", { runner: "host", status: "active", title: "x", userId: ownerId }));
+
+        await run(async (ctx) => {
+            const { page } = await ctx.db.acpSessions.findMany({ where: { threadId: shared.threadId } });
+            const oldest = [...page].toSorted((a, b) => a._creationTime - b._creationTime)[0];
+
+            await ctx.db.patch("acpSessions", oldest?._id as never, { threadId: other });
+        });
+
+        expect(await answersFor(device, ["aaaaaaaa", "bbbbbbbb"])).toEqual([
+            { id: "aaaaaaaa", since: 1000, state: "archived" },
+            { id: "bbbbbbbb", state: "unknown" },
+        ]);
+    });
+
+    it("is unknown when a worktree has more sessions than one question reads", async () => {
+        const device = await pairedDevice();
+        const chat = await worktreeChat(device, "aaaaaaaa", { thread: { archivedAt: 1000, status: "archived" } });
+
+        await moreSessions(device, chat.threadId, "aaaaaaaa", 110);
+
+        expect(await answersFor(device, ["aaaaaaaa"])).toEqual([{ id: "aaaaaaaa", state: "unknown" }]);
+    });
+
     it("reads a chat deleted for good as deleted since the delete, from the record its first page leaves, and as unknown without one", async () => {
         const device = await pairedDevice();
         const kept = await worktreeChat(device, "aaaaaaaa");
@@ -255,6 +320,46 @@ describe("where the chat of a worktree stands", () => {
             { id: "bbbbbbbb", state: "unknown" },
             { id: "cccccccc", state: "unknown" },
         ]);
+    });
+
+    it("is unknown, not the first chat's time, for an id two deleted chats of the computer carried", async () => {
+        const device = await pairedDevice();
+        const first = await worktreeChat(device, "aaaaaaaa");
+        const second = await worktreeChat(device, "aaaaaaaa");
+        const firstAt = Date.now() - 20 * DAY;
+
+        await run(async (ctx) => {
+            await recordWorktreesGone(ctx, { _id: first.threadId, deletedAt: firstAt, runner: "host", userId: ownerId } as never);
+            await recordWorktreesGone(ctx, { _id: second.threadId, runner: "host", userId: ownerId } as never);
+
+            for (const chat of [first, second]) {
+                await ctx.db.delete("threads", chat.threadId as never);
+                await ctx.db.delete("acpSessions", chat.sessionId as never);
+            }
+        });
+
+        expect(await answersFor(device, ["aaaaaaaa"])).toEqual([{ id: "aaaaaaaa", state: "unknown" }]);
+        // The record is still one row, and stays ambiguous when the first chat's delete is repeated.
+        await run(async (ctx) => await recordWorktreesGone(ctx, { _id: first.threadId, runner: "host", userId: ownerId } as never));
+        expect(await rows("idempotencyClaims", { scope: "worktree-gone" })).toHaveLength(1);
+        expect(await answersFor(device, ["aaaaaaaa"])).toEqual([{ id: "aaaaaaaa", state: "unknown" }]);
+    });
+
+    it("records the worktrees of a chat past the first page of its sessions", async () => {
+        const device = await pairedDevice();
+        const other = await pairedDevice();
+        const chat = await worktreeChat(device, "aaaaaaaa");
+
+        // 120 sessions of this chat, and the only one of another computer is the last: beyond two pages of 50.
+        await moreSessions(device, chat.threadId, "aaaaaaaa", 119);
+        await moreSessions(other, chat.threadId, "bbbbbbbb", 1);
+        await run(async (ctx) => await recordWorktreesGone(ctx, { _id: chat.threadId, runner: "host", userId: ownerId } as never));
+
+        const claims = await rows("idempotencyClaims", { scope: "worktree-gone" });
+
+        expect(claims.map((claim) => claim.key).toSorted((a, b) => a.localeCompare(b))).toEqual(
+            [`${device.deviceId}:aaaaaaaa`, `${other.deviceId}:bbbbbbbb`].toSorted((a, b) => a.localeCompare(b)),
+        );
     });
 
     it("records nothing for a chat that is not a coding agent's", async () => {
@@ -351,6 +456,17 @@ describe("what a computer reports it did", () => {
         ]);
     });
 
+    it("marks the newest session of a worktree that has more sessions than a page", async () => {
+        const device = await pairedDevice();
+        const chat = await worktreeChat(device, "aaaaaaaa");
+        const later = await moreSessions(device, chat.threadId, "aaaaaaaa", 25);
+        const newest = later.at(-1) as string;
+
+        await report(device, [{ id: "aaaaaaaa", state: "removed" }]);
+
+        expect(await stateOf(newest)).toBe("removed");
+    });
+
     it("never marks a session of another account, and drops the deleted-chat record once the folder is gone", async () => {
         const device = await pairedDevice();
         const other = await insertUser();
@@ -411,6 +527,23 @@ describe("POST /hosts/worktree-state", () => {
             status: 200,
         });
         expect(JSON.stringify(answered.json)).not.toContain("private");
+    });
+
+    it("is a sign-in: the first signed question of a device that has sent no heartbeat sets its first-use time", async () => {
+        const { deviceId, secret } = (await as(ownerId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
+        const device = { deviceId, secret };
+        const seenAt = async (): Promise<number | undefined> => {
+            const [stored] = await rows("devices", { _id: deviceId });
+
+            return stored?.lastSeenAt;
+        };
+
+        expect(await seenAt()).toBeUndefined();
+
+        const answered = await post(device, { ids: ["aaaaaaaa"] });
+
+        expect(answered.status).toBe(200);
+        expect(await seenAt()).toEqual(expect.any(Number));
     });
 
     it("records a signed report", async () => {

@@ -2449,7 +2449,7 @@ describe("deleting a host thread", () => {
         expect(records).toHaveLength(1);
         // The chat was in the trash first: the record keeps the day it went there.
         expect(records[0]).toMatchObject({ key: `${device.deviceId}:0a1b2c3d`, userId: ownerId });
-        expect(Number(records[0]?.result)).toBeGreaterThan(0);
+        expect(JSON.parse(records[0]?.result ?? "{}").trashedAt).toBeGreaterThan(0);
     });
 
     it("leaves an ordinary thread and a host thread without a live turn alone", async () => {
