@@ -29,6 +29,8 @@ pub mod acp_terminal;
 #[cfg(feature = "keychain")]
 pub mod acp_worktree;
 pub mod actions;
+#[cfg(feature = "agent")]
+pub mod agent;
 pub mod agent_env;
 pub mod agent_host;
 #[cfg(feature = "keychain")]
@@ -57,6 +59,8 @@ pub mod mcp;
 pub mod mcp_bridge;
 pub mod mcp_import;
 pub mod media;
+#[cfg(any(feature = "agent", feature = "mcp-bridge"))]
+pub mod net;
 pub mod outbox;
 pub mod sandbox;
 pub mod secret_names;

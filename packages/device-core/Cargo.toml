@@ -29,6 +29,9 @@ headless = ["keychain", "dep:ureq", "dep:zeroize"]
 # `neore-host mcp-bridge` (`mcp_bridge.rs`): relays a local MCP server's stdio to one MCP server over HTTP. Keyless, so a
 # host built with it still links no keyring; the addon never turns it on.
 mcp-bridge = ["dep:ureq"]
+# `neore-host agent` (`agent/`): Neore's own coding agent, ACP over stdio, model calls over HTTPS. Keyless and
+# independent of `keychain`, so a host built with it still links no keyring; the addon never turns it on.
+agent = ["dep:ureq"]
 # `store::test_keychain`, the in-memory keychain the integration tests install. Off in every build that ships: only
 # this crate's own dev-dependency below turns it on, so `install()` is not in the addon or the host.
 test-support = []
@@ -37,6 +40,20 @@ test-support = []
 [[test]]
 name = "mcp_bridge"
 required-features = ["mcp-bridge"]
+
+# The agent against a scripted model: in the process (`agent`), with a model that misbehaves (`agent_robustness`), and
+# the `neore-host agent` binary over stdio (`agent_binary`).
+[[test]]
+name = "agent"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_robustness"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_binary"
+required-features = ["agent"]
 
 [dev-dependencies]
 device-core = { path = ".", default-features = false, features = ["test-support"] }

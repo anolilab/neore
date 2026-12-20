@@ -189,6 +189,12 @@ const behaviours = {
         state.promptRunning = false;
         send({ id, error: { code: -32603, message: "the prompt failed" } });
     },
+    async failmeta(id, sessionId) {
+        // Neore's own agent when its model cannot answer: the turn ends as any other, and says in `_meta` that it failed.
+        chunk(sessionId, "The model could not answer");
+        state.promptRunning = false;
+        send({ id, result: { stopReason: "end_turn", _meta: { "neore/turnFailed": { reason: "rejected" } } } });
+    },
     async env(id, sessionId) {
         chunk(sessionId, JSON.stringify(process.env));
         reply(id, "end_turn");
