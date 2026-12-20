@@ -15,6 +15,7 @@ const backend = vi.hoisted(() => {
         access: vi.fn(),
         copy: vi.fn(),
         copySnapshot: vi.fn(),
+        createBranch: vi.fn(),
         navigate: vi.fn(),
         session: { user: { id: "me" } as { id: string } | undefined },
         toastError: vi.fn(),
@@ -39,6 +40,13 @@ vi.mock("@tanstack/react-router", () => {
     return {
         Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
         useNavigate: () => backend.navigate,
+    };
+});
+vi.mock("@/features/chat/core/hooks/use-thread-manager", () => {
+    return {
+        useThreadManager: () => {
+            return { createBranch: backend.createBranch };
+        },
     };
 });
 vi.mock("@/features/auth/hooks/use-auth-session", () => {
@@ -85,6 +93,7 @@ beforeEach(() => {
     backend.access.mockResolvedValue({ permission: "read", via: "grant" });
     backend.copy.mockResolvedValue({ threadId: "mine-1" });
     backend.copySnapshot.mockResolvedValue({ threadId: "mine-2" });
+    backend.createBranch.mockResolvedValue("branch-1");
     backend.session.user = { id: "me" };
 });
 
@@ -183,6 +192,35 @@ describe("CopySnapshotButton", () => {
         expect(backend.copySnapshot).toHaveBeenCalledWith({ token: TOKEN });
         expect(backend.copy).not.toHaveBeenCalled();
         expect(backend.toastSuccess).toHaveBeenCalledWith("Copied to your chats");
+    });
+
+    it("offers the chat's own owner Create branch and not a copy, and branches the chat the page named", async () => {
+        render(withClient(<CopySnapshotButton ownThreadId="own-thread-1" token={TOKEN} />));
+
+        expect(screen.queryByRole("button", { name: "Make my own copy" })).toBeNull();
+        expect(screen.queryByRole("link", { name: "Sign in to make your own copy" })).toBeNull();
+
+        fireEvent.click(screen.getByRole("button", { name: "Create branch" }));
+
+        await waitFor(() => expect(backend.createBranch).toHaveBeenCalledWith("own-thread-1", undefined));
+        expect(backend.copySnapshot).not.toHaveBeenCalled();
+    });
+
+    it("tells the owner when the branch could not be made", async () => {
+        backend.createBranch.mockRejectedValue(new Error("boom"));
+        render(withClient(<CopySnapshotButton ownThreadId="own-thread-1" token={TOKEN} />));
+
+        fireEvent.click(screen.getByRole("button", { name: "Create branch" }));
+
+        await waitFor(() => expect(backend.toastError).toHaveBeenCalledWith("Failed to create branch"));
+    });
+
+    it("keeps the sign-in link for someone with no account even when the page named an owner's chat", () => {
+        backend.session.user = undefined;
+        render(withClient(<CopySnapshotButton ownThreadId="own-thread-1" token={TOKEN} />));
+
+        expect(screen.getByRole("link", { name: "Sign in to make your own copy" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Create branch" })).toBeNull();
     });
 
     it("asks for one copy on a double click", async () => {

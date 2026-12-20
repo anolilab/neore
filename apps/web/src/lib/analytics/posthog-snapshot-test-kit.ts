@@ -16,6 +16,8 @@ export interface StartedPostHog {
 }
 
 export interface StartOptions {
+    /** What PostHog's own servers answer a request to `url` (its remote config, for one); an empty success when not given. */
+    answer?: (url: string) => unknown;
     /** The `document.referrer` of the page load. */
     referrer?: string;
 }
@@ -44,14 +46,14 @@ export const openPage = (path: string, { referrer }: StartOptions = {}): void =>
 };
 
 /** Starts PostHog on the page that is open the way `AnalyticsProvider` does, with the measurement consent given. */
-export const startPostHog = (): StartedPostHog => {
+export const startPostHog = ({ answer }: Pick<StartOptions, "answer"> = {}): StartedPostHog => {
     const started: StartedPostHog = { events: [], requests: [] };
 
     // Nothing leaves the test: every request is recorded at the transport's door and answered as an empty success.
     // Each test file has its own module graph, so the override ends with the file.
     posthog._send_request = (options) => {
         started.requests.push({ body: options.data, url: options.url });
-        options.callback?.({ json: {}, statusCode: 200 });
+        options.callback?.({ json: answer?.(options.url) ?? {}, statusCode: 200 });
     };
     posthog.init("phc_test", {
         ...POSTHOG_OPTIONS,
@@ -77,5 +79,18 @@ export const startPostHog = (): StartedPostHog => {
 export const startPostHogOn = (path: string, options: StartOptions = {}): StartedPostHog => {
     openPage(path, options);
 
-    return startPostHog();
+    return startPostHog(options);
 };
+
+/** PostHog's remote config with the recorder and every lazily loaded extension turned on, as a project may have them. */
+export const REMOTE_CONFIG_ALL_ON = {
+    autocaptureExceptions: true,
+    capturePerformance: { network_timing: true, web_vitals: true },
+    heatmaps: true,
+    sessionRecording: { endpoint: "/s/" },
+    surveys: true,
+};
+
+/** The file names of the PostHog scripts (recorder and extensions) the page has asked for, in the order they were added. */
+export const extensionScripts = (): string[] =>
+    [...document.querySelectorAll("script[src]")].map((script) => (script as HTMLScriptElement).src.split("/").pop() ?? "");

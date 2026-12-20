@@ -35,7 +35,12 @@ vi.mock("@/features/chat/group/speaker-label", () => {
 vi.mock("./copy-shared-chat-button", () => {
     return {
         CopyPublicChatButton: ({ token }: { token: string }) => <button type="button">public copy {token}</button>,
-        CopySnapshotButton: ({ token }: { token: string }) => <button type="button">snapshot copy {token}</button>,
+        CopySnapshotButton: ({ ownThreadId, token }: { ownThreadId?: string; token: string }) => (
+            <button type="button">
+                snapshot copy {token}
+                {ownThreadId && ` of ${ownThreadId}`}
+            </button>
+        ),
     };
 });
 
@@ -49,6 +54,14 @@ describe("SharedThreadPage copy button", () => {
 
         expect(screen.getByRole("button", { name: "snapshot copy snap-token" })).toBeTruthy();
         expect(screen.queryByRole("button", { name: "public copy snap-token" })).toBeNull();
+    });
+
+    it("hands the owner's chat id from the snapshot read to the snapshot's button", () => {
+        render(
+            <SharedThreadPage snapshot={{ expiresAt: 1_800_000_000_000, ownThreadId: "own-1", token: "snap-token" }} status="ok" thread={thread as never} />,
+        );
+
+        expect(screen.getByRole("button", { name: "snapshot copy snap-token of own-1" })).toBeTruthy();
     });
 
     it("never offers the live-chat copy a snapshot's token, whatever else the page is given", () => {
