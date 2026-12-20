@@ -1,6 +1,8 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import type { ReturnOf } from "@lunora/react";
+import type { api } from "@neore/backend/api";
 import { Button } from "@neore/ui/components/button";
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@neore/ui/components/popover";
 import { useQuery } from "@tanstack/react-query";
@@ -13,11 +15,7 @@ import { hasNativeCapability } from "@/lib/native/bridge";
 import { worktreeReasonText, WORKTREES_OFF_REASON } from "./worktree-reasons";
 
 /** What the backend says about a thread's worktree (`getHostSession().worktree`): never a path. `state` is unset until the computer has reported. */
-export interface HostWorktreeInfo {
-    branch?: string;
-    reason?: string;
-    state?: "active" | "failed" | "kept" | "removed";
-}
+export type HostWorktreeInfo = NonNullable<NonNullable<ReturnOf<typeof api.acp.functions.getHostSession>>["worktree"]>;
 
 /** Opens the desktop app's own window on this computer, where a folder's worktrees are turned on. Loaded when asked: the device code stays off the first load. */
 const openLocalWindow = async (): Promise<void> => {
@@ -31,7 +29,7 @@ const openLocalWindow = async (): Promise<void> => {
  * it has none, or that it was kept for unsaved work. The notices that a worktree starts from the folder's last commit are here too, as
  * static text: the cloud holds no git state, so it cannot say more about this folder than that.
  */
-export const HostWorktreeView: FC<{ worktree: HostWorktreeInfo }> = ({ worktree }) => {
+export const HostWorktreeView: FC<{ ended?: boolean; worktree: HostWorktreeInfo }> = ({ ended = false, worktree }) => {
     const { i18n, t } = useLingui();
     const { branch, reason, state } = worktree;
     // The desktop app's window is reachable from a page that runs inside it; elsewhere the person is told where the switch is.
@@ -67,6 +65,14 @@ export const HostWorktreeView: FC<{ worktree: HostWorktreeInfo }> = ({ worktree 
             break;
         }
         default: {
+            // The session ended before the computer reported (it never opened): nothing is being made.
+            if (ended) {
+                label = t`No worktree`;
+                title = t`The worktree could not be used`;
+                detail = worktreeReasonText(i18n, undefined);
+                break;
+            }
+
             label = t`Making a worktree…`;
             title = t`Making this thread's worktree`;
             detail = t`The computer is making a folder of its own for this thread. The agent starts when it is ready.`;
@@ -135,7 +141,7 @@ const HostWorktree: FC<{ threadId: string }> = ({ threadId }) => {
         return null;
     }
 
-    return <HostWorktreeView worktree={session.worktree} />;
+    return <HostWorktreeView ended={session.status === "ended"} worktree={session.worktree} />;
 };
 
 export default HostWorktree;

@@ -10,7 +10,7 @@ import { saveUserSettings } from "../auth/lib/preference-writes";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { mayEditProject } from "../projects/edit-access";
 import { readableProject } from "../projects/functions";
-import { MAX_PROJECT_WORKTREE_OPTIONS, worktreeOptionOf } from "./lib/worktree-option";
+import { MAX_PROJECT_WORKTREE_OPTIONS, worktreeOptionFor } from "./lib/worktree-option";
 
 /** `error.data.code` of a choice refused because the person already keeps the most options. */
 export const WORKTREE_OPTION_FULL = "WORKTREE_OPTION_FULL";
@@ -27,10 +27,7 @@ export const getProjectWorktreeOption = authQuery
             return false;
         }
 
-        // Only an organization project reads the caller's settings: a personal project's option is on its row.
-        const settings = project.organizationId ? await ctx.db.userSettings.findFirst({ where: { userId } }) : null;
-
-        return worktreeOptionOf(project, settings);
+        return await worktreeOptionFor(ctx, project, userId);
     });
 
 /**

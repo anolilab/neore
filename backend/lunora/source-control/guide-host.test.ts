@@ -3,6 +3,7 @@
  * reserves the guide, starts the session and sends the prompt either happens whole or not at all, and the way the
  * turn ends decides what the guide becomes.
  */
+import { MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -242,6 +243,27 @@ describe("beginHostGuide", () => {
 
             expect(started).toMatchObject({ status: "started" });
             expect(thread).toMatchObject({ _id: started.threadId, projectId });
+        });
+
+        it("never starts in a worktree, even when the project's option is on: the guide works on the pull request's own branch", async () => {
+            const deviceId = await pairedDevice(ownerId);
+            const projectId = await insertProject("Hello");
+
+            await addRepo(projectId);
+            await limitTo(deviceId, [projectId]);
+            await run(async (ctx) => await ctx.db.patch("projects", projectId, { hostWorktrees: true }));
+            // A computer that can make a worktree: were the guide to ask for one, it would get one.
+            await run(async (ctx) => await ctx.db.patch("devices", deviceId, { hostProtocol: MIN_WORKTREE_PROTOCOL }));
+            await begin(deviceId);
+
+            const [session] = await rows("acpSessions");
+
+            const [thread] = await rows("threads");
+
+            // Filed under the project whose option is on, so the option was there to be read.
+            expect(thread).toMatchObject({ projectId });
+            expect(session).toBeDefined();
+            expect(session?.worktreeId).toBeUndefined();
         });
 
         it("finds the computer's project however many of the person's other projects list the repository first", async () => {

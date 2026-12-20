@@ -45,7 +45,7 @@ import { hostOrganizationRefusal } from "./lib/organization-cap";
 import { nativeIdFits } from "./lib/reattach";
 import { sessionOfThread } from "./lib/sessions";
 import { projectRunnerOf, runnerStillOffered } from "./lib/project-runner";
-import { worktreeOptionOf } from "./lib/worktree-option";
+import { worktreeOptionFor } from "./lib/worktree-option";
 import { HOST_START_OUT_OF_SCOPE, offerOf, startFailureMessage, webSessionId } from "./lib/start";
 import { openHostSession } from "./lib/start-session";
 import type { DeviceTaintSource } from "../devices/lib/taint";
@@ -122,10 +122,6 @@ const answerRetry = async (
 
     return { started: false, ...(first && { threadId: first.threadId as string }) };
 };
-
-/** Whether `userId`'s new threads in `project` start in a worktree of their own: a member's own entry for an organization's project, else the row. */
-const projectOptionFor = async (ctx: MutationCtx, project: Doc<"projects">, userId: string): Promise<boolean> =>
-    worktreeOptionOf(project, project.organizationId ? await ctx.db.userSettings.findFirst({ where: { userId } }) : null);
 
 /** The body of {@link startHostSession}, callable from another mutation that starts an agent for its own purpose. */
 export const startHostSessionFor = async (
@@ -236,8 +232,8 @@ export const startHostSessionFor = async (
         return { claimedAt, started: true, threadId: threadId as string };
     }
 
-    // The project's option, for the caller, when the caller did not say. A fork asks through its source chat, never through the project.
-    const inOwnWorktree = args.worktree ?? (project !== null && args.forkOfThreadId === undefined && (await projectOptionFor(ctx, project, userId)));
+    // The project's option, for the caller, when the caller did not say. (A fork returned above, and asks through its source chat.)
+    const inOwnWorktree = args.worktree ?? (project !== null && (await worktreeOptionFor(ctx, project, userId)));
     const call = await openHostSession(
         ctx,
         {

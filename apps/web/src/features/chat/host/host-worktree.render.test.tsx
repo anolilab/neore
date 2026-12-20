@@ -115,6 +115,15 @@ describe("a thread whose worktree is not live", () => {
         expect(screen.getByRole("button", { name: "Worktree: Making a worktree…" })).toBeTruthy();
     });
 
+    it("says nothing is being made when the session ended before the computer reported", async () => {
+        render(<HostWorktreeView ended worktree={{}} />);
+
+        expect(screen.getByRole("button", { name: "Worktree: No worktree" })).toBeTruthy();
+        await open();
+        expect(await screen.findByText("The worktree could not be made.")).toBeTruthy();
+        expect(screen.queryByText("Making this thread's worktree")).toBeNull();
+    });
+
     it("gives a failed one's reason from the fixed list in the person's words, never the text it was stored with", async () => {
         render(<HostWorktreeView worktree={{ reason: "git is not installed on this computer", state: "failed" }} />);
         await open();

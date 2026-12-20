@@ -36233,6 +36233,10 @@ msgstr "无法从这里为该提交打开拉取请求。"
 msgid "That commit message is too long."
 msgstr "该提交信息太长。"
 
+#: src/features/chat/host/start-refusal.ts
+msgid "That computer cannot run this thread in its own worktree. Update the Neore app on it, or start the thread from a computer that can."
+msgstr "那台电脑无法在独立的工作树中运行此对话。请更新它上面的 Neore 应用，或从支持的电脑启动该对话。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "That computer is busy. Try again in a moment."
 msgstr "那台电脑正忙。请稍后重试。"
@@ -36448,6 +36452,7 @@ msgstr "智能体已确认：{0} 现为 {1}。"
 msgid "The agent confirmed. Waiting for {0} to show {1}."
 msgstr "智能体已确认。正在等待 {0} 显示 {1}。"
 
+#: src/features/chat/host/start-refusal.ts
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "The agent could not be started on that computer."
 msgstr "无法在那台电脑上启动代理。"

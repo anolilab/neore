@@ -81,6 +81,7 @@ const MODEL = "openai/gpt-4.1-mini";
 const OTHER_MODEL = "google/gemini-2.0-flash-001";
 const NOT_ALLOWED = /does not allow agents on your computer/u;
 const NOT_APPROVED = /not approved/u;
+const HEX_ID = /^[\da-f]{8}$/u;
 const NOT_ONLINE = /not online/u;
 const ALREADY_MADE = /already made/u;
 const NOT_IN_PROJECT = /not allowed in this conversation's project/u;
@@ -2060,6 +2061,52 @@ describe("/clear on a coding agent's thread", () => {
 
         expect(after).toMatchObject({ worktreeId: "0a1b2c3d" });
         expect((JSON.parse(start?.envelope as string) as { input: Row }).input.worktree).toEqual({ branch: "neore/0a1b2c3d", id: "0a1b2c3d" });
+    });
+
+    it("asks for a worktree for the new thread of a cloud chat filed in a project whose option is on, and for none when it is off", async () => {
+        const device = await pairedDevice(ownerId);
+        const projectId = (await run(
+            async (ctx) => await ctx.db.insert("projects", { createdAt: 0, hostWorktrees: true, title: "Billing", userId: ownerId }),
+        )) as string;
+        const source = await cloudThread();
+
+        await run(async (ctx) => {
+            await ctx.db.patch("devices", device.deviceId, { hostProtocol: MIN_WORKTREE_PROTOCOL });
+            await ctx.db.patch("threads", source as never, { projectId });
+        });
+
+        const result = await switchTo(source, hostTarget(device));
+        const [session] = await sessionsOf(result.forkedThreadId as string);
+
+        expect(session?.worktreeId).toMatch(HEX_ID);
+
+        await run(async (ctx) => {
+            await ctx.db.patch("projects", projectId as never, { hostWorktrees: false });
+        });
+
+        const second = await switchTo(await cloudThread(), hostTarget(device));
+        const [plain] = await sessionsOf(second.forkedThreadId as string);
+
+        expect(plain?.worktreeId).toBeUndefined();
+    });
+
+    it("refuses that switch on a computer that cannot make the worktree, and makes no thread", async () => {
+        const device = await pairedDevice(ownerId);
+        const projectId = (await run(
+            async (ctx) => await ctx.db.insert("projects", { createdAt: 0, hostWorktrees: true, title: "Billing", userId: ownerId }),
+        )) as string;
+        const source = await cloudThread();
+
+        await run(async (ctx) => {
+            await ctx.db.patch("devices", device.deviceId, { hostProtocol: MIN_WORKTREE_PROTOCOL - 1 });
+            await ctx.db.patch("threads", source as never, { projectId });
+        });
+
+        const threadsBefore = await rows("threads");
+
+        await expect(switchTo(source, hostTarget(device))).rejects.toThrow("worktree");
+        expect(await rows("threads")).toHaveLength(threadsBefore.length);
+        expect(await rows("acpSessions")).toHaveLength(0);
     });
 
     it("refuses /clear on a computer that cannot make the thread's worktree, and opens no session in the shared folder", async () => {

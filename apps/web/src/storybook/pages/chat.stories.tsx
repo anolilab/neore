@@ -499,8 +499,8 @@ export const HostThreadComposer: Story = {
 const hostThreadWithWorktree = (worktree: HostWorktreeInfo): Story["parameters"] => {
     return {
         // The host composer's textarea carries `role="combobox"` (axe `aria-allowed-role`): it predates these stories, as in `HostThreadHeader`.
-        // Axe checks the worktree chip alone.
-        a11y: { context: { include: ['[aria-label^="Worktree"]'] } },
+        // Axe checks the worktree chip and its popup alone.
+        a11y: { context: { include: ['[aria-label^="Worktree"]', '[role="dialog"]'] } },
         msw: {
             handlers: {
                 gateway: gatewayModelsHandler(),

@@ -8,6 +8,7 @@
  * The computer's own switch for the folder still has the last word (`acp_worktree.rs`).
  */
 import type { Doc } from "../../_generated/dataModel";
+import type { QueryCtx } from "../../_generated/server";
 
 /** The most organization projects one person keeps an option for. Past it a new one is refused, never an old one dropped. */
 export const MAX_PROJECT_WORKTREE_OPTIONS = 200;
@@ -29,3 +30,10 @@ export const worktreeOptionOf = (project: ProjectScope & { _id: string }, settin
 
     return project.hostWorktrees === true;
 };
+
+/**
+ * Whether new threads in `project` start in their own worktree for `userId`. Their settings are read only when the project is an
+ * organization's: this is the one place that decides whose entry is read, so a start, a switch to a computer and the web's query agree.
+ */
+export const worktreeOptionFor = async (ctx: Pick<QueryCtx, "db">, project: ProjectScope & { _id: string }, userId: string): Promise<boolean> =>
+    worktreeOptionOf(project, project.organizationId ? await ctx.db.userSettings.findFirst({ where: { userId } }) : null);

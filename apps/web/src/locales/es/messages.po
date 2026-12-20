@@ -36233,6 +36233,10 @@ msgstr "Para ese commit no se puede abrir un pull request desde aquí."
 msgid "That commit message is too long."
 msgstr "Ese mensaje de commit es demasiado largo."
 
+#: src/features/chat/host/start-refusal.ts
+msgid "That computer cannot run this thread in its own worktree. Update the Neore app on it, or start the thread from a computer that can."
+msgstr "Ese ordenador no puede ejecutar este hilo en su propio worktree. Actualiza la app de Neore en él o inicia el hilo desde un ordenador que pueda."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "That computer is busy. Try again in a moment."
 msgstr "Ese ordenador está ocupado. Inténtalo de nuevo en un momento."
@@ -36448,6 +36452,7 @@ msgstr "El agente confirmó: {0} ahora es {1}."
 msgid "The agent confirmed. Waiting for {0} to show {1}."
 msgstr "El agente confirmó. Esperando a que {0} muestre {1}."
 
+#: src/features/chat/host/start-refusal.ts
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "The agent could not be started on that computer."
 msgstr "No se pudo iniciar el agente en ese ordenador."

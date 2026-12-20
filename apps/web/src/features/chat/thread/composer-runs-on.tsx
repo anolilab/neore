@@ -128,7 +128,7 @@ const startHost = async (
  * approved agent are listed, and one limited to some projects offers those projects instead.
  */
 const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> = ({ disabled = false, projectId }) => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
     const crpc = useCRPC();
     const navigate = useNavigate();
     // The clock the online check reads: it moves while the menu is open, so a heartbeat that lapses disables its computer.
@@ -172,7 +172,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
     // would run on the reconnect, perhaps after an account switch, and spend the new account's start slots.
     const start = useMutation(crpc.acp.remote.startHostSession.mutationOptions({ networkMode: "always", retry: 0 }, { onlineOnly: true }));
     // What a refused start says: the worktree refusal in the person's words, any other as the backend worded it.
-    const describeError = (error: unknown): string => startRefusalText(error, t);
+    const describeError = (error: unknown): string => startRefusalText(error, i18n);
     const lock = useHostStartStore((state) => state.account);
     const starting = lock !== undefined && lock.epoch === epoch && lock.userId === userId;
 

@@ -48,6 +48,8 @@ const option = await import("./worktree-option");
 const { MAX_PROJECT_WORKTREE_OPTIONS, worktreeOptionOf } = await import("./lib/worktree-option");
 const { WORKTREE_UNAVAILABLE_NOTICE, worktreeIdOf } = await import("./lib/worktree");
 const { forViewer } = await import("../projects/machine-location");
+const { updateProject } = await import("../agent/projects");
+const { collectOwnedProjectsForExport } = await import("../projects/gdpr");
 
 registerModule(registry, "acp_calls", calls);
 registerModule(registry, "acp_ingest", await import("./ingest"));
@@ -245,18 +247,40 @@ describe("a personal project's option", () => {
         expect(await rows("userSettings")).toHaveLength(0);
     });
 
-    it("is neither read nor shown across a move into an organization, and is off again when the project comes back", async () => {
+    it("is turned off by a move into an organization, and stays off when the project comes back, so it never carries across a move", async () => {
+        const projectId = await insertProject({ hostWorktrees: true });
+        const move = async (organizationId: string) =>
+            await run(async (ctx) => await ctx.runMutation(updateProject, { patch: { organizationId }, projectId: projectId as never }));
+
+        expect(await optionOf(ownerId, projectId)).toBe(true);
+
+        await move("org-a");
+        expect(await fieldOf("projects", {}, "hostWorktrees")).toBe(false);
+
+        await move("");
+        expect(await fieldOf("projects", {}, "hostWorktrees")).toBe(false);
+        expect(await optionOf(ownerId, projectId)).toBe(false);
+    });
+
+    it("is hidden from the other members of an organization, and read from the row only while the project is personal", async () => {
         const projectId = await insertProject({ hostWorktrees: true });
         const row = (await rowOf("projects")) as Row;
 
-        // A member's view of the row does not carry the owner's option.
         expect(forViewer(row, "someone-else")).not.toHaveProperty("hostWorktrees");
         expect(forViewer(row, ownerId)).toHaveProperty("hostWorktrees", true);
-
-        // In an organization the row's value is never read, whatever it holds.
-        expect(worktreeOptionOf({ _id: projectId, hostWorktrees: row.hostWorktrees, organizationId: "org-a" }, null)).toBe(false);
-        // A project moved out of one keeps "" and reads as personal, by `||`.
+        expect(worktreeOptionOf({ _id: projectId, hostWorktrees: true, organizationId: "org-a" }, null)).toBe(false);
+        // A project moved out of an organization keeps "" and reads as personal, by `||`.
         expect(worktreeOptionOf({ _id: projectId, hostWorktrees: true, organizationId: "" }, null)).toBe(true);
+    });
+
+    it("is exported with the owner's projects, only while it is on", async () => {
+        const on = await insertProject({ hostWorktrees: true, title: "On" });
+        const off = await insertProject({ title: "Off" });
+        const exported = (await run(async (ctx) => await ctx.runQuery(collectOwnedProjectsForExport, { userId: ownerId }))) as { projects: Row[] };
+        const optionIn = (projectId: string) => exported.projects.find((project) => project.projectId === projectId)?.hostWorktrees;
+
+        expect(optionIn(on)).toBe(true);
+        expect(optionIn(off)).toBeUndefined();
     });
 });
 

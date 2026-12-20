@@ -84,7 +84,7 @@ const SELECT_CLASS = "border-input bg-background h-9 max-w-full min-w-0 rounded-
  * backend checks the choice again, both that they may use the project and that the computer is allowed in it.
  */
 export const StartAgents: FC<{ device: DeviceView; online: boolean }> = ({ device, online }) => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
     const crpc = useCRPC();
     const navigate = useNavigate();
     const { close: closeSettings } = useModalState("settings");
@@ -162,7 +162,7 @@ export const StartAgents: FC<{ device: DeviceView; online: boolean }> = ({ devic
                                         ...(projectId !== undefined && { projectId: projectId as Id<"projects"> }),
                                     },
                                     {
-                                        onError: (error) => toast.error(startRefusalText(error, t)),
+                                        onError: (error) => toast.error(startRefusalText(error, i18n)),
                                         onSuccess: (result) => {
                                             if (result.threadId === undefined) {
                                                 return;
