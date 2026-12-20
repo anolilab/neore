@@ -362,6 +362,7 @@ fn names_are_cleaned_cut_and_checked() {
             "__proto__": {{"command": "node"}},
             "constructor": {{"serverUrl": "https://a.example.com/x", "command": "node"}},
             "prototype": {{"command": "node"}},
+            "toString": {{"command": "node"}},
             "{long}": {{"command": "node"}}
         }}}}"#
     );
@@ -384,6 +385,7 @@ fn names_are_cleaned_cut_and_checked() {
                 vec![Issue::ReservedName, Issue::AmbiguousTransport]
             ),
             ("prototype", vec![Issue::ReservedName]),
+            ("toString", vec![Issue::ReservedName]),
             (&long[..MAX_NAME_CHARS], vec![]),
         ]
     );
