@@ -3,7 +3,7 @@ import { expect, fn, userEvent, within } from "storybook/test";
 
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunoraHandlers } from "@/storybook/lunora";
-import { transitionsEnded } from "@/storybook/play";
+import { animationsEnded } from "@/storybook/play";
 
 import GroupHeader from "./group-header";
 import type { BranchNode, CollectionSummary, ThreadGroup } from "./types";
@@ -103,12 +103,12 @@ export const ActionsMenu: Story = {
     play: async ({ canvas }) => {
         await userEvent.click(await canvas.findByRole("button", { name: "Actions for collection Release" }));
 
-        const menu = within(document.body);
+        const popup = await within(document.body).findByRole("menu");
+        const menu = within(popup);
 
-        const rename = await menu.findByRole("menuitem", { name: "Rename" });
-
-        await transitionsEnded(rename);
-        await expect(rename).toBeVisible();
+        // The menu fades in with a CSS animation on the popup, above its items: they are visible once it has ended, which a loaded runner can hold back.
+        await animationsEnded(popup);
+        await expect(await menu.findByRole("menuitem", { name: "Rename" })).toBeVisible();
         await expect(menu.getByRole("menuitem", { name: "Archive all" })).toBeVisible();
         await expect(menu.getByRole("menuitem", { name: "Delete collection" })).toBeVisible();
     },
