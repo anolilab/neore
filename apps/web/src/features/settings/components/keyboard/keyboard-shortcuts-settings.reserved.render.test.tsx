@@ -143,7 +143,7 @@ describe("KeyboardShortcutsSettings reserved chords", () => {
         });
     });
 
-    it("drops the note when the chord is changed or cleared", async () => {
+    it("drops the note when the chord is changed", async () => {
         renderForm();
         record("Increase Reasoning Effort", { ctrlKey: true, key: "w" });
         await waitFor(() => {

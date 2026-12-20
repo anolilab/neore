@@ -26,8 +26,7 @@ export interface ReservedChordEnvironment {
  * Browser tab and window chords on Windows and Linux. Chromium keeps these commands for the browser and never sends them to the page
  * (`kReservedCommandIds` in `IsReservedCommand`: close tab, close window, new tab, new window, incognito window, restore tab, next and
  * previous tab, cycle tabs): https://chromium.googlesource.com/chromium/src/+/refs/heads/main/chrome/browser/ui/accelerator_table.cc
- * The chords come from the same file's accelerator table (Ctrl+W, Ctrl+F4, Ctrl+Shift+W, Ctrl+T, Ctrl+N, Ctrl+Shift+N, Ctrl+Shift+T,
- * Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PageDown, Ctrl+PageUp) and Chrome's shortcut list, which covers "Windows & Linux":
+ * The chords come from the same file's accelerator table and Chrome's shortcut list, which covers "Windows & Linux":
  * https://support.google.com/chrome/answer/157179
  * `Alt+F4` is not here: on Linux the window manager decides, and Windows takes it as a system chord below.
  */
@@ -46,9 +45,8 @@ const BROWSER_CHORDS_WINDOWS_LINUX = [
 ];
 
 /**
- * The same reserved commands on a Mac, where Command is the accelerator and the recorder writes it as `ctrl`: Command+W, Shift+W, T,
- * Shift+T, N, Shift+N, Option+Right and Left arrow (next and previous tab). Reserved commands: the Chromium file above. Chords:
- * https://support.google.com/chrome/answer/157179 (Mac section). Quit (Command+Q) is a system chord below.
+ * The same reserved commands on a Mac, where Command is the accelerator and the recorder writes it as `ctrl`. Reserved commands: the
+ * Chromium file above. Chords: https://support.google.com/chrome/answer/157179 (Mac section). Quit (Command+Q) is a system chord below.
  */
 const BROWSER_CHORDS_MAC = ["ctrl+w", "ctrl+shift+w", "ctrl+t", "ctrl+shift+t", "ctrl+n", "ctrl+shift+n", "ctrl+alt+arrowright", "ctrl+alt+arrowleft"];
 
@@ -118,10 +116,6 @@ const identityOf = (chord: string, isMac: boolean): string => {
  * binding stays allowed, so a chord that is not listed is not promised to work.
  */
 export const reservedChordReason = (chord: string, { inDesktopShell, platform }: ReservedChordEnvironment): ReservedChordReason | undefined => {
-    if (!chord.trim()) {
-        return undefined;
-    }
-
     const identity = identityOf(chord, platform === "macos");
 
     if (platform === "macos") {
