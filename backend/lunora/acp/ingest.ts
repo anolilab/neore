@@ -155,9 +155,7 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
         const reportedAt = open.capabilities ? Math.min(open.capabilities.reportedAt, now) : 0;
         const newerReport = open.capabilities !== undefined && reportedAt > (existing.capabilities?.reportedAt ?? 0);
         const opened = existing.status === "starting";
-        // What the computer says of the worktree this session was started for, once, as it opens: the branch it made (a name git takes, never a
-        // path), or that the session runs in the shared folder itself (the folder is not a repository, or has no commit; or a build that did not
-        // read the key). A session that asked for none ignores the field.
+        // Once, as the session opens; a session that asked for no worktree ignores the field.
         const worktreeFields = opened && existing.worktreeId !== undefined ? worktreeOpenFields(open.worktree) : {};
 
         // A session the backend started with a saved session id (`openHostSession` records it on the row) that the agent

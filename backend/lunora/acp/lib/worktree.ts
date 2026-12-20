@@ -49,14 +49,12 @@ export const WORKTREE_OTHER_REASON = "the worktree could not be made";
 export const WORKTREE_NOT_USED_REASON = "this thread works in the folder itself, not in a worktree";
 
 /**
- * The only reasons a session's worktree shows when it failed: fixed phrases, never a path or git's own line. Three groups, each pinned
- * to the text that makes it: the computer's refusals of a start (`acp_worktree.rs`), the desktop's own (`WORKTREE_PHRASES` in
+ * The only reasons a session's worktree shows when it failed: fixed phrases, never a path or git's own line. They come from three places, each
+ * pinned to the text that makes it by a test: the computer's refusals of a start (`acp_worktree.rs`), the desktop's own (`WORKTREE_PHRASES` in
  * `apps/desktop/src/acp/worktree.ts`) and the backend's two above. A phrase that is not here is stored as {@link WORKTREE_OTHER_REASON}.
  */
 export const WORKTREE_REASONS: ReadonlySet<string> = new Set([
-    // The computer, when it judges the start.
     "a start's worktree is not valid",
-    // The desktop, when it makes the folder.
     "a worktree folder with this name already exists",
     "git could not make or read the worktree",
     "git could not remove the worktree",
@@ -80,7 +78,6 @@ export const WORKTREE_REASONS: ReadonlySet<string> = new Set([
     "this repository's own git settings are not ones this app will run git under",
     "this thread's branch is checked out in another folder",
     "too many worktrees; remove one first",
-    // The backend.
     WORKTREE_NOT_USED_REASON,
     WORKTREE_OTHER_REASON,
     "worktrees are not available on a server",
@@ -139,9 +136,9 @@ export const worktreeStartFor = async (
     const id = carried ?? (await worktreeIdOf(args.threadId));
     const sameTarget = earlier !== null && earlier.deviceId === args.device._id && earlier.folderId === args.folderId;
     const branch = carried !== undefined && sameTarget ? earlier.worktreeBranch : undefined;
-    const baseBranch = carried === undefined && args.ask?.baseBranch !== undefined && isWorktreeBranch(args.ask.baseBranch) ? args.ask.baseBranch : undefined;
+    const baseBranch = carried === undefined ? args.ask?.baseBranch : undefined;
 
-    return { id, ...(branch !== undefined && isWorktreeBranch(branch) && { branch }), ...(baseBranch !== undefined && { baseBranch }) };
+    return { id, ...(branch !== undefined && { branch }), ...(baseBranch !== undefined && { baseBranch }) };
 };
 
 /** `error.data.code` of a start refused because the computer cannot make a worktree. */

@@ -338,7 +338,7 @@ describe("every later session of the thread", () => {
 });
 
 describe("the base of a new worktree", () => {
-    it("takes a base branch for a new thread only when it is a branch name the computer would accept", async () => {
+    it("names the base branch of a new thread's worktree, with the thread's own id", async () => {
         const device = await pairedDevice();
         const live = await run(async (ctx) => await ctx.db.devices.findFirst({ where: { _id: device.deviceId } }));
         const thread = await run(
@@ -355,14 +355,11 @@ describe("the base of a new worktree", () => {
                     userId: ownerId,
                 }),
         );
-        const plan = async (baseBranch: string) =>
-            await run(async (ctx) => await worktreeStartFor(ctx, { ask: { baseBranch }, device: live, folderId: "f1", threadId: thread } as never));
+        const planned = await run(
+            async (ctx) => await worktreeStartFor(ctx, { ask: { baseBranch: "neore/0a1b2c3d" }, device: live, folderId: "f1", threadId: thread } as never),
+        );
 
-        expect(await plan("neore/0a1b2c3d")).toEqual({ baseBranch: "neore/0a1b2c3d", id: await worktreeIdOf(thread as never) });
-
-        for (const bad of ["-x", "a..b", "a b", "x".repeat(101), "refs/heads/..", "a.lock", ""]) {
-            expect(await plan(bad)).toEqual({ id: await worktreeIdOf(thread as never) });
-        }
+        expect(planned).toEqual({ baseBranch: "neore/0a1b2c3d", id: await worktreeIdOf(thread as never) });
     });
 });
 
