@@ -138,21 +138,31 @@ describe("a bot with two owner rows", () => {
 
 describe("account conversion in batches", () => {
     it("moves a guest's many global rows over several calls, never more than a batch at a time", async () => {
-        expect.assertions(3);
+        expect.assertions(6);
 
         const guest = "guest-with-many-bots";
+        const total = 250;
 
         await harness.run(async (ctx: any) => {
-            for (let i = 0; i < 250; i += 1) {
+            for (let i = 0; i < total; i += 1) {
                 await ctx.db.insert("botOwners", { botId: `guest-bot-${i}`, createdAt: 1, ownerId: guest });
             }
         });
 
-        const first = await reassignAsMerge(guest, OWNER);
-        const second = await reassignAsMerge(guest, OWNER);
+        // A call is bounded by the D1 queries it may spend (and by `REASSIGN_BATCH` rows), so how many calls the move takes is not
+        // fixed: the merge repeats the step until `done`, as this does.
+        const calls: { done: boolean; reassigned: number }[] = [];
 
-        expect(first).toEqual({ done: false, reassigned: 200 });
-        expect(second).toEqual({ done: true, reassigned: 50 });
+        for (let call = 0; call < 40 && calls.at(-1)?.done !== true; call += 1) {
+            calls.push((await reassignAsMerge(guest, OWNER)) as { done: boolean; reassigned: number });
+        }
+
+        expect(calls.length).toBeGreaterThan(1);
+        expect(calls.at(-1)?.done).toBe(true);
+        // Every call but the last stopped with rows left, and none moved more than a batch.
+        expect(calls.slice(0, -1).every((call) => !call.done && call.reassigned > 0)).toBe(true);
+        expect(Math.max(...calls.map((call) => call.reassigned))).toBeLessThanOrEqual(200);
+        expect(calls.reduce((sum, call) => sum + call.reassigned, 0)).toBe(total);
 
         const left = await harness.run(async (ctx: any) => await ctx.db.botOwners.findMany({ where: { ownerId: guest } }));
 
