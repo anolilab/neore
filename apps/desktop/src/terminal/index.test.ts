@@ -450,7 +450,18 @@ describe.skipIf(process.platform === "win32")("a terminal on a server", () => {
         it("is revoked when the shell ends, so a new shell must be allowed again", async () => {
             await invoke(TERMINAL_CHANNEL.allowProgramCopy, pageEvent());
             hosts[0]?.emit({ exitCode: 255, signal: 0, type: "exit" });
+
+            // Before the next start: starting a shell must not be what takes the grant away.
+            expect(await programCopy()).toBe(false);
+
             await startShell();
+
+            expect(await programCopy()).toBe(false);
+            expect(fake.copied).toEqual([]);
+        });
+
+        it("is refused once the shell has ended, even if it was never allowed", async () => {
+            hosts[0]?.emit({ exitCode: 255, signal: 0, type: "exit" });
 
             expect(await programCopy()).toBe(false);
             expect(fake.copied).toEqual([]);
@@ -459,9 +470,13 @@ describe.skipIf(process.platform === "win32")("a terminal on a server", () => {
         it("is revoked when the page reloads", async () => {
             await invoke(TERMINAL_CHANNEL.allowProgramCopy, pageEvent());
             loadEvent(lastWindow(), "did-start-loading");
+
+            expect(await programCopy()).toBe(false);
+
             await startShell();
 
             expect(await programCopy()).toBe(false);
+            expect(fake.copied).toEqual([]);
         });
 
         it("is gone with the window, and a reopened window starts without it", async () => {
