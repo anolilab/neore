@@ -25,7 +25,7 @@ export interface NativeBridge {
     device?: NativeDeviceRelay;
     /** The OS accent colour as `#rrggbb`, or `null` when the OS has none. Only with the `system-accent` capability. */
     getSystemAccentColor?: () => Promise<string | null>;
-    /** The page's own questions to this computer, apart from the signed device relay. Only with the `mcp-import` capability. */
+    /** The page's own questions to this computer, apart from the signed device relay. Each member only with its own capability (`mcp-import`, `host-files`). */
     hostLocal?: NativeHostLocal;
     /** Which targets can open a folder of this computer. Only with the `open-folder` capability. */
     listOpenTargets?: (request: { deviceId: string }) => Promise<unknown>;
@@ -85,9 +85,32 @@ export interface NativeMcpImportRequest {
     tools: ReadonlyArray<string>;
 }
 
+/** A short ticket the backend signed for one open thread's folder: ids and times, never a path. The computer checks it. */
+export interface NativeFilesTicket {
+    payload: string;
+    signature: string;
+}
+
+/** What the page asks of the files of an open thread on this computer: an operation and a path relative to the thread's folder. Never a folder. */
+export interface NativeHostFilesRequest {
+    after?: string;
+    limit?: number;
+    op: "list" | "read" | "search";
+    query?: string;
+    rel?: string;
+    ticket: NativeFilesTicket;
+}
+
+/** `meta` describes the answer (`device-core/src/folder_view.rs`); `bytes` is set for text, an image or a PDF. Held in component state only, never stored. */
+export interface NativeHostFilesReply {
+    bytes?: Uint8Array;
+    meta: unknown;
+}
+
 /** `apps/desktop/src/preload.ts#hostLocal`. */
 export interface NativeHostLocal {
-    mcpImport: (request: NativeMcpImportRequest) => Promise<unknown>;
+    hostFiles?: (request: NativeHostFilesRequest) => Promise<NativeHostFilesReply>;
+    mcpImport?: (request: NativeMcpImportRequest) => Promise<unknown>;
 }
 
 /** A reply shorter than this finished while the user was probably still watching. */

@@ -22,7 +22,7 @@ use device_core::acp_install::InstallRequest;
 use device_core::acp_install_npm::NpmInstallRequest;
 use device_core::acp_permission::PermissionRequest;
 use device_core::acp_terminal::TerminalRequest;
-use device_core::engine::{HostSpec, SettingsUpdate};
+use device_core::engine::{FilesRequest, HostSpec, SettingsUpdate};
 use device_core::envelope::Signed;
 use device_core::fs::MediaRead;
 use device_core::install::{Bundle, Root};
@@ -85,6 +85,13 @@ pub struct AcpMedia {
     pub name: String,
     pub size: f64,
     pub status: String,
+}
+
+/// One answer of the files view (`folderFiles`): `meta` is JSON, `bytes` is set only for a read that gave text, an image or a PDF.
+#[napi(object)]
+pub struct HostFilesAnswer {
+    pub bytes: Option<Buffer>,
+    pub meta: String,
 }
 
 fn media_result(read: MediaRead) -> AcpMedia {
@@ -1101,6 +1108,42 @@ impl DeviceCore {
     #[napi]
     pub fn acp_permission_cancel_session(&self, session_id: String) {
         self.state.acp_permission_cancel_session(&session_id);
+    }
+
+    /// Judges a files ticket (`{ payload, signature }`) as a read would and reads nothing: JSON `{ folderId, folderLabel }` of the
+    /// folder it is for, or an error. The window asks the person about that folder before the first read.
+    #[napi]
+    pub fn folder_files_check(&self, payload: String, signature: String) -> Result<String> {
+        let check = self
+            .state
+            .folder_files_check(&Signed { payload, signature })
+            .map_err(Error::from_reason)?;
+
+        to_json(&check)
+    }
+
+    /// One list, read or search of the open session's folder for the window (`request` is JSON `{ op, rel?, after?, limit?, query? }`),
+    /// judged against a signed files ticket. Runs on the blocking pool: a file can be large. The answer goes back to the caller only.
+    #[napi]
+    pub fn folder_files<'env>(
+        &self,
+        env: &'env Env,
+        payload: String,
+        signature: String,
+        request: String,
+    ) -> Result<PromiseRaw<'env, HostFilesAnswer>> {
+        let state = Arc::clone(&self.state);
+        let request: FilesRequest = serde_json::from_str(&request)
+            .map_err(|_| Error::from_reason("the files request is malformed"))?;
+
+        blocking(env, move || {
+            let answer = state.folder_files(&Signed { payload, signature }, &request)?;
+
+            Ok(HostFilesAnswer {
+                bytes: answer.bytes.map(Buffer::from),
+                meta: answer.meta,
+            })
+        })
     }
 
     /// The agent of a session a verified `acp_start` announced has started. `false` for any other id: the report alone opens

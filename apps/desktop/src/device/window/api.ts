@@ -87,6 +87,8 @@ export interface DeviceWindowApi {
     /** Asks for a file to save to, then downloads the server folder into it as a tar. `null` when cancelled. */
     hostDownload: (deviceId: string, path: string) => Promise<Download | null>;
     hostFileRead: (deviceId: string, path: string) => Promise<FileRead>;
+    /** When the page last looked at each folder this run, by folder id (milliseconds since the epoch). */
+    hostFilesLast: () => Promise<Record<string, number>>;
     hostFilesList: (deviceId: string, path: string, after?: string) => Promise<FilesPage>;
     hostForgetKey: (deviceId: string) => Promise<void>;
     hostRemove: (deviceId: string) => Promise<void>;

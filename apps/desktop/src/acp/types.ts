@@ -72,6 +72,8 @@ export interface AcpWorktree {
 
 /** What the person switched on for one approved folder. */
 export interface FolderFeatures {
+    /** This computer's own window may show the files of an open thread of the folder. */
+    files?: boolean;
     worktrees: boolean;
 }
 

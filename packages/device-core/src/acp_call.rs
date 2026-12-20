@@ -800,7 +800,10 @@ mod tests {
     fn with_worktrees_on(settings: &mut Settings) {
         settings.folder_features.insert(
             "f1".into(),
-            crate::acp_worktree::FolderFeatures { worktrees: true },
+            crate::acp_worktree::FolderFeatures {
+                worktrees: true,
+                ..Default::default()
+            },
         );
     }
 

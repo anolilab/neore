@@ -38,6 +38,7 @@ pub mod egress;
 pub mod engine;
 #[cfg(feature = "keychain")]
 pub mod envelope;
+pub mod folder_view;
 pub mod frame;
 pub mod fs;
 pub mod global_instructions;
@@ -57,6 +58,7 @@ pub mod mcp_import;
 pub mod media;
 pub mod outbox;
 pub mod sandbox;
+pub mod secret_names;
 pub mod shell;
 #[cfg(feature = "keychain")]
 pub mod ssh;

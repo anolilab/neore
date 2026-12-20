@@ -29,6 +29,8 @@ pub enum Domain {
     Upload,
     /// The question a computer asks about the threads of its worktrees, and its report of what it did with them (`/hosts/worktree-state`).
     WorktreeState,
+    /// A short ticket that lets this computer's own window look at the files of one open session (`FilesTicket`).
+    Files,
 }
 
 impl Domain {
@@ -41,6 +43,7 @@ impl Domain {
             Domain::Turn => "neore-device:turn:v1\n",
             Domain::Upload => "neore-device:upload:v1\n",
             Domain::WorktreeState => "neore-device:worktree_state:v1\n",
+            Domain::Files => "neore-device:files:v1\n",
         }
     }
 }
@@ -171,7 +174,7 @@ impl NonceSet {
 
 /// The backend<->desktop protocol this build reports in its signed manifest. It moves when the backend must treat an
 /// older app as outdated; it is NOT the desktop<->SSH-host wire version (`host::PROTOCOL_VERSION`).
-pub const BACKEND_PROTOCOL_VERSION: u32 = 7;
+pub const BACKEND_PROTOCOL_VERSION: u32 = 8;
 
 /// How far ahead of this computer's clock the backend's signing time must be before the clock is blamed.
 const CLOCK_SKEW_NOTICE_MS: u64 = 2 * 60 * 1000;
@@ -244,6 +247,77 @@ pub fn verify_call_unrecorded(
     Ok(call)
 }
 
+/// How long a files ticket lives, from the time the backend signed it.
+pub const FILES_TICKET_LIFETIME_MS: u64 = 5 * 60 * 1000;
+const FILES_ID_MAX: usize = 128;
+
+/// What the backend signs so that this computer's window may look at the files of one open session: ids and times, never a
+/// path, a name or content. One ticket serves many requests until it expires, so it spends no nonce; its replay defence is
+/// the expiry, the session that must be open now, and the folder's switch.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilesTicket {
+    pub device_id: String,
+    pub expires_at: u64,
+    pub folder_id: String,
+    pub issued_at: u64,
+    pub kind: String,
+    pub nonce: String,
+    pub session_id: String,
+    pub v: u8,
+    #[serde(default)]
+    pub worktree_id: Option<String>,
+}
+
+/// Checks a ticket for this device: signature under the `files` domain, shape, device, and expiry. Whether the session is
+/// open, the folder's switch is on and the folder is approved is the caller's to check.
+pub fn verify_files_ticket(
+    secret: &str,
+    device_id: &str,
+    signed: &Signed,
+    now: u64,
+) -> Result<FilesTicket, String> {
+    if !verify(secret, Domain::Files, &signed.payload, &signed.signature) {
+        return Err("the ticket is not signed for this device".into());
+    }
+
+    let ticket: FilesTicket =
+        serde_json::from_str(&signed.payload).map_err(|_| "the ticket is malformed")?;
+    let id_ok = |id: &str| (1..=FILES_ID_MAX).contains(&id.len());
+
+    if ticket.v != 1
+        || ticket.kind != "files"
+        || ticket.device_id != device_id
+        || !id_ok(&ticket.session_id)
+        || !id_ok(&ticket.folder_id)
+        || ticket.worktree_id.as_deref().is_some_and(|id| !id_ok(id))
+        || !(1..=FILES_ID_MAX).contains(&ticket.nonce.len())
+    {
+        return Err("the ticket is not for this device".into());
+    }
+
+    if ticket.expires_at <= now {
+        return Err(format!(
+            "the ticket has expired{}",
+            clock_hint(ticket.issued_at, now)
+        ));
+    }
+
+    if ticket.expires_at > now + MAX_ENVELOPE_AHEAD_MS {
+        return Err(format!(
+            "the ticket expires too far ahead{}",
+            clock_hint(ticket.issued_at, now)
+        ));
+    }
+
+    // The backend signs five minutes; a longer life is not one of its tickets.
+    if ticket.expires_at > ticket.issued_at.saturating_add(FILES_TICKET_LIFETIME_MS) {
+        return Err("the ticket lives longer than the backend signs".into());
+    }
+
+    Ok(ticket)
+}
+
 pub fn sign_value(secret: &str, domain: Domain, value: &Value) -> Signed {
     let payload = value.to_string();
     let signature = sign(secret, domain, &payload);
@@ -295,6 +369,46 @@ mod tests {
             ),
             "77804c01580db102373da77dce6870b801a1c0e4f4bde4209470865ebf646b5d"
         );
+        assert_eq!(
+            sign(SECRET, Domain::Files, r#"{"v":1,"kind":"files"}"#),
+            "1306dc43f4db8a468d039422f368cd6a8070ae51b2f335574c1bfc6480d6ca3e"
+        );
+    }
+
+    fn files_ticket(overrides: Value) -> Signed {
+        let mut base = json!({
+            "v": 1, "kind": "files", "deviceId": "dev1", "sessionId": "s1", "folderId": "f1",
+            "issuedAt": 1_000, "expiresAt": 1_000 + FILES_TICKET_LIFETIME_MS, "nonce": "n1"
+        });
+
+        for (key, value) in overrides.as_object().unwrap() {
+            base[key] = value.clone();
+        }
+
+        sign_value(SECRET, Domain::Files, &base)
+    }
+
+    #[test]
+    fn a_files_ticket_is_good_until_it_expires_and_is_not_used_up() {
+        let signed = files_ticket(json!({ "worktreeId": "0a1b2c3d" }));
+
+        // The same ticket serves many requests: no nonce is spent.
+        for now in [2_000, 3_000, 1_000 + FILES_TICKET_LIFETIME_MS - 1] {
+            let ticket = verify_files_ticket(SECRET, "dev1", &signed, now).unwrap();
+
+            assert_eq!(
+                (ticket.session_id.as_str(), ticket.folder_id.as_str()),
+                ("s1", "f1")
+            );
+            assert_eq!(ticket.worktree_id.as_deref(), Some("0a1b2c3d"));
+        }
+
+        assert!(
+            verify_files_ticket(SECRET, "dev1", &files_ticket(json!({})), 2_000)
+                .unwrap()
+                .worktree_id
+                .is_none()
+        );
     }
 
     #[test]
@@ -321,6 +435,73 @@ mod tests {
                 payload,
                 &sign(SECRET, other, payload)
             ));
+        }
+    }
+
+    #[test]
+    fn a_files_ticket_is_refused_when_expired_forged_or_for_another_device() {
+        let signed = files_ticket(json!({}));
+        let expired = 1_000 + FILES_TICKET_LIFETIME_MS;
+
+        // Expired, and replayed after it expired.
+        assert!(verify_files_ticket(SECRET, "dev1", &signed, expired).is_err());
+        assert!(verify_files_ticket(SECRET, "dev1", &signed, expired + 60_000).is_err());
+        // Another device, another secret, an altered payload.
+        assert!(verify_files_ticket(SECRET, "dev2", &signed, 2_000).is_err());
+        assert!(verify_files_ticket(&"f".repeat(64), "dev1", &signed, 2_000).is_err());
+
+        let mut altered = signed.clone();
+
+        altered.payload = altered.payload.replace("\"s1\"", "\"s2\"");
+        assert!(verify_files_ticket(SECRET, "dev1", &altered, 2_000).is_err());
+        // A life longer than five minutes is not one the backend signs.
+        assert!(verify_files_ticket(
+            SECRET,
+            "dev1",
+            &files_ticket(json!({ "expiresAt": 1_000 + FILES_TICKET_LIFETIME_MS + 1 })),
+            2_000
+        )
+        .is_err());
+        // Too far ahead: the backend never signs a life this long.
+        assert!(verify_files_ticket(
+            SECRET,
+            "dev1",
+            &files_ticket(
+                json!({ "issuedAt": 2_000 + MAX_ENVELOPE_AHEAD_MS, "expiresAt": 2_000 + MAX_ENVELOPE_AHEAD_MS + 1 })
+            ),
+            2_000
+        )
+        .is_err());
+        // A call signature is not a ticket, and a ticket signature is not a call.
+        let as_call = Signed {
+            signature: sign(SECRET, Domain::Call, &signed.payload),
+            payload: signed.payload.clone(),
+        };
+
+        assert!(verify_files_ticket(SECRET, "dev1", &as_call, 2_000).is_err());
+        assert!(!verify(
+            SECRET,
+            Domain::Call,
+            &signed.payload,
+            &signed.signature
+        ));
+    }
+
+    #[test]
+    fn a_files_ticket_with_the_wrong_shape_is_refused() {
+        for overrides in [
+            json!({ "kind": "call" }),
+            json!({ "v": 2 }),
+            json!({ "sessionId": "" }),
+            json!({ "folderId": "f".repeat(129) }),
+            json!({ "worktreeId": "" }),
+            json!({ "nonce": "" }),
+        ] {
+            assert!(
+                verify_files_ticket(SECRET, "dev1", &files_ticket(overrides.clone()), 2_000)
+                    .is_err(),
+                "{overrides}"
+            );
         }
     }
 

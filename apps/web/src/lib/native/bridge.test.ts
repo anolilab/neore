@@ -20,6 +20,8 @@ import {
     onNativeDeviceProgress,
     openNativeDeviceSettings,
     pairNativeDevice,
+    requestHostFiles,
+    supportsHostFiles,
     supportsMcpImport,
 } from "./device-bridge";
 import {
@@ -42,7 +44,7 @@ type Native = {
     capabilities: string[];
     device?: NativeDeviceRelayMock;
     getSystemAccentColor?: ReturnType<typeof vi.fn>;
-    hostLocal?: { mcpImport: ReturnType<typeof vi.fn> };
+    hostLocal?: { hostFiles?: ReturnType<typeof vi.fn>; mcpImport?: ReturnType<typeof vi.fn> };
     notify: ReturnType<typeof vi.fn>;
     onCompose: ReturnType<typeof vi.fn>;
     onFiles?: ReturnType<typeof vi.fn>;
@@ -361,6 +363,74 @@ describe("importing MCP servers from this computer", () => {
         });
 
         await expect(importMcpServersFromComputer(REQUEST)).rejects.toThrow("switched off");
+    });
+});
+
+describe("showing the files of an open thread from this computer", () => {
+    const REQUEST = { op: "read", rel: "src/a.ts", ticket: { payload: "{}", signature: "s" } } as const;
+    const bytes = new Uint8Array([104, 105]);
+
+    it("is inert outside the shell and without the capability, even when the entry exists", async () => {
+        expect(supportsHostFiles()).toBe(false);
+        expect(await requestHostFiles(REQUEST)).toBeUndefined();
+
+        const hostFiles = vi.fn(async () => {
+            return { bytes, meta: {} };
+        });
+
+        installNative({ hostLocal: { hostFiles } });
+
+        expect(supportsHostFiles()).toBe(false);
+        expect(await requestHostFiles(REQUEST)).toBeUndefined();
+        expect(hostFiles).not.toHaveBeenCalled();
+
+        // A shell that has only the other question is not one that shows files.
+        installNative({ capabilities: ["mcp-import"], hostLocal: { mcpImport: vi.fn() } });
+        expect(supportsHostFiles()).toBe(false);
+    });
+
+    it("hands the request to the shell unchanged and gives back the description and the bytes", async () => {
+        const hostFiles = vi.fn(async () => {
+            return { bytes, meta: { kind: "text" } };
+        });
+
+        installNative({ capabilities: ["host-files"], hostLocal: { hostFiles } });
+
+        expect(supportsHostFiles()).toBe(true);
+        expect(await requestHostFiles(REQUEST)).toStrictEqual({ bytes, meta: { kind: "text" } });
+        expect(hostFiles).toHaveBeenCalledWith(REQUEST);
+    });
+
+    it("does not believe an answer without a description, drops bytes that are not bytes, and passes a refusal on", async () => {
+        installNative({
+            capabilities: ["host-files"],
+            hostLocal: {
+                hostFiles: vi.fn(async () => {
+                    return { bytes };
+                }),
+            },
+        });
+        expect(await requestHostFiles(REQUEST)).toBeUndefined();
+
+        installNative({
+            capabilities: ["host-files"],
+            hostLocal: {
+                hostFiles: vi.fn(async () => {
+                    return { bytes: "text", meta: {} };
+                }),
+            },
+        });
+        expect(await requestHostFiles(REQUEST)).toStrictEqual({ meta: {} });
+
+        installNative({
+            capabilities: ["host-files"],
+            hostLocal: {
+                hostFiles: vi.fn(async () => {
+                    throw new Error("the files view is switched off for this folder");
+                }),
+            },
+        });
+        await expect(requestHostFiles(REQUEST)).rejects.toThrow("switched off");
     });
 });
 

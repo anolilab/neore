@@ -137,6 +137,9 @@ enum Open {
 /// `(name, kind, size)` per entry, and whether the listing was cut.
 type Listing = (Vec<(String, &'static str, u64)>, bool);
 
+/// A page of `(name, kind, size)`, the cursor of the next page, and whether the folder was cut short.
+type PageListing = (Vec<(String, &'static str, u64)>, Option<String>, bool);
+
 /// One page of a folder in name order: its entries, whether more follow, and whether the folder was cut short.
 struct Page {
     cut: bool,
@@ -480,7 +483,7 @@ mod confined {
     const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
 
     /// The real path of an open handle (`\\?\C:\...`, the same form `canonicalize` gives the roots).
-    fn final_path(file: &File) -> io::Result<PathBuf> {
+    pub(crate) fn final_path(file: &File) -> io::Result<PathBuf> {
         let mut buffer = vec![0u16; 1024];
 
         loop {
@@ -857,21 +860,38 @@ pub fn list_page(
     after: Option<&str>,
     limit: usize,
 ) -> Result<Value, String> {
-    let page = confined::page(roots, path, after, limit, MAX_FOLDER_ENTRIES)
-        .map_err(|error| error.to_string())?;
-    let next = page
-        .more
-        .then(|| page.entries.last().map(|(name, _, _)| name.as_str()))
-        .flatten();
-    let entries: Vec<Value> = page
-        .entries
+    let (entries, next, cut) = page_entries(roots, path, after, limit)?;
+    let entries: Vec<Value> = entries
         .iter()
         .map(|(name, kind, size)| json!({ "name": name, "type": kind, "size": size }))
         .collect();
 
     Ok(
-        json!({ "path": path.to_string_lossy(), "entries": entries, "next": next, "truncated": page.cut }),
+        json!({ "path": path.to_string_lossy(), "entries": entries, "next": next, "truncated": cut }),
     )
+}
+
+/// [`list_page`] before it is made JSON: `(name, kind, size)` of the page, the cursor of the next one, and whether the
+/// folder was cut short.
+pub(crate) fn page_entries(
+    roots: &[PathBuf],
+    path: &Path,
+    after: Option<&str>,
+    limit: usize,
+) -> Result<PageListing, String> {
+    let page = confined::page(roots, path, after, limit, MAX_FOLDER_ENTRIES)
+        .map_err(|error| error.to_string())?;
+    let next = page
+        .more
+        .then(|| page.entries.last().map(|(name, _, _)| name.clone()))
+        .flatten();
+
+    Ok((page.entries, next, page.cut))
+}
+
+/// Up to `max` `(name, kind, size)` of a folder, unsorted, and whether there were more: the walk of a name search.
+pub(crate) fn dir_entries(roots: &[PathBuf], path: &Path, max: usize) -> Result<Listing, String> {
+    confined::entries(roots, path, max).map_err(|error| error.to_string())
 }
 
 /// Directory entries one [`browse_dirs`] pass reads before it says the folder was cut.
@@ -998,6 +1018,12 @@ pub fn make_dir(raw: &str) -> Result<Value, String> {
 /// handle's real path must still lie inside a root.
 pub(crate) fn open_confined(roots: &[PathBuf], path: &Path) -> io::Result<fs::File> {
     confined::open_file(roots, path, Open::Read)
+}
+
+/// The real path of an open handle (Windows), as `confirm` judges it: what short names and links resolved to.
+#[cfg(windows)]
+pub(crate) fn handle_path(file: &fs::File) -> io::Result<PathBuf> {
+    confined::final_path(file)
 }
 
 /// Up to [`MAX_FILE_BYTES`] of a file as text. Binary files are described, not dumped.

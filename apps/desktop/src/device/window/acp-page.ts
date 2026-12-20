@@ -48,6 +48,8 @@ const TRAILING_DASH = /-$/u;
 const CLICK_THROUGH_GUARD_MS = 800;
 
 const state: {
+    /** When the page last looked at each folder this run (`hostFilesLast`), by folder id. */
+    filesLast: Record<string, number>;
     guard?: ReturnType<typeof setTimeout>;
     /** The saved sessions being offered for import, and where they are from. */
     importing?: { agentKey: string; folder: string; sessions: NativeSessionView[] };
@@ -69,7 +71,7 @@ const state: {
     /** The sign-in request running for an agent, by key: one at a time (`askSignIn`). */
     signInPending: Map<string, SignInRequest>;
     view: AcpView;
-} = { listings: [], reports: {}, requests: [], searchSerial: 0, sessions: [], signature: "", signIn: {}, signInPending: new Map(), view: { agents: [], consents: [], envNames: [] } };
+} = { filesLast: {}, listings: [], reports: {}, requests: [], searchSerial: 0, sessions: [], signature: "", signIn: {}, signInPending: new Map(), view: { agents: [], consents: [], envNames: [] } };
 
 const showError = (error: unknown): void => {
     $("acp-error").textContent = String(error instanceof Error ? error.message : error).replace(IPC_PREFIX, "");
@@ -437,27 +439,44 @@ const worktreesConfirmation = (folderLabel: string): string =>
     `Let coding agents work in separate git worktrees of “${folderLabel}”? Each thread gets its own copy of the repository on its own branch, in a folder beside it named “${folderLabel}.neore-worktrees”. `
     + "An agent working there can change the repository's branches and history, but not its hooks or settings. Turn it off again at any time.";
 
-const setWorktrees = (folderId: string, folderLabel: string, on: boolean): void => {
+/**
+ * Turns one of a folder's switches on or off. Turning it on is a confirmation, and names the pairing epoch the window read before it asked:
+ * the core refuses the switch if the pairing changed while the dialog was open.
+ */
+const setFolderFeature = (feature: "files" | "worktrees", folderId: string, confirmation: string, on: boolean): void => {
     guarded(async () => {
         try {
             if (!on) {
-                await globalThis.neoreDevice.settingsUpdate({ folderFeatures: { folderId, worktrees: false } });
+                await globalThis.neoreDevice.settingsUpdate({ folderFeatures: { [feature]: false, folderId } });
 
                 return;
             }
 
-            // Read before the person is asked: the core refuses the switch if the pairing changed while the dialog was open.
             const { pairingEpoch } = await globalThis.neoreDevice.settingsGet();
 
-            if (await globalThis.neoreDevice.confirm(worktreesConfirmation(folderLabel))) {
-                await globalThis.neoreDevice.settingsUpdate({ expectPairingEpoch: pairingEpoch, folderFeatures: { folderId, worktrees: true } });
+            if (await globalThis.neoreDevice.confirm(confirmation)) {
+                await globalThis.neoreDevice.settingsUpdate({ expectPairingEpoch: pairingEpoch, folderFeatures: { [feature]: true, folderId } });
             }
         } finally {
             // Drawn from the core's answer, whether the change was made, declined or refused: the box shows what is set.
             state.view = await globalThis.neoreDevice.acpView();
+            state.filesLast = await globalThis.neoreDevice.hostFilesLast();
             renderAgents();
         }
     });
+};
+
+/** What the person is asked before the files view goes on: it says who can look, and that nothing leaves the computer. */
+const filesConfirmation = (folderLabel: string): string =>
+    `Let the Neore app on this computer show the files of “${folderLabel}” to you while a coding thread works there? You can browse the folder and open a file, read-only. `
+    + "The files stay on this computer and are never sent to Neore's servers. Files that look like keys or passwords are listed but never opened. "
+    + "The first time in each run of the app you are asked once more; if you decline then, it stays off until you restart Neore. Turn it off again at any time.";
+
+/** The note after the files switch, such as "Last viewed from the app: 14:32", or nothing when the page has not looked at the folder in this run. */
+const lastViewed = (folderId: string): string => {
+    const at = state.filesLast[folderId];
+
+    return at === undefined ? "" : ` Last viewed from the app: ${new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
 };
 
 const removeWorktree = (worktree: Pick<AcpWorktree, "branch" | "folderId" | "id">): void => {
@@ -492,13 +511,23 @@ const renderFolders = (): void => {
 
                 box.type = "checkbox";
                 box.checked = on;
-                box.addEventListener("change", () => setWorktrees(folder.folderId, folder.folderLabel, box.checked));
+                box.addEventListener("change", () => setFolderFeature("worktrees", folder.folderId, worktreesConfirmation(folder.folderLabel), box.checked));
                 label.append(box, " Worktrees");
                 label.setAttribute("aria-label", `Worktrees for ${folder.folderPath}`);
 
+                const filesBox = document.createElement("input");
+                const filesLabel = document.createElement("label");
+                const filesOn = view.folderFeatures?.[folder.folderId]?.files === true;
+
+                filesBox.type = "checkbox";
+                filesBox.checked = filesOn;
+                filesBox.addEventListener("change", () => setFolderFeature("files", folder.folderId, filesConfirmation(folder.folderLabel), filesBox.checked));
+                filesLabel.append(filesBox, ` Files view${filesOn ? lastViewed(folder.folderId) : ""}`);
+                filesLabel.setAttribute("aria-label", `Files view for ${folder.folderPath}${filesOn ? lastViewed(folder.folderId) : ""}`);
+
                 const row = item(folder.folderPath);
 
-                row.append(label);
+                row.append(label, filesLabel);
 
                 return [
                     row,
@@ -1626,7 +1655,23 @@ export const initAcp = async (): Promise<void> => {
 
     await guarded(async () => {
         state.view = await globalThis.neoreDevice.acpView();
+        state.filesLast = await globalThis.neoreDevice.hostFilesLast();
         renderAgents();
         await Promise.all([refreshRequests(), refreshSessions(), refreshReports(), refreshCleanup()]);
+    });
+
+    // The window comes back to the front: "Last viewed from the app" may have moved while it was behind. Not through `guarded`, which
+    // would clear a message the person has not read yet.
+    window.addEventListener("focus", async () => {
+        try {
+            const last = await globalThis.neoreDevice.hostFilesLast();
+
+            if (JSON.stringify(last) !== JSON.stringify(state.filesLast)) {
+                state.filesLast = last;
+                renderFolders();
+            }
+        } catch {
+            // The shell is going away: the note stays as it was.
+        }
     });
 };

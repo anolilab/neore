@@ -44,6 +44,8 @@ import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
 import { registeredWorktree } from "../acp/worktree-registry";
 import { startFolderOf } from "../acp/worktree-start";
 import { WorktreeSweep } from "../acp/worktree-sweep";
+import { HostFiles } from "../host-files";
+import { writeAuditLine } from "../host-files/audit";
 import type { LocalFolders } from "../open-folder";
 import { backendOrigin } from "../site";
 import type { TerminalOpener } from "../terminal/index";
@@ -68,6 +70,7 @@ import {
     readFolderId,
     readHookId,
     readHooksHash,
+    readHostFilesRequest,
     readHostPairing,
     readHostSpec,
     readMachineId,
@@ -199,6 +202,15 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
             send(state.local?.webContents, LOCAL_EVENT.mcpImport);
         },
+    });
+
+    /** The files of an open thread's folder, for the main window after a ticket, the folder's switch and the person's yes (`host-files/index.ts`). */
+    const filesAuditFile = path.join(app.getPath("userData"), "files-view.log");
+    const hostFiles = new HostFiles({
+        audit: (line) => writeAuditLine(filesAuditFile, (message) => console.error(message), line),
+        confirm: askNative,
+        core: requireCore,
+        now: Date.now,
     });
 
     /** Command servers in other tools' user-level files, added from this window only (`mcp-commands.ts`): no page channel leads here. */
@@ -1079,6 +1091,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             sender.removeListener("did-start-navigation", navigated);
         }
     });
+
+    // The page's own question to this computer about the files of an open thread. `options.isTrusted` is the main window's top frame;
+    // the core checks the ticket, the session and the folder's switch, and the person is asked once per folder per app run.
+    relay(DEVICE_CHANNEL.hostFiles, async (_event, request) => await hostFiles.request(readHostFilesRequest(request)));
+
+    // When the page last looked at each folder this run, for the switch's row in this window.
+    local(LOCAL_CHANNEL.hostFilesLast, () => hostFiles.last());
 
     local(LOCAL_CHANNEL.mcpImportCurrent, () => mcpImports.current());
     local(LOCAL_CHANNEL.mcpImportSend, (reviewId, ids) => {

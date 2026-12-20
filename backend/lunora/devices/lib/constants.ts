@@ -121,6 +121,14 @@ export const MIN_WORKTREE_PROTOCOL = 6;
  */
 export const MIN_WORKTREE_COMMIT_PROTOCOL = 7;
 
+/**
+ * The first protocol whose desktop verifies a files ticket (the `files` signing domain) and reports the folders whose files view
+ * is on. An older build refuses an unknown call kind without signing a result, so a ticket is never signed for a computer below
+ * this, and a manifest that reports none is NOT capable. It is the `BACKEND_PROTOCOL_VERSION` of the desktop release that ships
+ * the view. `constants.test.ts` pins it at or below the Rust constant.
+ */
+export const MIN_FILES_PROTOCOL = 8;
+
 /** A signed manifest or result older (or further ahead) than this is refused. */
 export const DEVICE_SIGNATURE_WINDOW_MS = 10 * 60_000;
 

@@ -365,3 +365,50 @@ export const readMcpImportTicks = (reviewId: unknown, ids: unknown): { ids: stri
 };
 
 export const readMcpImportReviewId = (value: unknown): string => text(value, "review", 64);
+
+export interface HostFilesInput {
+    after?: string;
+    limit?: number;
+    op: "list" | "read" | "search";
+    query?: string;
+    rel?: string;
+    ticket: { payload: string; signature: string };
+}
+
+const HOST_FILES_KEYS = new Set(["after", "limit", "op", "query", "rel", "ticket"]);
+const MAX_TICKET_BYTES = 2048;
+const MAX_FILE_PATH_BYTES = 1024;
+
+/**
+ * What the page asks for in the files view: a ticket the backend signed, an operation, and a RELATIVE path or a name query. There is no
+ * field for a folder or a device; the core takes the folder from the session the ticket names. Sizes are checked here, content in Rust.
+ */
+export const readHostFilesRequest = (value: unknown): HostFilesInput => {
+    if (!isRecord(value) || Object.keys(value).some((key) => !HOST_FILES_KEYS.has(key))) {
+        throw new Error("device: files request is invalid");
+    }
+
+    const { after, limit, op, query, rel, ticket } = value;
+
+    if (op !== "list" && op !== "read" && op !== "search") {
+        throw new Error("device: files operation is invalid");
+    }
+
+    if (!isRecord(ticket) || Object.keys(ticket).some((key) => key !== "payload" && key !== "signature")) {
+        throw new Error("device: files ticket is invalid");
+    }
+
+    if (limit !== undefined && (typeof limit !== "number" || !Number.isSafeInteger(limit) || limit < 1 || limit > 2000)) {
+        throw new Error("device: files limit is invalid");
+    }
+
+    return {
+        ...(after !== undefined && { after: text(after, "files cursor", 1024) }),
+        ...(limit !== undefined && { limit }),
+        op,
+        ...(query !== undefined && { query: text(query, "files query", 128) }),
+        // The empty path is the folder's top, so it is allowed here; the core judges every other shape.
+        ...(rel !== undefined && { rel: rel === "" ? "" : text(rel, "files path", MAX_FILE_PATH_BYTES) }),
+        ticket: { payload: text(ticket.payload, "files ticket", MAX_TICKET_BYTES), signature: text(ticket.signature, "files ticket", MAX_SIGNATURE_LENGTH) },
+    };
+};

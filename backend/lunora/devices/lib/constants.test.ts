@@ -3,7 +3,14 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { MIN_COMMIT_PROTOCOL, MIN_CONTEXT_PROTOCOL, MIN_DEVICE_PROTOCOL, MIN_WORKTREE_COMMIT_PROTOCOL, MIN_WORKTREE_PROTOCOL } from "./constants";
+import {
+    MIN_COMMIT_PROTOCOL,
+    MIN_CONTEXT_PROTOCOL,
+    MIN_DEVICE_PROTOCOL,
+    MIN_FILES_PROTOCOL,
+    MIN_WORKTREE_COMMIT_PROTOCOL,
+    MIN_WORKTREE_PROTOCOL,
+} from "./constants";
 import { isWorktreeCapable, isWorktreeCommitCapable } from "./state";
 
 const REPORTED = /pub const BACKEND_PROTOCOL_VERSION: u32 = (\d+);/;
@@ -76,5 +83,16 @@ describe("worktree commit protocol floor", () => {
         expect(isWorktreeCommitCapable({ hostProtocol: MIN_WORKTREE_COMMIT_PROTOCOL, transport: "ssh" })).toBe(false);
         expect(isWorktreeCommitCapable({ hostProtocol: MIN_WORKTREE_COMMIT_PROTOCOL, transport: "headless" })).toBe(false);
         expect(isWorktreeCommitCapable({ hostProtocol: MIN_WORKTREE_COMMIT_PROTOCOL, viaDeviceId: "d1" as never })).toBe(false);
+    });
+});
+
+describe("files protocol floor", () => {
+    it("is the protocol of the desktop release that verifies a files ticket, and above the one that learned worktree commits", () => {
+        const envelope = readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src/envelope.rs"), "utf8");
+        const reported = Number(REPORTED.exec(envelope)?.[1]);
+
+        // Fixed at merge to the number the release that ships the view bumps to: a build below it has no ticket check.
+        expect(MIN_FILES_PROTOCOL).toBeLessThanOrEqual(reported);
+        expect(MIN_FILES_PROTOCOL).toBeGreaterThan(MIN_WORKTREE_COMMIT_PROTOCOL);
     });
 });

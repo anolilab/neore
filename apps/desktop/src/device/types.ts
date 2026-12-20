@@ -284,6 +284,10 @@ export interface DeviceCore {
     auditTail: () => string[];
     denyPrompts: () => void;
     execute: (envelope: string, signature: string) => Promise<string>;
+    /** One list, read or search of an open session's folder, judged by the core against a signed files ticket; `bytes` is set for text, an image or a PDF. */
+    folderFiles: (payload: string, signature: string, request: string) => Promise<{ bytes?: Uint8Array; meta: string }>;
+    /** Judges a files ticket as a read would and reads nothing (JSON `{ folderId, folderLabel }`); throws when it would be refused. */
+    folderFilesCheck: (payload: string, signature: string) => string;
     /** The epoch of the guidance consent for this computer (no id) or the named server, as saved now; a prepared call carries the one it was judged under (`acpPrepare`). */
     guidanceEpoch: (deviceId?: string) => number;
     hostAcpUpdate: (deviceId: string, update: string) => string;

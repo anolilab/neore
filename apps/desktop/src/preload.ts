@@ -57,11 +57,16 @@ const deviceRelay = {
 
 /**
  * The page's own questions to THIS computer, apart from the signed device relay: no result of one is stored on the backend.
- * Exposed only with the `mcp-import` capability, which only the main window has; the main process checks the sender again,
- * the person's switch in the local window, and asks them before anything is read.
+ * Each member is exposed only with its own capability (`mcp-import`, `host-files`), which only the main window has; the main
+ * process checks the sender again, the person's switch in the local window, and asks them before anything is read.
  */
 const hostLocal = {
-    mcpImport: (request: { scope: "project" | "user"; tools: string[] }) => ipcRenderer.invoke(DEVICE_CHANNEL.mcpImport, request),
+    hostFiles: capabilities.includes("host-files")
+        ? (request: unknown) => ipcRenderer.invoke(DEVICE_CHANNEL.hostFiles, request)
+        : undefined,
+    mcpImport: capabilities.includes("mcp-import")
+        ? (request: { scope: "project" | "user"; tools: string[] }) => ipcRenderer.invoke(DEVICE_CHANNEL.mcpImport, request)
+        : undefined,
 };
 
 /** Live `onMenuCommand` subscriptions of this document: the main process holds its commands while there are none. */
@@ -97,7 +102,7 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
         getSystemAccentColor: capabilities.includes("system-accent")
             ? (): Promise<string | null> => ipcRenderer.invoke(CHANNEL.getSystemAccentColor)
             : undefined,
-        hostLocal: capabilities.includes("mcp-import") ? hostLocal : undefined,
+        hostLocal: Object.values(hostLocal).some((member) => member !== undefined) ? hostLocal : undefined,
 
         /** Which targets can open a folder of this computer, ids and labels only. Exposed only with the `open-folder` capability. */
         listOpenTargets: capabilities.includes("open-folder")

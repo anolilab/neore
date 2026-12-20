@@ -893,8 +893,10 @@ describe("IPC", () => {
         expect(fake().ipc.get("neore:take-pending-draft")?.(siteSender())).toBe("hello");
     });
 
-    describe("the page's question about other agents' MCP servers (the real main-window check)", () => {
-        const channel = "neore:device:mcp-import";
+    describe.each([
+        ["the page's question about other agents' MCP servers", "neore:device:mcp-import", "import request is invalid"],
+        ["the page's question about the files of an open thread", "neore:device:host-files", "files request is invalid"],
+    ])("%s (the real main-window check)", (_name, channel, invalid) => {
         // Passes the sender check, then fails the request's own check: a refusal here names the request, never the sender.
         const refusedBySender = (event: unknown): boolean => {
             try {
@@ -911,7 +913,7 @@ describe("IPC", () => {
 
             const handler = fake().ipc.get(channel);
 
-            await expect(handler?.(siteSender(), { not: "a request" })).rejects.toThrow("import request is invalid");
+            await expect(handler?.(siteSender(), { not: "a request" })).rejects.toThrow(invalid);
         });
 
         it("refuses a same-origin iframe of the main window and a call with no sender frame", () => {
