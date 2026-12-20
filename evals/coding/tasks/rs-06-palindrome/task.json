@@ -1,0 +1,13 @@
+{
+  "id": "rs-06-palindrome",
+  "repo": "rs-textkit",
+  "prompts": [
+    "Add `is_palindrome(text: &str) -> bool` to src/words.rs. It ignores case and every character that is not a letter or digit; empty text is a palindrome."
+  ],
+  "tags": [
+    "rs",
+    "shared"
+  ],
+  "check": "check.sh",
+  "timeoutMs": 60000
+}

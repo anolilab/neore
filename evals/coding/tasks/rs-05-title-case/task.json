@@ -1,0 +1,13 @@
+{
+  "id": "rs-05-title-case",
+  "repo": "rs-textkit",
+  "prompts": [
+    "`title_case` in src/case.rs must also lower-case the rest of each word: `HELLO wORLD` becomes `Hello World`."
+  ],
+  "tags": [
+    "rs",
+    "shared"
+  ],
+  "check": "check.sh",
+  "timeoutMs": 60000
+}

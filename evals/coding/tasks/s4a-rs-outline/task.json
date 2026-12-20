@@ -1,0 +1,14 @@
+{
+  "id": "s4a-rs-outline",
+  "repo": "rs-textkit",
+  "prompts": [
+    "Some public functions in this crate panic on empty text (or text without words). Find them without reading every file in full, and make each return its empty result instead (`String::new()`, `None`, `0`, an empty `Vec`). Do not change what they do for other input."
+  ],
+  "tags": [
+    "rs",
+    "s4a",
+    "outline"
+  ],
+  "check": "check.sh",
+  "timeoutMs": 60000
+}

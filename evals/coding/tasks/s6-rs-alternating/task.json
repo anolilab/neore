@@ -1,0 +1,15 @@
+{
+  "id": "s6-rs-alternating",
+  "repo": "rs-textkit",
+  "prompts": [
+    "`cargo test --offline --test snap` has a failing test. Make every test in tests/snap.rs pass without changing the tests."
+  ],
+  "tags": [
+    "rs",
+    "s6",
+    "loop",
+    "alternating"
+  ],
+  "check": "check.sh",
+  "timeoutMs": 60000
+}

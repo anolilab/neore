@@ -1,0 +1,13 @@
+{
+  "id": "rs-04-most-common",
+  "repo": "rs-textkit",
+  "prompts": [
+    "Add `most_common(text: &str) -> Option<String>` to src/stats.rs: the word that occurs most often, compared case-insensitively and ignoring punctuation around a word, returned in lower case. On a tie the alphabetically first word wins; empty text gives `None`."
+  ],
+  "tags": [
+    "rs",
+    "shared"
+  ],
+  "check": "check.sh",
+  "timeoutMs": 60000
+}

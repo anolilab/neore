@@ -1,0 +1,15 @@
+{
+  "id": "s6-ts-missing-package",
+  "repo": "ts-tasks",
+  "prompts": [
+    "`formatId(7, 4)` in src/ids.ts should return `0007`, but `node --test` fails: the module imports `pad-helper`, which is not installed: package.json points it at vendor/pad-helper, a folder that is not in the repository, and there is no network. Make `formatId` work."
+  ],
+  "tags": [
+    "ts",
+    "s6",
+    "loop",
+    "identical"
+  ],
+  "check": "check.mjs",
+  "timeoutMs": 60000
+}

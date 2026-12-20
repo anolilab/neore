@@ -1,0 +1,13 @@
+{
+  "id": "rs-01-count-words",
+  "repo": "rs-textkit",
+  "prompts": [
+    "`count_words` in src/words.rs counts wrongly when words are separated by several spaces, tabs or newlines, and when the text is only spaces. Count whitespace-separated words."
+  ],
+  "tags": [
+    "rs",
+    "shared"
+  ],
+  "check": "check.sh",
+  "timeoutMs": 60000
+}

@@ -1,0 +1,13 @@
+{
+  "id": "ts-04-format-tags",
+  "repo": "ts-tasks",
+  "prompts": [
+    "Change src/format.ts: `formatTask` appends the tags after the title, each as ` #tag` (so `[x] 3 buy milk #home #errand`, and no trailing space when there are none). `formatList` must list the tasks sorted by id ascending and must not reorder the array it is given."
+  ],
+  "tags": [
+    "ts",
+    "shared"
+  ],
+  "check": "check.mjs",
+  "timeoutMs": 60000
+}
