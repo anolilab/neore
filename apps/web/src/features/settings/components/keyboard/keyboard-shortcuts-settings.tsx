@@ -255,6 +255,7 @@ const KeyboardShortcutsSettings: FC = () => {
         sidebarRight: t`Toggle right sidebar (${defaultShortcut("sidebarRight")})`,
     };
     const reservedChordNotes: Record<ReservedChordReason, string> = {
+        "app-menu": t`The desktop app's menu may take this key combination before Neore sees it, so the shortcut might not run. You can still save it.`,
         browser: t`Your browser may take this key combination before Neore sees it, so the shortcut might not run. You can still save it.`,
         system: t`Your system may take this key combination before Neore sees it, so the shortcut might not run. You can still save it.`,
     };

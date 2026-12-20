@@ -36912,6 +36912,10 @@ msgstr "説明は保存されませんでした。{hostLabel} が説明を短縮
 msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."
 msgstr "デスクトップアプリは macOS、Windows、Linux で動作します。インストーラーは GitHub のデスクトップリリースに添付され、そのリリースが公開されるとそこに表示されます。"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "The desktop app's menu may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
+msgstr "デスクトップアプリのメニューが、Neore に届く前にこのキーの組み合わせを処理する場合があり、ショートカットが実行されないことがあります。保存することは可能です。"
+
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "The desktop could not complete that. Try again."
 msgstr "デスクトップでその処理を完了できませんでした。もう一度お試しください。"

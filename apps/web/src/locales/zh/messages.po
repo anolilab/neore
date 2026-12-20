@@ -36912,6 +36912,10 @@ msgstr "描述未保存：{hostLabel} 已将其截短，因此无法从这里发
 msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."
 msgstr "桌面应用支持 macOS、Windows 和 Linux。安装包附在 GitHub 上的桌面版发布中，发布后会在那里显示。"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "The desktop app's menu may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
+msgstr "桌面应用的菜单可能会在 Neore 收到之前先处理此组合键，因此该快捷键可能不会生效。你仍然可以保存它。"
+
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "The desktop could not complete that. Try again."
 msgstr "桌面应用无法完成该操作，请重试。"

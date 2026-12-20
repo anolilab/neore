@@ -31,6 +31,14 @@ const MAC_SYSTEM_CHORDS = ["ctrl+q", "ctrl+tab", "ctrl+space", "ctrl+alt+escape"
 // A Mac chord both the browser and the system could name stays with the system, so the shell (no browser chords) reports it.
 const MAC_BROWSER_ONLY_CHORDS = MAC_BROWSER_CHORDS.filter((browserChord) => !MAC_SYSTEM_CHORDS.includes(browserChord));
 const WINDOWS_SYSTEM_CHORDS = ["alt+f4", "alt+tab", "ctrl+alt+delete", "ctrl+escape"];
+// The accelerators of the roles the shell's Windows and Linux menu holds, plus Redo and Quit, which differ by platform.
+const APP_MENU_CHORDS = ["ctrl+w", "ctrl+m", "ctrl+0", "f11", "ctrl+z", "ctrl+x", "ctrl+c", "ctrl+v", "ctrl+shift+v", "ctrl+a"];
+const APP_MENU_WINDOWS_ONLY_CHORDS = ["ctrl+y"];
+const APP_MENU_LINUX_ONLY_CHORDS = ["ctrl+shift+z", "ctrl+q"];
+// The menu's chords that are no browser chord either: nothing takes them in a browser tab.
+const MENU_ONLY_CHORDS = APP_MENU_CHORDS.filter((menuChord) => !WINDOWS_LINUX_BROWSER_CHORDS.includes(menuChord));
+// The browser's chords the menu does not hold: nothing takes them in the shell.
+const FREE_IN_SHELL_BROWSER_CHORDS = WINDOWS_LINUX_BROWSER_CHORDS.filter((browserChord) => !APP_MENU_CHORDS.includes(browserChord));
 
 describe("reservedChordReason: browsers", () => {
     it.each(WINDOWS_LINUX_BROWSER_CHORDS)("%s is a browser chord on Windows and on Linux", (chord) => {
@@ -83,13 +91,35 @@ describe("reservedChordReason: the system", () => {
 });
 
 describe("reservedChordReason: the desktop shell", () => {
+    it.each(APP_MENU_CHORDS)("%s is a menu chord in the shell on Windows and on Linux", (chord) => {
+        expect(reservedChordReason(chord, shell("windows"))).toBe("app-menu");
+        expect(reservedChordReason(chord, shell("linux"))).toBe("app-menu");
+    });
+
+    it.each(APP_MENU_WINDOWS_ONLY_CHORDS)("%s is a menu chord on Windows only", (chord) => {
+        expect(reservedChordReason(chord, shell("windows"))).toBe("app-menu");
+        expect(reservedChordReason(chord, shell("linux"))).toBeUndefined();
+    });
+
+    it.each(APP_MENU_LINUX_ONLY_CHORDS)("%s is a menu chord on Linux only", (chord) => {
+        expect(reservedChordReason(chord, shell("linux"))).toBe("app-menu");
+        expect(reservedChordReason(chord, shell("windows"))).toBeUndefined();
+    });
+
     it("leaves the browser's tab chords free, because the shell has its own menu", () => {
-        for (const chord of WINDOWS_LINUX_BROWSER_CHORDS) {
+        for (const chord of FREE_IN_SHELL_BROWSER_CHORDS) {
             expect(reservedChordReason(chord, shell("windows"))).toBeUndefined();
             expect(reservedChordReason(chord, shell("linux"))).toBeUndefined();
         }
 
-        for (const chord of MAC_BROWSER_ONLY_CHORDS) {
+        // Close is a browser chord in a tab and the menu's in the shell: never both.
+        expect(reservedChordReason("ctrl+w", browserTab("windows"))).toBe("browser");
+        expect(reservedChordReason("ctrl+w", shell("windows"))).toBe("app-menu");
+        expect(reservedChordReason("ctrl+m", browserTab("windows"))).toBeUndefined();
+    });
+
+    it("lists no menu chord on a Mac, where the page is offered a key equivalent first", () => {
+        for (const chord of [...MAC_BROWSER_ONLY_CHORDS, ...APP_MENU_CHORDS]) {
             expect(reservedChordReason(chord, shell("macos"))).toBeUndefined();
         }
     });
@@ -106,6 +136,13 @@ describe("reservedChordReason: the desktop shell", () => {
         expect(reservedChordReason("ctrl+n", shell("macos"))).toBeUndefined();
         expect(reservedChordReason("ctrl+n", shell("linux"))).toBeUndefined();
     });
+
+    it("does not report the menu's chords in a browser tab", () => {
+        for (const chord of MENU_ONLY_CHORDS) {
+            expect(reservedChordReason(chord, browserTab("windows"))).toBeUndefined();
+            expect(reservedChordReason(chord, browserTab("linux"))).toBeUndefined();
+        }
+    });
 });
 
 describe("reservedChordReason: other chords and platforms", () => {
@@ -117,7 +154,7 @@ describe("reservedChordReason: other chords and platforms", () => {
     });
 
     it("lists nothing for a platform it does not know (a phone or tablet)", () => {
-        for (const chord of [...WINDOWS_LINUX_BROWSER_CHORDS, ...MAC_SYSTEM_CHORDS, ...WINDOWS_SYSTEM_CHORDS]) {
+        for (const chord of [...WINDOWS_LINUX_BROWSER_CHORDS, ...MAC_SYSTEM_CHORDS, ...WINDOWS_SYSTEM_CHORDS, ...APP_MENU_CHORDS]) {
             expect(reservedChordReason(chord, browserTab("other"))).toBeUndefined();
             expect(reservedChordReason(chord, shell("other"))).toBeUndefined();
         }
@@ -154,7 +191,15 @@ describe("reservedChordReason: spelling", () => {
 
 describe("the chord tables", () => {
     it("holds only chords the shortcut parser accepts", () => {
-        for (const chord of [...WINDOWS_LINUX_BROWSER_CHORDS, ...MAC_BROWSER_CHORDS, ...MAC_SYSTEM_CHORDS, ...WINDOWS_SYSTEM_CHORDS]) {
+        for (const chord of [
+            ...WINDOWS_LINUX_BROWSER_CHORDS,
+            ...MAC_BROWSER_CHORDS,
+            ...MAC_SYSTEM_CHORDS,
+            ...WINDOWS_SYSTEM_CHORDS,
+            ...APP_MENU_CHORDS,
+            ...APP_MENU_WINDOWS_ONLY_CHORDS,
+            ...APP_MENU_LINUX_ONLY_CHORDS,
+        ]) {
             expect(isValidShortcut(chord)).toBe(true);
         }
     });

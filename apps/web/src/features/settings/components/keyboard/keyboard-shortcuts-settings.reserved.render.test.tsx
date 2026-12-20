@@ -84,6 +84,7 @@ const noteIds = (text: string): string[] => screen.queryAllByText(text).map((ele
 
 const INCREASE_EFFORT_FIELD = /Increase Reasoning Effort/u;
 const BROWSER_NOTE = "Your browser may take this key combination before Neore sees it, so the shortcut might not run. You can still save it.";
+const APP_MENU_NOTE = "The desktop app's menu may take this key combination before Neore sees it, so the shortcut might not run. You can still save it.";
 const SYSTEM_NOTE = "Your system may take this key combination before Neore sees it, so the shortcut might not run. You can still save it.";
 
 describe("KeyboardShortcutsSettings reserved chords", () => {
@@ -178,14 +179,37 @@ describe("KeyboardShortcutsSettings reserved chords", () => {
         expect([...noteIds(BROWSER_NOTE), ...noteIds(SYSTEM_NOTE)]).toStrictEqual([]);
     });
 
-    it("leaves a browser chord alone in the desktop shell", async () => {
+    it("leaves a browser tab chord alone in the desktop shell", async () => {
+        environment.inDesktopShell = true;
+        renderForm();
+        record("Increase Reasoning Effort", { ctrlKey: true, key: "t" });
+
+        await waitFor(() => {
+            expect(screen.getByRole("textbox", { name: INCREASE_EFFORT_FIELD })).toBeTruthy();
+        });
+        expect([...noteIds(BROWSER_NOTE), ...noteIds(SYSTEM_NOTE), ...noteIds(APP_MENU_NOTE)]).toStrictEqual([]);
+    });
+
+    it("notes a chord the desktop shell's menu takes, and still saves it", async () => {
         environment.inDesktopShell = true;
         renderForm();
         record("Increase Reasoning Effort", { ctrlKey: true, key: "w" });
 
         await waitFor(() => {
-            expect(screen.getByRole("textbox", { name: INCREASE_EFFORT_FIELD })).toBeTruthy();
+            expect(noteIds(APP_MENU_NOTE)).toStrictEqual(["increaseEffort-reserved"]);
         });
-        expect([...noteIds(BROWSER_NOTE), ...noteIds(SYSTEM_NOTE)]).toStrictEqual([]);
+        expect(noteIds(BROWSER_NOTE)).toStrictEqual([]);
+
+        const save = screen.getByRole("button", { name: "Save Shortcuts" });
+
+        await waitFor(() => {
+            expect((save as HTMLButtonElement).disabled).toBe(false);
+        });
+        fireEvent.click(save);
+
+        await waitFor(() => {
+            expect(updateUserSettings).toHaveBeenCalledTimes(1);
+        });
+        expect(updateUserSettings.mock.calls[0]?.[0]).toMatchObject({ keyboardShortcuts: { increaseEffort: "ctrl+w" } });
     });
 });

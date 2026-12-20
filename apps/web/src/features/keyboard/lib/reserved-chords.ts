@@ -6,11 +6,12 @@ import { editorChordIdentity, shortcutIdentity } from "./shortcut-identity";
  * Why a recorded chord may never reach the page:
  * - `system`: the operating system takes it first.
  * - `browser`: the browser takes it for its own tabs and windows.
+ * - `app-menu`: the desktop shell's application menu registers it (Windows and Linux).
  */
-export type ReservedChordReason = "browser" | "system";
+export type ReservedChordReason = "app-menu" | "browser" | "system";
 
 export interface ReservedChordEnvironment {
-    /** The Electron shell around the site: it has its own menu, so a browser's tab chords are not reserved there. */
+    /** The Electron shell around the site: it has its own menu, so a browser's tab chords are not reserved there, its menu's are. */
     inDesktopShell: boolean;
     platform: DesktopPlatform;
 }
@@ -68,19 +69,38 @@ const SYSTEM_CHORDS_MAC = ["ctrl+q", "ctrl+tab", "ctrl+space", "ctrl+alt+escape"
 const SYSTEM_CHORDS_WINDOWS = ["alt+f4", "alt+tab", "ctrl+alt+delete", "ctrl+escape"];
 
 /*
- * The desktop shell (`apps/desktop/src/app-menu.ts`) adds nothing here. Its menu registers one chord of its own, Settings on `CmdOrCtrl+,`,
- * which the recorder cannot store (a comma is no key `isValidShortcut` accepts). New Chat's accelerator is displayed only
- * (`registerAccelerator: false`: the page binds it), and on a Mac the page is offered a key equivalent before the menu (the comment in
- * that file). The menu roles' own accelerators (Close, Quit) are not listed: Electron's documentation does not state them.
- * So in the shell the browser's chords are left out and the system's remain.
+ * The desktop shell: the browser's chords above are left out (it has its own menu), the system's remain, and the shell's menu adds its own.
+ * `apps/desktop/src/app-menu.ts` builds that menu from Electron roles, and a role takes the accelerator Electron gives it.
+ * Registered accelerators are the ones the menu takes before the page: `registerAccelerator` "registers the accelerator with the system"
+ * (https://www.electronjs.org/docs/latest/api/menu-item), and the menu file says New Chat is displayed only, so that "the keystroke still
+ * reaches the page on Windows and Linux". On a Mac the page is offered a key equivalent first (the comment there), so the shell's Mac
+ * list is the system's alone.
+ * Not listed: Settings (`CmdOrCtrl+,`; a comma is no key `isValidShortcut` accepts), Zoom In and Zoom Out (`Ctrl++` and `Ctrl+-` cannot be
+ * stored either), Delete (no accelerator), Quit on Windows (none), and the dev-only View items (they are left out of a packaged build).
  */
+
+/**
+ * The accelerators Electron gives the roles that `app-menu.ts` puts in the Windows and Linux menu, from Electron's role table
+ * (`kRoles`, tag v45.7.0): https://github.com/electron/electron/blob/v45.7.0/shell/browser/api/electron_api_menu_roles.cc
+ * Close `CommandOrControl+W`, Minimize `CommandOrControl+M`, Actual Size `CommandOrControl+0`, Toggle Full Screen `F11`, Undo
+ * `CommandOrControl+Z`, Cut `X`, Copy `C`, Paste `V`, Paste and Match Style `Shift+CommandOrControl+V`, Select All `CommandOrControl+A`.
+ */
+const APP_MENU_CHORDS_WINDOWS_LINUX = ["ctrl+w", "ctrl+m", "ctrl+0", "f11", "ctrl+z", "ctrl+x", "ctrl+c", "ctrl+v", "ctrl+shift+v", "ctrl+a"];
+
+/** Redo is `Control+Y` on Windows and `Shift+CommandOrControl+Z` elsewhere (the same table); Quit has `CommandOrControl+Q` everywhere but Windows. */
+const APP_MENU_CHORDS_WINDOWS = [...APP_MENU_CHORDS_WINDOWS_LINUX, "ctrl+y"];
+const APP_MENU_CHORDS_LINUX = [...APP_MENU_CHORDS_WINDOWS_LINUX, "ctrl+shift+z", "ctrl+q"];
 
 const identitySet = (chords: ReadonlyArray<string>, isMac: boolean): ReadonlySet<string> =>
     new Set(chords.map((chord) => (isMac ? editorChordIdentity(chord) : shortcutIdentity(chord))));
 
 const MAC = { browser: identitySet(BROWSER_CHORDS_MAC, true), system: identitySet(SYSTEM_CHORDS_MAC, true) };
-const WINDOWS = { browser: identitySet(BROWSER_CHORDS_WINDOWS_LINUX, false), system: identitySet(SYSTEM_CHORDS_WINDOWS, false) };
-const LINUX = { browser: WINDOWS.browser, system: new Set<string>() };
+const WINDOWS = {
+    appMenu: identitySet(APP_MENU_CHORDS_WINDOWS, false),
+    browser: identitySet(BROWSER_CHORDS_WINDOWS_LINUX, false),
+    system: identitySet(SYSTEM_CHORDS_WINDOWS, false),
+};
+const LINUX = { appMenu: identitySet(APP_MENU_CHORDS_LINUX, false), browser: WINDOWS.browser, system: new Set<string>() };
 
 /** A chord with `option` spelled `alt`, so a hand-edited or imported spelling compares equal. */
 const identityOf = (chord: string, isMac: boolean): string => {
@@ -122,5 +142,9 @@ export const reservedChordReason = (chord: string, { inDesktopShell, platform }:
         return "system";
     }
 
-    return !inDesktopShell && table.browser.has(identity) ? "browser" : undefined;
+    if (inDesktopShell) {
+        return table.appMenu.has(identity) ? "app-menu" : undefined;
+    }
+
+    return table.browser.has(identity) ? "browser" : undefined;
 };

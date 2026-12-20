@@ -36912,6 +36912,10 @@ msgstr "A descrição não foi salva: {hostLabel} a encurtou, então ela não po
 msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."
 msgstr "O app desktop funciona no macOS, Windows e Linux. Os instaladores ficam anexados a uma versão desktop no GitHub e aparecem lá assim que ela for publicada."
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "The desktop app's menu may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
+msgstr "O menu do aplicativo para desktop pode capturar esta combinação de teclas antes que o Neore a veja, então o atalho pode não funcionar. Você ainda pode salvá-la."
+
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "The desktop could not complete that. Try again."
 msgstr "O app desktop não conseguiu concluir isso. Tente novamente."
