@@ -246,8 +246,8 @@ const ThreadList: FC = () => {
     }, []);
 
     const toggleGroupCollapsed = (groupType: GroupType, projectId?: string) => {
-        if (groupType === "project" && projectId) {
-            // Handle project groups individually
+        if ((groupType === "project" || groupType === "threadCollection") && projectId) {
+            // Handle project groups individually; a collection's own key sits beside the projects' ids
             setCollapsedProjects((previous) => {
                 const next = new Set(previous);
 

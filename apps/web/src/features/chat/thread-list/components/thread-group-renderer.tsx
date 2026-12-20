@@ -6,7 +6,7 @@ import { memo, useMemo } from "react";
 import GroupHeader from "../group-header";
 import SortableThreadItem from "../sortable-thread-item";
 import type { BranchNode, LoadingStates, ThreadGroup } from "../types";
-import { getGroupType } from "../utilities";
+import { getGroupType, groupCollapseKey } from "../utilities";
 
 interface ThreadGroupRendererProps {
     /** dnd-kit listeners for the project drag handle. Absent for non-project groups. */
@@ -71,6 +71,15 @@ const ThreadGroupRenderer: FC<ThreadGroupRendererProps> = memo(
         updateThread,
     }) => {
         const { t } = useLingui();
+        // What an empty section says: a project and a collection take drops, any other has nothing to say.
+        let emptyMessage = t`No threads in this group`;
+
+        if (group.collection) {
+            emptyMessage = t`Drop threads here to add them to this collection`;
+        } else if (group.projectId) {
+            emptyMessage = t`Drop threads here to add them to this project`;
+        }
+
         // The sortable rows re-render whenever this list's identity changes: a new array per render would re-render every row.
         const sortableIds = useMemo(() => group.threads.map((candidate) => candidate.threadId), [group.threads]);
 
@@ -93,7 +102,7 @@ const ThreadGroupRenderer: FC<ThreadGroupRendererProps> = memo(
 
                         const groupType = getGroupType(group);
 
-                        toggleGroupCollapsed(groupType, "projectId" in group ? group.projectId : undefined);
+                        toggleGroupCollapsed(groupType, groupCollapseKey(group));
                     }}
                     onToggleSelection={(e) => handleGroupToggle(group, e)}
                     projectPinnedAt={projectPinnedAt}
@@ -104,9 +113,7 @@ const ThreadGroupRenderer: FC<ThreadGroupRendererProps> = memo(
                 {!group.isCollapsed && (
                     <div className="space-y-1.5">
                         {group.threads.length === 0 ? (
-                            <div className="text-muted-foreground px-2 py-4 text-center text-xs">
-                                {group.projectId ? t`Drop threads here to add them to this project` : t`No threads in this group`}
-                            </div>
+                            <div className="text-muted-foreground px-2 py-4 text-center text-xs">{emptyMessage}</div>
                         ) : (
                             <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
                                 {group.threads.map((thread) => {

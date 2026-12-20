@@ -13,10 +13,12 @@ const state: {
 
 const NOW = Date.now();
 const composite = {
+    collectedThreads: [] as Record<string, unknown>[],
     pinnedThreads: [],
     relationships: [],
     tags: [],
     temporaryThreads: { page: [] as Record<string, unknown>[] },
+    threadCollections: [] as Record<string, unknown>[],
     threadOrders: [],
     threads: {
         page: [
@@ -119,8 +121,10 @@ vi.mock("./use-thread-list-cache", () => {
     return { usePersistThreadList: () => {}, useThreadListPlaceholder: () => undefined };
 });
 
-const groupsFor = (collapsed: GroupType[] = []) => {
-    const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(collapsed), new Set<string>(), "", "threads", undefined, [], undefined, undefined));
+const groupsFor = (collapsed: GroupType[] = [], openThreadId?: string) => {
+    const { result } = renderHook(() =>
+        useThreadGroups(new Set<GroupType>(collapsed), new Set<string>(), "", "threads", undefined, [], undefined, undefined, openThreadId),
+    );
 
     return result.current.threadGroups;
 };
@@ -592,5 +596,183 @@ describe("the order of linked search hits", () => {
         const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), "7", "threads", undefined, [], searchResults, undefined));
 
         expect(result.current.threadGroups[0]?.threads.map((thread) => thread.threadId)).toStrictEqual(["older-thread", "newer-thread"]);
+    });
+});
+
+describe("collections", () => {
+    const originalPage = composite.threads.page;
+    const DAY = 86_400_000;
+    const collection = { _id: "c1", color: "blue", createdAt: 1, name: "Release", updatedAt: 1 };
+    const chat = (id: string, overrides: Record<string, unknown> = {}) => {
+        return { _id: id, _creationTime: NOW, createdAt: NOW, status: "active", title: id, ...overrides };
+    };
+    const section = (view: ReturnType<typeof groupsFor>) => view.find((group) => group.groupType === "threadCollection");
+
+    beforeEach(() => {
+        state.isPlaceholderData = false;
+        state.projects = [{ _id: "p1", createdAt: 1, title: "Work" }];
+        state.projectsAnswered = true;
+        Object.assign(boundaries, { sevenDaysAgo: NOW - 7 * DAY, thirtyDaysAgo: NOW - 30 * DAY, today: NOW - 6 * 3_600_000 });
+        composite.threadCollections = [collection];
+    });
+
+    afterEach(() => {
+        composite.threads.page = originalPage;
+        composite.collectedThreads = [];
+        composite.threadCollections = [];
+        composite.relationships = [];
+        Object.assign(boundaries, { sevenDaysAgo: 0, thirtyDaysAgo: 0, today: 0 });
+    });
+
+    it("shows a collected chat once, inside its collection, and in no other section", () => {
+        composite.threads.page = [
+            chat("a", { collectionId: "c1", projectId: "p1" }),
+            chat("b", { awaitingInput: "question", collectionId: "c1" }),
+            chat("c", { collectionId: "c1", status: "running" }),
+            chat("loose"),
+        ] as never;
+        const view = groupsFor();
+        const everywhere = view.flatMap((group) => group.threads.map((thread) => thread.threadId));
+
+        expect(everywhere.filter((id) => id === "a")).toHaveLength(1);
+        expect(everywhere.toSorted((x, y) => x.localeCompare(y))).toEqual(["a", "b", "c", "loose"]);
+        const members = section(view)?.threads.map((thread) => thread.threadId) ?? [];
+
+        expect(members.toSorted((x, y) => x.localeCompare(y))).toEqual(["a", "b", "c"]);
+        expect(view.some((group) => group.groupType === "needsYou" || group.groupType === "working")).toBe(false);
+        expect(titles(view, "Work")).toEqual([]);
+    });
+
+    it("keeps every chat of a collection under a category filter, so what its Archive all acts on is what it lists", () => {
+        composite.threads.page = [
+            chat("a", { category: "work", collectionId: "c1" }),
+            chat("b", { collectionId: "c1" }),
+            chat("other", { category: "play" }),
+            chat("loose"),
+        ] as never;
+        const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", "work", [], undefined, undefined));
+        const view = result.current.threadGroups;
+        const members = section(view)?.threads.map((thread) => thread.threadId) ?? [];
+
+        expect(members.toSorted((x, y) => x.localeCompare(y))).toEqual(["a", "b"]);
+        expect(titles(view, "Today")).toBeUndefined();
+    });
+
+    it("keeps a collected chat's project: nothing about the collection moves it", () => {
+        composite.threads.page = [chat("a", { collectionId: "c1", projectId: "p1" })] as never;
+
+        expect(section(groupsFor())?.threads[0]?.projectId).toBe("p1");
+    });
+
+    it("brings a member that sits past the page, once, and ignores the page's own copy of it", () => {
+        composite.threads.page = [chat("a", { collectionId: "c1" })] as never;
+        composite.collectedThreads = [chat("a", { collectionId: "c1" }), chat("far", { collectionId: "c1", createdAt: 5 })];
+
+        const members = section(groupsFor())?.threads.map((thread) => thread.threadId) ?? [];
+
+        expect(members.toSorted((x, y) => x.localeCompare(y))).toEqual(["a", "far"]);
+    });
+
+    it("leaves a chat ungrouped when its collection is not known", () => {
+        composite.threads.page = [chat("a", { collectionId: "gone" })] as never;
+        const view = groupsFor();
+
+        expect(section(view)?.threads).toEqual([]);
+        expect(titles(view, "Today")).toEqual(["a"]);
+    });
+
+    it("shows an empty collection, so a thread can be dropped on it", () => {
+        composite.threads.page = [chat("loose")] as never;
+
+        expect(section(groupsFor())).toMatchObject({ collection: { archivedCount: 0, id: "c1" }, threads: [], title: "Release" });
+    });
+
+    it("sends an archived member to Archived and keeps count of it, and keeps a snoozed one inside, last", () => {
+        composite.threads.page = [
+            chat("live", { collectionId: "c1", lastReplyAt: NOW - 1000 }),
+            chat("sleeping", { collectionId: "c1", lastReplyAt: NOW, snoozedUntil: Date.now() + 3_600_000 }),
+            chat("done", { collectionId: "c1", status: "archived" }),
+        ] as never;
+        const view = groupsFor();
+
+        expect(section(view)?.threads.map((thread) => thread.threadId)).toEqual(["live", "sleeping"]);
+        expect(section(view)?.collection?.archivedCount).toBe(1);
+        expect(titles(view, "Archived")).toEqual(["done"]);
+        expect(view.some((group) => group.groupType === "snoozed")).toBe(false);
+    });
+
+    it("reads the most urgent state, and how many chats wait on the person", () => {
+        composite.threads.page = [
+            chat("a", { awaitingInput: "question", collectionId: "c1" }),
+            chat("b", { awaitingInput: "approval", collectionId: "c1" }),
+            chat("c", { collectionId: "c1", status: "running" }),
+        ] as never;
+
+        expect(section(groupsFor())?.collection).toMatchObject({ status: "needsYou", waiting: 2 });
+    });
+
+    it("counts a run that also asks as working, and a running continuation as its root's work", () => {
+        composite.threads.page = [chat("a", { awaitingInput: "question", collectionId: "c1", status: "running" }), chat("kid", { status: "running" })] as never;
+        composite.relationships = [{ branchPoint: 0, branchType: "continuation", parentThreadId: "a", threadId: "kid" }] as never;
+
+        expect(section(groupsFor())?.collection).toMatchObject({ status: "working", waiting: 0 });
+    });
+
+    it("does not read the open chat's reply as unread", () => {
+        composite.threads.page = [chat("a", { collectionId: "c1", lastReplyAt: 10, lastViewedAt: 5 })] as never;
+
+        expect(section(groupsFor())?.collection?.status).toBe("unread");
+        expect(section(groupsFor([], "a"))?.collection?.status).toBe("idle");
+    });
+
+    it("shows no status while the list is the stored copy, whose read state is missing", () => {
+        state.isPlaceholderData = true;
+        composite.threads.page = [chat("a", { collectionId: "c1", lastReplyAt: 10 })] as never;
+        const header = section(groupsFor())?.collection;
+
+        expect(header).toBeDefined();
+        expect(header?.status).toBeUndefined();
+        expect(header?.waiting).toBeUndefined();
+    });
+
+    it("tolerates a stored copy that has no collections at all", () => {
+        state.isPlaceholderData = true;
+        const { collectedThreads, threadCollections } = composite;
+
+        Object.assign(composite, { collectedThreads: undefined, threadCollections: undefined });
+
+        try {
+            composite.threads.page = [chat("a", { collectionId: "c1" })] as never;
+
+            expect(section(groupsFor())).toBeUndefined();
+        } finally {
+            Object.assign(composite, { collectedThreads, threadCollections });
+        }
+    });
+
+    it("sits after Working and before the projects, pinned collections first", () => {
+        composite.threadCollections = [
+            collection,
+            { _id: "c2", color: "red", createdAt: 2, name: "Pinned one", pinnedAt: 9, updatedAt: 2 },
+            { _id: "c3", color: "green", createdAt: 3, name: "Busy", updatedAt: 3 },
+        ];
+        composite.threads.page = [
+            chat("w", { status: "running" }),
+            chat("x", { collectionId: "c1", createdAt: 1, lastReplyAt: NOW - 5000 }),
+            chat("y", { collectionId: "c3", createdAt: 1, lastReplyAt: NOW - 100 }),
+            chat("z", { collectionId: "c2", createdAt: 1, lastReplyAt: NOW - 9000 }),
+            chat("loose", { projectId: "p1" }),
+        ] as never;
+
+        expect(groupsFor().map((group) => group.title)).toEqual(["Working", "Pinned one", "Busy", "Release", "Work"]);
+    });
+
+    it("raises none of it in a search: results stay flat", () => {
+        composite.threads.page = [chat("a", { collectionId: "c1" })] as never;
+        const { result } = renderHook(() =>
+            useThreadGroups(new Set<GroupType>(), new Set<string>(), "a", "threads", undefined, [], { page: composite.threads.page }, undefined),
+        );
+
+        expect(result.current.threadGroups.map((group) => group.title)).toEqual(["Search Results (1)"]);
     });
 });

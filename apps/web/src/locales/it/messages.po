@@ -928,6 +928,10 @@ msgstr "{address}: {reason}"
 msgid "{agentLabel} on {repo}"
 msgstr "{agentLabel} su {repo}"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "{applied} filed, {refused} not: {reason}"
+msgstr "{applied} aggiunte, {refused} no: {reason}"
+
 #: src/features/chat/header/kb-attachment-button.tsx
 msgid "{attachedCount} source(s) attached to this thread"
 msgstr "{attachedCount} fonte/i allegata/e a questa conversazione"
@@ -2074,6 +2078,10 @@ msgstr "Uno strumento integrato con il suo nome, lo strumento di un server come 
 msgid "a change is waiting to be read"
 msgstr "una modifica è in attesa di essere letta"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "A chat in stateless mode cannot be filed."
+msgstr "Una chat in modalità senza stato non può essere aggiunta a una raccolta."
+
 #: src/features/home/components/home-page.tsx
 msgid "A chat is waiting for your answer"
 msgstr "Una chat attende la tua risposta"
@@ -2105,6 +2113,11 @@ msgstr "Un agente di coding ha bisogno di un repository su cui lavorare"
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A coding-agent chat runs on your computer and cannot be shared."
 msgstr "Una chat con agente di programmazione viene eseguita sul tuo computer e non può essere condivisa."
+
+#: src/features/chat/collections/selection-collection-menu.tsx
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "A collection holds at most 25 chats."
+msgstr "Una raccolta contiene al massimo 25 chat."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."
@@ -2465,6 +2478,10 @@ msgstr "Un’attività è bloccata"
 msgid "A template adds its participants to your skills, where you can edit them."
 msgstr "Un modello aggiunge i suoi partecipanti alle tue skill, dove puoi modificarli."
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "A temporary chat cannot be filed."
+msgstr "Una chat temporanea non può essere aggiunta a una raccolta."
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A temporary chat cannot be shared with your organization."
 msgstr "Una chat temporanea non può essere condivisa con la tua organizzazione."
@@ -2682,6 +2699,10 @@ msgstr "Azioni"
 #: src/features/pages/components/page-tree-item.tsx
 msgid "Actions for {title}"
 msgstr "Azioni per {title}"
+
+#: src/features/chat/collections/collection-header-menu.tsx
+msgid "Actions for collection {title}"
+msgstr "Azioni per la raccolta {title}"
 
 #. placeholder {0}: group.title
 #: src/features/chat/thread-list/group-header.tsx
@@ -3063,6 +3084,11 @@ msgstr "Aggiungilo come webhook sul repository (tipo di contenuto JSON). Scegli 
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Add title text"
 msgstr "Aggiungi titolo"
+
+#: src/features/chat/collections/selection-collection-menu.tsx
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Add to collection"
+msgstr "Aggiungi alla raccolta"
 
 #: src/features/pages/components/page-tree-item.tsx
 #: src/features/pages/components/page-view.tsx
@@ -3724,6 +3750,10 @@ msgstr "Tutte le azioni vengono registrate."
 msgid "All actions will be logged for security purposes"
 msgstr "Tutte le azioni verranno registrate per motivi di sicurezza"
 
+#: src/features/chat/thread-list/group-header.tsx
+msgid "all archived"
+msgstr "tutte archiviate"
+
 #: src/features/skills/components/skill-marketplace.tsx
 msgid "All categories"
 msgstr "Tutte le categorie"
@@ -3961,6 +3991,10 @@ msgstr "Alloy (neutra)"
 #: src/features/skills/components/skill-list.tsx
 msgid "Alphabetical"
 msgstr "Alfabetico"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "already archived"
+msgstr "già archiviata"
 
 #: src/features/auth/components/auth/auth-card.tsx
 msgid "Already have an account?"
@@ -4645,9 +4679,18 @@ msgstr "Archivia"
 msgid "Archive {0}"
 msgstr "Archivia {0}"
 
+#: src/features/chat/collections/collection-dialogs.tsx
+msgid "Archive {count, plural, one {# chat} other {# chats}} of {name}? Chats that are running, waiting for you, locked or shared by guest link are skipped."
+msgstr "Archiviare {count, plural, one {# chat} other {# chat}} di {name}? Le chat in esecuzione, in attesa di te, bloccate o condivise tramite link ospite vengono saltate."
+
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 msgid "Archive a chat when its linked pull request is merged. Archived chats stay searchable."
 msgstr "Archivia una chat quando la pull request collegata viene unita. Le chat archiviate restano ricercabili."
+
+#: src/features/chat/collections/collection-dialogs.tsx
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Archive all"
+msgstr "Archivia tutto"
 
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Archive open thread"
@@ -4681,6 +4724,10 @@ msgstr "Archivia conversazione"
 #: src/features/tasks/components/goal-list.tsx
 msgid "Archived"
 msgstr "Archiviate"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Archived {archived}, skipped {skippedCount}"
+msgstr "{archived} archiviate, {skippedCount} saltate"
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Archived {archivedOn}"
@@ -6380,6 +6427,7 @@ msgstr "Canada"
 #: src/features/auth/components/team/leave-team-dialog.tsx
 #: src/features/auth/components/team/team-settings-dialog.tsx
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
 #: src/features/chat/forward/forward-dialog.tsx
 #: src/features/chat/forward/forward-selection-bar.tsx
@@ -6816,6 +6864,7 @@ msgid "chat"
 msgstr "chat"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
+#: src/features/chat/collections/use-collection-actions.tsx
 #: src/features/chat/split/chat-split-view.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/split/split-layout-store.ts
@@ -7892,6 +7941,10 @@ msgstr "Comprimi area di testo"
 msgid "Collection"
 msgstr "Raccolta"
 
+#: src/features/chat/collections/collection-header-menu.tsx
+msgid "Collection actions"
+msgstr "Azioni della raccolta"
+
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "Collection and its files deleted"
 msgstr "Raccolta e relativi file eliminati"
@@ -7899,6 +7952,10 @@ msgstr "Raccolta e relativi file eliminati"
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "Collection deleted; its files are now uncategorised"
 msgstr "Raccolta eliminata; i suoi file ora non sono categorizzati"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Collection deleted. Its chats stay."
+msgstr "Raccolta eliminata. Le sue chat restano."
 
 #: src/features/chat/header/kb-attachment-button.tsx
 msgid "Collections"
@@ -7909,9 +7966,14 @@ msgid "Colombia"
 msgstr "Colombia"
 
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Color"
 msgstr "Colore"
+
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Color for the new collection"
+msgstr "Colore della nuova raccolta"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Color for the new tag"
@@ -9631,6 +9693,10 @@ msgstr "Impossibile creare una raccolta per questa importazione. Riprova."
 msgid "Could not create the bot."
 msgstr "Impossibile creare il bot."
 
+#: src/features/chat/collections/collection-dialogs.tsx
+msgid "Could not create the collection. Please try again."
+msgstr "Impossibile creare la raccolta. Riprova."
+
 #: src/features/chat/group/create-group-chat-button.tsx
 msgid "Could not create the group chat"
 msgstr "Impossibile creare la chat di gruppo"
@@ -9642,6 +9708,11 @@ msgstr "Impossibile creare la pagina"
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Could not delete the bot."
 msgstr "Impossibile eliminare il bot."
+
+#: src/features/chat/collections/collection-dialogs.tsx
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Could not delete the collection. Please try again."
+msgstr "Impossibile eliminare la raccolta. Riprova."
 
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Could not delete the comment"
@@ -9920,6 +9991,10 @@ msgstr "Impossibile rimuovere l'host. Riprova."
 msgid "Could not remove the participant"
 msgstr "Impossibile rimuovere il partecipante"
 
+#: src/features/chat/collections/collection-dialogs.tsx
+msgid "Could not rename the collection. Please try again."
+msgstr "Impossibile rinominare la raccolta. Riprova."
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not rename the device."
 msgstr "Impossibile rinominare il dispositivo."
@@ -9931,6 +10006,10 @@ msgstr "Impossibile rinominare la pagina"
 #: src/features/pages/components/page-view.tsx
 msgid "Could not restore this version"
 msgstr "Impossibile ripristinare questa versione"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Could not restore. Please try again."
+msgstr "Impossibile ripristinare. Riprova."
 
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "Could not resume its own session, so the conversation was handed over"
@@ -10032,6 +10111,10 @@ msgstr "Impossibile inviare il messaggio: {0}"
 msgid "Could not sign out"
 msgstr "Impossibile disconnettersi"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Could not snooze the collection. Please try again."
+msgstr "Impossibile posticipare la raccolta. Riprova."
+
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
 msgid "Could not snooze the thread. Please try again."
 msgstr "Impossibile posticipare il thread. Riprova."
@@ -10060,8 +10143,7 @@ msgstr "Impossibile avviare la prova."
 msgid "Could not stop the conversation"
 msgstr "Impossibile interrompere la conversazione"
 
-#: src/features/chat/thread-list/thread-node.tsx
-#: src/features/chat/thread/rate-limit-pause-notice.tsx
+#: src/features/chat/core/utils/owner-run-refusal.ts
 msgid "Could not stop the reply. Please try again."
 msgstr "Impossibile interrompere la risposta. Riprova."
 
@@ -10094,6 +10176,10 @@ msgstr "Impossibile annullare. Riprova."
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
 msgid "Could not unsnooze the thread. Please try again."
 msgstr "Impossibile riattivare il thread. Riprova."
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Could not update the collection. Please try again."
+msgstr "Impossibile aggiornare la raccolta. Riprova."
 
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Could not update the comment"
@@ -11292,6 +11378,8 @@ msgstr "Elimina avatar"
 msgid "Delete case {0}"
 msgstr "Elimina caso {0}"
 
+#: src/features/chat/collections/collection-dialogs.tsx
+#: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Delete collection"
 msgstr "Elimina raccolta"
@@ -12348,6 +12436,7 @@ msgstr "Scarica file"
 msgid "Download for {0}"
 msgstr "Scarica per {0}"
 
+#: ../../packages/chat-ui/src/chat/gallery-image.tsx
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Download image"
 msgstr "Scarica immagine"
@@ -12488,6 +12577,11 @@ msgstr "Trascina qui i file per iniziare una nuova chat"
 
 #: src/features/chat/thread-list/components/thread-group-renderer.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "Drop threads here to add them to this collection"
+msgstr "Trascina qui le conversazioni per aggiungerle a questa raccolta"
+
+#: src/features/chat/thread-list/components/thread-group-renderer.tsx
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "Drop threads here to add them to this project"
 msgstr "Trascina qui le conversazioni per aggiungerle a questo progetto"
 
@@ -12587,6 +12681,10 @@ msgstr "ad es. nuovo prompt v2"
 #: src/features/knowledge/components/collection-dialog.tsx
 msgid "e.g. Product handbook"
 msgstr "ad es. Manuale del prodotto"
+
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "e.g. Release"
+msgstr "ad es. Rilascio"
 
 #: src/features/skills/components/skill-generate-panel.tsx
 msgid "e.g. Review pull requests for security issues and summarise the risks in a table"
@@ -14556,6 +14654,7 @@ msgstr "Non superato"
 msgid "failed"
 msgstr "non riuscito"
 
+#: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/thread-status-icon.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
@@ -14960,6 +15059,8 @@ msgstr "Impossibile rendere permanente la conversazione"
 msgid "Failed to move file"
 msgstr "Impossibile spostare il file"
 
+#: src/features/chat/collections/selection-collection-menu.tsx
+#: src/features/chat/collections/thread-collection-menu-items.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/projects/components/move-to-project-dialog.tsx
 msgid "Failed to move thread"
@@ -15329,8 +15430,12 @@ msgstr "Impossibile aggiornare il caso"
 #~ msgstr ""
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "Failed to update the image, video and speech setting"
-msgstr "Impossibile aggiornare l'impostazione per immagini, video, musica e voce"
+#~ msgid "Failed to update the image, video and speech setting"
+#~ msgstr "Impossibile aggiornare l'impostazione per immagini, video, musica e voce"
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "Failed to update the image, video, music and speech setting"
+msgstr ""
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update the quick check"
@@ -19703,8 +19808,12 @@ msgstr "Conserva per sempre"
 #~ msgstr ""
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "Keep sensitive terms out of image, video and speech"
-msgstr "Tieni i termini sensibili fuori da immagini, video, musica e voce"
+#~ msgid "Keep sensitive terms out of image, video and speech"
+#~ msgstr "Tieni i termini sensibili fuori da immagini, video, musica e voce"
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "Keep sensitive terms out of image, video, music and speech"
+msgstr ""
 
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Keep the files as uncategorised, or delete them together with the collection. Chats and projects that use the collection stop searching it."
@@ -21158,6 +21267,10 @@ msgstr "Blocca ora"
 msgid "Lock this chat"
 msgstr "Blocca questa chat"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "locked"
+msgstr "bloccata"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Locked"
 msgstr "Bloccata"
@@ -21165,6 +21278,7 @@ msgstr "Bloccata"
 #: src/features/chat/header/chat-header.tsx
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Locked chat"
 msgstr "Chat bloccata"
 
@@ -22928,6 +23042,10 @@ msgstr "Sposta in basso il messaggio in coda {position}"
 msgid "Move queued message {position} up"
 msgstr "Sposta in alto il messaggio in coda {position}"
 
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Move to collection"
+msgstr "Sposta nella raccolta"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to first cell"
 msgstr "Vai alla prima cella"
@@ -23110,6 +23228,7 @@ msgstr "nome"
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/auth/components/settings/account/update-name-card.tsx
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
+#: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -23302,6 +23421,10 @@ msgstr "Da rivedere"
 #: src/features/home/components/home-page.tsx
 msgid "Needs you"
 msgstr "Richiede la tua attenzione"
+
+#: src/features/chat/thread-list/group-header.tsx
+msgid "Needs you, {waiting} waiting"
+msgstr "Richiede la tua attenzione, {waiting} in attesa"
 
 #: src/features/chat/thread/composer-image-settings.tsx
 msgid "Negative prompt — what to exclude"
@@ -23558,10 +23681,16 @@ msgstr "Le nuove chat nascono temporanee"
 msgid "New chats with this bot start in the chosen mode"
 msgstr "Le nuove chat con questo bot iniziano nella modalità scelta"
 
+#: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "New collection"
 msgstr "Nuova raccolta"
+
+#: src/features/chat/collections/selection-collection-menu.tsx
+#: src/features/chat/collections/thread-collection-menu-items.tsx
+msgid "New collection…"
+msgstr "Nuova raccolta…"
 
 #: src/features/chat/thread/context-reset-divider.tsx
 msgid "New context"
@@ -24182,6 +24311,10 @@ msgstr "Ancora nessuna procedura appresa."
 msgid "No lens selected"
 msgstr "Nessun obiettivo selezionato"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "no longer available"
+msgstr "non più disponibile"
+
 #: src/features/chat/shared/shared-thread-list.tsx
 msgid "No longer shared"
 msgstr "Non più condivisa"
@@ -24787,6 +24920,10 @@ msgstr "Non coperto dalla guida"
 msgid "Not delivered to the lead"
 msgstr "Non consegnato al principale"
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Not every archived chat has been searched yet."
+msgstr "Non sono ancora state cercate tutte le chat archiviate."
+
 #: src/features/chat/shared/shared-thread-list.tsx
 msgid "Not every shared chat is listed."
 msgstr "Non tutte le chat condivise sono elencate."
@@ -24898,6 +25035,10 @@ msgstr "Non è ancora stato eseguito nulla su un dispositivo."
 msgid "Nothing here."
 msgstr "Qui non c’è nulla."
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Nothing in this collection could be snoozed."
+msgstr "Nulla in questa raccolta ha potuto essere posticipato."
+
 #: src/features/local-models/lib/local-errors.ts
 msgid "Nothing is listening at that address. Start Ollama or LM Studio's server, check the port, and make sure the URL ends in /v1."
 msgstr "Nessun servizio è in ascolto a quell'indirizzo. Avvia Ollama o il server di LM Studio, controlla la porta e assicurati che l'URL termini con /v1."
@@ -24917,6 +25058,11 @@ msgstr "Nulla è in attesa di te."
 #: src/features/sub-agents/hooks/use-stop-worker.ts
 msgid "Nothing to stop: that run had already ended."
 msgstr "Niente da interrompere: quell’esecuzione era già terminata."
+
+#: src/features/chat/collections/collection-dialogs.tsx
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Nothing was archived. Try again."
+msgstr "Nessuna chat è stata archiviata. Riprova."
 
 #: src/features/notifications/lib/notification-labels.ts
 msgid "Notification"
@@ -25323,6 +25469,10 @@ msgstr "Si possono confrontare solo modelli {0}. Annulla la selezione per cambia
 msgid "Only 3B activated per token for efficiency"
 msgstr "Solo 3B attivi per token, per la massima efficienza"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Only a chat of its own can be filed, not a branch or a side chat."
+msgstr "Si può aggiungere solo una chat a sé stante, non un ramo né una chat laterale."
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Only a paired contact reaches the model. Anyone else gets a reply that the bot is private."
 msgstr "Solo un contatto abbinato raggiunge il modello. A chiunque altro viene data una risposta che indica che il bot è privato."
@@ -25420,10 +25570,6 @@ msgstr "Sono stati importati solo i primi {MAX_DOCUMENTS_PER_IMPORT} documenti."
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
 msgid "Only the most recent days of this period are included."
 msgstr "Sono inclusi solo i giorni più recenti di questo periodo."
-
-#: src/features/settings/components/chat/archived-chats-settings.tsx
-msgid "Not every archived chat has been searched yet."
-msgstr "Non sono ancora state cercate tutte le chat archiviate."
 
 #: src/features/evals/components/model-comparison.tsx
 msgid "Only the newest runs were scanned, so an older model may be missing."
@@ -27237,6 +27383,7 @@ msgid "Pika Labs 2.2 — narrative-focused video model with strong storytelling 
 msgstr "Pika Labs 2.2 — modello video incentrato sulla narrazione, con storytelling e controllo del movimento solidi"
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
+#: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
 msgid "Pin"
@@ -29679,6 +29826,10 @@ msgstr "Rimuovi filtro"
 msgid "Remove filter (when focused)"
 msgstr "Rimuovi filtro (quando selezionato)"
 
+#: src/features/chat/collections/thread-collection-menu-items.tsx
+msgid "Remove from collection"
+msgstr "Rimuovi dalla raccolta"
+
 #: src/features/pages/components/page-tree-item.tsx
 #: src/features/pages/components/page-view.tsx
 msgid "Remove from favorites"
@@ -29828,9 +29979,14 @@ msgstr "Rimossi:"
 msgid "Removing the host…"
 msgstr "Rimozione dell'host…"
 
+#: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Rename"
 msgstr "Rinomina"
+
+#: src/features/chat/collections/collection-dialogs.tsx
+msgid "Rename collection"
+msgstr "Rinomina raccolta"
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "Rename thread"
@@ -30239,6 +30395,10 @@ msgstr "Riavvia Ollama ({0})"
 msgid "restore"
 msgstr "ripristina"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Restore all"
+msgstr "Ripristina tutto"
+
 #: src/features/pages/components/page-version-panel.tsx
 msgid "Restore this version"
 msgstr "Ripristina questa versione"
@@ -30260,6 +30420,10 @@ msgstr "Ripristina versione {selectedVersion}"
 #: src/features/prompts/components/prompt-history-dialog.tsx
 msgid "Restored"
 msgstr "Ripristino"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Restored {restored}"
+msgstr "{restored} ripristinate"
 
 #. placeholder {0}: selectedVersion.version
 #: src/features/prompts/components/prompt-history-dialog.tsx
@@ -31021,6 +31185,7 @@ msgstr "Arabia Saudita"
 #: src/features/auth/components/settings/security/change-email-card.tsx
 #: src/features/auth/components/settings/security/change-password-card.tsx
 #: src/features/auth/components/team/team-settings-dialog.tsx
+#: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/chat/goal/pinned-goal.tsx
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/pins/pin-item.tsx
@@ -31515,6 +31680,10 @@ msgstr "Cerca modelli per nome, ID o provider..."
 msgid "Search models..."
 msgstr "Cerca modelli..."
 
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+msgid "Search more chats"
+msgstr "Cerca in altre chat"
+
 #: src/features/workflow/components/canvas/node-search-dialog.tsx
 msgid "Search nodes"
 msgstr "Cerca nodi"
@@ -31522,10 +31691,6 @@ msgstr "Cerca nodi"
 #: src/features/workflow/components/canvas/node-search-dialog.tsx
 msgid "Search nodes..."
 msgstr "Cerca nodi..."
-
-#: src/features/settings/components/chat/archived-chats-settings.tsx
-msgid "Search more chats"
-msgstr "Cerca in altre chat"
 
 #: src/features/prompts/components/variable-insertion.tsx
 msgid "Search or create variable..."
@@ -32555,6 +32720,10 @@ msgstr "condivisa"
 msgid "Shared"
 msgstr "Condivise"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "shared by guest link"
+msgstr "condivisa tramite link ospite"
+
 #: src/features/chat/shared/shared-thread-list.tsx
 msgid "Shared chat"
 msgstr "Chat condivisa"
@@ -32749,6 +32918,7 @@ msgid "Show less of the instructions for \"{title}\""
 msgstr "Mostra meno delle istruzioni di «{title}»"
 
 #: src/features/chat/pins/pin-item.tsx
+#: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/personalization/retired-memories.tsx
 msgid "Show more"
 msgstr "Mostra di più"
@@ -33416,9 +33586,14 @@ msgstr "Link di istantanea revocato"
 msgid "Snooze"
 msgstr "Posticipa"
 
+#: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Snooze 1 hour"
 msgstr "Posticipa di 1 ora"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Snooze all"
+msgstr "Posticipa tutto"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Snooze chats until the limit resets"
@@ -33432,14 +33607,17 @@ msgstr "Posticipa thread"
 msgid "Snooze until"
 msgstr "Posticipa fino a"
 
+#: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Snooze until next week"
 msgstr "Posticipa alla prossima settimana"
 
+#: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Snooze until tomorrow 09:00"
 msgstr "Posticipa a domani alle 09:00"
 
+#: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Snooze until…"
 msgstr "Posticipa fino a…"
@@ -33449,7 +33627,9 @@ msgstr "Posticipa fino a…"
 msgid "Snoozed"
 msgstr "Posticipati"
 
+#: src/features/chat/collections/use-collection-actions.tsx
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+#: src/features/chat/thread-list/thread-node.tsx
 msgid "Snoozed until {when}"
 msgstr "Posticipato fino a {when}"
 
@@ -34289,6 +34469,10 @@ msgstr "Verifica del tuo endpoint personalizzato in corso. Il messaggio resta qu
 #: src/features/chat/loading/chat-loading-skeleton.tsx
 msgid "Still connecting to the server..."
 msgstr "Connessione al server ancora in corso..."
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "still running"
+msgstr "ancora in esecuzione"
 
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Stock and currency information"
@@ -35853,6 +36037,10 @@ msgstr "Grazie! Il tuo feedback è stato inviato."
 msgid "That agent session has ended."
 msgstr "Quella sessione dell’agente è terminata."
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "That chat is no longer available."
+msgstr "Quella chat non è più disponibile."
+
 #: src/features/chat/host/host-composer.tsx
 msgid "That command would make the message too long to send."
 msgstr "Quel comando renderebbe il messaggio troppo lungo per essere inviato."
@@ -36339,6 +36527,10 @@ msgstr "La chat non sarà più fissata. Puoi fissarla di nuovo dall'elenco."
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "Non è stato possibile leggere lo stato della chat, quindi i messaggi in coda attendono."
 
+#: src/features/chat/collections/collection-dialogs.tsx
+msgid "The chats leave your active list until then. An approval, a question or a failed run brings one back sooner."
+msgstr "Le chat escono dall’elenco attivo fino ad allora. Un’approvazione, una domanda o un’esecuzione non riuscita ne riporta una prima."
+
 #: src/features/chat/host/host-clone.tsx
 msgid "The clone could not be started."
 msgstr "Non è stato possibile avviare la clonazione."
@@ -36363,6 +36555,10 @@ msgstr "Il codice deve contenere le lettere e le cifre mostrate nel tuo terminal
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "The coding agent could not start."
 msgstr "Impossibile avviare l'agente di coding."
+
+#: src/features/chat/collections/collection-dialogs.tsx
+msgid "The collection \"{name}\" will be removed. Its chats are not deleted."
+msgstr "La raccolta “{name}” verrà rimossa. Le sue chat non vengono eliminate."
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge and memories through the API. It gets its own API key, which you can revoke in Settings."
@@ -36914,10 +37110,7 @@ msgstr "Il portachiavi del sistema operativo"
 msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
 msgstr "In questa chat c'è una richiesta aperta a cui può rispondere solo il proprietario. Il tuo messaggio è ancora nel campo di inserimento."
 
-#: src/features/chat/core/context/chat-context.tsx
-#: src/features/chat/goal/goal-notes.tsx
-#: src/features/chat/thread-list/thread-node.tsx
-#: src/features/chat/thread/rate-limit-pause-notice.tsx
+#: src/features/chat/core/utils/owner-run-refusal.ts
 msgid "The owner's reply is running. Only they can stop it."
 msgstr "La risposta del proprietario è in corso; solo il proprietario può interromperla."
 
@@ -36959,17 +37152,21 @@ msgstr "Impossibile allegare il testo incollato, quindi non è stato inserito."
 msgid "The PDF could not be downloaded."
 msgstr "Impossibile scaricare il PDF."
 
-#: src/features/chat/sharing/snapshot-share.tsx
-msgid "The preview could not be loaded. Try again."
-msgstr "Impossibile caricare l'anteprima. Riprova."
-
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "The placeholders stand in for your sensitive terms in image and video prompts and in text to speech. The model that draws, films or voices them never sees the words, so the picture, clip or voice may not show or say them. Off by default."
-msgstr "I segnaposto sostituiscono i tuoi termini sensibili nei prompt di immagini, video e musica e nella sintesi vocale. Il modello che disegna, filma, compone o legge non vede mai le parole, quindi immagine, clip, brano o voce potrebbero non mostrarle né dirle. Disattivato per impostazione predefinita."
+#~ msgid "The placeholders stand in for your sensitive terms in image and video prompts and in text to speech. The model that draws, films or voices them never sees the words, so the picture, clip or voice may not show or say them. Off by default."
+#~ msgstr "I segnaposto sostituiscono i tuoi termini sensibili nei prompt di immagini, video e musica e nella sintesi vocale. Il modello che disegna, filma, compone o legge non vede mai le parole, quindi immagine, clip, brano o voce potrebbero non mostrarle né dirle. Disattivato per impostazione predefinita."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 #~ msgid "The placeholders stand in for your sensitive terms in image and video prompts. The model that draws or films them never sees the words, so the picture or clip may not show them. Off by default."
 #~ msgstr ""
+
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
+msgstr ""
+
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "The preview could not be loaded. Try again."
+msgstr "Impossibile caricare l'anteprima. Riprova."
 
 #. placeholder {0}: records.length
 #. placeholder {1}: problems.length
@@ -39234,6 +39431,7 @@ msgstr "Riprova"
 #: src/components/error-boundaries/global-error-boundary-provider.tsx
 #: src/components/error-boundaries/route-error-boundary.tsx
 #: src/components/settings/settings-tab-error.tsx
+#: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Try Again"
 msgstr "Riprova"
@@ -39535,6 +39733,7 @@ msgid "Ultra-wide, architectural"
 msgstr "Ultra grandangolare, architettonico"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+#: src/features/settings/lib/settings-keywords.ts
 msgid "unarchive"
 msgstr "ripristina dall'archivio"
 
@@ -39738,6 +39937,7 @@ msgstr "Skill senza nome"
 msgid "Unparalleled motion fluidity"
 msgstr "Fluidità di movimento senza pari"
 
+#: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Unpin"
@@ -39773,6 +39973,7 @@ msgstr "Sblocca conversazione"
 msgid "Unpublish"
 msgstr "Ritira pubblicazione"
 
+#: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Unread"
 msgstr "Non letto"
@@ -39829,6 +40030,7 @@ msgstr "Senza titolo"
 
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/home/components/home-page.tsx
+#: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Untitled chat"
 msgstr "Chat senza titolo"
 
@@ -41244,6 +41446,10 @@ msgstr "In attesa dell'approvazione del proprietario"
 msgid "Waiting for uploads to complete…"
 msgstr "In attesa del completamento dei caricamenti…"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "waiting for you"
+msgstr "in attesa di te"
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Waiting for you"
 msgstr "In attesa di te"
@@ -41923,6 +42129,7 @@ msgstr "Modelli di workflow"
 msgid "Workflows"
 msgstr "Workflow"
 
+#: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/chat/thread-list/section-bar.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
@@ -42233,13 +42440,13 @@ msgstr "Sei offline. Neore si riconnetterà quando la rete tornerà disponibile.
 msgid "You are offline. Reconnect and try again."
 msgstr "Sei offline. Riconnettiti e riprova."
 
-#: src/features/settings/components/privacy/data-export.tsx
-msgid "You are offline. Try again when the connection returns."
-msgstr "Sei offline. Riprova quando la connessione torna."
-
 #: src/features/develop/components/new-comment-card.tsx
 msgid "You are offline. This comment is kept only until you reload the page."
 msgstr "Sei offline. Questo commento viene conservato solo fino al ricaricamento della pagina."
+
+#: src/features/settings/components/privacy/data-export.tsx
+msgid "You are offline. Try again when the connection returns."
+msgstr "Sei offline. Riprova quando la connessione torna."
 
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx

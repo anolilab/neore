@@ -5,6 +5,17 @@ import type { BranchNode, GroupType, ThreadGroup } from "./types";
 export const isInPlaceholderGroup = (groups: ThreadGroup[], id: unknown): boolean =>
     groups.some((group) => group.isPlaceholder === true && group.threads.some((thread) => thread.threadId === id));
 
+/** The drop target id of a collection's header: a drop on it files the dragged chat there. */
+export const COLLECTION_DROP_PREFIX = "thread-collection-";
+
+export const collectionDropId = (collectionId: string): string => `${COLLECTION_DROP_PREFIX}${collectionId}`;
+
+/** Where a collection's collapsed state is kept, beside the projects' (their ids and these never meet). */
+export const collectionCollapseKey = (collectionId: string): string => `collection:${collectionId}`;
+
+/** The key `toggleGroupCollapsed` takes for a group that has its own collapsed state: a project or a collection. */
+export const groupCollapseKey = (group: ThreadGroup): string | undefined => (group.collection ? collectionCollapseKey(group.collection.id) : group.projectId);
+
 /**
  * Determines the group type based on the thread group properties.
  */

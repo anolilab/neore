@@ -16,6 +16,7 @@ const group = (title: string, threadIds: string[], projectId?: string): ThreadGr
 const mutations = (): DragEndMutations & { [K in keyof DragEndMutations]: ReturnType<typeof vi.fn> } => {
     return {
         moveThreadToProject: vi.fn(async () => undefined),
+        setThreadCollection: vi.fn(async () => undefined),
         updateProjectOrder: vi.fn(async () => undefined),
         updateThreadOrder: vi.fn(async () => undefined),
     };
@@ -110,5 +111,74 @@ describe(applyDragEnd, () => {
         saved.updateThreadOrder.mockRejectedValueOnce(new Error("offline"));
 
         await expect(applyDragEnd({ id: "t3" }, { id: "t1" }, groups, saved)).rejects.toThrow("offline");
+    });
+
+    describe("collections", () => {
+        const collection = (title: string, threadIds: string[], id: string): ThreadGroup =>
+            ({ ...group(title, threadIds), collection: { archivedCount: 0, color: "blue", id }, groupType: "threadCollection" }) as ThreadGroup;
+        const withCollections: ThreadGroup[] = [collection("Release", ["m1", "m2"], "c1"), collection("Empty", [], "c2"), ...groups];
+
+        it("files a chat from a project or a date section into the collection whose header it is dropped on", async () => {
+            const saved = mutations();
+
+            await applyDragEnd({ id: "a1" }, { id: "thread-collection-c1" }, withCollections, saved);
+            await applyDragEnd({ id: "t1" }, { id: "thread-collection-c2" }, withCollections, saved);
+
+            expect(saved.setThreadCollection.mock.calls).toStrictEqual([[{ collectionId: "c1", threadId: "a1" }], [{ collectionId: "c2", threadId: "t1" }]]);
+            expect(saved.moveThreadToProject).not.toHaveBeenCalled();
+            expect(saved.updateThreadOrder).not.toHaveBeenCalled();
+        });
+
+        it("files a chat dropped on a member of a collection, without changing its project", async () => {
+            const saved = mutations();
+
+            await applyDragEnd({ id: "a1" }, { id: "m1" }, withCollections, saved);
+
+            expect(saved.setThreadCollection).toHaveBeenCalledWith({ collectionId: "c1", threadId: "a1" });
+            expect(saved.moveThreadToProject).not.toHaveBeenCalled();
+        });
+
+        it("moves a chat from one collection to another, and leaves one dropped on its own collection alone", async () => {
+            const saved = mutations();
+
+            await applyDragEnd({ id: "m1" }, { id: "thread-collection-c2" }, withCollections, saved);
+            await applyDragEnd({ id: "m1" }, { id: "thread-collection-c1" }, withCollections, saved);
+            await applyDragEnd({ id: "m1" }, { id: "m2" }, withCollections, saved);
+
+            expect(saved.setThreadCollection.mock.calls).toStrictEqual([[{ collectionId: "c2", threadId: "m1" }]]);
+            expect(saved.updateThreadOrder).not.toHaveBeenCalled();
+        });
+
+        it("takes a member out onto a project or a date section by clearing its collection only, never its project", async () => {
+            const saved = mutations();
+
+            await applyDragEnd({ id: "m1" }, { id: "project-pB" }, withCollections, saved);
+            await applyDragEnd({ id: "m1" }, { id: "b1" }, withCollections, saved);
+            await applyDragEnd({ id: "m2" }, { id: "t2" }, withCollections, saved);
+
+            expect(saved.setThreadCollection.mock.calls).toStrictEqual([
+                [{ collectionId: null, threadId: "m1" }],
+                [{ collectionId: null, threadId: "m1" }],
+                [{ collectionId: null, threadId: "m2" }],
+            ]);
+            expect(saved.moveThreadToProject).not.toHaveBeenCalled();
+            expect(saved.updateThreadOrder).not.toHaveBeenCalled();
+        });
+
+        it("leaves a member alone when it is dropped nowhere the list knows", async () => {
+            const saved = mutations();
+
+            await applyDragEnd({ id: "m1" }, { id: "missing" }, withCollections, saved);
+
+            expect(saved.setThreadCollection).not.toHaveBeenCalled();
+        });
+
+        it("rejects when filing fails, so the list can report it", async () => {
+            const saved = mutations();
+
+            saved.setThreadCollection.mockRejectedValueOnce(new Error("offline"));
+
+            await expect(applyDragEnd({ id: "t1" }, { id: "thread-collection-c1" }, withCollections, saved)).rejects.toThrow("offline");
+        });
     });
 });

@@ -15,7 +15,13 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
+vi.mock("@/features/chat/collections/collection-header-menu", () => {
+    return { default: () => <button type="button">collection menu</button> };
+});
+
 const TODAY_NAME = /Today/u;
+const RELEASE_EMPTY = /Release, 0/u;
+const PROJECT_ACTIONS = /Actions for project/u;
 const NEEDS_YOU_NAME = /Needs you/u;
 
 const { default: GroupHeader } = await import("./group-header");
@@ -70,5 +76,60 @@ describe("GroupHeader", () => {
         rerender(<GroupHeader {...baseProps} group={{ groupType: "today", threads: [], title: "Today" }} />);
 
         expect(screen.getByRole("button", { name: TODAY_NAME }).parentElement?.classList.contains("text-attention")).toBe(false);
+    });
+
+    describe("a collection", () => {
+        const thread = { branchPoint: 0, branchType: "root", children: [], createdAt: 0, depth: 0, status: "idle", threadId: "t1", title: "One" };
+        const collection = { archivedCount: 0, color: "blue" as const, id: "c1" };
+        const sectionFor = (summary: Partial<typeof collection> & { status?: string; waiting?: number }, threads = [thread]) =>
+            ({ collection: { ...collection, ...summary }, groupType: "threadCollection", threads, title: "Release" }) as never;
+
+        it("says what is waiting without opening it: the state, the count of chats that need the person, collapsed or not", () => {
+            const { rerender } = render(<GroupHeader {...baseProps} group={sectionFor({ status: "needsYou", waiting: 2 })} isCollapsed />);
+
+            expect(screen.getByRole("button", { expanded: false, name: "Release, Needs you, 2 waiting, 1" })).toBeTruthy();
+            expect(screen.getByText("2")).toBeTruthy();
+
+            rerender(<GroupHeader {...baseProps} group={sectionFor({ status: "needsYou", waiting: 2 })} />);
+
+            expect(screen.getByRole("button", { expanded: true, name: "Release, Needs you, 2 waiting, 1" })).toBeTruthy();
+        });
+
+        it("names the other states for a screen reader", () => {
+            const { rerender } = render(<GroupHeader {...baseProps} group={sectionFor({ status: "failed", waiting: 0 })} />);
+
+            expect(screen.getByRole("button", { name: "Release, Failed, 1" })).toBeTruthy();
+
+            rerender(<GroupHeader {...baseProps} group={sectionFor({ status: "working", waiting: 0 })} />);
+
+            expect(screen.getByRole("button", { name: "Release, Working, 1" })).toBeTruthy();
+
+            rerender(<GroupHeader {...baseProps} group={sectionFor({ status: "unread", waiting: 0 })} />);
+
+            expect(screen.getByRole("button", { name: "Release, Unread, 1" })).toBeTruthy();
+        });
+
+        it("shows no state for a quiet collection or for the stored copy, which has none to show", () => {
+            const { rerender } = render(<GroupHeader {...baseProps} group={sectionFor({ status: "idle", waiting: 0 })} />);
+
+            expect(screen.getByRole("button", { name: "Release, 1" })).toBeTruthy();
+
+            rerender(<GroupHeader {...baseProps} group={sectionFor({})} />);
+
+            expect(screen.getByRole("button", { name: "Release, 1" })).toBeTruthy();
+        });
+
+        it("reads 0 · all archived once every member is archived", () => {
+            render(<GroupHeader {...baseProps} group={sectionFor({ archivedCount: 3, status: "none", waiting: 0 }, [])} />);
+
+            expect(screen.getByRole("button", { name: RELEASE_EMPTY }).textContent).toContain("all archived");
+        });
+
+        it("carries its own actions menu, and a project's menu stays a project's", () => {
+            render(<GroupHeader {...baseProps} group={sectionFor({ status: "idle", waiting: 0 })} />);
+
+            expect(screen.getByRole("button", { name: "collection menu" })).toBeTruthy();
+            expect(screen.queryByRole("button", { name: PROJECT_ACTIONS })).toBeNull();
+        });
     });
 });

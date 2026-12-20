@@ -10,13 +10,16 @@ import { useProjectList } from "@/features/projects/hooks/use-projects";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
 import { useDateBoundaries } from "../contexts/date-boundaries-context";
+import { buildCollectionGroups } from "../lib/collection-state";
 import { isIdleThread, nextSnoozeWake, partitionDerivedSections } from "../lib/derived-sections";
 import { lastActivityAt } from "../lib/elapsed";
+import { ancestorsOf } from "../lib/section-filter";
 import type { NodesById } from "../lib/share-unchanged-nodes";
 import { shareUnchangedNodes } from "../lib/share-unchanged-nodes";
 import { indexRelationships, nodeBranchType } from "../lib/thread-relationships";
 import { selectSelectedTagIds, useThreadListUIStore } from "../stores/thread-list-ui-store";
 import type { BranchNode, GroupType, MinimalThreadRelationship, ThreadGroup } from "../types";
+import { collectionCollapseKey } from "../utilities";
 import { usePersistThreadList, useThreadListPlaceholder } from "./use-thread-list-cache";
 
 /**
@@ -83,6 +86,8 @@ const useThreadGroups = (
     threadRelationships: MinimalThreadRelationship[],
     threadSearchResults: any,
     messageSearchResults: any,
+    /** The chat open now: its reply is read as it arrives, so it never makes a collection read as unread. */
+    openThreadId?: string,
 ) => {
     const crpc = useCRPC();
     const { isAuthenticated, isLoading } = useLunoraAuth();
@@ -110,6 +115,9 @@ const useThreadGroups = (
     const temporaryThreads = compositeData?.temporaryThreads;
     const pinnedThreads = compositeData?.pinnedThreads;
     const threadOrders = compositeData?.threadOrders;
+    // The stored copy of an older build has neither: read as no collections, so its chats stay where they were.
+    const collectedThreads = compositeData?.collectedThreads;
+    const collectionRows = compositeData?.threadCollections;
     // Use relationships from composite query when available, fall back to prop
     const effectiveRelationships = compositeData?.relationships ?? threadRelationships;
 
@@ -150,6 +158,14 @@ const useThreadGroups = (
             threadsToUse = messageSearchResults?.page;
         } else {
             threadsToUse = threadsData?.page;
+
+            // A collected chat can sit past the page: it comes with the list on its own, and the page's own copy of one is not doubled.
+            if (threadsToUse && collectedThreads && collectedThreads.length > 0) {
+                const onPage = new Set<string>(threadsToUse.map((thread: any) => thread._id));
+                const past = collectedThreads.filter((thread: any) => !onPage.has(thread._id));
+
+                threadsToUse = past.length > 0 ? [...threadsToUse, ...past] : threadsToUse;
+            }
         }
 
         if (!threadsToUse) {
@@ -200,6 +216,7 @@ const useThreadGroups = (
     }, [
         threadsData?.page,
         temporaryThreads?.page,
+        collectedThreads,
         threadSearchResults?.page,
         messageSearchResults?.page,
         effectiveRelationships,
@@ -258,6 +275,7 @@ const useThreadGroups = (
                 branchPoint: 0,
                 branchType: "branch",
                 category: thread.category,
+                collectionId: thread.collectionId,
                 isIdle: isIdleThread(
                     {
                         awaitingInput: thread.awaitingInput,
@@ -338,6 +356,8 @@ const useThreadGroups = (
 
     const sharedLists = builtNodes === null ? null : (currentShared?.lists ?? null);
 
+    const knownCollectionIds = useMemo(() => new Set<string>((collectionRows ?? []).map((row: { _id: string }) => row._id)), [collectionRows]);
+
     const hierarchyData = useMemo(() => {
         if (!sharedLists) {
             return null;
@@ -356,8 +376,11 @@ const useThreadGroups = (
                 continue;
             }
 
-            // Skip threads that don't match the selected category / tags
-            if (!matchesThreadFilters(thread, filters)) {
+            // Skip threads that don't match the selected category / tags. A chat in a collection stays: the collection shows all
+            // its chats, so what "Archive all" and "Snooze all" act on is what the section lists.
+            const isMember = thread.collectionId !== undefined && knownCollectionIds.has(thread.collectionId);
+
+            if (!isMember && !matchesThreadFilters(thread, filters)) {
                 continue;
             }
 
@@ -380,7 +403,7 @@ const useThreadGroups = (
             statelessThreads,
             temporaryThreadsList: filteredTemporaryThreadsList,
         };
-    }, [sharedLists, selectedCategory, selectedTagIds]);
+    }, [sharedLists, selectedCategory, selectedTagIds, knownCollectionIds]);
 
     // --- Stage 3: Sort callback for search results (stable reference) ---
     const sortThreadsByPriority = useCallback(
@@ -439,13 +462,24 @@ const useThreadGroups = (
         }
 
         const { regularThreads } = hierarchyData;
+        // A collected chat is cut out here, before every other section: it shows once, inside its collection. One whose collection
+        // is not known (not loaded, or deleted since) stays where it would be.
+        const collected = new Map<string, BranchNode[]>();
         const projectsMap = new Map<string, any>((projects || []).map((p: any) => [p._id, p]));
         const map = new Map<string, BranchNode[]>();
         const threadsWithoutProject: BranchNode[] = [];
         const heldProjectThreads: BranchNode[] = [];
 
         for (const thread of regularThreads) {
-            if (thread.projectId && holdProjectThreads) {
+            if (thread.collectionId !== undefined && knownCollectionIds.has(thread.collectionId)) {
+                const members = collected.get(thread.collectionId);
+
+                if (members) {
+                    members.push(thread);
+                } else {
+                    collected.set(thread.collectionId, [thread]);
+                }
+            } else if (thread.projectId && holdProjectThreads) {
                 heldProjectThreads.push(thread);
             } else if (thread.projectId && projectsMap.has(thread.projectId)) {
                 const existing = map.get(thread.projectId);
@@ -460,8 +494,23 @@ const useThreadGroups = (
             }
         }
 
-        return { heldProjectThreads, map, threadsWithoutProject };
-    }, [hierarchyData, holdProjectThreads, projects, searchQuery]);
+        return { collected, heldProjectThreads, map, threadsWithoutProject };
+    }, [hierarchyData, holdProjectThreads, knownCollectionIds, projects, searchQuery]);
+
+    // Only a collected chat's own reply matters to a collection's status, so the groups are not rebuilt when any other chat opens.
+    const openMemberId = useMemo(() => {
+        if (openThreadId === undefined || !threadsByProject) {
+            return undefined;
+        }
+
+        for (const members of threadsByProject.collected.values()) {
+            if (members.some((member) => ancestorsOf(member, openThreadId) !== undefined)) {
+                return openThreadId;
+            }
+        }
+
+        return undefined;
+    }, [openThreadId, threadsByProject]);
 
     // Snoozes end on their own: one timer to the next wake, none while nothing is snoozed. Every root counts, since an idle
     // marker reads the clock too, and stateless and temporary roots sit outside the regular list.
@@ -512,7 +561,7 @@ const useThreadGroups = (
         }
 
         const { statelessThreads, temporaryThreadsList } = hierarchyData;
-        const { heldProjectThreads, threadsWithoutProject } = threadsByProject;
+        const { collected, heldProjectThreads, threadsWithoutProject } = threadsByProject;
 
         // Group threads by time periods using context date boundaries
         const { sevenDaysAgo, thirtyDaysAgo, today: todayTimestamp } = dateBoundaries;
@@ -580,12 +629,23 @@ const useThreadGroups = (
 
         const groups: ThreadGroup[] = [];
 
+        // A collection's archived members sit in Archived (they stay filed, so unarchiving puts them back); the rest stay inside it.
+        const { archived: archivedMembers, groups: collectionGroups } = buildCollectionGroups(collectionRows ?? [], collected, {
+            isCollapsed: (collectionId) => collapsedProjects.has(collectionCollapseKey(collectionId)),
+            now,
+            openThreadId: openMemberId,
+            showStatus: !isPlaceholderData,
+        });
+
+        archivedThreads.push(...archivedMembers);
+
         const derivedGroup = (groupType: GroupType, threads: BranchNode[], title: string, isCollapsed: boolean): ThreadGroup[] =>
             threads.length > 0 ? [{ groupType, isCollapsed, isPlaceholder: true, threads, title }] : [];
 
         groups.push(
             ...derivedGroup("needsYou", derived.needsYou, t`Needs you`, collapsedGroups.has("needsYou")),
             ...derivedGroup("working", derived.working, t`Working`, collapsedGroups.has("working")),
+            ...collectionGroups,
         );
 
         // Add project groups first (before time-based groups)
@@ -706,7 +766,20 @@ const useThreadGroups = (
         }
 
         return groups;
-    }, [searchResultsGroup, hierarchyData, threadsByProject, projects, collapsedGroups, collapsedProjects, dateBoundaries, now, t]);
+    }, [
+        searchResultsGroup,
+        hierarchyData,
+        threadsByProject,
+        projects,
+        collapsedGroups,
+        collapsedProjects,
+        collectionRows,
+        dateBoundaries,
+        isPlaceholderData,
+        now,
+        openMemberId,
+        t,
+    ]);
 
     return { isPlaceholderData, threadGroups, threadsData };
 };

@@ -2,6 +2,7 @@ import { arrayMove } from "@dnd-kit/sortable";
 import type { Id } from "@neore/backend/dataModel";
 
 import type { ThreadGroup } from "./types";
+import { COLLECTION_DROP_PREFIX } from "./utilities";
 
 type DragItem = {
     data?: { current?: { projectId?: string; type?: string } | null };
@@ -10,19 +11,30 @@ type DragItem = {
 
 export type DragEndMutations = {
     moveThreadToProject: (arguments_: { projectId: Id<"projects"> | undefined; threadId: Id<"threads"> }) => Promise<unknown>;
+    /** Files a chat in a collection, or takes it out with `null`. Only the collection changes: never the chat's project or order. */
+    setThreadCollection: (arguments_: { collectionId: string | null; threadId: Id<"threads"> }) => Promise<unknown>;
     updateProjectOrder: (arguments_: { projectOrders: { order: number; projectId: string }[] }) => Promise<unknown>;
     updateThreadOrder: (arguments_: { threadOrders: { order: number; threadId: string }[] }) => Promise<unknown>;
 };
 
+/** The collection a drop target belongs to: a collection's header, or a chat shown inside one. */
+const collectionOfTarget = (overId: string, groups: ThreadGroup[]): string | undefined => {
+    if (overId.startsWith(COLLECTION_DROP_PREFIX)) {
+        return overId.slice(COLLECTION_DROP_PREFIX.length);
+    }
+
+    return groups.find((group) => group.collection && group.threads.some((thread) => thread.threadId === overId))?.collection?.id;
+};
+
 /**
  * Saves what a drop in the thread list means: a project group reordered, a thread moved into, out of or between
- * projects, or threads reordered within a group. Throws when a save fails.
+ * projects, threads reordered within a group, or a thread filed in or taken out of a collection. Throws when a save fails.
  *
  * Kept out of the list component: the React Compiler cannot lower the conditionals of a `try` body, and the component
  * calls this inside one.
  */
 const applyDragEnd = async (active: DragItem, over: DragItem, threadGroups: ThreadGroup[], mutations: DragEndMutations): Promise<void> => {
-    const { moveThreadToProject, updateProjectOrder, updateThreadOrder } = mutations;
+    const { moveThreadToProject, setThreadCollection, updateProjectOrder, updateThreadOrder } = mutations;
     // Check if we're reordering project groups
     const activeId = active.id as string;
     const isProjectGroupDrag = activeId.startsWith("project-group-");
@@ -82,10 +94,34 @@ const applyDragEnd = async (active: DragItem, over: DragItem, threadGroups: Thre
         return;
     }
 
-    // First, check if we're dropping on a project container (highest priority)
-    // Check both the ID and the data type to ensure we catch project container drops
     const isProjectContainerDrop = (typeof over.id === "string" && over.id.startsWith("project-")) || over.data?.current?.type === "project-container";
 
+    // A collection decides before any project does: a drop on one, or out of one, changes the collection and nothing else. A chat
+    // shown inside a collection is in no project group, so the project rules below would read its project from the wrong place.
+    const memberOf = threadGroups.find((group) => group.collection && group.threads.some((candidate) => candidate.threadId === threadId))?.collection?.id;
+    const targetCollection = typeof over.id === "string" ? collectionOfTarget(over.id, threadGroups) : undefined;
+
+    if (targetCollection !== undefined) {
+        // There is no manual order inside a collection, so a drop on its own header or members is not a move.
+        if (targetCollection !== memberOf) {
+            await setThreadCollection({ collectionId: targetCollection, threadId });
+        }
+
+        return;
+    }
+
+    if (memberOf !== undefined) {
+        // Out of the collection only onto somewhere the list knows: a project or another section's chat. Nowhere is no drop.
+        const isKnownTarget = isProjectContainerDrop || threadGroups.some((group) => group.threads.some((candidate) => candidate.threadId === over.id));
+
+        if (isKnownTarget) {
+            await setThreadCollection({ collectionId: null, threadId });
+        }
+
+        return;
+    }
+
+    // Then a project container (highest priority among the project drops), by its ID or its data type
     if (isProjectContainerDrop) {
         let targetProjectId: string | undefined;
 

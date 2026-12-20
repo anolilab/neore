@@ -437,4 +437,62 @@ describe("thread list cache", () => {
             expect(data.temporaryThreads.page).toEqual([]);
         });
     });
+    describe("collections", () => {
+        const withCollections = (userId: string) => {
+            const list = listFor(userId);
+
+            return {
+                ...list,
+                collectedThreads: [
+                    { _creationTime: 1, _id: "far", collectionId: "c1", createdAt: 2, lastReplyAt: 8, status: "active", title: "Past the page", userId },
+                ],
+                threadCollections: [{ _id: "c1", color: "blue", createdAt: 1, name: "Release", pinnedAt: 5, updatedAt: 2, userId }],
+                threads: { ...list.threads, page: [{ ...list.threads.page[0]!, collectionId: "c1" }] },
+            };
+        };
+
+        it("keeps each chat's collection, the collected chats past the page, and the collections' names, colours and pins", () => {
+            writeThreadListCache("alice", withCollections("alice"));
+            const stored = readThreadListCache("alice");
+
+            expect(stored?.threads[0]?.collectionId).toBe("c1");
+            expect(stored?.collectedThreads[0]).toMatchObject({ _id: "far", collectionId: "c1", title: "Past the page" });
+            expect(stored?.threadCollections).toEqual([{ _id: "c1", color: "blue", createdAt: 1, name: "Release", pinnedAt: 5, updatedAt: 2 }]);
+            expect(toThreadListData(stored!)).toMatchObject({ collectedThreads: [{ _id: "far" }], threadCollections: [{ _id: "c1" }] });
+        });
+
+        it("never stores a collected row of another user", () => {
+            const list = withCollections("alice");
+
+            writeThreadListCache("alice", { ...list, collectedThreads: [{ ...list.collectedThreads[0]!, userId: "bob" }] });
+
+            expect(readThreadListCache("alice")).toBeUndefined();
+        });
+
+        it("reads a copy stored before collections existed as one with none, not as corrupt", () => {
+            writeThreadListCache("alice", listFor("alice"));
+            const [key] = Object.keys(localStorage);
+            const entry = JSON.parse(localStorage.getItem(key!)!);
+
+            delete entry.data.collectedThreads;
+            delete entry.data.threadCollections;
+            localStorage.setItem(key!, JSON.stringify(entry));
+            const stored = readThreadListCache("alice");
+
+            expect(stored?.threads).toHaveLength(1);
+            expect(stored?.collectedThreads).toEqual([]);
+            expect(stored?.threadCollections).toEqual([]);
+        });
+
+        it("drops a copy whose collection rows are malformed", () => {
+            writeThreadListCache("alice", withCollections("alice"));
+            const [key] = Object.keys(localStorage);
+            const entry = JSON.parse(localStorage.getItem(key!)!);
+
+            entry.data.threadCollections[0].name = 5;
+            localStorage.setItem(key!, JSON.stringify(entry));
+
+            expect(readThreadListCache("alice")).toBeUndefined();
+        });
+    });
 });

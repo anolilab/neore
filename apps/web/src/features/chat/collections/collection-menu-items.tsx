@@ -1,0 +1,98 @@
+import { useLingui } from "@lingui/react/macro";
+import {
+    DropdownMenuCheckboxItem,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuSub,
+    DropdownMenuSubContent,
+    DropdownMenuSubTrigger,
+} from "@neore/ui/components/responsive-dropdown-menu";
+import cn from "@neore/ui/utils/cn";
+import { AlarmClock, Archive, Palette, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
+import type { FC } from "react";
+
+import { useThreadTagColorLabels } from "@/features/chat/tags/thread-tag-color-picker";
+import { THREAD_TAG_DOT_CLASSES } from "@/features/chat/tags/thread-tag-colors";
+import { THREAD_TAG_COLORS } from "@/features/chat/tags/thread-tag-logic";
+import { snoozeUntil } from "@/features/chat/thread-list/lib/thread-state-rules";
+import type { CollectionSummary } from "@/features/chat/thread-list/types";
+import { showError } from "@/lib/toast";
+
+import { useCollectionDialogStore } from "./collection-dialog-store";
+import { useCollectionActions } from "./use-collection-actions";
+
+interface CollectionMenuItemsProps {
+    collection: CollectionSummary;
+    /** How many chats the collection shows: "Archive all" has nothing to do with none. */
+    shown: number;
+}
+
+/** What a collection's header menu holds. Mounted only while the menu is open, so a list of headers opens no mutation each. */
+const CollectionMenuItems: FC<CollectionMenuItemsProps> = ({ collection, shown }) => {
+    const { t } = useLingui();
+    const actions = useCollectionActions();
+    const open = useCollectionDialogStore((state) => state.open);
+    const colorLabels = useThreadTagColorLabels();
+    const isPinned = collection.pinnedAt !== undefined;
+
+    const update = (changes: { color?: (typeof THREAD_TAG_COLORS)[number]; pinned?: boolean }) => {
+        actions.updateCollection(collection.id, changes).catch((error: unknown) => {
+            showError(error instanceof Error ? error : t`Could not update the collection. Please try again.`);
+        });
+    };
+
+    const snooze = (choice: "hour" | "nextWeek" | "tomorrow") => {
+        void actions.snoozeAll(collection.id, snoozeUntil(choice, new Date()));
+    };
+
+    return (
+        <>
+            <DropdownMenuItem onClick={() => open({ collectionId: collection.id, kind: "rename" })}>
+                <Pencil aria-hidden="true" />
+                {t`Rename`}
+            </DropdownMenuItem>
+            <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                    <Palette aria-hidden="true" />
+                    {t`Color`}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                    {THREAD_TAG_COLORS.map((color) => (
+                        <DropdownMenuCheckboxItem checked={collection.color === color} key={color} onClick={() => update({ color })}>
+                            <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", THREAD_TAG_DOT_CLASSES[color])} />
+                            {colorLabels[color]}
+                        </DropdownMenuCheckboxItem>
+                    ))}
+                </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuItem onClick={() => update({ pinned: !isPinned })}>
+                {isPinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
+                {isPinned ? t`Unpin` : t`Pin`}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuSub>
+                <DropdownMenuSubTrigger disabled={shown === 0}>
+                    <AlarmClock aria-hidden="true" />
+                    {t`Snooze all`}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                    <DropdownMenuItem onClick={() => snooze("hour")}>{t`Snooze 1 hour`}</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => snooze("tomorrow")}>{t`Snooze until tomorrow 09:00`}</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => snooze("nextWeek")}>{t`Snooze until next week`}</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => open({ collectionId: collection.id, kind: "snooze" })}>{t`Snooze until…`}</DropdownMenuItem>
+                </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuItem disabled={shown === 0} onClick={() => open({ collectionId: collection.id, kind: "archive" })}>
+                <Archive aria-hidden="true" />
+                {t`Archive all`}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => open({ collectionId: collection.id, kind: "delete" })} variant="destructive">
+                <Trash2 aria-hidden="true" />
+                {t`Delete collection`}
+            </DropdownMenuItem>
+        </>
+    );
+};
+
+export default CollectionMenuItems;
