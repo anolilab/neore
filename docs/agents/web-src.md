@@ -653,6 +653,13 @@ Rules in `apps/web/src/AGENTS.md`; the reasoning is here. A bearer address is a 
   off first). `redirectsToSnapshot` and `snapshotTokensOf` read a destination the same way, at each decoding and in each
   destination nested in another. Whether an address counts is never decided by whether some substring looks like a
   snapshot path. A check that finds more than the router renders is fine; one that finds less leaks a token.
+- **A bearer destination never leaves the client as a callback or return address.** What the server mails or keeps (a sign-up's
+  or magic link's `callbackURL`, an OAuth round trip's, a change-email `callbackURL`, the `x-return-to` header) goes through
+  `outboundDestination` / `authCallbackURL` (`features/auth/lib/sign-in-redirect.ts`), which reads the destination with
+  `redirectsToSnapshot` and sends `/` for a bearer one. Where the person lands after signing in on this device is the redirect
+  the page follows itself, so password sign-in still returns to the snapshot. The backend refuses the same spellings for an older
+  client or a hand-made request (`auth/bearer-destination.ts`, held to a copy of the kit's rows in its test): it reads the value
+  as text, to a fixpoint, and may only over-match. A new form that sends a destination uses the helper, never its own check.
 - **The event redaction** (`before_send`, `lib/analytics/redact-prompt.ts`) replaces the token of every address an event
   carries: a page URL, a pathname, an autocaptured href, a referrer, a link nested in another parameter's value.
   A `redirectTo` that `redirectsToSnapshot` reads as a snapshot link is redacted token by token, then read again

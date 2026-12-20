@@ -15,7 +15,7 @@ import * as z from "zod";
 
 import useCaptcha from "@/features/auth/hooks/use-captcha";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
-import { resolveSignInRedirect } from "@/features/auth/lib/sign-in-redirect";
+import { authCallbackURL, resolveSignInRedirect } from "@/features/auth/lib/sign-in-redirect";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import emailSchema from "@/features/auth/validators/email-schema";
 
@@ -50,7 +50,7 @@ const MagicLinkForm = ({
     const getRedirectTo = () => resolveSignInRedirect(redirectToProperty, search.redirectTo, providerRedirectTo);
 
     const getCallbackURL = () =>
-        `${baseURL}${callbackURLProperty || (persistClient ? `${basePath}/${viewPaths.CALLBACK}?redirectTo=${encodeURIComponent(getRedirectTo())}` : getRedirectTo())}`;
+        authCallbackURL({ basePath, baseURL, callbackURL: callbackURLProperty, persistClient, redirectTo: getRedirectTo(), viewPaths });
 
     const formSchema = z.strictObject({
         email: emailSchema,

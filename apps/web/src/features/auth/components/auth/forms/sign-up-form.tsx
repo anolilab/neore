@@ -21,7 +21,7 @@ import useOnSuccessTransition from "@/features/auth/hooks/use-success-transition
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { fileToBase64, resizeAndCropImage } from "@/features/auth/lib/image-utilities";
 import { withInviteToken } from "@/features/auth/lib/invite-token";
-import { resolveSignInRedirect } from "@/features/auth/lib/sign-in-redirect";
+import { authCallbackURL, resolveSignInRedirect } from "@/features/auth/lib/sign-in-redirect";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import type { PasswordValidation } from "@/features/auth/types/form-validation-types";
 import emailSchema from "@/features/auth/validators/email-schema";
@@ -92,8 +92,7 @@ const SignUpForm = ({
     );
 
     const getCallbackURL = useCallback(
-        () =>
-            `${baseURL}${callbackURL || (persistClient ? `${basePath}/${viewPaths.CALLBACK}?redirectTo=${encodeURIComponent(getRedirectTo())}` : getRedirectTo())}`,
+        () => authCallbackURL({ basePath, baseURL, callbackURL, persistClient, redirectTo: getRedirectTo(), viewPaths }),
         [callbackURL, persistClient, basePath, viewPaths, baseURL, getRedirectTo],
     );
 

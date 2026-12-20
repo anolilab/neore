@@ -13,6 +13,7 @@ const harness = vi.hoisted(() => {
         navigate: vi.fn(),
         onSuccess: vi.fn(),
         resetCaptcha: vi.fn(),
+        search: {} as Record<string, unknown>,
         signUpEmail: vi.fn(),
         toast: vi.fn(),
         trackEvent: vi.fn(),
@@ -29,9 +30,7 @@ vi.mock("@lingui/react/macro", () => {
 
 vi.mock("@tanstack/react-router", () => {
     return {
-        useSearch: () => {
-            return {};
-        },
+        useSearch: () => harness.search,
     };
 });
 
@@ -111,6 +110,7 @@ const sentBody = (): Record<string, unknown> => harness.signUpEmail.mock.calls[0
 
 beforeEach(() => {
     harness.confirmPassword = false;
+    harness.search = {};
     harness.getCaptchaHeaders.mockResolvedValue({});
     harness.signUpEmail.mockResolvedValue({ token: "session-token" });
     visit("");
@@ -122,6 +122,36 @@ afterEach(() => {
 });
 
 describe("SignUpForm", () => {
+    it.each([
+        ["a snapshot link", "/snapshot/abc123"],
+        ["a snapshot link under a locale prefix", "/de/snapshot/abc123"],
+        ["a sign-in address that returns to a snapshot link", `/auth/sign-in?redirectTo=${encodeURIComponent("/snapshot/abc123")}`],
+    ])("sends / as the callback for %s, so the mailed link never holds its token", async (_name, destination) => {
+        harness.search = { redirectTo: destination };
+        render(<SignUpForm />);
+        fill();
+        submit();
+
+        await waitFor(() => {
+            expect(harness.signUpEmail).toHaveBeenCalledTimes(1);
+        });
+
+        expect(sentBody().callbackURL).toBe("https://app.test/");
+    });
+
+    it("keeps an ordinary destination in the callback", async () => {
+        harness.search = { redirectTo: "/chat/thread-1" };
+        render(<SignUpForm />);
+        fill();
+        submit();
+
+        await waitFor(() => {
+            expect(harness.signUpEmail).toHaveBeenCalledTimes(1);
+        });
+
+        expect(sentBody().callbackURL).toBe("https://app.test/chat/thread-1");
+    });
+
     it("sends the invitation token from the link with the sign-up", async () => {
         visit("?invite=tok-123");
         render(<SignUpForm />);

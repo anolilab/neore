@@ -1,4 +1,4 @@
-import { isBearerPage } from "@/lib/snapshot-link";
+import { redirectsToSnapshot } from "@/lib/snapshot-link";
 
 /**
  * Where a completed sign-in or sign-up goes when no destination was given (a form's own, or `?redirectTo=`): the chat.
@@ -15,6 +15,38 @@ export const resolveSignInRedirect = (explicit: string | undefined, query: strin
     explicit || query || (provider === "/" ? SIGN_IN_REDIRECT : provider);
 
 /**
+ * Whether a destination is a bearer address: a snapshot link, or a page whose query names one. It is read as a `redirectTo`, so a doubled
+ * slash is the path the router opens and a URL parser's host reading counts too, at every encoding and nesting `redirectsToSnapshot` follows.
+ */
+const isBearerDestination = (destination: string): boolean => redirectsToSnapshot({ redirectTo: destination });
+
+/**
+ * `destination` for a callback or return address that leaves the client (a sign-up's `callbackURL`, a magic link's, an OAuth round trip's:
+ * the server puts it in a mailed link or keeps it), or `/` when it is a bearer address (a snapshot link, or a page naming one): its token
+ * would end up in a mail. Where the person goes after signing in on this device is decided by the redirect the page itself follows, not this.
+ */
+export const outboundDestination = (destination: string): string => (isBearerDestination(destination) ? "/" : destination);
+
+interface CallbackURLOptions {
+    basePath: string;
+    baseURL: string | undefined;
+    /** A callback the caller chose over the default one. */
+    callbackURL?: string;
+    persistClient?: boolean;
+    /** Where the person goes once signed in, as `resolveSignInRedirect` settled it. */
+    redirectTo: string;
+    viewPaths: { CALLBACK: string };
+}
+
+/** The `callbackURL` an auth form sends to the server, with a bearer destination replaced by `/` (see {@link outboundDestination}). */
+export const authCallbackURL = ({ basePath, baseURL, callbackURL, persistClient, redirectTo, viewPaths }: CallbackURLOptions): string => {
+    const destination = outboundDestination(callbackURL || redirectTo);
+    const target = persistClient && !callbackURL ? `${basePath}/${viewPaths.CALLBACK}?redirectTo=${encodeURIComponent(destination)}` : destination;
+
+    return `${baseURL ?? ""}${target}`;
+};
+
+/**
  * Sent with a password sign-in so the verification mail the server sends then (an address not yet verified) links back to
  * where the person was going, not to `/`. A header, not `callbackURL`: that one turns a verified sign-in into a hard page
  * load. The backend reads it in `auth/verification-return.ts` and takes only a path on its own origin.
@@ -29,11 +61,11 @@ export const RETURN_TO_HEADER = "x-return-to";
  */
 export const returnToHeader = (destination: string): Record<string, string> => {
     try {
-        const url = new URL(destination, "https://local.invalid");
-
-        if (isBearerPage(url.pathname, url.search)) {
+        if (isBearerDestination(destination)) {
             return {};
         }
+
+        const url = new URL(destination, "https://local.invalid");
 
         // Only a query that holds one is rewritten, so the rest keeps its bytes.
         for (const name of ["invite", "prompt"]) {

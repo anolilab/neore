@@ -7,7 +7,7 @@ import { useCallback } from "react";
 
 import useSocialSignInTracking from "@/features/auth/hooks/use-social-signin-tracking";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
-import { resolveSignInRedirect } from "@/features/auth/lib/sign-in-redirect";
+import { authCallbackURL, resolveSignInRedirect } from "@/features/auth/lib/sign-in-redirect";
 
 import type { Provider } from "../../lib/social-providers";
 import { getLocalizedError } from "../../lib/utilities";
@@ -48,8 +48,7 @@ const ProviderButton = ({
     );
 
     const getCallbackURL = useCallback(
-        () =>
-            `${baseURL}${callbackURLProperty || (persistClient ? `${basePath}/${viewPaths.CALLBACK}?redirectTo=${encodeURIComponent(getRedirectTo())}` : getRedirectTo())}`,
+        () => authCallbackURL({ basePath, baseURL, callbackURL: callbackURLProperty, persistClient, redirectTo: getRedirectTo(), viewPaths }),
         [callbackURLProperty, persistClient, basePath, viewPaths, baseURL, getRedirectTo],
     );
 
