@@ -25,6 +25,8 @@ export interface NativeBridge {
     device?: NativeDeviceRelay;
     /** The OS accent colour as `#rrggbb`, or `null` when the OS has none. Only with the `system-accent` capability. */
     getSystemAccentColor?: () => Promise<string | null>;
+    /** The page's own questions to this computer, apart from the signed device relay. Only with the `mcp-import` capability. */
+    hostLocal?: NativeHostLocal;
     /** `options` need a shell that has them: an older one shows the notification and ignores them. */
     notify: (title: string, body?: string, options?: NativeNotifyOptions) => Promise<void>;
     onCompose: (handler: () => void) => UnlistenFunction;
@@ -66,6 +68,24 @@ export interface NativeDeviceRelay {
     status: () => Promise<NativeDeviceStatus | null>;
 }
 
+/** What a person ticked in the review on their computer: the whole of what the page learns about a server. */
+export interface NativeImportedMcpServer {
+    name: string;
+    protocol: "http" | "sse";
+    url: string;
+}
+
+/** Which agents' files to look at, by tool id, and whether the user-level or the project-level ones. Never a path. */
+export interface NativeMcpImportRequest {
+    scope: "project" | "user";
+    tools: ReadonlyArray<string>;
+}
+
+/** `apps/desktop/src/preload.ts#hostLocal`. */
+export interface NativeHostLocal {
+    mcpImport: (request: NativeMcpImportRequest) => Promise<unknown>;
+}
+
 /** A reply shorter than this finished while the user was probably still watching. */
 export const LONG_REPLY_MS = 15_000;
 
@@ -102,6 +122,35 @@ export const getAddProjectBridge = (): AddProjectMachinesBridge | undefined => {
  * so the boot script and render code can branch on it; always `false` outside the shell.
  */
 export const hasNativeCapability = (capability: string): boolean => getNative()?.capabilities.includes(capability) === true;
+
+/** Whether the shell can look for MCP servers in other agents' settings on this computer. Known synchronously, so a control can show or hide. */
+export const supportsMcpImport = (): boolean => hasNativeCapability("mcp-import") && typeof getNative()?.hostLocal?.mcpImport === "function";
+
+/**
+ * Asks this computer for the MCP servers its other coding agents have set up. The computer asks the person, in its own window,
+ * which files may be read and which servers to send, so this resolves with the ticked ones only (`[]` when none were, or the
+ * person said no) and rejects when the computer refuses (the switch in its window is off). Nothing but a name, a protocol and
+ * an address comes back, and a shell that sends anything else is not believed. `[]` outside the shell, which has none.
+ */
+export const importMcpServersFromComputer = async (request: NativeMcpImportRequest): Promise<NativeImportedMcpServer[]> => {
+    const hostLocal = getNative()?.hostLocal;
+
+    if (!hasNativeCapability("mcp-import") || typeof hostLocal?.mcpImport !== "function") {
+        return [];
+    }
+
+    const answer = await hostLocal.mcpImport({ scope: request.scope, tools: [...request.tools] });
+
+    if (!Array.isArray(answer)) {
+        return [];
+    }
+
+    return answer.flatMap((row: unknown) => {
+        const { name, protocol, url } = (row ?? {}) as Partial<NativeImportedMcpServer>;
+
+        return typeof name === "string" && typeof url === "string" && (protocol === "http" || protocol === "sse") ? [{ name, protocol, url }] : [];
+    });
+};
 
 /** The commands the shell's application menu sends to the page. */
 export type NativeMenuCommand = "new-chat" | "settings";

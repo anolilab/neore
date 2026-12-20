@@ -12,6 +12,7 @@ import type { FileEntry, HostView, McpServer, McpServerStatus, NetworkTier, Prom
 import { initAcp } from "./acp-page";
 import type { ConfirmedUnder } from "./guidance-switch";
 import { confirmationEpochs, failureText, GuidanceFailures } from "./guidance-switch";
+import { initMcpImport } from "./mcp-import-panel";
 import { serverAgentsSection } from "./server-agents";
 import { defaultServerTier, networkUnrestricted, serverNeedsAttention, serverSandboxText, tierAvailable } from "./server-network";
 
@@ -853,6 +854,14 @@ const renderSettings = (): void => {
     setHidden("guidance-refresh", guidanceFailed === undefined || !state.unverified);
     ($("acp-context") as HTMLInputElement).disabled = false;
     $("acp-context").setAttribute("aria-describedby", guidanceFailed === undefined ? "guidance-help" : "guidance-help guidance-error");
+
+    const importFailed = state.guidanceErrors.message("mcp-import");
+
+    ($("mcp-import") as HTMLInputElement).checked = view.mcpImport;
+    ($("mcp-import") as HTMLInputElement).disabled = false;
+    setText("mcp-import-error", importFailed === undefined ? "" : failureText(importFailed, state.unverified));
+    setHidden("mcp-import-error", importFailed === undefined);
+    $("mcp-import").setAttribute("aria-describedby", importFailed === undefined ? "mcp-import-help" : "mcp-import-help mcp-import-error");
     const shellNetwork = $("shell-network") as HTMLSelectElement;
 
     tierSelectState(shellNetwork, view);
@@ -1210,6 +1219,29 @@ $("acp-context").addEventListener("change", async (event) => {
 
 $("guidance-refresh").addEventListener("click", reconcileSettings);
 
+$("mcp-import").addEventListener("change", async (event) => {
+    const checkbox = event.target as HTMLInputElement;
+    const allowed = checkbox.checked;
+    // Read before the person is asked: the core refuses the switch if the pairing changed while the dialog was open.
+    const confirmed = allowed ? confirmationEpochs(state.settings) : undefined;
+
+    if (
+        allowed
+        && (confirmed === undefined
+            || !(await globalThis.neoreDevice.confirm(
+                "Let the Neore app ask this computer which MCP servers your other coding agents have set up? Each time, a dialog names the files before any is opened, and you tick the servers in this window. Only a server's name and public address are sent to the app, never a header, a token or a variable.",
+            )))
+    ) {
+        checkbox.checked = false;
+
+        return;
+    }
+
+    await update(() => {
+        return { mcpImport: allowed, ...confirmed !== undefined && { expectPairingEpoch: confirmed.pairing } };
+    }, "mcp-import");
+});
+
 $("shell-network").addEventListener("change", async (event) => {
     const select = event.target as HTMLSelectElement;
     const tier = select.value;
@@ -1357,3 +1389,4 @@ window.addEventListener("focus", () => refreshPrompt());
 // eslint-disable-next-line unicorn/prefer-top-level-await -- the page builds as an IIFE, where top-level await does not parse
 refreshPrompt();
 initAcp();
+initMcpImport();

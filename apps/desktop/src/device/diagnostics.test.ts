@@ -74,6 +74,7 @@ const view: SettingsView = {
     auditPath: "/Users/ada/Library/Application Support/Neore/audit.log",
     dependenciesUnavailable: null,
     hosts: [host],
+    mcpImport: false,
     mcpServers: [{ args: [], command: "x", env: { API_TOKEN: "sk-live-abcdefghijklmnopqrstuvwxyz" }, name: "m", network: "off" }],
     mcpStatus: [{ name: "m", networkGap: null, note: "", problem: "cannot start in /Users/ada/secret-project", sandboxed: true }],
     paired: true,

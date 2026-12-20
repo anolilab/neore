@@ -44,6 +44,7 @@ interface FakeWindow {
         loadURL: (url: string) => Promise<void>;
         mainFrame: { url: string };
         on: (event: string, listener: Listener) => void;
+        once: (event: string, listener: Listener) => void;
         send: (channel: string, payload?: unknown) => void;
         setWindowOpenHandler: (listener: (details: { url: string }) => { action: string }) => void;
         windowOpen?: (details: { url: string }) => { action: string };
@@ -203,6 +204,8 @@ vi.mock("electron", () => {
                 on: (event: string, listener: Listener) => {
                     webHandlers.set(event, listener);
                 },
+                // The device relay remembers each page that called it, until the page is gone.
+                once: () => {},
                 send: (channel: string, payload?: unknown) => {
                     window.sent.push(channel);
                     fakeElectron.payloads.push({ channel, payload, window: id });
@@ -888,6 +891,48 @@ describe("IPC", () => {
 
         expect(fake().ipc.get("neore:take-pending-draft")?.(threadSender)).toBeUndefined();
         expect(fake().ipc.get("neore:take-pending-draft")?.(siteSender())).toBe("hello");
+    });
+
+    describe("the page's question about other agents' MCP servers (the real main-window check)", () => {
+        const channel = "neore:device:mcp-import";
+        // Passes the sender check, then fails the request's own check: a refusal here names the request, never the sender.
+        const refusedBySender = (event: unknown): boolean => {
+            try {
+                fake().ipc.get(channel)?.(event, { not: "a request" });
+            } catch (error) {
+                return String(error).includes("untrusted sender");
+            }
+
+            return false;
+        };
+
+        it("is registered, and reachable from the main window's top frame only", () => {
+            expect(fake().ipc.has(channel)).toBe(true);
+            const handler = fake().ipc.get(channel);
+
+            expect(() => handler?.(siteSender(), { not: "a request" })).toThrow("import request is invalid");
+        });
+
+        it("refuses a same-origin iframe of the main window and a call with no sender frame", () => {
+            const subframe = { ...siteSender(), senderFrame: { url: `${SITE}/chat` } };
+            const noFrame = { ...siteSender(), senderFrame: null };
+
+            expect(refusedBySender(subframe)).toBe(true);
+            expect(refusedBySender(noFrame)).toBe(true);
+        });
+
+        it("refuses a thread window, the artifact preview, another origin and a local page", () => {
+            fake().ipc.get("neore:open-thread-window")?.(siteSender(), "thread-1");
+
+            const threadWindow = fake().windows.at(-1);
+
+            expect(refusedBySender(topFrameOf(threadWindow as FakeWindow, `${SITE}/chat/thread-1`))).toBe(true);
+            const preview = topFrameOf(mainWindow(), `${SITE}/artifact-preview`);
+
+            expect(refusedBySender(preview)).toBe(true);
+            expect(refusedBySender(sender("https://example.org/"))).toBe(true);
+            expect(refusedBySender(sender("file:///app/dist/device-window/device.html"))).toBe(true);
+        });
     });
 
     it("brings an open thread's window forward instead of opening a copy", () => {

@@ -19,6 +19,8 @@ export const DEVICE_CHANNEL = {
     hostProbe: "neore:device:host-probe",
     listAddProjectMachines: "neore:device:list-add-project-machines",
     manifest: "neore:device:manifest",
+    /** The page's own question to this computer, not a signed device call: see `mcp-import.ts`. */
+    mcpImport: "neore:device:mcp-import",
     openSettings: "neore:device:open-settings",
     pair: "neore:device:pair",
     progress: "neore:device:progress",
@@ -66,6 +68,9 @@ export const LOCAL_CHANNEL = {
     hostForgetKey: "neore:device-local:host-forget-key",
     hostRemove: "neore:device-local:host-remove",
     hostUpgrade: "neore:device-local:host-upgrade",
+    mcpImportCancel: "neore:device-local:mcp-import-cancel",
+    mcpImportCurrent: "neore:device-local:mcp-import-current",
+    mcpImportSend: "neore:device-local:mcp-import-send",
     openHostTerminal: "neore:device-local:open-host-terminal",
     openTerminal: "neore:device-local:open-terminal",
     pickFolder: "neore:device-local:pick-folder",
@@ -83,5 +88,7 @@ export const LOCAL_EVENT = {
     /** A coding-agent session changed: read the sessions again. */
     acp: "neore:device-local:acp",
     changed: "neore:device-local:changed",
+    /** A review of servers found in other tools' config files is waiting: read `mcpImportCurrent`. */
+    mcpImport: "neore:device-local:mcp-import",
     prompt: "neore:device-local:prompt",
 } as const;

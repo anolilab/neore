@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
     hasNativeCapability,
+    importMcpServersFromComputer,
     isNativeShell,
     LONG_REPLY_MS,
     notifyNative,
@@ -9,6 +10,7 @@ import {
     openThreadWindow,
     setNativeBadge,
     shouldNotifyReplyFinished,
+    supportsMcpImport,
     supportsThreadWindows,
 } from "./bridge";
 import {
@@ -40,6 +42,7 @@ type Native = {
     capabilities: string[];
     device?: NativeDeviceRelayMock;
     getSystemAccentColor?: ReturnType<typeof vi.fn>;
+    hostLocal?: { mcpImport: ReturnType<typeof vi.fn> };
     notify: ReturnType<typeof vi.fn>;
     onCompose: ReturnType<typeof vi.fn>;
     onFiles?: ReturnType<typeof vi.fn>;
@@ -292,6 +295,62 @@ const relay = (overrides: Partial<NativeDeviceRelayMock> = {}): NativeDeviceRela
         ...overrides,
     };
 };
+
+describe("importing MCP servers from this computer", () => {
+    const hostLocal = (answer: unknown = []) => {
+        return { mcpImport: vi.fn(async () => answer) };
+    };
+    const REQUEST = { scope: "user", tools: ["cursor"] } as const;
+
+    it("is inert outside the shell and without the capability, even when the entry exists", async () => {
+        expect(supportsMcpImport()).toBe(false);
+        expect(await importMcpServersFromComputer(REQUEST)).toStrictEqual([]);
+
+        const local = hostLocal([{ name: "a", protocol: "http", url: "https://a.example/mcp" }]);
+
+        installNative({ hostLocal: local });
+
+        expect(supportsMcpImport()).toBe(false);
+        expect(await importMcpServersFromComputer(REQUEST)).toStrictEqual([]);
+        expect(local.mcpImport).not.toHaveBeenCalled();
+    });
+
+    it("asks the shell with tool ids and a scope only, and keeps just a name, a protocol and an address of what it answers", async () => {
+        const local = hostLocal([
+            { headers: { Authorization: "x" }, name: "a", protocol: "http", token: "x", url: "https://a.example/mcp" },
+            { name: "b", protocol: "stdio", url: "https://b.example/mcp" },
+            { name: 3, protocol: "sse", url: "https://c.example/mcp" },
+            null,
+            { name: "d", protocol: "sse", url: "https://d.example/mcp" },
+        ]);
+
+        installNative({ capabilities: ["mcp-import"], hostLocal: local });
+
+        expect(supportsMcpImport()).toBe(true);
+        expect(await importMcpServersFromComputer(REQUEST)).toStrictEqual([
+            { name: "a", protocol: "http", url: "https://a.example/mcp" },
+            { name: "d", protocol: "sse", url: "https://d.example/mcp" },
+        ]);
+        expect(local.mcpImport).toHaveBeenCalledWith({ scope: "user", tools: ["cursor"] });
+    });
+
+    it("treats an answer that is not a list as nothing, and passes a refusal on", async () => {
+        installNative({ capabilities: ["mcp-import"], hostLocal: hostLocal({ name: "a" }) });
+
+        expect(await importMcpServersFromComputer(REQUEST)).toStrictEqual([]);
+
+        installNative({
+            capabilities: ["mcp-import"],
+            hostLocal: {
+                mcpImport: vi.fn(async () => {
+                    throw new Error("importing MCP servers is switched off on this computer");
+                }),
+            },
+        });
+
+        await expect(importMcpServersFromComputer(REQUEST)).rejects.toThrow("switched off");
+    });
+});
 
 describe("device execution without the device capability", () => {
     it("is inert even when the relay exists", async () => {

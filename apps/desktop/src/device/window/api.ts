@@ -7,6 +7,7 @@ import type { RegistryListing } from "../../acp/registry";
 import type { SignInStatus } from "../../acp/sign-in";
 import type { AcpUpdate, AcpView, ImportSummary, NativeSessionView, PermissionView, ProbeResult, SessionSnapshot, SessionSummary } from "../../acp/types";
 import type { Availability } from "../../terminal/shell";
+import type { ReviewView } from "../mcp-import";
 import type { Download, FileRead, FilesPage, HostProbe, HostUpgrade, Prompt, SettingsView } from "../types";
 
 declare global {
@@ -67,8 +68,16 @@ export interface DeviceWindowApi {
     hostForgetKey: (deviceId: string) => Promise<void>;
     hostRemove: (deviceId: string) => Promise<void>;
     hostUpgrade: (deviceId: string) => Promise<HostUpgrade>;
+    /** Closes the review of servers found in other tools' config files without sending anything. */
+    mcpImportCancel: (reviewId: string) => Promise<void>;
+    /** The review waiting for ticks, or `null`. */
+    mcpImportCurrent: () => Promise<ReviewView | null>;
+    /** Hands the app the ticked rows of that review, and only those. */
+    mcpImportSend: (reviewId: string, ids: string[]) => Promise<void>;
     onAcpChanged: (handler: () => void) => () => void;
     onChanged: (handler: () => void) => () => void;
+    /** A review of servers found in other tools' config files opened, changed or ended. */
+    onMcpImport: (handler: () => void) => () => void;
     onPromptQueued: (handler: () => void) => () => void;
     /** Opens a terminal on a paired server, connecting it first (which asks to trust its key). */
     openHostTerminal: (deviceId: string) => Promise<void>;
