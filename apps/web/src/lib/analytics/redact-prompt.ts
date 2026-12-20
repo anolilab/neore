@@ -1,5 +1,7 @@
 import type { CaptureResult, Properties } from "posthog-js";
 
+import { BEARER_PATH_SEGMENTS, redirectsToSnapshot, snapshotTokensOf } from "@/lib/snapshot-link";
+
 /**
  * A prompt link (`/chat?prompt=…`) carries a person's text in its address, and the page view PostHog captures names that address
  * before the chat removes the parameter. Every event passes through `redactPromptFromEvent` (`before_send`), which replaces the
@@ -82,15 +84,48 @@ const ENCODED_REDIRECT_FRAGMENT = new RegExp(
 );
 
 /**
- * A snapshot link's token is the path's last segment (`/snapshot/<token>`): a bearer credential, as a page's pathname, an autocaptured
+ * A bearer link's token (a snapshot's) is the path's last segment (`/snapshot/<token>`): a bearer credential, as a page's pathname, an autocaptured
  * href and a sign-in page's `redirectTo` (the token's slash encoded, at any depth) all name it.
  */
 const ENCODED_TOKEN_CHARACTER = /%(?:25)*(?:3\d|[46][1-9A-F]|[57][\dA]|5F|2D)/u;
-const SNAPSHOT_TOKEN = new RegExp(String.raw`((?:/|%(?:25)*2F)snapshot(?:/|%(?:25)*2F))(?:[\w-]|${ENCODED_TOKEN_CHARACTER.source})+`, "giu");
+const SNAPSHOT_TOKEN = new RegExp(
+    String.raw`((?:/|%(?:25)*2F)${keyPattern(["%(?:25)*"], BEARER_PATH_SEGMENTS)}(?:/|%(?:25)*2F))(?:[\w-]|${ENCODED_TOKEN_CHARACTER.source})+`,
+    "giu",
+);
+
+/**
+ * A sign-in page's own `redirectTo` parameter and its value, up to the next parameter, fragment or quote (a backslash, raw or as the
+ * `%5C` a browser may leave encoded, belongs to the value).
+ */
+const PLAIN_REDIRECT = new RegExp(String.raw`([?&]${keyPattern(["%"], ["redirectTo"])}=)((?:[^&#"\\]|\\[\s\S])*)`, "giu");
+
+/** A backslash in an address, raw or percent-encoded at any depth: how a JSON string writes an escape (`\u002f`, `\/`), in the token too. */
+const ESCAPE_BACKSLASH = /\\|%(?:25)*5C/iu;
+
+/**
+ * A destination the router reads as a snapshot link keeps its path and loses only its tokens when that is enough, and loses its whole
+ * value when it is not. Whether it names a snapshot link, and which token it names, is decided by the one reading of a destination
+ * (`snapshotTokensOf`, `lib/snapshot-link.ts`), never by whether a substring looks like a snapshot path: the destination is redacted as
+ * {@link SNAPSHOT_TOKEN} would redact it and read again, and the token-precise form stands only when every token that reading still finds
+ * is the replacement. A decoy path that the pattern knows beside a real destination that it does not (a letter of the segment encoded, a
+ * character the router drops from the address inside it, a token an escape cuts short) leaves the real token in the re-read, so the whole
+ * value goes. So does any destination with a backslash in it, since any character of it, the token's too, can be spelled as an escape.
+ */
+const redactUnrecognisedBearerDestination = (value: string): string =>
+    value.replaceAll(PLAIN_REDIRECT, (match: string, name: string, destination: string) => {
+        if (!redirectsToSnapshot(`redirectTo=${destination}`)) {
+            return match;
+        }
+
+        const redacted = destination.replaceAll(SNAPSHOT_TOKEN, (_token: string, path: string) => `${path}${REDACTED}`);
+        const tokensLeft = snapshotTokensOf(`redirectTo=${redacted}`).filter((token) => token !== REDACTED);
+
+        return ESCAPE_BACKSLASH.test(destination) || tokensLeft.length > 0 ? `${name}${REDACTED}` : match;
+    });
 
 /** Each prompt parameter keeps its name; its value is replaced. Every address loses its fragment. */
 const redactString = (value: string): string =>
-    value
+    redactUnrecognisedBearerDestination(value)
         .replaceAll(PLAIN_PROMPT, (_match: string, name: string) => `${name}${REDACTED}`)
         .replaceAll(ENCODED_PROMPT, (_match: string, name: string) => `${name}${REDACTED}`)
         .replaceAll(SNAPSHOT_TOKEN, (_match: string, path: string) => `${path}${REDACTED}`)

@@ -15,23 +15,29 @@ import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
+import type { MutationCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { isOrgMember } from "../agent/org-share";
 import { callOnShard } from "../lib/cross-shard";
 import { ONE_DAY_MS } from "../lib/constants";
 import { authMutation, authQuery, publicAction, rateLimit } from "../lib/crpc";
 import { getSessionUser } from "../lib/crpc-auth-helpers";
+import { chatLogger } from "../lib/logger";
 import { rateLimitGuard, shareLinkBucket } from "../lib/rate-limiter";
 import { systemDb } from "../lib/rls/scope";
 import { MAX_LENGTH } from "../lib/validators";
 import { SNAPSHOT_MAX_PER_OWNER, SNAPSHOT_MAX_PER_THREAD } from "./lib/snapshot";
 import { buildSnapshotDraft, makerMayStillShare, notShareable, snapshotRefusal } from "./lib/snapshot-draft";
 import { SNAPSHOT_ERROR_CODES } from "./lib/snapshot-error-codes";
+import { snapshotCreateDeadline, snapshotCreateMayWrite } from "./lib/snapshot-lease";
+import { claimMakerSlot, makerIsOverCap } from "./lib/snapshot-slots";
 import {
     deleteSnapshotRows,
     hashSnapshotToken,
     newSnapshotToken,
+    SNAPSHOT_DELETES_PER_LINK,
     SNAPSHOT_REMOVAL_BATCH,
+    SNAPSHOT_REMOVAL_DELETES,
     SNAPSHOT_TOKEN_MAX_LENGTH,
     snapshotsOfThread,
 } from "./lib/snapshot-store";
@@ -59,6 +65,61 @@ const SNAPSHOT_EXPORT_PAGE = 50;
 const SNAPSHOT_LIST_CEILING = 500;
 
 const vDays = v.union(v.literal(1), v.literal(7), v.literal(30));
+
+const tooMany = (): LunoraError =>
+    new LunoraError("BAD_REQUEST", "There are too many snapshot links. Revoke one first.", { data: { code: SNAPSHOT_ERROR_CODES.tooMany } });
+
+/** A create that lost its race for a place to other creates of the same maker, more often than its few rounds allow, with places still free. */
+const busy = (): LunoraError =>
+    new LunoraError("CONFLICT", "Other snapshot links were being made at the same time. Try again.", { data: { code: SNAPSHOT_ERROR_CODES.busy } });
+
+/** What a create has written so far, each row once it is in. */
+interface CreatedRows {
+    bodyId?: Id<"chatSnapshotBodies">;
+    id?: Id<"chatSnapshots">;
+    slotId?: Id<"chatSnapshotSlots">;
+}
+
+/**
+ * Takes back what a create that failed had written: the row (with its body and place) in the order that leaves nothing unreachable, or,
+ * when no link was written, the body and the place, each tried on its own (nothing names them, so neither is the other's record). It
+ * never throws: the create's own error is what the caller must see (a lapsed deadline is the retryable `SNAPSHOT_BUSY`), and a
+ * cleanup that failed leaves its rows for the expiry sweep, or for a revoke when the link is there. Only counts are logged.
+ */
+const backOutCreate = async (context: Pick<MutationCtx, "db">, made: CreatedRows): Promise<void> => {
+    if (made.id !== undefined && made.bodyId !== undefined) {
+        try {
+            await deleteSnapshotRows(context, [{ _id: made.id, bodyId: made.bodyId, ...(made.slotId !== undefined && { slotId: made.slotId }) }]);
+        } catch {
+            chatLogger.warn("snapshot create: back-out failed, the link is left for a revoke", { linked: 1 });
+        }
+
+        return;
+    }
+
+    const db = systemDb(context);
+    let left = 0;
+
+    if (made.bodyId !== undefined) {
+        try {
+            await db.delete("chatSnapshotBodies", made.bodyId);
+        } catch {
+            left += 1;
+        }
+    }
+
+    if (made.slotId !== undefined) {
+        try {
+            await db.delete("chatSnapshotSlots", made.slotId);
+        } catch {
+            left += 1;
+        }
+    }
+
+    if (left > 0) {
+        chatLogger.warn("snapshot create: back-out failed, the rows are left for the expiry sweep", { left, linked: 0 });
+    }
+};
 
 const vDraft = v.object({
     canUseOrganization: v.boolean(),
@@ -127,6 +188,16 @@ export const createSnapshot = authMutation
             throw new LunoraError("FORBIDDEN", "A snapshot cannot be shared while impersonating");
         }
 
+        // Taken before the draft reads the erasing marker: a create that sees none began before the marker, so this deadline is no later than
+        // the marker's time plus the lease, and the erasure waits that long before its last drain (`lib/snapshot-lease.ts`). Nothing is
+        // written past it.
+        const deadline = snapshotCreateDeadline();
+        const mayWrite = (): void => {
+            if (!snapshotCreateMayWrite(deadline)) {
+                throw busy();
+            }
+        };
+
         const draft = await context.runQuery(internal.chat.snapshots.readDraft, {
             includeToolDetails: args.includeToolDetails,
             threadId: args.threadId,
@@ -143,9 +214,11 @@ export const createSnapshot = authMutation
 
         const db = systemDb(context);
         // Unexpired rows only, in the query: expired ones still waiting for the sweep must neither fill the page nor count against the caps.
-        // Three caps: the chat's, its owner's, and the maker's own (an admin grantee's links on other people's chats count against the
-        // other owner's cap, not theirs, so without this a person could hold more links than their list can show and revoke).
-        const [ownerRows, threadRows, madeRows] = await Promise.all([
+        // The chat's and its owner's caps are counted: every create naming the chat runs on its owner's shard, where creates are
+        // serialized. The maker's is not (an admin grantee's creates on different owners' chats run on different shards, and their links
+        // count against the maker, not the other owners, or a person could hold more links than their list can show and revoke), so it
+        // is held by places the store refuses to hand out twice (`chat/lib/snapshot-slots.ts`), not counted.
+        const [ownerRows, threadRows] = await Promise.all([
             db.chatSnapshots.findMany({
                 consistency: "primary",
                 limit: SNAPSHOT_MAX_PER_OWNER,
@@ -156,33 +229,37 @@ export const createSnapshot = authMutation
                 limit: SNAPSHOT_MAX_PER_THREAD,
                 where: { expiresAt: { gt: context.now }, threadId: args.threadId },
             }),
-            db.chatSnapshots.findMany({
-                consistency: "primary",
-                limit: SNAPSHOT_MAX_PER_OWNER,
-                where: { createdBy: userId, expiresAt: { gt: context.now } },
-            }),
         ]);
 
-        if (
-            ownerRows.page.length >= SNAPSHOT_MAX_PER_OWNER ||
-            threadRows.page.length >= SNAPSHOT_MAX_PER_THREAD ||
-            madeRows.page.length >= SNAPSHOT_MAX_PER_OWNER
-        ) {
-            throw new LunoraError("BAD_REQUEST", "There are too many snapshot links. Revoke one first.", { data: { code: SNAPSHOT_ERROR_CODES.tooMany } });
+        if (ownerRows.page.length >= SNAPSHOT_MAX_PER_OWNER || threadRows.page.length >= SNAPSHOT_MAX_PER_THREAD) {
+            throw tooMany();
         }
 
         const token = newSnapshotToken();
         const expiresAt = context.now + args.days * ONE_DAY_MS;
         const tokenHash = await hashSnapshotToken(token);
-        const bodyId = await db.insert("chatSnapshotBodies", { createdBy: userId, expiresAt, messages: draft.messages, ownerId: draft.ownerId });
-        let id: Id<"chatSnapshots"> | undefined;
+        const made: CreatedRows = {};
 
-        // The two inserts are `.global()` statements with no transaction between them: whatever fails after the body is in must take it
-        // (and the row, once there) back out, or its messages stay in a row no revoke, sweep or erasure starts from.
+        // The place, the body and the row are `.global()` statements with no transaction between them: whatever fails after the first is in
+        // must take back what is there, or its place, its messages or its row stay where no revoke, sweep or erasure starts from.
         try {
-            id = await db.insert("chatSnapshots", {
+            const claim = await claimMakerSlot(context, userId, expiresAt, mayWrite);
+
+            if (claim.kind === "full") {
+                throw tooMany();
+            }
+
+            if (claim.kind === "busy") {
+                throw busy();
+            }
+
+            made.slotId = claim.id;
+            mayWrite();
+            made.bodyId = await db.insert("chatSnapshotBodies", { createdBy: userId, expiresAt, messages: draft.messages, ownerId: draft.ownerId });
+            mayWrite();
+            made.id = await db.insert("chatSnapshots", {
                 audience: args.audience,
-                bodyId,
+                bodyId: made.bodyId,
                 createdAt: context.now,
                 createdBy: userId,
                 expiresAt,
@@ -190,30 +267,25 @@ export const createSnapshot = authMutation
                 messageCount: draft.messages.length,
                 ...(args.audience === "organization" && { organizationId: draft.organizationId }),
                 ownerId: draft.ownerId,
+                slotId: made.slotId,
                 threadId: args.threadId,
                 ...(draft.title !== undefined && { title: draft.title }),
                 tokenHash,
             });
 
-            // The owner's and the chat's caps are decided on the chat's owner's shard, where creates are serialized. The maker's is not:
-            // an admin grantee's creates on different owners' chats run on different shards and can both read "49" above. So count again
-            // now that this link is in. Whichever create counts last sees every link inserted before it, so two cannot both stay over the
-            // cap (at worst both back out and one retry succeeds).
-            const afterInsert = await db.chatSnapshots.findMany({
-                consistency: "primary",
-                limit: SNAPSHOT_MAX_PER_OWNER + 1,
-                where: { createdBy: userId, expiresAt: { gt: context.now } },
-            });
-
-            if (afterInsert.page.length > SNAPSHOT_MAX_PER_OWNER) {
-                throw new LunoraError("BAD_REQUEST", "There are too many snapshot links. Revoke one first.", { data: { code: SNAPSHOT_ERROR_CODES.tooMany } });
+            // There is no lock between this create and an account's erasure, which marks the account (`isErasing`), removes the maker's grant
+            // on the chat and then drains the snapshot rows made by or on the account. A create that passed the draft's check before the
+            // mark and inserted after a scan of the drain could leave rows naming an erased account. Two things hold that: no insert above
+            // runs past the create's deadline, which the erasure waits out before its last drain (`lib/snapshot-lease.ts`), so a create that
+            // dies at any point leaves rows that drain takes by the ids they carry; and asking again now, with the rows in, sees the mark or
+            // the removed grant when one has come (and backs the rows out, answering that admin access is required whichever it was). An
+            // organization link is asked the same for the maker's membership: it is what let them offer that audience.
+            // The cap is asked again at commitment, for the links that take no place: a guest merge that landed after this create read the
+            // maker's links adds some, and the create must not leave the maker over the cap because the merge came in between.
+            if (await makerIsOverCap(context, userId)) {
+                throw tooMany();
             }
 
-            // There is no lock between this create and an account's erasure, which removes the maker's grant on the chat and then drains the
-            // snapshot rows it made. A create that passed the check above before the grant went, and inserted after the drain, would leave
-            // rows naming an erased account until they expire. Whichever order they ran in, the grant is gone before the drain ends, so
-            // asking again now, with the rows in, either sees the access (the drain, still to come, takes the rows) or backs them out.
-            // An organization link is asked the same for the maker's membership: it is what let them offer that audience.
             const organizationId = args.audience === "organization" ? draft.organizationId : undefined;
 
             if (
@@ -226,11 +298,7 @@ export const createSnapshot = authMutation
                 throw new LunoraError("FORBIDDEN", "Admin access required to share a snapshot of this chat");
             }
         } catch (error) {
-            if (id === undefined) {
-                await db.delete("chatSnapshotBodies", bodyId);
-            } else {
-                await deleteSnapshotRows(context, [{ _id: id, bodyId }]);
-            }
+            await backOutCreate(context, made);
 
             throw error;
         }
@@ -242,7 +310,7 @@ export const createSnapshot = authMutation
             messages: draft.messages.length,
         });
 
-        return { expiresAt, id: id as string, token };
+        return { expiresAt, id: made.id as string, token };
     });
 
 /**
@@ -457,10 +525,11 @@ export const endThreadSnapshots = internalMutation
     .mutation(async ({ args, ctx: context }) => {
         const rows = await snapshotsOfThread(context, args.threadId, args.endedAt);
 
-        await deleteSnapshotRows(context, rows);
+        await deleteSnapshotRows(context, rows.slice(0, SNAPSHOT_REMOVAL_BATCH));
 
-        // A full page may have left more (expired ones the sweep has not taken): the next page is its own job, with the same cutoff.
-        if (rows.length > SNAPSHOT_MAX_PER_THREAD) {
+        // A longer page than the batch has left more (a chat holds at most `SNAPSHOT_MAX_PER_THREAD` live links, and expired ones the sweep
+        // has not taken come on top): the next page is its own job, with the same cutoff.
+        if (rows.length > SNAPSHOT_REMOVAL_BATCH) {
             await context.scheduler.runAfter(0, internal.chat.snapshots.endThreadSnapshots, { endedAt: args.endedAt, threadId: args.threadId });
         }
 
@@ -468,8 +537,9 @@ export const endThreadSnapshots = internalMutation
     });
 
 /**
- * Rows past their expiry, reclaimed on the cron tick (reads already refuse them). Also the bodies past their own expiry that no link
- * row reaches (a create that stopped between its two inserts): a body's expiry is its link's, so one past it is dead whatever else holds.
+ * Rows past their expiry, reclaimed on the cron tick (reads already refuse them). Also the bodies and the places past their own expiry
+ * that no link row reaches (a create that stopped between its inserts): a body's and a place's expiry is its link's, so one past it is
+ * dead whatever else holds.
  */
 export const sweepExpiredSnapshots = internalMutation
     .input({})
@@ -484,20 +554,35 @@ export const sweepExpiredSnapshots = internalMutation
 
         await deleteSnapshotRows(context, page);
 
-        // What a link batch leaves of the call's statement budget goes to bodies (one delete each, against two a link).
-        const room = SNAPSHOT_REMOVAL_BATCH - page.length;
+        // What the links leave of the call's delete budget (`SNAPSHOT_DELETES_PER_LINK` a link) goes to bodies, then places, one
+        // delete each. A body is read whole, up to `SNAPSHOT_MAX_BYTES` of messages, so a call reads no more of them than one batch of links.
+        let room = SNAPSHOT_REMOVAL_DELETES - page.length * SNAPSHOT_DELETES_PER_LINK;
+        const bodyRoom = Math.min(room, SNAPSHOT_REMOVAL_BATCH);
         const bodies =
-            room > 0 ? await db.chatSnapshotBodies.findMany({ consistency: "primary", limit: room, where: { expiresAt: { lt: context.now } } }) : { page: [] };
+            bodyRoom > 0
+                ? await db.chatSnapshotBodies.findMany({ consistency: "primary", limit: bodyRoom, where: { expiresAt: { lt: context.now } } })
+                : { page: [] };
 
         for (const body of bodies.page) {
             await db.delete("chatSnapshotBodies", body._id);
         }
 
-        if (page.length === SNAPSHOT_REMOVAL_BATCH || (room > 0 && bodies.page.length === room)) {
+        const bodiesFilled = bodyRoom > 0 && bodies.page.length === bodyRoom;
+
+        room -= bodies.page.length;
+
+        const slots =
+            room > 0 ? await db.chatSnapshotSlots.findMany({ consistency: "primary", limit: room, where: { expiresAt: { lt: context.now } } }) : { page: [] };
+
+        for (const slot of slots.page) {
+            await db.delete("chatSnapshotSlots", slot._id);
+        }
+
+        if (page.length === SNAPSHOT_REMOVAL_BATCH || bodiesFilled || (room > 0 && slots.page.length === room)) {
             await context.scheduler.runAfter(0, internal.chat.snapshots.sweepExpiredSnapshots, {});
         }
 
-        return page.length + bodies.page.length;
+        return page.length + bodies.page.length + slots.page.length;
     });
 
 /**
@@ -552,6 +637,39 @@ export const listMadeSnapshotsForExport = internalQuery
                         threadId: row.threadId as string,
                     };
                 }),
+        };
+    });
+
+/**
+ * One page of the places the user holds in their cap of snapshot links (`chatSnapshotSlots`), for the data export
+ * (`gdpr/steps.ts#collectSnapshotPlaces`): the place's number, when it was claimed and when it lapses. A place a create claimed and then
+ * never used has no link to be exported with, so this is where the maker's export holds it. Never a token, a hash, the chat or any
+ * content; a place is the maker's wherever the link it was claimed for lives.
+ */
+export const listSnapshotSlotsForExport = internalQuery
+    .input({ cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()), userId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.object({
+            continueCursor: v.union(v.string(), v.null()),
+            isDone: v.boolean(),
+            page: v.array(v.object({ claimedAt: v.number(), expiresAt: v.number(), id: v.string(), slot: v.number() })),
+        }),
+    )
+    .query(async ({ args, ctx: context }) => {
+        const result = await systemDb(context).chatSnapshotSlots.findMany({
+            consistency: "primary",
+            cursor: args.cursor,
+            limit: SNAPSHOT_EXPORT_PAGE,
+            orderBy: [{ _id: "asc" }],
+            where: { createdBy: args.userId },
+        });
+
+        return {
+            continueCursor: result.continueCursor,
+            isDone: result.isDone,
+            page: result.page.map((row) => {
+                return { claimedAt: row.claimedAt, expiresAt: row.expiresAt, id: row._id as string, slot: row.slot };
+            }),
         };
     });
 

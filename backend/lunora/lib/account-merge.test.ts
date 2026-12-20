@@ -82,7 +82,17 @@ import {
     pinsLeftShard,
     resolvePinsLeft,
 } from "./account-merge";
-import { clearPlanOf, dropMergeGeneration, dropPinsLeft, mergeGenerationCurrent, moveSharedPinRouteOf } from "./account-merge";
+import {
+    clearPlanOf,
+    dropMergeGeneration,
+    dropPinsLeft,
+    GLOBAL_CALL_QUERIES,
+    GLOBAL_PRELUDE_QUERIES,
+    GLOBAL_TAIL_QUERIES,
+    mergeGenerationCurrent,
+    moveSharedPinRouteOf,
+} from "./account-merge";
+import { eraseChatSnapshotsBatch } from "../chat/gdpr";
 import { claimHeld, claimKey, purgeExpiredClaims, releaseKey } from "./claim-once";
 import { CLEANUP_ADMISSION_MS, eraseWaitUntil, erasureStateOf, insertCleanupMarker, isAccountMoving } from "./account-moves";
 import { runInShard } from "./shard-context";
@@ -1307,6 +1317,34 @@ const counting = (db: any, count: { queries: number }): any =>
 /** A procedure's handler, run on `ctx` as given (a counted or lagging `db`). */
 const handlerOf = (procedure: unknown) => (procedure as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler;
 
+/**
+ * `reassignGlobalRows` called until it reports done, as the merge repeats it, with the D1 queries each call ran (`counting`: a read is one,
+ * a patch or delete two). A call stops once more would pass an invocation's 50, so the calls are what a deployed merge makes.
+ */
+const reassignCounted = async (
+    harness: { run: (body: (context: any) => Promise<unknown>) => Promise<unknown> },
+    { maxCalls = 150 }: { maxCalls?: number } = {},
+) => {
+    const calls: { queries: number; reassigned: number }[] = [];
+
+    for (let call = 0; call < maxCalls; call += 1) {
+        const count = { queries: 0 };
+        const { done, reassigned } = (await harness.run(async (context: any) => {
+            const { generation } = (await context.runMutation(acquireMergeLease, { from: "guest", to: "user" })) as { generation: number };
+
+            return await handlerOf(reassignGlobalRows)({ ...context, db: counting(context.db, count) }, { from: "guest", generation, to: "user" });
+        })) as { done: boolean; reassigned: number };
+
+        calls.push({ queries: count.queries, reassigned });
+
+        if (done) {
+            return { calls, done: true };
+        }
+    }
+
+    return { calls, done: false };
+};
+
 describe("reassignGlobalRows", () => {
     it("decides every `.global()` table with a `userId`: re-pointed, or left alone for a stated reason", async () => {
         const { default: schema } = await vi.importActual<typeof import("../schema")>("../schema");
@@ -1348,12 +1386,16 @@ describe("reassignGlobalRows", () => {
                 }
             });
 
-            const { reassigned } = await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows));
+            const { calls, done } = await reassignCounted(harness);
             const left = await harness.run(async (context: any) => await context.db.knowledgeCollections.findMany({ where: { userId: "guest" } }));
             const leftRepositories = await harness.run(async (context: any) => await context.db.projectRepositories.findMany({ where: { userId: "guest" } }));
             const movedRepositories = await harness.run(async (context: any) => await context.db.projectRepositories.findMany({ where: { userId: "user" } }));
 
-            expect(reassigned).toBe(rows * 2);
+            // Two queries a row: the 120 rows take many calls, none past an invocation's 50.
+            expect(done).toBe(true);
+            expect(Math.max(...calls.map((call) => call.queries))).toBeLessThanOrEqual(50);
+            expect(calls.length).toBeGreaterThan(2);
+            expect(calls.reduce((total, call) => total + call.reassigned, 0)).toBe(rows * 2);
             expect(left.page).toStrictEqual([]);
             expect(leftRepositories.page).toStrictEqual([]);
             expect(movedRepositories.page).toHaveLength(rows);
@@ -2272,15 +2314,526 @@ describe("reassignGlobalRows", () => {
                 }
             });
 
-            const first = await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows));
-
-            expect(first).toStrictEqual({ done: false, reassigned: 8 });
-
-            const second = await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows));
+            const { calls, done } = await reassignCounted(harness);
             const moved = await harness.run(async (context: any) => await context.db.projectRuleFiles.findMany({ where: { userId: "user" } }));
 
-            expect(second).toMatchObject({ done: true, reassigned: 2 });
+            // Never more than the table's few a call, and never more than the invocation's queries allow.
+            expect(done).toBe(true);
+            expect(Math.max(...calls.map((call) => call.reassigned))).toBeLessThanOrEqual(8);
+            expect(Math.max(...calls.map((call) => call.queries))).toBeLessThanOrEqual(50);
             expect(moved.page).toHaveLength(10);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("re-points a snapshot body whose link was never written, so the new account's erasure and sweep reach it", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                const expiresAt = Date.UTC(2030, 0, 1);
+
+                // The guest's own chat and own link: no row of a link names it, only its owner and maker do.
+                await context.db.insert("chatSnapshotBodies", { createdBy: "guest", expiresAt, messages: [], ownerId: "guest" });
+                // Made by an admin grantee on the guest's chat, and made by the guest on a chat that is another account's.
+                await context.db.insert("chatSnapshotBodies", { createdBy: "grantee", expiresAt, messages: [], ownerId: "guest" });
+                await context.db.insert("chatSnapshotBodies", { createdBy: "guest", expiresAt, messages: [], ownerId: "elsewhere" });
+                await context.db.insert("chatSnapshotBodies", { createdBy: "other", expiresAt, messages: [], ownerId: "other" });
+            });
+
+            for (let call = 0; call < 5; call += 1) {
+                const { done } = (await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows))) as { done: boolean };
+
+                if (done) {
+                    break;
+                }
+            }
+
+            const bodies = (await harness.run(async (context: any) => await context.db.chatSnapshotBodies.findMany({}))) as {
+                page: { createdBy: string; ownerId: string }[];
+            };
+
+            expect(bodies.page.map((body) => [body.createdBy, body.ownerId]).toSorted((a, b) => String(a).localeCompare(String(b)))).toStrictEqual([
+                ["grantee", "user"],
+                ["other", "other"],
+                ["user", "elsewhere"],
+                ["user", "user"],
+            ]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("moves the guest's snapshot bodies a few per call, each read charged whole, until all are the new account's", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < 10; index += 1) {
+                    await context.db.insert("chatSnapshotBodies", { createdBy: "guest", expiresAt: 1, messages: [], ownerId: "guest" });
+                }
+            });
+
+            const { calls, done } = await reassignCounted(harness);
+            const { page } = (await harness.run(async (context: any) => await context.db.chatSnapshotBodies.findMany({ where: { ownerId: "user" } }))) as {
+                page: unknown[];
+            };
+
+            expect(done).toBe(true);
+            expect(calls.length).toBeGreaterThan(1);
+            expect(Math.max(...calls.map((call) => call.reassigned))).toBeLessThanOrEqual(8);
+            expect(Math.max(...calls.map((call) => call.queries))).toBeLessThanOrEqual(50);
+            expect(page).toHaveLength(10);
+        } finally {
+            harness.close();
+        }
+    });
+
+    describe("a call's D1 queries and the snapshot links it moves", () => {
+        const insertLinkWithBody = async (context: any, index: number, guest = "guest") => {
+            const bodyId = await context.db.insert("chatSnapshotBodies", { createdBy: guest, expiresAt: 2, messages: [], ownerId: guest });
+
+            await context.db.insert("chatSnapshots", {
+                audience: "anyone",
+                bodyId,
+                createdAt: 1,
+                createdBy: guest,
+                expiresAt: 2,
+                includesToolDetails: false,
+                messageCount: 0,
+                ownerId: guest,
+                threadId: `thread-${String(index)}`,
+                tokenHash: `hash-${String(index)}-${guest}`,
+            });
+        };
+
+        /** The links in the store with whether the body each names is there, and whose each half is. */
+        const linksWithBodies = async (harness: any) =>
+            (await harness.run(async (context: any) => {
+                const { page: links } = (await context.db.chatSnapshots.findMany({})) as { page: { bodyId: string; ownerId: string }[] };
+                const { page: bodies } = (await context.db.chatSnapshotBodies.findMany({})) as { page: { _id: string; ownerId: string }[] };
+
+                return links.map((link) => {
+                    return { body: bodies.find((body) => body._id === link.bodyId)?.ownerId ?? null, link: link.ownerId };
+                });
+            })) as { body: null | string; link: string }[];
+
+        it("moves links with their bodies, and the tables behind them, over calls that each stay within an invocation's 50 queries", async () => {
+            const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+            try {
+                await harness.run(async (context: any) => {
+                    // Eight bodies cost sixteen queries on their own, and the loop reads a table each: more than a call may run.
+                    for (let index = 0; index < 12; index += 1) {
+                        await insertLinkWithBody(context, index);
+                    }
+
+                    for (let index = 0; index < 30; index += 1) {
+                        await context.db.insert("knowledgeCollections", {
+                            createdAt: index,
+                            name: `Notes ${String(index)}`,
+                            updatedAt: index,
+                            userId: "guest",
+                        });
+                    }
+
+                    // One body with no link: moved by its own table's pass, last.
+                    await context.db.insert("chatSnapshotBodies", { createdBy: "guest", expiresAt: 2, messages: [], ownerId: "guest" });
+                });
+
+                const { calls, done } = await reassignCounted(harness);
+
+                expect(done).toBe(true);
+                expect(Math.max(...calls.map((call) => call.queries))).toBeLessThanOrEqual(50);
+                expect(calls.length).toBeGreaterThan(3);
+                const { page: guestBodies } = (await harness.run(
+                    async (context: any) => await context.db.chatSnapshotBodies.findMany({ where: { ownerId: "guest" } }),
+                )) as { page: unknown[] };
+
+                expect(await linksWithBodies(harness)).toEqual(
+                    Array.from({ length: 12 }, () => {
+                        return { body: "user", link: "user" };
+                    }),
+                );
+                expect(guestBodies).toEqual([]);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("still moves a row of the last table when every table before it is empty, and plans no more than the invocation allows", async () => {
+            const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+            try {
+                const empty = await reassignCounted(harness);
+                const tables = Object.values(GLOBAL_USER_COLUMNS).filter((columns) => columns.length > 0).length;
+
+                // What an empty call costs is within what the constants plan for it (the prelude, a read a table, the settle's read and the tail), so a
+                // table added to the loop that pushes it past the call's budget fails here and not by starving the merge of progress.
+                expect(empty.done).toBe(true);
+                expect(empty.calls).toHaveLength(1);
+                expect(empty.calls[0]!.queries).toBeLessThanOrEqual(GLOBAL_PRELUDE_QUERIES + tables + 1 + GLOBAL_TAIL_QUERIES);
+                // Room for a row of the last table (a body: a read and a write, 2) after the reads of every table: the call that reaches it
+                // with nothing ahead of it to move still has the queries to move one.
+                expect(GLOBAL_PRELUDE_QUERIES + tables + 2).toBeLessThanOrEqual(GLOBAL_CALL_QUERIES - GLOBAL_TAIL_QUERIES - 1);
+
+                await harness.run(async (context: any) => {
+                    await context.db.insert("chatSnapshotBodies", { createdBy: "guest", expiresAt: 2, messages: [], ownerId: "guest" });
+                });
+
+                const { calls, done } = await reassignCounted(harness);
+
+                expect(done).toBe(true);
+                expect(calls[0]!.reassigned).toBe(1);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("leaves every link with its body when the new account's erasure begins between two calls of the merge", async () => {
+            const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+            try {
+                await harness.run(async (context: any) => {
+                    for (let index = 0; index < 12; index += 1) {
+                        await insertLinkWithBody(context, index);
+                    }
+                });
+
+                // One call moves only some of the links (and, with each, its body), then the new account's erasure drains its snapshot rows.
+                await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows));
+
+                for (let round = 0; round < 10; round += 1) {
+                    const { hasMore } = (await harness.run(async (context: any) => await eraseChatSnapshotsBatch(context, "user"))) as { hasMore: boolean };
+
+                    if (!hasMore) {
+                        break;
+                    }
+                }
+
+                const left = await linksWithBodies(harness);
+
+                // Nothing of the new account is left, and no link outlives its body: what the call had not moved is still the guest's, whole.
+                expect(left.length).toBeGreaterThan(0);
+                expect(left.length).toBeLessThan(12);
+                expect(left.every((row) => row.link === "guest" && row.body === "guest")).toBe(true);
+            } finally {
+                harness.close();
+            }
+        });
+
+        /** `db` whose first write of the given table throws, as a D1 statement that fails after the writes before it landed. */
+        const failingFirstWriteTo = (db: any, table: string): any => {
+            let failed = false;
+
+            return new Proxy(db, {
+                get: (target, key) => {
+                    const value = target[key];
+
+                    if (key === "patch" && typeof value === "function") {
+                        return async (name: string, ...rest: unknown[]) => {
+                            if (name === table && !failed) {
+                                failed = true;
+
+                                throw new Error("D1 statement failed");
+                            }
+
+                            return await value.call(target, name, ...rest);
+                        };
+                    }
+
+                    return typeof value === "function" ? value.bind(target) : value;
+                },
+            });
+        };
+
+        /** One link and its body, both the guest's, and the state a stopped merge step leaves: the link patched to the new account first. */
+        const linkMovedBodyLeft = async (harness: any) => {
+            await harness.run(async (context: any) => {
+                await insertLinkWithBody(context, 0);
+
+                const { page } = (await context.db.chatSnapshots.findMany({})) as { page: { _id: string }[] };
+
+                await context.db.patch("chatSnapshots", page[0]!._id, { createdBy: "user", ownerId: "user" });
+            });
+        };
+
+        const eraseGuestSnapshots = async (harness: any) => {
+            for (let round = 0; round < 10; round += 1) {
+                const { hasMore } = (await harness.run(async (context: any) => await eraseChatSnapshotsBatch(context, "guest"))) as { hasMore: boolean };
+
+                if (!hasMore) {
+                    return;
+                }
+            }
+        };
+
+        /** One merge call with the first write to `table` failing; the error is caught inside the step, so the writes before it commit (D1 has no transaction across them). */
+        const mergeCallFailingAt = async (harness: any, table: string): Promise<string> =>
+            (await harness.run(async (context: any) => {
+                const { generation } = (await context.runMutation(acquireMergeLease, { from: "guest", to: "user" })) as { generation: number };
+
+                try {
+                    await handlerOf(reassignGlobalRows)({ ...context, db: failingFirstWriteTo(context.db, table) }, { from: "guest", generation, to: "user" });
+                } catch (error) {
+                    return (error as Error).message;
+                }
+
+                return "no failure";
+            })) as string;
+
+        it("keeps the pair whole when the body's move fails after the link's, whether the merge or the guest's erasure comes next", async () => {
+            for (const next of ["merge", "erasure"] as const) {
+                const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+                try {
+                    await harness.run(async (context: any) => await insertLinkWithBody(context, 0));
+
+                    expect(await mergeCallFailingAt(harness, "chatSnapshotBodies")).toBe("D1 statement failed");
+                    // What the failed step left: the link is the new account's, the body still the guest's.
+                    expect(await linksWithBodies(harness)).toEqual([{ body: "guest", link: "user" }]);
+
+                    if (next === "erasure") {
+                        await eraseGuestSnapshots(harness);
+                    }
+
+                    const { done: first } = await reassignCounted(harness);
+
+                    expect(first).toBe(true);
+                    expect(await linksWithBodies(harness)).toEqual([{ body: "user", link: "user" }]);
+
+                    // Run again: nothing left to move, nothing changes.
+                    const { done: second } = await reassignCounted(harness);
+
+                    expect(second).toBe(true);
+                    expect(await linksWithBodies(harness)).toEqual([{ body: "user", link: "user" }]);
+                } finally {
+                    harness.close();
+                }
+            }
+        });
+
+        it("leaves a link its content when the guest's erasure comes between the link's move and the body's, and the merge is run again", async () => {
+            const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+            try {
+                await linkMovedBodyLeft(harness);
+                expect(await linksWithBodies(harness)).toEqual([{ body: "guest", link: "user" }]);
+
+                await eraseGuestSnapshots(harness);
+
+                // The guest's id is off the body, and the link still has its content: the body went to the link's account, not out of the store.
+                expect(await linksWithBodies(harness)).toEqual([{ body: "user", link: "user" }]);
+
+                // The merge's retry (an erasure that stopped it has nothing left to stop) finds nothing to do, and a second run changes nothing.
+                const { done: first } = await reassignCounted(harness);
+                const { done: second } = await reassignCounted(harness);
+
+                expect([first, second]).toEqual([true, true]);
+                expect(await linksWithBodies(harness)).toEqual([{ body: "user", link: "user" }]);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("leaves a link its content when the new account's erasure comes while the body has moved and the link still names the guest", async () => {
+            const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+            try {
+                // A link the guest wrote after the call walked the links, whose body the pass over the bodies then moved: the body is the new
+                // account's, the link still the guest's.
+                await harness.run(async (context: any) => {
+                    await insertLinkWithBody(context, 0);
+
+                    const { page } = (await context.db.chatSnapshotBodies.findMany({})) as { page: { _id: string }[] };
+
+                    await context.db.patch("chatSnapshotBodies", page[0]!._id, { createdBy: "user", ownerId: "user" });
+                });
+                expect(await linksWithBodies(harness)).toEqual([{ body: "user", link: "guest" }]);
+
+                for (let round = 0; round < 10; round += 1) {
+                    const { hasMore } = (await harness.run(async (context: any) => await eraseChatSnapshotsBatch(context, "user"))) as { hasMore: boolean };
+
+                    if (!hasMore) {
+                        break;
+                    }
+                }
+
+                // The erasure takes nothing the link still names: the body goes back to the link's accounts, and the pair is whole.
+                expect(await linksWithBodies(harness)).toEqual([{ body: "guest", link: "guest" }]);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("hands a body to its link's owner without writing back a maker another account's merge moved since the erasure read the link", async () => {
+            const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+            try {
+                // The owner's merge moved the link and stopped before the body: the link is `user`'s, made by `guest-maker`; the body is still
+                // `guest`'s and `guest-maker`'s. The guest's erasure reads that link ...
+                await harness.run(async (context: any) => {
+                    const bodyId = await context.db.insert("chatSnapshotBodies", { createdBy: "guest-maker", expiresAt: 2, messages: [], ownerId: "guest" });
+
+                    await context.db.insert("chatSnapshots", {
+                        audience: "anyone",
+                        bodyId,
+                        createdAt: 1,
+                        createdBy: "guest-maker",
+                        expiresAt: 2,
+                        includesToolDetails: false,
+                        messageCount: 0,
+                        ownerId: "user",
+                        threadId: "thread-0",
+                        tokenHash: "hash-0",
+                    });
+                });
+
+                // ... and the maker's own merge lands before the erasure writes: the link and the body are `maker-user`'s now.
+                await harness.run(async (context: any) => {
+                    const { db } = context;
+                    const landed = new Proxy(db, {
+                        get: (target, key) => {
+                            const value = target[key];
+
+                            if (key === "chatSnapshots") {
+                                return new Proxy(value, {
+                                    get: (table, method) => {
+                                        const member = table[method];
+
+                                        if (method !== "findFirst") {
+                                            return typeof member === "function" ? member.bind(table) : member;
+                                        }
+
+                                        return async (...findArguments: unknown[]) => {
+                                            const link = (await member.apply(table, findArguments)) as { _id: string; bodyId: string } | null;
+
+                                            if (link !== null) {
+                                                await target.patch("chatSnapshots", link._id, { createdBy: "maker-user" });
+                                                await target.patch("chatSnapshotBodies", link.bodyId, { createdBy: "maker-user" });
+                                            }
+
+                                            return link;
+                                        };
+                                    },
+                                });
+                            }
+
+                            return typeof value === "function" ? value.bind(target) : value;
+                        },
+                    });
+
+                    await eraseChatSnapshotsBatch({ ...context, db: landed }, "guest");
+                });
+                await eraseGuestSnapshots(harness);
+
+                const { page: bodies } = (await harness.run(async (context: any) => await context.db.chatSnapshotBodies.findMany({}))) as {
+                    page: { createdBy: string; ownerId: string }[];
+                };
+
+                // Only the half that named the erased account changed hands; the maker the other merge wrote stays.
+                expect(bodies).toMatchObject([{ createdBy: "maker-user", ownerId: "user" }]);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("removes a pair whole when the link's move fails, because nothing of it has changed hands", async () => {
+            const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+            try {
+                await harness.run(async (context: any) => await insertLinkWithBody(context, 0));
+
+                expect(await mergeCallFailingAt(harness, "chatSnapshots")).toBe("D1 statement failed");
+                expect(await linksWithBodies(harness)).toEqual([{ body: "guest", link: "guest" }]);
+
+                await eraseGuestSnapshots(harness);
+
+                const { page: bodies } = (await harness.run(async (context: any) => await context.db.chatSnapshotBodies.findMany({}))) as { page: unknown[] };
+
+                expect(await linksWithBodies(harness)).toEqual([]);
+                expect(bodies).toEqual([]);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("leaves every link with its body when the guest's own erasure begins between two calls of the merge", async () => {
+            const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+            try {
+                await harness.run(async (context: any) => {
+                    for (let index = 0; index < 12; index += 1) {
+                        await insertLinkWithBody(context, index);
+                    }
+                });
+
+                await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows));
+
+                for (let round = 0; round < 10; round += 1) {
+                    const { hasMore } = (await harness.run(async (context: any) => await eraseChatSnapshotsBatch(context, "guest"))) as { hasMore: boolean };
+
+                    if (!hasMore) {
+                        break;
+                    }
+                }
+
+                const left = await linksWithBodies(harness);
+
+                // The links the call moved are the new account's, content and all; the guest's erasure took the rest, link and body together.
+                expect(left.length).toBeGreaterThan(0);
+                expect(left.length).toBeLessThan(12);
+                expect(left.every((row) => row.link === "user" && row.body === "user")).toBe(true);
+            } finally {
+                harness.close();
+            }
+        });
+    });
+
+    it("moves a snapshot link the guest both owns and made in one write, to the new account in both columns", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                const bodyId = await context.db.insert("chatSnapshotBodies", { createdBy: "elsewhere", expiresAt: 2, messages: [], ownerId: "elsewhere" });
+
+                await context.db.insert("chatSnapshots", {
+                    audience: "anyone",
+                    bodyId,
+                    createdAt: 1,
+                    createdBy: "guest",
+                    expiresAt: 2,
+                    includesToolDetails: false,
+                    messageCount: 0,
+                    ownerId: "guest",
+                    threadId: "thread-1",
+                    tokenHash: "hash",
+                });
+                await context.db.insert("chatSnapshots", {
+                    audience: "anyone",
+                    bodyId,
+                    createdAt: 1,
+                    createdBy: "grantee",
+                    expiresAt: 2,
+                    includesToolDetails: false,
+                    messageCount: 0,
+                    ownerId: "guest",
+                    threadId: "thread-1",
+                    tokenHash: "other-hash",
+                });
+            });
+
+            expect(await reassignCounted(harness)).toMatchObject({ done: true });
+
+            const links = (await harness.run(async (context: any) => await context.db.chatSnapshots.findMany({}))) as {
+                page: { createdBy: string; ownerId: string }[];
+            };
+
+            expect(links.page.map((link) => [link.createdBy, link.ownerId]).toSorted((a, b) => String(a).localeCompare(String(b)))).toStrictEqual([
+                ["grantee", "user"],
+                ["user", "user"],
+            ]);
         } finally {
             harness.close();
         }

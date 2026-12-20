@@ -12,6 +12,7 @@ import { viewRowsFor } from "../sensitive-terms-store";
 import { checkThreadAccessBatchHandler } from "../../agent/threads";
 import { toUIMessages } from "../../agent/ui-messages";
 import type { MessageDoc } from "../../agent/validators";
+import { isErasing } from "../../lib/account-moves";
 import { isThreadLocked } from "../../lib/thread-lock";
 import { SNAPSHOT_ERROR_CODES } from "./snapshot-error-codes";
 import { buildSnapshotMessages, SNAPSHOT_MAX_BYTES, SNAPSHOT_MAX_MESSAGES, SNAPSHOT_MAX_ROWS, snapshotBytes, snapshotDigest, snapshotTitle } from "./snapshot";
@@ -44,6 +45,24 @@ export const snapshotRefusal = (
 };
 
 /**
+ * Whether the maker's or the chat owner's account is being erased (`lib/account-moves.ts#isErasing`, the marker the deletion sets before
+ * it removes grants and drains the snapshot rows). A create asks it before it writes and again once its rows are in
+ * (`chat/snapshots.ts#createSnapshot`): the marker is set before the drain, so a create that sees none is either before the drain,
+ * which takes its rows, or sees the mark on the second look and backs them out.
+ */
+const accountBeingErased = async (context: QueryContext, accounts: ReadonlyArray<string | undefined>): Promise<boolean> => {
+    const distinct = new Set(accounts);
+
+    for (const account of distinct) {
+        if (account !== undefined && (await isErasing(context, account))) {
+            return true;
+        }
+    }
+
+    return false;
+};
+
+/**
  * ON THE CHAT'S SHARD: whether `userId` still holds admin access to the chat, read on the primary, and the chat still allows a snapshot.
  * `createSnapshot` asks it again once its rows are in (the access it checked first can be withdrawn, an account's erasure removing its
  * grants, while the two global inserts run), and backs the rows out on a no. For an organization link (`organizationId` is the one it
@@ -56,6 +75,10 @@ export const makerMayStillShare = async (
     const access = await checkThreadAccessBatchHandler(context, { primary: true, requiredPermission: "admin", threadId: args.threadId, userId: args.userId });
 
     if (!access.hasAccess || access.thread === null || snapshotRefusal(access.thread) !== null) {
+        return false;
+    }
+
+    if (await accountBeingErased(context, [args.userId, access.thread.userId])) {
         return false;
     }
 
@@ -96,6 +119,10 @@ export const buildSnapshotDraft = async (
 
     if (thread.userId === undefined) {
         throw new LunoraError("NOT_FOUND", "Chat not found");
+    }
+
+    if (await accountBeingErased(context, [args.userId, thread.userId])) {
+        throw notShareable("This chat cannot be shared.");
     }
 
     // One metered read, newest first: a chat past the row or byte cap is refused, never cut. Every stored row of the path counts toward

@@ -17,7 +17,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 import type { SnapshotAudience, SnapshotDays } from "./snapshot-review";
 import SnapshotReview from "./snapshot-review";
 
-type FailureReason = "changed" | "notShareable" | "slowDown" | "tooLong" | "tooMany" | "unknown";
+type FailureReason = "busy" | "changed" | "notShareable" | "slowDown" | "tooLong" | "tooMany" | "unknown";
 
 /** The kind of refusal a snapshot call threw, from its stable code: the backend's message is English and is never shown. */
 const failureOf = (error: unknown): FailureReason => {
@@ -34,6 +34,10 @@ const failureOf = (error: unknown): FailureReason => {
         case "NOT_FOUND":
         case SNAPSHOT_ERROR_CODES.notShareable: {
             return "notShareable";
+        }
+        // Its own code wins over the `CONFLICT` it travels with: nothing about the chat changed, and nothing is full, so a retry is all it takes.
+        case SNAPSHOT_ERROR_CODES.busy: {
+            return "busy";
         }
         case SNAPSHOT_ERROR_CODES.tooLong: {
             return "tooLong";
@@ -63,6 +67,7 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
     const [created, setCreated] = useState<string | null>(null);
 
     const failures: Record<FailureReason, string> = {
+        busy: t`Another snapshot link was being made at the same time. Try again.`,
         changed: t`This chat changed since you reviewed it. Review it again.`,
         notShareable: t`This chat cannot be shared as a snapshot.`,
         slowDown: t`Too many changes. Try again in a moment.`,

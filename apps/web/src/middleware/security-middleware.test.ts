@@ -71,6 +71,35 @@ describe("securityMiddleware", () => {
         expect(await response.text()).toBe("<html></html>");
     });
 
+    it("sends no referrer from a snapshot link's page, and keeps the default everywhere else", async () => {
+        const { result: snapshot } = await invoke("https://app.example/snapshot/abc123");
+        const { result: snapshotRoot } = await invoke("https://app.example/snapshot");
+        const { result: localized } = await invoke("https://app.example/de/snapshot/abc123");
+        const { result: lookalike } = await invoke("https://app.example/snapshots-of-chat");
+        const { result: thread } = await invoke("https://app.example/chat/thread-1");
+
+        expect((snapshot as { response: Response }).response.headers.get("Referrer-Policy")).toBe("no-referrer");
+        expect((localized as { response: Response }).response.headers.get("Referrer-Policy")).toBe("no-referrer");
+        expect((snapshotRoot as { response: Response }).response.headers.get("Referrer-Policy")).toBe("no-referrer");
+        expect((lookalike as { response: Response }).response.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
+        expect((thread as { response: Response }).response.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
+    });
+
+    it("sends no referrer from a sign-in page that returns to a snapshot link, however it is encoded, and keeps the default for other returns", async () => {
+        const referrerPolicy = async (url: string) => {
+            const { result } = await invoke(url);
+
+            return (result as { response: Response }).response.headers.get("Referrer-Policy");
+        };
+
+        expect(await referrerPolicy("https://app.example/auth/sign-in?redirectTo=%2Fsnapshot%2Fabc123")).toBe("no-referrer");
+        expect(await referrerPolicy("https://app.example/auth/sign-in?redirectTo=%252Fsnapshot%252Fabc123")).toBe("no-referrer");
+        expect(await referrerPolicy("https://app.example/de/auth/sign-in?redirectTo=%2Fsnapshot%2Fabc123")).toBe("no-referrer");
+        expect(await referrerPolicy("https://app.example/auth/sign-in?redirectTo=%22%5Cu002fsnapshot%5Cu002fabc123%22")).toBe("no-referrer");
+        expect(await referrerPolicy("https://app.example/auth/sign-in?redirectTo=%2Fchat%2Fthread-1")).toBe("strict-origin-when-cross-origin");
+        expect(await referrerPolicy("https://app.example/auth/sign-in")).toBe("strict-origin-when-cross-origin");
+    });
+
     it("keeps the offline shell out of search results, and only it", async () => {
         const { result: shell } = await invoke("https://app.example/offline-shell");
         const { result: page } = await invoke("https://app.example/chat");

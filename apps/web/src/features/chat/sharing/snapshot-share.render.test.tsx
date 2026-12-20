@@ -167,6 +167,20 @@ describe("SnapshotShare", () => {
         expect(mocks.create.mock.calls.map(([args]) => (args as { digest: string }).digest)).toEqual(["stale", "fresh"]);
     });
 
+    it("says a create that lost a race for a place can be tried again, and not that the chat changed or that the links are full", async () => {
+        mocks.preview.mockResolvedValue(draftOf({ digest: "d1" }));
+        mocks.create.mockRejectedValueOnce({ code: "CONFLICT", data: { code: "SNAPSHOT_BUSY" } });
+        setup();
+        await review();
+
+        fireEvent.click(screen.getByRole("button", { name: "Create link" }));
+        await waitFor(() => {
+            expect(mocks.toast.error).toHaveBeenCalledWith("Another snapshot link was being made at the same time. Try again.");
+        });
+        expect(mocks.toast.error).not.toHaveBeenCalledWith("This chat changed since you reviewed it. Review it again.");
+        expect(mocks.toast.error).not.toHaveBeenCalledWith("You have too many snapshot links. Revoke one first.");
+    });
+
     it("holds Create while the replacement review loads after a refused create, so the refused digest is never sent again", async () => {
         let release: (draft: ReturnType<typeof draftOf>) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the TypeScript lib of this project predates Promise.withResolvers

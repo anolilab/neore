@@ -75,6 +75,12 @@ progress then carries `guestKept`: the `guest` step, after its global re-check, 
 clear, which would meet the row again until the run cap. More than `MERGE_KEPT_ROWS` such rows in one table stop it at
 once the same way. Either way the guest keeps that row, and an unconfirmed id that is not `kept` still throws.
 
+`reassignGlobalRows` plans each call by D1 QUERIES, not rows (`GLOBAL_CALL_QUERIES`, `GLOBAL_PRELUDE_QUERIES`, `GLOBAL_TAIL_QUERIES`): a
+`.global()` patch or delete reads its row before it writes it (two), a table's read is one, and a call that reads all the tables with
+nothing to move already spends about 40 of the Free plan's 50 per invocation, so a call moves a handful of rows and returns
+`done: false` before a table it could not finish; the merge calls it again until nothing is left. A test pins the constants
+against what an empty call measures and that a row of the last table still moves, so a table added to the loop cannot starve it.
+
 The `guest` step calls `reassignGlobalRows` again before `deleteMergedGuest` (a second call, so the deletion keeps its
 own D1 budget): a `.global()` row the guest wrote after the `global` step (a project made meanwhile) is moved there, and
 when it moved any (or is not done) the merge goes back to the `global` step and keeps the guest until the next pass

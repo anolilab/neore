@@ -4208,6 +4208,10 @@ msgstr "Otra acción usa esta combinación de teclas, así que no ejecuta el com
 msgid "Another assistant"
 msgstr "Otro asistente"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Another snapshot link was being made at the same time. Try again."
+msgstr "Se estaba creando otro enlace de instantánea al mismo tiempo. Inténtalo de nuevo."
+
 #: src/features/evals/components/run-detail.tsx
 msgid "Answer"
 msgstr "Respuesta"

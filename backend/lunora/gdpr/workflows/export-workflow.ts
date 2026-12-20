@@ -345,6 +345,12 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                 async () => await context.run(internal.gdpr.steps.collectMadeSnapshots, { userId }, { dedupId: stepDedupId(scope, "collect-made-snapshots") }),
             );
 
+            const snapshotPlaces = await context.step.do(
+                "collect-snapshot-places",
+                async () =>
+                    await context.run(internal.gdpr.steps.collectSnapshotPlaces, { userId }, { dedupId: stepDedupId(scope, "collect-snapshot-places") }),
+            );
+
             await progress({ currentStep: "collecting_files", progress: 50 });
             const files = await context.step.do(
                 "collect-files",
@@ -635,6 +641,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                             runWebhooks,
                             settings,
                             sharedThreadPins,
+                            snapshotPlaces,
                             tasks,
                             taskSuggestionPages,
                             taskSuggestionsCut,

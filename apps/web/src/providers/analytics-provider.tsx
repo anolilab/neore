@@ -20,6 +20,7 @@ import {
     startPostHog,
 } from "@/lib/analytics/posthog-client";
 import { redactPromptFromEvent } from "@/lib/analytics/redact-prompt";
+import { isBearerPage } from "@/lib/snapshot-link";
 
 const applyMeasurementConsent = (posthog: PostHogInterface, granted: boolean): void => {
     if (granted) {
@@ -76,6 +77,30 @@ export const POSTHOG_OPTIONS = {
     disable_capture_url_hashes: true,
     person_profiles: "always",
 } as const satisfies Partial<PostHogConfig>;
+
+/** What `posthogOptionsForPath` returns: the start-up options PostHog takes for a page that holds a bearer address. */
+interface BearerPageOptions {
+    disable_session_recording?: true;
+    persistence?: "memory";
+    save_campaign_params?: false;
+    save_referrer?: false;
+}
+
+/**
+ * The options PostHog starts with on the page at `pathname`, beyond the app's own (`POSTHOG_OPTIONS`). `before_send` redacts every
+ * event, but PostHog also holds the page address and the referrer outside its reach, with no option to name a path: it writes them into
+ * its cookie and storage (`$initial_person_info`, the session's properties) when a person or a session starts, and sends them in the
+ * person properties of its feature-flag request, which `identify` and `group` trigger for a signed-in viewer.
+ *
+ * A page whose `redirectTo` names a snapshot link (`/auth/sign-in?redirectTo=%2Fsnapshot%2F<token>`) holds the token in its own address and
+ * is treated the same. On a snapshot link PostHog keeps what it holds in memory, so nothing of the token is written anywhere, and does not save the referrer
+ * or the campaign parameters at all: it records the first page address only when one of those is on, so with both off no `$initial_*`
+ * address exists to be sent. The cost is first-touch attribution for a page load that starts on a snapshot link. A link reached by
+ * navigating inside the app lands in a session that has started already. Nor is the page recorded, whatever PostHog's remote settings
+ * say: a recording holds the page's text, which is the shared chat.
+ */
+export const posthogOptionsForPath = (pathname: string, search = ""): BearerPageOptions =>
+    isBearerPage(pathname, search) ? { disable_session_recording: true, persistence: "memory", save_campaign_params: false, save_referrer: false } : {};
 
 /**
  * Real-user load timing (`lib/analytics/load-timing/report-load-timing.ts`). Its code and `web-vitals` load when this
@@ -204,6 +229,11 @@ const AnalyticsProvider: FC<PropsWithChildren> = ({ children }) => {
 
         setIdentityExpected(true);
 
+        // The page's options are read now, with the page it is: the chunk below can take a while, and a viewer who leaves a snapshot link
+        // (or a sign-in page that returns to one) meanwhile would otherwise start PostHog on the next page with the defaults, saving the
+        // referrer and campaign parameters of a page load that began on the link, which is what these options exist to keep out.
+        const pageOptions = posthogOptionsForPath(globalThis.location.pathname, globalThis.location.search);
+
         // Initialize PostHog with cookieless mode for GDPR compliance
         // PostHog will operate in cookieless mode until consent is granted
         const start = async (): Promise<void> => {
@@ -224,6 +254,10 @@ const AnalyticsProvider: FC<PropsWithChildren> = ({ children }) => {
                               }
                             : undefined,
                     ...POSTHOG_OPTIONS,
+                    ...pageOptions,
+                    // And read again now, for the other direction: a viewer who reached a snapshot link while the chunk loaded. Every option
+                    // either read returns is restrictive, so spreading both lets whichever page held a bearer address win.
+                    ...posthogOptionsForPath(globalThis.location.pathname, globalThis.location.search),
                     loaded: onPostHogLoaded,
                 });
             }

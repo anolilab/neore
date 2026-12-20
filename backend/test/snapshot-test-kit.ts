@@ -105,17 +105,28 @@ export const createSnapshotKit = ({
     const addMember = async (userId: string) =>
         await getHarness().run(async (ctx: any) => await ctx.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId }));
 
+    /** A link in the store as a create leaves it. With a `slot` it holds that place of its maker's cap (`chatSnapshotSlots`), as every link made now does; `slotOwner` names whose place it is when that is not the maker (a link a guest merge moved). */
     const insertLink = async (
-        fields: { createdAt: number; createdBy: string; expiresAt?: number; ownerId: string; tokenHash: string },
+        fields: { createdAt: number; createdBy: string; expiresAt?: number; ownerId: string; slot?: number; slotOwner?: string; tokenHash: string },
         onThread = getThreadId(),
     ) =>
         await getHarness().run(async (ctx: any) => {
+            const { slot, slotOwner, ...link } = fields;
             const bodyId = await ctx.db.insert("chatSnapshotBodies", {
                 createdBy: "body-maker",
                 expiresAt: NOW + 30 * DAY,
                 messages: [],
                 ownerId: "body-owner",
             });
+            const slotId =
+                slot === undefined
+                    ? undefined
+                    : await ctx.db.insert("chatSnapshotSlots", {
+                          claimedAt: link.createdAt,
+                          createdBy: slotOwner ?? link.createdBy,
+                          expiresAt: link.expiresAt ?? NOW + 30 * DAY,
+                          slot,
+                      });
 
             return await ctx.db.insert("chatSnapshots", {
                 audience: "anyone",
@@ -124,7 +135,8 @@ export const createSnapshotKit = ({
                 includesToolDetails: false,
                 messageCount: 0,
                 threadId: onThread,
-                ...fields,
+                ...(slotId !== undefined && { slotId }),
+                ...link,
             });
         });
 

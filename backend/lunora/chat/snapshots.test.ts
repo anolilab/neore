@@ -497,7 +497,7 @@ describe("links ended by a lifecycle change, whatever the job does", () => {
         await seedChat();
 
         // More old links than one page removes (expired ones still count as rows until the job takes them).
-        for (let index = 0; index < SNAPSHOT_MAX_PER_THREAD + 2; index += 1) {
+        for (let index = 0; index < SNAPSHOT_REMOVAL_BATCH + 3; index += 1) {
             await insertLink({ createdAt: NOW - 1000, createdBy: OWNER, expiresAt: 1, ownerId: OWNER, tokenHash: `old-${String(index)}` });
         }
 
@@ -510,8 +510,8 @@ describe("links ended by a lifecycle change, whatever the job does", () => {
         const [next] = endJobs();
 
         expect(next?.args).toEqual({ endedAt: NOW, threadId });
-        // The page took 11 of the 12 old links: one old and the new one are left.
-        expect(await rows("chatSnapshots")).toHaveLength(2);
+        // The page took a batch of the old links: the rest of them and the new one are left.
+        expect(await rows("chatSnapshots")).toHaveLength(4);
 
         await runEndJob(next?.args);
 
@@ -742,14 +742,47 @@ describe("a body whose link was never written", () => {
 
         const first = await harness.run(async (ctx: any) => await eraseChatSnapshotsBatch(ctx, OWNER));
 
-        expect(first).toEqual({ hasMore: false });
+        // Always another call after bodies went: the one that finds none left is the one that says it is done.
+        expect(first).toEqual({ hasMore: true });
         expect(await rows("chatSnapshotBodies")).toHaveLength(1);
+        expect(await harness.run(async (ctx: any) => await eraseChatSnapshotsBatch(ctx, OWNER))).toEqual({ hasMore: false });
 
         // The grantee who made one on someone else's chat: found by its maker.
         await insertBody({ createdBy: ADMIN, expiresAt: NOW + DAY_MS, ownerId: STRANGER });
         await harness.run(async (ctx: any) => await eraseChatSnapshotsBatch(ctx, ADMIN));
 
         expect(await rows("chatSnapshotBodies")).toHaveLength(1);
+    });
+});
+
+describe("a body whose link names another account", () => {
+    it("is handed to that link's accounts by the erasure of the account it names, and deleted only when no link names it", async () => {
+        const bodyId = await harness.run(
+            async (ctx: any) => await ctx.db.insert("chatSnapshotBodies", { createdBy: OWNER, expiresAt: NOW + DAY_MS, messages: [], ownerId: OWNER }),
+        );
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("chatSnapshots", {
+                audience: "anyone",
+                bodyId,
+                createdAt: NOW,
+                createdBy: STRANGER,
+                expiresAt: NOW + DAY_MS,
+                includesToolDetails: false,
+                messageCount: 0,
+                ownerId: STRANGER,
+                threadId,
+                tokenHash: "moved-link",
+            });
+            await ctx.db.insert("chatSnapshotBodies", { createdBy: OWNER, expiresAt: NOW + DAY_MS, messages: [], ownerId: OWNER });
+        });
+
+        await harness.run(async (ctx: any) => await eraseChatSnapshotsBatch(ctx, OWNER));
+        await expect(harness.run(async (ctx: any) => await eraseChatSnapshotsBatch(ctx, OWNER))).resolves.toEqual({ hasMore: false });
+
+        // The body its link names stays, no longer naming the erased account; the one no link names is gone.
+        expect(await rows("chatSnapshotBodies")).toEqual([expect.objectContaining({ _id: bodyId, createdBy: STRANGER, ownerId: STRANGER })]);
+        expect(await rows("chatSnapshots")).toHaveLength(1);
     });
 });
 
@@ -796,6 +829,31 @@ describe("erasure", () => {
         expect(await rows("chatSnapshotBodies")).toHaveLength(0);
 
         expect(await harness.run(async (ctx: any) => await eraseChatSnapshotsBatch(ctx, OWNER))).toEqual({ hasMore: false });
+    });
+
+    it("frees the places of the links it removes, and the maker's places no link reached, and no other maker's", async () => {
+        await seedChat();
+
+        for (let index = 0; index < 3; index += 1) {
+            await insertLink({ createdAt: NOW, createdBy: OWNER, ownerId: OWNER, slot: index, tokenHash: `placed-${String(index)}` });
+        }
+
+        await harness.run(async (ctx: any) => {
+            // A create that claimed a place and stopped before its link, and another maker's place.
+            await ctx.db.insert("chatSnapshotSlots", { claimedAt: NOW, createdBy: OWNER, expiresAt: NOW + DAY_MS, slot: 9 });
+            await ctx.db.insert("chatSnapshotSlots", { claimedAt: NOW, createdBy: STRANGER, expiresAt: NOW + DAY_MS, slot: 0 });
+        });
+
+        for (let round = 0; round < 6; round += 1) {
+            const { hasMore } = (await harness.run(async (ctx: any) => await eraseChatSnapshotsBatch(ctx, OWNER))) as { hasMore: boolean };
+
+            if (!hasMore) {
+                break;
+            }
+        }
+
+        expect(await rows("chatSnapshots")).toHaveLength(0);
+        expect(((await rows("chatSnapshotSlots")) as { createdBy: string }[]).map((row) => row.createdBy)).toEqual([STRANGER]);
     });
 
     it("removes a link a grantee made on someone else's chat when the grantee is erased, and leaves the owner's other links", async () => {

@@ -291,6 +291,17 @@ export const collectMadeSnapshots = internalAction
             await readAllPages(async (cursor) => await context.runQuery(internal.chat.snapshots.listMadeSnapshotsForExport, { cursor, userId })),
     );
 
+/**
+ * The places the user holds in their cap of snapshot links (`chatSnapshotSlots`): number, claim and lapse times. A place a create claimed
+ * and never used belongs to no link, so no link's row carries it into the export; this does. Never a token or content.
+ */
+export const collectSnapshotPlaces = internalAction
+    .input({ userId: v.string() })
+    .action(
+        async ({ args: { userId }, ctx: context }) =>
+            await readAllPages(async (cursor) => await context.runQuery(internal.chat.snapshots.listSnapshotSlotsForExport, { cursor, userId })),
+    );
+
 export const collectConversations = internalAction.input({ userId: v.string() }).action(async ({ args: { userId }, ctx: context }) => {
     // OPTIMIZED: Use paginated approach to handle large datasets safely
     // Process threads in batches to prevent memory exhaustion and timeouts
@@ -928,6 +939,8 @@ export const generateExportFile = internalAction
         // The pins the caller made on threads shared with them, read from each owner's shard (`collectSharedPins`). Optional for
         // the same in-flight-replay reason as `threadTags`.
         sharedThreadPins: v.optional(v.any()),
+        // The places the user holds in their cap of snapshot links (`collectSnapshotPlaces`). Optional for the same reason.
+        snapshotPlaces: v.optional(v.any()),
         // Goals and tasks with their run history (`tasks/gdpr.ts`). Optional for
         // the same in-flight-replay reason as `threadTags`.
         tasks: v.optional(v.any()),
@@ -1235,6 +1248,7 @@ export const generateExportFile = internalAction
             settings: args.settings,
             shareCards: { cards: shareCards.section.follows, truncated: shareCards.section.truncated },
             sharedThreadPins: args.sharedThreadPins ?? [],
+            snapshotPlaces: args.snapshotPlaces ?? [],
             subAgentRuns: activity?.subAgentRuns ?? [],
             // The suggestion history is added below, once what the rest of the file leaves for it is known.
             tasks: args.tasks ?? { goals: [], tasks: [] },

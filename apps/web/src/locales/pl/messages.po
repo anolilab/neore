@@ -4208,6 +4208,10 @@ msgstr "Inna akcja używa tej kombinacji klawiszy, więc nie uruchamia ona polec
 msgid "Another assistant"
 msgstr "Inny asystent"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Another snapshot link was being made at the same time. Try again."
+msgstr "W tym samym czasie tworzony był inny link do migawki. Spróbuj ponownie."
+
 #: src/features/evals/components/run-detail.tsx
 msgid "Answer"
 msgstr "Odpowiedź"

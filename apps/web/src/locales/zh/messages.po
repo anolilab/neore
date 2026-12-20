@@ -4208,6 +4208,10 @@ msgstr "此组合键已被其他操作使用，因此不会运行该命令。请
 msgid "Another assistant"
 msgstr "其他助手"
 
+#: src/features/chat/sharing/snapshot-share.tsx
+msgid "Another snapshot link was being made at the same time. Try again."
+msgstr "同时正在创建另一个快照链接。请重试。"
+
 #: src/features/evals/components/run-detail.tsx
 msgid "Answer"
 msgstr "回答"

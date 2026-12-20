@@ -213,6 +213,97 @@ describe("AnalyticsProvider", () => {
         );
     });
 
+    it("starts PostHog in memory, without recordings or a saved referrer, on a sign-in page that returns to a snapshot link", async () => {
+        loadPostHog.mockResolvedValue(posthogMock);
+        globalThis.history.replaceState(null, "", "/auth/sign-in?redirectTo=%2Fsnapshot%2Fabc123");
+
+        render(
+            <AnalyticsProvider>
+                <ClientState />
+            </AnalyticsProvider>,
+        );
+
+        await act(async () => {
+            await Promise.resolve();
+        });
+        globalThis.history.replaceState(null, "", "/");
+
+        expect(posthogMock.init).toHaveBeenCalledWith(
+            "key",
+            expect.objectContaining({ disable_session_recording: true, persistence: "memory", save_campaign_params: false, save_referrer: false }),
+        );
+    });
+
+    it.each([
+        ["a snapshot link", "/snapshot/abc123", "/chat/thread-1"],
+        ["a sign-in page that returns to one", "/auth/sign-in?redirectTo=%2Fsnapshot%2Fabc123", "/"],
+    ])("starts PostHog with the options of %s though the viewer left it while the chunk was loading", async (_name, startAddress, laterAddress) => {
+        let resolveChunk: (posthog: typeof posthogMock) => void = () => {};
+
+        loadPostHog.mockReturnValue(
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
+            new Promise((resolve) => {
+                resolveChunk = resolve;
+            }),
+        );
+        globalThis.history.replaceState(null, "", startAddress);
+
+        render(
+            <AnalyticsProvider>
+                <ClientState />
+            </AnalyticsProvider>,
+        );
+
+        // The viewer navigates inside the app while PostHog's chunk is still on its way.
+        globalThis.history.replaceState(null, "", laterAddress);
+
+        await act(async () => {
+            resolveChunk(posthogMock);
+            await Promise.resolve();
+        });
+        globalThis.history.replaceState(null, "", "/");
+
+        expect(posthogMock.init).toHaveBeenCalledWith(
+            "key",
+            expect.objectContaining({ disable_session_recording: true, persistence: "memory", save_campaign_params: false, save_referrer: false }),
+        );
+    });
+
+    it.each([
+        ["an ordinary page", "/chat/thread-1"],
+        ["a sign-in page that returns elsewhere", "/auth/sign-in?redirectTo=%2Fchat%2Fthread-1"],
+    ])("starts PostHog with the options of a snapshot link the viewer reached from %s while the chunk was loading", async (_name, startAddress) => {
+        let resolveChunk: (posthog: typeof posthogMock) => void = () => {};
+
+        loadPostHog.mockReturnValue(
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
+            new Promise((resolve) => {
+                resolveChunk = resolve;
+            }),
+        );
+        globalThis.history.replaceState(null, "", startAddress);
+
+        render(
+            <AnalyticsProvider>
+                <ClientState />
+            </AnalyticsProvider>,
+        );
+
+        // The viewer opens a snapshot link inside the app while PostHog's chunk is still on its way.
+        globalThis.history.replaceState(null, "", "/snapshot/abc123");
+
+        await act(async () => {
+            resolveChunk(posthogMock);
+            await Promise.resolve();
+        });
+        globalThis.history.replaceState(null, "", "/");
+
+        expect(posthogMock.init).toHaveBeenCalledWith(
+            "key",
+            expect.objectContaining({ disable_session_recording: true, persistence: "memory", save_campaign_params: false, save_referrer: false }),
+        );
+    });
+
     it("logs a failed start and, while online, tries once more after a short wait", async () => {
         vi.useFakeTimers();
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
