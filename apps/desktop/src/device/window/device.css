@@ -163,6 +163,11 @@ form {
     margin-top: 8px;
 }
 
+/* An author `display` beats the browser's own rule for `hidden`: say it again. */
+form[hidden] {
+    display: none;
+}
+
 form button {
     justify-self: start;
     margin-top: 4px;

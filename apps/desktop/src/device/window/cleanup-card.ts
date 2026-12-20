@@ -56,6 +56,12 @@ export const cleanupRows = (view: Pick<CleanupWindow, "kept" | "unlinked">): Car
     ...view.unlinked.map((item) => unlinkedRow(item)),
 ];
 
+/** What the card shows, as one string: equal for two reads that show the same rows with the same buttons. */
+export const cleanupSignature = (rows: ReadonlyArray<CardRow>): string => JSON.stringify(rows);
+
+/** Names one button of the card, to put the keyboard focus back on it after the rows were rebuilt. */
+export const cleanupActionKey = (row: Pick<CardRow, "folderId" | "id">, action: CardAction): string => `${row.folderId}/${row.id}/${action}`;
+
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/u;
 
 /**

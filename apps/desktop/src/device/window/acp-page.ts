@@ -11,7 +11,7 @@ import type { SignInStatus } from "../../acp/sign-in";
 import type { AcpView, AcpWorktree, ImportSummary, NativeSessionView, PermissionView, SessionSnapshot, SessionSummary, ToolStatus } from "../../acp/types";
 import type { CleanupWindow } from "./api";
 import type { CardAction } from "./cleanup-card";
-import { CLEANUP_EMPTY, cleanupRows, parseCleanupDate } from "./cleanup-card";
+import { CLEANUP_EMPTY, cleanupActionKey, cleanupRows, cleanupSignature, parseCleanupDate } from "./cleanup-card";
 import { HooksPanelModel } from "./hooks-panel";
 import { canImportSessions } from "./import-control";
 import { approveAllIds, barSignature, groupBySession } from "./permission-bar";
@@ -520,6 +520,9 @@ const renderFolders = (): void => {
     );
 };
 
+/** The rows the card shows now, so a refresh that changes nothing can be told from one that does. */
+const cleanupShown: { signature: string | undefined } = { signature: undefined };
+
 /** The worktrees the cleanup held back, as of the last read: the main process decides, this only shows them. */
 const renderCleanup = (view: CleanupWindow): void => {
     const rows = cleanupRows(view);
@@ -563,12 +566,43 @@ const renderCleanup = (view: CleanupWindow): void => {
         });
     };
 
-    $("acp-cleanup").replaceChildren(
+    $("acp-cleanup-dev").hidden = !view.dev;
+
+    // A background refresh (another agent streaming output) that finds the same rows leaves the buttons alone: a rebuilt list would drop the keyboard focus.
+    const signature = cleanupSignature(rows);
+
+    if (signature === cleanupShown.signature) {
+        return;
+    }
+
+    cleanupShown.signature = signature;
+
+    const list = $("acp-cleanup");
+    const focused = document.activeElement instanceof HTMLElement && list.contains(document.activeElement) ? document.activeElement.dataset.cleanupAction : undefined;
+
+    list.replaceChildren(
         ...rows.length === 0
             ? [item(CLEANUP_EMPTY)]
-            : rows.map((row) => item(row.label, ...row.actions.map((entry) => button(entry.text, entry.ariaLabel, () => act(entry.action, row))))),
+            : rows.map((row) =>
+                item(
+                    row.label,
+                    ...row.actions.map((entry) => {
+                        const element = button(entry.text, entry.ariaLabel, () => act(entry.action, row));
+
+                        element.dataset.cleanupAction = cleanupActionKey(row, entry.action);
+
+                        return element;
+                    }),
+                ),
+            ),
     );
-    $("acp-cleanup-dev").hidden = !view.dev;
+
+    if (focused !== undefined) {
+        // The same action on the same worktree if it is still listed, else the first control that is left.
+        const same = [...list.querySelectorAll<HTMLElement>("button")].find((candidate) => candidate.dataset.cleanupAction === focused);
+
+        (same ?? list.querySelector<HTMLElement>("button"))?.focus();
+    }
 };
 
 const refreshCleanup = async (): Promise<void> => {

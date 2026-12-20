@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
-import { cleanupRows, parseCleanupDate } from "./cleanup-card";
+import { cleanupActionKey, cleanupRows, cleanupSignature, parseCleanupDate } from "./cleanup-card";
 
+const HIDDEN_FORM = /form\[hidden\]\s*\{\s*display:\s*none;/u;
 const PATH = /\/(?:home|Users|tmp)\//u;
 const item = { branch: "neore/0a1b2c3d", folderId: "0123456789abcdef", id: "0a1b2c3d" };
 
@@ -53,5 +56,29 @@ describe("the date of a development cleanup", () => {
 
     it.each(["", "28.12.2026", "2026-13-01", "2026-02-30", "2026-1-1", "today", "2026-12-28T00:00"])("is nothing for %j", (text) => {
         expect(parseCleanupDate(text)).toBeUndefined();
+    });
+});
+
+describe("telling a refresh that changes the rows from one that does not", () => {
+    it("gives the same signature for the same rows and another when a row, its words or its buttons change", () => {
+        const kept = { ...item, message: "Kept." };
+        const same = cleanupSignature(cleanupRows({ kept: [kept], unlinked: [] }));
+
+        expect(cleanupSignature(cleanupRows({ kept: [{ ...kept }], unlinked: [] }))).toBe(same);
+        expect(cleanupSignature(cleanupRows({ kept: [{ ...kept, message: "Kept: 1 new file." }], unlinked: [] }))).not.toBe(same);
+        expect(cleanupSignature(cleanupRows({ kept: [], unlinked: [item] }))).not.toBe(same);
+        expect(cleanupSignature(cleanupRows({ kept: [], unlinked: [] }))).not.toBe(same);
+    });
+
+    it("names a button by its worktree and action, so the focus can come back to it", () => {
+        expect(cleanupActionKey(item, "keep")).toBe("0123456789abcdef/0a1b2c3d/keep");
+    });
+});
+
+describe("the development form", () => {
+    it("stays hidden under the form styles: an author `display` would otherwise override `hidden`", () => {
+        const css = readFileSync(new URL("device.css", import.meta.url), "utf8");
+
+        expect(css).toMatch(HIDDEN_FORM);
     });
 });
