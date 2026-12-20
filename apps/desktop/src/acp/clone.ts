@@ -17,6 +17,10 @@ import { execFile } from "node:child_process";
 import { lstat, mkdir, mkdtemp, readdir, realpath, rename, rm, rmdir, stat } from "node:fs/promises";
 import path from "node:path";
 
+import { gitEnvironment } from "./git-env";
+
+export { gitEnvironment } from "./git-env";
+
 /** The longest a clone may take, whatever the call allows. */
 export const CLONE_TIMEOUT_MS = 4 * 60_000;
 /** Left before the call's expiry for the core to sign the result: it checks the envelope again, and an expired one gets no signature. */
@@ -66,16 +70,6 @@ export const gitArguments = (url: string, destination: string): string[] => [
     url,
     destination,
 ];
-
-/** The environment git runs in: the person's own, with every `GIT_*` variable dropped (one can move the repository, the work tree or the config) and every way git has of asking for a secret turned off. */
-export const gitEnvironment = (base: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
-    const kept = Object.entries(base).filter(([name]) => !name.toUpperCase().startsWith("GIT_"));
-
-    // git-lfs has its own HTTP client, which `protocol.allow` does not govern, and a repository's `.lfsconfig` can name any address: the
-    // large files stay pointers, so a clone never reaches past the host that was named.
-    // `LC_ALL=C` keeps git's messages in English whatever the person's language, because `gitFailure` reads them.
-    return { ...Object.fromEntries(kept), GIT_ASKPASS: "", GIT_LFS_SKIP_SMUDGE: "1", GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", SSH_ASKPASS: "" };
-};
 
 export const NEEDS_SIGN_IN = "git needs to be signed in on this computer, or the repository does not exist";
 export const NOT_FOUND = "the repository was not found, or this computer's git may not read it";

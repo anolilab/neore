@@ -19,7 +19,10 @@ import { accessSync, constants, existsSync } from "node:fs";
 import { access, lstat, realpath } from "node:fs/promises";
 import path from "node:path";
 
-import { gitEnvironment, SIGN_MARGIN_MS } from "./clone";
+import { SIGN_MARGIN_MS } from "./clone";
+import { gitEnvironment, settingsArePlain } from "./git-env";
+
+export { settingsArePlain } from "./git-env";
 
 /** The longest a commit and push may take, whatever the call allows. */
 export const COMMIT_TIMEOUT_MS = 4 * 60_000;
@@ -74,6 +77,8 @@ export interface GitResult {
 export interface GitOptions {
     cwd: string;
     env: NodeJS.ProcessEnv;
+    /** The most output read before git is stopped and the step reads as failed; defaults to {@link MAX_OUTPUT_BYTES}. */
+    maxOutputBytes?: number;
     signal?: AbortSignal;
     timeoutMs: number;
 }
@@ -105,7 +110,7 @@ export interface CommitResult {
 }
 
 /** Flags every step runs with: a repository's config cannot turn a monitor, a redirect or another protocol on. */
-const SAFE_FLAGS = [
+export const SAFE_FLAGS = [
     "-c",
     "core.fsmonitor=false",
     "-c",
@@ -193,6 +198,18 @@ export const absolutePathOnly = (pathValue: string | undefined, platform: NodeJS
 };
 
 /**
+ * The environment every git step of this app runs in: `gitEnvironment`, no lazy fetch (a partial clone would fetch a missing object from its
+ * remote while the checks run, before the push address was judged), and a search path of absolute entries only. The path is spelled `Path` on
+ * Windows: whichever spelling is there is cleaned, and the one `runGitCommand` reads is the one git gets.
+ */
+export const isolatedGitEnvironment = (base: NodeJS.ProcessEnv, platform: NodeJS.Platform): NodeJS.ProcessEnv => {
+    const inherited = gitEnvironment(base);
+    const cleaned = Object.fromEntries((["PATH", "Path"] as const).flatMap((name) => (inherited[name] === undefined ? [] : [[name, absolutePathOnly(inherited[name], platform)]])));
+
+    return { ...inherited, GIT_NO_LAZY_FETCH: "1", ...cleaned };
+};
+
+/**
  * The certificate and redirect settings again for the owner's address and for the repository's own: git prefers the most specific
  * setting that matches, so one of the person's for this repository would otherwise outrank the generic ones.
  */
@@ -200,7 +217,7 @@ const urlScopedFlags = (remote: string): string[] =>
     [path.posix.dirname(remote.replace(TRAILING_DOT_GIT, "")), remote].flatMap((prefix) => ["-c", `http.${prefix}.sslVerify=true`, "-c", `http.${prefix}.followRedirects=false`]);
 
 /** The real git, run with `execFile` (no shell): the arguments are fixed flags and values this file checked. */
-export const runGitCommand: Git = async (args, { cwd, env, signal, timeoutMs }) =>
+export const runGitCommand: Git = async (args, { cwd, env, maxOutputBytes = MAX_OUTPUT_BYTES, signal, timeoutMs }) =>
     await new Promise<GitResult>((resolve, reject) => {
         // `git` is the person's own, found on their PATH like the agents they run, and run by its absolute path, never by a bare name.
         const program = process.platform === "win32" ? findWindowsGit(env.PATH ?? env.Path, existsSync) : findPosixGit(env.PATH, isExecutableFile);
@@ -215,7 +232,7 @@ export const runGitCommand: Git = async (args, { cwd, env, signal, timeoutMs }) 
         execFile(
             program,
             [...args],
-            { cwd, env, killSignal: "SIGTERM", maxBuffer: MAX_OUTPUT_BYTES, signal, timeout: timeoutMs, windowsHide: true },
+            { cwd, env, killSignal: "SIGTERM", maxBuffer: maxOutputBytes, signal, timeout: timeoutMs, windowsHide: true },
             (error, stdout) => {
                 if (error === null) {
                     resolve({ code: 0, stdout });
@@ -286,64 +303,6 @@ export const pushAddress = (raw: string): string | undefined => {
     return [owner, name].every((part) => SEGMENT.test(part) && !part.startsWith(".")) ? `https://${host}/${owner}/${name}.git` : undefined;
 };
 
-/** The settings a repository may hold: what git itself writes, and nothing that names a program or moves where git writes or pushes. */
-const PLAIN_KEYS: ReadonlyArray<RegExp> = [
-    /^core\.(?:autocrlf|bare|eol|filemode|ignorecase|logallrefupdates|longpaths|precomposeunicode|repositoryformatversion|safecrlf|symlinks|untrackedcache)$/u,
-    /^branch\..+\.(?:description|merge|rebase|remote|vscode-merge-base)$/u,
-    /^remote\..+\.(?:fetch|partialclonefilter|promisor|pushurl|tagopt|url)$/u,
-    /^submodule\..+\.(?:active|url)$/u,
-    /^extensions\.objectformat$/u,
-    /^(?:commit|tag)\.gpgsign$/u,
-    /^user\.(?:email|name|signingkey)$/u,
-    /^(?:fetch\.prune|init\.defaultbranch|lfs\.repositoryformatversion|pull\.(?:ff|rebase)|push\.default|rebase\.autostash)$/u,
-];
-/** The values git-lfs itself writes for its filter: any other program there is the repository's own. */
-/** The only values git-lfs writes for how it signs in to a host; it saves them in the repository's own config after a push. */
-const LFS_ACCESS = /^lfs\..+\.access$/u;
-const LFS_ACCESS_VALUES = new Set(["basic", "negotiate", "none"]);
-const LFS_FILTER = new Map([
-    ["filter.lfs.clean", "git-lfs clean -- %f"],
-    ["filter.lfs.process", "git-lfs filter-process"],
-    ["filter.lfs.required", "true"],
-    ["filter.lfs.smudge", "git-lfs smudge -- %f"],
-]);
-
-const REMOTE_FETCH = /^remote\..+\.fetch$/u;
-
-/** A fetch mapping that records only under `refs/remotes/`: the place a push records what it sent, so it cannot reach a local branch. */
-const mapsIntoTracking = (refspec: string): boolean => {
-    const destination = refspec.includes(":") ? refspec.slice(refspec.indexOf(":") + 1) : "refs/remotes/";
-
-    return destination.startsWith("refs/remotes/");
-};
-
-const isPlainSetting = (entry: string): boolean => {
-    const [key = "", ...value] = entry.split("\n");
-    const lowered = key.toLowerCase();
-    const lfs = LFS_FILTER.get(lowered);
-
-    if (REMOTE_FETCH.test(lowered)) {
-        return mapsIntoTracking(value.join("\n"));
-    }
-
-    if (LFS_ACCESS.test(lowered)) {
-        return LFS_ACCESS_VALUES.has(value.join("\n"));
-    }
-
-    return lfs === undefined ? PLAIN_KEYS.some((pattern) => pattern.test(lowered)) : value.join("\n") === lfs;
-};
-
-/**
- * Whether the repository's own config (`git config --local --list -z`) holds only settings that cannot run a program or move
- * where git writes or pushes: a short allowlist, and anything else (a hooks path, a filter, a signing program, an ssh command, a
- * credential helper, an include, a URL rewrite, an alias) makes it not plain. A push address in it is judged separately.
- */
-export const settingsArePlain = (listing: string): boolean =>
-    listing
-        .split("\0")
-        .filter((entry) => entry !== "")
-        .every((entry) => isPlainSetting(entry));
-
 /** `untilDeadline`: a step that runs hooks or sends data gets all the time left, since cutting it off can leave a lock or a half push. */
 type Run = (args: ReadonlyArray<string>, options?: { untilDeadline?: boolean }) => Promise<GitResult>;
 
@@ -364,7 +323,7 @@ const exists = async (target: string): Promise<boolean> => {
     }
 };
 
-const realpathOrEmpty = async (target: string): Promise<string> => {
+export const realpathOrEmpty = async (target: string): Promise<string> => {
     try {
         return await realpath(target);
     } catch {
@@ -390,7 +349,7 @@ export const isApprovedFolder = (resolved: string, approved: string, platform: N
 };
 
 /** The repository is the shared folder itself, and its own settings are plain. */
-const requireRepo = async (run: Run, folder: string): Promise<void> => {
+export const requireRepo = async (run: Run, folder: string): Promise<void> => {
     const top = await run(["rev-parse", "--show-toplevel"]);
     const topReal = top.code === 0 ? await realpathOrEmpty(top.stdout.replace(TRAILING_NEWLINE, "")) : "";
 
@@ -796,13 +755,7 @@ const recordPushed = async (git: Git, record: { branch: string; cwd: string; env
 /** Commits and pushes the chat's files. Resolves the branch, the commit and the address; rejects with a fixed phrase. */
 export const commitAndPush = async (request: CommitRequest, git: Git = runGitCommand, now: () => number = Date.now): Promise<CommitResult> => {
     const deadline = Math.min(request.expiresAt - SIGN_MARGIN_MS, now() + COMMIT_TIMEOUT_MS);
-    // A partial clone would fetch a missing object from its remote while the checks run, before the push address was judged: none is fetched.
-    const inherited = gitEnvironment(process.env);
-    // The search path is spelled `Path` on Windows: whichever spelling is there is cleaned, and the one `runGitCommand` reads is the one git gets.
-    const cleaned = Object.fromEntries(
-        (["PATH", "Path"] as const).flatMap((name) => (inherited[name] === undefined ? [] : [[name, absolutePathOnly(inherited[name], process.platform)]])),
-    );
-    const env = { ...inherited, GIT_NO_LAZY_FETCH: "1", ...cleaned };
+    const env = isolatedGitEnvironment(process.env, process.platform);
     const folder = await realpathOrEmpty(request.folderPath);
 
     // The approval holds the folder's canonical path: one that now resolves elsewhere (swapped for a link) is not the folder that was approved.
