@@ -67,11 +67,14 @@ describe("a preload without the capability", () => {
     it("exposes neither method", async () => {
         vi.resetModules();
         electron.exposed = {};
-        process.argv = process.argv.filter((value) => !value.startsWith(CAPABILITIES_ARG));
-        process.argv.push(`${CAPABILITIES_ARG}notifications`);
+        // The site the preload trusts is set here, not left to the other suite's `beforeAll`: this test must pass run alone.
+        process.argv = process.argv.filter((value) => !value.startsWith(CAPABILITIES_ARG) && !value.startsWith(SITE_ORIGIN_ARG));
+        process.argv.push(`${SITE_ORIGIN_ARG}${SITE}`, `${CAPABILITIES_ARG}notifications`);
+        vi.stubGlobal("document", { location: { origin: SITE } });
 
         await import("./preload.js");
 
+        expect(bridge()).toBeDefined();
         expect(bridge().openFolder).toBeUndefined();
         expect(bridge().listOpenTargets).toBeUndefined();
     });

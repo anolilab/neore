@@ -2,6 +2,11 @@
  * Opens the folder of a host thread in the file manager or an editor. The page names a computer, a folder id and a target
  * id; this module finds the path in the shell's OWN consents and re-checks it on disk. The page and the backend never hold or
  * send a path, a program or an argument (`apps/desktop/AGENTS.md`).
+ *
+ * Limit: the launch hands a PATH to the OS or the editor, so the check (realpath equals the consent's own path, and it is a
+ * directory) is not a pinned handle. A local user who can already rewrite the folder's parent could swap the entry between
+ * the check and the program reading it. The approval is also re-read right before the launch (`stillShared`), so one withdrawn
+ * while the disk was being read does not open; a window already launched is not closed.
  */
 import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
@@ -41,6 +46,9 @@ export const nodeFolderIo: FolderIo = {
 
 const FOLDER_ID = /^[0-9a-f]{16}$/u;
 
+/** The approval for a folder id: the one place a request's id is matched with a consent. */
+const consentFor = (consents: ReadonlyArray<FolderConsent>, folderId: string): FolderConsent | undefined => consents.find((candidate) => candidate.folderId === folderId);
+
 const pathModule = (platform: NodeJS.Platform): typeof path.posix => (platform === "win32" ? path.win32 : path.posix);
 
 /** A path compares equal when it is the same place; Windows paths ignore case. */
@@ -50,8 +58,9 @@ const samePlace = (left: string, right: string, platform: NodeJS.Platform): bool
         const full = normalize(value);
         let end = full.length;
 
-        // A trailing separator is not a different folder; a bare root keeps its one.
-        while (end > 1 && (full[end - 1] === "/" || full[end - 1] === "\\")) {
+        // A trailing separator is not a different folder; a bare root keeps its one. A backslash is a separator on Windows only: on
+        // POSIX it is part of a folder's name, so `/work/repo\\` and `/work/repo` are two folders.
+        while (end > 1 && (full[end - 1] === "/" || (platform === "win32" && full[end - 1] === "\\"))) {
             end -= 1;
         }
 
@@ -86,7 +95,7 @@ export const resolveFolder = async (request: {
         return { refusal: "foreign-device" };
     }
 
-    const consent = consents.find((candidate) => candidate.folderId === folderId);
+    const consent = consentFor(consents, folderId);
 
     if (consent === undefined) {
         return { refusal: "no-consent" };
@@ -211,6 +220,13 @@ export const createOpenFolderHandlers = <Event extends OpenSender>(dependencies:
         return await ownTargets(dependencies.folders(), isRecord(payload) ? payload.deviceId : undefined);
     };
 
+    /** The approval is still there now, after the disk reads: the user may have withdrawn it while they ran. */
+    const stillShared = (request: { deviceId: string; folderId: string }): boolean => {
+        const current = dependencies.folders();
+
+        return current !== undefined && current.ownDeviceId() === request.deviceId && consentFor(current.consents(), request.folderId) !== undefined;
+    };
+
     const open = async (event: Event, payload: unknown): Promise<OpenFolderResult> => {
         if (!dependencies.isTrusted(event)) {
             throw new Error("open-folder: untrusted sender");
@@ -241,6 +257,12 @@ export const createOpenFolderHandlers = <Event extends OpenSender>(dependencies:
             dependencies.log(`open-folder: refused (${resolved.refusal})`);
 
             return { ok: false, reason: resolved.refusal === "folder-gone" ? "folder-gone" : "failed" };
+        }
+
+        if (!stillShared(request)) {
+            dependencies.log("open-folder: refused (approval withdrawn)");
+
+            return { ok: false, reason: "failed" };
         }
 
         if (request.target === FILES_TARGET) {

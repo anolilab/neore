@@ -72,6 +72,20 @@ describe("resolveFolder", () => {
         expect(await resolve({ io: swapped })).toStrictEqual({ refusal: "folder-gone" });
     });
 
+    it("keeps a trailing backslash as part of a POSIX name: a folder swapped for a link to its namesake is refused", async () => {
+        const named = `/work/repo${path.win32.sep}`;
+        const swapped = diskWith({ [named]: "/work/repo" }, ["/work/repo"]);
+
+        expect(await resolve({ consents: [consent({ folderPath: named })], io: swapped, platform: "linux" })).toStrictEqual({ refusal: "folder-gone" });
+
+        // On Windows the same trailing character is a separator, and the folder is the same one.
+        const windows = path.win32.join("C:", "work", "repo");
+        const withSeparator = `${windows}${path.win32.sep}`;
+        const onWindows = diskWith({ [withSeparator]: windows }, [windows]);
+
+        expect(await resolve({ consents: [consent({ folderPath: withSeparator })], io: onWindows, platform: "win32" })).toStrictEqual({ path: windows });
+    });
+
     it("accepts a folder the core reported with the Windows verbatim prefix", async () => {
         const windows = diskWith({ "C:\\work\\billing": String.raw`C:\work\billing` }, [String.raw`C:\work\billing`]);
 
@@ -197,6 +211,30 @@ describe("the open-folder handlers", () => {
 
         expect(result).toStrictEqual({ ok: true });
         expect(spawned).toStrictEqual([{ args: [FOLDER], command: "/usr/bin/code" }]);
+    });
+
+    it("does not open a folder whose approval was withdrawn while the disk was being read", async () => {
+        let withdrawn = false;
+
+        folders = { consents: () => (withdrawn ? [] : [consent()]), ownDeviceId: () => DEVICE };
+        io = {
+            isDirectory: async () => true,
+            realpath: async (target) => {
+                withdrawn = true;
+
+                return target;
+            },
+        };
+
+        expect(await handlers().open(eventFrom(1), request("files"))).toStrictEqual({ ok: false, reason: "failed" });
+        expect(opened).toStrictEqual([]);
+
+        withdrawn = false;
+        clock += 3000;
+
+        expect(await handlers().open(eventFrom(1), request("vscode"))).toStrictEqual({ ok: false, reason: "failed" });
+        expect(spawned).toStrictEqual([]);
+        expect(logged.at(-1)).toBe("open-folder: refused (approval withdrawn)");
     });
 
     it("refuses an editor that is not installed, and a target outside the table, without a start", async () => {

@@ -78,11 +78,12 @@ interface Launcher {
 
 const OPEN_COMMAND = "/usr/bin/open";
 
-const withHome = (entry: string, env: OpenEnvironment): string => (entry.startsWith("~/") ? path.join(env.home, entry.slice(2)) : entry);
+// The macOS and Linux rows only run for those platforms, so their paths join the POSIX way whatever OS runs the code (a test on Windows included).
+const withHome = (entry: string, env: OpenEnvironment): string => (entry.startsWith("~/") ? path.posix.join(env.home, entry.slice(2)) : entry);
 
 const firstExisting = (candidates: ReadonlyArray<string>, env: OpenEnvironment): string | undefined => candidates.find((candidate) => env.exists(candidate));
 
-const linuxFolders = (env: OpenEnvironment): string[] => [...env.pathDirs, path.join(env.home, ".local", "bin"), "/usr/local/bin", "/usr/bin", "/snap/bin"];
+const linuxFolders = (env: OpenEnvironment): string[] => [...env.pathDirs, path.posix.join(env.home, ".local", "bin"), "/usr/local/bin", "/usr/bin", "/snap/bin"];
 
 const findOnDarwin = (editor: EditorDefinition, env: OpenEnvironment): Launcher | undefined => {
     const launcher = firstExisting(editor.darwinLaunchers ?? [], env);
@@ -99,7 +100,7 @@ const findOnDarwin = (editor: EditorDefinition, env: OpenEnvironment): Launcher 
 };
 
 const findOnLinux = (editor: EditorDefinition, env: OpenEnvironment): Launcher | undefined => {
-    const candidates = linuxFolders(env).flatMap((folder) => (editor.linuxLaunchers ?? []).map((name) => path.join(folder, name)));
+    const candidates = linuxFolders(env).flatMap((folder) => (editor.linuxLaunchers ?? []).map((name) => path.posix.join(folder, name)));
     const command = firstExisting(candidates, env);
 
     return command === undefined ? undefined : { command, leading: [] };
