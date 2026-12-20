@@ -130,6 +130,9 @@ describe("names", () => {
             ["__proto__", true],
             ["Constructor", true],
             ["prototype", true],
+            ["toString", true],
+            ["ValueOf", true],
+            ["hasOwnProperty", true],
             ["pnotes", false],
             ["notes", false],
         ] as const) {

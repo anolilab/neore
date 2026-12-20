@@ -41,7 +41,18 @@ pub fn clean_name(raw: &str) -> String {
 
 /// Names that are properties of every object in JavaScript, which later code keys by name.
 pub(super) fn reserved(name: &str) -> bool {
-    matches!(name, "__proto__" | "constructor" | "prototype")
+    matches!(
+        name,
+        "__proto__"
+            | "constructor"
+            | "prototype"
+            | "hasOwnProperty"
+            | "isPrototypeOf"
+            | "propertyIsEnumerable"
+            | "toLocaleString"
+            | "toString"
+            | "valueOf"
+    )
 }
 
 /// A path segment or host label that may be a key: 20 or more characters of `A-Z a-z 0-9 _ -` with at least one

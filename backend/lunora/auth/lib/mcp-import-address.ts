@@ -46,11 +46,23 @@ export const cleanImportName = (raw: string): string => [...raw.replaceAll(HIDDE
  */
 export const importNameKey = (name: string): string => name.replaceAll(NOT_NAME_CHARACTER, "_").toLowerCase().slice(0, MAX_IMPORT_NAME_CHARS);
 
+const PROTOTYPE_PROPERTIES = new Set([
+    "__proto__",
+    "constructor",
+    "prototype",
+    "hasownproperty",
+    "isprototypeof",
+    "propertyisenumerable",
+    "tolocalestring",
+    "tostring",
+    "valueof",
+]);
+
 /** Names the plugin servers use (`p_<slug>`), and the properties every object has, which later code keys by name. */
 export const isReservedImportName = (name: string): boolean => {
     const lower = name.toLowerCase();
 
-    return lower.startsWith("p_") || lower === "__proto__" || lower === "constructor" || lower === "prototype";
+    return lower.startsWith("p_") || PROTOTYPE_PROPERTIES.has(lower);
 };
 
 /** A path segment or host label that may be a key: 20 or more of `A-Z a-z 0-9 _ -`, at least one letter and one digit. */
