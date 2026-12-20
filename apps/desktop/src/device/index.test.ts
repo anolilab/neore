@@ -141,8 +141,10 @@ vi.mock("./addon", () => {
     };
 });
 
-vi.mock("./ssh-config", () => {
+// Only the config reader is replaced; `sshHostStandsFor` stays real, since the add-project machines and the open-folder branch both match through it.
+vi.mock("./ssh-config", async (importOriginal) => {
     return {
+        ...(await importOriginal<typeof import("./ssh-config")>()),
         readSshConfig: () => [{ alias: "build", disabledReason: null, hostName: "build.example.com", identityFile: null, port: null, user: "deploy" }],
     };
 });

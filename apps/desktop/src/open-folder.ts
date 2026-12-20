@@ -7,13 +7,22 @@
  * directory) is not a pinned handle. A local user who can already rewrite the folder's parent could swap the entry between
  * the check and the program reading it. The approval is also re-read right before the launch (`stillShared`), so one withdrawn
  * while the disk was being read does not open; a window already launched is not closed.
+ *
+ * A folder of a paired SERVER is on another machine, so it gets no realpath or directory check: there is no disk here to read. What
+ * stands in for it is the user's own consent (found by folder id in that server's approvals, never a path from the page) and the
+ * editor's own connection, made with the user's ssh setup. Only the editors with a remote row are offered or accepted for a server
+ * (`open-targets.ts`); the file manager never is, and a server's path never reaches `openPath` or a local launch. The server's ssh
+ * host must be one the device window's own matching accepts (`ssh-config.ts#sshHostStandsFor`), so an unpaired server, or one no
+ * usable ssh host stands for, gets nothing. The alias and the server path go to the editor and to nothing else: they are never logged.
  */
 import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
 
 import { withoutVerbatimPrefix } from "./acp/folder-files.js";
+import type { PairedServerKey, SshHost } from "./device/ssh-config.js";
+import { sshHostStandsFor } from "./device/ssh-config.js";
 import type { OpenEnvironment, OpenSpawner, OpenTarget } from "./open-targets.js";
-import { FILES_TARGET, isTargetId, launchEditor, listTargets, rememberTarget } from "./open-targets.js";
+import { FILES_TARGET, isRemoteEditor, isTargetId, launchEditor, launchRemoteEditor, listRemoteTargets, listTargets, rememberTarget, usableRemoteAlias, usableServerPath } from "./open-targets.js";
 
 /** What the shell knows of a folder the user shared with an agent. Only these two fields are read. */
 export interface FolderConsent {
@@ -23,6 +32,19 @@ export interface FolderConsent {
 
 /** Why a folder was not resolved. Fixed codes: never an OS message, which can carry the path. */
 export type FolderRefusal = "folder-gone" | "foreign-device" | "invalid-id" | "invalid-path" | "no-consent";
+
+/** A paired server as the settings list it: what says which machine it is, and the folders the user shared on it. */
+export interface ServerHost extends PairedServerKey {
+    acpConsents: ReadonlyArray<FolderConsent>;
+    deviceId: string;
+}
+
+/** The paired servers and the ssh config that names them, read at call time. */
+export interface ServerDirectory {
+    hosts: () => ReadonlyArray<ServerHost>;
+    sshHosts: () => ReadonlyArray<SshHost>;
+    username: () => string;
+}
 
 /** The disk reads the resolver needs, injected so it is tested without one. */
 export interface FolderIo {
@@ -122,6 +144,44 @@ export const resolveFolder = async (request: {
     }
 };
 
+/**
+ * The paired server with this device id and the ssh alias that stands for it: the FIRST usable host of the config, in file order. Hosts
+ * the config reader disabled, and aliases the editors cannot be handed, are skipped. `undefined` when there is none.
+ */
+const serverFor = (directory: ServerDirectory | undefined, deviceId: string): { alias: string; host: ServerHost } | undefined => {
+    const host = directory?.hosts().find((candidate) => candidate.deviceId === deviceId);
+
+    if (directory === undefined || host === undefined) {
+        return undefined;
+    }
+
+    const entry = directory.sshHosts().find((candidate) => candidate.disabledReason === null && usableRemoteAlias(candidate.alias) && sshHostStandsFor(candidate, host, directory.username));
+
+    return entry === undefined ? undefined : { alias: entry.alias, host };
+};
+
+/** The request of a server's folder: the ssh alias and the path on the server, both from the shell's own data. */
+export const resolveServerFolder = (request: { deviceId: string; folderId: string; servers: ServerDirectory | undefined }): { alias: string; path: string } | { refusal: FolderRefusal } => {
+    if (!FOLDER_ID.test(request.folderId)) {
+        return { refusal: "invalid-id" };
+    }
+
+    const server = serverFor(request.servers, request.deviceId);
+
+    if (server === undefined) {
+        return { refusal: "foreign-device" };
+    }
+
+    const consent = consentFor(server.host.acpConsents, request.folderId);
+
+    if (consent === undefined) {
+        return { refusal: "no-consent" };
+    }
+
+    // The server is POSIX whatever this OS is, so plain string rules: no path module, no Windows prefix.
+    return usableServerPath(consent.folderPath) ? { alias: server.alias, path: consent.folderPath } : { refusal: "invalid-path" };
+};
+
 /** What the page learns: a closed set of codes it turns into its own sentences. */
 export type OpenFolderReason = "editor-missing" | "failed" | "folder-gone";
 
@@ -131,6 +191,8 @@ export type OpenFolderResult = { ok: true } | { ok: false; reason: OpenFolderRea
 export interface LocalFolders {
     consents: () => ReadonlyArray<FolderConsent>;
     ownDeviceId: () => string | null;
+    /** The paired servers, for their folders in an editor's remote mode. Absent: no server is offered. */
+    servers?: ServerDirectory;
 }
 
 /** One call per window in this many milliseconds: a loop on a hostile page cannot pop windows. */
@@ -204,12 +266,17 @@ export const createOpenFolderHandlers = <Event extends OpenSender>(dependencies:
         return false;
     };
 
-    const ownTargets = async (folders: LocalFolders | undefined, deviceId: unknown): Promise<OpenTarget[]> => {
-        if (folders === undefined || typeof deviceId !== "string" || deviceId !== folders.ownDeviceId()) {
+    const targetsFor = async (folders: LocalFolders | undefined, deviceId: unknown): Promise<OpenTarget[]> => {
+        if (folders === undefined || typeof deviceId !== "string") {
             return [];
         }
 
-        return await listTargets(dependencies.env, dependencies.pickFile);
+        if (deviceId === folders.ownDeviceId()) {
+            return await listTargets(dependencies.env, dependencies.pickFile);
+        }
+
+        // A server: only the editors with a remote row, and only when a usable ssh host stands for it.
+        return serverFor(folders.servers, deviceId) === undefined ? [] : listRemoteTargets(dependencies.env, dependencies.pickFile);
     };
 
     const list = async (event: Event, payload: unknown): Promise<OpenTarget[]> => {
@@ -217,7 +284,7 @@ export const createOpenFolderHandlers = <Event extends OpenSender>(dependencies:
             throw new Error("list-open-targets: untrusted sender");
         }
 
-        return await ownTargets(dependencies.folders(), isRecord(payload) ? payload.deviceId : undefined);
+        return await targetsFor(dependencies.folders(), isRecord(payload) ? payload.deviceId : undefined);
     };
 
     /** The approval is still there now, after the disk reads: the user may have withdrawn it while they ran. */
@@ -225,6 +292,44 @@ export const createOpenFolderHandlers = <Event extends OpenSender>(dependencies:
         const current = dependencies.folders();
 
         return current !== undefined && current.ownDeviceId() === request.deviceId && consentFor(current.consents(), request.folderId) !== undefined;
+    };
+
+    /** A server's folder in an editor's remote mode. Never reaches the file manager or a local launch: it answers on its own. */
+    const openOnServer = async (folders: LocalFolders, request: { deviceId: string; folderId: string; target: string }): Promise<OpenFolderResult> => {
+        if (!isRemoteEditor(request.target)) {
+            dependencies.log("open-folder: refused (not offered for a server)");
+
+            return { ok: false, reason: "failed" };
+        }
+
+        const resolved = resolveServerFolder({ deviceId: request.deviceId, folderId: request.folderId, servers: folders.servers });
+
+        if ("refusal" in resolved) {
+            dependencies.log(`open-folder: refused (${resolved.refusal})`);
+
+            return { ok: false, reason: "failed" };
+        }
+
+        // Read again right before the launch: the approval, the pairing or the ssh host may have changed since the first read.
+        const again = resolveServerFolder({ deviceId: request.deviceId, folderId: request.folderId, servers: dependencies.folders()?.servers });
+
+        if ("refusal" in again || again.alias !== resolved.alias || again.path !== resolved.path) {
+            dependencies.log("open-folder: refused (approval withdrawn)");
+
+            return { ok: false, reason: "failed" };
+        }
+
+        const launched = await launchRemoteEditor({ alias: resolved.alias, editorId: request.target, env: dependencies.env, serverPath: resolved.path, spawner: dependencies.spawner });
+
+        if (launched !== "ok") {
+            dependencies.log(`open-folder: ${request.target} ${launched}`);
+
+            return { ok: false, reason: launched === "missing" ? "editor-missing" : "failed" };
+        }
+
+        rememberTarget(dependencies.pickFile, request.target);
+
+        return { ok: true };
     };
 
     const open = async (event: Event, payload: unknown): Promise<OpenFolderResult> => {
@@ -242,6 +347,11 @@ export const createOpenFolderHandlers = <Event extends OpenSender>(dependencies:
 
         if (folders === undefined || request === undefined) {
             return { ok: false, reason: "failed" };
+        }
+
+        // Another computer's id is a server's folder: its own branch, which ends here whatever the answer.
+        if (request.deviceId !== folders.ownDeviceId()) {
+            return await openOnServer(folders, request);
         }
 
         const resolved = await resolveFolder({

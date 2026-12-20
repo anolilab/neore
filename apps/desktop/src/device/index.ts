@@ -423,6 +423,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         options.onFolders?.({
             consents: () => (JSON.parse(core.acpView()) as AcpView).consents,
             ownDeviceId: () => (JSON.parse(core.status()) as { deviceId: string | null }).deviceId,
+            servers: {
+                hosts: () => (JSON.parse(core.settingsGet()) as SettingsView).hosts,
+                sshHosts: () => readSshConfig(),
+                username: () => userInfo().username,
+            },
         });
     }
 

@@ -11,10 +11,19 @@
  * launcher is the `code.cmd` shim, which Node refuses to spawn, and `Code.exe` is not documented), Zed on Windows, and any
  * other editor. None of these launchers is documented to honour `--`, so none gets it; the resolver refuses a folder whose
  * first character is `-` instead (`open-folder.ts#resolveFolder`).
+ *
+ * A folder on an SSH server is opened by the editor's own remote mode, and only where its documentation gives the flags:
+ * - VS Code: `code --remote ssh-remote+<ssh host> <absolute path on the server>` (code.visualstudio.com/docs/editor/command-line).
+ *   Its page does not say whether `--` is honoured and does not document `--folder-uri`, so neither is used.
+ * Zed is NOT offered for a server: its documented form is `zed ssh://[<user>@]<host>[:<port>]/<path>` (zed.dev/docs/remote-development),
+ * and nothing there says an ssh-config alias works as the host. Add it only after that is tried on a real server.
+ * The remote launch has not been run against a real server; it follows the documentation only.
  */
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+
+import { readSshAlias } from "./device/validate.js";
 
 /** The shell's own file manager, opened with `shell.openPath`. */
 export const FILES_TARGET = "files";
@@ -34,6 +43,8 @@ interface EditorDefinition {
     label: string;
     /** Linux: the editor's own launcher binary, looked up in the search folders. */
     linuxLaunchers?: string[];
+    /** Whether the editor has a documented way to open a folder on an SSH server (see the header). Only VS Code does. */
+    remote?: true;
 }
 
 /** Add an editor only with a launcher its documentation names; an editor that cannot be justified stays out (see the header). */
@@ -43,6 +54,7 @@ const EDITORS: ReadonlyArray<EditorDefinition> = [
         id: "vscode",
         label: "Visual Studio Code",
         linuxLaunchers: ["code"],
+        remote: true,
     },
     {
         darwinBundle: { apps: ["/Applications/Zed.app", "~/Applications/Zed.app"], bundleId: "dev.zed.Zed" },
@@ -158,19 +170,63 @@ export const rememberTarget = (file: string, id: string): void => {
     }
 };
 
-/** The file manager and the editors found here, the last pick first. Ids and labels only. */
-export const listTargets = async (env: OpenEnvironment, pickFile: string): Promise<OpenTarget[]> => {
-    const targets: OpenTarget[] = [
-        { id: FILES_TARGET, label: "File manager" },
-        ...EDITORS.filter((editor) => findLauncher(editor, env) !== undefined).map((editor) => {
-            return { id: editor.id, label: editor.label };
-        }),
-    ];
+/** Moves the last pick to the front, when it is one of the targets. */
+const lastPickFirst = (targets: OpenTarget[], pickFile: string): OpenTarget[] => {
     const last = readLastTarget(pickFile);
     const first = targets.find((target) => target.id === last);
 
     return first === undefined ? targets : [first, ...targets.filter((target) => target !== first)];
 };
+
+/** The file manager and the editors found here, the last pick first. Ids and labels only. */
+export const listTargets = async (env: OpenEnvironment, pickFile: string): Promise<OpenTarget[]> =>
+    lastPickFirst(
+        [
+            { id: FILES_TARGET, label: "File manager" },
+            ...EDITORS.filter((editor) => findLauncher(editor, env) !== undefined).map((editor) => {
+                return { id: editor.id, label: editor.label };
+            }),
+        ],
+        pickFile,
+    );
+
+/** Whether `id` names an editor with a remote row. The file manager and every other editor are not offered for a server. */
+export const isRemoteEditor = (id: string): boolean => EDITORS.some((editor) => editor.id === id && editor.remote === true);
+
+/** What a server's folder can be opened with: the installed editors that have a remote row, never the file manager, the last pick first. */
+export const listRemoteTargets = (env: OpenEnvironment, pickFile: string): OpenTarget[] =>
+    lastPickFirst(
+        EDITORS.filter((editor) => editor.remote === true && findLauncher(editor, env) !== undefined).map((editor) => {
+            return { id: editor.id, label: editor.label };
+        }),
+        pickFile,
+    );
+
+/** An ssh host the shell may hand an editor: it passes the alias check of the device window and cannot be read as an option. */
+export const usableRemoteAlias = (alias: string): boolean => {
+    if (alias.startsWith("-")) {
+        return false;
+    }
+
+    try {
+        readSshAlias(alias);
+
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+/** A path on the server: absolute POSIX whatever this OS is, no NUL, nothing a launcher could read as an option. */
+export const usableServerPath = (serverPath: string): boolean => serverPath.startsWith("/") && !serverPath.includes("\0");
+
+/**
+ * The arguments that open `serverPath` on the ssh host `alias` in VS Code's remote mode, or `undefined` for an alias or path that is
+ * not usable. The alias sits inside the `ssh-remote+` element, so it is never an argument of its own, and the path is the last element.
+ * No trust flag is passed: the editor's own workspace-trust prompt stays on.
+ */
+export const remoteArguments = (alias: string, serverPath: string): string[] | undefined =>
+    usableRemoteAlias(alias) && usableServerPath(serverPath) ? ["--remote", `ssh-remote+${alias}`, serverPath] : undefined;
 
 /** `missing`: the editor is not installed here (found again now, not trusted from an earlier list). `failed`: it did not start. */
 export const launchEditor = async (request: {
@@ -192,4 +248,25 @@ export const launchEditor = async (request: {
     }
 
     return (await request.spawner(launcher.command, [...launcher.leading, request.folder])) ? "ok" : "failed";
+};
+
+/** Starts an editor's remote mode for a folder on an ssh host. `missing`: no such editor with a remote row, or it is not installed here. */
+export const launchRemoteEditor = async (request: {
+    alias: string;
+    editorId: string;
+    env: OpenEnvironment;
+    serverPath: string;
+    spawner: OpenSpawner;
+}): Promise<"failed" | "missing" | "ok"> => {
+    const editor = EDITORS.find((candidate) => candidate.id === request.editorId && candidate.remote === true);
+    const launcher = editor === undefined ? undefined : findLauncher(editor, request.env);
+
+    if (launcher === undefined) {
+        return "missing";
+    }
+
+    const args = remoteArguments(request.alias, request.serverPath);
+
+    // The launcher's own leading arguments (VS Code has none) come before the remote ones.
+    return args !== undefined && (await request.spawner(launcher.command, [...launcher.leading, ...args])) ? "ok" : "failed";
 };
