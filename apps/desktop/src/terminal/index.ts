@@ -47,7 +47,7 @@ interface Launch {
 }
 
 interface Entry {
-    /** Held in memory only: the shell on a server the user allowed to write the clipboard (OSC 52). It counts only while it is the running `session`, so it ends with that shell. */
+    /** Held in memory only: the shell the user allowed to write the clipboard (OSC 52). It counts only while it is the running `session`, so it ends with that shell. */
     clipboardGrant?: TerminalSession;
     closed: boolean;
     /** The folder of a local shell; the home folder, which ssh starts in, for one on a server. */
@@ -450,9 +450,10 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
     // The page has no clipboard of its own (no permission, no `clipboard` module in a sandboxed preload).
     handle(TERMINAL_CHANNEL.copy, (_entry, text) => clipboard.writeText(readCopy(text)));
 
-    // A program's copy (OSC 52) is the one write nobody at the keyboard asked for. On a server it needs the user's grant for this shell.
+    // A program's copy (OSC 52) is the one write nobody at the keyboard asked for, and anything a shell prints can send it
+    // (a remote host through `ssh`, `cat` of a downloaded file). So every shell, local or on a server, needs the user's grant.
     handle(TERMINAL_CHANNEL.programCopy, (entry, text) => {
-        if (entry.ssh !== undefined && (entry.session === undefined || entry.clipboardGrant !== entry.session)) {
+        if (entry.session === undefined || entry.clipboardGrant !== entry.session) {
             return false;
         }
 
@@ -462,8 +463,8 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
     });
 
     handle(TERMINAL_CHANNEL.allowProgramCopy, (entry) => {
-        if (entry.ssh === undefined || entry.session === undefined) {
-            throw new Error("terminal: there is no server session to allow");
+        if (entry.session === undefined) {
+            throw new Error("terminal: there is no running shell to allow");
         }
 
         // eslint-disable-next-line no-param-reassign -- an entry is this window's mutable record

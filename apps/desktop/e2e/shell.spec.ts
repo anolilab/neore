@@ -623,7 +623,7 @@ test.describe("the local terminal", () => {
         await expect.poll(() => shells.some((pid) => isAlive(pid)), { timeout: 10_000 }).toBe(false);
     });
 
-    test("a program in the shell copies to the system clipboard with OSC 52, and cannot read it back", async () => {
+    test("a program in the shell copies to the system clipboard with OSC 52 once the user allows it, and cannot read it back", async () => {
         // PowerShell has no `printf`; the parsing itself is covered by the unit tests.
         test.skip(process.platform === "win32", "needs a POSIX printf");
 
@@ -646,7 +646,15 @@ test.describe("the local terminal", () => {
             await terminal.keyboard.type(String.raw`printf '\033]52;c;?\007\033]52;c;${payload}\007'`);
             await terminal.keyboard.press("Enter");
 
+            // Nobody at the keyboard asked for this write, so it waits for the user's answer: the prompt shows and the clipboard is untouched.
+            await expect(terminal.locator("#allow")).toBeVisible({ timeout: SHELL_TIMEOUT });
+            expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe("before");
+
+            // Allowing the shell writes the text the program asked for, with no second copy from the program.
+            await terminal.locator("#allow-copy").click();
+
             await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText()), { timeout: SHELL_TIMEOUT }).toBe(text);
+            await expect(terminal.locator("#allow")).toBeHidden();
             // An answer to the query would reach the shell as input and be echoed on screen.
             await expect(terminal.locator(".xterm-rows")).not.toContainText(Buffer.from("before").toString("base64"));
         } finally {

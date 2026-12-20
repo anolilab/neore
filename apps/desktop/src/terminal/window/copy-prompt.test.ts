@@ -79,9 +79,9 @@ describe("createCopyPrompt", () => {
         prompt.refused("text");
         await expect(
             prompt.allow(async () => {
-                throw new Error("no server session");
+                throw new Error("no running shell");
             }),
-        ).rejects.toThrow("no server session");
+        ).rejects.toThrow("no running shell");
         prompt.refused("again");
 
         expect(calls).toEqual([]);

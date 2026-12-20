@@ -211,7 +211,7 @@ const start = async (): Promise<void> => {
     }
 };
 
-/** On a server the main process refuses until the user allows it. The program is told nothing either way; the user is asked once per shell. */
+/** The main process refuses until the user allows this shell. The program is told nothing either way; the user is asked once per shell. */
 const copyFromProgram = async (text: string): Promise<void> => {
     const { generation } = state;
 
@@ -233,8 +233,8 @@ const copyFromProgram = async (text: string): Promise<void> => {
     copyPrompt.refused(text);
 };
 
-// OSC 52 (tmux, vim, anything over SSH): write only, and never answered. It writes whichever window the shell is in, focused or
-// not, because the program that asked is the user's own and the copy changes nothing on screen.
+// OSC 52 (tmux, vim, anything over SSH): write only, and never answered. Once the user has allowed this shell it writes whichever
+// window the shell is in, focused or not, because the copy changes nothing on screen; until then it only asks.
 term.parser.registerOscHandler(OSC_SET_CLIPBOARD, (data) => {
     const action = parseOsc52(data, MAX_COPY_CHARS);
 
@@ -287,6 +287,9 @@ $("allow-copy").addEventListener("click", () => {
 });
 
 window.addEventListener("resize", () => fit.fit());
+// A row under the terminal (a notice, the clipboard question, "the shell ended") makes its box smaller, but xterm keeps its
+// old pixel size until it is fitted again, so its screen would cover the row and swallow a click on its button.
+new ResizeObserver(() => fit.fit()).observe($("terminal"));
 
 // eslint-disable-next-line unicorn/prefer-top-level-await -- the page builds as an IIFE, where top-level await does not parse
 start();
