@@ -36,14 +36,23 @@ const asRouterPath = (path: string): string => {
     return prefix ? `/${path.slice(prefix[0].length)}` : path;
 };
 
-/**
- * The router takes the locale prefix off the address as written and collapses the slashes that leaves, and only then decodes it (it never
- * decodes a `%2F` into a slash), so the prefix and the collapse come before the decoding here too.
- */
-export const isSnapshotPath = (pathname: string): boolean => {
-    const [, first = ""] = decodedPathname(asRouterPath(pathname.replace(LOCALE_PREFIX, ""))).split("/", 2);
+const startsWithBearerSegment = (path: string): boolean => {
+    const [, first = ""] = path.split("/", 2);
 
     return (BEARER_PATH_SEGMENTS as ReadonlyArray<string>).includes(first);
+};
+
+/**
+ * The router collapses a leading run of slashes, takes the locale prefix off the address as written, collapses the slashes that leaves,
+ * and only then decodes it (it never decodes a `%2F` into a slash). A path counts when that reading, or one that decodes first
+ * (`/%64e/snapshot/<token>`), finds the segment: the matcher may only over-match, so the union cannot miss a page the router opens as a snapshot.
+ */
+export const isSnapshotPath = (pathname: string): boolean => {
+    const collapsed = asRouterPath(pathname);
+    const routerOrder = decodedPathname(asRouterPath(collapsed.replace(LOCALE_PREFIX, "")));
+    const decodedFirst = decodedPathname(collapsed).replace(LOCALE_PREFIX, "");
+
+    return startsWithBearerSegment(routerOrder) || startsWithBearerSegment(decodedFirst);
 };
 
 /** The query parameter a sign-in or other auth page reads its destination from (`features/auth/lib/sign-in-redirect.ts`). */
@@ -130,7 +139,10 @@ export const snapshotTokensOf = (search: SearchInput = "", nesting = 0): string[
         for (const target of targetsOf(candidate)) {
             if (isSnapshotPath(target.pathname)) {
                 tokens.push(target.pathname.slice(target.pathname.lastIndexOf("/") + 1));
-            } else if (nesting < MAX_NESTING) {
+            }
+
+            // A snapshot link may carry a destination of its own, and a token in it is as much a credential as the outer one.
+            if (nesting < MAX_NESTING) {
                 tokens.push(...snapshotTokensOf(target.search, nesting + 1));
             }
         }

@@ -91,6 +91,17 @@ describe("snapshotTokensOf", () => {
         expect(snapshotTokensOf(`?redirectTo=%2Fchat%2F${TOKEN}`)).toEqual([]);
         expect(snapshotTokensOf("")).toEqual([]);
     });
+
+    it("names the token of a destination nested in a snapshot link's own query, as well as the outer one", () => {
+        const other = "56".repeat(32);
+
+        for (const outer of [`/snapshot/${TOKEN}`, `//de/snapshot/${TOKEN}`, `/%64e/snapshot/${TOKEN}`]) {
+            const tokens = snapshotTokensOf(`?redirectTo=${encodeURIComponent(`${outer}?redirectTo=${encodeURIComponent(`/snapshot/${other}`)}`)}`);
+
+            expect(tokens, outer).toContain(TOKEN);
+            expect(tokens, outer).toContain(other);
+        }
+    });
 });
 
 describe("isBearerPage", () => {
@@ -121,6 +132,21 @@ describe("isBearerPage", () => {
         expect(isSnapshotPath(`//snapshot/${TOKEN}`)).toBe(true);
         expect(isSnapshotPath("//evil.example/snapshot/x")).toBe(false);
         expect(isSnapshotPath("/de//snapshots/x")).toBe(false);
+    });
+
+    it("holds for a request path that starts with extra slashes before its locale prefix, which the router collapses first", () => {
+        expect(isSnapshotPath(`//de/snapshot/${TOKEN}`)).toBe(true);
+        expect(isSnapshotPath(String.raw`//de/\snapshot/${TOKEN}`)).toBe(true);
+        expect(isSnapshotPath(String.raw`/\de/snapshot/${TOKEN}`)).toBe(true);
+        expect(isSnapshotPath(`//de/snapshots/${TOKEN}`)).toBe(false);
+        expect(isSnapshotPath(`//de/chat/${TOKEN}`)).toBe(false);
+    });
+
+    it("holds for a locale prefix written with a percent-escape, which the router decodes only after it has read the prefix", () => {
+        expect(isSnapshotPath(`/%64e/snapshot/${TOKEN}`)).toBe(true);
+        expect(isSnapshotPath(`/%44E/%53napshot/${TOKEN}`)).toBe(true);
+        expect(isSnapshotPath(`/%64e/snapshots/${TOKEN}`)).toBe(false);
+        expect(isSnapshotPath(`/%64e/chat/${TOKEN}`)).toBe(false);
     });
 
     it("does not hold for a sign-in page that returns elsewhere", () => {

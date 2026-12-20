@@ -71,6 +71,24 @@ describe(redactPromptFromEvent, () => {
         }
     });
 
+    it("removes both tokens when a snapshot destination nests a second one in its own query, whichever spelling the outer path has", () => {
+        const token = "ab12".repeat(16);
+        const nested = "cd34".repeat(16);
+        const at = (destination: string): string | undefined => {
+            const event = redactPromptFromEvent(pageView({ $current_url: `https://app.test/auth/sign-in?redirectTo=${encodeURIComponent(destination)}&x=1` }));
+
+            return event?.properties.$current_url as string | undefined;
+        };
+
+        for (const outer of [`/snapshot/${token}`, `//de/snapshot/${token}`, `/%64e/snapshot/${token}`]) {
+            // The nested destination has a character the router drops from the segment, which the redaction pattern does not know.
+            const url = at(`${outer}?redirectTo=${encodeURIComponent(`/snap%09shot/${nested}`)}`);
+
+            expect(url, outer).not.toContain(token);
+            expect(url, outer).not.toContain(nested);
+        }
+    });
+
     it("removes a snapshot token whose characters are percent-encoded, wholly", () => {
         const event = redactPromptFromEvent(
             pageView({
