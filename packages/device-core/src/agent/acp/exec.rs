@@ -114,6 +114,7 @@ impl Agent {
             }
         };
         let title = tool.title(&input);
+        let ctx = self.ctx(turn);
 
         self.tool_call(
             turn,
@@ -124,7 +125,7 @@ impl Agent {
             Some(&input),
         );
 
-        if tool.needs_permission(&input) {
+        if tool.needs_permission(&ctx, &input) {
             match self.ask(turn, id, &title, tool.kind(), &input)? {
                 Outcome::Allow => {}
                 Outcome::Reject | Outcome::Cancelled => {
@@ -141,7 +142,12 @@ impl Agent {
 
         self.tool_update(turn, id, ToolStatus::InProgress, None);
 
-        let result = self.run_on_thread(turn, tool, input)?;
+        // What the person is shown, what is recorded and what the model reads are all this text. A tool that cuts its
+        // output (`bash`) scrubs it first, so a key that straddles the cut is not left whole in either half.
+        let result = self
+            .run_on_thread(turn, tool, ctx, input)?
+            .map(|text| self.cfg.scrub.scrub(&text))
+            .map_err(|text| self.cfg.scrub.scrub(&text));
 
         match &result {
             Ok(text) => self.tool_update(turn, id, ToolStatus::Completed, Some(text)),
@@ -154,10 +160,22 @@ impl Agent {
         })
     }
 
+    /// What a call is made in: the session and the mode, from the agent's own state.
+    pub(super) fn ctx(&mut self, turn: &Turn) -> Ctx {
+        let session = self.session(turn);
+
+        Ctx {
+            session: turn.session.clone(),
+            cwd: session.cwd.clone(),
+            read_only: session.mode == "plan",
+        }
+    }
+
     pub(super) fn run_on_thread(
         &mut self,
         turn: &mut Turn,
         tool: Arc<dyn Tool>,
+        ctx: Ctx,
         input: Value,
     ) -> Result<Result<String, String>, End> {
         self.next_call += 1;
@@ -168,7 +186,7 @@ impl Agent {
         turn.tool = run;
 
         thread::spawn(move || {
-            let result = catch_unwind(AssertUnwindSafe(|| tool.run(input, &cancel)))
+            let result = catch_unwind(AssertUnwindSafe(|| tool.run(&ctx, input, &cancel)))
                 .unwrap_or_else(|_| Err("the tool failed unexpectedly".into()));
 
             let _ = tx.send(Ev::Tool(run, result));

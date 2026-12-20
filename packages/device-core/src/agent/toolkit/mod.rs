@@ -1,0 +1,719 @@
+//! The first-party agent's tools: `read_file`, `write_file`, `edit_file`, `list` and `bash`.
+//!
+//! Every one is planned by the `actions` half of the crate, as the chat-side device tools are, with the confinement the
+//! agent's tool path turns on: the child's environment cleared, other processes hidden, protected paths, no write to a
+//! hard-linked file. What is reachable comes from the policy ([`crate::agent_policy`]), which the model and the folder
+//! cannot change: **the folder a call works in is the session's, a path the model writes is judged against the approved
+//! folders, and a working directory or root the model supplies is ignored**. With no valid policy every tool refuses.
+
+mod bash;
+pub(super) mod edit;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::{Arc, Mutex};
+
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+
+use super::acp::ContextFn;
+use super::context::session_context;
+use super::provider::ToolSpec;
+use super::secrets::{looks_secret, Scrubber};
+use super::tools::{Ctx, Tool, Tools};
+use crate::actions::{self, Action};
+use crate::agent_policy::Resolved;
+use crate::fs::{self, Contents};
+use crate::sandbox;
+use crate::shell::{Group, TempDir};
+
+/// Lines `read_file` shows when the model gives no limit, and the most it ever shows.
+const DEFAULT_LINES: usize = 2000;
+/// The longest line `read_file` shows whole.
+const LINE_CHARS: usize = 2000;
+
+pub(super) struct Active {
+    pub roots: Vec<PathBuf>,
+    pub shell: actions::ShellSettings,
+    pub confinement: actions::Confinement,
+    /// The agent's own folder for what a tool result was too long to carry (`bash`'s full output). It is under the
+    /// person's home folder, which a sandboxed command cannot read (so neither this agent's commands nor another
+    /// agent's can), and outside every approved folder. `read_file` reads it, and nothing else outside the approved
+    /// folders.
+    pub scratch: TempDir,
+}
+
+/// What the model has seen of one file, and whether that makes it safe to replace whole.
+#[derive(Default)]
+struct Reading {
+    /// The text that was read; a change to the file starts the record over.
+    digest: Vec<u8>,
+    total_lines: usize,
+    /// The inclusive line ranges read, merged.
+    covered: Vec<(usize, usize)>,
+    /// The file was read at least once (an empty file has no line to cover).
+    seen: bool,
+    /// What the model was shown is not what is in the file (a line was cut, the file is longer than a read takes, or a
+    /// secret was left out): no number of reads makes the file known whole.
+    blocked: bool,
+}
+
+impl Reading {
+    fn cover(&mut self, from: usize, to: usize) {
+        self.seen = true;
+
+        if to < from {
+            return;
+        }
+
+        self.covered.push((from, to));
+        self.covered.sort_unstable();
+
+        let mut merged: Vec<(usize, usize)> = Vec::new();
+
+        for (start, end) in std::mem::take(&mut self.covered) {
+            match merged.last_mut() {
+                Some(last) if start <= last.1 + 1 => last.1 = last.1.max(end),
+                _ => merged.push((start, end)),
+            }
+        }
+
+        self.covered = merged;
+    }
+
+    fn whole(&self) -> bool {
+        self.seen
+            && !self.blocked
+            && (self.total_lines == 0 || self.covered == [(1, self.total_lines)])
+    }
+}
+
+/// What the five tools share: the policy, what each session has read, and the shell runs to end together.
+pub struct Toolkit {
+    state: Result<Active, String>,
+    /// `(session, canonical path)` to what the session has read of the file.
+    reads: Mutex<HashMap<(String, PathBuf), Reading>>,
+    pub(super) group: Group,
+    pub(super) scrubber: Scrubber,
+    pub(super) spills: AtomicU64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Read,
+    Write,
+    Edit,
+    List,
+    Bash,
+}
+
+struct Builtin {
+    kit: Arc<Toolkit>,
+    kind: Kind,
+}
+
+fn digest(text: &str) -> Vec<u8> {
+    Sha256::digest(text.as_bytes()).to_vec()
+}
+
+fn text_arg<'a>(input: &'a Value, key: &str) -> Result<&'a str, String> {
+    input
+        .get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("{key} is required (a string)"))
+}
+
+fn number_arg(input: &Value, key: &str) -> Option<usize> {
+    input
+        .get(key)
+        .and_then(Value::as_u64)
+        .map(|number| number as usize)
+}
+
+/// A new private folder for one agent, under the person's home folder.
+fn make_scratch() -> Result<TempDir, String> {
+    let home =
+        sandbox::home().ok_or("there is no home folder to keep the agent's scratch folder in")?;
+
+    TempDir::new_in(&home.join(".neore").join("agent").join("tmp"), "agent")
+}
+
+impl Toolkit {
+    /// The tools of a policy that was read and resolved, or of one that was not: those answer every call with the reason.
+    pub fn new(policy: Result<Resolved, String>, scrubber: Scrubber) -> Arc<Toolkit> {
+        let state = policy.and_then(|resolved| {
+            Ok(Active {
+                roots: resolved.roots,
+                shell: resolved.shell,
+                confinement: resolved.confinement,
+                scratch: make_scratch()?,
+            })
+        });
+
+        Arc::new(Toolkit {
+            state,
+            reads: Mutex::new(HashMap::new()),
+            group: Group::default(),
+            scrubber,
+            spills: AtomicU64::new(0),
+        })
+    }
+
+    pub fn tools(self: &Arc<Self>) -> Tools {
+        [Kind::Read, Kind::Write, Kind::Edit, Kind::List, Kind::Bash]
+            .into_iter()
+            .map(|kind| {
+                Arc::new(Builtin {
+                    kit: Arc::clone(self),
+                    kind,
+                }) as Arc<dyn Tool>
+            })
+            .collect()
+    }
+
+    /// What a session is told besides the agent's own prompt, from the folder it opens in: nothing for a folder that is
+    /// not an approved one, or when the tools are off.
+    pub fn session_context_fn(self: &Arc<Self>) -> ContextFn {
+        let kit = Arc::clone(self);
+
+        Arc::new(move |cwd: &str| {
+            let Ok(active) = kit.active() else {
+                return String::new();
+            };
+
+            std::fs::canonicalize(cwd)
+                .ok()
+                .filter(|cwd| active.roots.iter().any(|root| cwd.starts_with(root)))
+                .map(|cwd| session_context(&cwd, &active.roots))
+                .unwrap_or_default()
+        })
+    }
+
+    pub(super) fn active(&self) -> Result<&Active, String> {
+        self.state.as_ref().map_err(|reason| {
+            format!("every tool is off, because this agent has no usable policy: {reason}")
+        })
+    }
+
+    /// The folder a call works in: the session's, when it lies inside an approved folder.
+    pub(super) fn working(&self, ctx: &Ctx) -> Result<PathBuf, String> {
+        let active = self.active()?;
+        let cwd = std::fs::canonicalize(&ctx.cwd)
+            .map_err(|_| "the folder this session was opened in does not exist".to_owned())?;
+
+        if !active.roots.iter().any(|root| cwd.starts_with(root)) {
+            return Err("the folder this session was opened in is not an approved folder".into());
+        }
+
+        Ok(cwd)
+    }
+
+    /// Records a read of lines `from` to `to` of a file with `total` lines. `complete` is whether what the model was
+    /// shown is what the file holds.
+    fn note_read(
+        &self,
+        ctx: &Ctx,
+        path: &Path,
+        text: &str,
+        (from, to, total): (usize, usize, usize),
+        complete: bool,
+    ) {
+        let digest = digest(text);
+        let mut reads = self.reads.lock().unwrap();
+        let reading = reads
+            .entry((ctx.session.clone(), path.to_path_buf()))
+            .or_default();
+
+        if reading.digest != digest {
+            *reading = Reading {
+                digest,
+                total_lines: total,
+                ..Reading::default()
+            };
+        }
+
+        if complete {
+            reading.cover(from, to);
+        } else {
+            reading.seen = true;
+            reading.blocked = true;
+        }
+    }
+
+    /// The file is known whole from here on: the agent wrote this text itself.
+    fn remember_whole(&self, ctx: &Ctx, path: &Path, text: &str) {
+        let mut reading = Reading {
+            digest: digest(text),
+            total_lines: line_count(text),
+            ..Reading::default()
+        };
+
+        reading.cover(1, reading.total_lines);
+        self.reads
+            .lock()
+            .unwrap()
+            .insert((ctx.session.clone(), path.to_path_buf()), reading);
+    }
+
+    fn was_read(&self, ctx: &Ctx, path: &Path, text: &str) -> bool {
+        self.reads
+            .lock()
+            .unwrap()
+            .get(&(ctx.session.clone(), path.to_path_buf()))
+            .is_some_and(|reading| reading.digest == digest(text) && reading.whole())
+    }
+
+    /// Ends every shell run and removes the scratch folder.
+    pub fn shutdown(&self) {
+        self.group.kill_all();
+
+        if let Ok(active) = &self.state {
+            let _ = std::fs::remove_dir_all(active.scratch.path());
+        }
+    }
+
+    /// A model's path as an absolute one: relative to the session's folder, never to anything else.
+    pub(super) fn absolute(cwd: &Path, raw: &str) -> String {
+        let raw = raw.trim();
+
+        if raw.is_empty() {
+            cwd.to_string_lossy().into_owned()
+        } else if Path::new(raw).is_absolute() {
+            raw.to_owned()
+        } else {
+            cwd.join(raw).to_string_lossy().into_owned()
+        }
+    }
+
+    pub(super) fn plan(&self, tool: &str, input: &Value) -> Result<Action, String> {
+        let active = self.active()?;
+
+        actions::plan_builtin_with(
+            tool,
+            input,
+            &active.roots,
+            active.shell,
+            &active.confinement,
+        )
+        .expect("a built-in tool")
+    }
+
+    /// A file's canonical path and what is in it, for a read inside the approved folders or the agent's scratch folder.
+    fn read_contents(&self, cwd: &Path, raw: &str) -> Result<(PathBuf, Contents), String> {
+        let active = self.active()?;
+        let absolute = Self::absolute(cwd, raw);
+        let in_scratch = std::fs::canonicalize(&absolute)
+            .is_ok_and(|real| real.starts_with(active.scratch.path()));
+
+        if in_scratch {
+            let roots = [active.scratch.path().to_path_buf()];
+            let path = fs::resolve_existing(&absolute, &roots)?;
+            let contents = fs::read_text(&roots, &path)?;
+
+            return Ok((path, contents));
+        }
+
+        let Action::Read(path) = self.plan("fs_read", &json!({ "path": absolute }))? else {
+            return Err("not a file".into());
+        };
+        let contents = fs::read_text(&active.roots, &path)?;
+
+        Ok((path, contents))
+    }
+
+    fn read_file(&self, ctx: &Ctx, input: &Value) -> Result<String, String> {
+        let cwd = self.working(ctx)?;
+        let (path, contents) = self.read_contents(&cwd, text_arg(input, "path")?)?;
+        let (text, size) = match contents {
+            Contents::Binary(size) => return Ok(format!("[binary file, {size} bytes]")),
+            Contents::Text { text, size } => (text, size),
+        };
+        let lines: Vec<&str> = text
+            .strip_suffix('\n')
+            .unwrap_or(&text)
+            .split('\n')
+            .collect();
+        let total = line_count(&text);
+        let from = number_arg(input, "offset").unwrap_or(1).max(1);
+        let limit = number_arg(input, "limit")
+            .unwrap_or(DEFAULT_LINES)
+            .clamp(1, DEFAULT_LINES);
+        let end = (from - 1 + limit).min(total);
+        let mut cut_line = false;
+        let body: Vec<String> = lines
+            .iter()
+            .enumerate()
+            .skip(from - 1)
+            .take(end.saturating_sub(from - 1))
+            .map(|(index, line)| {
+                let line = line.trim_end_matches('\r');
+
+                if line.chars().count() > LINE_CHARS {
+                    cut_line = true;
+
+                    format!(
+                        "{:>6}\t{}… [line cut at {LINE_CHARS} characters]",
+                        index + 1,
+                        line.chars().take(LINE_CHARS).collect::<String>()
+                    )
+                } else {
+                    format!("{:>6}\t{line}", index + 1)
+                }
+            })
+            .collect();
+        // The model is shown the scrubbed text, so a file it sees with a secret left out is not one it may write back.
+        let hides_secrets = self.scrubber.scrub(&text) != text;
+        let too_long = size > fs::MAX_FILE_BYTES;
+        let complete = !cut_line && !hides_secrets && !too_long;
+
+        // Reads that together cover the file whole make it known whole, in as many calls as it takes.
+        self.note_read(ctx, &path, &text, (from, end, total), complete);
+
+        let mut out = body.join("\n");
+
+        if too_long {
+            out.push_str("\n[the file is larger than 1 MiB; only the first 1 MiB can be read]");
+        }
+
+        if end < total {
+            out.push_str(&format!(
+                "\n[lines {from} to {end} of {total}; call read_file again with offset {} for the rest]",
+                end + 1
+            ));
+        } else if total == 0 {
+            out.push_str("[the file is empty]");
+        }
+
+        if !complete {
+            out.push_str(
+                "\n[this file cannot be known whole from what is shown here (a long line, a file over 1 MiB, or text the agent hides): change it with edit_file, not write_file]",
+            );
+        }
+
+        Ok(out)
+    }
+
+    fn write_file(&self, ctx: &Ctx, input: &Value) -> Result<String, String> {
+        refuse_in_plan_mode(ctx)?;
+
+        let active = self.active()?;
+        let cwd = self.working(ctx)?;
+        let content = text_arg(input, "content")?;
+        let path = fs::resolve_for_write(
+            &Self::absolute(&cwd, text_arg(input, "path")?),
+            &active.roots,
+        )?;
+
+        // Before anything is said about what was read: a protected path is refused as such.
+        fs::refuse_protected(&path, &active.confinement.write_rules(&active.roots))?;
+
+        let exists = std::fs::symlink_metadata(&path).is_ok();
+
+        if exists {
+            let current = fs::read_text(&active.roots, &path).map_err(|error| {
+                format!(
+                    "{}: cannot be compared with what is there ({error})",
+                    path.display()
+                )
+            })?;
+            let empty = matches!(&current, Contents::Text { size: 0, .. });
+            let known = matches!(&current, Contents::Text { text, size } if *size <= fs::MAX_FILE_BYTES && self.was_read(ctx, &path, text));
+
+            if !empty && !known {
+                return Err(format!(
+                    "{} already has content that was not read whole in this session, or has changed since; read it with read_file first, or change part of it with edit_file",
+                    path.display()
+                ));
+            }
+        }
+
+        let planned = self.plan(
+            "fs_write",
+            &json!({ "path": path.to_string_lossy(), "content": content, "overwrite": exists }),
+        )?;
+        let outcome = actions::run(
+            planned,
+            &active.roots,
+            std::time::Duration::from_secs(60),
+            None,
+        );
+
+        if let Some(error) = outcome.error {
+            return Err(error);
+        }
+
+        self.remember_whole(ctx, &path, content);
+
+        Ok(outcome.output.unwrap_or_default())
+    }
+
+    fn edit_file(&self, ctx: &Ctx, input: &Value) -> Result<String, String> {
+        refuse_in_plan_mode(ctx)?;
+
+        let active = self.active()?;
+        let cwd = self.working(ctx)?;
+        let (old, new) = (
+            text_arg(input, "old_string")?,
+            text_arg(input, "new_string")?,
+        );
+        let all = input
+            .get("replace_all")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let path = fs::resolve_for_write(
+            &Self::absolute(&cwd, text_arg(input, "path")?),
+            &active.roots,
+        )?;
+
+        fs::refuse_protected(&path, &active.confinement.write_rules(&active.roots))?;
+
+        let current = match fs::read_text(&active.roots, &path)? {
+            // What was read is a lossy copy of a file that is not UTF-8, or no copy at all: writing it back would
+            // damage the file.
+            Contents::Text { text, size }
+                if size <= fs::MAX_FILE_BYTES && !text.contains('\u{FFFD}') =>
+            {
+                text
+            }
+            Contents::Text { size, .. } if size > fs::MAX_FILE_BYTES => {
+                return Err(format!(
+                    "{}: too large to edit (over 1 MiB)",
+                    path.display()
+                ))
+            }
+            _ => {
+                return Err(format!(
+                    "{}: not valid UTF-8 text; edit_file will not change it",
+                    path.display()
+                ))
+            }
+        };
+        let was_read = self.was_read(ctx, &path, &current);
+        let edited = edit::apply(&current, old, new, all)?;
+        let planned = self.plan(
+            "fs_write",
+            &json!({ "path": path.to_string_lossy(), "content": edited.text, "overwrite": true }),
+        )?;
+        let outcome = actions::run(
+            planned,
+            &active.roots,
+            std::time::Duration::from_secs(60),
+            None,
+        );
+
+        if let Some(error) = outcome.error {
+            return Err(error);
+        }
+
+        // An edit does not make a file the model has not read whole into one it has: only a file that was known whole
+        // stays known, as the new text.
+        if was_read {
+            self.remember_whole(ctx, &path, &edited.text);
+        }
+
+        Ok(format!(
+            "edited {} ({} replaced){}",
+            path.display(),
+            edited.replaced,
+            edited
+                .note
+                .map(|note| format!("; {note}"))
+                .unwrap_or_default()
+        ))
+    }
+
+    fn list(&self, ctx: &Ctx, input: &Value) -> Result<String, String> {
+        let active = self.active()?;
+        let cwd = self.working(ctx)?;
+        let raw = input.get("path").and_then(Value::as_str).unwrap_or("");
+        let planned = self.plan("fs_list", &json!({ "path": Self::absolute(&cwd, raw) }))?;
+        let outcome = actions::run(
+            planned,
+            &active.roots,
+            std::time::Duration::from_secs(60),
+            None,
+        );
+
+        if let Some(error) = outcome.error {
+            return Err(error);
+        }
+
+        let listing: Value = serde_json::from_str(&outcome.output.unwrap_or_default())
+            .map_err(|_| "the listing could not be read".to_owned())?;
+        let entries = listing["entries"].as_array().cloned().unwrap_or_default();
+        let mut out = vec![format!("{}:", listing["path"].as_str().unwrap_or(""))];
+
+        for entry in &entries {
+            let name = entry["name"].as_str().unwrap_or("");
+
+            out.push(match entry["type"].as_str() {
+                Some("dir") => format!("{name}/"),
+                Some("symlink") => format!("{name} (link)"),
+                _ => format!("{name}  {} bytes", entry["size"]),
+            });
+        }
+
+        if entries.is_empty() {
+            out.push("(empty)".into());
+        }
+
+        if listing["truncated"] == json!(true) {
+            out.push("[the folder has more entries than are listed]".into());
+        }
+
+        Ok(out.join("\n"))
+    }
+}
+
+/// How many lines `read_file` numbers in `text`: a final newline ends the last line, it does not start another.
+fn line_count(text: &str) -> usize {
+    if text.is_empty() {
+        0
+    } else {
+        text.strip_suffix('\n').unwrap_or(text).split('\n').count()
+    }
+}
+
+fn refuse_in_plan_mode(ctx: &Ctx) -> Result<(), String> {
+    if ctx.read_only {
+        Err("plan mode: this session makes no changes; describe them instead, or ask the person to leave plan mode".into())
+    } else {
+        Ok(())
+    }
+}
+
+impl Tool for Builtin {
+    fn spec(&self) -> ToolSpec {
+        let (name, description, schema) = match self.kind {
+            Kind::Read => (
+                "read_file",
+                "Reads a text file and returns its lines numbered. Give offset (a line number, from 1) and limit (a number of lines) to read a part of a long file. A path is relative to the working folder.",
+                json!({ "type": "object", "properties": {
+                    "path": { "type": "string" },
+                    "offset": { "type": "integer", "minimum": 1 },
+                    "limit": { "type": "integer", "minimum": 1 },
+                }, "required": ["path"] }),
+            ),
+            Kind::Write => (
+                "write_file",
+                "Creates a file, or replaces one you have read whole in this session and that has not changed since. To change part of a file use edit_file.",
+                json!({ "type": "object", "properties": {
+                    "path": { "type": "string" },
+                    "content": { "type": "string" },
+                }, "required": ["path", "content"] }),
+            ),
+            Kind::Edit => (
+                "edit_file",
+                "Replaces old_string with new_string in a file. old_string must match the file's text exactly and, unless replace_all is set, exactly one place. Quote old_string with enough of the lines around it to be unique.",
+                json!({ "type": "object", "properties": {
+                    "path": { "type": "string" },
+                    "old_string": { "type": "string" },
+                    "new_string": { "type": "string" },
+                    "replace_all": { "type": "boolean" },
+                }, "required": ["path", "old_string", "new_string"] }),
+            ),
+            Kind::List => (
+                "list",
+                "Lists the entries of a folder (the working folder when no path is given).",
+                json!({ "type": "object", "properties": { "path": { "type": "string" } } }),
+            ),
+            Kind::Bash => (
+                "bash",
+                "Runs one shell command in the working folder, in the sandbox, with no network unless the person allowed it. It stops after timeout seconds (default 60, at most 600). Long output is cut in the middle; the whole of it is kept in a file whose path is given, which read_file can read.",
+                json!({ "type": "object", "properties": {
+                    "command": { "type": "string" },
+                    "timeout": { "type": "integer", "minimum": 1, "maximum": 600 },
+                }, "required": ["command"] }),
+            ),
+        };
+
+        ToolSpec {
+            name: name.into(),
+            description: description.into(),
+            schema,
+        }
+    }
+
+    fn kind(&self) -> &'static str {
+        match self.kind {
+            Kind::Read | Kind::List => "read",
+            Kind::Write | Kind::Edit => "edit",
+            Kind::Bash => "execute",
+        }
+    }
+
+    fn title(&self, input: &Value) -> String {
+        let path = input.get("path").and_then(Value::as_str).unwrap_or("");
+
+        match self.kind {
+            Kind::Read => format!("Read {path}"),
+            Kind::Write => format!("Write {path}"),
+            Kind::Edit => format!("Edit {path}"),
+            Kind::List => format!("List {}", if path.is_empty() { "." } else { path }),
+            Kind::Bash => {
+                let command = input.get("command").and_then(Value::as_str).unwrap_or("");
+                let lines = command.lines().count();
+                let first = command.lines().next().unwrap_or("");
+                let first = if first.chars().count() > 100 {
+                    format!("{}…", first.chars().take(100).collect::<String>())
+                } else {
+                    first.to_owned()
+                };
+
+                // The whole command is in the request's `rawInput`; a title that shows only the first line says so.
+                if lines > 1 {
+                    format!("Run: {first} ({lines} lines)")
+                } else {
+                    format!("Run: {first}")
+                }
+            }
+        }
+    }
+
+    fn needs_permission(&self, ctx: &Ctx, input: &Value) -> bool {
+        // A tool that is off, or a call plan mode refuses, runs at once to say so: nothing to ask about.
+        if self.kit.active().is_err()
+            || (ctx.read_only && !matches!(self.kind, Kind::Read | Kind::List))
+        {
+            return false;
+        }
+
+        match self.kind {
+            Kind::Write | Kind::Edit | Kind::Bash => true,
+            Kind::List => false,
+            // A read is silent, except of a file that usually holds secrets: asked before any read, judged on the name
+            // as written and on the real file a link leads to.
+            Kind::Read => {
+                let Ok(cwd) = self.kit.working(ctx) else {
+                    return false;
+                };
+                let asked = PathBuf::from(Toolkit::absolute(
+                    &cwd,
+                    input.get("path").and_then(Value::as_str).unwrap_or(""),
+                ));
+
+                looks_secret(&asked)
+                    || std::fs::canonicalize(&asked).is_ok_and(|real| looks_secret(&real))
+            }
+        }
+    }
+
+    fn run(&self, ctx: &Ctx, input: Value, cancel: &AtomicBool) -> Result<String, String> {
+        match self.kind {
+            Kind::Read => self.kit.read_file(ctx, &input),
+            Kind::Write => self.kit.write_file(ctx, &input),
+            Kind::Edit => self.kit.edit_file(ctx, &input),
+            Kind::List => self.kit.list(ctx, &input),
+            Kind::Bash => self.kit.bash(ctx, &input, cancel),
+        }
+    }
+
+    fn cancel_all(&self) {
+        self.kit.group.kill_all();
+    }
+
+    fn shutdown(&self) {
+        self.kit.shutdown();
+    }
+}

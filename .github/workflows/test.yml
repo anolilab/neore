@@ -747,14 +747,15 @@ jobs:
 
             # The `agent` feature (`neore-host agent`, the first-party coding agent) is off by default too, yet
             # `host-bundle.mjs` ships the host binary with it. Like the main run it requires the sandbox, so the
-            # sandboxed vectors cannot skip silently; its tests drive the agent against a local scripted model. The
+            # sandboxed vectors cannot skip silently; its tests drive the agent against a local scripted model (the tools called
+            # directly, over ACP, and the built binary's hardening, whose Unix-only files are empty on Windows). The
             # rest of the suite runs without the feature in the step below, so only what the feature adds runs here.
             - name: "Run the agent feature's tests"
               timeout-minutes: 20
               shell: "bash"
               env:
                   NEORE_REQUIRE_SANDBOX: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
-              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent --test agent_robustness --test agent_binary && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --lib -- agent:: net::"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent --test agent_robustness --test agent_binary --test agent_tools --test agent_guard --test agent_session --test agent_hardening && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --lib -- agent:: net::"
 
             # Records whether this runner's OpenSSH can multiplex (ControlMaster), for the plan's S5 note. The
             # step fails when it cannot reach a verdict (no sshd, no login), so a broken setup gets fixed.

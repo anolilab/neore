@@ -206,17 +206,34 @@ fn link_agent_socket(dir: &Path, desktop: &str, session: &Path) -> io::Result<Pa
 }
 
 /// Makes SIGTERM end the host the way a stop should: every command in flight is killed with its process group, the
-/// launch file is removed and the process exits. The handler only writes a byte to a pipe; a thread does the rest.
+/// launch file is removed and the process exits.
 #[cfg(unix)]
 pub fn exit_on_term(pid_file: Option<PathBuf>) -> io::Result<()> {
+    exit_on_signals(&[libc::SIGTERM], move || {
+        crate::shell::kill_running();
+
+        if let Some(path) = pid_file {
+            let _ = fs::remove_file(path);
+        }
+    })
+}
+
+/// Runs `then` on the first of `signals` this process gets, then exits with `128 + signal`. The handler only writes
+/// the signal's number to a pipe; a thread does the rest, because little is allowed in a handler. Neither end of the
+/// pipe is inherited by a program the process starts, and a handler (unlike a blocked signal) is reset when it does.
+#[cfg(unix)]
+pub fn exit_on_signals(
+    signals: &[libc::c_int],
+    then: impl FnOnce() + Send + 'static,
+) -> io::Result<()> {
     static WAKE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
 
-    extern "C" fn on_term(_: libc::c_int) {
+    extern "C" fn on_signal(signal: libc::c_int) {
         let fd = WAKE.load(std::sync::atomic::Ordering::Relaxed);
 
-        // SAFETY: write(2) is async-signal-safe; the byte is a constant.
+        // SAFETY: write(2) is async-signal-safe; the byte is a copy of the argument.
         unsafe {
-            libc::write(fd, [1u8].as_ptr().cast(), 1);
+            libc::write(fd, [signal as u8].as_ptr().cast(), 1);
         }
     }
 
@@ -229,7 +246,7 @@ pub fn exit_on_term(pid_file: Option<PathBuf>) -> io::Result<()> {
 
     let (read, write) = (fds[0], fds[1]);
 
-    // Neither end may reach the commands the host starts: a command that wrote to this pipe would stop the host.
+    // Neither end may reach the commands this process starts: a command that wrote to this pipe would stop it.
     for fd in [read, write] {
         // SAFETY: setting a flag on a descriptor opened above.
         if unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) } != 0 {
@@ -239,18 +256,20 @@ pub fn exit_on_term(pid_file: Option<PathBuf>) -> io::Result<()> {
 
     WAKE.store(write, std::sync::atomic::Ordering::Relaxed);
 
-    // SAFETY: a zeroed sigaction with a handler and an empty mask is a valid argument.
-    let installed = unsafe {
-        let mut action: libc::sigaction = std::mem::zeroed();
+    for signal in signals {
+        // SAFETY: a zeroed sigaction with a handler and an empty mask is a valid argument.
+        let installed = unsafe {
+            let mut action: libc::sigaction = std::mem::zeroed();
 
-        action.sa_sigaction = on_term as extern "C" fn(libc::c_int) as usize;
-        action.sa_flags = libc::SA_RESTART;
-        libc::sigemptyset(&mut action.sa_mask);
-        libc::sigaction(libc::SIGTERM, &action, std::ptr::null_mut())
-    };
+            action.sa_sigaction = on_signal as extern "C" fn(libc::c_int) as usize;
+            action.sa_flags = libc::SA_RESTART;
+            libc::sigemptyset(&mut action.sa_mask);
+            libc::sigaction(*signal, &action, std::ptr::null_mut())
+        };
 
-    if installed != 0 {
-        return Err(io::Error::last_os_error());
+        if installed != 0 {
+            return Err(io::Error::last_os_error());
+        }
     }
 
     std::thread::spawn(move || {
@@ -271,15 +290,18 @@ pub fn exit_on_term(pid_file: Option<PathBuf>) -> io::Result<()> {
             return;
         }
 
-        crate::shell::kill_running();
+        then();
 
-        if let Some(path) = pid_file {
-            let _ = fs::remove_file(path);
-        }
-
-        std::process::exit(128 + libc::SIGTERM);
+        std::process::exit(128 + i32::from(byte[0]));
     });
 
+    Ok(())
+}
+
+/// Windows has no signal to catch: a stop there ends the process outright, and what it started ends with its job object
+/// (`shell.rs`). Nothing is installed.
+#[cfg(not(unix))]
+pub fn exit_on_signals(_signals: &[i32], _then: impl FnOnce() + Send + 'static) -> io::Result<()> {
     Ok(())
 }
 

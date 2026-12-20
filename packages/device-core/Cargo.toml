@@ -32,8 +32,10 @@ mcp-bridge = ["dep:ureq"]
 # `neore-host agent` (`agent/`): Neore's own coding agent, ACP over stdio, model calls over HTTPS. Keyless and
 # independent of `keychain`, so a host built with it still links no keyring; the addon never turns it on.
 agent = ["dep:ureq"]
-# `store::test_keychain`, the in-memory keychain the integration tests install. Off in every build that ships: only
-# this crate's own dev-dependency below turns it on, so `install()` is not in the addon or the host.
+# What only the tests use: `store::test_keychain` (the in-memory keychain the integration tests install), the agent's
+# `Replay` provider, and `actions::Confinement::pretend_no_sandbox` (plan as on a computer with no sandbox). Off in
+# every build that ships: only this crate's own dev-dependency below turns it on, so none of them is in the addon or
+# the host.
 test-support = []
 
 # The relay of `neore-host mcp-bridge` against a fake MCP server.
@@ -53,6 +55,24 @@ required-features = ["agent"]
 
 [[test]]
 name = "agent_binary"
+required-features = ["agent"]
+
+# The tools of the first-party agent called directly (`agent_tools`, and `agent_guard` for its write guard) and driven
+# over ACP (`agent_session`), and the binary's hardening and secrets (`agent_hardening`).
+[[test]]
+name = "agent_tools"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_guard"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_session"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_hardening"
 required-features = ["agent"]
 
 [dev-dependencies]

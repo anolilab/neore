@@ -1,0 +1,221 @@
+//! The `neore-host agent` binary as a child process: its two pipes, with what a test says to it and reads from it, and
+//! what it wrote to standard output and standard error.
+#![allow(dead_code)]
+
+use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+
+pub struct Run {
+    pub child: Child,
+    pub stdin: Option<ChildStdin>,
+    pub frames: Receiver<String>,
+    pub seen: Vec<Value>,
+    pub stdout_text: Arc<Mutex<String>>,
+    pub stderr_text: Arc<Mutex<String>>,
+    pub next: u64,
+}
+
+#[derive(Default)]
+pub struct Start<'a> {
+    /// `--policy <json>`; `None` starts the agent with no policy.
+    pub policy: Option<Value>,
+    /// The first line of standard input.
+    pub first_line: Option<String>,
+    /// The variables of the process; nothing else of the test's environment is passed on.
+    pub env: Vec<(&'a str, String)>,
+}
+
+impl Run {
+    pub fn start(start: Start) -> Run {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_neore-host"));
+
+        command.arg("agent");
+
+        if let Some(policy) = &start.policy {
+            command.arg("--policy").arg(policy.to_string());
+        }
+
+        command
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("HOME", std::env::var_os("HOME").unwrap_or_default())
+            // Windows sockets need the system folder; nothing else of this process's environment is passed on.
+            .envs(std::env::var_os("SystemRoot").map(|root| ("SystemRoot", root)))
+            .envs(
+                start
+                    .env
+                    .iter()
+                    .map(|(name, value)| (*name, value.as_str())),
+            )
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+
+        let mut child = command.spawn().unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+
+        if let Some(line) = &start.first_line {
+            writeln!(stdin, "{line}").unwrap();
+        }
+
+        let (tx, frames) = mpsc::channel();
+        let stdout = child.stdout.take().unwrap();
+        let stdout_text = Arc::new(Mutex::new(String::new()));
+        let kept = Arc::clone(&stdout_text);
+
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                kept.lock().unwrap().push_str(&format!("{line}\n"));
+
+                if tx.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+
+        let stderr_text = Arc::new(Mutex::new(String::new()));
+        let (stderr, kept) = (child.stderr.take().unwrap(), Arc::clone(&stderr_text));
+
+        std::thread::spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                kept.lock().unwrap().push_str(&format!("{line}\n"));
+            }
+        });
+
+        Run {
+            child,
+            stdin: Some(stdin),
+            frames,
+            seen: Vec::new(),
+            stdout_text,
+            stderr_text,
+            next: 0,
+        }
+    }
+
+    pub fn send(&mut self, mut frame: Value) {
+        frame["jsonrpc"] = json!("2.0");
+        writeln!(self.stdin.as_mut().unwrap(), "{frame}").unwrap();
+    }
+
+    pub fn request(&mut self, method: &str, params: Value) -> u64 {
+        self.next += 1;
+
+        let id = self.next;
+
+        self.send(json!({ "id": id, "method": method, "params": params }));
+
+        id
+    }
+
+    /// The next frame the agent wrote, within `within`.
+    pub fn frame(&mut self, within: Duration) -> Option<Value> {
+        let line = self.frames.recv_timeout(within).ok()?;
+        let frame: Value = serde_json::from_str(&line)
+            .unwrap_or_else(|_| panic!("stdout held something that is not a frame: {line:?}"));
+
+        self.seen.push(frame.clone());
+
+        Some(frame)
+    }
+
+    /// Frames until the answer to `id`; permission requests on the way are allowed.
+    pub fn answer(&mut self, id: u64) -> Value {
+        let until = Instant::now() + Duration::from_secs(30);
+
+        while Instant::now() < until {
+            let Some(frame) = self.frame(Duration::from_millis(200)) else {
+                continue;
+            };
+
+            if frame["method"] == "session/request_permission" {
+                self.send(json!({
+                    "id": frame["id"],
+                    "result": { "outcome": { "outcome": "selected", "optionId": "allow" } },
+                }));
+            }
+
+            if frame["id"] == json!(id) && frame.get("method").is_none() {
+                return frame;
+            }
+        }
+
+        panic!("no answer to {id}; frames: {:#?}", self.seen);
+    }
+
+    pub fn open(&mut self, cwd: &Path) -> String {
+        let init = self.request(
+            "initialize",
+            json!({ "protocolVersion": 1, "clientCapabilities": {} }),
+        );
+
+        assert_eq!(self.answer(init)["result"]["protocolVersion"], 1);
+
+        let new = self.request("session/new", json!({ "cwd": cwd, "mcpServers": [] }));
+        let answer = self.answer(new);
+
+        answer["result"]["sessionId"]
+            .as_str()
+            .unwrap_or_else(|| panic!("no session: {answer}"))
+            .to_owned()
+    }
+
+    pub fn prompt(&mut self, session: &str, text: &str) -> Value {
+        let id = self.request(
+            "session/prompt",
+            json!({ "sessionId": session, "prompt": [{ "type": "text", "text": text }] }),
+        );
+
+        self.answer(id)
+    }
+
+    pub fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// Ends the agent's input and waits up to `within` for it to go; `None` when it did not.
+    pub fn close_and_wait(&mut self, within: Duration) -> Option<std::process::ExitStatus> {
+        self.stdin = None;
+
+        let until = Instant::now() + within;
+
+        while Instant::now() < until {
+            if let Some(status) = self.child.try_wait().unwrap() {
+                return Some(status);
+            }
+
+            std::thread::sleep(Duration::from_millis(20));
+        }
+
+        None
+    }
+
+    /// Ends the agent and returns what it wrote to standard output and standard error.
+    pub fn finish(mut self) -> (String, String) {
+        if self.close_and_wait(Duration::from_secs(10)).is_none() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+
+        // The reader threads end with the pipes.
+        std::thread::sleep(Duration::from_millis(100));
+
+        let out = self.stdout_text.lock().unwrap().clone();
+        let err = self.stderr_text.lock().unwrap().clone();
+
+        (out, err)
+    }
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}

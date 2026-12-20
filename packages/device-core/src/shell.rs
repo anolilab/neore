@@ -17,6 +17,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use super::egress;
 use super::sandbox::{Guard, NetworkTier, Policy};
 
+#[derive(Debug)]
 pub struct ShellOutput {
     pub exit_code: Option<i32>,
     pub output: String,
@@ -182,22 +183,25 @@ fn tail_text(bytes: &[u8], truncated: bool, cap: usize) -> (String, bool) {
     (text[cut..].to_owned(), true)
 }
 
-/// The run's private temp folder (owner-only), removed when the run ends. A
-/// sandboxed command may write here and in the shared folders, nowhere else.
-struct TempDir(PathBuf);
+/// A private folder (owner-only), removed when it is dropped. A sandboxed command's own is the one place besides the
+/// shared folders it may write; the first-party agent keeps the output it cut from a result in one.
+pub(crate) struct TempDir(PathBuf);
 
 impl TempDir {
-    fn new() -> Result<TempDir, String> {
+    /// A new folder under the system's temp folder.
+    pub(crate) fn new(prefix: &str) -> Result<TempDir, String> {
+        TempDir::new_in(&std::env::temp_dir(), prefix)
+    }
+
+    /// A new folder in `base`, which is made when it is not there.
+    pub(crate) fn new_in(base: &Path, prefix: &str) -> Result<TempDir, String> {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_nanos());
         // The clock alone can repeat (coarse on macOS) when two runs start together, so a counter makes it unique.
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let count = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "neore-shell-{}-{nanos}-{count}",
-            std::process::id()
-        ));
+        let path = base.join(format!("{prefix}-{}-{nanos}-{count}", std::process::id()));
         #[cfg(unix)]
         let builder = {
             use std::os::unix::fs::DirBuilderExt;
@@ -209,11 +213,17 @@ impl TempDir {
         #[cfg(not(unix))]
         let builder = std::fs::DirBuilder::new();
 
-        builder
-            .create(&path)
+        std::fs::create_dir_all(base)
+            .and_then(|()| builder.create(&path))
             .and_then(|()| std::fs::canonicalize(&path))
             .map(TempDir)
             .map_err(|error| format!("could not create the temp folder: {error}"))
+    }
+
+    /// The folder, by its real path.
+    #[cfg_attr(not(feature = "agent"), allow(dead_code))]
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
     }
 }
 
@@ -727,7 +737,7 @@ fn spawn(
     clear_env: bool,
     env: &[(String, String)],
 ) -> Result<Spawned, String> {
-    let temp = sandbox.map(|_| TempDir::new()).transpose()?;
+    let temp = sandbox.map(|_| TempDir::new("neore-shell")).transpose()?;
     // Lives until the run ends. Only a sandboxed `Dependencies` run has one: it is the single place such a
     // program may connect to.
     let proxy = match sandbox {
@@ -884,43 +894,156 @@ pub fn run(
     cap: usize,
     sandbox: Option<&Policy>,
 ) -> Result<ShellOutput, String> {
-    run_with(line, cwd, timeout, cap, sandbox, false)
+    run_with(
+        line,
+        cwd,
+        &RunOptions {
+            timeout,
+            cap,
+            sandbox,
+            clear_env: false,
+            owner: None,
+        },
+    )
 }
 
-/// [`run`] that can also clear the environment of an unsandboxed command (`clear_env`): only the names in
-/// [`SANDBOX_ENV`] stay. A sandboxed command is cleared either way. Not meant for Windows, where that list is too
-/// short for `cmd` to start well (no sandbox exists there, so no existing caller reaches it).
-pub fn run_with(
-    line: &str,
-    cwd: &Path,
-    timeout: Duration,
-    cap: usize,
-    sandbox: Option<&Policy>,
-    clear_env: bool,
-) -> Result<ShellOutput, String> {
-    let mut spawned = spawn(line, cwd, sandbox, clear_env, &[])?;
+/// What a run is told besides the command and the folder.
+pub struct RunOptions<'a> {
+    pub timeout: Duration,
+    /// The most output kept; the rest is read and dropped.
+    pub cap: usize,
+    pub sandbox: Option<&'a Policy>,
+    /// Clear the environment of an unsandboxed command: only the names in [`SANDBOX_ENV`] stay. A sandboxed command is
+    /// cleared either way. Not meant for Windows, where that list is too short for `cmd` to start well (no sandbox
+    /// exists there, so no existing caller reaches it).
+    pub clear_env: bool,
+    /// The group that may end this run from outside.
+    pub owner: Option<Owner<'a>>,
+}
+
+/// The runs one owner may end together (the first-party agent's tool calls): a cancel or the end of the process kills
+/// every run in the group, at once and from any thread, without waiting for the thread that runs it. A run belongs to
+/// the group from the moment it has a process until its tree is dead, and leaves it before it is reaped, so
+/// [`Group::kill_all`] never signals a number that was reused.
+#[derive(Default)]
+pub struct Group {
+    state: Mutex<GroupState>,
+}
+
+#[derive(Default)]
+struct GroupState {
+    pids: Vec<u32>,
+    /// Counts the kills: an [`Owner`] taken before one is ended by it, whether or not its process existed yet.
+    epoch: u64,
+}
+
+impl Group {
+    /// The handle a run is started with. Take it **before** deciding to start the run: a kill that comes after ends the
+    /// run, one that came before does not touch it.
+    pub fn owner(&self) -> Owner<'_> {
+        Owner {
+            group: self,
+            epoch: self.state.lock().unwrap().epoch,
+        }
+    }
+
+    /// Ends every run that belongs to the group now, and every one whose [`Owner`] was taken earlier and has no process
+    /// yet. Where a process group is not the handle (Windows), a run sees the kill in its wait loop and ends itself.
+    pub fn kill_all(&self) {
+        let mut state = self.state.lock().unwrap();
+
+        state.epoch += 1;
+
+        #[cfg(unix)]
+        for pid in &state.pids {
+            kill_group(*pid);
+        }
+    }
+}
+
+/// A run's place in a [`Group`].
+#[derive(Clone, Copy)]
+pub struct Owner<'a> {
+    group: &'a Group,
+    epoch: u64,
+}
+
+impl Owner<'_> {
+    fn ended(&self) -> bool {
+        self.group.state.lock().unwrap().epoch != self.epoch
+    }
+}
+
+/// Notes a run's process in its group while it lives and forgets it however the run ends.
+struct Member<'a>(&'a Group, u32);
+
+impl<'a> Member<'a> {
+    fn join(owner: &Owner<'a>, pid: u32) -> Member<'a> {
+        let mut state = owner.group.state.lock().unwrap();
+
+        state.pids.push(pid);
+
+        // A kill that came between the owner being taken and this process existing ends it on the spot.
+        #[cfg(unix)]
+        if state.epoch != owner.epoch {
+            kill_group(pid);
+        }
+
+        Member(owner.group, pid)
+    }
+}
+
+impl Drop for Member<'_> {
+    fn drop(&mut self) {
+        self.0
+            .state
+            .lock()
+            .unwrap()
+            .pids
+            .retain(|pid| *pid != self.1);
+    }
+}
+
+/// [`run`] with every option. A run its [`Owner`] ended returns `Err("cancelled")`.
+pub fn run_with(line: &str, cwd: &Path, options: &RunOptions) -> Result<ShellOutput, String> {
+    let mut spawned = spawn(line, cwd, options.sandbox, options.clear_env, &[])?;
     let buffer = Arc::new(Mutex::new((Vec::new(), false)));
     let stop = Arc::new(AtomicBool::new(false));
-    let readers = read_output(&mut spawned, &buffer, cap, &stop, store)?;
+    let readers = read_output(&mut spawned, &buffer, options.cap, &stop, store)?;
+    let member = options
+        .owner
+        .as_ref()
+        .map(|owner| Member::join(owner, spawned.child.id()));
     let started = Instant::now();
-    let mut timed_out = false;
+    let (mut timed_out, mut cancelled, mut failure) = (false, false, None);
 
     // The shell is left unreaped until its tree has been killed, so its pid and group id cannot name another process yet.
     loop {
+        if options.owner.as_ref().is_some_and(Owner::ended) {
+            cancelled = true;
+            break;
+        }
+
         match has_exited(&mut spawned.child) {
             Ok(true) => break,
-            Ok(false) if started.elapsed() >= timeout => {
+            Ok(false) if started.elapsed() >= options.timeout => {
                 timed_out = true;
                 break;
             }
             Ok(false) => thread::sleep(Duration::from_millis(25)),
-            Err(error) => return Err(error.to_string()),
+            Err(error) => {
+                failure = Some(error.to_string());
+                break;
+            }
         }
     }
 
-    // Whatever the command started and left running dies with it; output it already
+    // Whatever the command started and left running dies with it, however the wait ended; output it already
     // wrote stays readable in the pipe.
     kill_tree(&mut spawned.child);
+
+    // Out of its group before it is reaped: once reaped its number may be someone else's.
+    drop(member);
 
     // The group is gone, so a host that stops now must not signal its number: it may be someone else's once reaped.
     #[cfg(unix)]
@@ -930,6 +1053,14 @@ pub fn run_with(
 
     // The readers are joined: once stopped they leave within a poll slice, so nothing is written after the output is read.
     finish_readers(readers, &stop);
+
+    if let Some(error) = failure {
+        return Err(error);
+    }
+
+    if cancelled {
+        return Err("cancelled".into());
+    }
 
     let (bytes, truncated) = std::mem::take(&mut *buffer.lock().unwrap());
     let exit_code = status.and_then(|status| status.code());
@@ -1682,6 +1813,143 @@ mod tests {
         );
     }
 
+    fn owned(owner: Owner, line: &str, timeout: Duration) -> Result<ShellOutput, String> {
+        run_with(
+            line,
+            &std::env::temp_dir(),
+            &RunOptions {
+                timeout,
+                cap: 4096,
+                sandbox: None,
+                clear_env: true,
+                owner: Some(owner),
+            },
+        )
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_kill_ends_the_runs_of_its_group_and_a_run_whose_owner_was_taken_before_it_never_starts_over(
+    ) {
+        let group = Arc::new(Group::default());
+        let running = {
+            let group = Arc::clone(&group);
+
+            thread::spawn(move || {
+                let owner = group.owner();
+
+                owned(owner, "sleep 30", Duration::from_secs(60))
+            })
+        };
+
+        // The run is in the group once it has a process.
+        let until = Instant::now() + Duration::from_secs(5);
+
+        while group.state.lock().unwrap().pids.is_empty() && Instant::now() < until {
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        assert_eq!(
+            group.state.lock().unwrap().pids.len(),
+            1,
+            "the control: the run started"
+        );
+
+        let started = Instant::now();
+
+        group.kill_all();
+
+        assert_eq!(running.join().unwrap().unwrap_err(), "cancelled");
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert!(
+            group.state.lock().unwrap().pids.is_empty(),
+            "the run left the group"
+        );
+
+        // An owner taken before a kill is ended by it even though its process did not exist yet; one taken after is not.
+        let before = group.owner();
+
+        group.kill_all();
+
+        assert_eq!(
+            owned(before, "sleep 30", Duration::from_secs(60)).unwrap_err(),
+            "cancelled"
+        );
+
+        let after = group.owner();
+
+        assert_eq!(
+            owned(after, "echo fine", Duration::from_secs(10))
+                .unwrap()
+                .output
+                .trim(),
+            "fine"
+        );
+    }
+
+    /// A wait that fails (here: someone else reaped the shell, so `waitid` has no such child) used to return with the
+    /// command's tree still running. It now ends the tree as every other way out of a run does.
+    #[cfg(unix)]
+    #[test]
+    fn a_wait_that_fails_still_ends_what_the_command_started() {
+        let group = Arc::new(Group::default());
+        let running = {
+            let group = Arc::clone(&group);
+
+            thread::spawn(move || {
+                let owner = group.owner();
+
+                owned(owner, "sleep 7361 & wait", Duration::from_secs(60))
+            })
+        };
+        let until = Instant::now() + Duration::from_secs(5);
+
+        while group.state.lock().unwrap().pids.is_empty() && Instant::now() < until {
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        let shell = group.state.lock().unwrap().pids[0] as libc::pid_t;
+        let alive = || {
+            Command::new("pgrep")
+                .args(["-f", "sleep 7361"])
+                .output()
+                .map(|output| output.status.success())
+                .unwrap_or(false)
+        };
+
+        // The control: the background command is running.
+        let until = Instant::now() + Duration::from_secs(5);
+
+        while !alive() && Instant::now() < until {
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        assert!(alive(), "the control: the background command started");
+
+        // Takes the shell's exit away from the run: only the shell is killed here, and its group is left.
+        // SAFETY: signals and reaps a child this test's own run started.
+        unsafe {
+            libc::kill(shell, libc::SIGKILL);
+            libc::waitpid(shell, std::ptr::null_mut(), 0);
+        }
+
+        assert!(
+            running.join().unwrap().is_err(),
+            "the run reports the failed wait"
+        );
+
+        let until = Instant::now() + Duration::from_secs(10);
+
+        while alive() && Instant::now() < until {
+            thread::sleep(Duration::from_millis(20));
+        }
+
+        assert!(
+            !alive(),
+            "the command's tree was left running after a failed wait"
+        );
+    }
+
     /// What a command that echoes one planted variable prints, per environment choice.
     #[cfg(unix)]
     #[test]
@@ -1692,9 +1960,19 @@ mod tests {
             "echo secret=${NEORE_TEST_PLANTED_SECRET:-absent} path=${PATH:+set} home=${HOME:+set}";
         let cwd = std::env::temp_dir();
         let printed = |clear_env: bool| {
-            run_with(line, &cwd, Duration::from_secs(10), 4096, None, clear_env)
-                .unwrap()
-                .output
+            run_with(
+                line,
+                &cwd,
+                &RunOptions {
+                    timeout: Duration::from_secs(10),
+                    cap: 4096,
+                    sandbox: None,
+                    clear_env,
+                    owner: None,
+                },
+            )
+            .unwrap()
+            .output
         };
 
         // The chat-side tools, unsandboxed (the person turned "Require sandbox" off): the whole environment, as ever.
@@ -2198,7 +2476,7 @@ mod tests {
 
     #[test]
     fn the_private_temp_folder_is_removed_after_the_run() {
-        let temp = TempDir::new().unwrap();
+        let temp = TempDir::new("neore-shell").unwrap();
         let path = temp.0.clone();
 
         assert!(path.is_dir());
