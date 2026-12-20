@@ -157,7 +157,20 @@ const openedByFileManager = async (openPath: (folder: string) => Promise<string>
     }
 };
 
+const isText = (value: unknown): value is string => typeof value === "string";
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+/** The three ids of a request, or `undefined` for anything else: IPC input is untrusted, and a target must be an id of the shell's own table. */
+const readRequest = (payload: unknown): { deviceId: string; folderId: string; target: string } | undefined => {
+    if (!isRecord(payload)) {
+        return undefined;
+    }
+
+    const { deviceId, folderId, target } = payload;
+
+    return isText(deviceId) && isText(folderId) && isText(target) && isTargetId(target) ? { deviceId, folderId, target } : undefined;
+};
 
 /** The two IPC handlers of the feature. Each refuses an untrusted sender before it looks at the payload. */
 export const createOpenFolderHandlers = <Event extends OpenSender>(dependencies: OpenFolderDependencies<Event>) => {
@@ -209,21 +222,16 @@ export const createOpenFolderHandlers = <Event extends OpenSender>(dependencies:
 
         const folders = dependencies.folders();
 
-        if (
-            folders === undefined
-            || !isRecord(payload)
-            || typeof payload.deviceId !== "string"
-            || typeof payload.folderId !== "string"
-            || typeof payload.target !== "string"
-            || !isTargetId(payload.target)
-        ) {
+        const request = readRequest(payload);
+
+        if (folders === undefined || request === undefined) {
             return { ok: false, reason: "failed" };
         }
 
         const resolved = await resolveFolder({
             consents: folders.consents(),
-            deviceId: payload.deviceId,
-            folderId: payload.folderId,
+            deviceId: request.deviceId,
+            folderId: request.folderId,
             io: dependencies.io,
             ownDeviceId: folders.ownDeviceId(),
             platform: dependencies.env.platform,
@@ -235,7 +243,7 @@ export const createOpenFolderHandlers = <Event extends OpenSender>(dependencies:
             return { ok: false, reason: resolved.refusal === "folder-gone" ? "folder-gone" : "failed" };
         }
 
-        if (payload.target === FILES_TARGET) {
+        if (request.target === FILES_TARGET) {
             // A non-empty answer is an error text that can carry the path: it is dropped, only the fact is reported.
             if ((await openedByFileManager(dependencies.openPath, resolved.path)) === false) {
                 dependencies.log("open-folder: the file manager did not open it");
@@ -248,15 +256,15 @@ export const createOpenFolderHandlers = <Event extends OpenSender>(dependencies:
             return { ok: true };
         }
 
-        const launched = await launchEditor({ editorId: payload.target, env: dependencies.env, folder: resolved.path, spawner: dependencies.spawner });
+        const launched = await launchEditor({ editorId: request.target, env: dependencies.env, folder: resolved.path, spawner: dependencies.spawner });
 
         if (launched !== "ok") {
-            dependencies.log(`open-folder: ${payload.target} ${launched}`);
+            dependencies.log(`open-folder: ${request.target} ${launched}`);
 
             return { ok: false, reason: launched === "missing" ? "editor-missing" : "failed" };
         }
 
-        rememberTarget(dependencies.pickFile, payload.target);
+        rememberTarget(dependencies.pickFile, request.target);
 
         return { ok: true };
     };
