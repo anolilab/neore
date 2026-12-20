@@ -135,7 +135,7 @@ export const supportsMcpImport = (): boolean => hasNativeCapability("mcp-import"
 export const importMcpServersFromComputer = async (request: NativeMcpImportRequest): Promise<NativeImportedMcpServer[]> => {
     const hostLocal = getNative()?.hostLocal;
 
-    if (!hasNativeCapability("mcp-import") || typeof hostLocal?.mcpImport !== "function") {
+    if (!supportsMcpImport() || hostLocal === undefined) {
         return [];
     }
 

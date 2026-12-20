@@ -13,7 +13,7 @@
  */
 import { randomUUID } from "node:crypto";
 
-import type { DeviceCore, SettingsView } from "./types";
+import type { DeviceCore } from "./types";
 
 /**
  * Project-level files are offered too: their servers have no project scope to land in, so they are added to the account and
@@ -149,10 +149,6 @@ export interface McpImportDependencies {
 /** What the confirmation says before the files it names. */
 const CONFIRM_MESSAGE = "Neore reads these files on this computer. Nothing is sent until you tick servers.";
 
-const MAX_TICKS = 6400;
-
-const pairingEpochOf = (core: DeviceCore): number => (JSON.parse(core.settingsGet()) as Pick<SettingsView, "pairingEpoch">).pairingEpoch;
-
 export class McpImport {
     private busy = false;
 
@@ -195,11 +191,18 @@ export class McpImport {
             throw new Error("that review is no longer open");
         }
 
-        const chosen = [...new Set(ids)];
-        const servers = chosen.map((id) => review.rows.get(id));
+        const servers: ImportedServer[] = [];
 
-        if (chosen.length > MAX_TICKS || servers.includes(undefined)) {
-            throw new Error("that is not a row of this review");
+        const unique = new Set(ids);
+
+        for (const id of unique) {
+            const row = review.rows.get(id);
+
+            if (row === undefined) {
+                throw new Error("that is not a row of this review");
+            }
+
+            servers.push({ name: row.name, protocol: row.protocol, url: row.url });
         }
 
         // Ticks were made under one pairing and one switch: a change since is a "no".
@@ -209,17 +212,19 @@ export class McpImport {
             throw new Error("settings changed while you were choosing, so nothing was sent");
         }
 
-        this.finish(
-            review,
-            (servers as ImportedServer[]).map(({ name, protocol, url }) => {
-                return { name, protocol, url };
-            }),
-        );
+        this.finish(review, servers);
     }
 
     /** The person closed the review without sending. */
     public cancel(reviewId: string): void {
         if (this.review?.view.reviewId === reviewId) {
+            this.finish(this.review, []);
+        }
+    }
+
+    /** A setting changed: a review whose switch went off, or whose pairing moved, is over (off and on again does not bring it back). */
+    public settingsChanged(): void {
+        if (this.review !== undefined && !this.stillAllowed(this.review)) {
             this.finish(this.review, []);
         }
     }
@@ -234,7 +239,7 @@ export class McpImport {
     private stillAllowed(review: Review): boolean {
         const core = this.dependencies.core();
 
-        return core.mcpImportAllowed() && pairingEpochOf(core) === review.pairingEpoch;
+        return core.mcpImportAllowed() && core.pairingEpoch() === review.pairingEpoch;
     }
 
     private async run({ scope, tools }: ImportRequest): Promise<ImportedServer[]> {
@@ -244,7 +249,7 @@ export class McpImport {
             throw new Error(SWITCHED_OFF);
         }
 
-        const pairingEpoch = pairingEpochOf(core);
+        const pairingEpoch = core.pairingEpoch();
         const plannedAt = this.dependencies.now();
         const { detail, id } = JSON.parse(await core.mcpImportPlan(tools, scope)) as { detail: string; id: number };
 

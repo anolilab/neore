@@ -67,7 +67,7 @@ const harness = (overrides: Partial<{ allowed: boolean; detail: string; epoch: n
         mcpImportDiscard: vi.fn(),
         mcpImportPlan: vi.fn(async () => JSON.stringify({ detail: overrides.detail ?? "  /home/me/.cursor/mcp.json\n  /home/me/.gemini/settings.json", id: 7 })),
         mcpImportRun: vi.fn(async () => JSON.stringify(LISTINGS)),
-        settingsGet: vi.fn(() => JSON.stringify({ mcpImport: state.allowed, pairingEpoch: state.epoch })),
+        pairingEpoch: vi.fn(() => state.epoch),
         state,
     };
     const confirm = vi.fn(async () => true);
@@ -329,6 +329,32 @@ describe("the review", () => {
         await opened(repaired.imports);
         (repaired.core as unknown as { state: { epoch: number } }).state.epoch = 2;
         expect(() => repaired.imports.send(review(repaired.imports).reviewId, ["0:0"])).toThrow("nothing was sent");
+        await expect(repairedPending).resolves.toStrictEqual([]);
+    });
+
+    it("ends a waiting review when the switch goes off or the pairing moves, and stays ended when it is switched on again", async () => {
+        const off = harness();
+        const offPending = off.imports.request(REQUEST);
+
+        await opened(off.imports);
+        off.imports.settingsChanged();
+        expect(off.imports.current()).not.toBeNull();
+
+        (off.core as unknown as { state: { allowed: boolean } }).state.allowed = false;
+        off.imports.settingsChanged();
+        await expect(offPending).resolves.toStrictEqual([]);
+        expect(off.imports.current()).toBeNull();
+
+        (off.core as unknown as { state: { allowed: boolean } }).state.allowed = true;
+        off.imports.settingsChanged();
+        expect(off.imports.current()).toBeNull();
+
+        const repaired = harness();
+        const repairedPending = repaired.imports.request(REQUEST);
+
+        await opened(repaired.imports);
+        (repaired.core as unknown as { state: { epoch: number } }).state.epoch = 2;
+        repaired.imports.settingsChanged();
         await expect(repairedPending).resolves.toStrictEqual([]);
     });
 

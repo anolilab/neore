@@ -118,6 +118,8 @@ export declare class DeviceCore {
   guidanceEpoch(deviceId?: string | undefined | null): number
   /** Applies a `SettingsUpdate` (JSON). Validation is in Rust. */
   settingsUpdate(update: string): string
+  /** The pairing epoch: it moves with every pairing and unpair. A confirmation is good only under the epoch it was given under. */
+  pairingEpoch(): number
   /** Whether the person has switched on the review of other tools' MCP config files, from the saved settings. */
   mcpImportAllowed(): boolean
   /**

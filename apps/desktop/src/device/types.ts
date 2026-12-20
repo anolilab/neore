@@ -304,6 +304,8 @@ export interface DeviceCore {
     /** Reads a planned, confirmed read once (JSON, one listing per file); refused if the switch or any setting changed since the plan. */
     mcpImportRun: (id: number) => Promise<string>;
     pair: (deviceId: string, secret: string, accountLabel: string) => Promise<boolean>;
+    /** Moves with every pairing and unpair: what a confirmation was given under. */
+    pairingEpoch: () => number;
     promptAnswer: (id: number, answer: string) => void;
     promptCurrent: () => string | null;
     promptSecret: (id: number, secret: string) => void;

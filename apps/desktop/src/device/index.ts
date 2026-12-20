@@ -301,6 +301,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 break;
             }
             case "changed": {
+                // A review waiting for ticks ends with the switch or the pairing it was opened under.
+                mcpImports.settingsChanged();
+
                 for (const site of sites) {
                     send(site, DEVICE_CHANNEL.changed);
                 }

@@ -430,13 +430,7 @@ impl DeviceState {
                 settings.allow_rules.clear();
                 // Consent to send an account's skills and rules to local agents is that account's: a new pairing asks again, for
                 // this computer and for the servers it keeps (a re-pair of the same device keeps them).
-                settings.acp_context = false;
-                // The same for reading other tools' config files: the person said yes to one account's app, not the next.
-                settings.mcp_import = false;
-
-                for host in &mut settings.hosts {
-                    host.acp_context = false;
-                }
+                revoke_account_consents(settings);
 
                 Ok(())
             },
@@ -463,6 +457,11 @@ impl DeviceState {
                 .iter()
                 .any(|host| host.device_id == device_id && host.acp_context),
         }
+    }
+
+    /// The epoch that moves with every pairing and unpair (`SettingsView::pairing_epoch` without building the view).
+    pub fn pairing_epoch(&self) -> u64 {
+        self.pairing_epoch.load(Ordering::SeqCst)
     }
 
     /// Whether the person has switched on the review of other tools' MCP config files, as saved now. Memory only.
@@ -518,7 +517,7 @@ impl DeviceState {
                 }
             }
         };
-        let (settings, holds) = {
+        let unchanged = || {
             let _guard = self.save_lock.lock().unwrap();
 
             (
@@ -526,12 +525,21 @@ impl DeviceState {
                 self.generation.load(Ordering::SeqCst) == planned.generation,
             )
         };
+        let (settings, holds) = unchanged();
 
         if !settings.mcp_import || !holds {
             return Err("settings changed while you were confirming, so nothing was read".into());
         }
 
-        Ok(planned.plan.run(&shareable_roots(&settings.roots)))
+        let listings = planned.plan.run(&shareable_roots(&settings.roots));
+        let (settings, holds) = unchanged();
+
+        // The read holds no lock: a setting saved during it (a folder unshared, a pairing) voids what it found.
+        if !settings.mcp_import || !holds {
+            return Err("settings changed while the files were read, so nothing was kept".into());
+        }
+
+        Ok(listings)
     }
 
     /// Drops plan `id` without reading anything (a "no", or a plan that took too long).
@@ -708,10 +716,15 @@ impl DeviceState {
                     .expect_pairing_epoch
                     .is_some_and(|expected| expected != self.pairing_epoch.load(Ordering::SeqCst))
             {
-                return Err(
-                    "the pairing changed while you were confirming, so guidance stays off; confirm again"
-                        .into(),
-                );
+                let stays = if update.mcp_import == Some(true) {
+                    "importing MCP servers"
+                } else {
+                    "guidance"
+                };
+
+                return Err(format!(
+                    "the pairing changed while you were confirming, so {stays} stays off; confirm again"
+                ));
             }
 
             // The same for a server: what was confirmed for one server is not applied to the server that replaced it, nor after its own
@@ -791,8 +804,7 @@ impl DeviceState {
                 settings.pairing = None;
                 settings.hosts.clear();
                 settings.allow_rules.clear();
-                settings.acp_context = false;
-                settings.mcp_import = false;
+                revoke_account_consents(settings);
             }
 
             Ok(consent_changes(&consent_before, &consent_of(settings)))
@@ -1680,6 +1692,17 @@ pub struct SettingsUpdate {
     pub shell_network: Option<NetworkTier>,
     #[serde(default)]
     pub unpair: bool,
+}
+
+/// What the person agreed to for one account's app is not agreed to for the next: guidance for this computer and each of its
+/// servers, and the review of other tools' MCP config files.
+fn revoke_account_consents(settings: &mut Settings) {
+    settings.acp_context = false;
+    settings.mcp_import = false;
+
+    for host in &mut settings.hosts {
+        host.acp_context = false;
+    }
 }
 
 /// Every guidance switch as it stands: the computer's, then each server's by device id.

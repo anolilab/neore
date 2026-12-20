@@ -126,7 +126,10 @@ const refresh = async (): Promise<void> => {
 };
 
 const fail = (error: unknown): void => {
-    $("mcp-import-review-error").textContent = String(error instanceof Error ? error.message : error).replace(IPC_PREFIX, "");
+    const text = String(error instanceof Error ? error.message : error).replace(IPC_PREFIX, "");
+
+    $("mcp-import-review-error").textContent = text;
+    $("settings-status").textContent = text;
 };
 
 export const initMcpImport = async (): Promise<void> => {
@@ -139,18 +142,24 @@ export const initMcpImport = async (): Promise<void> => {
             return;
         }
 
+        let failure: unknown;
+
         try {
             await globalThis.neoreDevice.mcpImportSend(chosen.reviewId, chosen.ids);
         } catch (error) {
-            fail(error);
+            failure = error;
         }
 
+        // The review may be over by now: the reason goes where it stays visible.
         await refresh();
+
+        if (failure !== undefined) {
+            fail(failure);
+        }
     });
 
     $("mcp-import-review-close").addEventListener("click", async () => {
-        const chosen = ticks.send();
-        const reviewId = chosen?.reviewId ?? panel.shown;
+        const reviewId = panel.shown;
 
         if (reviewId !== undefined) {
             try {

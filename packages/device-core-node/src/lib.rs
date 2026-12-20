@@ -706,6 +706,12 @@ impl DeviceCore {
         to_json(&view)
     }
 
+    /// The pairing epoch: it moves with every pairing and unpair. A confirmation is good only under the epoch it was given under.
+    #[napi]
+    pub fn pairing_epoch(&self) -> f64 {
+        self.state.pairing_epoch() as f64
+    }
+
     /// Whether the person has switched on the review of other tools' MCP config files, from the saved settings.
     #[napi]
     pub fn mcp_import_allowed(&self) -> bool {
