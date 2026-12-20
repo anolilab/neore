@@ -6,6 +6,8 @@ import type {
     NativeDeviceProgress,
     NativeDeviceRelay,
     NativeDeviceStatus,
+    NativeHostFilesReply,
+    NativeHostFilesRequest,
     NativeHostProbe,
     NativeHostSpec,
     NativeImportedMcpServer,
@@ -120,13 +122,13 @@ export const supportsMcpImport = (): boolean => hasNativeCapability("mcp-import"
  * an address comes back, and a shell that sends anything else is not believed. `[]` outside the shell, which has none.
  */
 export const importMcpServersFromComputer = async (request: NativeMcpImportRequest): Promise<NativeImportedMcpServer[]> => {
-    const hostLocal = getNative()?.hostLocal;
+    const mcpImport = getNative()?.hostLocal?.mcpImport;
 
-    if (!supportsMcpImport() || hostLocal === undefined) {
+    if (!supportsMcpImport() || mcpImport === undefined) {
         return [];
     }
 
-    const answer = await hostLocal.mcpImport({ scope: request.scope, tools: [...request.tools] });
+    const answer = await mcpImport({ scope: request.scope, tools: [...request.tools] });
 
     if (!Array.isArray(answer)) {
         return [];
@@ -137,4 +139,29 @@ export const importMcpServersFromComputer = async (request: NativeMcpImportReque
 
         return typeof name === "string" && typeof url === "string" && (protocol === "http" || protocol === "sse") ? [{ name, protocol, url }] : [];
     });
+};
+
+/** Whether the shell can show the files of an open thread's folder on this computer. Known synchronously, so a control can show or hide. */
+export const supportsHostFiles = (): boolean => hasNativeCapability("host-files") && typeof getNative()?.hostLocal?.hostFiles === "function";
+
+/**
+ * Asks this computer for the files of an open thread: a listing, a file or a name search, by a ticket and a path relative to the thread's
+ * folder. The computer asks the person the first time in each run of the app and refuses when the folder's switch in its window is off,
+ * so this rejects with its words. `undefined` outside the shell and in a shell without the capability, which have no files to show. A reply
+ * that is not an object with a `meta` is not believed.
+ */
+export const requestHostFiles = async (request: NativeHostFilesRequest): Promise<NativeHostFilesReply | undefined> => {
+    const hostFiles = getNative()?.hostLocal?.hostFiles;
+
+    if (!supportsHostFiles() || hostFiles === undefined) {
+        return undefined;
+    }
+
+    const answer = (await hostFiles(request)) as Partial<NativeHostFilesReply> | null;
+
+    if (typeof answer !== "object" || answer === null || typeof answer.meta !== "object" || answer.meta === null) {
+        return undefined;
+    }
+
+    return { ...(answer.bytes instanceof Uint8Array && { bytes: answer.bytes }), meta: answer.meta };
 };

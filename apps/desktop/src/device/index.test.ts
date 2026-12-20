@@ -277,6 +277,10 @@ const makeCore = () => {
         auditTail: vi.fn(() => ["{}"]),
         denyPrompts: vi.fn(),
         execute: vi.fn(async () => JSON.stringify({ payload: "{}", signature: "s" })),
+        folderFiles: vi.fn(async (_payload: string, _signature: string, _request: string) => {
+            return { bytes: new Uint8Array([104, 105]), meta: JSON.stringify({ kind: "text", reason: null, size: 2, truncated: false }) };
+        }),
+        folderFilesCheck: vi.fn((_payload: string, _signature: string) => JSON.stringify({ folderId: "f1", folderLabel: "neore" })),
         guidanceEpoch: vi.fn((): number => 0),
         hostAcpUpdate: vi.fn((_deviceId: string, _update: string) => JSON.stringify({ agents: [], consents: [] })),
         hostAgentStart: vi.fn((_deviceId: string, _handle: number, _agentKey: string, _folder: string): string => {
@@ -2233,6 +2237,57 @@ describe("registry channels (the device window)", () => {
         await expect(invoke(LOCAL_CHANNEL.acpRegistryInstall, localEvent(), "", "1.0.0")).rejects.toThrow("device: agent is invalid");
         await expect(invoke(LOCAL_CHANNEL.acpRegistryInstall, localEvent(), "amp-acp", 1)).rejects.toThrow("device: version is invalid");
         expect(() => invoke(LOCAL_CHANNEL.acpRegistrySearch, localEvent(), "x".repeat(101))).toThrow("device: search is invalid");
+    });
+});
+
+describe("the page's question about the files of an open thread", () => {
+    const request = (overrides: Record<string, unknown> = {}): Record<string, unknown> => {
+        return { op: "read", rel: "src/a.ts", ticket: { payload: "{}", signature: "s".repeat(64) }, ...overrides };
+    };
+
+    it("is refused to another origin, and its last-viewed channel to everyone but the device window", () => {
+        expect(() => invoke(DEVICE_CHANNEL.hostFiles, foreignEvent(), request())).toThrow("untrusted sender");
+        expect(() => invoke(LOCAL_CHANNEL.hostFilesLast, siteEvent())).toThrow("not the device window");
+        expect(core.folderFilesCheck).not.toHaveBeenCalled();
+        expect(core.folderFiles).not.toHaveBeenCalled();
+    });
+
+    it("refuses a request that names more than a ticket, an operation and a relative path, before the core sees it", async () => {
+        const bad = [
+            request({ folderPath: "/etc" }),
+            request({ root: "/" }),
+            request({ op: "write" }),
+            request({ ticket: { extra: 1, payload: "{}", signature: "s" } }),
+            request({ rel: "x".repeat(1025) }),
+            request({ limit: 5000 }),
+            "read",
+        ];
+
+        await Promise.all(bad.map(async (call) => await expect(invoke(DEVICE_CHANNEL.hostFiles, siteEvent(), call)).rejects.toThrow("device: files")));
+
+        expect(core.folderFilesCheck).not.toHaveBeenCalled();
+    });
+
+    it("asks the person once, names the folder in the question, and gives the page the bytes and the description", async () => {
+        vi.mocked(dialog.showMessageBox).mockClear();
+
+        const reply = (await invoke(DEVICE_CHANNEL.hostFiles, siteEvent(), request())) as { bytes: Uint8Array; meta: { kind: string } };
+
+        expect(vi.mocked(dialog.showMessageBox).mock.calls.at(-1)?.slice(-1)[0]).toMatchObject({
+            buttons: ["Cancel", "Allow for this session"],
+            cancelId: 0,
+            defaultId: 0,
+            message: expect.stringContaining("neore"),
+        });
+        expect(reply.meta.kind).toBe("text");
+        expect([...reply.bytes]).toStrictEqual([104, 105]);
+        expect(core.folderFiles).toHaveBeenCalledWith("{}", "s".repeat(64), JSON.stringify({ op: "read", rel: "src/a.ts" }));
+
+        // And the device window can see when the page last looked.
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        const last = invoke(LOCAL_CHANNEL.hostFilesLast, localEvent()) as Record<string, number>;
+
+        expect(Object.keys(last)).toStrictEqual(["f1"]);
     });
 });
 

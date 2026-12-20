@@ -53,6 +53,7 @@ const api: DeviceWindowApi = {
     hostDisconnect: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.hostDisconnect, deviceId),
     hostDownload: (deviceId, path) => ipcRenderer.invoke(LOCAL_CHANNEL.hostDownload, deviceId, path),
     hostFileRead: (deviceId, path) => ipcRenderer.invoke(LOCAL_CHANNEL.hostFileRead, deviceId, path),
+    hostFilesLast: () => ipcRenderer.invoke(LOCAL_CHANNEL.hostFilesLast),
     hostFilesList: (deviceId, path, after) => ipcRenderer.invoke(LOCAL_CHANNEL.hostFilesList, deviceId, path, after),
     hostForgetKey: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.hostForgetKey, deviceId),
     hostRemove: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.hostRemove, deviceId),

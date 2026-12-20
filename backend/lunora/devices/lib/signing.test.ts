@@ -15,6 +15,7 @@ const VECTORS = [
     { domain: "turn", payload: '{"v":1,"kind":"turn"}', signature: "8b75ddba17829fcc48f06be01cd218becd5ebe06877e6b92800587cba4a946b4" },
     { domain: "upload", payload: '{"v":1,"kind":"upload"}', signature: "2eb42cf81aa660042f1289aa45be5f1625595dbe5575ddde914114cde70a0d1d" },
     { domain: "worktree_state", payload: '{"v":1,"kind":"worktree_state"}', signature: "77804c01580db102373da77dce6870b801a1c0e4f4bde4209470865ebf646b5d" },
+    { domain: "files", payload: '{"v":1,"kind":"files"}', signature: "1306dc43f4db8a468d039422f368cd6a8070ae51b2f335574c1bfc6480d6ca3e" },
 ] as const;
 
 describe("device signing", () => {

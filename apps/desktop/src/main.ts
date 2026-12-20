@@ -278,8 +278,9 @@ const siteCapabilities = (isMain: boolean): string[] => {
     }
 
     if (isMain && state.deviceReady && existsSync(path.join(__dirname, "device-window", "device.html"))) {
-        // `mcp-import`: the page's question about other agents' MCP servers rides the same registration (`device/mcp-import.ts`).
-        capabilities.push("device", "mcp-import");
+        // `mcp-import` and `host-files`: the page's own questions to this computer ride the same registration (`device/mcp-import.ts`,
+        // `host-files/index.ts`); each is checked again against the sender in the main process.
+        capabilities.push("device", "mcp-import", "host-files");
     }
 
     // Any site window may ask (owner decision 3), so this is not main-window only; it needs the core, whose consents the shell reads.

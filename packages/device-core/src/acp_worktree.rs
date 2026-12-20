@@ -44,6 +44,9 @@ pub(crate) const START_OTHER_THREAD: &str = "that worktree belongs to another th
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderFeatures {
+    /// This computer's own window may show the files of an open thread of this folder (`folder_view.rs`, read-only).
+    #[serde(default)]
+    pub files: bool,
     /// Coding-agent threads of this folder may run in a worktree of their own.
     #[serde(default)]
     pub worktrees: bool,
@@ -83,6 +86,7 @@ pub struct WorktreeRegistration {
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FolderFeaturesUpdate {
+    pub files: Option<bool>,
     pub folder_id: String,
     pub worktrees: Option<bool>,
 }
@@ -90,7 +94,7 @@ pub struct FolderFeaturesUpdate {
 impl FolderFeaturesUpdate {
     /// Whether this update turns something on, which is what the epoch rule guards.
     pub(crate) fn enables(&self) -> bool {
-        self.worktrees == Some(true)
+        self.worktrees == Some(true) || self.files == Some(true)
     }
 }
 
@@ -127,6 +131,14 @@ impl SessionRoot {
                 worktree.path.as_str()
             })
     }
+}
+
+/// Whether the person switched the files view on for this folder.
+pub(crate) fn files_on(settings: &Settings, folder_id: &str) -> bool {
+    settings
+        .folder_features
+        .get(folder_id)
+        .is_some_and(|features| features.files)
 }
 
 /// Whether the person switched worktrees on for this folder.
@@ -414,13 +426,19 @@ pub(crate) fn apply_features(
         return Err("that folder is not approved for any agent".into());
     }
 
-    if let Some(on) = update.worktrees {
+    if update.worktrees.is_some() || update.files.is_some() {
         let features = settings
             .folder_features
             .entry(update.folder_id.clone())
             .or_default();
 
-        features.worktrees = on;
+        if let Some(on) = update.worktrees {
+            features.worktrees = on;
+        }
+
+        if let Some(on) = update.files {
+            features.files = on;
+        }
 
         if *features == FolderFeatures::default() {
             settings.folder_features.remove(&update.folder_id);

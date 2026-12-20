@@ -241,6 +241,16 @@ export declare class DeviceCore {
   /** Answers every waiting request of one session cancelled. Call when the session is cancelled or ends. */
   acpPermissionCancelSession(sessionId: string): void
   /**
+   * Judges a files ticket (`{ payload, signature }`) as a read would and reads nothing: JSON `{ folderId, folderLabel }` of the
+   * folder it is for, or an error. The window asks the person about that folder before the first read.
+   */
+  folderFilesCheck(payload: string, signature: string): string
+  /**
+   * One list, read or search of the open session's folder for the window (`request` is JSON `{ op, rel?, after?, limit?, query? }`),
+   * judged against a signed files ticket. Runs on the blocking pool: a file can be large. The answer goes back to the caller only.
+   */
+  folderFiles(payload: string, signature: string, request: string): Promise<HostFilesAnswer>
+  /**
    * The agent of a session a verified `acp_start` announced has started. `false` for any other id: the report alone opens
    * nothing. Call it once the agent answered its handshake.
    */
@@ -315,6 +325,12 @@ export interface AcpMedia {
   name: string
   size: number
   status: string
+}
+
+/** One answer of the files view (`folderFiles`): `meta` is JSON, `bytes` is set only for a read that gave text, an image or a PDF. */
+export interface HostFilesAnswer {
+  bytes?: Buffer
+  meta: string
 }
 
 /**

@@ -34,11 +34,13 @@ use crate::sandbox::{self, NetworkTier};
 use crate::ssh::{HostLink, RunningAgents, SshPaths, Target};
 use crate::store::{self, Host, Pairing, Settings};
 
+mod folder_files;
 mod host_agents;
 mod hosts;
 mod mcp_commands;
 mod reconnect;
 
+pub use folder_files::{FilesAnswer, FilesCheck, FilesOp, FilesRequest};
 pub use hosts::{HostProbe, HostSpec, HostUpdate};
 pub use mcp_commands::{CommandsAdded, CommandsSkipped};
 pub use reconnect::ReconnectView;
@@ -107,6 +109,8 @@ pub struct DeviceState {
     /// The coding-agent sessions open in this app now, bound to what the core read from their signed start.
     pub(crate) acp_sessions: crate::acp_sessions::OpenSessions,
     audit_path: PathBuf,
+    /// How much of the files view this computer serves at once and per moment (`engine/folder_files.rs`).
+    files_limiter: folder_files::FilesLimiter,
     last_manifest_at: Mutex<u64>,
     mcp: McpManager,
     /// The one planned read of other tools' MCP config files that waits for the person's confirmation.
@@ -201,6 +205,7 @@ impl DeviceState {
             acp_permissions: AcpPermissions::default(),
             acp_sessions: crate::acp_sessions::OpenSessions::default(),
             audit_path: data_dir.join("device-audit.jsonl"),
+            files_limiter: folder_files::FilesLimiter::default(),
             last_manifest_at: Mutex::new(0),
             mcp: McpManager::new(data_dir.join("mcp")),
             mcp_import_plan: Mutex::default(),
@@ -1305,6 +1310,9 @@ impl DeviceState {
                 "acpOffers": self.acp_offers(),
                 // Whether the person lets the backend send this computer's agents account guidance with a prompt.
                 "acpContext": self.settings().acp_context,
+                // The approved folders whose files view the person switched on: ids only, so the backend can tell a ticket
+                // for such a folder from one the computer would refuse.
+                "filesFolders": self.files_folders(),
             }),
         ))
     }
@@ -3547,7 +3555,10 @@ mod tests {
                 allow_rules: vec!["fs_read".to_owned()],
                 folder_features: [(
                     "0011223344556677".to_owned(),
-                    crate::acp_worktree::FolderFeatures { worktrees: true },
+                    crate::acp_worktree::FolderFeatures {
+                        worktrees: true,
+                        ..Default::default()
+                    },
                 )]
                 .into(),
                 hosts: vec![Host {

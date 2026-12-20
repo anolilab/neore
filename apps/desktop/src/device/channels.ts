@@ -15,6 +15,8 @@ export const DEVICE_CHANNEL = {
     execute: "neore:device:execute",
     hostConnect: "neore:device:host-connect",
     hostDisconnect: "neore:device:host-disconnect",
+    /** The page's own question to this computer about the files of an open thread, not a signed call: see `host-files/index.ts`. */
+    hostFiles: "neore:device:host-files",
     hostPair: "neore:device:host-pair",
     hostProbe: "neore:device:host-probe",
     listAddProjectMachines: "neore:device:list-add-project-machines",
@@ -72,6 +74,7 @@ export const LOCAL_CHANNEL = {
     hostDisconnect: "neore:device-local:host-disconnect",
     hostDownload: "neore:device-local:host-download",
     hostFileRead: "neore:device-local:host-file-read",
+    hostFilesLast: "neore:device-local:host-files-last",
     hostFilesList: "neore:device-local:host-files-list",
     hostForgetKey: "neore:device-local:host-forget-key",
     hostRemove: "neore:device-local:host-remove",

@@ -141,9 +141,13 @@ fn the_rule_gives_the_answers_the_desktop_reads_it_to_give() {
         }
 
         if row["switch"] == true {
-            settings
-                .folder_features
-                .insert("f1".into(), FolderFeatures { worktrees: true });
+            settings.folder_features.insert(
+                "f1".into(),
+                FolderFeatures {
+                    worktrees: true,
+                    ..Default::default()
+                },
+            );
         }
 
         if row["registered"] == true {
@@ -664,6 +668,9 @@ fn every_place_that_turns_a_folder_into_an_approval_goes_through_one_function() 
         ("acp.rs", 2),
         // a server's start
         ("acp_call.rs", 1),
+        // a files ticket's folder against its own open session's folder: the session was matched to an approval when it
+        // started, and the root is then taken from `consent_for_id`
+        ("engine/folder_files.rs", 1),
         // a server's grant, revoke, and its session's approval
         ("engine/host_agents.rs", 3),
     ];
