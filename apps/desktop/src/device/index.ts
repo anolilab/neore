@@ -34,7 +34,7 @@ import { AgentRegistry } from "../acp/registry";
 import { RemoteAgents } from "../acp/remote-process";
 import { runRequestedStart } from "../acp/requested-start";
 import { ServerAgents } from "../acp/servers";
-import { coveringFor } from "../acp/session-root";
+import { commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
 import { AgentSignIn } from "../acp/sign-in";
 import { coreTerminals } from "../acp/terminals";
 import type { AcpUpdate, AcpView, PermissionView, SpawnPlan } from "../acp/types";
@@ -561,9 +561,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return signal;
     };
 
-    /** A commit under way for a folder this view no longer approves: its later git steps do not start. */
+    /** A commit under way for a folder this view no longer covers (an approval withdrawn, a worktree switched off or removed): its later git steps do not start. */
     const stopUnapprovedCommits = (view: AcpView): void => {
-        cloneRuns.abortOutside(view.consents.map((consent) => consent.folderPath));
+        cloneRuns.abortOutside(coveredPaths(view));
     };
 
     /** Gives the posts the local poster has queued (the ends of withdrawn turns) a bounded time to reach the backend, before the pairing that signs them goes. */
@@ -670,14 +670,18 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     throw new Error(PAIRING_CHANGED);
                 }
 
-                // The folder was approved when the call was prepared; its approval may have been withdrawn since, and the withdrawal ends the agent's session, not this.
-                if ((JSON.parse(core.acpView()) as AcpView).consents.every((consent) => consent.folderPath !== command.folderPath)) {
+                // The folder was approved when the call was prepared; its approval, or its worktree's switch or registration, may have been withdrawn since,
+                // and a withdrawal ends the agent's session, not this. Judged again as the core's view stands now.
+                const root = commitFolder(JSON.parse(core.acpView()) as AcpView, command);
+
+                if (root === undefined) {
                     throw new Error(FOLDER_NOT_APPROVED);
                 }
 
                 // Like a clone, the call stays open until git ends (the receipt says it was cut off until then): the signed detail is the answer.
                 return (async () => {
-                    const signal = beginRun(call.callId, command.folderPath);
+                    // Kept under the folder git runs in, so taking away that folder's cover (not only the repository's) stops it.
+                    const signal = beginRun(call.callId, root);
 
                     try {
                         const result = await commitAndPush({
@@ -686,6 +690,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                             message: command.message,
                             paths: command.paths,
                             signal,
+                            ...(command.worktree !== undefined && { worktree: command.worktree }),
                         });
 
                         return acceptedWith(detailOf(result));
@@ -820,7 +825,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
                 // A pairing switches every folder's worktrees off: a session working in a worktree ends, as the core no longer covers its folder.
                 try {
-                    await state.acp?.closeUnapproved(JSON.parse(requireCore().acpView()) as AcpView);
+                    const covered = JSON.parse(requireCore().acpView()) as AcpView;
+
+                    stopUnapprovedCommits(covered);
+                    await state.acp?.closeUnapproved(covered);
                 } catch (error) {
                     console.error(`[acp-host] a session in a worktree could not be ended after pairing: ${(error as Error).message}`);
                 }
@@ -1088,7 +1096,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     // A folder's worktrees switch was turned off, or an unpair switched them all off: the sessions that work in a worktree
                     // end first, as the core no longer covers their folder.
                     if (folderFeatures !== undefined || unpair === true) {
-                        await state.acp?.closeUnapproved(JSON.parse(requireCore().acpView()) as AcpView);
+                        const covered = JSON.parse(requireCore().acpView()) as AcpView;
+
+                        // A commit under way in such a worktree stops with them: its later git steps do not start.
+                        stopUnapprovedCommits(covered);
+                        await state.acp?.closeUnapproved(covered);
                     }
 
                     // A server's shared folders may have shrunk, and the core dropped the approvals outside them: the agents that were started
@@ -1203,10 +1215,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         shell.showItemInFolder(worktree.path);
     });
 
-    // A worktree a session is running in is not removed: its files are in use.
+    // A worktree a session or a commit is running in is not removed: its files are in use.
     local(LOCAL_CHANNEL.acpWorktreeRemove, async (folderId, id) =>
         await removeRegistered(requireCore(), readFolderId(folderId), readWorktreeId(id), {
-            running: (worktree) => (state.acp?.summaries() ?? []).some((session) => session.folder === worktree.path && session.status !== "ended"),
+            running: (worktree) =>
+                cloneRuns.isRunningIn(worktree.path) || (state.acp?.summaries() ?? []).some((session) => session.folder === worktree.path && session.status !== "ended"),
         }),
     );
 

@@ -90,7 +90,7 @@ pub fn detail(text: &str) -> Result<String, &'static str> {
 mod command {
     use serde_json::Value;
 
-    use crate::acp_call::{id_of, refusal, AcpCommand};
+    use crate::acp_call::{id_of, refusal, AcpCommand, CommitWorktree};
     use crate::acp_worktree::{consent_for_id, SessionRoot};
     use crate::engine::DeviceState;
     use crate::store::Host;
@@ -130,14 +130,25 @@ mod command {
                 Ok(paths) => paths,
                 Err(reason) => return refusal(reason),
             };
-            // The approved folder itself: a commit names it, never a worktree.
-            match consent_for_id(&self.settings(), None, &folder_id, None) {
-                Some(SessionRoot { consent, .. }) => Ok(AcpCommand::Commit {
+            // The thread's worktree, when the backend names one: a key that is there must hold a well-formed id, and the commit then
+            // runs in that registered worktree or not at all. It never falls back to the approved folder, whose files are another tree's.
+            let worktree_id = match input.get("worktreeId") {
+                None => None,
+                Some(Value::String(id)) if crate::acp_worktree::valid_id(id) => Some(id.as_str()),
+                Some(_) => return refusal("not approved on this computer"),
+            };
+
+            match consent_for_id(&self.settings(), None, &folder_id, worktree_id) {
+                Some(SessionRoot { consent, worktree }) => Ok(AcpCommand::Commit {
                     folder_id,
                     folder_label: consent.folder_label,
                     folder_path: consent.folder_path,
                     message,
                     paths,
+                    worktree: worktree.map(|worktree| CommitWorktree {
+                        id: worktree.id,
+                        path: worktree.path,
+                    }),
                 }),
                 None => refusal("not approved on this computer"),
             }

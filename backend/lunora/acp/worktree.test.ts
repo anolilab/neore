@@ -1,7 +1,7 @@
 /**
  * A host thread that runs in its own git worktree: a start that asks for one is signed with the thread's worktree id for a computer that
  * knows the key, and refused (nothing written, nothing queued) for any other; every later session of the thread asks again; the computer
- * reports the branch it made, or that it made none; and a commit from such a thread is refused.
+ * reports the branch it made, or that it made none; and a commit from such a thread names the worktree, for a computer that reads it.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MIN_COMMIT_PROTOCOL, MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
+import { MIN_COMMIT_PROTOCOL, MIN_WORKTREE_COMMIT_PROTOCOL, MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -585,9 +585,18 @@ describe("a worktree that could not be made", () => {
 });
 
 describe("committing from a worktree thread", () => {
-    it("is refused with its own code before anything is queued, whatever state the worktree is in", async () => {
-        const device = await pairedDevice(MIN_WORKTREE_PROTOCOL);
+    const commitFor = async (threadId: string) =>
+        await as(ownerId).mutation(commit.commitAndPush as never, { message: "fix: a thing", paths: ["src/a.ts"], threadId } as never);
+    const commitInputs = async (): Promise<Row[]> => {
+        const queued = await rows("deviceCalls", { toolName: "acp_commit" });
+
+        return queued.map((call) => JSON.parse(call.input as string) as Row);
+    };
+
+    it("names the thread's worktree in the call whatever state it reports, and never leaves the key out", async () => {
+        const device = await pairedDevice(MIN_WORKTREE_COMMIT_PROTOCOL);
         const { threadId } = await openedWorktreeThread(device);
+        const worktreeId = await worktreeIdOf(threadId as never);
 
         for (const state of ["active", "failed", "removed", "kept"] as const) {
             await run(async (ctx) => {
@@ -595,16 +604,47 @@ describe("committing from a worktree thread", () => {
 
                 await ctx.db.patch("acpSessions", row._id, { worktreeState: state });
             });
+            await clearCalls();
 
-            await expect(
-                as(ownerId).mutation(commit.commitAndPush as never, { message: "fix: a thing", paths: ["src/a.ts"], threadId } as never),
-            ).rejects.toMatchObject({ data: { code: "WORKTREE_COMMIT_REFUSED" } });
+            expect(await commitFor(threadId)).toMatchObject({ sent: true });
+            expect(await commitInputs()).toEqual([{ folderId: "f1", message: "fix: a thing", paths: ["src/a.ts"], worktreeId }]);
         }
-
-        expect(await rows("deviceCalls", { toolName: "acp_commit" })).toHaveLength(0);
     });
 
-    it("is not refused for a thread that never had a worktree", async () => {
+    it("is not queued for a computer below the protocol that reads the key: it would commit in the shared folder", async () => {
+        const device = await pairedDevice(MIN_WORKTREE_COMMIT_PROTOCOL - 1);
+        const { threadId } = await openedWorktreeThread(device);
+
+        expect(await commitFor(threadId)).toEqual({ reason: "outdated", sent: false });
+        expect(await commitInputs()).toHaveLength(0);
+    });
+
+    it("is not handed out to a computer that fell below that protocol since the call was queued", async () => {
+        const device = await pairedDevice(MIN_WORKTREE_COMMIT_PROTOCOL);
+        const { threadId } = await openedWorktreeThread(device);
+        const { callId } = (await commitFor(threadId)) as { callId: string };
+
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId as never, { hostProtocol: MIN_WORKTREE_COMMIT_PROTOCOL - 1 }));
+
+        await expect(as(ownerId).mutation(devices.claimDeviceCall as never, { callId, deviceId: device.deviceId } as never)).resolves.toEqual({
+            claimed: false,
+        });
+    });
+
+    it.each([
+        ["a server over SSH", { transport: "ssh" }, "unpaired"],
+        ["a machine paired by code", { transport: "headless" }, "outdated"],
+    ])("queues nothing for a worktree thread on %s", async (_name, extra, reason) => {
+        const device = await pairedDevice(MIN_WORKTREE_COMMIT_PROTOCOL);
+        const { threadId } = await openedWorktreeThread(device);
+
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId as never, extra));
+
+        expect(await commitFor(threadId)).toEqual({ reason, sent: false });
+        expect(await commitInputs()).toHaveLength(0);
+    });
+
+    it("names no worktree for a thread that never had one, and still goes to a computer on the commit protocol", async () => {
         const device = await pairedDevice(MIN_COMMIT_PROTOCOL);
         const plain = (await startFor(device, { clientId: "plain", worktree: false })) as { threadId: string };
         const [session] = await sessionsOf(plain.threadId);
@@ -616,9 +656,8 @@ describe("committing from a worktree thread", () => {
             { message: "fix: a thing", paths: ["src/a.ts"], threadId: plain.threadId } as never,
         );
 
-        // Queued as for any other thread: the refusal above is the worktree's alone.
         expect(result).toMatchObject({ sent: true });
-        expect(await rows("deviceCalls", { toolName: "acp_commit" })).toHaveLength(1);
+        expect(await commitInputs()).toEqual([{ folderId: "f1", message: "fix: a thing", paths: ["src/a.ts"] }]);
     });
 });
 

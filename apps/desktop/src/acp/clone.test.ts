@@ -597,6 +597,21 @@ describe(CloneRuns, () => {
         expect(ended.aborted).toBe(false);
     });
 
+    it("says whether a run is under way in exactly this folder", () => {
+        const runs = new CloneRuns();
+
+        runs.begin("call-1", "/work/a");
+        runs.begin("call-2");
+
+        expect(runs.isRunningIn("/work/a")).toBe(true);
+        expect(runs.isRunningIn("/work/a/sub")).toBe(false);
+        expect(runs.isRunningIn("/work/b")).toBe(false);
+
+        runs.end("call-1");
+
+        expect(runs.isRunningIn("/work/a")).toBe(false);
+    });
+
     it("meets a cancel that arrived before its clone started", () => {
         const runs = new CloneRuns();
 

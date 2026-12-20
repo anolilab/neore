@@ -16,13 +16,13 @@ export interface Covering {
 
 const switchedOn = (view: AcpApprovals, folderId: string): boolean => view.folderFeatures?.[folderId]?.worktrees === true;
 
-/** The worktrees of folders the agent is approved for whose switch is on. */
-const coveredWorktrees = (view: AcpApprovals, agentKey: string): Required<Covering>[] => {
+/** The worktrees of folders the agent is approved for (any agent, when none is named) whose switch is on. */
+const coveredWorktrees = (view: AcpApprovals, agentKey?: string): Required<Covering>[] => {
     const covering: Required<Covering>[] = [];
     const registered = view.worktrees ?? [];
 
     for (const worktree of registered) {
-        const consent = view.consents.find((candidate) => candidate.agentKey === agentKey && candidate.folderId === worktree.folderId);
+        const consent = view.consents.find((candidate) => (agentKey === undefined || candidate.agentKey === agentKey) && candidate.folderId === worktree.folderId);
 
         if (consent !== undefined && switchedOn(view, worktree.folderId)) {
             covering.push({ consent, worktree });
@@ -42,6 +42,37 @@ export const coveringFor = (view: AcpApprovals, agentKey: string, folder: string
 
     return coveredWorktrees(view, agentKey).find((candidate) => candidate.worktree.path === folder);
 };
+
+/** The repository and, when the core named one, the worktree of a commit call, as the core resolved them. */
+export interface CommitTarget {
+    folderId: string;
+    folderPath: string;
+    worktree?: { id: string; path: string };
+}
+
+/**
+ * Where a commit may run now, or `undefined` when it may not: the repository the core named must still be an approved folder under that id,
+ * and a worktree it named must still be registered under it with the folder's switch on, at the path the core gave. The core judged this when
+ * it prepared the call; this is the same rule read again from its view, since either can have been withdrawn since.
+ */
+export const commitFolder = (view: AcpApprovals, target: CommitTarget): string | undefined => {
+    const repo = view.consents.find((candidate) => candidate.folderId === target.folderId && candidate.folderPath === target.folderPath);
+
+    if (repo === undefined) {
+        return undefined;
+    }
+
+    if (target.worktree === undefined) {
+        return repo.folderPath;
+    }
+
+    const { id, path } = target.worktree;
+
+    return coveredWorktrees(view).find((covering) => covering.worktree.folderId === target.folderId && covering.worktree.id === id && covering.worktree.path === path)?.worktree.path;
+};
+
+/** Every folder some approved agent may work in now, whichever agent: the approved folders and the registered worktrees of those whose switch is on. */
+export const coveredPaths = (view: AcpApprovals): string[] => [...view.consents.map((consent) => consent.folderPath), ...coveredWorktrees(view).map((covering) => covering.worktree.path)];
 
 /** Every folder `agentKey` may work in now: its approved folders, then the covered worktrees. */
 export const coveredFolders = (view: AcpApprovals, agentKey: string): string[] => [

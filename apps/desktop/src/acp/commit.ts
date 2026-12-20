@@ -16,7 +16,7 @@
  */
 import { execFile } from "node:child_process";
 import { accessSync, constants, existsSync } from "node:fs";
-import { access, lstat, realpath } from "node:fs/promises";
+import { access, lstat, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
 import { SIGN_MARGIN_MS } from "./clone";
@@ -32,6 +32,8 @@ const RECORD_TIMEOUT_MS = 3000;
 const STEP_TIMEOUT_MS = 90_000;
 /** The most output read from one git step: a list of staged paths. */
 const MAX_OUTPUT_BYTES = 1024 * 1024;
+/** The longest pointer file of git's own (`gitdir`) that is read: one line holding a path. */
+const SMALL_FILE_BYTES = 4096;
 
 export const GIT_MISSING = "git is not installed on this computer";
 export const NOT_A_REPOSITORY = "that folder is not the top of a git repository";
@@ -92,7 +94,7 @@ export type Git = (args: ReadonlyArray<string>, options: GitOptions) => Promise<
 export interface CommitRequest {
     /** When the signed call expires, in epoch milliseconds: the commit ends before it, or it is not started. */
     expiresAt: number;
-    /** The shared folder, from the person's approval. */
+    /** The shared folder, from the person's approval: the repository. With a `worktree`, only the repository that worktree belongs to. */
     folderPath: string;
     /** The commit message, already checked by the core. */
     message: string;
@@ -100,6 +102,12 @@ export interface CommitRequest {
     paths: ReadonlyArray<string>;
     /** Aborted when the person cancels: git is stopped. A commit already made, or a push already sent, is not undone. */
     signal?: AbortSignal;
+
+    /**
+     * The thread's worktree, as the core found it registered under `folderPath` (never from the call): the commit is made and pushed in it
+     * and nowhere else. Absent, the commit is made in `folderPath` itself, which a linked worktree is refused as.
+     */
+    worktree?: { id: string; path: string };
 }
 
 export interface CommitResult {
@@ -348,17 +356,11 @@ export const isApprovedFolder = (resolved: string, approved: string, platform: N
     return plain(resolved) === plain(approved);
 };
 
-/** The repository is the shared folder itself, and its own settings are plain. */
-export const requireRepo = async (run: Run, folder: string): Promise<void> => {
-    const top = await run(["rev-parse", "--show-toplevel"]);
-    const topReal = top.code === 0 ? await realpathOrEmpty(top.stdout.replace(TRAILING_NEWLINE, "")) : "";
-
-    if (topReal === "" || topReal !== folder) {
-        throw new Error(NOT_A_REPOSITORY);
-    }
-
-    // The git directory and the common one are the folder's own `.git`: a linked worktree or a redirected git directory would have the commit
-    // write objects and refs, and read hooks, outside the folder the person shared.
+/**
+ * The folder's own `.git` is the git directory and the common one: a linked worktree or a redirected git directory would have the commit write
+ * objects and refs, and read hooks, outside the folder the person shared.
+ */
+const requireOwnGitFolder = async (run: Run, folder: string): Promise<void> => {
     const own = (await isRealDirectory(path.join(folder, ".git"))) ? await realpathOrEmpty(path.join(folder, ".git")) : "";
     const absolute = await run(["rev-parse", "--absolute-git-dir"]);
     const common = await run(["rev-parse", "--git-common-dir"]);
@@ -366,6 +368,50 @@ export const requireRepo = async (run: Run, folder: string): Promise<void> => {
     if (own === "" || absolute.code !== 0 || common.code !== 0 || (await realpathOrEmpty(absolute.stdout.replace(TRAILING_NEWLINE, ""))) !== own || (await realpathOrEmpty(path.resolve(folder, common.stdout.replace(TRAILING_NEWLINE, "")))) !== own) {
         throw new Error(NOT_A_REPOSITORY);
     }
+};
+
+/**
+ * `folder` is the linked worktree git made under the repository's own `.git/worktrees`, and nothing else: its `.git` is a file (not a link), the
+ * git directory git reads from it is a direct child of `<parent>/.git/worktrees`, its common directory is `<parent>/.git`, and that git directory
+ * names this folder's `.git` back. The `.git` file and the git directory's `commondir` can both be rewritten by whoever can write the worktree, so
+ * each is checked against the other and against the repository's own `.git`, which is the one thing here that is the person's.
+ */
+const requireLinkedWorktree = async (run: Run, folder: string, parent: string): Promise<void> => {
+    const parentGit = (await isRealDirectory(path.join(parent, ".git"))) ? await realpathOrEmpty(path.join(parent, ".git")) : "";
+    const marker = path.join(folder, ".git");
+    const absolute = await run(["rev-parse", "--absolute-git-dir"]);
+    const common = await run(["rev-parse", "--git-common-dir"]);
+
+    if (parentGit === "" || !(await isRealFile(marker)) || absolute.code !== 0 || common.code !== 0) {
+        throw new Error(NOT_A_REPOSITORY);
+    }
+
+    const admin = await realpathOrEmpty(absolute.stdout.replace(TRAILING_NEWLINE, ""));
+    const reportedCommon = await realpathOrEmpty(path.resolve(folder, common.stdout.replace(TRAILING_NEWLINE, "")));
+
+    if (admin === "" || reportedCommon !== parentGit || path.dirname(admin) !== path.join(parentGit, "worktrees")) {
+        throw new Error(NOT_A_REPOSITORY);
+    }
+
+    // The folder git admin keeps for this worktree says where the worktree is: it must be this one.
+    const pointer = await readSmallText(path.join(admin, "gitdir"));
+    const pointed = pointer === undefined ? "" : await realpathOrEmpty(path.resolve(admin, pointer.split("\n", 1)[0]?.trim() ?? ""));
+
+    if (pointed === "" || pointed !== (await realpathOrEmpty(marker))) {
+        throw new Error(NOT_A_REPOSITORY);
+    }
+};
+
+/** The repository is the shared folder itself (or, with `parent`, a linked worktree of the shared folder), and its own settings are plain. */
+export const requireRepo = async (run: Run, folder: string, parent?: string): Promise<void> => {
+    const top = await run(["rev-parse", "--show-toplevel"]);
+    const topReal = top.code === 0 ? await realpathOrEmpty(top.stdout.replace(TRAILING_NEWLINE, "")) : "";
+
+    if (topReal === "" || topReal !== folder) {
+        throw new Error(NOT_A_REPOSITORY);
+    }
+
+    await (parent === undefined ? requireOwnGitFolder(run, folder) : requireLinkedWorktree(run, folder, parent));
 
     const settings = await run(["config", "--local", "--list", "-z"]);
 
@@ -569,6 +615,28 @@ const isRealDirectory = async (target: string): Promise<boolean> => {
     }
 };
 
+/** A regular file that is itself, not a link to one. */
+const isRealFile = async (target: string): Promise<boolean> => {
+    try {
+        const found = await lstat(target);
+
+        return found.isFile();
+    } catch {
+        return false;
+    }
+};
+
+/** The text of a small regular file (git's own pointer files are one line), or `undefined` when it is missing, a link, or large. */
+const readSmallText = async (target: string): Promise<string | undefined> => {
+    try {
+        const found = await lstat(target);
+
+        return found.isFile() && found.size <= SMALL_FILE_BYTES ? await readFile(target, "utf8") : undefined;
+    } catch {
+        return undefined;
+    }
+};
+
 /** Whether a path of the working tree is a directory: `add` and `commit` take everything under one named. */
 const isDirectory = async (folder: string, name: string): Promise<boolean> => {
     try {
@@ -756,10 +824,18 @@ const recordPushed = async (git: Git, record: { branch: string; cwd: string; env
 export const commitAndPush = async (request: CommitRequest, git: Git = runGitCommand, now: () => number = Date.now): Promise<CommitResult> => {
     const deadline = Math.min(request.expiresAt - SIGN_MARGIN_MS, now() + COMMIT_TIMEOUT_MS);
     const env = isolatedGitEnvironment(process.env, process.platform);
-    const folder = await realpathOrEmpty(request.folderPath);
+    const approved = await realpathOrEmpty(request.folderPath);
 
     // The approval holds the folder's canonical path: one that now resolves elsewhere (swapped for a link) is not the folder that was approved.
-    if (folder === "" || !isApprovedFolder(folder, request.folderPath, process.platform)) {
+    if (approved === "" || !isApprovedFolder(approved, request.folderPath, process.platform)) {
+        throw new Error(NOT_A_REPOSITORY);
+    }
+
+    // Where every git step runs: the approved folder, or the worktree the core registered under it. One value from here on, so no step can run
+    // in, or stage a path of, the other tree.
+    const folder = request.worktree === undefined ? approved : await realpathOrEmpty(request.worktree.path);
+
+    if (folder === "" || (request.worktree !== undefined && !isApprovedFolder(folder, request.worktree.path, process.platform))) {
         throw new Error(NOT_A_REPOSITORY);
     }
 
@@ -777,7 +853,7 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
         return await git([...SAFE_FLAGS, ...args], { cwd: folder, env, signal: request.signal, timeoutMs: untilDeadline ? remaining : Math.min(STEP_TIMEOUT_MS, remaining) });
     };
 
-    await requireRepo(run, folder);
+    await requireRepo(run, folder, request.worktree === undefined ? undefined : approved);
 
     const branch = await requireBranch(run);
     const { remote, tracked } = await requireRemote(run);

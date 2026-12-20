@@ -12,6 +12,7 @@ import {
     MIN_COMMIT_PROTOCOL,
     MIN_CONTEXT_PROTOCOL,
     MIN_DEVICE_PROTOCOL,
+    MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
 } from "./constants";
 
@@ -26,12 +27,28 @@ export const isDeviceOutdated = (device: Pick<Doc<"devices">, "hostProtocol">): 
 export const isCommitCapable = (device: Pick<Doc<"devices">, "hostProtocol">): boolean =>
     device.hostProtocol !== undefined && device.hostProtocol >= MIN_COMMIT_PROTOCOL;
 
+/** What decides whether a computer is the desktop app itself, and which protocol it reported. */
+type DeviceKind = Pick<Doc<"devices">, "hostProtocol" | "transport" | "viaDeviceId">;
+
 /**
  * Whether a thread may run in a worktree on this device: the desktop app itself (not a server over SSH, not a machine paired by code) that
  * reported a protocol which knows the key. Unreported is NOT capable: an older build drops the key and starts in the shared folder.
  */
-export const isWorktreeCapable = (device: Pick<Doc<"devices">, "hostProtocol" | "transport" | "viaDeviceId">): boolean =>
+export const isWorktreeCapable = (device: DeviceKind): boolean =>
     device.transport === undefined && device.viaDeviceId === undefined && device.hostProtocol !== undefined && device.hostProtocol >= MIN_WORKTREE_PROTOCOL;
+
+/**
+ * Whether the computer commits in a thread's worktree: the desktop app itself that reported a protocol which reads the commit's `worktreeId`.
+ * Unreported is NOT capable: an older build drops the key and would commit in the shared folder.
+ */
+export const isWorktreeCommitCapable = (device: DeviceKind): boolean => isWorktreeCapable(device) && (device.hostProtocol ?? 0) >= MIN_WORKTREE_COMMIT_PROTOCOL;
+
+/**
+ * Whether the computer takes this `acp_commit`: it knows the call, and, when the input names a worktree, it also reads the key (a build that
+ * does not would drop it and commit in the shared folder).
+ */
+export const canTakeCommit = (device: DeviceKind, input: Record<string, unknown>): boolean =>
+    isCommitCapable(device) && (!Object.hasOwn(input, "worktreeId") || isWorktreeCommitCapable(device));
 
 /**
  * Whether the computer takes a `context` on `acp_send`: it reported a protocol that knows the key AND its owner switched the

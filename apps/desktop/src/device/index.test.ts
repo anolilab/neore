@@ -263,7 +263,7 @@ const makeCore = () => {
         }),
         acpUpdate: vi.fn(() => JSON.stringify({ agents: [], consents: [], envNames: [] })),
         acpView: vi.fn(() =>
-            JSON.stringify({ agents: [{ args: [], command: "agent", envNames: [], install: null, key: "alpha", label: "Alpha" }], envNames: [] }),
+            JSON.stringify({ agents: [{ args: [], command: "agent", envNames: [], install: null, key: "alpha", label: "Alpha" }], consents: [], envNames: [] }),
         ),
         acpWorktreeRegister: vi.fn((_request: string) => "{}"),
         acpWorktreeUnregister: vi.fn((_folderId: string, _id: string) => true),

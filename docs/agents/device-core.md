@@ -202,3 +202,14 @@ The rules are summarized in `packages/device-core/AGENTS.md`, which agents load 
   and runs in the approved folder is a folder that is no repository with a commit: the session then opens without a branch and the backend
   records "this thread works in the folder itself, not in a worktree". The fixed phrases a failure may carry are listed in
   `backend/lunora/acp/lib/worktree.ts` and pinned both ways by tests.
+  **Committing in a worktree** (`acp_commit_command`, `apps/desktop/src/acp/commit.ts#requireLinkedWorktree`; protocol 7): a commit may carry `worktreeId`;
+  the core resolves it with `consent_for_id`, so a key that is there and is not a registered worktree of a folder whose switch is on is refused
+  (`not approved on this computer`), never run in the approved folder, whose files are another tree's. The command carries the repository in
+  `folderPath` and the worktree (`worktree: { id, path }`); every git step then runs in the worktree, so no step can stage a path of another tree. The
+  desktop accepts the folder only when its `.git` is a regular file, the git directory git reads from it is a direct child of
+  `<repository>/.git/worktrees`, its common directory is `<repository>/.git`, and that git directory's `gitdir` points back at the worktree's
+  `.git`. All three can be rewritten by whoever can write the worktree (the terminal's writable set holds the git directory's own folder), which is
+  why each is checked against the repository's own `.git`, the one thing the person made. Settings, branch, remote and staging rules are unchanged,
+  and the repository's own hooks run as they do for the shared folder. A protocol-6 desktop starts threads in a worktree but drops the key, so the
+  backend sends `worktreeId` only to protocol 7 (`MIN_WORKTREE_COMMIT_PROTOCOL`). The run is kept under the worktree's path: a switch off, an unpair or
+  a pairing stops its later git steps, and removing the worktree is refused while it runs (`CloneRuns.isRunningIn`).

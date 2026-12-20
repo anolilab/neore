@@ -53,12 +53,22 @@ export interface StartWorktree {
 export type AcpCommand =
     | { keepQueue?: boolean; kind: "cancel"; sessionId: string; turnId: string }
     | { directory: string; folderId: string; folderLabel: string; folderPath: string; kind: "clone"; url: string }
-    | { folderId: string; folderLabel: string; folderPath: string; kind: "commit"; message: string; paths: string[] }
-    | { kind: "permissionAnswer"; optionId: string; requestId: string; sessionId: string }
-    | { kind: "permissionDecline"; requestId: string; sessionId: string }
-    | { context?: string; kind: "send"; sessionId: string; text: string; turnId: string }
-    | { kind: "setConfig"; optionId?: string; sessionId: string; valueId: string }
     | {
+          folderId: string;
+          folderLabel: string;
+          /** The approved repository; with a worktree, only the repository it belongs to. */
+          folderPath: string;
+          kind: "commit";
+          message: string;
+          paths: string[];
+          /** Set by the core when the call named the thread's worktree and the core found it registered. */
+          worktree?: { id: string; path: string };
+      }
+      | { kind: "permissionAnswer"; optionId: string; requestId: string; sessionId: string }
+      | { kind: "permissionDecline"; requestId: string; sessionId: string }
+      | { context?: string; kind: "send"; sessionId: string; text: string; turnId: string }
+      | { kind: "setConfig"; optionId?: string; sessionId: string; valueId: string }
+      | {
           agentKey: string;
           agentLabel: string;
           folderId: string;

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -613,7 +613,7 @@ describe("what the repository can make the commit take", () => {
         await expect(commitAndPush(request(folder), failing)).rejects.toThrow(STAGE_FAILED);
     });
 
-    it("is refused in a linked worktree, whose git directory is outside the shared folder", async () => {
+    it("is refused in a linked worktree the call does not name (not registered), whose git directory is outside the shared folder", async () => {
         const main = await makeRepo();
         const linked = `${main}-linked`;
 
@@ -624,6 +624,148 @@ describe("what the repository can make the commit take", () => {
         await writeFile(path.join(linked, "a.txt"), "changed\n");
 
         await expect(commitAndPush(request(linked), withPush({ calls: [] }))).rejects.toThrow(NOT_A_REPOSITORY);
+    });
+
+    describe("in a registered worktree", () => {
+        const ID = "0a1b2c3d";
+
+        /** A linked worktree of `main`, the way the engine makes one: on its own branch, in a folder beside the repository. */
+        const linkedOf = async (main: string, id = ID): Promise<string> => {
+            const made = path.join(await realpath(path.dirname(main)), `${path.basename(main)}-${id}`);
+
+            folders.push(made);
+            git(main, "worktree", "add", "-q", "-b", `neore/${id}`, made);
+            git(made, "config", "user.name", "Test");
+
+            return await realpath(made);
+        };
+        const inWorktree = (main: string, linked: string, id = ID, overrides: Partial<CommitRequest> = {}): CommitRequest =>
+            request(main, { worktree: { id, path: linked }, ...overrides });
+
+        it("commits the chat's files there and pushes that branch, and leaves the repository's own tree, index and branch and a sibling's alone", async () => {
+            const main = await makeRepo();
+            const linked = await linkedOf(main);
+            const sibling = await linkedOf(main, "11112222");
+            const pushes: Pushes = { calls: [] };
+            const parentHead = git(main, "rev-parse", "HEAD").trim();
+
+            // The same file changes in both trees, and only the worktree's change is this chat's.
+            await writeFile(path.join(linked, "a.txt"), "changed in the worktree\n");
+            await writeFile(path.join(main, "a.txt"), "changed in the parent\n");
+            await writeFile(path.join(sibling, "a.txt"), "changed in the sibling\n");
+
+            const result = await commitAndPush(inWorktree(main, linked), withPush(pushes));
+
+            expect(result).toStrictEqual({ branch: `neore/${ID}`, remote: REMOTE, sha: git(linked, "rev-parse", "HEAD").trim() });
+            expect(git(linked, "show", "--name-only", "--format=", "HEAD")).toBe("a.txt\n");
+            expect(git(linked, "show", "HEAD:a.txt")).toBe("changed in the worktree\n");
+            expect(pushes.calls[0]?.slice(pushes.calls[0].indexOf("push"))).toStrictEqual(["push", "--no-follow-tags", "--recurse-submodules=no", "--", REMOTE, `${result.sha}:refs/heads/neore/${ID}`]);
+            // The other trees: the same branch, an unstaged edit each, nothing committed or staged.
+            expect(git(main, "rev-parse", "HEAD").trim()).toBe(parentHead);
+            expect(git(main, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("feature");
+            expect(git(main, "status", "--porcelain")).toBe(" M a.txt\n");
+            expect(git(sibling, "rev-parse", "HEAD").trim()).toBe(parentHead);
+            expect(git(sibling, "status", "--porcelain")).toBe(" M a.txt\n");
+            expect(await readFile(path.join(main, "a.txt"), "utf8")).toBe("changed in the parent\n");
+        });
+
+        it("is refused for a folder that is not a linked worktree of the approved repository", async () => {
+            const main = await makeRepo();
+            const other = await makeRepo();
+            const otherLinked = await linkedOf(other);
+            const clone = await makeRepo();
+
+            // The repository itself, a worktree of another repository, an independent repository and a plain folder.
+            for (const folder of [main, otherLinked, clone, path.dirname(main)]) {
+                // eslint-disable-next-line no-await-in-loop -- one folder after another: each refusal is judged on its own
+                await expect(commitAndPush(inWorktree(main, folder), withPush({ calls: [] }))).rejects.toThrow(NOT_A_REPOSITORY);
+            }
+
+            expect(git(main, "log", "--oneline")).not.toContain("fix: change a");
+        });
+
+        it("is refused when the worktree's .git file names the repository's own git directory or another worktree's", async () => {
+            const main = await makeRepo();
+            const linked = await linkedOf(main);
+            const sibling = await linkedOf(main, "11112222");
+            const original = await readFile(path.join(linked, ".git"), "utf8");
+            const siblingMarker = await readFile(path.join(sibling, ".git"), "utf8");
+
+            await writeFile(path.join(linked, "a.txt"), "changed\n");
+
+            for (const target of [path.join(main, ".git"), siblingMarker.replace("gitdir: ", "").trim()]) {
+                // eslint-disable-next-line no-await-in-loop -- the same file is rewritten for each target, in turn
+                await writeFile(path.join(linked, ".git"), `gitdir: ${target}\n`);
+
+                // eslint-disable-next-line no-await-in-loop -- judged after each rewrite, before the next
+                await expect(commitAndPush(inWorktree(main, linked), withPush({ calls: [] }))).rejects.toThrow(NOT_A_REPOSITORY);
+            }
+
+            // Put back, it commits again: the refusals were the redirect's.
+            await writeFile(path.join(linked, ".git"), original);
+
+            await expect(commitAndPush(inWorktree(main, linked), withPush({ calls: [] }))).resolves.toMatchObject({ branch: `neore/${ID}` });
+        });
+
+        it("is refused when the worktree's own git folder was told another common directory", async () => {
+            const main = await makeRepo();
+            const other = await makeRepo();
+            const linked = await linkedOf(main);
+            const admin = path.join(main, ".git", "worktrees", path.basename(linked));
+
+            await writeFile(path.join(linked, "a.txt"), "changed\n");
+            await writeFile(path.join(admin, "commondir"), `${path.join(other, ".git")}\n`);
+
+            await expect(commitAndPush(inWorktree(main, linked), withPush({ calls: [] }))).rejects.toThrow(NOT_A_REPOSITORY);
+            expect(git(other, "log", "--oneline")).not.toContain("fix: change a");
+        });
+
+        it("is refused when the worktree's own git folder no longer points back at the worktree", async () => {
+            const main = await makeRepo();
+            const linked = await linkedOf(main);
+            const elsewhere = await linkedOf(main, "11112222");
+            const admin = path.join(main, ".git", "worktrees", path.basename(linked));
+
+            await writeFile(path.join(linked, "a.txt"), "changed\n");
+            await writeFile(path.join(admin, "gitdir"), `${path.join(elsewhere, ".git")}\n`);
+
+            await expect(commitAndPush(inWorktree(main, linked), withPush({ calls: [] }))).rejects.toThrow(NOT_A_REPOSITORY);
+        });
+
+        it("is refused when the worktree's folder is now a link, or the repository's .git is", async () => {
+            const main = await makeRepo();
+            const linked = await linkedOf(main);
+            const link = `${linked}-link`;
+
+            folders.push(link);
+            await symlink(linked, link);
+
+            await expect(commitAndPush(inWorktree(main, link), withPush({ calls: [] }))).rejects.toThrow(NOT_A_REPOSITORY);
+
+            const moved = `${main}-moved-git`;
+
+            folders.push(moved);
+            await rename(path.join(main, ".git"), moved);
+            await symlink(moved, path.join(main, ".git"));
+
+            await expect(commitAndPush(inWorktree(main, linked), withPush({ calls: [] }))).rejects.toThrow(NOT_A_REPOSITORY);
+        });
+
+        it("still refuses the repository's own settings, and a commit that is on no remote yet", async () => {
+            const main = await makeRepo();
+            const linked = await linkedOf(main);
+
+            await writeFile(path.join(linked, "a.txt"), "changed\n");
+            await writeFile(path.join(linked, "b.txt"), "second\n");
+            git(linked, "add", "b.txt");
+            git(linked, "commit", "-q", "-m", "local only");
+
+            await expect(commitAndPush(inWorktree(main, linked), withPush({ calls: [] }))).rejects.toThrow(LOCAL_COMMITS);
+
+            git(main, "config", "core.hooksPath", path.join(home, "hooks"));
+
+            await expect(commitAndPush(inWorktree(main, linked), withPush({ calls: [] }))).rejects.toThrow(SETTINGS_REFUSED);
+        });
     });
 
     it("is refused when the working tree carries a .lfsconfig, which names large-file hosts the allowlist cannot see", async () => {

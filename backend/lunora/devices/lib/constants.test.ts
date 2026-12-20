@@ -3,8 +3,8 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { MIN_COMMIT_PROTOCOL, MIN_CONTEXT_PROTOCOL, MIN_DEVICE_PROTOCOL, MIN_WORKTREE_PROTOCOL } from "./constants";
-import { isWorktreeCapable } from "./state";
+import { MIN_COMMIT_PROTOCOL, MIN_CONTEXT_PROTOCOL, MIN_DEVICE_PROTOCOL, MIN_WORKTREE_COMMIT_PROTOCOL, MIN_WORKTREE_PROTOCOL } from "./constants";
+import { isWorktreeCapable, isWorktreeCommitCapable } from "./state";
 
 const REPORTED = /pub const BACKEND_PROTOCOL_VERSION: u32 = (\d+);/;
 
@@ -56,5 +56,25 @@ describe("worktree protocol floor", () => {
         expect(isWorktreeCapable({ hostProtocol: MIN_WORKTREE_PROTOCOL, transport: "ssh" })).toBe(false);
         expect(isWorktreeCapable({ hostProtocol: MIN_WORKTREE_PROTOCOL, transport: "headless" })).toBe(false);
         expect(isWorktreeCapable({ hostProtocol: MIN_WORKTREE_PROTOCOL, viaDeviceId: "d1" as never })).toBe(false);
+    });
+});
+
+describe("worktree commit protocol floor", () => {
+    it("is the protocol the desktop release that commits in a worktree reports, and above the one that only starts there", () => {
+        const envelope = readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src/envelope.rs"), "utf8");
+        const reported = Number(REPORTED.exec(envelope)?.[1]);
+
+        // A build that reports 6 starts a thread in a worktree but drops a commit's `worktreeId`, so it would commit in the shared folder.
+        expect(MIN_WORKTREE_COMMIT_PROTOCOL).toBeLessThanOrEqual(reported);
+        expect(MIN_WORKTREE_COMMIT_PROTOCOL).toBeGreaterThan(MIN_WORKTREE_PROTOCOL);
+    });
+
+    it("counts only the desktop app itself that reported it: not an older one, not an unreported one, not a server, not a machine paired by code", () => {
+        expect(isWorktreeCommitCapable({ hostProtocol: MIN_WORKTREE_COMMIT_PROTOCOL })).toBe(true);
+        expect(isWorktreeCommitCapable({ hostProtocol: MIN_WORKTREE_COMMIT_PROTOCOL - 1 })).toBe(false);
+        expect(isWorktreeCommitCapable({})).toBe(false);
+        expect(isWorktreeCommitCapable({ hostProtocol: MIN_WORKTREE_COMMIT_PROTOCOL, transport: "ssh" })).toBe(false);
+        expect(isWorktreeCommitCapable({ hostProtocol: MIN_WORKTREE_COMMIT_PROTOCOL, transport: "headless" })).toBe(false);
+        expect(isWorktreeCommitCapable({ hostProtocol: MIN_WORKTREE_COMMIT_PROTOCOL, viaDeviceId: "d1" as never })).toBe(false);
     });
 });

@@ -25,7 +25,7 @@ import {
     MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE,
 } from "./constants";
 import { signDevicePayload, utf8Length } from "./signing";
-import { countOpenCalls, isAcpTool, isCommitCapable, isContextCapable, isDeviceOnline, isDeviceOutdated } from "./state";
+import { canTakeCommit, countOpenCalls, isAcpTool, isContextCapable, isDeviceOnline, isDeviceOutdated } from "./state";
 import type { DeviceTaintSource } from "./taint";
 import { mergeTaint } from "./taint";
 
@@ -137,7 +137,8 @@ export const createAcpCall = async (
     }
 
     // An older build never signs a result for a call it does not know: a commit goes only to one that does (a manifest with no protocol does not): it is told as an update notice, like a computer too old for any call.
-    if (kind === "acp_commit" && !isCommitCapable(device)) {
+    // A commit that names a worktree goes only to a build that reads the key: an older one would drop it and commit in the shared folder.
+    if (kind === "acp_commit" && !canTakeCommit(device, args.input)) {
         return { error: "outdated" };
     }
 
