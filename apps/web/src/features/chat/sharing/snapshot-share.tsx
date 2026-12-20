@@ -64,8 +64,10 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
     const [includeToolDetails, setIncludeToolDetails] = useState(false);
     const [audience, setAudience] = useState<SnapshotAudience>("anyone");
     const [days, setDays] = useState<SnapshotDays>(7);
-    // The link just made, with the id of its snapshot: the box that shows it (and its Copy button) goes when that snapshot is revoked.
-    const [created, setCreated] = useState<{ id: string; link: string } | null>(null);
+    // The link just made, with the id of its snapshot: the box that shows it (and its Copy button) goes when that snapshot is revoked, here
+    // or elsewhere. `listed` is set once a read of the list after the link was made has held its id: from then on the list is the
+    // judge, and a list that no longer holds it means the link is revoked in another tab or expired.
+    const [created, setCreated] = useState<{ id: string; link: string; listed: boolean } | null>(null);
 
     const failures: Record<FailureReason, string> = {
         busy: t`Another snapshot link was being made at the same time. Try again.`,
@@ -93,8 +95,17 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
     const {
         data: listed,
         isError: listFailed,
+        isFetching: isListFetching,
         refetch: refetchList,
     } = useQuery({ ...crpc.chat.snapshots.listSnapshots.queryOptions({}, { live: false }), refetchOnMount: "always" });
+    // Called once the list was read again after the link was made: when that read holds the link, the list is from then on what decides.
+    const markListed = (id: string) => {
+        const latest = queryClient.getQueryData<{ id: string }[]>(crpc.chat.snapshots.listSnapshots.queryKey({}));
+
+        if (latest?.some((snapshot) => snapshot.id === id)) {
+            setCreated((current) => (current?.id === id ? { ...current, listed: true } : current));
+        }
+    };
     const { isPending: creating, mutate: create } = useMutation(
         crpc.chat.snapshots.createSnapshot.mutationOptions({
             onError: (error: unknown) => {
@@ -106,7 +117,7 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
                 const link = `${globalThis.location.origin}/snapshot/${result.token}`;
 
                 setReviewing(false);
-                setCreated({ id: result.id, link });
+                setCreated({ id: result.id, link, listed: false });
 
                 try {
                     await navigator.clipboard.writeText(link);
@@ -116,6 +127,7 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
                 }
 
                 await queryClient.invalidateQueries({ queryKey: crpc.chat.snapshots.listSnapshots.queryKey({}) });
+                markListed(result.id);
             },
         }),
     );
@@ -158,6 +170,10 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
 
         create({ audience, days, digest: draft.digest, includeToolDetails, threadId: threadId as never });
     }, [audience, create, days, draft, includeToolDetails, isDraftCurrent, threadId]);
+    // The box goes when a read of the list that has finished and not failed no longer holds the link. Not while the list is loading or after a
+    // failed read (the list on screen may be the one from before the link was made), and not before it has ever held the link.
+    const isCreatedGone =
+        created !== null && created.listed && listed !== undefined && !isListFetching && !listFailed && listed.every((snapshot) => snapshot.id !== created.id);
     const handleCopyCreated = useCallback(async () => {
         if (created) {
             await navigator.clipboard.writeText(created.link).catch(() => {
@@ -186,7 +202,7 @@ const SnapshotShare = ({ threadId }: { threadId: string }) => {
                 <p className="font-medium">{t`Snapshot link`}</p>
                 <p className="text-muted-foreground text-sm">{t`A frozen copy of this chat that expires. Later messages never appear, and the live chat is not shared.`}</p>
             </div>
-            {created && (
+            {created && !isCreatedGone && (
                 <div className="flex gap-2">
                     <Input aria-label={t`Snapshot link`} onFocus={(event) => event.currentTarget.select()} readOnly value={created.link} />
                     <Button onClick={handleCopyCreated} variant="outline">

@@ -1,7 +1,7 @@
 /**
  * The first path segment of each route whose last segment is a bearer token (`/snapshot/<token>`). Everything that treats such an address
  * as a credential builds from this list: the path matcher below, the analytics redaction (`lib/analytics/redact-prompt.ts`) and the
- * referrer policy (`middleware/security-middleware.ts`). A new token route adds its segment here.
+ * referrer policy ({@link referrerPolicyFor} below). A new token route adds its segment here.
  */
 export const BEARER_PATH_SEGMENTS = ["snapshot"] as const;
 
@@ -47,13 +47,33 @@ const startsWithBearerSegment = (path: string): boolean => {
  * and only then decodes it (it never decodes a `%2F` into a slash). A path counts when that reading, or one that decodes first
  * (`/%64e/snapshot/<token>`), finds the segment: the matcher may only over-match, so the union cannot miss a page the router opens as a snapshot.
  */
-export const isSnapshotPath = (pathname: string): boolean => {
+const matchesSnapshotSegment = (pathname: string): boolean => {
     const collapsed = asRouterPath(pathname);
     const routerOrder = decodedPathname(asRouterPath(collapsed.replace(LOCALE_PREFIX, "")));
     const decodedFirst = decodedPathname(collapsed).replace(LOCALE_PREFIX, "");
 
     return startsWithBearerSegment(routerOrder) || startsWithBearerSegment(decodedFirst);
 };
+
+/** A backslash, tab, carriage return or line feed written percent-encoded at any depth (`%5C`, `%255C`, `%0A`, `%250A`). */
+const ENCODED_BROWSER_CHARACTER = /%(?:25)*(?:5C|09|0A|0D)/giu;
+
+/**
+ * What the browser does to an address before it opens it: it drops a tab, a carriage return and a line feed, and reads a backslash as a
+ * slash. Those four characters written percent-encoded at any depth are read the same way here: that only over-matches, and it leaves
+ * every other escape as it is, so a `%2F` is never turned into a slash.
+ */
+const asBrowserPath = (path: string): string =>
+    path
+        .replaceAll(ENCODED_BROWSER_CHARACTER, (escape: string) => String.fromCodePoint(Number.parseInt(escape.slice(-2), 16)))
+        .replaceAll(/[\t\n\r]/gu, "")
+        .replaceAll("\\", "/");
+
+/**
+ * A path counts when the router's reading of it does, or the reading of it after the browser rewrote it (`/snapshot\<token>`,
+ * `/snap<TAB>shot/<token>`, `/snapshot%250A/<token>`). The matcher may only over-match.
+ */
+export const isSnapshotPath = (pathname: string): boolean => matchesSnapshotSegment(pathname) || matchesSnapshotSegment(asBrowserPath(pathname));
 
 /** The query parameter a sign-in or other auth page reads its destination from (`features/auth/lib/sign-in-redirect.ts`). */
 const REDIRECT_PARAMETER = "redirectTo";
@@ -174,3 +194,14 @@ export const bearerReferrerMeta = (search: SearchInput): { content: string; name
 
 /** A page that holds a bearer address: a snapshot link, or a page whose query names one as its destination. */
 export const isBearerPage = (pathname: string, search: SearchInput = ""): boolean => isSnapshotPath(pathname) || redirectsToSnapshot(search);
+
+const DEFAULT_REFERRER_POLICY = "strict-origin-when-cross-origin";
+
+/**
+ * A snapshot link's address is a bearer credential: a page that is there sends no referrer at all, so neither a link followed from it
+ * nor a request it makes (an image or a font) names the address, to this origin or to any other. The same goes for a page whose
+ * `redirectTo` names a snapshot link (the sign-in page it is sent to): its own address holds the token. Every other page keeps the default.
+ * It lives here, not in the security middleware, so that the Worker's entry (`middleware/bearer-redirect.ts`) reads it without loading the
+ * middleware's own imports (the environment, the preview shell) at start-up.
+ */
+export const referrerPolicyFor = (pathname: string, search: string): string => (isBearerPage(pathname, search) ? "no-referrer" : DEFAULT_REFERRER_POLICY);

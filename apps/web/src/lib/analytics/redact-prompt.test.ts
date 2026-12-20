@@ -59,7 +59,7 @@ describe(redactPromptFromEvent, () => {
 
         expect(redactPromptFromEvent(once)).toStrictEqual(once);
         expect(once?.properties.$current_url).toBe("https://app.test/auth/sign-in?redirectTo=%2Fsnapshot%2Fredacted%3Fnext%3D%2Fsnapshot%2Fredacted&x=1");
-        expect(once?.properties.$referrer).toBe("https://app.test/auth/sign-in?redirectTo=redacted");
+        expect(once?.properties.$referrer).toBe("https://app.test/auth/sign-in?redirectTo=%2Fsnap%09shot%2Fredacted");
     });
 
     it("drops the fragment of a guest link written relative, as an autocaptured href is", () => {
@@ -237,5 +237,79 @@ describe(redactPromptFromEvent, () => {
 
         expect(JSON.stringify(event)).not.toMatch(PROMPT_WORDS);
         expect(event?.properties.$current_url).toContain("prompt%2525253Dredacted%25252526model%2525253Dgpt");
+    });
+
+    it("drops the fragment of a deeper `redirectTo` that sits in a value with no fragment of its own", () => {
+        const url = `https://app.test/a?next=%3FredirectTo%3D%2Fa%253FredirectTo%253D%2Fchat%252523message-1%2526y%253D1&z=2`;
+        const event = redactPromptFromEvent(pageView({ $current_url: url }));
+
+        expect(event?.properties.$current_url).toBe("https://app.test/a?next=%3FredirectTo%3D%2Fa%253FredirectTo%253D%2Fchat%2526y%253D1&z=2");
+    });
+
+    it("drops the fragment of each of two sibling `redirectTo` parameters, and keeps what lies between them", () => {
+        const url = `https://app.test/a?next=%3FredirectTo%3D%2Fa%2523one%26k%3Dv%26redirectTo%3D%2Fb%2523two%26w%3D1`;
+        const event = redactPromptFromEvent(pageView({ $current_url: url }));
+
+        expect(event?.properties.$current_url).toBe("https://app.test/a?next=%3FredirectTo%3D%2Fa%26k%3Dv%26redirectTo%3D%2Fb%26w%3D1");
+    });
+});
+
+/** The sibling parameter after a redirect, which the redaction keeps. */
+const ENDS_WITH_SIBLING = /&x=1$/u;
+
+/** The best of a few runs, after one to warm the engine up: a step that blocks the page for tens of milliseconds is what shows. */
+const bestTimeOf = (run: () => void): number => {
+    run();
+
+    return Math.min(
+        ...Array.from({ length: 3 }, () => {
+            const start = performance.now();
+
+            run();
+
+            return performance.now() - start;
+        }),
+    );
+};
+
+/** The work grew with the square of the input before (22 ms at 16 KB, about 0.9 s at 100 KB); linear work is a few milliseconds. */
+const ADVERSARIAL_BUDGET_MS = 200;
+const ADVERSARIAL_SIZE = 100_000;
+
+describe("the redaction of an adversarial address", () => {
+    const repeated = (unit: string): string => unit.repeat(Math.ceil(ADVERSARIAL_SIZE / unit.length));
+
+    it.each([
+        ["a `redirectTo` that repeats inside its own value", `?redirectTo=${repeated("a?redirectTo=")}`],
+        ["a `redirectTo` that repeats back to back", repeated("?redirectTo=")],
+        ["an encoded `redirectTo` that repeats inside its own value", `%3FredirectTo%3D${repeated("a%3FredirectTo%3D")}`],
+        ["an encoded `redirectTo` nested one layer deeper each time", `%3FredirectTo%3D${repeated("%253FredirectTo%253D")}`],
+        ["encoded `redirectTo` parameters of two layers, alternating", repeated("%3FredirectTo%3D%2526redirectTo%253D")],
+        ["an address that repeats its scheme", repeated("http://")],
+        ["a guest link that repeats its query", repeated("/guest?")],
+        ["an encoded guest link that repeats its query", repeated("/guest%3F")],
+        ["an encoded guest link, itself encoded, that repeats its query", repeated("%2Fguest%253F")],
+    ])("takes time linear in its length: %s", (_name, text) => {
+        const elapsed = bestTimeOf(() => redactPromptFromEvent(pageView({ $current_url: `https://app.test/a?next=${text}` })));
+
+        expect(elapsed).toBeLessThan(ADVERSARIAL_BUDGET_MS);
+    });
+
+    it("still drops the fragment of a guest link that follows a long run of guest queries", () => {
+        const event = redactPromptFromEvent(
+            pageView({ $current_url: `https://app.test/a?next=${repeated("%2Fguest%253F").slice(0, 5000)}%2Fguest%2523secret&x=1` }),
+        );
+
+        expect(JSON.stringify(event)).not.toContain("secret");
+        expect(event?.properties.$current_url).toMatch(ENDS_WITH_SIBLING);
+    });
+
+    it("still drops a fragment that follows a long run of `redirectTo` starts", () => {
+        const event = redactPromptFromEvent(
+            pageView({ $current_url: `https://app.test/a?redirectTo=${repeated("a?redirectTo=").slice(0, 5000)}%23secret&x=1` }),
+        );
+
+        expect(JSON.stringify(event)).not.toContain("secret");
+        expect(event?.properties.$current_url).toMatch(ENDS_WITH_SIBLING);
     });
 });

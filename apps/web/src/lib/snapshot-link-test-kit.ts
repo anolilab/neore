@@ -74,9 +74,10 @@ const nestedSnapshotEntries = NESTING_OUTER.flatMap(([how, outer]): DestinationS
         value: (token) => encode(`${outer(token)}?redirectTo=${encode(`/snapshot/${OTHER_TOKEN}`)}`),
     },
     {
-        // The nested destination has a character the router drops from the segment, which the redaction pattern does not know.
+        // The nested destination has a character the router drops from the segment, which the token pattern reads past.
         name: `a snapshot link ${how} with a destination of its own whose segment has a character the router drops`,
-        redaction: "value",
+        redacted: () => encode(`${outer("redacted")}?redirectTo=${encode("/snap%09shot/redacted")}`),
+        redaction: "path",
         secrets: (token) => [token, OTHER_TOKEN],
         snapshot: true,
         value: (token) => encode(`${outer(token)}?redirectTo=${encode(`/snap%09shot/${OTHER_TOKEN}`)}`),
@@ -270,35 +271,40 @@ export const DESTINATIONS: ReadonlyArray<DestinationSpelling> = [
     },
     {
         name: "a tab in the segment's name, a plain decoy after it",
-        redaction: "value",
+        redacted: () => "%2Fsnap%09shot%2Fredacted%3Fnext%3D%2Fsnapshot%2Fredacted",
+        redaction: "path",
         snapshot: true,
         tokens: (token) => [token],
         value: (token) => `%2Fsnap%09shot%2F${token}${DECOY}`,
     },
     {
         name: "a line feed in the segment's name, a plain decoy after it",
-        redaction: "value",
+        redacted: () => "%2Fsnap%0Ashot%2Fredacted%3Fnext%3D%2Fsnapshot%2Fredacted",
+        redaction: "path",
         snapshot: true,
         tokens: (token) => [token],
         value: (token) => `%2Fsnap%0Ashot%2F${token}${DECOY}`,
     },
     {
         name: "a carriage return in the segment's name, a plain decoy after it",
-        redaction: "value",
+        redacted: () => "%2Fsnap%0Dshot%2Fredacted%3Fnext%3D%2Fsnapshot%2Fredacted",
+        redaction: "path",
         snapshot: true,
         tokens: (token) => [token],
         value: (token) => `%2Fsnap%0Dshot%2F${token}${DECOY}`,
     },
     {
         name: "a plain decoy before a real destination whose segment name has a tab in it",
-        redaction: "value",
+        redacted: () => "%2Fauth%2Fsign-in%3Fa%3D%2Fsnapshot%2Fredacted%26redirectTo%3D%252Fsnap%2509shot%252Fredacted",
+        redaction: "path",
         snapshot: true,
         tokens: (token) => [token],
         value: (token) => `%2Fauth%2Fsign-in%3Fa%3D%2Fsnapshot%2Fdecoy%26redirectTo%3D%252Fsnap%2509shot%252F${token}`,
     },
     {
         name: "a line feed inside the token, which the router drops",
-        redaction: "value",
+        redacted: () => "%2Fsnapshot%2Fredacted",
+        redaction: "path",
         snapshot: true,
         tokens: (token) => [token],
         value: (token) => `%2Fsnapshot%2F${token.slice(0, cutOf(token))}%0A${token.slice(cutOf(token))}`,
@@ -554,6 +560,8 @@ export interface PathSpelling {
     name: string;
     /** The path as a request carries it. */
     path: (token: string) => string;
+    /** The address after the redaction, for `redaction: "path"`, when it is not the path up to its last slash followed by `redacted`. */
+    redacted?: (token: string) => string;
 
     /**
      * How an event redacts the page address: `path` keeps the path and replaces the token, `unchanged` leaves it. A backslash before the
@@ -564,8 +572,16 @@ export interface PathSpelling {
     snapshot: boolean;
 }
 
+/** One backslash, for a template that cannot hold one in front of `${...}` (a raw template reads `\${` as text). */
+const BS = "\\";
+
 const snapshotPath = (name: string, path: (token: string) => string, redaction: PathSpelling["redaction"] = "path"): PathSpelling => {
     return { name, path, redaction, snapshot: true };
+};
+
+/** A snapshot address the browser rewrites to `/snapshot/<token>` (a backslash is a slash, a tab or line break is dropped) with its exact redaction. */
+const rewrittenPath = (name: string, path: (token: string) => string, redacted: (token: string) => string): PathSpelling => {
+    return { name, path, redacted, redaction: "path", snapshot: true };
 };
 
 const otherPath = (name: string, path: (token: string) => string): PathSpelling => {
@@ -591,6 +607,145 @@ export const PATHS: ReadonlyArray<PathSpelling> = [
     snapshotPath("a locale prefix in capitals written with an escape, a letter of the segment encoded", (token) => `/%44E/%53napshot/${token}`),
     snapshotPath("a token with characters percent-encoded", () => "/snapshot/%61bc%2Ddef1234"),
     snapshotPath("a token with a character percent-encoded in the middle", () => "/snapshot/ab%63d1234"),
+
+    // The browser turns a backslash into a slash and drops a tab or line break, so each of these is opened as `/snapshot/<token>`.
+    rewrittenPath(
+        "a backslash between the segment and the token",
+        (token) => `/snapshot${BS}${token}`,
+        () => `/snapshot${BS}redacted`,
+    ),
+    rewrittenPath(
+        "a backslash between the capitalised segment and the token",
+        (token) => `/SNAPSHOT${BS}${token}`,
+        () => `/SNAPSHOT${BS}redacted`,
+    ),
+    rewrittenPath(
+        "a backslash before the segment and one after it",
+        (token) => `${BS}snapshot${BS}${token}`,
+        () => `${BS}snapshot${BS}redacted`,
+    ),
+    rewrittenPath(
+        "a locale prefix, a backslash before the segment",
+        (token) => `/de${BS}snapshot/${token}`,
+        () => `/de${BS}snapshot/redacted`,
+    ),
+    rewrittenPath(
+        "a doubled backslash before the segment and a backslash after it",
+        (token) => `/de${BS}${BS}snapshot${BS}${token}`,
+        () => `/de${BS}${BS}snapshot${BS}redacted`,
+    ),
+    rewrittenPath(
+        "an encoded backslash between the segment and the token",
+        (token) => `/snapshot%5C${token}`,
+        () => "/snapshot%5Credacted",
+    ),
+    rewrittenPath(
+        "an encoded backslash, encoded twice, before the segment",
+        (token) => `/de%255Csnapshot/${token}`,
+        () => "/de%255Csnapshot/redacted",
+    ),
+    rewrittenPath(
+        "a tab in the segment's name",
+        (token) => `/snap\tshot/${token}`,
+        () => "/snap\tshot/redacted",
+    ),
+    rewrittenPath(
+        "a tab after the segment",
+        (token) => `/snapshot\t/${token}`,
+        () => "/snapshot\t/redacted",
+    ),
+    rewrittenPath(
+        "a tab before the segment",
+        (token) => `/\tsnapshot/${token}`,
+        () => "/\tsnapshot/redacted",
+    ),
+    rewrittenPath(
+        "a tab between the slash and the token",
+        (token) => `/snapshot/\t${token}`,
+        () => "/snapshot/redacted",
+    ),
+    rewrittenPath(
+        "a line feed after the segment",
+        (token) => `/snapshot\n/${token}`,
+        () => "/snapshot\n/redacted",
+    ),
+    rewrittenPath(
+        "a carriage return and a line feed in the segment's name",
+        (token) => `/sna\r\npshot/${token}`,
+        () => "/sna\r\npshot/redacted",
+    ),
+    rewrittenPath(
+        "a tab inside the percent-escape of a letter of the segment",
+        (token) => `/%7\t3napshot/${token}`,
+        () => "/%7\t3napshot/redacted",
+    ),
+    rewrittenPath(
+        "a line feed after the percent sign of an escaped letter of the segment",
+        (token) => `/%\n73napshot/${token}`,
+        () => "/%\n73napshot/redacted",
+    ),
+    rewrittenPath(
+        "an encoded tab in the segment's name",
+        (token) => `/snap%09shot/${token}`,
+        () => "/snap%09shot/redacted",
+    ),
+    rewrittenPath(
+        "an encoded tab after the segment",
+        (token) => `/snapshot%09/${token}`,
+        () => "/snapshot%09/redacted",
+    ),
+    rewrittenPath(
+        "an encoded line feed after the segment, encoded twice",
+        (token) => `/snapshot%250A/${token}`,
+        () => "/snapshot%250A/redacted",
+    ),
+    rewrittenPath(
+        "an encoded carriage return between the segment and the token",
+        (token) => `/snapshot/%0D${token}`,
+        () => "/snapshot/redacted",
+    ),
+
+    // Characters in front of the token that are not part of it: everything up to a delimiter goes.
+    rewrittenPath(
+        "an encoded tab in front of the token",
+        (token) => `/snapshot/%09${token}`,
+        () => "/snapshot/redacted",
+    ),
+    rewrittenPath(
+        "a dot in front of the token",
+        (token) => `/snapshot/.${token}`,
+        () => "/snapshot/redacted",
+    ),
+    rewrittenPath(
+        "a tilde in front of the token",
+        (token) => `/snapshot/~${token}`,
+        () => "/snapshot/redacted",
+    ),
+    rewrittenPath(
+        "an exclamation mark in front of the token",
+        (token) => `/snapshot/!${token}`,
+        () => "/snapshot/redacted",
+    ),
+    rewrittenPath(
+        "a comma in front of the token",
+        (token) => `/snapshot/,${token}`,
+        () => "/snapshot/redacted",
+    ),
+    rewrittenPath(
+        "an encoded space in front of the token",
+        (token) => `/snapshot/%20${token}`,
+        () => "/snapshot/redacted",
+    ),
+    rewrittenPath(
+        "an encoded no-break space in front of the token",
+        (token) => `/snapshot/%C2%A0${token}`,
+        () => "/snapshot/redacted",
+    ),
+    rewrittenPath(
+        "a token followed by a dot and a query",
+        (token) => `/snapshot/${token}.x?a=1`,
+        () => "/snapshot/redacted?a=1",
+    ),
     otherPath("a path that starts with the segment's name", () => "/snapshots/x"),
     otherPath("a path of that kind after the locale prefix and a doubled slash", () => "/de//snapshots/x"),
     otherPath("a path of that kind after a doubled slash and the locale prefix", (token) => `//de/snapshots/${token}`),
@@ -611,6 +766,10 @@ export const PATHS: ReadonlyArray<PathSpelling> = [
 
 /** The page address after the redaction: the path with its token replaced, or as it was. */
 export const redactedPathOf = (spelling: PathSpelling, token: string): string => {
+    if (spelling.redacted) {
+        return spelling.redacted(token);
+    }
+
     const path = spelling.path(token);
 
     return spelling.redaction === "path" ? `${path.slice(0, path.lastIndexOf("/") + 1)}${REDACTED}` : path;

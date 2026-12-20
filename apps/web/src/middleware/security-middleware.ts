@@ -3,7 +3,7 @@ import { createMiddleware } from "@tanstack/react-start";
 import { createPreviewShellResponse, isArtifactPreviewRequest } from "@/features/canvas/lib/preview-shell";
 import env from "@/lib/env";
 import { OFFLINE_SHELL_PATH } from "@/lib/offline-shell";
-import { isBearerPage } from "@/lib/snapshot-link";
+import { referrerPolicyFor } from "@/lib/snapshot-link";
 
 import { applyDefaultCacheControl } from "./cache-headers";
 
@@ -195,15 +195,6 @@ export const buildCSPDirectives = (nonce: string, isDevelopment: boolean = impor
         .map(([key, values]) => (values.length > 0 ? `${key} ${values.join(" ")}` : key))
         .join("; ");
 };
-
-const DEFAULT_REFERRER_POLICY = "strict-origin-when-cross-origin";
-
-/**
- * A snapshot link's address is a bearer credential: a page that is there sends no referrer at all, so neither a link followed from it
- * nor a request it makes (an image or a font) names the address, to this origin or to any other. The same goes for a page whose
- * `redirectTo` names a snapshot link (the sign-in page it is sent to): its own address holds the token. Every other page keeps the default.
- */
-export const referrerPolicyFor = (pathname: string, search: string): string => (isBearerPage(pathname, search) ? "no-referrer" : DEFAULT_REFERRER_POLICY);
 
 /**
  * Copies `response` with the app's security headers applied. A `fetch`-made
