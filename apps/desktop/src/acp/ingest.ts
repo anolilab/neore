@@ -737,6 +737,7 @@ export class HostPoster implements SessionObserver {
                     info.agentKey,
                     info.folderId,
                     text,
+                    info.worktreeId,
                 );
 
                 for (const event of events) {

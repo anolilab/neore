@@ -14,7 +14,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, WebContents } from "electron";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker, shell } from "electron";
 
 import { cloneRepo, CloneRuns } from "../acp/clone";
 import type { AcpCommand, AppliedCall } from "../acp/commands";
@@ -33,9 +33,11 @@ import { acpSupported, spawnAgent } from "../acp/process";
 import { AgentRegistry } from "../acp/registry";
 import { RemoteAgents } from "../acp/remote-process";
 import { ServerAgents } from "../acp/servers";
+import { coveringFor } from "../acp/session-root";
 import { AgentSignIn } from "../acp/sign-in";
 import { coreTerminals } from "../acp/terminals";
 import type { AcpUpdate, AcpView, PermissionView, SpawnPlan } from "../acp/types";
+import { registeredWorktree, removeRegistered } from "../acp/worktree-registry";
 import { backendOrigin } from "../site";
 import type { TerminalOpener } from "../terminal/index";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
@@ -54,6 +56,7 @@ import {
     readAgentVersion,
     readDeviceId,
     readFolder,
+    readFolderId,
     readHookId,
     readHooksHash,
     readHostPairing,
@@ -81,6 +84,7 @@ import {
     readSettingsUpdate,
     readSigned,
     readSshAlias,
+    readWorktreeId,
 } from "./validate";
 
 /** A file name for the archive of a server folder: the folder's own name, without anything a file name may not hold. */
@@ -351,14 +355,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 endpoint: new URL("hosts/uploads", backendOrigin()),
                 // The folder's path stays here: the session knows its agent and its folder's id, and the core
                 // checks that pair against the approvals before it opens anything.
-                read: async (agentKey, folderId, reference) => {
-                    const consent = (JSON.parse(core.acpView()) as AcpView).consents.find(
-                        (candidate) => candidate.agentKey === agentKey && candidate.folderId === folderId,
-                    );
-
-                    return consent === undefined
-                        ? { kind: "", mime: "", name: "", size: 0, status: "refused" }
-                        : await core.acpReadMedia(agentKey, consent.folderPath, reference);
+                read: async (agentKey, folderId, reference, worktreeId) => {
+                    // The folder the session works in, its worktree's when it has one, as the core says; it checks the pair again when it reads.
+                    try {
+                        return await core.acpReadMedia(agentKey, core.acpSessionRoot(agentKey, folderId, worktreeId), reference);
+                    } catch {
+                        return { kind: "", mime: "", name: "", size: 0, status: "refused" };
+                    }
                 },
                 sign: (payload) => core.signUpload(payload),
             },
@@ -381,12 +384,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     }
 
     /** The id and label of the folder the user approved for this agent, never its path. */
-    const approvedFolder = (core: DeviceCore, agentKey: string, folder: string): { folderId: string; folderLabel: string } | undefined => {
-        const consent = (JSON.parse(core.acpView()) as AcpView).consents.find(
-            (candidate) => candidate.agentKey === agentKey && candidate.folderPath === folder,
-        );
+    const approvedFolder = (core: DeviceCore, agentKey: string, folder: string): { folderId: string; folderLabel: string; worktreeId?: string } | undefined => {
+        // The approved folder, or the worktree of one: a worktree session is the approved folder's thread, so it carries the folder's id.
+        const covering = coveringFor(JSON.parse(core.acpView()) as AcpView, agentKey, folder);
 
-        return consent === undefined ? undefined : { folderId: consent.folderId, folderLabel: consent.folderLabel };
+        return covering === undefined
+            ? undefined
+            : { folderId: covering.consent.folderId, folderLabel: covering.consent.folderLabel, ...covering.worktree !== undefined && { worktreeId: covering.worktree.id } };
     };
 
     /** One sleep lock for every manager on this computer and its servers: a turn anywhere keeps the computer awake. */
@@ -807,6 +811,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     console.error(`[acp-host] a message held with guidance could not be taken out of the command log: ${(error as Error).message}`);
                 }
 
+                // A pairing switches every folder's worktrees off: a session working in a worktree ends, as the core no longer covers its folder.
+                try {
+                    await state.acp?.closeUnapproved(JSON.parse(requireCore().acpView()) as AcpView);
+                } catch (error) {
+                    console.error(`[acp-host] a session in a worktree could not be ended after pairing: ${(error as Error).message}`);
+                }
+
                 state.host?.paired();
             }
 
@@ -1023,7 +1034,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     local(LOCAL_CHANNEL.settingsUpdate, async (update) => {
         const json = readSettingsUpdate(update);
-        const { acpContext, host, unpair } = JSON.parse(json) as { acpContext?: unknown; host?: { acpContext?: unknown }; unpair?: unknown };
+        const { acpContext, folderFeatures, host, unpair } = JSON.parse(json) as {
+            acpContext?: unknown;
+            folderFeatures?: unknown;
+            host?: { acpContext?: unknown };
+            unpair?: unknown;
+        };
         const enabling = acpContext === true || host?.acpContext === true;
 
         const apply = async (): Promise<SettingsView> => {
@@ -1062,6 +1078,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     ]);
                     await state.commands?.settleRevocations();
                 } finally {
+                    // A folder's worktrees switch was turned off, or an unpair switched them all off: the sessions that work in a worktree
+                    // end first, as the core no longer covers their folder.
+                    if (folderFeatures !== undefined || unpair === true) {
+                        await state.acp?.closeUnapproved(JSON.parse(requireCore().acpView()) as AcpView);
+                    }
+
                     // A server's shared folders may have shrunk, and the core dropped the approvals outside them: the agents that were started
                     // under those approvals stop. The settings are saved, so this does not wait on the command log being written.
                     await state.servers?.reviewApprovals();
@@ -1162,6 +1184,24 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     };
 
     local(LOCAL_CHANNEL.acpUpdate, (update) => updateAcp(readAcpUpdate(update)));
+
+    // A registered worktree, by the folder's id and its own: the path, the repository and the container are the core's, never the window's.
+    local(LOCAL_CHANNEL.acpWorktreeOpen, (folderId, id) => {
+        const worktree = registeredWorktree(JSON.parse(requireCore().acpView()) as AcpView, readFolderId(folderId), readWorktreeId(id));
+
+        if (worktree === undefined) {
+            throw new Error("That worktree is not registered.");
+        }
+
+        shell.showItemInFolder(worktree.path);
+    });
+
+    // A worktree a session is running in is not removed: its files are in use.
+    local(LOCAL_CHANNEL.acpWorktreeRemove, async (folderId, id) =>
+        await removeRegistered(requireCore(), readFolderId(folderId), readWorktreeId(id), {
+            running: (worktree) => (state.acp?.summaries() ?? []).some((session) => session.folder === worktree.path && session.status !== "ended"),
+        }),
+    );
 
     // The registry is read when the window searches, never otherwise: there is no timer and no check of installed
     // agents against it, so nothing updates an agent but an install the user confirms again.

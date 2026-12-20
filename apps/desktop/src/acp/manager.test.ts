@@ -272,6 +272,40 @@ describe("an approval that is taken away", () => {
         await manager.closeUnapproved(view([{ agentKey: "fake", folderPath: scratch.work }]));
         expect(snapshot(id).status).toBe("idle");
     });
+
+    // The session works in `scratch.work`, which these views name as the registered worktree of an approved folder `/repo`.
+    describe("of a session in a worktree", () => {
+        const worktree = (folderId: string) => {
+            return { branch: "neore/0a1b2c3d", containerDev: "1", containerIno: "2", createdAt: 1, folderId, id: "0a1b2c3d", path: scratch.work, threadId: "t" };
+        };
+        const covered = (changes: { consents?: { agentKey: string; folderPath: string }[]; switchedOn?: boolean; worktrees?: ReturnType<typeof worktree>[] } = {}) => {
+            return {
+                ...view(changes.consents ?? [{ agentKey: "fake", folderPath: "/repo" }]),
+                folderFeatures: changes.switchedOn === false ? {} : ({ f: { worktrees: true } } as Record<string, { worktrees: boolean }>),
+                worktrees: changes.worktrees ?? [worktree("f")],
+            };
+        };
+
+        it("stays open while the folder's switch is on and the worktree is registered", async () => {
+            const id = await start();
+
+            await manager.closeUnapproved(covered());
+            expect(snapshot(id).status).toBe("idle");
+        });
+
+        it.each([
+            ["the switch is turned off", () => covered({ switchedOn: false })],
+            ["the worktree is forgotten", () => covered({ worktrees: [] })],
+            ["the folder's approval is revoked", () => covered({ consents: [] })],
+            ["another agent holds the approval", () => covered({ consents: [{ agentKey: "other", folderPath: "/repo" }] })],
+            ["the entry names another folder", () => covered({ worktrees: [worktree("g")] })],
+        ])("ends when %s", async (_name, next) => {
+            const id = await start();
+
+            await manager.closeUnapproved(next());
+            expect(snapshot(id).status).toBe("ended");
+        });
+    });
 });
 
 describe("a version probe", () => {

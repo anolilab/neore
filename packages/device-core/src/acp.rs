@@ -20,6 +20,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use crate::acp_permission::{Answered, Outcome, PendingView, PermissionRequest};
+use crate::acp_worktree::{consent_for, prune, AcpWorktree, FolderFeatures};
 pub use crate::agent_env::validate_env_var;
 #[cfg(test)]
 use crate::agent_env::MAX_ENV_VALUE_BYTES;
@@ -190,6 +191,10 @@ pub struct AcpView {
     pub agents: Vec<AcpAgentView>,
     pub consents: Vec<AcpConsent>,
     pub env_names: Vec<String>,
+    /// What the person switched on for each approved folder, by folder id; a folder with nothing on is absent.
+    pub folder_features: BTreeMap<String, FolderFeatures>,
+    /// The worktrees the desktop made, which the local window lists and removes.
+    pub worktrees: Vec<AcpWorktree>,
 }
 
 #[derive(Deserialize)]
@@ -493,6 +498,8 @@ impl DeviceState {
                 .collect(),
             env_names: settings.acp_env.names(),
             consents: settings.acp_consents,
+            folder_features: settings.folder_features,
+            worktrees: settings.acp_worktrees,
         }
     }
 
@@ -664,6 +671,11 @@ impl DeviceState {
                 }
             }
 
+            // Every way an approval goes through this update (revoked, its agent removed or re-pointed, a variable that moves
+            // the program) ends here, and a reinstall does the same in `acp_install.rs`: the switches and worktrees of a folder
+            // no agent is approved for go with it.
+            prune(settings);
+
             Ok(())
         })?;
 
@@ -725,25 +737,22 @@ impl DeviceState {
                 let canonical = validate_roots(&[folder.to_owned()])?
                     .pop()
                     .ok_or("choose a folder")?;
-                let approved = |consents: &[AcpConsent]| {
-                    consents
-                        .iter()
-                        .any(|c| c.agent_key == agent_key && c.folder_path == canonical)
-                };
 
-                // Checked before anything starts: a valid request for a pair the user did not approve is refused.
-                if !approved(&settings.acp_consents) {
-                    return Err(if approved(&before.acp_consents) {
-                        changed().into()
-                    } else {
-                        format!(
-                            "{} is not approved for that folder. Approve it in this window first",
-                            agent.label
-                        )
-                    });
+                // Checked before anything starts: a valid request for a pair the user did not approve is refused. The
+                // folder is an approved one, or a registered worktree of one whose switch is on.
+                match consent_for(&settings, agent_key, &canonical) {
+                    Some(root) => PathBuf::from(root.path()),
+                    None => {
+                        return Err(if consent_for(&before, agent_key, &canonical).is_some() {
+                            changed().into()
+                        } else {
+                            format!(
+                                "{} is not approved for that folder. Approve it in this window first",
+                                agent.label
+                            )
+                        });
+                    }
                 }
-
-                PathBuf::from(canonical)
             }
             None => probe_folder()?,
         };
@@ -788,16 +797,11 @@ impl DeviceState {
         else {
             return MediaRead::Refused;
         };
-        let approved = self
-            .settings()
-            .acp_consents
-            .iter()
-            .any(|c| c.agent_key == agent_key && c.folder_path == folder);
-
-        if !approved {
+        // The folder the session works in: the approved folder, or its worktree.
+        let Some(root) = consent_for(&self.settings(), agent_key, &folder) else {
             return MediaRead::Refused;
-        }
-
+        };
+        let folder = root.path().to_owned();
         let roots = confined_fs::canonical_roots(std::slice::from_ref(&folder));
 
         // Resolved again here, so a folder swapped for a link since the consent check would resolve somewhere else:

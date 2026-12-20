@@ -120,8 +120,8 @@ export interface MediaOptions {
     fetch?: typeof fetch;
     log?: (message: string) => void;
     now?: () => number;
-    /** `DeviceCore.acpReadMedia`, for the session's agent and folder. */
-    read: (agentKey: string, folderId: string, reference: string) => Promise<MediaRead>;
+    /** `DeviceCore.acpReadMedia`, for the session's agent and folder: its worktree's when it runs in one. */
+    read: (agentKey: string, folderId: string, reference: string, worktreeId?: string) => Promise<MediaRead>;
     /** `DeviceCore.signUpload`. */
     sign: (payload: string) => string;
 }
@@ -204,12 +204,12 @@ export const uploadFile = async (options: MediaOptions, file: MediaRead & { byte
  * folder, not a file, not an allowed type) gives no event. A file over the cap is named with its size and not
  * uploaded; a file whose upload fails is dropped, because a name with nothing behind it would only mislead.
  */
-export const collectMedia = async (options: MediaOptions, agentKey: string, folderId: string, text: string): Promise<MediaEvent[]> => {
+export const collectMedia = async (options: MediaOptions, agentKey: string, folderId: string, text: string, worktreeId?: string): Promise<MediaEvent[]> => {
     const events: MediaEvent[] = [];
 
     for (const reference of imageReferences(text)) {
         try {
-            const file = await options.read(agentKey, folderId, reference);
+            const file = await options.read(agentKey, folderId, reference, worktreeId);
 
             if (file.status === "too_large") {
                 events.push(eventFor(file, reference));

@@ -252,6 +252,9 @@ const makeCore = () => {
         acpReadMedia: vi.fn(async () => {
             return { kind: "", mime: "", name: "", size: 0, status: "refused" };
         }),
+        acpSessionRoot: vi.fn((): string => {
+            throw new Error("not approved on this computer");
+        }),
         acpSign: vi.fn((_envelope: string, _signature: string, outcome: string) =>
             JSON.stringify({ payload: JSON.stringify({ outcome }), signature: "signed" }),
         ),
@@ -262,6 +265,8 @@ const makeCore = () => {
         acpView: vi.fn(() =>
             JSON.stringify({ agents: [{ args: [], command: "agent", envNames: [], install: null, key: "alpha", label: "Alpha" }], envNames: [] }),
         ),
+        acpWorktreeRegister: vi.fn((_request: string) => "{}"),
+        acpWorktreeUnregister: vi.fn((_folderId: string, _id: string) => true),
         auditTail: vi.fn(() => ["{}"]),
         denyPrompts: vi.fn(),
         execute: vi.fn(async () => JSON.stringify({ payload: "{}", signature: "s" })),
@@ -484,6 +489,18 @@ describe("relay channels (the site window)", () => {
         expect(() => invoke(DEVICE_CHANNEL.pair, siteEvent(), { deviceId: 7, secret: "x" })).toThrow("device: deviceId is invalid");
     });
 
+    it("finish a pairing even when the sessions in worktrees cannot be listed afterwards", async () => {
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        // Opens the manager, so the pairing has sessions to look at.
+        await invoke(LOCAL_CHANNEL.acpSessions, localEvent());
+        core.pair.mockResolvedValue(true);
+        core.acpView.mockImplementation(() => {
+            throw new Error("unreadable");
+        });
+
+        await expect(invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "me", deviceId: "dev_1", secret: "b".repeat(64) })).resolves.toBe(true);
+    });
+
     it("reject a malformed or oversized call before it reaches the core", async () => {
         await expect(invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: 42, signature: "x" })).rejects.toThrow("device: envelope is invalid");
         await expect(invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: "x".repeat(300_000), signature: "x" })).rejects.toThrow(
@@ -498,6 +515,22 @@ describe("relay channels (the site window)", () => {
         expect(() => invoke(LOCAL_CHANNEL.pickFolder, siteEvent())).toThrow("device: not the device window");
         expect(() => invoke(LOCAL_CHANNEL.copyDiagnostics, siteEvent(), "dev_1")).toThrow("device: not the device window");
         expect(core.promptAnswer).not.toHaveBeenCalled();
+    });
+
+    it("refuse the worktree commands from the site, and take only ids from the window", async () => {
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        for (const channel of [LOCAL_CHANNEL.acpWorktreeOpen, LOCAL_CHANNEL.acpWorktreeRemove]) {
+            expect(() => invoke(channel, siteEvent(), "0123456789abcdef", "0a1b2c3d")).toThrow("device: not the device window");
+        }
+
+        // A path or any other text is not an id: it never reaches the core's list.
+        await expect(invoke(LOCAL_CHANNEL.acpWorktreeRemove, localEvent(), "/home/me/repo", "0a1b2c3d")).rejects.toThrow("device: folder is invalid");
+        await expect(invoke(LOCAL_CHANNEL.acpWorktreeRemove, localEvent(), "0123456789abcdef", "../../etc")).rejects.toThrow("device: worktree is invalid");
+        // Ids the core does not list are refused, and nothing is forgotten.
+        core.acpView.mockReturnValue(JSON.stringify({ agents: [], consents: [], envNames: [], folderFeatures: {}, worktrees: [] }));
+        await expect(invoke(LOCAL_CHANNEL.acpWorktreeRemove, localEvent(), "0123456789abcdef", "0a1b2c3d")).resolves.toMatchObject({ status: "refused" });
+        expect(core.acpWorktreeUnregister).not.toHaveBeenCalled();
     });
 
     it("refuse a settings write from the site, so the page can never add a server or change its network tier", () => {

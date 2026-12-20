@@ -1,0 +1,577 @@
+//! Worktrees of a shared folder: the folder's own switch, the registry of the worktrees the desktop made, and the one
+//! function that turns the folder a session names into the approval that covers it ([`consent_for`]).
+//!
+//! A person approves a coding agent for a folder, and nothing else. A worktree sits beside that folder, outside the
+//! approval, so it is covered only through the folder: the folder's `worktrees` switch (set in the local window, off
+//! unless the person turned it on) and a registry entry the desktop made after git created the folder. Neither the page
+//! nor a signed call can write them: the switch changes through `settings_update`, the registry through
+//! [`DeviceState::acp_worktree_register`] and [`DeviceState::acp_worktree_unregister`], which only the main process
+//! reaches. A registry entry never carries a path from outside: the core makes it from the approved folder and the id,
+//! and checks on disk that the folder is the linked worktree of that repository.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::acp::AcpConsent;
+use crate::actions::now_ms;
+use crate::engine::DeviceState;
+use crate::store::Settings;
+
+/// The most worktrees this computer registers, and the most for one folder.
+pub(crate) const MAX_WORKTREES: usize = 100;
+pub(crate) const MAX_PER_FOLDER: usize = 10;
+/// The folder that holds a repository's worktrees, beside the repository: `<repo>` + this.
+const CONTAINER_SUFFIX: &str = ".neore-worktrees";
+const BRANCH_MAX_BYTES: usize = 100;
+const THREAD_ID_MAX: usize = 128;
+/// A linked worktree's `.git` file is one line; anything longer is not one.
+const GIT_FILE_MAX_BYTES: u64 = 4096;
+const REFUSED: &str = "that worktree is not one this computer can register";
+
+/// What the person switched on for one approved folder, set in the local window. Every switch is off by default, and an
+/// old settings file has none.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderFeatures {
+    /// Coding-agent threads of this folder may run in a worktree of their own.
+    #[serde(default)]
+    pub worktrees: bool,
+}
+
+/// One git worktree the desktop made for a thread, as the core knows it.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpWorktree {
+    pub branch: String,
+    /// The device and inode of the container folder, as decimal text: the folder this app made.
+    pub container_dev: String,
+    pub container_ino: String,
+    pub created_at: u64,
+    /// The approved folder's id: the registry belongs to the folder, not to an agent.
+    pub folder_id: String,
+    /// Eight lower-case hex digits; also the folder's name.
+    pub id: String,
+    /// Canonical, made here from the approved folder and the id.
+    pub path: String,
+    pub thread_id: String,
+}
+
+/// What the main process says about a worktree git just made. No path: [`worktree_path`] makes it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorktreeRegistration {
+    pub branch: String,
+    pub container_dev: String,
+    pub container_ino: String,
+    pub folder_id: String,
+    pub id: String,
+    pub thread_id: String,
+}
+
+/// A change to one folder's switches. Turning one on names the pairing epoch the window read (`SettingsUpdate`).
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderFeaturesUpdate {
+    pub folder_id: String,
+    pub worktrees: Option<bool>,
+}
+
+impl FolderFeaturesUpdate {
+    /// Whether this update turns something on, which is what the epoch rule guards.
+    pub(crate) fn enables(&self) -> bool {
+        self.worktrees == Some(true)
+    }
+}
+
+/// The approval that covers a session, and the worktree it runs in when it has one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SessionRoot {
+    /// The approval of the agent for the repository's folder.
+    pub consent: AcpConsent,
+    pub worktree: Option<AcpWorktree>,
+}
+
+impl SessionRoot {
+    /// Where the session works: the worktree, else the approved folder.
+    pub fn path(&self) -> &str {
+        self.worktree
+            .as_ref()
+            .map_or(self.consent.folder_path.as_str(), |worktree| {
+                worktree.path.as_str()
+            })
+    }
+}
+
+/// Whether the person switched worktrees on for this folder.
+pub(crate) fn worktrees_on(settings: &Settings, folder_id: &str) -> bool {
+    settings
+        .folder_features
+        .get(folder_id)
+        .is_some_and(|features| features.worktrees)
+}
+
+fn covered(
+    settings: &Settings,
+    agent_key: Option<&str>,
+    worktree: &AcpWorktree,
+) -> Option<SessionRoot> {
+    if !worktrees_on(settings, &worktree.folder_id) {
+        return None;
+    }
+
+    let consent = settings.acp_consents.iter().find(|consent| {
+        consent.folder_id == worktree.folder_id
+            && agent_key.is_none_or(|key| consent.agent_key == key)
+    })?;
+
+    Some(SessionRoot {
+        consent: consent.clone(),
+        worktree: Some(worktree.clone()),
+    })
+}
+
+/// The approval that covers `agent_key` in the folder at `canonical`, a path already resolved: the approved folder
+/// itself, or a registered worktree of one whose switch is on. An exact match, never a prefix, and nothing else: a path
+/// that is neither is refused. Every place that turns a session's folder into an approval goes through here.
+pub(crate) fn consent_for(
+    settings: &Settings,
+    agent_key: &str,
+    canonical: &str,
+) -> Option<SessionRoot> {
+    if let Some(consent) = settings
+        .acp_consents
+        .iter()
+        .find(|consent| consent.agent_key == agent_key && consent.folder_path == canonical)
+    {
+        return Some(SessionRoot {
+            consent: consent.clone(),
+            worktree: None,
+        });
+    }
+
+    let worktree = settings
+        .acp_worktrees
+        .iter()
+        .find(|worktree| worktree.path == canonical)?;
+
+    covered(settings, Some(agent_key), worktree)
+}
+
+/// [`consent_for`] by the ids the offers name: the folder, and the worktree when the session has one. `agent_key` is
+/// `None` for a call that names no agent (a commit, a clone): any approval of the folder covers it.
+pub(crate) fn consent_for_id(
+    settings: &Settings,
+    agent_key: Option<&str>,
+    folder_id: &str,
+    worktree_id: Option<&str>,
+) -> Option<SessionRoot> {
+    let consent = settings.acp_consents.iter().find(|consent| {
+        consent.folder_id == folder_id && agent_key.is_none_or(|key| consent.agent_key == key)
+    })?;
+
+    match worktree_id {
+        None => Some(SessionRoot {
+            consent: consent.clone(),
+            worktree: None,
+        }),
+        Some(id) => {
+            let worktree = settings
+                .acp_worktrees
+                .iter()
+                .find(|worktree| worktree.folder_id == folder_id && worktree.id == id)?;
+
+            covered(settings, agent_key, worktree)
+        }
+    }
+}
+
+/// The registered worktree at `canonical` (any agent), with the approval of its folder: what decides whether a terminal
+/// could start there without naming an agent.
+pub(crate) fn worktree_at(settings: &Settings, canonical: &str) -> Option<SessionRoot> {
+    let worktree = settings
+        .acp_worktrees
+        .iter()
+        .find(|worktree| worktree.path == canonical)?;
+
+    covered(settings, None, worktree)
+}
+
+/// Eight lower-case hex digits: the id becomes a folder name and a branch name, so nothing else is taken.
+pub fn valid_id(id: &str) -> bool {
+    id.len() == 8 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// A branch name git takes, and a short one: `git check-ref-format` without git.
+fn valid_branch(branch: &str) -> bool {
+    !branch.is_empty()
+        && branch.len() <= BRANCH_MAX_BYTES
+        && !branch.starts_with(['-', '/', '.'])
+        && !branch.ends_with(['/', '.'])
+        && !branch.ends_with(".lock")
+        && !branch.contains("..")
+        && !branch.contains("//")
+        && !branch.contains("@{")
+        && branch != "@"
+        && !branch
+            .chars()
+            .any(|c| c.is_control() || matches!(c, ' ' | '~' | '^' | ':' | '?' | '*' | '[' | '\\'))
+        && branch
+            .split('/')
+            .all(|part| !part.starts_with('.') && !part.ends_with(".lock"))
+}
+
+fn valid_thread_id(id: &str) -> bool {
+    (1..=THREAD_ID_MAX).contains(&id.len()) && !id.chars().any(char::is_control)
+}
+
+fn valid_number(text: &str) -> bool {
+    (1..=20).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// `<parent of the folder>/<folder name>.neore-worktrees/<id>`: the one place a worktree of this folder may be. The
+/// desktop makes the same path (`worktreePath` in `apps/desktop/src/acp/worktree.ts`); a shared vector pins both.
+pub(crate) fn worktree_path(consent_path: &str, id: &str) -> Result<PathBuf, String> {
+    if !valid_id(id) {
+        return Err(REFUSED.into());
+    }
+
+    let folder = Path::new(consent_path);
+    let (Some(parent), Some(name)) = (folder.parent(), folder.file_name()) else {
+        return Err(REFUSED.into());
+    };
+    let mut container = name.to_os_string();
+
+    container.push(CONTAINER_SUFFIX);
+
+    Ok(parent.join(container).join(id))
+}
+
+/// Drops what the approvals no longer back: switches and worktrees of a folder no agent is approved for. Called by every
+/// change of the approvals, so the registry never names a folder the person withdrew. A switch that is only turned off
+/// keeps its worktrees: they are still on disk, and the local window lists and removes them.
+pub(crate) fn prune(settings: &mut Settings) {
+    let approved = |folder_id: &str| {
+        settings
+            .acp_consents
+            .iter()
+            .any(|consent| consent.folder_id == folder_id)
+    };
+    let features: BTreeMap<String, FolderFeatures> = settings
+        .folder_features
+        .iter()
+        .filter(|(folder_id, features)| {
+            approved(folder_id) && **features != FolderFeatures::default()
+        })
+        .map(|(folder_id, features)| (folder_id.clone(), features.clone()))
+        .collect();
+    let worktrees: Vec<AcpWorktree> = settings
+        .acp_worktrees
+        .iter()
+        .filter(|worktree| approved(&worktree.folder_id))
+        .cloned()
+        .collect();
+
+    settings.folder_features = features;
+    settings.acp_worktrees = worktrees;
+}
+
+/// Applies one folder's switches. The folder must be one an agent is approved for.
+pub(crate) fn apply_features(
+    settings: &mut Settings,
+    update: &FolderFeaturesUpdate,
+) -> Result<(), String> {
+    if !settings
+        .acp_consents
+        .iter()
+        .any(|consent| consent.folder_id == update.folder_id)
+    {
+        return Err("that folder is not approved for any agent".into());
+    }
+
+    if let Some(on) = update.worktrees {
+        let features = settings
+            .folder_features
+            .entry(update.folder_id.clone())
+            .or_default();
+
+        features.worktrees = on;
+
+        if *features == FolderFeatures::default() {
+            settings.folder_features.remove(&update.folder_id);
+        }
+    }
+
+    Ok(())
+}
+
+/// The repository's git directory and the worktree's own folder inside it, read from the worktree's `.git` file and
+/// checked: the file says `gitdir: <repository>/.git/worktrees/<name>`, and that must be the approved folder's.
+pub(crate) struct GitDirs {
+    /// `<approved folder>/.git`, canonical.
+    pub common: PathBuf,
+    /// `<common>/worktrees/<name>`, canonical: where this worktree keeps its index and its HEAD.
+    pub admin: PathBuf,
+}
+
+pub(crate) fn git_dirs(consent_path: &str, worktree: &Path) -> Result<GitDirs, String> {
+    let common = fs::canonicalize(Path::new(consent_path).join(".git")).map_err(|_| REFUSED)?;
+
+    if !fs::symlink_metadata(&common).is_ok_and(|meta| meta.is_dir()) {
+        return Err(REFUSED.into());
+    }
+
+    let marker = worktree.join(".git");
+    let meta = fs::symlink_metadata(&marker).map_err(|_| REFUSED)?;
+
+    if !meta.is_file() || meta.len() > GIT_FILE_MAX_BYTES {
+        return Err(REFUSED.into());
+    }
+
+    let text = fs::read_to_string(&marker).map_err(|_| REFUSED)?;
+    let target = text
+        .lines()
+        .next()
+        .and_then(|line| line.strip_prefix("gitdir:"))
+        .map(str::trim)
+        .filter(|target| !target.is_empty())
+        .ok_or(REFUSED)?;
+    // Git writes a relative target when the person's configuration asks for them (`worktree.useRelativePaths`): it is
+    // relative to the worktree's own folder.
+    let admin = fs::canonicalize(worktree.join(target)).map_err(|_| REFUSED)?;
+
+    if admin.parent() != Some(common.join("worktrees").as_path())
+        || !fs::symlink_metadata(&admin).is_ok_and(|meta| meta.is_dir())
+    {
+        return Err(REFUSED.into());
+    }
+
+    // The `.git` file lies in the agent's own writable folder, so it can be rewritten to name another worktree's folder. The
+    // folder it names says whose it is: its `gitdir` file, which the agent cannot write there, points back at this `.git`.
+    if points_back(&admin, &marker) != Some(true) {
+        return Err(REFUSED.into());
+    }
+
+    Ok(GitDirs { common, admin })
+}
+
+/// Whether the `gitdir` file of `admin` names `marker`, the worktree's `.git` file. `None` when it cannot be read.
+fn points_back(admin: &Path, marker: &Path) -> Option<bool> {
+    let file = admin.join("gitdir");
+
+    if fs::symlink_metadata(&file).ok()?.len() > GIT_FILE_MAX_BYTES {
+        return None;
+    }
+
+    let text = fs::read_to_string(&file).ok()?;
+    let named = fs::canonicalize(admin.join(text.lines().next()?.trim())).ok()?;
+
+    Some(named == fs::canonicalize(marker).ok()?)
+}
+
+/// Checks on disk what the main process claims: the container is the folder this app made, and the worktree is a real
+/// folder (no link) that git registered as a linked worktree of the approved folder.
+fn verify_on_disk(
+    consent_path: &str,
+    path: &Path,
+    request: &WorktreeRegistration,
+) -> Result<(), String> {
+    let container = path.parent().ok_or(REFUSED)?;
+    let meta = fs::symlink_metadata(container).map_err(|_| REFUSED)?;
+
+    if !meta.is_dir() {
+        return Err("container_foreign".into());
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+
+        if meta.dev().to_string() != request.container_dev
+            || meta.ino().to_string() != request.container_ino
+        {
+            return Err("container_foreign".into());
+        }
+    }
+
+    #[cfg(not(unix))]
+    let _ = request;
+
+    if !fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir())
+        || fs::canonicalize(path).ok().as_deref() != Some(path)
+    {
+        return Err(REFUSED.into());
+    }
+
+    git_dirs(consent_path, path).map(|_| ())
+}
+
+/// What a terminal in a linked worktree may reach of the repository's git directory. The directories are held open (Linux)
+/// until the terminal has started, as the worktree is.
+pub(crate) struct GitAccess {
+    /// The git directory, read-only: its configuration, HEAD and packed references.
+    pub(crate) readable: PathBuf,
+    /// `objects`, `refs`, `logs` and this worktree's own folder: what a commit writes. Never `hooks` or `config`, which
+    /// act in every worktree of the repository and for the person's own git later.
+    pub(crate) writable: Vec<PathBuf>,
+    _held: Vec<Option<std::fs::File>>,
+}
+
+pub(crate) fn git_access(consent_path: &str, worktree: &Path) -> Result<GitAccess, String> {
+    let changed =
+        || "the repository's git directory changed while the terminal was starting".to_owned();
+    let dirs = git_dirs(consent_path, worktree).map_err(|_| changed())?;
+    let mut held = Vec::new();
+    let (file, readable) = crate::acp_terminal::pin(&dirs.common)?;
+    let mut writable = Vec::new();
+
+    held.push(file);
+
+    for dir in ["objects", "refs", "logs"]
+        .iter()
+        .map(|name| dirs.common.join(name))
+        .chain(std::iter::once(dirs.admin.clone()))
+    {
+        match std::fs::symlink_metadata(&dir) {
+            Ok(meta) if meta.is_dir() => {}
+            // Not made yet (a repository that has never logged a reference): nothing to open.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            _ => return Err(changed()),
+        }
+
+        let (file, path) = crate::acp_terminal::pin(&dir)?;
+
+        held.push(file);
+        writable.push(path);
+    }
+
+    Ok(GitAccess {
+        readable,
+        writable,
+        _held: held,
+    })
+}
+
+impl DeviceState {
+    /// Records a worktree the desktop made for a thread. Refused unless the folder is approved and its switch is on, the
+    /// id and the names are well-formed, and the disk shows what the request says: the folder this app made as the
+    /// container, and a linked worktree of the approved folder at the path made here. Not reachable from the window's
+    /// settings commands or from a call: only the main process calls it.
+    pub fn acp_worktree_register(&self, request: &str) -> Result<AcpWorktree, String> {
+        let request: WorktreeRegistration =
+            serde_json::from_str(request).map_err(|_| "not a worktree registration".to_owned())?;
+
+        if !valid_id(&request.id)
+            || !valid_branch(&request.branch)
+            || !valid_thread_id(&request.thread_id)
+            || !valid_number(&request.container_dev)
+            || !valid_number(&request.container_ino)
+        {
+            return Err(REFUSED.into());
+        }
+
+        let settings = self.settings();
+        let consent = settings
+            .acp_consents
+            .iter()
+            .find(|consent| consent.folder_id == request.folder_id)
+            .ok_or("that folder is not approved for any agent")?;
+
+        if !worktrees_on(&settings, &request.folder_id) {
+            return Err("worktrees are off for that folder".into());
+        }
+
+        let path = worktree_path(&consent.folder_path, &request.id)?;
+
+        verify_on_disk(&consent.folder_path, &path, &request)?;
+
+        let entry = AcpWorktree {
+            branch: request.branch,
+            container_dev: request.container_dev,
+            container_ino: request.container_ino,
+            created_at: now_ms(),
+            folder_id: request.folder_id,
+            id: request.id,
+            path: path.to_string_lossy().into_owned(),
+            thread_id: request.thread_id,
+        };
+
+        // Judged again under the lock: the switch or the approval can have gone while the disk was read.
+        self.change_settings(|settings| {
+            if !worktrees_on(settings, &entry.folder_id)
+                || !settings
+                    .acp_consents
+                    .iter()
+                    .any(|consent| consent.folder_id == entry.folder_id)
+            {
+                return Err("worktrees are off for that folder".into());
+            }
+
+            match settings
+                .acp_worktrees
+                .iter_mut()
+                .find(|known| known.folder_id == entry.folder_id && known.id == entry.id)
+            {
+                Some(known) if known.thread_id != entry.thread_id => {
+                    return Err("that worktree belongs to another thread".into());
+                }
+                Some(known) => *known = entry.clone(),
+                None => {
+                    let in_folder = settings
+                        .acp_worktrees
+                        .iter()
+                        .filter(|known| known.folder_id == entry.folder_id)
+                        .count();
+
+                    if in_folder >= MAX_PER_FOLDER || settings.acp_worktrees.len() >= MAX_WORKTREES
+                    {
+                        return Err("too many worktrees; remove one first".into());
+                    }
+
+                    settings.acp_worktrees.push(entry.clone());
+                }
+            }
+
+            Ok(())
+        })?;
+
+        Ok(entry)
+    }
+
+    /// Forgets a worktree, after the desktop removed its folder (or found it gone). Nothing is deleted here. `false` when
+    /// there was no such entry.
+    pub fn acp_worktree_unregister(&self, folder_id: &str, id: &str) -> Result<bool, String> {
+        self.change_settings(|settings| {
+            let before = settings.acp_worktrees.len();
+
+            settings
+                .acp_worktrees
+                .retain(|worktree| !(worktree.folder_id == folder_id && worktree.id == id));
+
+            Ok(settings.acp_worktrees.len() != before)
+        })
+    }
+
+    /// Where a session of `agent_key` works, by the ids the offers name: the approved folder, or its registered
+    /// worktree when `worktree_id` is given and the folder's switch is on. The session root the checkpoints and the files
+    /// view key by; the answer is a path and never leaves this computer.
+    pub fn acp_session_root(
+        &self,
+        agent_key: &str,
+        folder_id: &str,
+        worktree_id: Option<&str>,
+    ) -> Result<String, String> {
+        consent_for_id(&self.settings(), Some(agent_key), folder_id, worktree_id)
+            .map(|root| root.path().to_owned())
+            .ok_or_else(|| "not approved on this computer".to_owned())
+    }
+}
+
+#[cfg(all(test, unix))]
+pub(crate) mod fixtures;
+#[cfg(all(test, unix))]
+mod terminal_tests;
+#[cfg(all(test, unix))]
+mod tests;

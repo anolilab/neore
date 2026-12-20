@@ -164,6 +164,8 @@ export interface HostSessionInfo {
     nativeSessionId?: string;
     /** For a session the backend started with a saved session id (harness switch S4): whether the agent loaded it, and why not. */
     reattach?: { loaded: boolean; reason?: "load_failed" | "load_unsupported" };
+    /** Set when the session works in a worktree of the folder: the folder's own path is then the worktree's, for what is read from the disk. Stays on this computer: `capSessionInfo` does not post it. */
+    worktreeId?: string;
 }
 
 /**

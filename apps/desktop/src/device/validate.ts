@@ -7,6 +7,7 @@
 
 import path from "node:path";
 
+import { isWorktreeId } from "../acp/worktree";
 import type { HostSpec } from "./types";
 
 /** Matches the backend's per-call input cap with room for the envelope. */
@@ -236,6 +237,26 @@ export const readAcpUpdate = (value: unknown): string => {
 };
 
 export const readAgentKey = (value: unknown): string => text(value, "agent", 40);
+
+const FOLDER_ID = /^[0-9a-f]{16}$/u;
+
+/** An approved folder's opaque id, as the core made it (16 hex digits). */
+export const readFolderId = (value: unknown): string => {
+    if (typeof value !== "string" || !FOLDER_ID.test(value)) {
+        throw new Error("device: folder is invalid");
+    }
+
+    return value;
+};
+
+/** A worktree's id: 8 lower-case hex digits. */
+export const readWorktreeId = (value: unknown): string => {
+    if (typeof value !== "string" || !isWorktreeId(value)) {
+        throw new Error("device: worktree is invalid");
+    }
+
+    return value;
+};
 
 export const readSessionId = (value: unknown): string => text(value, "session", 64);
 

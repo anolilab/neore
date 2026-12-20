@@ -91,6 +91,7 @@ mod command {
     use serde_json::Value;
 
     use crate::acp_call::{id_of, refusal, AcpCommand};
+    use crate::acp_worktree::{consent_for_id, SessionRoot};
     use crate::engine::DeviceState;
     use crate::store::Host;
 
@@ -129,17 +130,12 @@ mod command {
                 Ok(paths) => paths,
                 Err(reason) => return refusal(reason),
             };
-            let settings = self.settings();
-
-            match settings
-                .acp_consents
-                .iter()
-                .find(|consent| consent.folder_id == folder_id)
-            {
-                Some(consent) => Ok(AcpCommand::Commit {
+            // The approved folder itself: a commit names it, never a worktree.
+            match consent_for_id(&self.settings(), None, &folder_id, None) {
+                Some(SessionRoot { consent, .. }) => Ok(AcpCommand::Commit {
                     folder_id,
-                    folder_label: consent.folder_label.clone(),
-                    folder_path: consent.folder_path.clone(),
+                    folder_label: consent.folder_label,
+                    folder_path: consent.folder_path,
                     message,
                     paths,
                 }),

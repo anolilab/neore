@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::acp_permission::AcpPermissions;
+use crate::acp_worktree::{self, FolderFeaturesUpdate};
 use crate::actions::{
     self, canonical_home, plan_builtin, plan_mcp_launch, platform, refused_root, shareable_roots,
     Action, McpLaunch, ShellSettings, MAX_ROOTS,
@@ -710,12 +711,16 @@ impl DeviceState {
                     .host
                     .as_ref()
                     .is_some_and(|host| host.acp_context == Some(true));
+            let enabling_folder = update
+                .folder_features
+                .as_ref()
+                .is_some_and(FolderFeaturesUpdate::enables);
 
-            if enabling
-                && update
-                    .expect_pairing_epoch
-                    .is_some_and(|expected| expected != self.pairing_epoch.load(Ordering::SeqCst))
-            {
+            let pairing_moved = update
+                .expect_pairing_epoch
+                .is_some_and(|expected| expected != self.pairing_epoch.load(Ordering::SeqCst));
+
+            if enabling && pairing_moved {
                 let stays = if update.mcp_import == Some(true) {
                     "importing MCP servers"
                 } else {
@@ -725,6 +730,19 @@ impl DeviceState {
                 return Err(format!(
                     "the pairing changed while you were confirming, so {stays} stays off; confirm again"
                 ));
+            }
+
+            if enabling_folder && pairing_moved {
+                return Err(
+                    "the pairing changed while you were confirming, so the folder's switch stays off; confirm again"
+                        .into(),
+                );
+            }
+
+            // A folder's switch is that account's consent as well, and unlike guidance it cannot be told from a stale
+            // confirmation without the epoch: turning one on names it.
+            if enabling_folder && update.expect_pairing_epoch.is_none() {
+                return Err("a folder switch is turned on from the device window, which names the pairing it read".into());
             }
 
             // The same for a server: what was confirmed for one server is not applied to the server that replaced it, nor after its own
@@ -774,6 +792,10 @@ impl DeviceState {
 
             if let Some(allowed) = update.mcp_import {
                 settings.mcp_import = allowed;
+            }
+
+            if let Some(features) = &update.folder_features {
+                acp_worktree::apply_features(settings, features)?;
             }
 
             if let Some(required) = update.require_shell_sandbox {
@@ -1682,6 +1704,8 @@ pub struct SettingsUpdate {
     /// The `pairing_epoch` the window read before it asked the person: an update that switches guidance on is refused when it is
     /// not the current one. Absent, nothing is checked (switching off never is).
     pub expect_pairing_epoch: Option<u64>,
+    /// One approved folder's switches (worktrees). Turning one on names `expect_pairing_epoch`.
+    pub folder_features: Option<FolderFeaturesUpdate>,
     /// One server's folders and shell policy.
     pub host: Option<HostUpdate>,
     /// Lets the Neore app ask for the review of other tools' MCP config files. Only the local window sends a settings update.
@@ -1699,6 +1723,8 @@ pub struct SettingsUpdate {
 fn revoke_account_consents(settings: &mut Settings) {
     settings.acp_context = false;
     settings.mcp_import = false;
+    // The folders' switches are that account's consent too. The worktrees stay listed.
+    settings.folder_features.clear();
 
     for host in &mut settings.hosts {
         host.acp_context = false;
@@ -3366,6 +3392,11 @@ mod tests {
                 acp_context: true,
                 mcp_import: true,
                 allow_rules: vec!["fs_read".to_owned()],
+                folder_features: [(
+                    "0011223344556677".to_owned(),
+                    crate::acp_worktree::FolderFeatures { worktrees: true },
+                )]
+                .into(),
                 hosts: vec![Host {
                     acp_agents: Vec::new(),
                     acp_consents: Vec::new(),
@@ -3419,6 +3450,8 @@ mod tests {
         // Prompted and rule-approved calls both stop, and the new pairing starts without rules.
         assert!(!state.settings().acp_context);
         assert!(!state.mcp_import_allowed());
+        // The switches of the folders are that account's consent too.
+        assert!(state.settings().folder_features.is_empty());
         // A confirmation read before this pairing is not good for it, though the device is the same.
         assert!(state.settings_view().pairing_epoch > epoch_before);
         // A call prepared before the pairing is judged under consent that has gone, though the device is the same.

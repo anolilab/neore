@@ -259,6 +259,8 @@ export interface DeviceCore {
     acpPrepare: (envelope: string, signature: string) => string;
     /** Reads a file an agent's reply refers to, in Rust: only inside the folder the agent was approved for, only an allowed type. */
     acpReadMedia: (agentKey: string, folder: string, reference: string) => Promise<MediaRead>;
+    /** Where a session works, by the ids the offers name: the approved folder, or its registered worktree. Throws when the core does not cover it. */
+    acpSessionRoot: (agentKey: string, folderId: string, worktreeId?: string) => string;
     acpSign: (envelope: string, signature: string, outcome: string) => string;
     acpSignDetail: (envelope: string, signature: string, detail: string) => string;
     acpSpawnPlanAsync: (agentKey: string, folder: string | null) => Promise<string>;
@@ -271,6 +273,10 @@ export interface DeviceCore {
     acpTerminalWait: (handle: number) => Promise<string>;
     acpUpdate: (update: string) => string;
     acpView: () => string;
+    /** Records a worktree git just made for a thread (JSON). The core makes the path and checks the disk; nothing else writes the registry. */
+    acpWorktreeRegister: (request: string) => string;
+    /** Forgets a worktree once its folder is gone; `false` when none was registered under that folder and id. */
+    acpWorktreeUnregister: (folderId: string, id: string) => boolean;
     auditTail: () => string[];
     denyPrompts: () => void;
     execute: (envelope: string, signature: string) => Promise<string>;

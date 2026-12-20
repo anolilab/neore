@@ -119,8 +119,17 @@ describe("a finished turn's files", () => {
         const read = vi.fn(async () => PNG);
         const events = await collectMedia(optionsFor(fetcher as never, read), "claude", "f1", "Here: ![c](out/chart.png)");
 
-        expect(read).toHaveBeenCalledWith("claude", "f1", "out/chart.png");
+        expect(read).toHaveBeenCalledWith("claude", "f1", "out/chart.png", undefined);
         expect(events).toEqual([{ contentType: "image/png", kind: "media", name: "chart.png", reference: "out/chart.png", size: 7, uploadId: "abcdefghijklmnopqrstu" }]);
+    });
+
+    it("reads from the session's worktree when it runs in one", async () => {
+        const { fetcher } = route();
+        const read = vi.fn(async () => PNG);
+
+        await collectMedia(optionsFor(fetcher as never, read), "claude", "f1", "![c](chart.png)", "0a1b2c3d");
+
+        expect(read).toHaveBeenCalledWith("claude", "f1", "chart.png", "0a1b2c3d");
     });
 
     it("names a file over the cap with its size and uploads nothing", async () => {

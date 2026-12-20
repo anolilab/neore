@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::acp_worktree::{consent_for, git_access, worktree_at};
 use crate::actions::{shareable_roots, SHELL_MAX_TIMEOUT};
 use crate::agent_env::validate_env_var;
 use crate::engine::{now_ms, validate_roots, DeviceState};
@@ -60,10 +61,15 @@ impl DeviceState {
         let Some(folder) = folders.into_iter().next().map(PathBuf::from) else {
             return false;
         };
+        // A worktree is not under a shared folder when its repository is one: it is eligible as its repository's folder is.
+        let eligible = worktree_at(&settings, &folder.to_string_lossy()).map_or_else(
+            || folder.clone(),
+            |root| PathBuf::from(root.consent.folder_path),
+        );
 
         if !shareable_roots(&settings.roots)
             .iter()
-            .any(|root| folder.starts_with(root))
+            .any(|root| eligible.starts_with(root))
         {
             return false;
         }
@@ -87,13 +93,10 @@ impl DeviceState {
             .ok_or("choose a folder")?;
         let (_pinned, writable) = pin(Path::new(&folder))?;
 
-        if !settings
-            .acp_consents
-            .iter()
-            .any(|consent| consent.agent_key == request.agent_key && consent.folder_path == folder)
-        {
+        // The approved folder, or a registered worktree of one whose switch is on: the one function every site uses.
+        let Some(root) = consent_for(&settings, &request.agent_key, &folder) else {
             return Err("that agent is not approved for this folder".into());
-        }
+        };
 
         let folder = PathBuf::from(folder);
         let cwd = match request.cwd.as_deref() {
@@ -117,21 +120,42 @@ impl DeviceState {
         }
 
         let roots = shareable_roots(&settings.roots);
+        // A worktree sits beside its repository, outside the shared folder when the repository is the shared folder, so
+        // it is eligible as the repository's approved folder is.
+        let eligible = if root.worktree.is_some() {
+            PathBuf::from(&root.consent.folder_path)
+        } else {
+            cwd.clone()
+        };
 
         // The command's folder must be one it can write in: a folder the person shares with this computer's tools.
-        if !roots.iter().any(|root| cwd.starts_with(root)) {
+        if !roots.iter().any(|shared| eligible.starts_with(shared)) {
             return Err(
                 "the agent's folder is not one of the shared folders, so a terminal cannot run there"
                     .into(),
             );
         }
 
+        // A linked worktree keeps its objects, branches and index in the repository's git directory: those, and no more of
+        // it, are writable beside the worktree, and the rest is readable so git can find its configuration.
+        let git = match &root.worktree {
+            Some(worktree) => Some(git_access(
+                &root.consent.folder_path,
+                Path::new(&worktree.path),
+            )?),
+            None => None,
+        };
         let support = sandbox::support();
         // The terminal may write only in the folder the person approved for this agent, not in every shared folder: a sibling
         // under the same shared root is not the agent's. The shared roots above decided only whether the folder is eligible.
-        let agent_roots = vec![writable];
+        let mut agent_roots = vec![writable];
+
+        if let Some(git) = &git {
+            agent_roots.extend(git.writable.iter().cloned());
+        }
+
         // `allow_unsandboxed` is false whatever the setting says: where there is no sandbox this refuses.
-        let policy = sandbox::policy_for_call(
+        let mut policy = sandbox::policy_for_call(
             &support,
             false,
             settings.shell_network_tier(),
@@ -139,6 +163,10 @@ impl DeviceState {
             sandbox::home().as_deref(),
         )?
         .ok_or("a terminal runs only in the sandbox, and there is none here")?;
+
+        if let Some(git) = &git {
+            policy.readable.push(git.readable.clone());
+        }
         let cap = request
             .output_byte_limit
             .map_or(MAX_TERMINAL_OUTPUT_BYTES, |limit| {
@@ -188,7 +216,7 @@ fn command_line(line: &str) -> Result<&str, String> {
 /// symlink's target, and the descriptor must still name `folder`. On macOS the Seatbelt rule matches the resolved path of
 /// each access, so a symlink in its place reaches nothing the canonical `folder` does not already cover.
 #[cfg(target_os = "linux")]
-fn pin(folder: &Path) -> Result<(Option<std::fs::File>, PathBuf), String> {
+pub(crate) fn pin(folder: &Path) -> Result<(Option<std::fs::File>, PathBuf), String> {
     use std::os::fd::AsRawFd;
     use std::os::unix::fs::OpenOptionsExt;
 
@@ -208,7 +236,7 @@ fn pin(folder: &Path) -> Result<(Option<std::fs::File>, PathBuf), String> {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn pin(folder: &Path) -> Result<(Option<std::fs::File>, PathBuf), String> {
+pub(crate) fn pin(folder: &Path) -> Result<(Option<std::fs::File>, PathBuf), String> {
     Ok((None, folder.to_path_buf()))
 }
 

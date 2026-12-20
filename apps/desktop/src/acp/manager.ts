@@ -32,9 +32,10 @@ import type { Handshake } from "./protocol";
 import { initialize } from "./protocol";
 import type { SendResult } from "./session";
 import { AgentSession } from "./session";
+import { coveredFolders, coveringFor } from "./session-root";
 import { AgentSignedOutError } from "./signed-out";
 import type { TerminalHost } from "./terminals";
-import type { AcpUpdate, AcpView, ProbeResult, RefusedPrompt, SessionSnapshot, SessionStatus, SessionSummary, SpawnPlan } from "./types";
+import type { AcpApprovals, AcpUpdate, ProbeResult, RefusedPrompt, SessionSnapshot, SessionStatus, SessionSummary, SpawnPlan } from "./types";
 
 /** The window is told about changes at most this often; streamed text would otherwise re-render per chunk. */
 const CHANGE_INTERVAL_MS = 50;
@@ -189,7 +190,7 @@ export interface ManagerOptions {
     /** File-event hooks (`hooks/runner.ts`). Without it, a folder's `.neore/hooks.json` is not looked at. */
     hooks?: { approvals: HookApprovals; forkRetryMs?: number; fs?: HookFs };
     /** The label of the folder the user approved for this agent (never its path), for the backend's thread. Undefined: keep the session on this computer. */
-    hostInfo?: (agentKey: string, folder: string) => Pick<HostSessionInfo, "folderId" | "folderLabel"> | undefined;
+    hostInfo?: (agentKey: string, folder: string) => Pick<HostSessionInfo, "folderId" | "folderLabel" | "worktreeId"> | undefined;
     /** Where sessions say what they measured (child buffering). */
     log?: (message: string) => void;
     /** A monotonic clock in milliseconds, for the build deadline above (default `performance.now`); a test injects its own. */
@@ -690,13 +691,13 @@ export class AcpManager {
      * Ends the sessions the user's approvals no longer cover: an agent that was removed, or a folder whose
      * approval is gone (revoked, or dropped because the agent's command or `PATH` changed).
      */
-    public async closeUnapproved(view: Pick<AcpView, "agents" | "consents">): Promise<void> {
+    public async closeUnapproved(view: AcpApprovals): Promise<void> {
         this.noteApprovalChanges(view);
 
         const covered = (agentKey: string, folder: string): boolean => {
             const hasAgent = view.agents.some((agent) => agent.key === agentKey);
 
-            return hasAgent && view.consents.some((consent) => consent.agentKey === agentKey && consent.folderPath === folder);
+            return hasAgent && coveringFor(view, agentKey, folder) !== undefined;
         };
 
         const closing: Promise<void>[] = [];
@@ -932,11 +933,11 @@ export class AcpManager {
      * Bumps the counter of every agent whose approval, program or install differs from the last view (or that
      * was not seen before, or is gone). Edits of other agents, and of this one's name or variables, bump nothing.
      */
-    private noteApprovalChanges(view: Pick<AcpView, "agents" | "consents">): void {
+    private noteApprovalChanges(view: AcpApprovals): void {
         const next = new Map<string, string>();
 
         for (const agent of view.agents) {
-            const folders = view.consents.filter((consent) => consent.agentKey === agent.key).map((consent) => consent.folderPath);
+            const folders = coveredFolders(view, agent.key);
 
             folders.sort((left, right) => left.localeCompare(right));
 

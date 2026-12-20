@@ -787,6 +787,40 @@ impl DeviceCore {
         to_json(&view)
     }
 
+    /// Records a git worktree the main process just made (`WorktreeRegistration`, JSON; the entry back as JSON). The core
+    /// makes the path itself and checks the disk. Not reachable through `settings_update` or `acp_update`.
+    #[napi]
+    pub fn acp_worktree_register(&self, request: String) -> Result<String> {
+        let entry = self
+            .state
+            .acp_worktree_register(&request)
+            .map_err(Error::from_reason)?;
+
+        to_json(&entry)
+    }
+
+    /// Where a session of this agent works, by the ids the offers name: the approved folder, or its registered worktree when
+    /// `worktree_id` is given and the folder's switch is on. The core alone makes this step; it refuses what it does not cover.
+    #[napi]
+    pub fn acp_session_root(
+        &self,
+        agent_key: String,
+        folder_id: String,
+        worktree_id: Option<String>,
+    ) -> Result<String> {
+        self.state
+            .acp_session_root(&agent_key, &folder_id, worktree_id.as_deref())
+            .map_err(Error::from_reason)
+    }
+
+    /// Forgets a worktree once its folder is gone (`false` when none was registered under that folder and id).
+    #[napi]
+    pub fn acp_worktree_unregister(&self, folder_id: String, id: String) -> Result<bool> {
+        self.state
+            .acp_worktree_unregister(&folder_id, &id)
+            .map_err(Error::from_reason)
+    }
+
     /// A fresh folder for one registry download (its path). Only a file inside it can be installed.
     #[napi]
     pub fn acp_install_stage(&self) -> Result<String> {
