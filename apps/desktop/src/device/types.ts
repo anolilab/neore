@@ -330,6 +330,8 @@ export interface DeviceCore {
     signTurn: (payload: string) => string;
     /** Signs one request to the backend's device upload route; refuses anything that is not an upload request for this computer. */
     signUpload: (payload: string) => string;
+    /** Signs one question or report to the backend's worktree route; refuses anything but worktree ids (or their outcomes) for this computer. */
+    signWorktreeState: (payload: string) => string;
     status: () => string;
     stop: () => void;
 }

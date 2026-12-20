@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import type { Git } from "./commit";
 import { CANCELLED, GIT_MISSING, runGitCommand, TIMED_OUT } from "./commit";
 import type { ContainerIdentity, CreateRequest, WorktreeDependencies, WorktreeReason, WorktreeRequest } from "./worktree";
-import { branchName, containerPath, createWorktree, inspectWorktree, removeWorktree, worktreePath, WorktreeRefused } from "./worktree";
+import { branchName, containerPath, createWorktree, dropEmptyContainer, inspectWorktree, removeWorktree, worktreePath, WorktreeRefused } from "./worktree";
 
 const ID = "0a1b2c3d";
 const OTHER_ID = "ffeeddcc";
@@ -912,8 +912,47 @@ describe(removeWorktree, () => {
         expect(runs.some((args) => args.includes("remove"))).toBe(true);
         expect(runs.flat()).not.toContain("--force");
         expect(runs.flat()).not.toContain("-f");
-        // The container stays, with the identity the registry holds.
+        // The container stays: whether it goes is the registry's call (`removeRegistered`), which knows whether another worktree is left.
         expect(lstatSync(containerPath(fixture.folder)).isDirectory()).toBe(true);
+    });
+
+    describe("taking the container away", () => {
+        it("removes it when it is empty and still the one the registry recorded, and the repository's next worktree is then made again", async () => {
+            const fixture = await makeRepo();
+            const first = await created(fixture);
+
+            expect(await removeWorktree(requestOf(fixture, first.container))).toStrictEqual({ status: "removed" });
+            await dropEmptyContainer(fixture.folder, first.container);
+            expect(existsSync(containerPath(fixture.folder))).toBe(false);
+
+            // The registry is empty now: nothing names the container, and it must not be there to refuse the new one.
+            const again = await created(fixture, { ownBranch: first.branch });
+
+            expect(again.branch).toBe(first.branch);
+            expect(existsSync(again.path)).toBe(true);
+        });
+
+        it("leaves it with anything in it, another worktree included, and when it is not the folder that was recorded", async () => {
+            const fixture = await makeRepo();
+            const first = await created(fixture);
+            const second = await created(fixture, { container: first.container, id: OTHER_ID, live: 1 });
+
+            await dropEmptyContainer(fixture.folder, first.container);
+            expect(lstatSync(containerPath(fixture.folder)).isDirectory()).toBe(true);
+
+            expect(await removeWorktree(requestOf(fixture, first.container))).toStrictEqual({ status: "removed" });
+            expect(await removeWorktree(requestOf(fixture, second.container, OTHER_ID))).toStrictEqual({ status: "removed" });
+
+            // Empty now, but another folder's identity: not this app's to remove.
+            await dropEmptyContainer(fixture.folder, { dev: first.container.dev, ino: `${first.container.ino}0` });
+            expect(lstatSync(containerPath(fixture.folder)).isDirectory()).toBe(true);
+
+            const note = path.join(containerPath(fixture.folder), "note.txt");
+
+            await writeFile(note, "not ours\n");
+            await dropEmptyContainer(fixture.folder, first.container);
+            expect(readFileSync(note, "utf8")).toBe("not ours\n");
+        });
     });
 
     it("answers a folder that is already gone, and drops git's registration of it", async () => {

@@ -146,3 +146,6 @@ export const HOST_CONTEXT_SKILL_READ_BYTES = 8 * 1024 * 1024;
  * has lost the block, and a skills-cache bump that failed (logged, not thrown) never changed the stamp. A digest that did not change sends nothing.
  */
 export const HOST_CONTEXT_RECHECK_MS = 6 * 60 * 60 * 1000;
+
+/** The most worktree ids one question or report of a computer names (`acp/worktree-state.ts`): the computer's own limit, `engine.rs`. */
+export const WORKTREE_STATE_MAX_IDS = 50;

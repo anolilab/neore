@@ -232,6 +232,7 @@ app.post("/hosts/ingest", httpAction(lazy(async () => await import("./acp/http")
 // The same computer asks whether a chat has a fork still being copied, before it sends a prompt typed in its own window
 // (signed like an ingest post; the answer is one boolean). `acp/http.ts#hostForkHoldHttpAction`.
 app.post("/hosts/fork-hold", httpAction(lazy(async () => await import("./acp/http"), "hostForkHoldHttpAction")));
+app.post("/hosts/worktree-state", httpAction(lazy(async () => await import("./acp/http"), "hostWorktreeStateHttpAction")));
 
 // A message into a coding-agent thread from the web or the phone: the owner's bearer, on their own shard
 // (a host thread is never shared, so it always lives there). `acp/send.ts`.

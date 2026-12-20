@@ -101,4 +101,36 @@ describe("a start the backend asked for", () => {
 
         expect(startSession).not.toHaveBeenCalled();
     });
+
+    it("resolves the folder and registers the session inside the worktree's lock, and takes none for a start with no worktree", async () => {
+        const order: string[] = [];
+        const { deps, startSession } = dependenciesFor(async () => {
+            order.push("folder");
+
+            return "/code/repo.neore-worktrees/0a1b2c3d";
+        });
+
+        startSession.mockImplementation(async () => {
+            order.push("session");
+
+            return "local-1";
+        });
+
+        const worktreeLock = vi.fn(async (_key: string, work: () => Promise<unknown>) => {
+            order.push("lock");
+
+            const result = await work();
+
+            order.push("unlock");
+
+            return result;
+        });
+
+        await runRequestedStart(WORKTREE_COMMAND, { ...deps, worktreeLock } as never);
+        expect(worktreeLock).toHaveBeenCalledWith("f1/0a1b2c3d", expect.any(Function));
+        expect(order).toEqual(["lock", "folder", "session", "unlock"]);
+
+        await runRequestedStart(COMMAND, { ...deps, worktreeLock } as never);
+        expect(worktreeLock).toHaveBeenCalledOnce();
+    });
 });

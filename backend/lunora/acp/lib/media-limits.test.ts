@@ -10,10 +10,17 @@ import { describe, expect, it } from "vitest";
 
 import { uploadLimitFor } from "../../lib/chat-upload";
 import { UPLOAD_ALLOWED_MIME } from "../../vault/lib/file-constants";
-import { HOST_MEDIA_IMAGE_MIME_TYPES, HOST_MEDIA_MAX_BYTES, HOST_MEDIA_MAX_INLINE_IMAGE_BYTES, HOST_MEDIA_MIME_TYPES } from "./constants";
+import {
+    HOST_MEDIA_IMAGE_MIME_TYPES,
+    HOST_MEDIA_MAX_BYTES,
+    HOST_MEDIA_MAX_INLINE_IMAGE_BYTES,
+    HOST_MEDIA_MIME_TYPES,
+    WORKTREE_STATE_MAX_IDS,
+} from "./constants";
 
 const rust = readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src/media.rs"), "utf8");
 const MIB = 1024 * 1024;
+const WORKTREE_IDS_LIMIT = /const WORKTREE_STATE_MAX_IDS: usize = (\d+);/u;
 
 const constant = (name: string): number => {
     const match = new RegExp(String.raw`pub const ${name}: u64 = (\d+) \* 1024 \* 1024;`, "u").exec(rust);
@@ -48,5 +55,14 @@ describe("a host's file limits", () => {
         }
 
         expect(HOST_MEDIA_MAX_INLINE_IMAGE_BYTES).toBeLessThan(HOST_MEDIA_MAX_BYTES);
+    });
+});
+
+describe("the most worktree ids one question names", () => {
+    it("is the same number in the desktop core, which signs no more, and the backend, which takes no more", () => {
+        const engine = readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src/engine.rs"), "utf8");
+        const match = WORKTREE_IDS_LIMIT.exec(engine);
+
+        expect(Number(match?.[1])).toBe(WORKTREE_STATE_MAX_IDS);
     });
 });

@@ -3462,6 +3462,13 @@
           ],
           "unique": false
         },
+        "by_deviceId_worktreeId": {
+          "fields": [
+            "deviceId",
+            "worktreeId"
+          ],
+          "unique": false
+        },
         "by_forkSourceThreadId": {
           "fields": [
             "forkSourceThreadId"

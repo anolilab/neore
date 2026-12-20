@@ -1,4 +1,6 @@
 import type { AcpApprovals, AcpConsent, AcpWorktree } from "./types";
+import type { WorktreeLocks } from "./worktree-locks";
+import { worktreeKey } from "./worktree-locks";
 
 /**
  * Which approval covers a session's folder, for the main process to keep the right sessions open. The core decides
@@ -69,6 +71,22 @@ export const commitFolder = (view: AcpApprovals, target: CommitTarget): string |
     const { id, path } = target.worktree;
 
     return coveredWorktrees(view).find((covering) => covering.worktree.folderId === target.folderId && covering.worktree.id === id && covering.worktree.path === path)?.worktree.path;
+};
+
+/**
+ * Registers a worktree's commit run (`begin`) inside the worktree's lock, as a session start does, and judges the registration again there: a
+ * removal that holds the lock finishes first (the worktree is then gone: `undefined`), and one that waits for it finds the run and does not remove.
+ */
+export const beginCommitInWorktree = async <Run>(locks: WorktreeLocks, target: CommitTarget, view: () => AcpApprovals, begin: (folder: string) => Run): Promise<Run | undefined> => {
+    if (target.worktree === undefined) {
+        return undefined;
+    }
+
+    return await locks.run(worktreeKey(target.folderId, target.worktree.id), async () => {
+        const folder = commitFolder(view(), target);
+
+        return folder === undefined ? undefined : begin(folder);
+    });
 };
 
 /** Every folder some approved agent may work in now, whichever agent: the approved folders and the registered worktrees of those whose switch is on. */
