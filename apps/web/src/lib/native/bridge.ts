@@ -133,11 +133,10 @@ export interface NativeNotification extends NativeNotifyOptions {
  * its window is focused, so callers need not check visibility. Never throws: a
  * notification is best-effort and must not break the flow that triggered it.
  */
-export const notifyNative = async ({ alwaysShow, body, dedupeKey, path, tag, title }: NativeNotification): Promise<void> => {
+export const notifyNative = async ({ body, title, ...options }: NativeNotification): Promise<void> => {
     try {
-        const hasOptions = alwaysShow !== undefined || dedupeKey !== undefined || path !== undefined || tag !== undefined;
-
-        await (hasOptions ? getNative()?.notify(title, body, { alwaysShow, dedupeKey, path, tag }) : getNative()?.notify(title, body));
+        // Always the three-argument call: no shell can tell the arities apart (an older preload ignores a third argument).
+        await getNative()?.notify(title, body, { ...options });
     } catch {
         // Permission denied (not the app's origin), notifications disabled, …
     }

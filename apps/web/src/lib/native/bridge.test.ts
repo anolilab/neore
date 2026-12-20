@@ -108,8 +108,8 @@ describe("inside the desktop shell", () => {
         await notifyNative({ body: "Reply ready", title: "Neore" });
         await notifyNative({ title: "Only a title" });
 
-        expect(native.notify).toHaveBeenNthCalledWith(1, "Neore", "Reply ready");
-        expect(native.notify).toHaveBeenNthCalledWith(2, "Only a title", undefined);
+        expect(native.notify).toHaveBeenNthCalledWith(1, "Neore", "Reply ready", {});
+        expect(native.notify).toHaveBeenNthCalledWith(2, "Only a title", undefined, {});
     });
 
     it("hands the click path, dedupe key and alwaysShow to the shell, and only those", async () => {
