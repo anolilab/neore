@@ -15973,6 +15973,10 @@ msgstr "Archivia in un altro progetto"
 msgid "File input"
 msgstr "Input file"
 
+#: src/features/chat/host/host-folder-chip.tsx
+msgid "File manager"
+msgstr "Gestore file"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "File patterns, one per line"
 msgstr "Pattern di file, uno per riga"
@@ -16394,7 +16398,7 @@ msgstr "Attiva la ricerca"
 msgid "folder"
 msgstr "cartella"
 
-#: src/features/chat/host/host-context-row.tsx
+#: src/features/chat/host/host-folder-chip.tsx
 msgid "Folder"
 msgstr "Cartella"
 
@@ -23613,6 +23617,10 @@ msgstr "Neore Chat è un'app di chat AI moderna. Chatta con i modelli più recen
 msgid "Neore Chat Tutorials"
 msgstr "Tutorial di Neore Chat"
 
+#: src/features/chat/host/host-folder-chip.tsx
+msgid "Neore could not open it"
+msgstr "Neore non è riuscito ad aprirlo"
+
 #: src/features/marketing/components/gateway-navbar.tsx
 msgid "Neore Gateway - Unified LLM API"
 msgstr "Neore Gateway - API LLM unificata"
@@ -25891,6 +25899,10 @@ msgstr "Apri documento"
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "Open Evals"
 msgstr "Apri Valutazioni"
+
+#: src/features/chat/host/host-folder-chip.tsx
+msgid "Open folder {folderLabel}"
+msgstr "Apri la cartella {folderLabel}"
 
 #: src/features/changelog/components/changelog-panel.tsx
 msgid "Open full changelog"
@@ -36269,6 +36281,10 @@ msgstr "Non ha funzionato. Riprova."
 msgid "That did not work. Try again."
 msgstr "Non ha funzionato. Riprova."
 
+#: src/features/chat/host/host-folder-chip.tsx
+msgid "That editor is not installed"
+msgstr "Quell’editor non è installato"
+
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "That folder is already shared with this server."
 msgstr "Questa cartella è già condivisa con questo server."
@@ -36288,6 +36304,9 @@ msgstr "Quella cartella non è la radice di un repository git."
 #: src/features/chat/host/worktree-reasons.ts
 msgid "That folder is not the top of a plain git repository."
 msgstr "Quella cartella non è la radice di un normale repository git."
+#: src/features/chat/host/host-folder-chip.tsx
+msgid "That folder is not there any more"
+msgstr "Quella cartella non esiste più"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "That folder is the server's home folder or a folder above it. Choose a folder inside it."

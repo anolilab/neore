@@ -27,6 +27,8 @@ export interface NativeBridge {
     getSystemAccentColor?: () => Promise<string | null>;
     /** The page's own questions to this computer, apart from the signed device relay. Only with the `mcp-import` capability. */
     hostLocal?: NativeHostLocal;
+    /** Which targets can open a folder of this computer. Only with the `open-folder` capability. */
+    listOpenTargets?: (request: { deviceId: string }) => Promise<unknown>;
     /** `options` need a shell that has them: an older one shows the notification and ignores them. */
     notify: (title: string, body?: string, options?: NativeNotifyOptions) => Promise<void>;
     onCompose: (handler: () => void) => UnlistenFunction;
@@ -41,6 +43,8 @@ export interface NativeBridge {
     onSignIn: (handler: () => void) => UnlistenFunction;
     /** Each change of the OS accent colour. Only with the `system-accent` capability. */
     onSystemAccentColor?: (handler: (hex: string | null) => void) => UnlistenFunction;
+    /** Opens a host thread's folder, by ids only. Only with the `open-folder` capability. */
+    openFolder?: (request: { deviceId: string; folderId: string; target: string }) => Promise<unknown>;
     openPageWindow: (pageId: string) => Promise<void>;
     openThreadWindow: (threadId: string) => Promise<void>;
     /** The dock / launcher badge count. Optional: older shells lack it. */
@@ -208,6 +212,65 @@ export const openPageWindow = async (pageId: string): Promise<boolean> => {
         await getNative()?.openPageWindow(pageId);
 
         return true;
+    } catch {
+        return false;
+    }
+};
+
+/** A place the shell can open a folder with: an id the shell knows and a label to show. Never a command. */
+export interface NativeOpenTarget {
+    id: string;
+    label: string;
+}
+
+export type NativeOpenFolderReason = "editor-missing" | "failed" | "folder-gone";
+
+export type NativeOpenFolderResult = { ok: true } | { ok: false; reason: NativeOpenFolderReason };
+
+const OPEN_REASONS: ReadonlySet<string> = new Set(["editor-missing", "failed", "folder-gone"]);
+
+/**
+ * The file manager and the installed editors that can open a folder of the computer `deviceId`, the last pick first. `[]` outside
+ * the shell, without the `open-folder` capability, and for a computer that is not this one (the shell compares the id itself).
+ */
+export const listOpenTargets = async (deviceId: string): Promise<NativeOpenTarget[]> => {
+    const native = getNative();
+
+    if (!hasNativeCapability("open-folder") || typeof native?.listOpenTargets !== "function") {
+        return [];
+    }
+
+    try {
+        const targets = await native.listOpenTargets({ deviceId });
+
+        return Array.isArray(targets)
+            ? targets.filter((target): target is NativeOpenTarget => typeof target?.id === "string" && typeof target.label === "string")
+            : [];
+    } catch {
+        return [];
+    }
+};
+
+/**
+ * Opens the folder with the id `folderId` of the computer `deviceId` in the target `target` (an id from `listOpenTargets`). The page
+ * names ids only: the shell finds the path and the program. `false` without the `open-folder` capability or when the call throws.
+ */
+export const openFolder = async (request: { deviceId: string; folderId: string; target: string }): Promise<NativeOpenFolderResult | false> => {
+    const native = getNative();
+
+    if (!hasNativeCapability("open-folder") || typeof native?.openFolder !== "function") {
+        return false;
+    }
+
+    try {
+        const result = (await native.openFolder(request)) as { ok?: unknown; reason?: unknown } | undefined;
+
+        if (result?.ok === true) {
+            return { ok: true };
+        }
+
+        // An unknown reason from a newer shell reads as the generic one.
+        return { ok: false, reason: OPEN_REASONS.has(String(result?.reason)) ? (result?.reason as NativeOpenFolderReason) : "failed" };
     } catch {
         return false;
     }

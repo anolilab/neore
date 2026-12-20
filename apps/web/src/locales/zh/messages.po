@@ -15973,6 +15973,10 @@ msgstr "归档到其他项目"
 msgid "File input"
 msgstr "文件输入"
 
+#: src/features/chat/host/host-folder-chip.tsx
+msgid "File manager"
+msgstr "文件管理器"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "File patterns, one per line"
 msgstr "文件模式（每行一个）"
@@ -16394,7 +16398,7 @@ msgstr "聚焦搜索"
 msgid "folder"
 msgstr "文件夹"
 
-#: src/features/chat/host/host-context-row.tsx
+#: src/features/chat/host/host-folder-chip.tsx
 msgid "Folder"
 msgstr "文件夹"
 
@@ -23613,6 +23617,10 @@ msgstr "Neore Chat 是一款现代 AI 聊天应用。在一个地方与最新的
 msgid "Neore Chat Tutorials"
 msgstr "Neore Chat 教程"
 
+#: src/features/chat/host/host-folder-chip.tsx
+msgid "Neore could not open it"
+msgstr "Neore 无法打开它"
+
 #: src/features/marketing/components/gateway-navbar.tsx
 msgid "Neore Gateway - Unified LLM API"
 msgstr "Neore Gateway - 统一 LLM API"
@@ -25891,6 +25899,10 @@ msgstr "打开文档"
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "Open Evals"
 msgstr "打开评测"
+
+#: src/features/chat/host/host-folder-chip.tsx
+msgid "Open folder {folderLabel}"
+msgstr "打开文件夹 {folderLabel}"
 
 #: src/features/changelog/components/changelog-panel.tsx
 msgid "Open full changelog"
@@ -36269,6 +36281,10 @@ msgstr "操作未成功。请重试。"
 msgid "That did not work. Try again."
 msgstr "未成功。请重试。"
 
+#: src/features/chat/host/host-folder-chip.tsx
+msgid "That editor is not installed"
+msgstr "未安装该编辑器"
+
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "That folder is already shared with this server."
 msgstr "该文件夹已与此服务器共享。"
@@ -36288,6 +36304,9 @@ msgstr "该文件夹不是 git 仓库的根目录。"
 #: src/features/chat/host/worktree-reasons.ts
 msgid "That folder is not the top of a plain git repository."
 msgstr "该文件夹不是普通 git 仓库的顶层目录。"
+#: src/features/chat/host/host-folder-chip.tsx
+msgid "That folder is not there any more"
+msgstr "该文件夹已不存在"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "That folder is the server's home folder or a folder above it. Choose a folder inside it."
