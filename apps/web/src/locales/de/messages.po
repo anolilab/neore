@@ -12840,7 +12840,7 @@ msgstr "Jede Minute startet der Scheduler die fälligen Läufe für den aktuelle
 
 #: src/features/projects/components/project-worktree-option.tsx
 msgid "Each new coding-agent thread in this project works in its own copy of the folder, on a branch of its own, so two threads in one repository do not edit the same files. In an organization's project this is your own choice, and no one else sees it."
-msgstr "Jeder neue Coding-Agent-Thread in diesem Projekt arbeitet in einer eigenen Kopie des Ordners auf einem eigenen Branch, damit zwei Threads in einem Repository nicht dieselben Dateien ändern. In einem Projekt einer Organisation ist das Ihre eigene Entscheidung, und niemand sonst sieht sie."
+msgstr "Jeder neue Coding-Agent-Thread in diesem Projekt arbeitet in einer eigenen Kopie des Ordners auf einem eigenen Branch, damit zwei Threads in einem Repository nicht dieselben Dateien ändern. In einem Projekt einer Organisation ist das deine eigene Entscheidung, und niemand sonst sieht sie."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Each participant runs with its own instructions, model and tools, and each speaker's usage is recorded on its own."
@@ -19693,7 +19693,7 @@ msgstr "Er beginnt beim letzten Commit des Ordners. Änderungen im Ordner, die n
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "It still holds work that is not committed, so it was not removed. Open the folder on that computer to look at it."
-msgstr "Er enthält noch Arbeit, die nicht committet ist, und wurde deshalb nicht entfernt. Öffnen Sie den Ordner auf diesem Computer, um ihn anzusehen."
+msgstr "Er enthält noch Arbeit, die nicht committet ist, und wurde deshalb nicht entfernt. Öffne den Ordner auf diesem Computer, um ihn anzusehen."
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "It was not saved. Paste it again and save."
@@ -36235,7 +36235,7 @@ msgstr "Diese Commit-Nachricht ist zu lang."
 
 #: src/features/chat/host/start-refusal.ts
 msgid "That computer cannot run this thread in its own worktree. Update the Neore app on it, or start the thread from a computer that can."
-msgstr "Dieser Computer kann diesen Thread nicht in einem eigenen Worktree ausführen. Aktualisieren Sie die Neore-App darauf oder starten Sie den Thread von einem Computer, der das kann."
+msgstr "Dieser Computer kann diesen Thread nicht in einem eigenen Worktree ausführen. Aktualisiere die Neore-App darauf oder starte den Thread von einem Computer, der das kann."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "That computer is busy. Try again in a moment."
@@ -36706,7 +36706,7 @@ msgstr "Die Änderung ist zu groß, um sie vollständig anzuzeigen."
 
 #: src/features/projects/components/project-worktree-option.tsx
 msgid "The change was not saved. Try again."
-msgstr "Die Änderung wurde nicht gespeichert. Versuchen Sie es erneut."
+msgstr "Die Änderung wurde nicht gespeichert. Versuche es erneut."
 
 #: src/features/chat/host/host-options.tsx
 msgid "the change was refused"
@@ -37765,7 +37765,7 @@ msgstr "Es gibt keine Einträge zum Anzeigen."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There are too many worktrees; remove one first."
-msgstr "Es gibt zu viele Worktrees; entfernen Sie zuerst einen."
+msgstr "Es gibt zu viele Worktrees; entferne zuerst einen."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There is not enough free disk space for another worktree."
@@ -39317,7 +39317,7 @@ msgstr "Zu viele neue Kontexte in kurzer Zeit. Versuche es in einer Minute erneu
 
 #: src/features/projects/components/project-worktree-option.tsx
 msgid "Too many projects have this turned on. Turn it off in one first."
-msgstr "Zu viele Projekte haben dies eingeschaltet. Schalten Sie es zuerst in einem aus."
+msgstr "Zu viele Projekte haben dies eingeschaltet. Schalte es zuerst in einem aus."
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "Too many pull requests were opened lately. The branch is pushed; try again in a while."
@@ -39870,7 +39870,7 @@ msgstr "Aktiviere Erinnerungen, um eine Datei zu importieren."
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "Turn on Worktrees for this folder under Folder features, in the Neore desktop app on that computer. Until then, new threads in a project that asks for worktrees cannot start there."
-msgstr "Schalten Sie Worktrees für diesen Ordner unter „Ordnerfunktionen“ in der Neore-Desktop-App auf diesem Computer ein. Bis dahin können neue Threads in einem Projekt, das Worktrees verlangt, dort nicht starten."
+msgstr "Schalte Worktrees für diesen Ordner unter „Ordnerfunktionen“ in der Neore-Desktop-App auf diesem Computer ein. Bis dahin können neue Threads in einem Projekt, das Worktrees verlangt, dort nicht starten."
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Turns these tools off:"
