@@ -80,6 +80,7 @@ import {
     buildSummaryPrompt,
     clampSummary,
     planSummary,
+    quotableTypedText,
     renderTranscript,
     SUMMARIES_KEPT_PER_THREAD,
     SUMMARY_MAX_OUTPUT_TOKENS,
@@ -395,7 +396,7 @@ export const prepareThreadSummary = internalMutation
                 const role = (row.message as { role?: string } | undefined)?.role ?? "assistant";
 
                 // A tool result has no words of its own; an assistant row that also called a tool keeps its text.
-                return { role, text: role === "tool" ? undefined : row.text };
+                return { role, text: role === "tool" ? undefined : row.text, typedText: quotableTypedText(row, thread.userId) };
             }),
         );
         const covered = slice[consumed - 1];

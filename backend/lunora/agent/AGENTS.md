@@ -38,7 +38,7 @@
   delete must erase too), and the reader re-applies the same rules and ignores a
   cover further than `SUMMARY_READ_REACH_ROWS` back. The GDPR export carries them
   per conversation (`contextSummaries`). Not `threads.summary` — that is the
-  user-triggered, thread-wide `createSummarizeChat` output.
+  user-triggered, thread-wide `createSummarizeChat` output. The prompt quotes only user turns carrying `typed` (`renderTranscript`, from `typedText` through `quotableTypedText`, never model output): not-typed marks, guest text, a goal's continuation and another author get none; keep it in step with `chat/execute.ts` and `memory/functions.ts`.
 
 - **In-thread branches** (regenerate / edit → "‹ 2/3 ›") — pure model and
   rules in `backend/lunora/agent/branch-tree.ts` (incl. `resolveBranchParent`,
