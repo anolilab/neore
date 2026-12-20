@@ -463,6 +463,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 sessionsChanged();
             },
             openPreviewWindow,
+            openSessions: { closed: (sessionId) => core.acpSessionClosed(sessionId), opened: (sessionId) => core.acpSessionOpened(sessionId) },
             // Off the main thread: the plan hashes an installed npm agent's files before it answers.
             plan: async (agentKey, folder) => JSON.parse(await core.acpSpawnPlanAsync(agentKey, folder)) as SpawnPlan,
             sleepLock,

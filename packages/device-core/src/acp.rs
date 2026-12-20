@@ -857,6 +857,27 @@ impl DeviceState {
         self.acp_permissions.cancel_session(session_id);
     }
 
+    /// The desktop says the agent of a session a verified `acp_start` announced has started. `false` for any other id:
+    /// a session the core was never told of cannot be opened by the report alone.
+    pub fn acp_session_opened(&self, session_id: &str) -> bool {
+        self.acp_sessions.opened(session_id)
+    }
+
+    /// The session ended, or its start failed. Idempotent.
+    pub fn acp_session_closed(&self, session_id: &str) {
+        self.acp_sessions.closed(session_id);
+    }
+
+    /// The open session of this id with its identity and serial, or `None`.
+    pub fn acp_open_session(&self, session_id: &str) -> Option<crate::acp_sessions::OpenSession> {
+        self.acp_sessions.get(session_id)
+    }
+
+    /// Whether the session is still the one `serial` named (see [`crate::acp_sessions`]).
+    pub fn acp_session_still_open(&self, session_id: &str, serial: u64) -> bool {
+        self.acp_sessions.still_open(session_id, serial)
+    }
+
     pub(crate) fn acp_decline_all(&self) {
         let answers = self.acp_permissions.decline_all();
 

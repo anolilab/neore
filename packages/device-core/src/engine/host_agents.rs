@@ -677,6 +677,9 @@ mod tests {
         assert_eq!(agent_label, "Claude Code on build-box");
         assert_eq!(folder_path, "/srv/app");
 
+        // A server's session runs elsewhere: the core does not track it, so a report cannot open it.
+        assert!(!state.acp_session_opened("s1"));
+
         // The desktop's own secret does not sign for a server, and the server's does not sign for the desktop.
         assert!(state
             .acp_prepare(&call(
