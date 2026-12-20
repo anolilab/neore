@@ -421,96 +421,6 @@ describe.skipIf(process.platform === "win32")("a terminal on a server", () => {
         expect(lastWindow().webContents.send).toHaveBeenCalledWith(TERMINAL_EVENT.exit, { crashed: false, exitCode: 255, host: "deploy@build.example.com" });
     });
 
-    describe("a copy the program asks for (OSC 52)", () => {
-        const programCopy = (text = "from the server") => invoke(TERMINAL_CHANNEL.programCopy, pageEvent(), text);
-
-        beforeEach(async () => {
-            await terminals.openSsh(server());
-            await startShell();
-        });
-
-        it("is refused without a grant, and copies nothing", async () => {
-            expect(await programCopy()).toBe(false);
-            expect(fake.copied).toEqual([]);
-        });
-
-        it("goes through once the user allowed this session", async () => {
-            await invoke(TERMINAL_CHANNEL.allowProgramCopy, pageEvent());
-
-            expect(await programCopy()).toBe(true);
-            expect(fake.copied).toEqual(["from the server"]);
-        });
-
-        it("still validates the text once allowed", async () => {
-            await invoke(TERMINAL_CHANNEL.allowProgramCopy, pageEvent());
-
-            expect(() => programCopy(42 as unknown as string)).toThrow("invalid");
-        });
-
-        it("is revoked when the shell ends, so a new shell must be allowed again", async () => {
-            await invoke(TERMINAL_CHANNEL.allowProgramCopy, pageEvent());
-            hosts[0]?.emit({ exitCode: 255, signal: 0, type: "exit" });
-
-            // Before the next start: starting a shell must not be what takes the grant away.
-            expect(await programCopy()).toBe(false);
-
-            await startShell();
-
-            expect(await programCopy()).toBe(false);
-            expect(fake.copied).toEqual([]);
-        });
-
-        it("is refused once the shell has ended, even if it was never allowed", async () => {
-            hosts[0]?.emit({ exitCode: 255, signal: 0, type: "exit" });
-
-            expect(await programCopy()).toBe(false);
-            expect(fake.copied).toEqual([]);
-        });
-
-        it("is revoked when the page reloads", async () => {
-            await invoke(TERMINAL_CHANNEL.allowProgramCopy, pageEvent());
-            loadEvent(lastWindow(), "did-start-loading");
-
-            expect(await programCopy()).toBe(false);
-
-            await startShell();
-
-            expect(await programCopy()).toBe(false);
-            expect(fake.copied).toEqual([]);
-        });
-
-        it("is gone with the window, and a reopened window starts without it", async () => {
-            const win = lastWindow();
-
-            await invoke(TERMINAL_CHANNEL.allowProgramCopy, pageEvent());
-            win.close();
-
-            expect(() => invoke(TERMINAL_CHANNEL.programCopy, pageEvent(win), "x")).toThrow("not a terminal window");
-
-            await terminals.openSsh(server());
-            await startShell();
-
-            expect(await programCopy()).toBe(false);
-        });
-
-        it("cannot be granted before a shell runs", async () => {
-            hosts[0]?.emit({ exitCode: 0, signal: 0, type: "exit" });
-
-            expect(() => invoke(TERMINAL_CHANNEL.allowProgramCopy, pageEvent())).toThrow("no server session");
-        });
-
-        it("leaves the user's own copy alone: it works without a grant", async () => {
-            await invoke(TERMINAL_CHANNEL.copy, pageEvent(), "selected text");
-
-            expect(fake.copied).toEqual(["selected text"]);
-        });
-
-        it("is refused for the site, which has no such channel", () => {
-            expect(() => invoke(TERMINAL_CHANNEL.programCopy, siteEvent(), "x")).toThrow("not a terminal window");
-            expect(() => invoke(TERMINAL_CHANNEL.allowProgramCopy, siteEvent())).toThrow("not a terminal window");
-        });
-    });
-
     it("keeps the channels the local terminal has: the site cannot drive it, and a local shell reports no host", async () => {
         await terminals.openSsh(server());
 
@@ -639,19 +549,111 @@ describe("a session", () => {
         expect(hosts).toHaveLength(2);
     });
 
-    it("lets a program copy in a local shell without a grant, and has nothing to grant", async () => {
-        await startShell();
-
-        expect(await invoke(TERMINAL_CHANNEL.programCopy, pageEvent(), "from a local program")).toBe(true);
-        expect(fake.copied).toEqual(["from a local program"]);
-        expect(() => invoke(TERMINAL_CHANNEL.allowProgramCopy, pageEvent())).toThrow("no server session");
-    });
-
     it("copies to and pastes from the clipboard for the window only", async () => {
         await invoke(TERMINAL_CHANNEL.copy, pageEvent(), "selected text");
 
         expect(fake.copied).toEqual(["selected text"]);
         expect(await invoke(TERMINAL_CHANNEL.paste, pageEvent())).toBe("from-clipboard");
+    });
+});
+
+const SSH_ARGS_FOR_COPY = ["-o", "StrictHostKeyChecking=yes", "-t", "--", "build.example.com"];
+const copyServer = () => {
+    return { args: async () => SSH_ARGS_FOR_COPY, attach: async () => SSH_ARGS_FOR_COPY, deviceId: "host-1", label: "deploy@build.example.com" };
+};
+
+// A program's copy needs the user's grant in every kind of window: anything a shell prints can send it, `ssh` output included.
+describe.each([
+    { kind: "a local shell", open: async () => terminals.open(folder), skip: false },
+    { kind: "a shell on a server", open: async () => terminals.openSsh(copyServer()), skip: process.platform === "win32" },
+])("a copy the program asks for (OSC 52) in $kind", ({ open, skip }) => {
+    const programCopy = (text = "from the program") => invoke(TERMINAL_CHANNEL.programCopy, pageEvent(), text);
+
+    beforeEach(async () => {
+        await open();
+        await startShell();
+    });
+
+    it.skipIf(skip)("is refused without a grant, and copies nothing", async () => {
+        expect(await programCopy()).toBe(false);
+        expect(fake.copied).toEqual([]);
+    });
+
+    it.skipIf(skip)("goes through once the user allowed this shell", async () => {
+        await invoke(TERMINAL_CHANNEL.allowProgramCopy, pageEvent());
+
+        expect(await programCopy()).toBe(true);
+        expect(fake.copied).toEqual(["from the program"]);
+    });
+
+    it.skipIf(skip)("still validates the text once allowed", async () => {
+        await invoke(TERMINAL_CHANNEL.allowProgramCopy, pageEvent());
+
+        expect(() => programCopy(42 as unknown as string)).toThrow("invalid");
+    });
+
+    it.skipIf(skip)("is revoked when the shell ends, so a new shell must be allowed again", async () => {
+        await invoke(TERMINAL_CHANNEL.allowProgramCopy, pageEvent());
+        hosts[0]?.emit({ exitCode: 255, signal: 0, type: "exit" });
+
+        // Before the next start: starting a shell must not be what takes the grant away.
+        expect(await programCopy()).toBe(false);
+
+        await startShell();
+
+        expect(await programCopy()).toBe(false);
+        expect(fake.copied).toEqual([]);
+    });
+
+    it.skipIf(skip)("is refused once the shell has ended, even if it was never allowed", async () => {
+        hosts[0]?.emit({ exitCode: 255, signal: 0, type: "exit" });
+
+        expect(await programCopy()).toBe(false);
+        expect(fake.copied).toEqual([]);
+    });
+
+    it.skipIf(skip)("is revoked when the page reloads", async () => {
+        await invoke(TERMINAL_CHANNEL.allowProgramCopy, pageEvent());
+        loadEvent(lastWindow(), "did-start-loading");
+
+        expect(await programCopy()).toBe(false);
+
+        await startShell();
+
+        expect(await programCopy()).toBe(false);
+        expect(fake.copied).toEqual([]);
+    });
+
+    it.skipIf(skip)("is gone with the window, and a reopened window starts without it", async () => {
+        const win = lastWindow();
+
+        await invoke(TERMINAL_CHANNEL.allowProgramCopy, pageEvent());
+        win.close();
+
+        expect(() => invoke(TERMINAL_CHANNEL.programCopy, pageEvent(win), "x")).toThrow("not a terminal window");
+
+        await open();
+        await startShell();
+
+        expect(await programCopy()).toBe(false);
+        expect(fake.copied).toEqual([]);
+    });
+
+    it.skipIf(skip)("cannot be granted before a shell runs", async () => {
+        hosts[0]?.emit({ exitCode: 0, signal: 0, type: "exit" });
+
+        expect(() => invoke(TERMINAL_CHANNEL.allowProgramCopy, pageEvent())).toThrow("no running shell");
+    });
+
+    it.skipIf(skip)("leaves the user's own copy alone: it works without a grant", async () => {
+        await invoke(TERMINAL_CHANNEL.copy, pageEvent(), "selected text");
+
+        expect(fake.copied).toEqual(["selected text"]);
+    });
+
+    it.skipIf(skip)("is refused for the site, which has no such channel", () => {
+        expect(() => invoke(TERMINAL_CHANNEL.programCopy, siteEvent(), "x")).toThrow("not a terminal window");
+        expect(() => invoke(TERMINAL_CHANNEL.allowProgramCopy, siteEvent())).toThrow("not a terminal window");
     });
 });
 
