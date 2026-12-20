@@ -26,6 +26,8 @@ const vHostSessionView = v.object({
     capabilities: v.optional(vCapabilityReport),
     createdAt: v.number(),
     deviceId: v.string(),
+    // The folder's id on its computer (a hash of its path, never the path): the desktop app finds the folder by it.
+    folderId: v.string(),
     folderLabel: v.string(),
     lastEventAt: v.optional(v.number()),
     status: vAcpSessionStatus,
@@ -48,6 +50,8 @@ const vHostSessionDetail = v.object({
     capabilities: v.optional(vCapabilityReport),
     createdAt: v.number(),
     deviceId: v.string(),
+    // The folder's id on its computer (a hash of its path, never the path): the desktop app finds the folder by it.
+    folderId: v.string(),
     folderLabel: v.string(),
     // The reason and the stream of the newest turn that ended. Unlike `lastEndReason`, these stay set while a newer turn runs,
     // so a client can still see how the turn before it ended.
@@ -72,6 +76,7 @@ const toView = (row: {
     capabilities?: Infer<typeof vCapabilityReport>;
     createdAt: number;
     deviceId: unknown;
+    folderId: string;
     folderLabel: string;
     lastEventAt?: number;
     status: Infer<typeof vAcpSessionStatus>;
@@ -83,6 +88,7 @@ const toView = (row: {
         agentLabel: row.agentLabel,
         createdAt: row.createdAt,
         deviceId: row.deviceId as string,
+        folderId: row.folderId,
         folderLabel: row.folderLabel,
         status: row.status,
         threadId: row.threadId as string,

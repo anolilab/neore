@@ -1325,7 +1325,13 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 since this mount: a cached one can be the agent this thread ran before a switch. */}
             {sessionConfirmed && session !== undefined && session !== null && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                    <HostContextRow agentLabel={session.agentLabel} deviceId={session.deviceId} deviceName={deviceName} folderLabel={session.folderLabel} />
+                    <HostContextRow
+                        agentLabel={session.agentLabel}
+                        deviceId={session.deviceId}
+                        deviceName={deviceName}
+                        folderId={session.folderId}
+                        folderLabel={session.folderLabel}
+                    />
                     {/* Clones into the folder this session was given, so a result belongs to that session (the key). A session that ended has
                         nothing to clone into, even a fork the next message would reopen: the backend refuses every ended session. A chat
                         opened with its passcode (a proof is held) is locked, and a clone from a locked chat is refused whatever the proof. */}
