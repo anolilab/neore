@@ -52,6 +52,7 @@ pub mod mcp;
 pub mod mcp_bridge;
 pub mod media;
 pub mod outbox;
+pub mod protect;
 pub mod sandbox;
 pub mod shell;
 #[cfg(feature = "keychain")]

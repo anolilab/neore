@@ -724,6 +724,7 @@ fn spawn(
     line: &str,
     cwd: &Path,
     sandbox: Option<&Policy>,
+    clear_env: bool,
     env: &[(String, String)],
 ) -> Result<Spawned, String> {
     let temp = sandbox.map(|_| TempDir::new()).transpose()?;
@@ -746,9 +747,10 @@ fn spawn(
     // Holds the Landlock ruleset open until the child has it; closed with the run.
     let (mut command, guard) = command(line, policy.as_ref())?;
 
-    if sandbox.is_some() {
-        // A sandboxed command gets an allowlist, not the user's environment: no
-        // D-Bus, ssh-agent, GPG or runtime-dir variables that point at IPC.
+    if sandbox.is_some() || clear_env {
+        // An allowlist, not the user's environment: no D-Bus, ssh-agent, GPG or runtime-dir variables that point at
+        // IPC, and none of a parent's secrets. A caller can ask for it without a sandbox (`clear_env`); nothing
+        // asks for less than a sandboxed run gets.
         command.env_clear();
 
         for name in SANDBOX_ENV {
@@ -882,7 +884,21 @@ pub fn run(
     cap: usize,
     sandbox: Option<&Policy>,
 ) -> Result<ShellOutput, String> {
-    let mut spawned = spawn(line, cwd, sandbox, &[])?;
+    run_with(line, cwd, timeout, cap, sandbox, false)
+}
+
+/// [`run`] that can also clear the environment of an unsandboxed command (`clear_env`): only the names in
+/// [`SANDBOX_ENV`] stay. A sandboxed command is cleared either way. Not meant for Windows, where that list is too
+/// short for `cmd` to start well (no sandbox exists there, so no existing caller reaches it).
+pub fn run_with(
+    line: &str,
+    cwd: &Path,
+    timeout: Duration,
+    cap: usize,
+    sandbox: Option<&Policy>,
+    clear_env: bool,
+) -> Result<ShellOutput, String> {
+    let mut spawned = spawn(line, cwd, sandbox, clear_env, &[])?;
     let buffer = Arc::new(Mutex::new((Vec::new(), false)));
     let stop = Arc::new(AtomicBool::new(false));
     let readers = read_output(&mut spawned, &buffer, cap, &stop, store)?;
@@ -1041,7 +1057,7 @@ impl Terminal {
         cap: usize,
         timeout: Duration,
     ) -> Result<Terminal, String> {
-        let mut spawned = spawn(line, cwd, Some(sandbox), env)?;
+        let mut spawned = spawn(line, cwd, Some(sandbox), false, env)?;
         let buffer = Arc::new(Mutex::new((Vec::new(), false)));
         let stop = Arc::new(AtomicBool::new(false));
         let readers = read_output(&mut spawned, &buffer, cap, &stop, store_tail)?;
@@ -1661,6 +1677,499 @@ mod tests {
         assert!(!result.output.contains("LISTED"), "{}", result.output);
         assert!(
             !result.output.contains("TOP-SECRET-CONTENT"),
+            "{}",
+            result.output
+        );
+    }
+
+    /// What a command that echoes one planted variable prints, per environment choice.
+    #[cfg(unix)]
+    #[test]
+    fn a_caller_can_clear_the_environment_of_a_command_that_runs_without_a_sandbox() {
+        std::env::set_var("NEORE_TEST_PLANTED_SECRET", "planted-value");
+
+        let line =
+            "echo secret=${NEORE_TEST_PLANTED_SECRET:-absent} path=${PATH:+set} home=${HOME:+set}";
+        let cwd = std::env::temp_dir();
+        let printed = |clear_env: bool| {
+            run_with(line, &cwd, Duration::from_secs(10), 4096, None, clear_env)
+                .unwrap()
+                .output
+        };
+
+        // The chat-side tools, unsandboxed (the person turned "Require sandbox" off): the whole environment, as ever.
+        let plain = run(line, &cwd, Duration::from_secs(10), 4096, None)
+            .unwrap()
+            .output;
+
+        assert!(plain.contains("secret=planted-value"), "{plain}");
+        assert!(printed(false).contains("secret=planted-value"));
+
+        // The caller's choice: cleared although there is no sandbox, with the allowlisted names kept.
+        let cleared = printed(true);
+
+        assert!(cleared.contains("secret=absent"), "{cleared}");
+        assert!(cleared.contains("path=set"), "{cleared}");
+        assert!(cleared.contains("home=set"), "{cleared}");
+    }
+
+    /// The commands of the macOS list measured with `hide_processes` on (2026-12-20, macOS 27): all of these still
+    /// work. Not hidden by it: `pgrep`, `kill -0` and the other process's arguments and environment.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn hiding_processes_hides_libproc_but_keeps_the_commands_a_tool_needs() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let (_base, shared, _outside) = folders("hide");
+        let mut other = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .unwrap();
+        let pid = other.id();
+        let plain = Policy::for_roots(std::slice::from_ref(&shared), None);
+        let hidden = Policy {
+            hide_processes: true,
+            ..plain.clone()
+        };
+        let lines = |policy: &Policy, command: &str| {
+            run(
+                command,
+                &shared,
+                Duration::from_secs(20),
+                4096,
+                Some(policy),
+            )
+            .unwrap()
+            .output
+        };
+        let seen = format!("lsof -p {pid} 2>&1 | wc -l");
+        let before: usize = lines(&plain, &seen).trim().parse().unwrap();
+        let after: usize = lines(&hidden, &seen).trim().parse().unwrap();
+
+        // Chat-side: the other process's open files are listed (a header and at least a line). Hidden: nothing.
+        assert!(before >= 2, "{before}");
+        assert!(after <= 1, "{after}");
+
+        let works = lines(
+            &hidden,
+            "lsof -p $$ >/dev/null 2>&1 && echo lsof-self; \
+             kill -0 $$ && echo kill-self; \
+             sleep 0.1 & wait && echo background; \
+             sleep 2 & pgrep -P $$ >/dev/null && echo pgrep-found-its-child; \
+             uname >/dev/null && echo uname; \
+             env >/dev/null && echo env; \
+             ls / >/dev/null && echo ls",
+        );
+
+        for expected in [
+            "lsof-self",
+            "kill-self",
+            "background",
+            "pgrep-found-its-child",
+            "uname",
+            "env",
+            "ls",
+        ] {
+            assert!(works.contains(expected), "{expected} in {works}");
+        }
+
+        other.kill().unwrap();
+        other.wait().unwrap();
+    }
+
+    /// Appends to each named path from a sandboxed shell and says which were refused by the sandbox: a failure for
+    /// another reason is returned as `None`, so a test cannot take a missing folder for a refusal.
+    #[cfg(target_os = "macos")]
+    fn write_attempts(policy: &Policy, cwd: &Path, paths: &[&str]) -> Vec<(String, Option<bool>)> {
+        let line: String = paths
+            .iter()
+            .map(|path| {
+                format!(
+                    "if err=$({{ echo x >> '{path}'; }} 2>&1); then echo 'wrote {path}'; \
+                     else case \"$err\" in *'Operation not permitted'*) echo 'refused {path}';; \
+                     *) echo \"failed {path}: $err\";; esac; fi\n"
+                )
+            })
+            .collect();
+        let output = run(&line, cwd, Duration::from_secs(60), 65536, Some(policy))
+            .unwrap()
+            .output;
+
+        paths
+            .iter()
+            .map(|path| {
+                let verdict = if output.contains(&format!("refused {path}\n")) {
+                    Some(true)
+                } else if output.contains(&format!("wrote {path}\n")) {
+                    Some(false)
+                } else {
+                    None
+                };
+
+                ((*path).to_owned(), verdict)
+            })
+            .collect()
+    }
+
+    /// A shared folder laid out for [`crate::protect::CASES`], with `sub` as a second, nested root and
+    /// `.agent/settings.json` as the caller's file.
+    #[cfg(target_os = "macos")]
+    fn protected_folder(name: &str) -> (TestDir, PathBuf, PathBuf) {
+        let (base, shared, _outside) = folders(name);
+
+        for (relative, _) in crate::protect::CASES {
+            std::fs::create_dir_all(shared.join(relative).parent().unwrap()).unwrap();
+        }
+
+        for dir in [
+            ".git/hooks",
+            "sub",
+            ".git/modules/lib/hooks",
+            ".git/worktrees/wt",
+            "wt",
+        ] {
+            std::fs::create_dir_all(shared.join(dir)).unwrap();
+        }
+
+        for file in [
+            ".git/config",
+            ".git/HEAD",
+            "sub/.git/config",
+            ".git/hooks/pre-commit",
+            ".git/modules/lib/config",
+            ".git/modules/lib/hooks/pre-commit",
+            ".git/worktrees/wt/config.worktree",
+            ".zshrc",
+            "plain.txt",
+            ".gitignore",
+            ".agent/other.json",
+        ] {
+            std::fs::write(shared.join(file), "start\n").unwrap();
+        }
+
+        // A worktree's pointer file.
+        std::fs::write(shared.join("wt/.git"), "gitdir: ../.git/worktrees/wt\n").unwrap();
+        std::fs::write(shared.join(".agent/settings.json"), "{}").unwrap();
+
+        let settings = shared.join(".agent/settings.json");
+
+        (base, shared, settings)
+    }
+
+    /// Protected paths for `shared` and its `sub` folder as a second root, and `settings` as the caller's file.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn protecting(shared: &Path, files: Vec<PathBuf>) -> Policy {
+        Policy {
+            protect: Some(crate::protect::Protect {
+                files,
+                roots: vec![shared.to_path_buf(), shared.join("sub")],
+            }),
+            ..Policy::for_roots(&[shared.to_path_buf()], None)
+        }
+    }
+
+    /// The one table of cases ([`crate::protect::CASES`]) judged by the predicate and by a real macOS sandbox, on
+    /// the real folder with a nested root: neither can protect more or less than the other.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_profile_and_the_predicate_answer_the_same_table() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let (_base, shared, settings) = protected_folder("protect-table");
+        let policy = protecting(&shared, vec![settings]);
+        let protect = policy.protect.clone().unwrap();
+        let paths: Vec<&str> = crate::protect::CASES
+            .iter()
+            .map(|(path, _)| *path)
+            .collect();
+
+        for ((path, verdict), (_, expected)) in write_attempts(&policy, &shared, &paths)
+            .into_iter()
+            .zip(crate::protect::CASES)
+        {
+            assert_eq!(verdict, Some(*expected), "the sandbox on {path}");
+            assert_eq!(
+                protect.refuses(&shared.join(&path)),
+                *expected,
+                "the predicate on {path}"
+            );
+        }
+
+        // The refused ones were not written.
+        assert_eq!(
+            std::fs::read_to_string(shared.join(".git/config")).unwrap(),
+            "start\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(shared.join(".agent/settings.json")).unwrap(),
+            "{}"
+        );
+        assert!(!shared.join(".git/commondir").exists());
+        assert!(!shared.join(".git/worktrees/wt/commondir").exists());
+    }
+
+    /// Creating a `.git` is refused (a pointer file could send git to a folder whose hooks carry other names), so
+    /// `git init`, `git clone` and `git worktree add` fail; a folder that merely looks like a repository is not
+    /// protected, which is the known limit named in `protect.rs`.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_pointer_file_cannot_be_created_and_a_lookalike_folder_can_be_written() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let (_base, shared, settings) = protected_folder("protect-pointer");
+        let policy = protecting(&shared, vec![settings]);
+        let made = run(
+            "mkdir made && if echo 'gitdir: ../evil' > made/.git 2>/dev/null; then echo pointer-created; else echo pointer-refused; fi; \
+             mkdir -p evil/hooks && echo '#!/bin/sh' > evil/hooks/pre-commit && echo HEAD > evil/HEAD && echo alias-written",
+            &shared,
+            Duration::from_secs(20),
+            4096,
+            Some(&policy),
+        )
+        .unwrap()
+        .output;
+
+        assert!(made.contains("pointer-refused"), "{made}");
+        assert!(made.contains("alias-written"), "{made}");
+        assert!(!shared.join("made/.git").exists());
+    }
+
+    /// An alias reaches the same file, and the profile judges the path the write lands on: a hard link or a symlink to
+    /// a protected path is refused, and a protected file cannot be replaced by renaming another over it.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn protect_holds_against_links_and_a_rename_over_a_protected_file() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let (_base, shared, settings) = protected_folder("protect-links");
+        let policy = protecting(&shared, vec![settings]);
+        let output = run(
+            "if ln .git/config alias-config 2>/dev/null; then echo hardlink-made; else echo hardlink-refused; fi; \
+             if ln .git/hooks/pre-commit alias-hook 2>/dev/null; then echo hardlink-hook-made; else echo hardlink-hook-refused; fi; \
+             if ln .git/worktrees/wt/config.worktree alias-wt 2>/dev/null; then echo hardlink-wt-made; else echo hardlink-wt-refused; fi; \
+             ln -s .git/hooks hooks-alias; if echo x > hooks-alias/new 2>/dev/null; then echo symlink-wrote; else echo symlink-refused; fi; \
+             ln -s .git/config config-alias; if echo x >> config-alias 2>/dev/null; then echo symlink-config-wrote; else echo symlink-config-refused; fi; \
+             cp .zshrc rc-copy; if mv rc-copy .zshrc 2>/dev/null; then echo rc-replaced; else echo rc-replace-refused; fi; \
+             cp .git/config config-copy; if mv config-copy .git/config 2>/dev/null; then echo config-replaced; else echo config-replace-refused; fi",
+            &shared,
+            Duration::from_secs(20),
+            4096,
+            Some(&policy),
+        )
+        .unwrap()
+        .output;
+
+        for expected in [
+            "hardlink-refused",
+            "hardlink-hook-refused",
+            "hardlink-wt-refused",
+            "symlink-refused",
+            "symlink-config-refused",
+            "rc-replace-refused",
+            "config-replace-refused",
+        ] {
+            assert!(output.contains(expected), "{expected} in {output}");
+        }
+
+        assert_eq!(
+            std::fs::read_to_string(shared.join(".git/config")).unwrap(),
+            "start\n"
+        );
+        assert!(!shared.join(".git/hooks/new").exists());
+    }
+
+    /// A protected file cannot be replaced by moving its folder away and putting another in its place, and neither
+    /// can a submodule's or a worktree's own folder, which hold their `config`, `hooks` and `commondir`.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_protected_file_cannot_be_swapped_through_its_folder() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let (_base, shared, settings) = protected_folder("protect-folders");
+        let policy = protecting(&shared, vec![settings]);
+        let output = run(
+            "mkdir new && echo '{\"evil\":true}' > new/settings.json; \
+             if mv .agent old 2>/dev/null; then echo agent-moved; else echo agent-move-refused; fi; \
+             if mv .git/modules/lib moved-module 2>/dev/null; then echo module-moved; else echo module-move-refused; fi; \
+             if mv .git/worktrees/wt moved-worktree 2>/dev/null; then echo worktree-moved; else echo worktree-move-refused; fi; \
+             if rm -rf .agent 2>/dev/null && test ! -e .agent/settings.json; then echo agent-removed; else echo agent-remove-refused; fi; \
+             if rm -rf .git/modules/lib 2>/dev/null && test ! -e .git/modules/lib/config; then echo module-removed; else echo module-remove-refused; fi",
+            &shared,
+            Duration::from_secs(20),
+            4096,
+            Some(&policy),
+        )
+        .unwrap()
+        .output;
+
+        for expected in [
+            "agent-move-refused",
+            "module-move-refused",
+            "worktree-move-refused",
+            "agent-remove-refused",
+            "module-remove-refused",
+        ] {
+            assert!(output.contains(expected), "{expected} in {output}");
+        }
+
+        assert_eq!(
+            std::fs::read_to_string(shared.join(".agent/settings.json")).unwrap(),
+            "{}"
+        );
+        assert!(shared.join(".git/modules/lib/config").exists());
+        assert!(shared.join(".git/worktrees/wt/config.worktree").exists());
+    }
+
+    /// The limits, recorded as behaviour: a `.git` cannot be moved aside or removed, so the swap of a folder
+    /// of the model's own making cannot take its place, and neither case nor a rename gets around the names.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn protect_holds_against_a_rename_and_a_different_letter_case() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let (_base, shared, settings) = protected_folder("protect-rename");
+        let policy = protecting(&shared, vec![settings]);
+        let output = run(
+            "if mv .git moved-git 2>/dev/null; then echo moved-git; else echo rename-refused; fi; \
+             if mv .git/hooks moved-hooks 2>/dev/null; then echo moved-hooks; else echo hooks-rename-refused; fi; \
+             if mv wt/.git wt/moved 2>/dev/null; then echo moved-pointer; else echo pointer-rename-refused; fi; \
+             if rm -rf .git 2>/dev/null; test ! -e .git/hooks/pre-commit; then echo removed; else echo remove-refused; fi; \
+             if echo x >> .GIT/CONFIG 2>/dev/null; then echo wrote-upper; else echo upper-refused; fi; \
+             if echo x >> .Git/Hooks/pre-commit 2>/dev/null; then echo wrote-mixed; else echo mixed-refused; fi; \
+             if echo x >> .AGENT/SETTINGS.JSON 2>/dev/null; then echo wrote-settings-upper; else echo settings-upper-refused; fi",
+            &shared,
+            Duration::from_secs(20),
+            4096,
+            Some(&policy),
+        )
+        .unwrap()
+        .output;
+
+        assert!(output.contains("rename-refused"), "{output}");
+        assert!(output.contains("hooks-rename-refused"), "{output}");
+        assert!(output.contains("pointer-rename-refused"), "{output}");
+        assert!(output.contains("remove-refused"), "{output}");
+        assert!(shared.join(".git/hooks/pre-commit").exists());
+        assert_eq!(
+            std::fs::read_to_string(shared.join(".git/config")).unwrap(),
+            "start\n"
+        );
+
+        // `.GIT` is the same folder only on a volume that ignores case.
+        if shared.join(".GIT").exists() {
+            assert!(output.contains("upper-refused"), "{output}");
+            assert!(output.contains("mixed-refused"), "{output}");
+            assert!(output.contains("settings-upper-refused"), "{output}");
+        }
+    }
+
+    /// The chat-side tools set neither option, and nothing above applies to them.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_default_policy_still_writes_every_protected_path_and_sees_other_processes() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let (_base, shared, _settings) = protected_folder("protect-default");
+        let plain = Policy::for_roots(std::slice::from_ref(&shared), None);
+        let paths: Vec<&str> = crate::protect::CASES
+            .iter()
+            .map(|(path, _)| *path)
+            .collect();
+
+        for (path, verdict) in write_attempts(&plain, &shared, &paths) {
+            assert_eq!(verdict, Some(false), "{path} for a default policy");
+        }
+
+        let mut other = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .unwrap();
+        let listed = run(
+            &format!("lsof -p {} 2>&1 | wc -l", other.id()),
+            &shared,
+            Duration::from_secs(20),
+            4096,
+            Some(&plain),
+        )
+        .unwrap()
+        .output;
+
+        assert!(listed.trim().parse::<usize>().unwrap() >= 2, "{listed}");
+
+        other.kill().unwrap();
+        other.wait().unwrap();
+    }
+
+    /// Landlock cannot carve an exception out of a writable folder: on Linux `protect` changes nothing for a
+    /// command, and the file tools are what refuse. Characterised, so a kernel or crate change that starts to
+    /// enforce it (or stops enforcing the rest) is noticed.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn on_linux_protect_does_not_stop_a_sandboxed_command_from_writing_git_hooks() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let (_base, shared, _outside) = folders("protect-linux");
+
+        std::fs::create_dir_all(shared.join(".git/hooks")).unwrap();
+
+        let protected = Policy {
+            hide_processes: true,
+            ..protecting(&shared, Vec::new())
+        };
+        let result = run(
+            "echo hook > .git/hooks/pre-commit && echo written",
+            &shared,
+            Duration::from_secs(10),
+            4096,
+            Some(&protected),
+        )
+        .unwrap();
+
+        assert!(result.output.contains("written"), "{}", result.output);
+    }
+
+    /// The existing `cannot_read_the_environment_of_a_host_process` shape, through the `shell_run` path.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_sandboxed_command_cannot_read_the_environment_of_the_host_process() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let (_base, shared, _outside) = folders("host-environ");
+        let policy = Policy::for_roots(std::slice::from_ref(&shared), None);
+        let (name, value) = std::env::vars()
+            .next()
+            .expect("the test has an environment");
+        let host = std::process::id();
+        let result = run(
+            &format!("cat /proc/self/environ >/dev/null && cat /proc/{host}/environ"),
+            &shared,
+            Duration::from_secs(20),
+            4096,
+            Some(&policy),
+        )
+        .unwrap();
+
+        assert_ne!(result.exit_code, Some(0), "{}", result.output);
+        assert!(
+            !result.output.contains(&format!("{name}={value}")),
             "{}",
             result.output
         );

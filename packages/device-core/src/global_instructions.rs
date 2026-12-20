@@ -86,18 +86,7 @@ fn identity(metadata: &Metadata) -> Identity {
 /// Whether the file has another name: a hard link from a shared folder would let the agent write it, and no path
 /// check sees that name. Unix only; Windows hard links stay a documented gap.
 fn hard_linked(metadata: &Metadata) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-
-        metadata.nlink() > 1
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = metadata;
-
-        false
-    }
+    crate::fs::hard_linked(metadata).unwrap_or(false)
 }
 
 const CHANGED: &str = "it changed after it was approved";

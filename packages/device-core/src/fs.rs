@@ -132,6 +132,37 @@ enum Open {
     /// Fails if the name exists.
     Create,
     Overwrite,
+    /// Like `Overwrite`, but the file is opened without truncating and refused when it has more than one hard link
+    /// (checked on the open handle, so a link added since planning is seen); only then is it emptied.
+    OverwriteUnlinked,
+}
+
+/// What a caller may add to a write; the default is the chat-side tools' behaviour, unchanged.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WriteRules {
+    /// Paths inside the roots that are never written ([`crate::protect::Protect::refuses`], whose lists the macOS
+    /// profile is built from). Judged on the canonical path.
+    pub protect: Option<crate::protect::Protect>,
+    /// Refuse a write to a file with more than one hard link: it could be another name for a protected file.
+    /// Unix only; where it cannot be checked the write is refused.
+    pub refuse_hard_links: bool,
+}
+
+/// Whether the file has another name, a hard link: `None` where this operating system cannot say (not Unix). Each
+/// caller decides what it makes of that: a refusing one treats `None` as a refusal.
+pub(crate) fn hard_linked(metadata: &fs::Metadata) -> Option<bool> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+
+        Some(metadata.nlink() > 1)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = metadata;
+
+        None
+    }
 }
 
 /// `(name, kind, size)` per entry, and whether the listing was cut.
@@ -271,9 +302,23 @@ mod confined {
             Open::Read => libc::O_RDONLY | libc::O_NONBLOCK,
             Open::Create => libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL,
             Open::Overwrite => libc::O_WRONLY | libc::O_CREAT | libc::O_TRUNC,
+            Open::OverwriteUnlinked => libc::O_WRONLY | libc::O_CREAT,
         };
+        let file = openat(dir.as_raw_fd(), name, flags).map(File::from)?;
 
-        openat(dir.as_raw_fd(), name, flags).map(File::from)
+        if matches!(how, Open::OverwriteUnlinked) {
+            // Before anything is emptied: a refusal leaves the file as it was.
+            if super::hard_linked(&file.metadata()?) == Some(true) {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "the file has more than one hard link",
+                ));
+            }
+
+            file.set_len(0)?;
+        }
+
+        Ok(file)
     }
 
     /// A folder opened by [`open_dir`] and read through that descriptor.
@@ -598,6 +643,10 @@ mod confined {
                 with_content(file, roots, GENERIC_READ)
             }
             Open::Create => create(roots, path),
+            Open::OverwriteUnlinked => Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "hard links cannot be checked on this operating system",
+            )),
             Open::Overwrite => match options(true).open(path) {
                 Ok(file) => {
                     // Truncate only once the handle is known to be inside a root.
@@ -1180,14 +1229,38 @@ pub fn write(
     content: &str,
     overwrite: bool,
 ) -> Result<String, String> {
+    write_with(roots, path, content, overwrite, &WriteRules::default())
+}
+
+/// The text of a refusal by [`WriteRules::protect`], also the planner's, so the prompt is never reached for it.
+pub fn refuse_protected(path: &Path, rules: &WriteRules) -> Result<(), String> {
+    match &rules.protect {
+        Some(protect) if protect.refuses(path) => Err(format!(
+            "{}: this path is protected (git hooks and configuration, shell start-up files, the agent's settings)",
+            path.display()
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// [`write`] with the caller's extra rules. The path is the canonical one the planner resolved.
+pub fn write_with(
+    roots: &[PathBuf],
+    path: &Path,
+    content: &str,
+    overwrite: bool,
+    rules: &WriteRules,
+) -> Result<String, String> {
     if content.len() as u64 > MAX_FILE_BYTES {
         return Err("content is larger than 1 MiB".into());
     }
 
-    let how = if overwrite {
-        Open::Overwrite
-    } else {
-        Open::Create
+    refuse_protected(path, rules)?;
+
+    let how = match (overwrite, rules.refuse_hard_links) {
+        (true, true) => Open::OverwriteUnlinked,
+        (true, false) => Open::Overwrite,
+        (false, _) => Open::Create,
     };
     let mut file = confined::open_file(roots, path, how).map_err(|error| match error.kind() {
         io::ErrorKind::AlreadyExists => {
@@ -1524,6 +1597,155 @@ mod tests {
         assert_eq!(read(&roots, &read_path).unwrap(), "hello");
         assert!(write(&roots, &write_path, "x", true).is_ok());
         assert_eq!(fs::read_to_string(dir.join("root/a.txt")).unwrap(), "x");
+    }
+
+    #[cfg(unix)]
+    fn protected_rules(roots: &[PathBuf]) -> WriteRules {
+        WriteRules {
+            protect: Some(crate::protect::Protect {
+                roots: roots.to_vec(),
+                ..Default::default()
+            }),
+            refuse_hard_links: true,
+        }
+    }
+
+    /// `rules` change nothing until a caller sets them: the default writes `.git/config`, a hard-linked file and
+    /// through a link, exactly as before.
+    #[cfg(unix)]
+    #[test]
+    fn default_rules_write_protected_paths_hard_links_and_links_as_before() {
+        let dir = scratch("default-rules");
+        let roots = canonical_roots(&[dir.join("root").to_string_lossy().into_owned()]);
+
+        assert_eq!(WriteRules::default().protect, None);
+        assert!(!WriteRules::default().refuse_hard_links);
+
+        fs::create_dir_all(dir.join("root/.git/hooks")).unwrap();
+        fs::write(dir.join("root/.git/config"), "[core]").unwrap();
+        fs::hard_link(dir.join("root/a.txt"), dir.join("root/second-name.txt")).unwrap();
+        std::os::unix::fs::symlink(roots[0].join(".git/hooks"), dir.join("root/hooks-alias"))
+            .unwrap();
+
+        for raw in [
+            ".git/config",
+            "second-name.txt",
+            "hooks-alias/pre-commit",
+            ".zshrc",
+        ] {
+            let path = resolve_for_write(raw, &roots).unwrap();
+
+            assert!(write(&roots, &path, "default", true).is_ok(), "{raw}");
+        }
+
+        assert_eq!(
+            fs::read_to_string(dir.join("root/a.txt")).unwrap(),
+            "default"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.join("root/.git/hooks/pre-commit")).unwrap(),
+            "default"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn protected_paths_are_refused_on_the_canonical_path() {
+        let dir = scratch("protected");
+        let roots = canonical_roots(&[dir.join("root").to_string_lossy().into_owned()]);
+        let root = dir.join("root");
+        let rules = protected_rules(&roots);
+
+        fs::create_dir_all(root.join(".git/hooks")).unwrap();
+        fs::create_dir_all(root.join("sub/.git")).unwrap();
+        fs::create_dir_all(root.join(".git/modules/lib")).unwrap();
+        fs::create_dir_all(root.join(".git/worktrees/wt")).unwrap();
+        fs::write(root.join(".git/config"), "[core]").unwrap();
+        fs::write(root.join(".zshrc"), "# rc").unwrap();
+        std::os::unix::fs::symlink(roots[0].join(".git/hooks"), root.join("hooks-alias")).unwrap();
+        std::os::unix::fs::symlink(roots[0].join(".git/config"), root.join("config-alias"))
+            .unwrap();
+        std::os::unix::fs::symlink(roots[0].join("sub"), root.join("inner-link")).unwrap();
+
+        for raw in [
+            ".git/hooks/pre-commit",
+            ".git/config",
+            ".GIT/CONFIG",
+            "sub/.git/hooks/x",
+            ".git/modules/lib/config",
+            ".git/modules/lib/commondir",
+            ".git/worktrees/wt/config.worktree",
+            ".git/commondir",
+            ".zshrc",
+            // An alias is judged by where it leads.
+            "hooks-alias/pre-commit",
+            "config-alias",
+            "inner-link/.git/config",
+        ] {
+            let resolved = resolve_for_write(raw, &roots);
+
+            // A path that does not exist (`.GIT/CONFIG` on a case-sensitive volume) never reaches the check.
+            let Ok(path) = resolved else { continue };
+            let error = write_with(&roots, &path, "x", true, &rules).unwrap_err();
+
+            assert!(error.contains("protected"), "{raw}: {error}");
+            assert!(refuse_protected(&path, &rules).is_err(), "{raw}");
+        }
+
+        assert_eq!(
+            fs::read_to_string(root.join(".git/config")).unwrap(),
+            "[core]"
+        );
+        assert_eq!(fs::read_to_string(root.join(".zshrc")).unwrap(), "# rc");
+        assert!(!root.join(".git/hooks/pre-commit").exists());
+
+        // The rest of `.git`, ordinary files and a link to a folder inside the root keep working.
+        for raw in [".git/HEAD", "a.txt", ".gitignore", "inner-link/new.txt"] {
+            let path = resolve_for_write(raw, &roots).unwrap();
+
+            assert!(
+                write_with(&roots, &path, "ok", true, &rules).is_ok(),
+                "{raw}"
+            );
+        }
+
+        assert_eq!(fs::read_to_string(root.join("sub/new.txt")).unwrap(), "ok");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_with_more_than_one_hard_link_is_refused_and_left_untouched() {
+        let dir = scratch("hardlink");
+        let roots = canonical_roots(&[dir.join("root").to_string_lossy().into_owned()]);
+        let rules = WriteRules {
+            protect: None,
+            refuse_hard_links: true,
+        };
+
+        fs::hard_link(dir.join("root/a.txt"), dir.join("root/second-name.txt")).unwrap();
+
+        for raw in ["a.txt", "second-name.txt"] {
+            let path = resolve_for_write(raw, &roots).unwrap();
+            let error = write_with(&roots, &path, "x", true, &rules).unwrap_err();
+
+            assert!(error.contains("hard link"), "{error}");
+        }
+
+        // Refused before the open emptied it.
+        assert_eq!(fs::read_to_string(dir.join("root/a.txt")).unwrap(), "hello");
+
+        // Once the other name is gone it is one name again, and an ordinary file is unaffected.
+        fs::remove_file(dir.join("root/second-name.txt")).unwrap();
+
+        let path = resolve_for_write("a.txt", &roots).unwrap();
+
+        assert!(write_with(&roots, &path, "alone", true, &rules).is_ok());
+        assert_eq!(fs::read_to_string(dir.join("root/a.txt")).unwrap(), "alone");
+
+        let fresh = resolve_for_write("fresh.txt", &roots).unwrap();
+
+        assert!(write_with(&roots, &fresh, "new", false, &rules).is_ok());
+        assert!(write_with(&roots, &fresh, "again", true, &rules).is_ok());
     }
 
     const PNG_HEAD: [u8; 10] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0];
