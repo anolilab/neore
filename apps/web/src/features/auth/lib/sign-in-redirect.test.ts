@@ -30,6 +30,14 @@ describe(returnToHeader, () => {
         expect(returnToHeader("https://")).toEqual({});
     });
 
+    it("sends no header for a snapshot link or a page naming one, whose token must not reach a mailed link", () => {
+        const token = "cd".repeat(32);
+
+        expect(returnToHeader(`/snapshot/${token}`)).toEqual({});
+        expect(returnToHeader(`/de/snapshot/${token}`)).toEqual({});
+        expect(returnToHeader(`/auth/sign-in?redirectTo=${encodeURIComponent(`/snapshot/${token}`)}`)).toEqual({});
+    });
+
     it("keeps only the path of an address on another origin", () => {
         expect(returnToHeader("https://evil.test/steal?x=1")).toEqual({ "x-return-to": "/steal?x=1" });
     });

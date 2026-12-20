@@ -323,8 +323,8 @@ export const copySharedChat = authAction
  * - A double click returns the first copy, claimed by the caller and the link's token hash (`saveCopy`).
  */
 export const copySnapshot = authAction
-    .use(rateLimit("chat/create"))
     .input({ token: v.string().max(MAX_LENGTH.short) })
+    .use(rateLimit("chat/create"))
     .output(v.object({ threadId: v.string() }))
     .action(async ({ args: { token }, ctx: context }): Promise<{ threadId: string }> => {
         const { impersonatedBy, userId } = context.user;

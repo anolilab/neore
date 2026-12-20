@@ -75,6 +75,7 @@ vi.mock("@/lib/lunora/crpc", async () => {
 
 const { default: CopySharedChatButton, CopyPublicChatButton, CopySnapshotButton } = await import("./copy-shared-chat-button");
 const { bearerReferrerMeta, isBearerPage, redirectsToSnapshot, snapshotTokensOf } = await import("@/lib/snapshot-link");
+const { redactPromptFromEvent } = await import("@/lib/analytics/redact-prompt");
 
 const withClient = (children: ReactNode) => (
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>
@@ -218,6 +219,11 @@ describe("CopySnapshotButton", () => {
         expect(snapshotTokensOf(search)).toEqual([TOKEN]);
         expect(isBearerPage(pathname, search)).toBe(true);
         expect(bearerReferrerMeta(search)).toStrictEqual([{ content: "no-referrer", name: "referrer" }]);
+        expect(
+            JSON.stringify(
+                redactPromptFromEvent({ event: "$pageview", properties: { $current_url: `https://app.example${pathname}${search}` }, uuid: "event" } as never),
+            ),
+        ).not.toContain(TOKEN);
         expect(screen.queryByRole("button")).toBeNull();
         expect(backend.copySnapshot).not.toHaveBeenCalled();
     });

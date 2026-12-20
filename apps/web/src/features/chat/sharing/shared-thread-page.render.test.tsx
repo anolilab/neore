@@ -52,7 +52,7 @@ describe("SharedThreadPage copy button", () => {
     });
 
     it("never offers the live-chat copy a snapshot's token, whatever else the page is given", () => {
-        render(<SharedThreadPage snapshot={{ expiresAt: 1_800_000_000_000 }} status="ok" thread={thread as never} />);
+        render(<SharedThreadPage snapshot={{ expiresAt: 1_800_000_000_000 }} status="ok" thread={thread as never} token="live-token" />);
 
         expect(screen.queryByRole("button")).toBeNull();
     });
