@@ -155,3 +155,17 @@ The rules are summarized in `packages/device-core/AGENTS.md`, which agents load 
   them in the core (`apply_update`) and the desktop stops those sessions (`reviewApprovals`); removing a server or
   unpairing ends its sessions FIRST (`ServerAgents.remove`), because the end of each turn is signed with a secret the
   core deletes right after. The person's variables can never replace `SSH_AUTH_SOCK`.
+
+- **Reading other agents' MCP config files for the page** (`packages/device-core/src/mcp_import/`, `engine.rs#mcp_import_plan`, `apps/desktop/src/device/mcp-import.ts`).
+  The core reads (`mcp_import/`); the engine adds the person's switch and the plan. The switch (`mcpImport` in the settings, off by default) is
+  changed only by `settings_update` from the local window; switching it on names the `expectPairingEpoch` the window read, and a pairing
+  or unpair turns it off, as for account guidance. `mcp_import_plan` refuses with the switch off, keeps ONE plan under an id and returns
+  the `Plan::detail` text (every file by full path, where a link really leads) for the desktop's native dialog; `mcp_import_run(id)`
+  consumes the plan (a second call, a stale id or a newer plan is refused) and refuses when any setting was saved since the plan (the
+  settings generation) or the switch went off, so what the person confirmed is what is opened. Both run on a worker thread in the addon.
+  The desktop refuses a detail it cannot show whole (1500 characters) rather than cut it. The listing the desktop holds has no header,
+  variable or command text; it builds the review (names, addresses, issue codes in words, a count of command servers) and the page's
+  answer from it. Entry ids count from zero in each file, so a review row is `<file index>:<entry id>`. Why the ticks happen in the local
+  window: a native message box cannot show checkboxes, and a script on the page then gets only what the person ticked. Project-level
+  files are offered (their servers have no project scope, so the review says they join the account, off); one constant,
+  `PROJECT_FILES_OFFERED`, refuses them again.

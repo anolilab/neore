@@ -107,6 +107,11 @@ pub struct Settings {
     /// The servers this desktop speaks for (`transport: ssh` on the backend).
     #[serde(default)]
     pub hosts: Vec<Host>,
+    /// The person lets the Neore app ask this computer to read the MCP server lists other coding agents keep in their
+    /// config files, for a review in the local window. Off unless switched on there, and off again by a pairing or an
+    /// unpair; a signed call cannot change it.
+    #[serde(default)]
+    pub mcp_import: bool,
     #[serde(default)]
     pub mcp_servers: Vec<McpServerConfig>,
     #[serde(default)]

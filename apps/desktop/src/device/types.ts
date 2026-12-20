@@ -212,6 +212,8 @@ export interface SettingsView {
     /** Why "Common dependencies only" cannot be enforced on this computer; `null` when it can. */
     dependenciesUnavailable: string | null;
     hosts: HostView[];
+    /** Whether the Neore app may ask this computer to read the MCP servers other coding agents keep in their config files, for a review in this window. Off until the person turns it on here. */
+    mcpImport: boolean;
     mcpServers: McpServer[];
     /** One per entry of `mcpServers`, in order. */
     mcpStatus: McpServerStatus[];
@@ -293,7 +295,17 @@ export interface DeviceCore {
     hostTerminalAttach: (deviceId: string) => Promise<string>;
     hostUpgrade: (deviceId: string) => Promise<string>;
     manifest: (deviceId?: string) => Promise<string>;
+    /** Whether the review of other tools' MCP config files is switched on, from the saved settings; no folder is touched. */
+    mcpImportAllowed: () => boolean;
+    /** Forgets a plan that was not confirmed. */
+    mcpImportDiscard: (id: number) => void;
+    /** Plans the read (JSON `{ detail, id }`); refused while the switch is off. */
+    mcpImportPlan: (tools: string[], scope: string) => Promise<string>;
+    /** Reads a planned, confirmed read once (JSON, one listing per file); refused if the switch or any setting changed since the plan. */
+    mcpImportRun: (id: number) => Promise<string>;
     pair: (deviceId: string, secret: string, accountLabel: string) => Promise<boolean>;
+    /** Moves with every pairing and unpair: what a confirmation was given under. */
+    pairingEpoch: () => number;
     promptAnswer: (id: number, answer: string) => void;
     promptCurrent: () => string | null;
     promptSecret: (id: number, secret: string) => void;

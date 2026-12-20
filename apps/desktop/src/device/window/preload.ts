@@ -49,6 +49,9 @@ const api: DeviceWindowApi = {
     hostForgetKey: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.hostForgetKey, deviceId),
     hostRemove: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.hostRemove, deviceId),
     hostUpgrade: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.hostUpgrade, deviceId),
+    mcpImportCancel: (reviewId) => ipcRenderer.invoke(LOCAL_CHANNEL.mcpImportCancel, reviewId),
+    mcpImportCurrent: () => ipcRenderer.invoke(LOCAL_CHANNEL.mcpImportCurrent),
+    mcpImportSend: (reviewId, ids) => ipcRenderer.invoke(LOCAL_CHANNEL.mcpImportSend, reviewId, ids),
     onAcpChanged: (handler) => {
         const listener = () => handler();
 
@@ -62,6 +65,13 @@ const api: DeviceWindowApi = {
         ipcRenderer.on(LOCAL_EVENT.changed, listener);
 
         return () => ipcRenderer.removeListener(LOCAL_EVENT.changed, listener);
+    },
+    onMcpImport: (handler) => {
+        const listener = () => handler();
+
+        ipcRenderer.on(LOCAL_EVENT.mcpImport, listener);
+
+        return () => ipcRenderer.removeListener(LOCAL_EVENT.mcpImport, listener);
     },
     onPromptQueued: (handler) => {
         const listener = () => handler();

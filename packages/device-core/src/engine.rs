@@ -28,6 +28,7 @@ use crate::envelope::{self, Domain, NonceSet, Signed};
 use crate::global_instructions;
 use crate::install::{Bundle, Root};
 use crate::mcp::{self, McpManager, McpServerConfig};
+use crate::mcp_import;
 use crate::sandbox::{self, NetworkTier};
 use crate::ssh::{HostLink, RunningAgents, SshPaths, Target};
 use crate::store::{self, Host, Pairing, Settings};
@@ -90,11 +91,23 @@ struct McpToolRef {
     read_only: bool,
 }
 
+/// A read of other tools' MCP config files that is planned and waits for the person.
+struct PlannedImport {
+    /// The settings generation it was planned under.
+    generation: u64,
+    id: u64,
+    plan: mcp_import::Plan,
+}
+
 pub struct DeviceState {
     pub(crate) acp_permissions: AcpPermissions,
     audit_path: PathBuf,
     last_manifest_at: Mutex<u64>,
     mcp: McpManager,
+    /// The one planned read of other tools' MCP config files that waits for the person's confirmation.
+    mcp_import_plan: Mutex<Option<PlannedImport>>,
+    /// Ids of those plans, so a stale id never names a newer plan.
+    mcp_import_ids: AtomicU64,
     /// Manifest tool name → the MCP tool it names.
     mcp_tools: Mutex<HashMap<String, McpToolRef>>,
     /// Held across every read-change-save of the settings, so two writers cannot each save the other's stale copy.
@@ -182,6 +195,8 @@ impl DeviceState {
             audit_path: data_dir.join("device-audit.jsonl"),
             last_manifest_at: Mutex::new(0),
             mcp: McpManager::new(data_dir.join("mcp")),
+            mcp_import_plan: Mutex::default(),
+            mcp_import_ids: AtomicU64::new(0),
             mcp_tools: Mutex::default(),
             save_lock: Mutex::default(),
             generation: AtomicU64::new(0),
@@ -415,11 +430,7 @@ impl DeviceState {
                 settings.allow_rules.clear();
                 // Consent to send an account's skills and rules to local agents is that account's: a new pairing asks again, for
                 // this computer and for the servers it keeps (a re-pair of the same device keeps them).
-                settings.acp_context = false;
-
-                for host in &mut settings.hosts {
-                    host.acp_context = false;
-                }
+                revoke_account_consents(settings);
 
                 Ok(())
             },
@@ -445,6 +456,98 @@ impl DeviceState {
                 .hosts
                 .iter()
                 .any(|host| host.device_id == device_id && host.acp_context),
+        }
+    }
+
+    /// The epoch that moves with every pairing and unpair (`SettingsView::pairing_epoch` without building the view).
+    pub fn pairing_epoch(&self) -> u64 {
+        self.pairing_epoch.load(Ordering::SeqCst)
+    }
+
+    /// Whether the person has switched on the review of other tools' MCP config files, as saved now. Memory only.
+    pub fn mcp_import_allowed(&self) -> bool {
+        self.settings().mcp_import
+    }
+
+    /// Plans a read of the named tools' MCP config files and keeps the plan, which a later [`Self::mcp_import_run`] opens
+    /// by the returned id. Refused while the switch is off. A plan replaces an earlier one: one confirmation waits at a time.
+    /// Resolves paths, which a hung mount stalls: call it off the app's main thread.
+    pub fn mcp_import_plan(
+        &self,
+        tools: &[&str],
+        scope: mcp_import::Scope,
+    ) -> Result<(u64, String), String> {
+        let (settings, generation) = {
+            let _guard = self.save_lock.lock().unwrap();
+
+            (self.settings(), self.generation.load(Ordering::SeqCst))
+        };
+
+        if !settings.mcp_import {
+            return Err("importing MCP servers is switched off on this computer".into());
+        }
+
+        let roots = shareable_roots(&settings.roots);
+        let plan = mcp_import::plan(tools, scope, canonical_home(), &roots)?;
+        let detail = plan.detail();
+        let id = self.mcp_import_ids.fetch_add(1, Ordering::SeqCst) + 1;
+
+        *self.mcp_import_plan.lock().unwrap() = Some(PlannedImport {
+            generation,
+            id,
+            plan,
+        });
+
+        Ok((id, detail))
+    }
+
+    /// Reads the files of plan `id`, once: the plan is gone afterwards, whatever the outcome. Refused when the switch was
+    /// turned off, or any setting changed since the plan (a pairing, a shared folder), so what the person confirmed is
+    /// what is opened. Files that are not the approved ones are refused one by one by [`mcp_import::Plan::run`].
+    pub fn mcp_import_run(&self, id: u64) -> Result<Vec<mcp_import::Listing>, String> {
+        let planned = {
+            let mut slot = self.mcp_import_plan.lock().unwrap();
+
+            match slot.take() {
+                Some(planned) if planned.id == id => planned,
+                other => {
+                    *slot = other;
+
+                    return Err("that import is no longer waiting".into());
+                }
+            }
+        };
+        let unchanged = || {
+            let _guard = self.save_lock.lock().unwrap();
+
+            (
+                self.settings(),
+                self.generation.load(Ordering::SeqCst) == planned.generation,
+            )
+        };
+        let (settings, holds) = unchanged();
+
+        if !settings.mcp_import || !holds {
+            return Err("settings changed while you were confirming, so nothing was read".into());
+        }
+
+        let listings = planned.plan.run(&shareable_roots(&settings.roots));
+        let (settings, holds) = unchanged();
+
+        // The read holds no lock: a setting saved during it (a folder unshared, a pairing) voids what it found.
+        if !settings.mcp_import || !holds {
+            return Err("settings changed while the files were read, so nothing was kept".into());
+        }
+
+        Ok(listings)
+    }
+
+    /// Drops plan `id` without reading anything (a "no", or a plan that took too long).
+    pub fn mcp_import_discard(&self, id: u64) {
+        let mut slot = self.mcp_import_plan.lock().unwrap();
+
+        if slot.as_ref().is_some_and(|planned| planned.id == id) {
+            *slot = None;
         }
     }
 
@@ -503,6 +606,7 @@ impl DeviceState {
             audit_path: self.audit_path.to_string_lossy().into_owned(),
             dependencies_unavailable: sandbox::dependencies_support().err(),
             hosts,
+            mcp_import: settings.mcp_import,
             mcp_status: mcp_status(&settings),
             mcp_servers: settings.mcp_servers.clone(),
             paired: settings.pairing.is_some(),
@@ -601,6 +705,7 @@ impl DeviceState {
             // Guidance confirmed in the window while one pairing was in force is not switched on under another: the update
             // names the epoch the window read before it asked, and a pairing or unpair since has moved it.
             let enabling = update.acp_context == Some(true)
+                || update.mcp_import == Some(true)
                 || update
                     .host
                     .as_ref()
@@ -611,10 +716,15 @@ impl DeviceState {
                     .expect_pairing_epoch
                     .is_some_and(|expected| expected != self.pairing_epoch.load(Ordering::SeqCst))
             {
-                return Err(
-                    "the pairing changed while you were confirming, so guidance stays off; confirm again"
-                        .into(),
-                );
+                let stays = if update.mcp_import == Some(true) {
+                    "importing MCP servers"
+                } else {
+                    "guidance"
+                };
+
+                return Err(format!(
+                    "the pairing changed while you were confirming, so {stays} stays off; confirm again"
+                ));
             }
 
             // The same for a server: what was confirmed for one server is not applied to the server that replaced it, nor after its own
@@ -662,6 +772,10 @@ impl DeviceState {
                 settings.acp_context = allowed;
             }
 
+            if let Some(allowed) = update.mcp_import {
+                settings.mcp_import = allowed;
+            }
+
             if let Some(required) = update.require_shell_sandbox {
                 settings.allow_unsandboxed_shell = !required;
             }
@@ -690,7 +804,7 @@ impl DeviceState {
                 settings.pairing = None;
                 settings.hosts.clear();
                 settings.allow_rules.clear();
-                settings.acp_context = false;
+                revoke_account_consents(settings);
             }
 
             Ok(consent_changes(&consent_before, &consent_of(settings)))
@@ -1525,6 +1639,8 @@ pub struct SettingsView {
     /// `None` when the "common dependencies only" tier can be enforced here, else why not.
     pub dependencies_unavailable: Option<String>,
     pub hosts: Vec<hosts::HostView>,
+    /// The person lets the Neore app ask this computer to read other tools' MCP config files for a review here.
+    pub mcp_import: bool,
     /// One per server in `mcp_servers`, in order.
     pub mcp_status: Vec<McpServerStatus>,
     pub mcp_servers: Vec<McpServerConfig>,
@@ -1568,12 +1684,25 @@ pub struct SettingsUpdate {
     pub expect_pairing_epoch: Option<u64>,
     /// One server's folders and shell policy.
     pub host: Option<HostUpdate>,
+    /// Lets the Neore app ask for the review of other tools' MCP config files. Only the local window sends a settings update.
+    pub mcp_import: Option<bool>,
     pub mcp_servers: Option<Vec<McpServerConfig>>,
     pub require_shell_sandbox: Option<bool>,
     pub roots: Option<Vec<String>>,
     pub shell_network: Option<NetworkTier>,
     #[serde(default)]
     pub unpair: bool,
+}
+
+/// What the person agreed to for one account's app is not agreed to for the next: guidance for this computer and each of its
+/// servers, and the review of other tools' MCP config files.
+fn revoke_account_consents(settings: &mut Settings) {
+    settings.acp_context = false;
+    settings.mcp_import = false;
+
+    for host in &mut settings.hosts {
+        host.acp_context = false;
+    }
 }
 
 /// Every guidance switch as it stands: the computer's, then each server's by device id.
@@ -3235,6 +3364,7 @@ mod tests {
             &dir.join("device.json"),
             &Settings {
                 acp_context: true,
+                mcp_import: true,
                 allow_rules: vec!["fs_read".to_owned()],
                 hosts: vec![Host {
                     acp_agents: Vec::new(),
@@ -3288,6 +3418,7 @@ mod tests {
 
         // Prompted and rule-approved calls both stop, and the new pairing starts without rules.
         assert!(!state.settings().acp_context);
+        assert!(!state.mcp_import_allowed());
         // A confirmation read before this pairing is not good for it, though the device is the same.
         assert!(state.settings_view().pairing_epoch > epoch_before);
         // A call prepared before the pairing is judged under consent that has gone, though the device is the same.
@@ -3336,6 +3467,110 @@ mod tests {
             .settings_update(serde_json::from_value(json!({ "unpair": true })).unwrap())
             .unwrap();
         assert!(state.guidance_epoch(None) > before_unpair);
+    }
+
+    fn import_switch(state: &DeviceState, on: bool) {
+        state
+            .settings_update(serde_json::from_value(json!({ "mcpImport": on })).unwrap())
+            .unwrap();
+    }
+
+    /// Only the "vscode" tool at user scope is planned here: it has no user file, so a run opens nothing on this machine.
+    fn plan_nothing_to_read(state: &DeviceState) -> Result<(u64, String), String> {
+        state.mcp_import_plan(&["vscode"], mcp_import::Scope::User)
+    }
+
+    #[test]
+    fn the_import_review_is_off_until_switched_on_and_off_again_by_a_pairing_or_unpair() {
+        let (state, _dir, _) = paired_state_as("import-switch", "dev-import-switch");
+
+        assert!(!state.mcp_import_allowed());
+        assert!(!state.settings_view().mcp_import);
+        assert!(plan_nothing_to_read(&state).is_err());
+
+        import_switch(&state, true);
+        assert!(state.mcp_import_allowed());
+        assert!(state.settings_view().mcp_import);
+        assert!(plan_nothing_to_read(&state).is_ok());
+
+        // A pairing asks again too: `a_repair_of_the_same_device_cancels_calls_approved_before_it`.
+        state
+            .settings_update(serde_json::from_value(json!({ "unpair": true })).unwrap())
+            .unwrap();
+        assert!(!state.mcp_import_allowed());
+    }
+
+    #[test]
+    fn switching_the_import_review_on_names_the_pairing_it_was_confirmed_under() {
+        let (state, _dir, _) = paired_state_as("import-epoch", "dev-import-epoch");
+        let epoch = state.settings_view().pairing_epoch;
+
+        assert!(state
+            .settings_update(
+                serde_json::from_value(
+                    json!({ "mcpImport": true, "expectPairingEpoch": epoch + 1 })
+                )
+                .unwrap()
+            )
+            .is_err());
+        assert!(!state.mcp_import_allowed());
+
+        state
+            .settings_update(
+                serde_json::from_value(json!({ "mcpImport": true, "expectPairingEpoch": epoch }))
+                    .unwrap(),
+            )
+            .unwrap();
+        assert!(state.mcp_import_allowed());
+
+        // Switching off is never refused, whatever epoch it names.
+        state
+            .settings_update(
+                serde_json::from_value(json!({ "mcpImport": false, "expectPairingEpoch": 999 }))
+                    .unwrap(),
+            )
+            .unwrap();
+        assert!(!state.mcp_import_allowed());
+    }
+
+    #[test]
+    fn a_planned_import_is_read_once_and_only_while_nothing_it_was_planned_under_changed() {
+        let (state, _dir, _) = paired_state_as("import-run", "dev-import-run");
+
+        import_switch(&state, true);
+
+        let (id, _) = plan_nothing_to_read(&state).unwrap();
+
+        assert!(state.mcp_import_run(id + 1).is_err());
+        assert!(state.mcp_import_run(id).unwrap().is_empty());
+        // The plan was used up, by a read or a refusal.
+        assert!(state.mcp_import_run(id).is_err());
+
+        let (id, _) = plan_nothing_to_read(&state).unwrap();
+
+        state.mcp_import_discard(id);
+        assert!(state.mcp_import_run(id).is_err());
+
+        // Any setting saved since the plan voids it, and the switch turned off does too.
+        let (id, _) = plan_nothing_to_read(&state).unwrap();
+
+        state
+            .settings_update(serde_json::from_value(json!({ "allowShellNetwork": true })).unwrap())
+            .unwrap();
+        assert!(state.mcp_import_run(id).is_err());
+
+        let (id, _) = plan_nothing_to_read(&state).unwrap();
+
+        import_switch(&state, false);
+        assert!(state.mcp_import_run(id).is_err());
+
+        // A newer plan replaces the one that waited, whose id then names nothing.
+        import_switch(&state, true);
+        let (first, _) = plan_nothing_to_read(&state).unwrap();
+        let (second, _) = plan_nothing_to_read(&state).unwrap();
+
+        assert_ne!(first, second);
+        assert!(state.mcp_import_run(first).is_err());
     }
 
     /// A change that cannot be saved moves nothing: the epochs a prepared call carries stay valid, and the settings stay as they were.

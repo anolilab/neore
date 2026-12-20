@@ -118,6 +118,23 @@ export declare class DeviceCore {
   guidanceEpoch(deviceId?: string | undefined | null): number
   /** Applies a `SettingsUpdate` (JSON). Validation is in Rust. */
   settingsUpdate(update: string): string
+  /** The pairing epoch: it moves with every pairing and unpair. A confirmation is good only under the epoch it was given under. */
+  pairingEpoch(): number
+  /** Whether the person has switched on the review of other tools' MCP config files, from the saved settings. */
+  mcpImportAllowed(): boolean
+  /**
+   * Plans a read of the named tools' MCP config files (tool ids and `user` or `project`, never a path) and keeps the plan
+   * (JSON back: `{ id, detail }`, `detail` naming every file and where a link really leads, for the confirmation).
+   * Refused while the switch is off. Resolves paths on a worker thread: a hung mount must not stall the app.
+   */
+  mcpImportPlan(tools: Array<string>, scope: string): Promise<string>
+  /**
+   * Reads the files of a confirmed plan, once (JSON back: one listing per file, with names and addresses and no value).
+   * Refused when the switch was turned off or any setting changed since the plan.
+   */
+  mcpImportRun(id: number): Promise<string>
+  /** Drops a plan that was not confirmed. */
+  mcpImportDiscard(id: number): void
   /** The registered coding agents and the names of their environment variables, never the values (JSON). */
   acpView(): string
   /** Applies an `AcpUpdate` (JSON): save or remove an agent, set or remove a variable. Validation is in Rust. */

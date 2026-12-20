@@ -706,6 +706,70 @@ impl DeviceCore {
         to_json(&view)
     }
 
+    /// The pairing epoch: it moves with every pairing and unpair. A confirmation is good only under the epoch it was given under.
+    #[napi]
+    pub fn pairing_epoch(&self) -> f64 {
+        self.state.pairing_epoch() as f64
+    }
+
+    /// Whether the person has switched on the review of other tools' MCP config files, from the saved settings.
+    #[napi]
+    pub fn mcp_import_allowed(&self) -> bool {
+        self.state.mcp_import_allowed()
+    }
+
+    /// Plans a read of the named tools' MCP config files (tool ids and `user` or `project`, never a path) and keeps the plan
+    /// (JSON back: `{ id, detail }`, `detail` naming every file and where a link really leads, for the confirmation).
+    /// Refused while the switch is off. Resolves paths on a worker thread: a hung mount must not stall the app.
+    #[napi]
+    pub fn mcp_import_plan<'env>(
+        &self,
+        env: &'env Env,
+        tools: Vec<String>,
+        scope: String,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let state = Arc::clone(&self.state);
+        let scope = match scope.as_str() {
+            "user" => device_core::mcp_import::Scope::User,
+            "project" => device_core::mcp_import::Scope::Project,
+            _ => return Err(Error::from_reason("the scope is user or project")),
+        };
+
+        blocking(env, move || {
+            let tools: Vec<&str> = tools.iter().map(String::as_str).collect();
+            let (id, detail) = state.mcp_import_plan(&tools, scope)?;
+
+            serde_json::to_string(&serde_json::json!({ "detail": detail, "id": id }))
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    /// Reads the files of a confirmed plan, once (JSON back: one listing per file, with names and addresses and no value).
+    /// Refused when the switch was turned off or any setting changed since the plan.
+    #[napi]
+    pub fn mcp_import_run<'env>(
+        &self,
+        env: &'env Env,
+        id: f64,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let id = request_id(id)?;
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            let listings = state.mcp_import_run(id)?;
+
+            serde_json::to_string(&listings).map_err(|error| error.to_string())
+        })
+    }
+
+    /// Drops a plan that was not confirmed.
+    #[napi]
+    pub fn mcp_import_discard(&self, id: f64) -> Result<()> {
+        self.state.mcp_import_discard(request_id(id)?);
+
+        Ok(())
+    }
+
     /// The registered coding agents and the names of their environment variables, never the values (JSON).
     #[napi]
     pub fn acp_view(&self) -> Result<String> {

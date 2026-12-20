@@ -291,3 +291,33 @@ export const readRequestIds = (value: unknown): number[] => {
 
     return value.map((id) => readRequestId(id));
 };
+
+/** What the page asks the computer to read: tool ids and a scope. The core refuses an id it does not know; this keeps wrong shapes out. */
+export const readMcpImportRequest = (value: unknown): { scope: "project" | "user"; tools: string[] } => {
+    if (!isRecord(value) || Object.keys(value).some((key) => key !== "scope" && key !== "tools")) {
+        throw new Error("device: import request is invalid");
+    }
+
+    const { scope, tools } = value;
+
+    if (scope !== "project" && scope !== "user") {
+        throw new Error("device: import scope is invalid");
+    }
+
+    if (!Array.isArray(tools) || tools.length === 0 || tools.length > 5) {
+        throw new Error("device: import tools are invalid");
+    }
+
+    return { scope, tools: tools.map((tool) => text(tool, "import tool", 16)) };
+};
+
+/** The window's tick: a review id and the ids of the rows it chose. */
+export const readMcpImportTicks = (reviewId: unknown, ids: unknown): { ids: string[]; reviewId: string } => {
+    if (!Array.isArray(ids) || ids.length > 6400) {
+        throw new Error("device: ticked rows are invalid");
+    }
+
+    return { ids: ids.map((id) => text(id, "row", 64)), reviewId: text(reviewId, "review", 64) };
+};
+
+export const readMcpImportReviewId = (value: unknown): string => text(value, "review", 64);

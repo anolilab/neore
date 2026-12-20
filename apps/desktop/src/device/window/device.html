@@ -36,6 +36,26 @@
                 <p id="prompt-error" class="error" role="alert"></p>
             </section>
 
+            <!-- Servers the Neore app asked this computer to look for in other coding agents' config files. Ticked here, never in the app. Rendered with textContent only. -->
+            <section id="mcp-import-review" aria-labelledby="mcp-import-review-heading" hidden>
+                <h1 id="mcp-import-review-heading">Servers found in your other coding agents</h1>
+                <p class="muted">
+                    Tick the servers to send to the Neore app. Nothing is ticked and nothing has been sent. Only a server's name, address and kind leave this window:
+                    never a header, a token, a variable or a file. The app adds each one switched off, and you sign in to it there.
+                </p>
+                <p id="mcp-import-review-scope" class="warning" hidden>
+                    These servers are in a project's file. The app adds them to your account, not to that project, and they are off until you switch them on.
+                </p>
+                <div id="mcp-import-review-files"></div>
+                <p id="mcp-import-review-commands" class="muted" hidden></p>
+                <p id="mcp-import-review-count" class="muted" role="status" aria-live="polite"></p>
+                <div class="actions">
+                    <button type="button" id="mcp-import-review-close">Close without sending</button>
+                    <button type="button" id="mcp-import-review-send" class="primary" disabled>Send ticked servers to the app</button>
+                </div>
+                <p id="mcp-import-review-error" class="error" role="alert"></p>
+            </section>
+
             <section id="settings" aria-labelledby="settings-heading">
                 <h1 id="settings-heading">This computer</h1>
                 <p id="pairing" class="muted"></p>
@@ -96,6 +116,18 @@
                 </label>
                 <p id="guidance-error" class="error" hidden></p>
                 <button type="button" id="guidance-refresh" hidden>Refresh settings</button>
+
+                <h2 id="mcp-import-heading">Import MCP servers from other agents</h2>
+                <p id="mcp-import-help" class="muted">
+                    Off by default. When on, the Neore app may ask this computer which MCP servers your other coding agents (Claude Code, Cursor, Gemini CLI, Windsurf, VS Code) have set up.
+                    Every time, a dialog names the files before any is opened, and you tick the servers here. Only a server's name and public address are sent to the app,
+                    never a header, a token or a variable. Turning this off, or pairing or unpairing, ends any question that is waiting.
+                </p>
+                <label class="check touch">
+                    <input type="checkbox" id="mcp-import" aria-describedby="mcp-import-help" disabled />
+                    Let the Neore app import MCP servers from this computer's agent settings
+                </label>
+                <p id="mcp-import-error" class="error" hidden></p>
 
                 <h2 id="hosts-heading">Servers over SSH</h2>
                 <p class="muted">

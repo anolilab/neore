@@ -21,7 +21,9 @@ type WebContents = {
     destroyed: boolean;
     isDestroyed: () => boolean;
     mainFrame: Frame;
+    on: (event: string, listener: (...args: never[]) => void) => void;
     once: (event: string, listener: () => void) => void;
+    removeListener: (event: string, listener: (...args: never[]) => void) => void;
     send: ReturnType<typeof vi.fn>;
 };
 type IpcEvent = { sender: WebContents; senderFrame: Frame | null };
@@ -48,7 +50,9 @@ vi.mock("electron", () => {
             destroyed: false,
             isDestroyed: () => contents.destroyed,
             mainFrame: { url: "file:///app/device.html" },
+            on: () => {},
             once: () => {},
+            removeListener: () => {},
             send: vi.fn(),
         };
 
@@ -162,15 +166,23 @@ const options: DeviceIpcOptions = {
 };
 
 const siteWebContents = (url: string): WebContents => {
-    const listeners = new Map<string, () => void>();
+    const listeners = new Map<string, (...args: never[]) => void>();
 
     return {
-        destroy: () => listeners.get("destroyed")?.(),
+        destroy: () => (listeners.get("destroyed") as (() => void) | undefined)?.(),
         destroyed: false,
         isDestroyed: () => false,
         mainFrame: { url },
+        on: (event, listener) => {
+            listeners.set(event, listener);
+        },
         once: (event, listener) => {
             listeners.set(event, listener);
+        },
+        removeListener: (event, listener) => {
+            if (listeners.get(event) === listener) {
+                listeners.delete(event);
+            }
         },
         send: vi.fn(),
     };
@@ -281,7 +293,27 @@ const makeCore = () => {
         hostTerminalAttach: vi.fn(async (_deviceId: string) => JSON.stringify(["-t", "--", "build.example.com"])),
         hostUpgrade: vi.fn(async (_deviceId: string) => JSON.stringify({ alreadyCurrent: false, version: "0.1.0" })),
         manifest: vi.fn(async (_deviceId?: string) => JSON.stringify({ payload: "{}", signature: "m" })),
+        mcpImportAllowed: vi.fn(() => true),
+        mcpImportDiscard: vi.fn(),
+        mcpImportPlan: vi.fn(async () => JSON.stringify({ detail: "  /home/me/.cursor/mcp.json", id: 1 })),
+        mcpImportRun: vi.fn(async () =>
+            JSON.stringify([
+                {
+                    entries: [
+                        { envNames: [], headerNames: ["Authorization"], id: "0", issues: [], kind: "remote", name: "alpha", protocol: "http", url: "https://alpha.example/mcp" },
+                        { envNames: [], headerNames: [], id: "1", issues: [], kind: "remote", name: "beta", protocol: "sse", url: "https://beta.example/mcp" },
+                    ],
+                    fileHash: "f".repeat(64),
+                    folderLabel: null,
+                    reason: null,
+                    scope: "user",
+                    status: "read",
+                    tool: "cursor",
+                },
+            ]),
+        ),
         pair: vi.fn(async () => true),
+        pairingEpoch: vi.fn((): number => 0),
         promptAnswer: vi.fn(),
         promptCurrent: vi.fn(() => null),
         promptSecret: vi.fn(),
@@ -2042,5 +2074,75 @@ describe("registry channels (the device window)", () => {
         await expect(invoke(LOCAL_CHANNEL.acpRegistryInstall, localEvent(), "", "1.0.0")).rejects.toThrow("device: agent is invalid");
         await expect(invoke(LOCAL_CHANNEL.acpRegistryInstall, localEvent(), "amp-acp", 1)).rejects.toThrow("device: version is invalid");
         expect(() => invoke(LOCAL_CHANNEL.acpRegistrySearch, localEvent(), "x".repeat(101))).toThrow("device: search is invalid");
+    });
+});
+
+describe("the page's question about other agents' MCP servers", () => {
+    const ask = (event: IpcEvent): Promise<unknown> => invoke(DEVICE_CHANNEL.mcpImport, event, { scope: "user", tools: ["cursor"] }) as Promise<unknown>;
+    const reviewOpen = async (): Promise<{ files: { rows: { id: string }[] }[]; reviewId: string }> => {
+        let view: unknown = null;
+
+        await vi.waitFor(() => {
+            view = invoke(LOCAL_CHANNEL.mcpImportCurrent, localEvent());
+            expect(view).not.toBeNull();
+        });
+
+        return view as { files: { rows: { id: string }[] }[]; reviewId: string };
+    };
+
+    it("is refused to another origin, and its review channels to everyone but the device window", async () => {
+        expect(() => ask(foreignEvent())).toThrow("untrusted sender");
+        expect(() => invoke(LOCAL_CHANNEL.mcpImportCurrent, siteEvent())).toThrow("not the device window");
+        expect(() => invoke(LOCAL_CHANNEL.mcpImportSend, siteEvent(), "r", ["0:0"])).toThrow("not the device window");
+        expect(() => invoke(LOCAL_CHANNEL.mcpImportCancel, foreignEvent(), "r")).toThrow("not the device window");
+        expect(core.mcpImportPlan).not.toHaveBeenCalled();
+    });
+
+    it("opens the device window on the review, and gives the page only the rows ticked there", async () => {
+        const answer = ask(siteEvent());
+        const view = await reviewOpen();
+
+        expect(view.files[0]?.rows.map((row) => row.id)).toStrictEqual(["0:0", "0:1"]);
+        expect(deviceWindow().webContents.send).toHaveBeenCalledWith(LOCAL_EVENT.mcpImport, undefined);
+
+        invoke(LOCAL_CHANNEL.mcpImportSend, localEvent(), view.reviewId, ["0:1"]);
+
+        await expect(answer).resolves.toStrictEqual([{ name: "beta", protocol: "sse", url: "https://beta.example/mcp" }]);
+        expect(JSON.stringify(view)).not.toContain("Authorization");
+    });
+
+    it("gives the page nothing when the dialog is cancelled, and reads no file", async () => {
+        vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ checkboxChecked: false, response: 0 });
+
+        await expect(ask(siteEvent())).resolves.toStrictEqual([]);
+        expect(core.mcpImportRun).not.toHaveBeenCalled();
+        expect(core.mcpImportDiscard).toHaveBeenCalledWith(1);
+    });
+
+    it("gives the page nothing when the device window is closed on the review", async () => {
+        const answer = ask(siteEvent());
+
+        await reviewOpen();
+        deviceWindow().close();
+
+        await expect(answer).resolves.toStrictEqual([]);
+    });
+
+    it("ends the review when the page that asked is destroyed, and the next page may ask again", async () => {
+        const answer = ask(siteEvent());
+
+        await reviewOpen();
+        siteContents.destroy();
+
+        await expect(answer).resolves.toStrictEqual([]);
+        expect(invoke(LOCAL_CHANNEL.mcpImportCurrent, localEvent())).toBeNull();
+
+        siteContents = siteWebContents("https://neore.example/chat");
+
+        const again = ask(siteEvent());
+        const second = await reviewOpen();
+
+        invoke(LOCAL_CHANNEL.mcpImportCancel, localEvent(), second.reviewId);
+        await expect(again).resolves.toStrictEqual([]);
     });
 });

@@ -69,10 +69,10 @@
   its own CSP header, whose nonce matches its HTML. It only helps after one online run, and only for route chunks that
   run loaded (`bundle-assets`). Detection is `Electron/` in the worker's user agent: keep the default user agent. The recovery page stays for a first run.
 
-- **Keep-awake during host turns** (`acp/keep-awake.ts`): one `powerSaveBlocker` (`prevent-app-suspension`: the system stays
-  awake, the display may sleep) is held while any host session of this app is `busy`, on this computer and on every SSH
-  server. Each `AcpManager` reports through the one `SleepLock` from its session change callback (not the debounced timer)
-  and in `killAll`; a blocker that throws is logged and never fails a turn.
+- **Keep-awake during host turns** (`acp/keep-awake.ts`): one `powerSaveBlocker` (`prevent-app-suspension`: the display may sleep) is held while any host session, local or on a server, is `busy`;
+  each `AcpManager` reports through the one `SleepLock` from its change callback (not the debounced timer) and in `killAll`; a blocker that throws is logged, never fails a turn.
+
+- **MCP servers from other agents' config files** (`device/mcp-import.ts`, detail: `docs/agents/device-core.md`): the page asks over its own relay channel (`DEVICE_CHANNEL.mcpImport`, `hostLocal.mcpImport`, capability `mcp-import`), never a signed call; only `isMainWindow`, only while the local window's switch is on (off by default, off by a pairing or unpair), one question at a time. A native dialog names every file whole before Rust opens any ("Allow for this session" is only the first accepted one's label; every question still asks). The rows are ticked in the LOCAL window, the page gets `{ name, protocol, url }` of the ticked ones, and cancel, a closed window, a changed setting or a 10-minute expiry give `[]`.
 
 - **Account guidance beside a send** (`acp/context-frame.ts`, `acp_send` `context`; off until the `device` window's switch turns it on, per computer and per server; reasoning: `docs/agents/desktop-account-guidance.md`):
   - **Framing**: the agent gets TWO prompt blocks, the framed guidance (fixed preamble, a 24-hex fence token that is not in the text) and then the typed text; the turn, the observer, the posted `turn_start` and the saved message stay the typed text alone.

@@ -55,6 +55,15 @@ const deviceRelay = {
     status: () => ipcRenderer.invoke(DEVICE_CHANNEL.status),
 };
 
+/**
+ * The page's own questions to THIS computer, apart from the signed device relay: no result of one is stored on the backend.
+ * Exposed only with the `mcp-import` capability, which only the main window has; the main process checks the sender again,
+ * the person's switch in the local window, and asks them before anything is read.
+ */
+const hostLocal = {
+    mcpImport: (request: { scope: "project" | "user"; tools: string[] }) => ipcRenderer.invoke(DEVICE_CHANNEL.mcpImport, request),
+};
+
 /** Live `onMenuCommand` subscriptions of this document: the main process holds its commands while there are none. */
 const menuSubscriptions = new Set<() => void>();
 
@@ -88,6 +97,7 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
         getSystemAccentColor: capabilities.includes("system-accent")
             ? (): Promise<string | null> => ipcRenderer.invoke(CHANNEL.getSystemAccentColor)
             : undefined,
+        hostLocal: capabilities.includes("mcp-import") ? hostLocal : undefined,
 
         /**
          * `options.path` is an in-app path to open when the notification is clicked, `dedupeKey` makes a repeat of it a

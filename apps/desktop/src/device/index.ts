@@ -41,6 +41,7 @@ import type { TerminalOpener } from "../terminal/index";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
 import { deviceDiagnostics, serverDiagnostics } from "./diagnostics";
 import { createAddProjectMachines } from "./machines";
+import { McpImport } from "./mcp-import";
 import { isSettingsRequest, promptHeading } from "./prompt-origin";
 import { readSshConfig } from "./ssh-config";
 import type { HostTransport } from "./transport";
@@ -60,6 +61,9 @@ import {
     readMachineId,
     readMachinePath,
     readMachineRequest,
+    readMcpImportRequest,
+    readMcpImportReviewId,
+    readMcpImportTicks,
     readNativeSessionId,
     readOptionalDeviceId,
     readOptionId,
@@ -156,6 +160,27 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return state.local;
     };
 
+    /** Reads other tools' MCP config files for the page, after the person confirms and ticks here (`mcp-import.ts`). */
+    const mcpImports = new McpImport({
+        confirm: async ({ accept, detail, message }) => {
+            // A page started this, so Cancel is the default button and the files are named whole in the dialog.
+            const dialogOptions = { buttons: ["Cancel", accept], cancelId: 0, defaultId: 0, detail, message, noLink: true, type: "question" as const };
+            const parent = liveLocal();
+            const result = parent === undefined ? await dialog.showMessageBox(dialogOptions) : await dialog.showMessageBox(parent, dialogOptions);
+
+            return result.response === 1;
+        },
+        core: requireCore,
+        now: Date.now,
+        signal: (open) => {
+            if (open) {
+                openLocalWindow();
+            }
+
+            send(state.local?.webContents, LOCAL_EVENT.mcpImport);
+        },
+    });
+
     const openLocalWindow = (): void => {
         const live = liveLocal();
 
@@ -199,6 +224,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             // Closing the window is a "no" to everything it was asking.
             state.local = undefined;
             state.transport?.denyPrompts();
+            mcpImports.windowClosed();
         });
         win.loadFile(LOCAL_PAGE);
         state.local = win;
@@ -275,6 +301,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 break;
             }
             case "changed": {
+                // A review waiting for ticks ends with the switch or the pairing it was opened under.
+                mcpImports.settingsChanged();
+
                 for (const site of sites) {
                     send(site, DEVICE_CHANNEL.changed);
                 }
@@ -885,6 +914,38 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     relay(DEVICE_CHANNEL.openSettings, () => {
         openLocalWindow();
     });
+
+    // The page's own question to this computer (not a signed call: no result is stored anywhere). `options.isTrusted` is the
+    // main window's top frame; the switch is the person's, in the local window; the ticks happen there too (`mcp-import.ts`).
+    relay(DEVICE_CHANNEL.mcpImport, async (event, request) => {
+        const checked = readMcpImportRequest(request);
+        const { sender } = event;
+        // The page that asked closed or loaded another document: nobody is left to take the ticks.
+        const gone = (): void => mcpImports.abandon();
+        const navigated = (details: { isMainFrame?: boolean; isSameDocument?: boolean }): void => {
+            if (details.isMainFrame === true && details.isSameDocument !== true) {
+                gone();
+            }
+        };
+
+        sender.once("destroyed", gone);
+        sender.on("did-start-navigation", navigated);
+
+        try {
+            return await mcpImports.request(checked);
+        } finally {
+            sender.removeListener("destroyed", gone);
+            sender.removeListener("did-start-navigation", navigated);
+        }
+    });
+
+    local(LOCAL_CHANNEL.mcpImportCurrent, () => mcpImports.current());
+    local(LOCAL_CHANNEL.mcpImportSend, (reviewId, ids) => {
+        const ticks = readMcpImportTicks(reviewId, ids);
+
+        mcpImports.send(ticks.reviewId, ticks.ids);
+    });
+    local(LOCAL_CHANNEL.mcpImportCancel, (reviewId) => mcpImports.cancel(readMcpImportReviewId(reviewId)));
 
     // ─── Local window (approvals, folders, MCP servers, audit) ─────────────
 

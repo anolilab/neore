@@ -25,6 +25,8 @@ export interface NativeBridge {
     device?: NativeDeviceRelay;
     /** The OS accent colour as `#rrggbb`, or `null` when the OS has none. Only with the `system-accent` capability. */
     getSystemAccentColor?: () => Promise<string | null>;
+    /** The page's own questions to this computer, apart from the signed device relay. Only with the `mcp-import` capability. */
+    hostLocal?: NativeHostLocal;
     /** `options` need a shell that has them: an older one shows the notification and ignores them. */
     notify: (title: string, body?: string, options?: NativeNotifyOptions) => Promise<void>;
     onCompose: (handler: () => void) => UnlistenFunction;
@@ -64,6 +66,24 @@ export interface NativeDeviceRelay {
     openSettings: () => Promise<void>;
     pair: (pairing: { accountLabel: string; deviceId: string; secret: string }) => Promise<boolean>;
     status: () => Promise<NativeDeviceStatus | null>;
+}
+
+/** What a person ticked in the review on their computer: the whole of what the page learns about a server. */
+export interface NativeImportedMcpServer {
+    name: string;
+    protocol: "http" | "sse";
+    url: string;
+}
+
+/** Which agents' files to look at, by tool id, and whether the user-level or the project-level ones. Never a path. */
+export interface NativeMcpImportRequest {
+    scope: "project" | "user";
+    tools: ReadonlyArray<string>;
+}
+
+/** `apps/desktop/src/preload.ts#hostLocal`. */
+export interface NativeHostLocal {
+    mcpImport: (request: NativeMcpImportRequest) => Promise<unknown>;
 }
 
 /** A reply shorter than this finished while the user was probably still watching. */

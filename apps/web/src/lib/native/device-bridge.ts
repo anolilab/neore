@@ -2,8 +2,18 @@
  * The shell's device relay (types in `bridge.ts`). Apart from `bridge.ts` so the web build's first load never carries
  * it: only the lazily loaded devices code imports it.
  */
-import type { NativeDeviceProgress, NativeDeviceRelay, NativeDeviceStatus, NativeHostProbe, NativeHostSpec, NativeSigned, UnlistenFunction } from "./bridge";
-import { getNative } from "./bridge";
+import type {
+    NativeDeviceProgress,
+    NativeDeviceRelay,
+    NativeDeviceStatus,
+    NativeHostProbe,
+    NativeHostSpec,
+    NativeImportedMcpServer,
+    NativeMcpImportRequest,
+    NativeSigned,
+    UnlistenFunction,
+} from "./bridge";
+import { getNative, hasNativeCapability } from "./bridge";
 
 /** Only a shell that advertises `device` has the relay; anywhere else every device call is inert. */
 const getDeviceBridge = (): NativeDeviceRelay | undefined => {
@@ -98,4 +108,33 @@ export const onNativeDeviceChanged = (handler: () => void): UnlistenFunction => 
     handler();
 
     return getDeviceBridge()?.onChanged(handler) ?? (() => {});
+};
+
+/** Whether the shell can look for MCP servers in other agents' settings on this computer. Known synchronously, so a control can show or hide. */
+export const supportsMcpImport = (): boolean => hasNativeCapability("mcp-import") && typeof getNative()?.hostLocal?.mcpImport === "function";
+
+/**
+ * Asks this computer for the MCP servers its other coding agents have set up. The computer asks the person, in its own window,
+ * which files may be read and which servers to send, so this resolves with the ticked ones only (`[]` when none were, or the
+ * person said no) and rejects when the computer refuses (the switch in its window is off). Nothing but a name, a protocol and
+ * an address comes back, and a shell that sends anything else is not believed. `[]` outside the shell, which has none.
+ */
+export const importMcpServersFromComputer = async (request: NativeMcpImportRequest): Promise<NativeImportedMcpServer[]> => {
+    const hostLocal = getNative()?.hostLocal;
+
+    if (!supportsMcpImport() || hostLocal === undefined) {
+        return [];
+    }
+
+    const answer = await hostLocal.mcpImport({ scope: request.scope, tools: [...request.tools] });
+
+    if (!Array.isArray(answer)) {
+        return [];
+    }
+
+    return answer.flatMap((row: unknown) => {
+        const { name, protocol, url } = (row ?? {}) as Partial<NativeImportedMcpServer>;
+
+        return typeof name === "string" && typeof url === "string" && (protocol === "http" || protocol === "sse") ? [{ name, protocol, url }] : [];
+    });
 };

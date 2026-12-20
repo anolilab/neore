@@ -273,7 +273,8 @@ const siteCapabilities = (isMain: boolean): string[] => {
     }
 
     if (isMain && state.deviceReady && existsSync(path.join(__dirname, "device-window", "device.html"))) {
-        capabilities.push("device");
+        // `mcp-import`: the page's question about other agents' MCP servers rides the same registration (`device/mcp-import.ts`).
+        capabilities.push("device", "mcp-import");
     }
 
     if (isMain) {
