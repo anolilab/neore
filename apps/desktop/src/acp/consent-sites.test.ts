@@ -38,8 +38,8 @@ describe("every place that turns a session's folder into an approval", () => {
             ["acp/clone.ts", 1],
             // A server's approvals are its own list, matched by text: a server has no worktrees here.
             ["acp/servers.ts", 1],
-            // The removal looks up a registered worktree and the approval of its folder in the core's own list, by the ids the window sent.
-            ["acp/worktree-registry.ts", 2],
+            // The removal looks up a registered worktree and the approval of its folder in the core's own list, by the ids the window sent, and whether another worktree of that folder is left.
+            ["acp/worktree-registry.ts", 3],
             // The siblings of a thread's worktree, found in the core's own registry by the folder id its start command carries: no approval is compared, and the core registers the new one.
             ["acp/worktree-start.ts", 1],
             // The window groups the registered worktrees under their folder.

@@ -1,4 +1,5 @@
 import type { AcpCommand } from "./commands";
+import { worktreeKey } from "./worktree-locks";
 import { WorktreeStartFailed } from "./worktree-start";
 
 export type StartCommand = Extract<AcpCommand, { kind: "start" }>;
@@ -18,9 +19,17 @@ export interface RequestedStartDependencies {
     /** The saved history this start loads or forks may hold guidance an earlier process was sent. */
     guidanceMayBeHeld: boolean;
     log: (message: string, error: unknown) => void;
+
     manager: () => { startSession: (agentKey: string, agentLabel: string, folder: string, remote: { forkSessionId?: string; guidanceMayBeHeld?: boolean; nativeSessionId?: string; sessionId: string; threadId: string }) => Promise<string> };
     /** Tells the backend the worktree this start asked for could not be made, so the session ends with a phrase instead of waiting out its grace. */
     worktreeFailed: (sessionId: string, phrase: string) => void;
+
+    /**
+     * Holds the worktree's lock (`WorktreeLocks.run`) while `work` runs. A start in a worktree finds or makes the folder and registers its session
+     * under it, so a removal of that worktree (which waits for the lock, then looks for a running session) never deletes the folder between the
+     * two. Absent where nothing removes worktrees.
+     */
+    worktreeLock?: <Result>(key: string, work: () => Promise<Result>) => Promise<Result>;
 }
 
 /**
@@ -29,14 +38,22 @@ export interface RequestedStartDependencies {
  */
 export const runRequestedStart = async (command: StartCommand, dependencies: RequestedStartDependencies): Promise<void> => {
     try {
-        const folder = await dependencies.folderOf(command);
-        const sessionId = await dependencies.manager().startSession(command.agentKey, command.agentLabel, folder, {
-            ...(command.forkSessionId !== undefined && { forkSessionId: command.forkSessionId }),
-            ...(command.nativeSessionId !== undefined && { nativeSessionId: command.nativeSessionId }),
-            guidanceMayBeHeld: dependencies.guidanceMayBeHeld,
-            sessionId: command.sessionId,
-            threadId: command.threadId,
-        });
+        const open = async (): Promise<string> => {
+            const folder = await dependencies.folderOf(command);
+
+            return await dependencies.manager().startSession(command.agentKey, command.agentLabel, folder, {
+                ...(command.forkSessionId !== undefined && { forkSessionId: command.forkSessionId }),
+                ...(command.nativeSessionId !== undefined && { nativeSessionId: command.nativeSessionId }),
+                guidanceMayBeHeld: dependencies.guidanceMayBeHeld,
+                sessionId: command.sessionId,
+                threadId: command.threadId,
+            });
+        };
+        // The folder is resolved and the session registered in one hold of the worktree's lock; a start that asks for no worktree has none to hold.
+        const sessionId =
+            command.worktree === undefined || dependencies.worktreeLock === undefined
+                ? await open()
+                : await dependencies.worktreeLock(worktreeKey(command.folderId, command.worktree.id), open);
 
         dependencies.early().opened(sessionId);
     } catch (error) {

@@ -320,6 +320,25 @@ const ensureContainer = async (container: string, recorded: ContainerIdentity | 
     return { created: true, identity: await identityOf(container) };
 };
 
+/**
+ * Takes the container of a repository's worktrees away once its last worktree is gone, when it is empty and still the folder this app made (the
+ * identity the registry held). The registry forgets that identity with its last entry, and an existing folder is accepted only with one, so a
+ * container left behind would refuse the repository's next worktree. A folder with anything in it, a link, or another folder stays as it is.
+ * The caller decides that no other worktree of the repository is registered, and holds the repository's lock (`worktree-locks.ts`): a start that
+ * is creating a worktree in the container must not meet this.
+ */
+export const dropEmptyContainer = async (folderPath: string, recorded: ContainerIdentity): Promise<void> => {
+    const container = containerPath(folderPath);
+
+    try {
+        if (sameIdentity(await identityOf(container), recorded)) {
+            await rmdir(container);
+        }
+    } catch {
+        // Not empty, already gone, or not the one this app made: it stays.
+    }
+};
+
 const isWritable = async (directory: string): Promise<boolean> => {
     try {
         await access(directory, constants.W_OK);

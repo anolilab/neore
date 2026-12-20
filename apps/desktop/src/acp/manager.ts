@@ -821,6 +821,20 @@ export class AcpManager {
         return refused === undefined ? snapshot : { ...snapshot, refused };
     }
 
+    /**
+     * Whether a session that has not ended works in this folder or belongs to this thread. A thread's session in another folder is still the
+     * thread's: the removal of its worktree waits for it as well.
+     */
+    public hasLiveSession(folder: string, threadId: string): boolean {
+        for (const session of this.sessions.values()) {
+            if (session.summary().status !== "ended" && (session.summary().folder === folder || session.threadId === threadId)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public summaries(): SessionSummary[] {
         return Array.from(this.sessions.values(), (session) => session.summary());
     }

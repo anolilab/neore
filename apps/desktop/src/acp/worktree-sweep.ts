@@ -1,0 +1,456 @@
+import type { AcpView, AcpWorktree } from "./types";
+import { inspectWorktree } from "./worktree";
+import type { WorktreeKeeps } from "./worktree-keeps";
+import type { WorktreeLocks } from "./worktree-locks";
+import { worktreeKey } from "./worktree-locks";
+import type { RegistryCore, Removal, RemovalOutcome } from "./worktree-registry";
+import { keptMessage, removeRegistered } from "./worktree-registry";
+import type { SaveRequest } from "./worktree-save";
+import { saveWork, WorktreeSaveRefused } from "./worktree-save";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** How long after its chat was archived or deleted a worktree is looked at for removal. */
+export const CLEANUP_GRACE_MS = 7 * DAY_MS;
+
+/** How often the cleanup asks again while the app is open (it also asks on launch and when a session ends). */
+const CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+/** The most ids one question names: the core signs no more (`engine.rs`). */
+const ASK_CHUNK = 50;
+
+const REQUEST_TIMEOUT_MS = 10_000;
+
+const STATES: ReadonlySet<string> = new Set(["active", "archived", "deleted", "unknown"]);
+
+/** What the backend says of one worktree's chat. `since` is when it was archived or deleted, in epoch milliseconds. */
+export interface Answer {
+    since?: number;
+    state: "active" | "archived" | "deleted" | "unknown";
+}
+
+/** What the sweep does with an answer, decided here and nowhere else: only `remove` leads to an attempt, and only a certain, old enough answer does. */
+type Decision = "live" | "remove" | "unlinked" | "wait";
+
+/**
+ * `unknown` is never a reason to remove (the chat is not known, or not one chat): it is listed for the person. `archived` and `deleted` count only
+ * with a time that is at least {@link CLEANUP_GRACE_MS} before `now`; a missing or future time waits.
+ */
+export const decide = (answer: Answer, now: number): Decision => {
+    if (answer.state === "active") {
+        return "live";
+    }
+
+    if (answer.state === "unknown") {
+        return "unlinked";
+    }
+
+    return typeof answer.since === "number" && Number.isFinite(answer.since) && now - answer.since >= CLEANUP_GRACE_MS ? "remove" : "wait";
+};
+
+/** The part of the core the cleanup uses: the registry, and the signature of a question to the backend. */
+interface SweepCore extends RegistryCore {
+    signWorktreeState: (payload: string) => string;
+}
+
+export interface SweepOptions {
+    core: () => SweepCore;
+    deviceId: () => string | undefined;
+    endpoint: URL;
+    fetch?: typeof fetch;
+    /** Looks at what a worktree holds. Tests swap it. */
+    inspect?: typeof inspectWorktree;
+    /** Whether a session or a commit works in the worktree now. Asked inside the worktree's lock. */
+    inUse: (worktree: AcpWorktree) => boolean;
+    keeps: Pick<WorktreeKeeps, "add" | "has" | "prune">;
+    locks: WorktreeLocks;
+    log?: (message: string) => void;
+    /** The sweep's clock, which decides when a worktree is old enough. Tests and the development build's "run as of" move it; the time a request is signed with is always `Date.now()`. */
+    now?: () => number;
+    remove?: Removal;
+    /** Commits the work of a worktree to its branch (`worktree-save.ts`). Tests swap it. */
+    save?: (request: SaveRequest) => Promise<void>;
+}
+
+/** One worktree the window lists under "kept" or "not linked to a thread". Never a path. */
+export interface CleanupItem {
+    branch: string;
+    folderId: string;
+    id: string;
+    /** For a kept one: what it holds, in the fixed words of `keptMessage`. */
+    message?: string;
+}
+
+export interface CleanupView {
+    /** Held back for unsaved work. */
+    kept: CleanupItem[];
+    /** The backend knows no single chat for them: nothing is removed for them unless the person says so. */
+    unlinked: CleanupItem[];
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The answers of a response body that are about the ids asked, with a known state and a usable time; anything else is no answer. */
+const answersOf = (body: unknown, asked: ReadonlySet<string>): Map<string, Answer> => {
+    const answers = new Map<string, Answer>();
+    const list = isRecord(body) && Array.isArray(body.answers) ? (body.answers as unknown[]) : [];
+
+    for (const entry of list) {
+        const { id, since, state } = isRecord(entry) ? entry : {};
+
+        if (typeof id !== "string" || typeof state !== "string") {
+            continue;
+        }
+
+        if (!STATES.has(state) || !asked.has(id) || answers.has(id)) {
+            continue;
+        }
+
+        if (since !== undefined && (typeof since !== "number" || !Number.isFinite(since))) {
+            continue;
+        }
+
+        answers.set(id, { ...(since !== undefined && { since: since as number }), state: state as Answer["state"] });
+    }
+
+    return answers;
+};
+
+/** Waits for a promise whose own caller sees its failure: this one only needs it to be over. */
+const settled = async (promise: Promise<unknown>): Promise<void> => {
+    try {
+        await promise;
+    } catch {
+        // Its caller has the error.
+    }
+};
+
+/**
+ * The cleanup of worktrees whose chat was archived or deleted. The backend says where each chat stands; THIS side decides, because only it can
+ * see whether the folder holds unsaved work, and it removes only through the one removal path (`removeRegistered`: inside the worktree's lock,
+ * only when nothing runs there, only when the inspection is clean, never with `--force`). Every doubt is a no: a question that is not answered
+ * with a clean 200, an id the answer leaves out, `unknown`, a time that is not old enough, a worktree the person chose to keep.
+ *
+ * One run at a time. It is asked on launch, when a session ends and every {@link CLEANUP_INTERVAL_MS}; nothing is removed in between.
+ */
+export class WorktreeSweep {
+    private readonly keptNow = new Map<string, CleanupItem>();
+
+    private readonly unlinkedNow = new Map<string, CleanupItem>();
+
+    /** The worktrees whose "kept" the backend was told, so a run that finds them kept again does not tell it again. */
+    private readonly told = new Set<string>();
+
+    private running: Promise<void> | undefined;
+
+    private timer: ReturnType<typeof setInterval> | undefined;
+
+    public constructor(private readonly options: SweepOptions) {}
+
+    /** What the window shows now. */
+    public view(): CleanupView {
+        return { kept: Array.from(this.keptNow.values(), (item) => item), unlinked: Array.from(this.unlinkedNow.values(), (item) => item) };
+    }
+
+    /** Asks now, then every {@link CLEANUP_INTERVAL_MS}. Call `stop` when the app quits. */
+    public start(): void {
+        this.stop();
+        this.timer = setInterval(() => {
+            // eslint-disable-next-line unicorn/prefer-await -- a timer callback; `runQuietly` never rejects
+            this.runQuietly().catch(() => {});
+        }, CLEANUP_INTERVAL_MS);
+        this.timer.unref();
+        // eslint-disable-next-line unicorn/prefer-await -- not awaited on purpose; `runQuietly` never rejects
+        this.runQuietly().catch(() => {});
+    }
+
+    public stop(): void {
+        if (this.timer === undefined) {
+            return;
+        }
+
+        clearInterval(this.timer);
+        this.timer = undefined;
+    }
+
+    /**
+     * One pass over the registry. A pass that is already running answers for this call too, unless `asOf` asks for another clock: then it waits
+     * for that one and runs again with it.
+     */
+    public async run(options: { asOf?: number } = {}): Promise<void> {
+        const { running } = this;
+
+        if (running !== undefined) {
+            if (options.asOf === undefined) {
+                await running;
+
+                return;
+            }
+
+            await settled(running);
+        }
+
+        const pass = this.pass(options.asOf ?? this.now());
+
+        this.running = pass;
+
+        try {
+            await pass;
+        } finally {
+            if (this.running === pass) {
+                this.running = undefined;
+            }
+        }
+    }
+
+    /**
+     * The window's Remove: the same path as the cleanup, so the backend is told what became of the worktree and a start waits for it. A worktree
+     * that holds unsaved work is kept and says so.
+     */
+    public async removeNow(folderId: string, id: string): Promise<RemovalOutcome> {
+        return await this.remove(folderId, id);
+    }
+
+    /** Keeps a worktree: the person's word that it stays, whatever its chat does. */
+    public async keep(folderId: string, id: string): Promise<void> {
+        await this.options.keeps.add(folderId, id);
+        this.keptNow.delete(worktreeKey(folderId, id));
+        this.unlinkedNow.delete(worktreeKey(folderId, id));
+    }
+
+    /**
+     * Commits what the worktree holds to its own branch (the repository's hooks run, nothing is pushed) and then removes it through the same path as
+     * the cleanup, which looks again and keeps it if anything is left (a file git ignores). A failed commit leaves the folder as it was. All of it
+     * inside the worktree's lock.
+     */
+    public async commitAndRemove(folderId: string, id: string): Promise<RemovalOutcome> {
+        return await this.remove(folderId, id, async (worktree, folderPath) => await this.save(worktree, folderPath));
+    }
+
+    /** One pass that never rejects: a failure is logged. */
+    public async runQuietly(): Promise<void> {
+        try {
+            await this.run();
+        } catch (error) {
+            this.log(`[neore-desktop] the worktree cleanup failed: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    }
+
+    /** The one removal path, for the cleanup, the window's Remove and "commit and remove": inside the worktree's lock, with `before` run once nothing works there. */
+    private async remove(
+        folderId: string,
+        id: string,
+        before?: (worktree: AcpWorktree, folderPath: string) => Promise<string | undefined>,
+    ): Promise<RemovalOutcome> {
+        return await removeRegistered(this.options.core(), folderId, id, {
+            after: async (outcome, worktree) => {
+                await this.settle(worktree, outcome);
+                this.record(worktreeKey(folderId, id), worktree, outcome);
+            },
+            ...(before !== undefined && { before }),
+            locks: this.options.locks,
+            ...(this.options.remove !== undefined && { remove: this.options.remove }),
+            running: this.options.inUse,
+        });
+    }
+
+    private now(): number {
+        return (this.options.now ?? Date.now)();
+    }
+
+    private log(message: string): void {
+        this.options.log?.(message);
+    }
+
+    /** Commits the unsaved work of one worktree, when it holds any. The phrase to refuse with, or `undefined` when the folder is ready to be removed. */
+    private async save(worktree: AcpWorktree, folderPath: string): Promise<string | undefined> {
+        const inspection = await (this.options.inspect ?? inspectWorktree)({
+            container: { dev: worktree.containerDev, ino: worktree.containerIno },
+            folderPath,
+            id: worktree.id,
+        });
+
+        if (inspection.status === "unreadable") {
+            return keptMessage(inspection);
+        }
+
+        if (inspection.status !== "unsaved") {
+            return undefined;
+        }
+
+        if (inspection.inProgress) {
+            return "A merge, rebase or similar is in progress in that worktree. Finish or abort it first.";
+        }
+
+        try {
+            await (this.options.save ?? saveWork)({ branch: worktree.branch, folderPath, worktreePath: worktree.path });
+        } catch (error) {
+            return error instanceof WorktreeSaveRefused ? error.message : "The commit could not be made, so nothing was removed.";
+        }
+
+        return undefined;
+    }
+
+    private async pass(now: number): Promise<void> {
+        const core = this.options.core();
+        const view = JSON.parse(core.acpView()) as AcpView;
+        const worktrees = view.worktrees ?? [];
+        const registered = new Set(worktrees.map((worktree) => worktreeKey(worktree.folderId, worktree.id)));
+
+        await this.options.keeps.prune(registered);
+        this.forgetGone(registered);
+
+        const answers = await this.ask([...new Set(worktrees.map((worktree) => worktree.id))]);
+
+        if (answers === undefined) {
+            return;
+        }
+
+        for (const worktree of worktrees) {
+            // eslint-disable-next-line no-await-in-loop -- one worktree at a time: each removal is a git run in a folder of the person's
+            await this.consider(worktree, answers.get(worktree.id), now);
+        }
+    }
+
+    /** What to do about one worktree, given the backend's answer for it. No answer: nothing is decided, and what the window showed stays as it was. */
+    private async consider(worktree: AcpWorktree, answer: Answer | undefined, now: number): Promise<void> {
+        if (answer === undefined) {
+            return;
+        }
+
+        const key = worktreeKey(worktree.folderId, worktree.id);
+
+        if (await this.options.keeps.has(worktree.folderId, worktree.id)) {
+            this.keptNow.delete(key);
+            this.unlinkedNow.delete(key);
+
+            return;
+        }
+
+        const decision = decide(answer, now);
+
+        if (decision !== "unlinked") {
+            this.unlinkedNow.delete(key);
+        }
+
+        switch (decision) {
+            case "live": {
+                this.keptNow.delete(key);
+                this.told.delete(key);
+                break;
+            }
+            case "remove": {
+                await this.removeNow(worktree.folderId, worktree.id);
+                break;
+            }
+            case "unlinked": {
+                this.keptNow.delete(key);
+                this.unlinkedNow.set(key, { branch: worktree.branch, folderId: worktree.folderId, id: worktree.id });
+                break;
+            }
+            default: {
+                // Not old enough yet: nothing changes.
+                break;
+            }
+        }
+    }
+
+    /** Drops what the window shows of worktrees that are no longer registered. */
+    private forgetGone(registered: ReadonlySet<string>): void {
+        for (const map of [this.keptNow, this.unlinkedNow]) {
+            for (const key of map.keys()) {
+                if (!registered.has(key)) {
+                    map.delete(key);
+                }
+            }
+        }
+
+        for (const key of this.told) {
+            if (!registered.has(key)) {
+                this.told.delete(key);
+            }
+        }
+    }
+
+    /** What the window and the backend are told once a removal has an outcome. Runs inside the worktree's lock. */
+    private async settle(worktree: AcpWorktree, outcome: RemovalOutcome): Promise<void> {
+        const key = worktreeKey(worktree.folderId, worktree.id);
+
+        if (outcome.status === "removed" || outcome.status === "missing") {
+            this.told.delete(key);
+            await this.report(worktree.id, "removed");
+        } else if (outcome.status === "kept" && !this.told.has(key) && (await this.report(worktree.id, "kept"))) {
+            // Only once the backend has it: a report that did not get through is made again by the next pass.
+            this.told.add(key);
+        }
+    }
+
+    private record(key: string, worktree: AcpWorktree, outcome: RemovalOutcome): void {
+        if (outcome.status === "kept") {
+            this.keptNow.set(key, { branch: worktree.branch, folderId: worktree.folderId, id: worktree.id, message: outcome.message });
+        } else if (outcome.status !== "refused") {
+            this.keptNow.delete(key);
+            this.unlinkedNow.delete(key);
+        }
+    }
+
+    /** Asks the backend about these ids, fifty at a time. `undefined` when the pairing is missing; an id whose chunk was not answered cleanly is left out. */
+    private async ask(ids: string[]): Promise<Map<string, Answer> | undefined> {
+        const deviceId = this.options.deviceId();
+
+        if (deviceId === undefined || ids.length === 0) {
+            return undefined;
+        }
+
+        const answers = new Map<string, Answer>();
+
+        for (let start = 0; start < ids.length; start += ASK_CHUNK) {
+            const chunk = ids.slice(start, start + ASK_CHUNK);
+            // eslint-disable-next-line no-await-in-loop -- in turn: the backend's budget is per device
+            const body = await this.post(deviceId, { ids: chunk });
+            const read = answersOf(body, new Set(chunk));
+
+            for (const [id, answer] of read) {
+                answers.set(id, answer);
+            }
+        }
+
+        return answers;
+    }
+
+    /** One signed request to the worktree route. `undefined` for anything but a 200 with a JSON body; nothing here throws. */
+    private async post(deviceId: string, fields: { ids: string[] } | { outcomes: { id: string; state: "kept" | "removed" }[] }): Promise<unknown> {
+        try {
+            // The signed time is the real one, whatever the cleanup's own clock says: the backend refuses a stale or future request.
+            const payload = JSON.stringify({ deviceId, issuedAt: Date.now(), kind: "worktree_state", v: 1, ...fields });
+            const response = await (this.options.fetch ?? fetch)(this.options.endpoint, {
+                body: JSON.stringify({ payload, signature: this.options.core().signWorktreeState(payload) }),
+                headers: { "content-type": "application/json" },
+                method: "POST",
+                // The signed body goes to the configured endpoint only: a redirect would resend it elsewhere.
+                redirect: "error",
+                signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+            });
+
+            if (response.status !== 200) {
+                await response.body?.cancel();
+                this.log(`[neore-desktop] the worktree question was not answered (${String(response.status)})`);
+
+                return undefined;
+            }
+
+            return await response.json();
+        } catch (error) {
+            this.log(`[neore-desktop] the worktree question failed: ${error instanceof Error ? error.message : String(error)}`);
+
+            return undefined;
+        }
+    }
+
+    /** Best effort: what the person sees in the chat's header is not worth a removal that waits on the network. Whether the backend took it. */
+    private async report(id: string, state: "kept" | "removed"): Promise<boolean> {
+        const deviceId = this.options.deviceId();
+
+        return deviceId !== undefined && (await this.post(deviceId, { outcomes: [{ id, state }] })) !== undefined;
+    }
+}

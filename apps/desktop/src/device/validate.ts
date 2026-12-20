@@ -258,6 +258,15 @@ export const readWorktreeId = (value: unknown): string => {
     return value;
 };
 
+/** The time the development build's cleanup runs as of: epoch milliseconds, between 2020 and 2100. */
+export const readCleanupClock = (value: unknown): number => {
+    if (typeof value !== "number" || !Number.isFinite(value) || value < Date.UTC(2020, 0, 1) || value > Date.UTC(2100, 0, 1)) {
+        throw new Error("device: time is invalid");
+    }
+
+    return value;
+};
+
 export const readSessionId = (value: unknown): string => text(value, "session", 64);
 
 /** The listed process a stop is for: the page sends back what the ports list gave it, and main re-checks it against the live table. */

@@ -38,9 +38,12 @@ import { ServerAgents } from "../acp/servers";
 import { commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
 import { AgentSignIn } from "../acp/sign-in";
 import { coreTerminals } from "../acp/terminals";
-import type { AcpUpdate, AcpView, PermissionView, SpawnPlan } from "../acp/types";
-import { registeredWorktree, removeRegistered } from "../acp/worktree-registry";
+import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, SpawnPlan } from "../acp/types";
+import { WorktreeKeeps } from "../acp/worktree-keeps";
+import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
+import { registeredWorktree } from "../acp/worktree-registry";
 import { startFolderOf } from "../acp/worktree-start";
+import { WorktreeSweep } from "../acp/worktree-sweep";
 import { backendOrigin } from "../site";
 import type { TerminalOpener } from "../terminal/index";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
@@ -58,6 +61,7 @@ import {
     readAfter,
     readAgentKey,
     readAgentVersion,
+    readCleanupClock,
     readDeviceId,
     readFolder,
     readFolderId,
@@ -131,11 +135,15 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         remote?: RemoteAgents;
         servers?: ServerAgents;
         signIn?: AgentSignIn;
+        sweep?: WorktreeSweep;
         transport?: HostTransport;
     } = {};
     /** Every site window that has made a trusted relay call and is still open: progress and changes go to each. */
     const sites = new Set<WebContents>();
     const localUrl = pathToFileURL(LOCAL_PAGE).href;
+
+    /** One turn at a time for each worktree: a start in it and a removal of it never overlap. */
+    const worktreeLocks = new WorktreeLocks();
 
     const requireTransport = (): HostTransport => {
         if (state.transport === undefined) {
@@ -395,7 +403,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     }
 
     /** The id and label of the folder the user approved for this agent, never its path. */
-    const approvedFolder = (core: DeviceCore, agentKey: string, folder: string): { folderId: string; folderLabel: string; worktreeBranch?: string; worktreeId?: string } | undefined => {
+    const approvedFolder = (
+        core: DeviceCore,
+        agentKey: string,
+        folder: string,
+    ): { folderId: string; folderLabel: string; worktreeBranch?: string; worktreeId?: string } | undefined => {
         // The approved folder, or the worktree of one: a worktree session is the approved folder's thread, so it carries the folder's id.
         const covering = coveringFor(JSON.parse(core.acpView()) as AcpView, agentKey, folder);
 
@@ -404,7 +416,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             : {
                   folderId: covering.consent.folderId,
                   folderLabel: covering.consent.folderLabel,
-                  ...covering.worktree !== undefined && { worktreeBranch: covering.worktree.branch, worktreeId: covering.worktree.id },
+                  ...(covering.worktree !== undefined && { worktreeBranch: covering.worktree.branch, worktreeId: covering.worktree.id }),
               };
     };
 
@@ -435,7 +447,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             hostInfo: (agentKey, folder) => approvedFolder(core, agentKey, folder),
             log: (message) => console.error(message),
             observer: host,
-            onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
+            onChange: () => {
+                send(state.local?.webContents, LOCAL_EVENT.acp);
+                sessionsChanged();
+            },
             openPreviewWindow,
             // Off the main thread: the plan hashes an installed npm agent's files before it answers.
             plan: async (agentKey, folder) => JSON.parse(await core.acpSpawnPlanAsync(agentKey, folder)) as SpawnPlan,
@@ -543,7 +558,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         await runRequestedStart(command, {
             early: () => server?.early ?? requireEarly(),
             finished: async () => await state.commands?.finished(call.callId),
-            folderOf: async (start) => await startFolderOf(start, requireCore(), { onServer: server !== undefined }),
+            // The repository's folder is held while a worktree is found or made: the container is shared, and the removal of the last worktree takes it away.
+            folderOf: async (start) =>
+                start.worktree === undefined
+                    ? await startFolderOf(start, requireCore(), { onServer: server !== undefined })
+                    : await worktreeLocks.run(folderKey(start.folderId), async () => await startFolderOf(start, requireCore(), { onServer: server !== undefined })),
             // The saved history this start loads or forks may hold guidance an earlier process was sent, when the switch is on.
             guidanceMayBeHeld: contextAllowed(call.deviceId),
             log: (message, error) => console.error(message, (error as Error).message),
@@ -554,11 +573,55 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     requireHost(requireCore()).worktreeFailed(sessionId, phrase);
                 }
             },
+            worktreeLock: async (key, work) => await worktreeLocks.run(key, work),
         });
     };
 
     /** The clones running now, so a cancel can reach the one it names. */
     const cloneRuns = new CloneRuns();
+
+    /** Whether a session or a commit works in the worktree: asked inside its lock, by the cleanup and by every removal. */
+    const worktreeInUse = (worktree: AcpWorktree): boolean =>
+        cloneRuns.isRunningIn(worktree.path) || state.acp?.hasLiveSession(worktree.path, worktree.threadId) === true;
+
+    /** The cleanup of worktrees whose chat was archived or deleted (`acp/worktree-sweep.ts`), asked on launch, when a session ends and every few hours. */
+    const requireSweep = (): WorktreeSweep => {
+        const core = requireCore();
+        const keepsFile = path.join(app.getPath("userData"), "worktree-keeps.json");
+
+        state.sweep ??= new WorktreeSweep({
+            core: () => requireCore(),
+            deviceId: () => (JSON.parse(core.status()) as { deviceId: string | null }).deviceId ?? undefined,
+            endpoint: new URL("hosts/worktree-state", backendOrigin()),
+            fetch: options.fetch,
+            inUse: worktreeInUse,
+            keeps: new WorktreeKeeps(keepsFile, (message) => console.error(message)),
+            locks: worktreeLocks,
+            log: (message) => console.error(message),
+        });
+
+        return state.sweep;
+    };
+
+    /** The sessions that are not ended, as of the last change: a drop is a session that ended, and what it held may be free to clean. */
+    let liveSessions = 0;
+    const sessionsChanged = (): void => {
+        const live = (state.acp?.summaries() ?? []).filter((session) => session.status !== "ended").length;
+        const ended = live < liveSessions;
+
+        liveSessions = live;
+
+        if (ended && state.core !== undefined) {
+            runCleanup();
+        }
+    };
+
+    const runCleanup = (): void => {
+        const sweep = requireSweep();
+
+        // eslint-disable-next-line unicorn/prefer-await -- not awaited on purpose; `runQuietly` never rejects
+        sweep.runQuietly().catch(() => {});
+    };
 
     // A clone or a commit that reaches here while an unpair is under way began after its sweep of the running ones: it is stopped at once.
     const beginRun = (callId: string, folderPath?: string): AbortSignal => {
@@ -799,6 +862,26 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     // replayed under a switch turned on meanwhile would be delivered.
     const recovery: Promise<void> | undefined = state.core === undefined ? undefined : recoverFromRestart(state.core);
 
+    // Asked on launch (once the restart's own recovery is over), when a session ends (a worktree it held may be free to go) and every few hours.
+    const startCleanup = async (): Promise<void> => {
+        try {
+            await recovery;
+        } catch {
+            // Its own failure is reported where it is awaited; the cleanup does not depend on it.
+        }
+
+        try {
+            requireSweep().start();
+        } catch (error) {
+            console.error(`[neore-desktop] the worktree cleanup did not start: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    };
+
+    if (state.core !== undefined) {
+        // eslint-disable-next-line unicorn/prefer-await -- not awaited on purpose; `startCleanup` never rejects
+        startCleanup().catch(() => {});
+    }
+
     const reap = setInterval(() => {
         state.transport?.reapIdleServers();
     }, REAP_INTERVAL_MS);
@@ -806,6 +889,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     reap.unref();
     app.on("will-quit", () => {
         clearInterval(reap);
+        state.sweep?.stop();
         // Synchronous: `will-quit` cannot await, and an agent left behind would outlive the app.
         state.acp?.killAll();
         state.servers?.killAll();
@@ -1235,13 +1319,52 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         shell.showItemInFolder(worktree.path);
     });
 
-    // A worktree a session or a commit is running in is not removed: its files are in use.
-    local(LOCAL_CHANNEL.acpWorktreeRemove, async (folderId, id) =>
-        await removeRegistered(requireCore(), readFolderId(folderId), readWorktreeId(id), {
-            running: (worktree) =>
-                cloneRuns.isRunningIn(worktree.path) || (state.acp?.summaries() ?? []).some((session) => session.folder === worktree.path && session.status !== "ended"),
-        }),
-    );
+    // Removed through the cleanup's own path: inside the worktree's lock, only while nothing runs there, and the backend is told what became of it.
+    local(LOCAL_CHANNEL.acpWorktreeRemove, async (folderId, id) => await requireSweep().removeNow(readFolderId(folderId), readWorktreeId(id)));
+
+    /** What the window shows of the cleanup: worktrees kept for unsaved work, and those no chat is known for. `dev` says the development build, which can move the cleanup's clock. */
+    local(LOCAL_CHANNEL.acpWorktreeCleanup, () => {
+        return { ...requireSweep().view(), dev: !app.isPackaged };
+    });
+
+    // "Keep": the person's word that a worktree stays. The window names the ids; nothing else.
+    local(LOCAL_CHANNEL.acpWorktreeKeep, async (folderId, id) => {
+        await requireSweep().keep(readFolderId(folderId), readWorktreeId(id));
+    });
+
+    // A native dialog worded here from the core's own list (the branch), so the page cannot draw one that says something else.
+    local(LOCAL_CHANNEL.acpWorktreeCommitRemove, async (folderId, id) => {
+        const wanted = registeredWorktree(JSON.parse(requireCore().acpView()) as AcpView, readFolderId(folderId), readWorktreeId(id));
+
+        if (wanted === undefined) {
+            return { message: "That worktree is not registered.", status: "refused" };
+        }
+
+        const dialogOptions = {
+            buttons: ["Cancel", "Commit and remove"],
+            cancelId: 0,
+            defaultId: 0,
+            detail: "Everything that changed or is new in it, except files the repository ignores, is committed to that branch, and the folder is removed. The repository's own commit hooks run, as for any commit here. Nothing is pushed. If the commit is refused, or a file the repository ignores is left, the folder stays.",
+            message: `Commit the work in the worktree on branch ${wanted.branch} and remove it?`,
+            noLink: true,
+            type: "question" as const,
+        };
+        const parent = liveLocal();
+        const answered = parent === undefined ? await dialog.showMessageBox(dialogOptions) : await dialog.showMessageBox(parent, dialogOptions);
+
+        return answered.response === 1 ? await requireSweep().commitAndRemove(wanted.folderId, wanted.id) : { message: "Cancelled.", status: "refused" };
+    });
+
+    // Development builds only: the cleanup as if it were `asOf`, to see a removal that is a week away. The signed time stays the real one.
+    local(LOCAL_CHANNEL.acpWorktreeRunCleanup, async (asOf) => {
+        if (app.isPackaged) {
+            throw new Error("device: not available in this build");
+        }
+
+        await requireSweep().run({ asOf: readCleanupClock(asOf) });
+
+        return { ...requireSweep().view(), dev: true };
+    });
 
     // The registry is read when the window searches, never otherwise: there is no timer and no check of installed
     // agents against it, so nothing updates an agent but an install the user confirms again.

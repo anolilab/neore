@@ -1,0 +1,71 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { WorktreeKeeps } from "./worktree-keeps";
+import { worktreeKey } from "./worktree-locks";
+
+const folders: string[] = [];
+
+afterEach(async () => {
+    const made = [...folders];
+
+    folders.length = 0;
+    await Promise.all(made.map(async (folder) => await rm(folder, { force: true, recursive: true })));
+});
+
+const fileIn = async (): Promise<string> => {
+    const folder = await mkdtemp(path.join(tmpdir(), "keeps-"));
+
+    folders.push(folder);
+
+    return path.join(folder, "worktree-keeps.json");
+};
+
+describe("the worktrees the person chose to keep", () => {
+    it("remembers a keep across a restart, and nothing else", async () => {
+        const file = await fileIn();
+
+        await new WorktreeKeeps(file).add("f1", "0a1b2c3d");
+
+        const later = new WorktreeKeeps(file);
+
+        expect(await later.has("f1", "0a1b2c3d")).toBe(true);
+        expect(await later.has("f1", "ffeeddcc")).toBe(false);
+        expect(await later.has("f2", "0a1b2c3d")).toBe(false);
+    });
+
+    it("forgets the keys of worktrees that are no longer registered, and writes that down", async () => {
+        const file = await fileIn();
+        const keeps = new WorktreeKeeps(file);
+
+        await keeps.add("f1", "0a1b2c3d");
+        await keeps.add("f1", "ffeeddcc");
+        await keeps.prune(new Set([worktreeKey("f1", "ffeeddcc")]));
+
+        expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ keeps: ["f1/ffeeddcc"] });
+    });
+
+    it.each([["not json"], ['{"keeps":"f1/0a1b2c3d"}'], ['{"keeps":[1,null,{}]}'], [`{"keeps":["${"x".repeat(200)}"]}`]])(
+        "keeps nothing from a file that is not ours (%s)",
+        async (content) => {
+            const file = await fileIn();
+
+            await writeFile(file, content);
+
+            expect(await new WorktreeKeeps(file).has("f1", "0a1b2c3d")).toBe(false);
+        },
+    );
+
+    it("holds a keep that could not be written until the app quits, and says so", async () => {
+        const log = vi.fn();
+        const keeps = new WorktreeKeeps(path.join(await fileIn(), "no-such-folder", "keeps.json"), log);
+
+        await keeps.add("f1", "0a1b2c3d");
+
+        expect(await keeps.has("f1", "0a1b2c3d")).toBe(true);
+        expect(log).toHaveBeenCalledOnce();
+    });
+});

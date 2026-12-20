@@ -225,6 +225,18 @@
                     own branch, in a folder beside it, so two threads do not edit the same files.
                 </p>
                 <ul id="acp-folders" aria-labelledby="acp-folders-heading"></ul>
+                <h2 id="acp-cleanup-heading">Worktrees held back</h2>
+                <p class="muted">
+                    A worktree whose thread was archived or deleted is removed a week later, but only when it holds no unsaved work: no changed or new file, no file the repository
+                    ignores that has content, and no merge or rebase under way. Its branch is never deleted. The ones held back are listed here.
+                </p>
+                <ul id="acp-cleanup" aria-labelledby="acp-cleanup-heading"></ul>
+                <!-- Development builds only (shown by the page when the main process says so): the cleanup as of another day, to see a removal that is a week away. -->
+                <form id="acp-cleanup-dev" novalidate hidden>
+                    <label for="acp-cleanup-date">Run cleanup as of</label>
+                    <input id="acp-cleanup-date" type="date" />
+                    <button type="submit">Run cleanup as of…</button>
+                </form>
                 <form id="acp-agent-form" novalidate>
                     <label for="acp-name">Name</label>
                     <input id="acp-name" type="text" maxlength="60" required autocomplete="off" />

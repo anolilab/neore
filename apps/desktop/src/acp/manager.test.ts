@@ -101,6 +101,25 @@ describe("a session", () => {
         expect(scratch.violations()).toEqual([]);
     });
 
+    it("knows a live session by its folder and by its thread, and not once it has ended", async () => {
+        const id = await start();
+        const other = await manager.startSession("fake", "Fake", scratch.work, { sessionId: "session-9", threadId: "thread-9" });
+
+        await idle(id);
+        await idle(other);
+
+        expect(manager.hasLiveSession(scratch.work, "nobody")).toBe(true);
+        // Another folder, the same thread: still that thread's session.
+        expect(manager.hasLiveSession("/somewhere/else", "thread-9")).toBe(true);
+        expect(manager.hasLiveSession("/somewhere/else", "nobody")).toBe(false);
+
+        await manager.close(other);
+        await manager.close(id);
+
+        expect(manager.hasLiveSession("/somewhere/else", "thread-9")).toBe(false);
+        expect(manager.hasLiveSession(scratch.work, "nobody")).toBe(false);
+    });
+
     it("answers a prompt", async () => {
         const id = await start();
 
