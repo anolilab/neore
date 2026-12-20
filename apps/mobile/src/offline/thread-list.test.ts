@@ -150,3 +150,62 @@ describe("listNotice", () => {
         expect(listNotice({ cacheChecked: true, isOffline: false, loadError: "Could not load chats.", rowCount: 4 })).toBe("Could not load chats.");
     });
 });
+
+describe("a page with collections", () => {
+    it("saves the collection list and the chats' collection, and keeps a locked member out of the saved copy", async () => {
+        const scoped = await setup();
+
+        persistThreadPage(
+            scoped,
+            page(
+                [{ ...row("a", 10, 100), collectionId: "c1" }, { ...row("locked", 11, 100), collectionId: "c1", isLocked: true }],
+                { collections: [{ color: "blue", id: "c1", name: "Release", syncedAt: 100, updatedAt: 3 }], lockedIds: new Set(["locked"]) },
+            ),
+            { isComplete: true, startedAt: 100 },
+        );
+        await settle();
+
+        const threads = await scoped.loadThreads();
+        const collections = await scoped.loadCollections();
+
+        expect(threads.map((thread) => [thread.id, thread.collectionId])).toEqual([["a", "c1"]]);
+        expect(collections.map((collection) => collection.name)).toEqual(["Release"]);
+    });
+});
+
+describe("the first read and a chat taken out of its collection", () => {
+    it("takes a saved chat the read does not list out of its collection, and keeps the one it lists", async () => {
+        const scoped = await setup();
+
+        await scoped.saveThreads([{ collectionId: "c1", id: "past-page", status: "finish", title: "Past", updatedAt: 5 }], { syncedAt: 10 });
+
+        const result = await readLiveThreadList({
+            cache: scoped,
+            fetchFirstPage: async (startedAt) =>
+                page([{ ...row("on-page", 9, startedAt), collectionId: "c1" }], { collections: [], isDone: false }),
+            now: () => 100,
+        });
+
+        await settle();
+
+        const saved = await scoped.loadThreads();
+
+        expect(result.kind).toBe("page");
+        expect(saved.map((thread) => [thread.id, thread.collectionId])).toEqual([
+            ["on-page", "c1"],
+            ["past-page", undefined],
+        ]);
+    });
+
+    it("leaves a page with no collection list alone: it says nothing about membership", async () => {
+        const scoped = await setup();
+
+        await scoped.saveThreads([{ collectionId: "c1", id: "past-page", status: "finish", title: "Past", updatedAt: 5 }], { syncedAt: 10 });
+        await readLiveThreadList({ cache: scoped, fetchFirstPage: async (startedAt) => page([row("on-page", 9, startedAt)], { isDone: false }), now: () => 100 });
+        await settle();
+
+        const saved = await scoped.loadThreads();
+
+        expect(saved.find((thread) => thread.id === "past-page")?.collectionId).toBe("c1");
+    });
+});
