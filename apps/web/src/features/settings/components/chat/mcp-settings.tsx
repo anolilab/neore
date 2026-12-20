@@ -18,6 +18,7 @@ import { MCPServerForm } from "./mcp/server-form";
 import { MCPServerList } from "./mcp/server-list";
 import type { CatalogServer, MCPHeader, MCPProtocol, MCPServerConfig, MCPServerFormData, ServerStatusInfo } from "./mcp/types";
 import { catalogServerToFormData, EMPTY_SERVER, findMissingSetupField, hasUnresolvedPlaceholder, isValidUrl, serverKey } from "./mcp/utilities";
+import McpImportDialog from "./mcp-import-dialog";
 
 interface MCPTestResult {
     error?: string;
@@ -408,7 +409,7 @@ const MCPSettings: FC = () => {
                 description={t`Connect to Model Context Protocol servers to extend AI capabilities with external tools.`}
                 title={t`MCP Servers`}
             >
-                <div className="border-border/50 py-3 not-first:border-t">
+                <div className="border-border/50 flex flex-wrap items-center justify-between gap-2 py-3 not-first:border-t">
                     <a
                         className="text-primary-text inline-flex items-center gap-1 text-xs underline"
                         href="https://modelcontextprotocol.io/introduction"
@@ -418,6 +419,7 @@ const MCPSettings: FC = () => {
                         {t`Learn more about MCP`}
                         <ExternalLink aria-hidden="true" className="size-3" />
                     </a>
+                    <McpImportDialog servers={servers} />
                 </div>
 
                 {isAdding && (
