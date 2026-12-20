@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { findNewArrivals, nativeAlertOptions, pickAlertArrival } from "./new-arrivals";
 
+const ABC = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+const OTHER = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+
 const item = (id: string, read = false) => {
     return { _id: id, read };
 };
@@ -22,13 +25,13 @@ describe("findNewArrivals", () => {
 
 describe("pickAlertArrival", () => {
     it("prefers a run that waits for the person over a newer finished one", () => {
-        const arrivals = [{ type: "task" }, { type: "tool_approval" }, { type: "ask_user" }];
+        const arrivals = [{ type: "task" as const }, { type: "tool_approval" as const }, { type: "ask_user" as const }];
 
         expect(pickAlertArrival(arrivals)).toBe(arrivals[1]);
     });
 
     it("takes the newest otherwise, and nothing when there are no arrivals", () => {
-        const arrivals = [{ type: "task" }, { type: "eval" }];
+        const arrivals = [{ type: "task" as const }, { type: "eval" as const }];
 
         expect(pickAlertArrival(arrivals)).toBe(arrivals[0]);
         expect(pickAlertArrival([])).toBeUndefined();
@@ -37,24 +40,28 @@ describe("pickAlertArrival", () => {
 
 describe("nativeAlertOptions", () => {
     it("names the click target and a per-notification tag", () => {
-        expect(nativeAlertOptions({ _id: "n1", link: "/chat/abc", type: "task" }, "/chat/other")).toEqual({ alwaysShow: false, path: "/chat/abc", tag: "n1" });
+        expect(nativeAlertOptions({ _id: "n1", link: `/chat/${ABC}`, type: "task" }, OTHER)).toEqual({ alwaysShow: false, path: `/chat/${ABC}`, tag: "n1" });
     });
 
-    it.each(["ask_user", "secret_request", "tool_approval"])("shows a waiting %s over a focused window when its chat is not the open one", (type) => {
-        expect(nativeAlertOptions({ _id: "n1", link: "/chat/abc", type }, "/chat/other").alwaysShow).toBe(true);
-        expect(nativeAlertOptions({ _id: "n1", link: "/chat/abc", type }, "/dashboard").alwaysShow).toBe(true);
+    it.each(["ask_user", "secret_request", "tool_approval"] as const)("shows a waiting %s over a focused window when its chat is not the open one", (type) => {
+        expect(nativeAlertOptions({ _id: "n1", link: `/chat/${ABC}`, type }, OTHER).alwaysShow).toBe(true);
+        expect(nativeAlertOptions({ _id: "n1", link: `/chat/${ABC}`, type }, undefined).alwaysShow).toBe(true);
     });
 
     it("does not override the focused window for the chat that is already open", () => {
-        expect(nativeAlertOptions({ _id: "n1", link: "/chat/abc?x=1", type: "tool_approval" }, "/chat/abc").alwaysShow).toBe(false);
+        expect(nativeAlertOptions({ _id: "n1", link: `/chat/${ABC}?x=1`, type: "tool_approval" }, ABC).alwaysShow).toBe(false);
     });
 
-    it("is not fooled by a trailing slash on the open chat, and still alerts for another chat whose id starts the same", () => {
-        expect(nativeAlertOptions({ _id: "n1", link: "/chat/abc", type: "ask_user" }, "/chat/abc/").alwaysShow).toBe(false);
-        expect(nativeAlertOptions({ _id: "n1", link: "/chat/abcd", type: "ask_user" }, "/chat/abc").alwaysShow).toBe(true);
+    it("reads a link with a trailing slash as the same chat, and still alerts for another chat", () => {
+        expect(nativeAlertOptions({ _id: "n1", link: `/chat/${ABC}/`, type: "ask_user" }, ABC).alwaysShow).toBe(false);
+        expect(nativeAlertOptions({ _id: "n1", link: `/chat/${OTHER}`, type: "ask_user" }, ABC).alwaysShow).toBe(true);
+    });
+
+    it("shows a waiting row whose link is not a chat", () => {
+        expect(nativeAlertOptions({ _id: "n1", link: "/tasks", type: "tool_approval" }, ABC).alwaysShow).toBe(true);
     });
 
     it("passes no path for a notification without a link", () => {
-        expect(nativeAlertOptions({ _id: "n1", type: "tool_approval" }, "/chat").path).toBeUndefined();
+        expect(nativeAlertOptions({ _id: "n1", type: "tool_approval" }, undefined).path).toBeUndefined();
     });
 });

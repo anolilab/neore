@@ -5,7 +5,7 @@
  *
  * Kept apart from `main.ts` so the click, the path check and the dedupe run in a unit test with no Electron.
  */
-import { clampText } from "./site.js";
+import { clampText, isSameOrigin } from "./site.js";
 
 /** The slice of `Electron.Notification` this module uses; `main.ts` adapts the real one (its `on` is overloaded per event). */
 export interface NotificationHandle {
@@ -46,7 +46,7 @@ export const notificationTarget = (origin: URL, value: unknown): string | undefi
     try {
         const resolved = new URL(value, origin);
 
-        return resolved.origin === origin.origin ? `${resolved.pathname}${resolved.search}${resolved.hash}` : undefined;
+        return isSameOrigin(origin, resolved) ? `${resolved.pathname}${resolved.search}${resolved.hash}` : undefined;
     } catch {
         return undefined;
     }

@@ -1,12 +1,10 @@
 "use client";
 
-import { LUNORA_ID_SOURCE } from "@neore/client-runtime";
 import { useLocation } from "@tanstack/react-router";
 import { useShallow } from "zustand/react/shallow";
 
+import { CHAT_THREAD_PATH_RE } from "./thread-path";
 import useThreadStore from "./thread-store";
-
-const CHAT_THREAD_PATH_RE = new RegExp(`^/chat/(${LUNORA_ID_SOURCE})$`);
 
 /**
  * Hook to get the current thread ID from URL (source of truth)

@@ -5,11 +5,12 @@ import { Button } from "@neore/ui/components/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@neore/ui/components/popover";
 import { ScrollArea } from "@neore/ui/components/scroll-area";
 import cn from "@neore/ui/utils/cn";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { Bell } from "lucide-react";
 import type { FC } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import { useCurrentThreadId } from "@/features/chat/core/stores/thread-store-hooks";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
 import { notifyNative, setNativeBadge } from "@/lib/native/bridge";
 
@@ -37,13 +38,9 @@ const NotificationBell: FC<{ className?: string }> = ({ className }) => {
     const [open, setOpen] = useState(false);
     const [announcement, setAnnouncement] = useState("");
     const seen = useRef<Set<string> | undefined>(undefined);
+    const openThreadId = useCurrentThreadId();
     // Read when an arrival lands, not a dependency of the effect: a navigation must not re-announce anything.
-    const pathname = useRouterState({ select: (state) => state.location.pathname });
-    const pathnameRef = useRef(pathname);
-
-    useEffect(() => {
-        pathnameRef.current = pathname;
-    }, [pathname]);
+    const alertOptions = useEffectEvent((item: Parameters<typeof nativeAlertOptions>[0]) => nativeAlertOptions(item, openThreadId));
 
     // Publish only after the first snapshot: before it, `unreadCount` is a placeholder zero that would
     // overwrite a real count. Sign-out clears the badge explicitly. Not on unmount: closing a thread
@@ -72,7 +69,7 @@ const NotificationBell: FC<{ className?: string }> = ({ className }) => {
         const text = arrivals.length === 1 ? `${headline(latest)}: ${latest.title}` : t`${arrivals.length} new notifications`;
 
         setAnnouncement(text);
-        void notifyNative({ body: latest.title, title: headline(latest), ...nativeAlertOptions(latest, pathnameRef.current) });
+        void notifyNative({ body: latest.title, title: headline(latest), ...alertOptions(latest) });
     }, [headline, items, loaded, t]);
 
     const badge = unreadCount > 99 ? "99+" : String(unreadCount);
