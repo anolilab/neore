@@ -21,7 +21,7 @@ import { listMessagesByThreadIdAdmitted } from "../agent/messages";
 import { listThreadSummariesForExport } from "../agent/thread-summaries";
 import { getThreadInternal, listThreadsByUserIdInternal } from "../agent/threads";
 import schema from "../schema";
-import { collectConversations, collectMadeSnapshots, collectSharedPins, collectSnapshotPlaces, collectThreadTags } from "./steps";
+import { collectConversations, collectMadeSnapshots, collectSharedPins, collectSnapshotPlaces, collectThreadCollections, collectThreadTags } from "./steps";
 
 /**
  * The harness's `ctx.runQuery` takes the REGISTERED procedure object, not a
@@ -76,6 +76,7 @@ describe("collectConversations", () => {
         registry.set("agent_messages:listMessagesByThreadIdAdmitted", listMessagesByThreadIdAdmitted);
         registry.set("agent_threads:listThreadsByUserIdInternal", listThreadsByUserIdInternal);
         registry.set("gdpr_steps:collectThreadTags", collectThreadTags);
+        registry.set("gdpr_steps:collectThreadCollections", collectThreadCollections);
         registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
         registry.set("chat_guest_links:listGuestNotesForExport", listGuestNotesForExport);
         registry.set("chat_guest_links:listGuestLinksForExport", listGuestLinksForExport);
@@ -218,6 +219,7 @@ describe("collectConversations", () => {
         registry.set("agent_messages:listMessagesByThreadIdAdmitted", listMessagesByThreadIdAdmitted);
         registry.set("agent_threads:listThreadsByUserIdInternal", listThreadsByUserIdInternal);
         registry.set("gdpr_steps:collectThreadTags", collectThreadTags);
+        registry.set("gdpr_steps:collectThreadCollections", collectThreadCollections);
         registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
         registry.set("chat_guest_links:listGuestNotesForExport", listGuestNotesForExport);
         registry.set("chat_guest_links:listGuestLinksForExport", listGuestLinksForExport);
@@ -276,6 +278,7 @@ describe("collectConversations", () => {
         registry.set("agent_messages:listMessagesByThreadIdAdmitted", listMessagesByThreadIdAdmitted);
         registry.set("agent_threads:listThreadsByUserIdInternal", listThreadsByUserIdInternal);
         registry.set("gdpr_steps:collectThreadTags", collectThreadTags);
+        registry.set("gdpr_steps:collectThreadCollections", collectThreadCollections);
         registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
         registry.set("chat_guest_links:listGuestNotesForExport", listGuestNotesForExport);
         registry.set("chat_guest_links:listGuestLinksForExport", listGuestLinksForExport);
@@ -331,6 +334,7 @@ describe("collectConversations", () => {
         registry.set("agent_messages:listMessagesByThreadIdAdmitted", listMessagesByThreadIdAdmitted);
         registry.set("agent_threads:listThreadsByUserIdInternal", listThreadsByUserIdInternal);
         registry.set("gdpr_steps:collectThreadTags", collectThreadTags);
+        registry.set("gdpr_steps:collectThreadCollections", collectThreadCollections);
         registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
         registry.set("chat_guest_links:listGuestNotesForExport", listGuestNotesForExport);
         registry.set("chat_guest_links:listGuestLinksForExport", listGuestLinksForExport);
@@ -553,6 +557,7 @@ describe("collectConversations: a locked chat", () => {
         registry.set("agent_threads:listThreadsByUserIdInternal", listThreadsByUserIdInternal);
         registry.set("agent_threads:getThreadInternal", getThreadInternal);
         registry.set("gdpr_steps:collectThreadTags", collectThreadTags);
+        registry.set("gdpr_steps:collectThreadCollections", collectThreadCollections);
         registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
         registry.set("chat_guest_links:listGuestNotesForExport", listGuestNotesForExport);
         registry.set("chat_guest_links:listGuestLinksForExport", listGuestLinksForExport);

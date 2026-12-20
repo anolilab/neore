@@ -2,7 +2,7 @@ import { defineModule } from "lunorash/server";
 
 export default defineModule({
     description:
-        "Chat threads end to end: start/stream/execute, tools, sharing, tags, pins, group chats, slides, local models and persistent streams, goals (run until a reviewer confirms).",
+        "Chat threads end to end: start/stream/execute, tools, sharing, tags, collections, pins, group chats, slides, local models and persistent streams, goals (run until a reviewer confirms).",
     tables: [
         "chatSnapshotBodies",
         "chatSnapshotSlots",
@@ -18,6 +18,7 @@ export default defineModule({
         "threadGoals",
         "threadGuestLinks",
         "threadGuestMessages",
+        "threadCollections",
         "threadPins",
         "threadTags",
         "toolApprovalRuns",

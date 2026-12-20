@@ -243,6 +243,7 @@ const OWNER_TABLES = [
     "taskSuggestions",
     "tasks",
     "temporaryThreads",
+    "threadCollections",
     "threadFollows",
     "threadGoals",
     "teammateConnectorAccess",

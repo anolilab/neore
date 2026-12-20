@@ -59,7 +59,7 @@ const candidateOf = (thread: Doc<"threads">): AutoArchiveCandidate => {
  * True when the thread has a pending or streaming stream. One indexed `first()`
  * per live status, so the thread's finished streams are never read.
  */
-const threadHasLiveStream = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<boolean> => {
+export const threadHasLiveStream = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<boolean> => {
     for (const status of ["pending", "streaming"]) {
         const stream = await ctx.db
             .query("persistentStreams")
@@ -80,7 +80,7 @@ const threadHasLiveStream = async (ctx: MutationCtx, threadId: Id<"threads">): P
  * A request older than its answer window is expired (answering it fails closed) and
  * only awaits the purge, so it no longer holds the thread.
  */
-const threadWaitsOnPerson = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<boolean> => {
+export const threadWaitsOnPerson = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<boolean> => {
     const live = await ctx.db
         .query("toolApprovalRuns")
         .withIndex("by_threadId_status_createdAt", (q) => q.eq("threadId", threadId).eq("status", "pending").gte("createdAt", pendingApprovalCutoff(ctx.now)))
@@ -93,7 +93,7 @@ const threadWaitsOnPerson = async (ctx: MutationCtx, threadId: Id<"threads">): P
  * True when a guest link on the thread is still live. Archiving revokes its links and deletes the notes waiting on them, and
  * a live link is not a sign the owner is idle, so such a thread stays.
  */
-const threadHasLiveGuestLink = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<boolean> => {
+export const threadHasLiveGuestLink = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<boolean> => {
     const live = await ctx.db
         .query("threadGuestLinks")
         .withIndex("by_thread_expiresAt", (q) => q.eq("threadId", threadId).gt("expiresAt", ctx.now))
@@ -110,7 +110,7 @@ const pinnedProjectIdsOf = async (ctx: MutationCtx, thread: Doc<"threads">): Pro
 };
 
 /** True when something keeps the thread from archiving whatever its age: a live stream, a request waiting on the owner, or a live guest link. */
-const archiveBlocked = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<boolean> =>
+export const archiveBlocked = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<boolean> =>
     (await threadHasLiveStream(ctx, threadId)) || (await threadWaitsOnPerson(ctx, threadId)) || (await threadHasLiveGuestLink(ctx, threadId));
 
 /**

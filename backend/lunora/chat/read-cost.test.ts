@@ -142,9 +142,63 @@ describe("thread list and thread page cost", () => {
             // plus a `count()`) and ~1,230 rows (every list read the whole range).
             // Pinned threads are two index reads now: trashed-false rows, then never-trashed ones.
             // Plus the caller's own grants on the listed chats, 25 chats a statement (89 + 10 listed: 4), for the participants.
-            expect(cost.statements, JSON.stringify(cost.byTable)).toBe(12);
+            // Plus two for the collections: the person's `threadCollections` (one statement) and their collected chats
+            // (`by_user_and_collection`, one statement), both empty here: 14.
+            expect(cost.statements, JSON.stringify(cost.byTable)).toBe(14);
             // 101 (page + lookahead) + 10 + 10 temporary + 5 pinned + 300 ordered + 1 + 1.
             expect(cost.rowsRead).toBe(428);
+            expect(result.threadCollections).toEqual([]);
+            expect(result.collectedThreads).toEqual([]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("getThreadListData with 20 full collections reads the collected chats once, at most 500, and a member past the page arrives", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const ids = await seed(harness);
+            // 500 chats that are neither deleted nor temporary: indexes 90 to 589.
+            const members = ids.slice(90, 590);
+
+            await harness.run(async (context: any) => {
+                for (let collection = 0; collection < 20; collection += 1) {
+                    const collectionId = await context.db.insert("threadCollections", {
+                        color: "gray",
+                        createdAt: collection,
+                        name: `Collection ${String(collection)}`,
+                        updatedAt: collection,
+                        userId: OWNER,
+                    });
+
+                    const filedHere = members.slice(collection * 25, collection * 25 + 25);
+
+                    for (const threadId of filedHere) {
+                        await context.db.patch("threads", threadId, { collectionId });
+                    }
+                }
+
+                // Someone else's collected chat must neither show up nor be read.
+                const theirs = await context.db.insert("threadCollections", { color: "red", createdAt: 1, name: "theirs", updatedAt: 1, userId: OTHER });
+
+                await context.db.insert("threads", { collectionId: theirs, model: "m", status: "active", title: "theirs", userId: OTHER });
+            });
+
+            const { cost, result } = await measureDb(
+                async () => (await harness.withIdentity({ userId: OWNER }).query(getThreadListData as never, {} as never)) as any,
+            );
+            const onPage = new Set(result.threads.page.map((thread: any) => thread._id));
+
+            expect(result.threadCollections).toHaveLength(20);
+            expect(result.collectedThreads).toHaveLength(500);
+            expect(result.collectedThreads.every((thread: any) => thread.userId === OWNER && typeof thread.collectionId === "string")).toBe(true);
+            // A member the 100-row page did not reach is in the list all the same.
+            expect(result.collectedThreads.some((thread: any) => !onPage.has(thread._id))).toBe(true);
+            // Still the two added statements, however many chats are collected: one read of the collections, one of the collected chats.
+            expect(cost.statements, JSON.stringify(cost.byTable)).toBe(14);
+            // The collected read is capped at 500, so the whole read stays near the empty case's plus those 520 rows.
+            expect(cost.rowsRead).toBeLessThanOrEqual(428 + 20 + 500 + 1);
         } finally {
             harness.close();
         }

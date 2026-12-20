@@ -166,12 +166,12 @@ export const eraseChatSnapshotsBatch = async (ctx: MutationCtx, userId: string):
 };
 
 /**
- * One batch of the user's pins and tags (relationships, grants and passcodes are `agent/gdpr.ts`; goals go in batches with the run
- * state, {@link erasePersistentStreamsForUser}). The deletion workflow drains it (`gdpr/steps/deletion-steps.ts`), so no call holds an
- * unbounded set.
+ * One batch of the user's pins, tags and collections (relationships, grants and passcodes are `agent/gdpr.ts`; goals go in batches with
+ * the run state, {@link erasePersistentStreamsForUser}). The deletion workflow drains it (`gdpr/steps/deletion-steps.ts`), so no call
+ * holds an unbounded set. A chat's `collectionId` goes with the chat.
  */
 export const eraseThreadPinsAndTagsBatch = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
-    const [pins, threadTags] = await Promise.all([
+    const [pins, threadTags, threadCollections] = await Promise.all([
         ctx.db
             .query("threadPins")
             .withIndex("by_user_and_thread", (q) => q.eq("userId", userId))
@@ -180,11 +180,19 @@ export const eraseThreadPinsAndTagsBatch = async (ctx: MutationCtx, userId: stri
             .query("threadTags")
             .withIndex("by_user_and_order", (q) => q.eq("userId", userId))
             .take(BATCH),
+        ctx.db
+            .query("threadCollections")
+            .withIndex("by_user_and_createdAt", (q) => q.eq("userId", userId))
+            .take(BATCH),
     ]);
 
-    await Promise.all([...pins.map((p) => ctx.db.delete("threadPins", p._id)), ...threadTags.map((tag) => ctx.db.delete("threadTags", tag._id))]);
+    await Promise.all([
+        ...pins.map((p) => ctx.db.delete("threadPins", p._id)),
+        ...threadTags.map((tag) => ctx.db.delete("threadTags", tag._id)),
+        ...threadCollections.map((collection) => ctx.db.delete("threadCollections", collection._id)),
+    ]);
 
-    return { hasMore: pins.length >= BATCH || threadTags.length >= BATCH };
+    return { hasMore: pins.length >= BATCH || threadTags.length >= BATCH || threadCollections.length >= BATCH };
 };
 
 /**

@@ -1,6 +1,7 @@
 import { LunoraError, v } from "lunorash/server";
 
 import { buildUsageJson, spliceUsageJson, usageObjectKey } from "./usage-export-steps";
+import { MAX_COLLECTIONS_PER_USER } from "../chat/collections/logic";
 import { viewText } from "../chat/lib/sensitive-terms";
 import { readStoredTerms } from "../chat/sensitive-terms-store";
 import { readStoredText } from "../lib/storage-read";
@@ -192,7 +193,7 @@ const projectMessage = (
 
 /**
  * The thread fields the GDPR export publishes. `userTags` is `tagIds` resolved
- * to names — the ids alone mean nothing to the data subject.
+ * to names, and `collection` is the collection's name — the ids alone mean nothing to the data subject.
  */
 const projectThread = (
     thread: Pick<
@@ -201,6 +202,7 @@ const projectThread = (
         | "activeLeafMessageId"
         | "archivedAt"
         | "category"
+        | "collectionId"
         | "lastViewedAt"
         | "model"
         | "orgSharedWith"
@@ -215,6 +217,7 @@ const projectThread = (
         _id: string;
     },
     tagNames: ReadonlyMap<string, string>,
+    collectionNames: ReadonlyMap<string, string>,
 ) => {
     return {
         _id: thread._id,
@@ -224,6 +227,8 @@ const projectThread = (
         // When the chat was last archived (set by any archive, kept on reopen). Unset for a chat never archived.
         archivedAt: thread.archivedAt,
         category: thread.category,
+        // The name of the collection the chat is filed in (`chat/collections/`). Unset for a chat in none.
+        collection: thread.collectionId === undefined ? undefined : collectionNames.get(thread.collectionId),
         createdAt: thread._creationTime,
         lastViewedAt: thread.lastViewedAt,
         model: thread.model,
@@ -256,6 +261,39 @@ export const collectThreadTags = internalQuery
 
         return tags.map((tag) => {
             return { _id: tag._id as string, color: tag.color, createdAt: tag.createdAt, name: tag.name, order: tag.order, updatedAt: tag.updatedAt };
+        });
+    });
+
+/** The user's own thread collections (`threadCollections`): at most `MAX_COLLECTIONS_PER_USER`, exported as a list of their own. */
+export const collectThreadCollections = internalQuery
+    .input({ userId: v.string() })
+    .output(
+        v.array(
+            v.object({
+                _id: v.string(),
+                color: v.string(),
+                createdAt: v.number(),
+                name: v.string(),
+                pinnedAt: v.optional(v.number()),
+                updatedAt: v.number(),
+            }),
+        ),
+    )
+    .query(async ({ args: { userId }, ctx: context }) => {
+        const collections = await context.db
+            .query("threadCollections")
+            .withIndex("by_user_and_createdAt", (q) => q.eq("userId", userId))
+            .take(MAX_COLLECTIONS_PER_USER);
+
+        return collections.map((collection) => {
+            return {
+                _id: collection._id as string,
+                color: collection.color,
+                createdAt: collection.createdAt,
+                name: collection.name,
+                ...(collection.pinnedAt !== undefined && { pinnedAt: collection.pinnedAt }),
+                updatedAt: collection.updatedAt,
+            };
         });
     });
 
@@ -366,6 +404,7 @@ export const collectConversations = internalAction.input({ userId: v.string() })
             _id: string;
             activeLeafMessageId?: string;
             category?: string;
+            collection?: string;
             createdAt: number;
             model?: string;
             summary?: string;
@@ -399,6 +438,8 @@ export const collectConversations = internalAction.input({ userId: v.string() })
 
     const threadTags = await context.runQuery(internal.gdpr.steps.collectThreadTags, { userId });
     const tagNames = new Map(threadTags.map((tag) => [tag._id, tag.name]));
+    const threadCollections = await context.runQuery(internal.gdpr.steps.collectThreadCollections, { userId });
+    const collectionNames = new Map(threadCollections.map((collection) => [collection._id, collection.name]));
 
     let threadCursor: string | null = null;
     let hasMoreThreads = true;
@@ -477,7 +518,7 @@ export const collectConversations = internalAction.input({ userId: v.string() })
                           })
                         : contextSummaries,
                     messages,
-                    thread: projectThread(thread, tagNames),
+                    thread: projectThread(thread, tagNames, collectionNames),
                 };
             } catch (error) {
                 gdprLogger.error(`Failed to collect messages for thread ${listed._id}:`, error);
@@ -948,6 +989,8 @@ export const generateExportFile = internalAction
         // history went on past its page cap. Optional so a step queued with an earlier signature still validates: absent is no page.
         taskSuggestionPages: v.optional(v.number()),
         taskSuggestionsCut: v.optional(v.boolean()),
+        // The person's collections (`chat/collections/`). Optional for the same in-flight-replay reason as `threadTags`.
+        threadCollections: v.optional(v.any()),
         // Optional so an export workflow already in flight when this shipped
         // still replays against the new signature.
         threadTags: v.optional(v.any()),
@@ -1252,6 +1295,7 @@ export const generateExportFile = internalAction
             subAgentRuns: activity?.subAgentRuns ?? [],
             // The suggestion history is added below, once what the rest of the file leaves for it is known.
             tasks: args.tasks ?? { goals: [], tasks: [] },
+            threadCollections: args.threadCollections ?? [],
             threadFollows: threadFollows.section,
             threadTags: args.threadTags ?? [],
             triggers: { triggers: triggers.triggers },

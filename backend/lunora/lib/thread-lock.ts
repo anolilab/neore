@@ -152,6 +152,8 @@ const LOCKED_STUB_KEYS = [
     "_creationTime",
     "_id",
     "awaitingInput",
+    // Only an id of the owner's own collection: the stub is shown to the owner alone, and a locked member stays in its collection.
+    "collectionId",
     "createdAt",
     "deleted",
     "deletedAt",
