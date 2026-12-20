@@ -133,25 +133,97 @@ export const parseLsof = (output: string): Listener[] => {
     return listeners;
 };
 
-/** Parses `ss -ltnpH`: the fourth column is the local endpoint, and `pid=` names each owner. */
-export const parseSs = (output: string): Listener[] => {
-    const listeners: Listener[] = [];
+/** A listening socket and every pid that holds it. `pids` is empty when the tool could not name an owner (another user's socket, read without root). */
+export interface PortListener {
+    address: string;
+    pids: number[];
+    port: number;
+}
+
+/** Every listening socket a read found, and whether it could see the sockets of other users. */
+export interface PortListeners {
+    /** False when the tool lists only this user's sockets (`lsof` without root): then a second listener on a port cannot be ruled out. */
+    complete: boolean;
+    listeners: PortListener[];
+}
+
+/** Parses `ss -ltnpH` into every listening socket, owned or not: a row with no readable owner keeps an empty `pids`, so it is never mistaken for a socket of ours. */
+export const parseSsListeners = (output: string): PortListener[] => {
+    const listeners: PortListener[] = [];
 
     for (const line of output.split("\n")) {
         const columns = line.trim().split(SPACES);
         const endpoint = columns[3] === undefined ? undefined : splitAddress(columns[3]);
 
-        if (endpoint === undefined) {
-            continue;
-        }
-
-        for (const pid of ssOwnerPids(line)) {
-            listeners.push({ ...endpoint, pid });
+        if (endpoint !== undefined) {
+            listeners.push({ ...endpoint, pids: ssOwnerPids(line) });
         }
     }
 
     return listeners;
 };
+
+/** The `lsof -F` fields that name one open socket: the device (a kernel address on both macOS and Linux), the file structure address and the inode. */
+const SOCKET_FIELDS: ReadonlySet<string> = new Set(["D", "F", "i"]);
+
+/**
+ * Parses `lsof -F pfDFin` into every listening socket. A file set starts at `f`, and its fields may come in any order,
+ * so one is read whole before it is judged. Two entries are one socket only when lsof gave them the same identifier
+ * (a socket shared by a fork); two sockets on one address and port (reuse-port) stay apart, and a socket with no
+ * identifier is never merged with another, so it can only ever look less shared than it is.
+ */
+export const parseLsofListeners = (output: string): PortListener[] => {
+    const sockets = new Map<string, PortListener>();
+    let pid: number | undefined;
+    let file: { fd: string; identifier: string[]; name?: string } | undefined;
+
+    const flush = (): void => {
+        const endpoint = file?.name === undefined ? undefined : splitAddress(file.name);
+
+        if (file !== undefined && endpoint !== undefined && pid !== undefined && Number.isSafeInteger(pid)) {
+            const identity = file.identifier.length > 0 ? file.identifier.join("|") : `pid${String(pid)}:fd${file.fd}`;
+            const key = `${endpoint.address}:${String(endpoint.port)}:${identity}`;
+            const entry = sockets.get(key) ?? { ...endpoint, pids: [] };
+
+            if (!entry.pids.includes(pid)) {
+                entry.pids.push(pid);
+            }
+
+            sockets.set(key, entry);
+        }
+
+        file = undefined;
+    };
+
+    for (const line of output.split("\n")) {
+        const field = line.slice(1);
+
+        if (line.startsWith("p")) {
+            flush();
+            pid = Number(field);
+        } else if (line.startsWith("f")) {
+            flush();
+            file = { fd: field, identifier: [] };
+        } else if (file !== undefined && SOCKET_FIELDS.has(line.charAt(0))) {
+            file.identifier.push(line);
+        } else if (file !== undefined && line.startsWith("n")) {
+            file.name = field;
+        }
+    }
+
+    flush();
+
+    // eslint-disable-next-line unicorn/prefer-iterator-to-array -- the TypeScript lib in use has no `Iterator#toArray`
+    return [...sockets.values()];
+};
+
+/** Parses `ss -ltnpH`: the fourth column is the local endpoint, and `pid=` names each owner. A socket with no readable owner gives nothing. */
+export const parseSs = (output: string): Listener[] =>
+    parseSsListeners(output).flatMap(({ pids, ...endpoint }) =>
+        pids.map((pid) => {
+            return { ...endpoint, pid };
+        }),
+    );
 
 /** Every process below `rootPid`, never `rootPid` itself. A table with a cycle (a bad read) still ends. */
 export const descendantsOf = (table: ReadonlyArray<ProcessInfo>, rootPid: number): ProcessInfo[] => {

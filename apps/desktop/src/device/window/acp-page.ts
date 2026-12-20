@@ -12,6 +12,7 @@ import type { AcpView, AcpWorktree, ImportSummary, NativeSessionView, Permission
 import { HooksPanelModel } from "./hooks-panel";
 import { canImportSessions } from "./import-control";
 import { approveAllIds, barSignature, groupBySession } from "./permission-bar";
+import { previewTransitions } from "./preview-announce";
 import { PromptDrafts } from "./prompt-drafts";
 import { PromptSubmit } from "./prompt-submit";
 import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";
@@ -1016,7 +1017,7 @@ const PORTS_POLL_MS = 5000;
 const MAX_QUIET_SKIPS = 5;
 
 /** The newest port read. A read that finishes after a newer one is dropped, so an older answer never replaces a newer one. */
-const portsRead = { busy: false, latest: 0, quiet: 0, shown: undefined as string | undefined, skip: 0 };
+const portsRead = { busy: false, latest: 0, previews: new Map<string, string>(), quiet: 0, shown: undefined as string | undefined, skip: 0 };
 
 /**
  * The one place the open session changes. The previous session's ports must not stay on screen under the new one:
@@ -1030,6 +1031,7 @@ const selectSession = (id: string | undefined): void => {
     portsRead.quiet = 0;
     portsRead.shown = undefined;
     portsRead.skip = 0;
+    portsRead.previews = new Map();
     $("acp-ports-status").textContent = id === undefined ? "" : "Loading ports…";
     $("acp-ports-list").replaceChildren(...id === undefined ? [item("None.")] : []);
 
@@ -1055,6 +1057,8 @@ const portsQuiet = (quiet: boolean): void => {
     portsRead.skip = Math.min(portsRead.quiet, MAX_QUIET_SKIPS);
 };
 
+const ALL_INTERFACES: ReadonlySet<string> = new Set(["0.0.0.0", "*", "::"]);
+
 const showPorts = (selected: string | undefined, ports: Awaited<ReturnType<typeof globalThis.neoreDevice.acpPorts>>): void => {
     portsQuiet(ports.length === 0);
 
@@ -1069,28 +1073,130 @@ const showPorts = (selected: string | undefined, ports: Awaited<ReturnType<typeo
     // The status region is polite and live, so a server that starts or stops is announced, once per change.
     const servers = ports.length === 1 ? "1 server listening." : `${String(ports.length)} servers listening.`;
 
-    setPortsStatus(ports.length === 0 ? "No servers listening." : servers);
+    // A preview that ended on its own while its server keeps listening is said here too: the row's text is not live.
+    const { announcements, seen } = previewTransitions(portsRead.previews, ports);
+
+    portsRead.previews = seen;
+    setPortsStatus([ports.length === 0 ? "No servers listening." : servers, ...announcements].join(" "));
     $("acp-ports-list").replaceChildren(
         ...ports.length === 0
             ? [item("None.")]
             : ports.map((port) => {
                 const label = `Port ${String(port.port)} on ${port.address} — ${port.name} (process ${String(port.pid)})`;
+                // A server on every interface is open to the network, not only to this computer.
+                const reach = ALL_INTERFACES.has(port.address) ? ", also reachable from your network" : "";
 
                 // The agent's own server ends with the session, not from here.
-                return port.agent
-                    ? item(`${label}, the agent itself`)
-                    : item(
-                        label,
-                        button("Stop", `Stop ${port.name} (process ${String(port.pid)}) on port ${String(port.port)}, address ${port.address}`, () => {
-                            guarded(() => stopPort(selected, port, $("acp-ports-list").contains(document.activeElement)));
+                if (port.agent) {
+                    return item(`${label}, the agent itself`);
+                }
+
+                const stop = button("Stop", `Stop ${port.name} (process ${String(port.pid)}) on port ${String(port.port)}, address ${port.address}`, () => {
+                    guarded(() => stopPort(selected, port, $("acp-ports-list").contains(document.activeElement)));
+                });
+
+                // A preview opens in its own window on this computer; the main process checks the server again and builds the address itself.
+                if (port.preview?.state === "open") {
+                    return item(
+                        `${label}${reach}, preview open`,
+                        button("Close preview", `Close the preview of ${port.name} on port ${String(port.port)}`, () => {
+                            guarded(() => closePreview(selected, $("acp-ports-list").contains(document.activeElement)));
                         }),
+                        stop,
                     );
+                }
+
+                return item(
+                    port.preview?.state === "ended" ? `${label}${reach}, preview closed: ${port.preview.reason}` : `${label}${reach}`,
+                    button("Open preview", `Open a preview of ${port.name} on port ${String(port.port)} in a window on this computer`, () => {
+                        guarded(() => openPreview(selected, port, $("acp-ports-list").contains(document.activeElement)));
+                    }),
+                    stop,
+                );
             }),
     );
 };
 
 /** The processes a stop is running for, until the list is read again: a repeat click on the same row is ignored meanwhile. */
 const stopping = new Map<string, string>();
+
+/** The servers a preview is being opened for, until the main process answers: a repeat click on the same row is ignored meanwhile. */
+const previewing = new Set<string>();
+
+/** The redrawn list no longer has the button that was pressed: focus that fell to the page goes to the list. */
+const keepListFocus = (hadFocus: boolean): void => {
+    if (hadFocus && (document.activeElement === null || document.activeElement === document.body)) {
+        $("acp-ports-list").focus();
+    }
+};
+
+/** Asks the main process to open a listed server in a preview window; a refusal says why in the ports status line. */
+const openPreview = async (
+    selected: string | undefined,
+    port: Awaited<ReturnType<typeof globalThis.neoreDevice.acpPorts>>[number],
+    hadFocus: boolean,
+): Promise<void> => {
+    // The row was drawn for another session: its pid may mean nothing here, so nothing is opened.
+    if (selected === undefined || state.selected !== selected) {
+        return;
+    }
+
+    const key = JSON.stringify([selected, port.pid, port.startedAt, port.name, port.port]);
+
+    if (previewing.has(key)) {
+        return;
+    }
+
+    previewing.add(key);
+    setPortsStatus(`Opening a preview of ${port.name} on port ${String(port.port)}…`);
+
+    try {
+        const result = await globalThis.neoreDevice.acpPreviewOpen(selected, { name: port.name, pid: port.pid, port: port.port, startedAt: port.startedAt });
+
+        // Another session was opened during the check: its own list is on screen now.
+        if (state.selected !== selected) {
+            return;
+        }
+
+        portsRead.quiet = 0;
+        portsRead.shown = undefined;
+        await refreshPorts();
+        keepListFocus(hadFocus);
+
+        // An ended session's servers are already cleared: a late reason must not come back over that.
+        const sessionEnded = state.sessions.find((session) => session.id === selected)?.status === "ended";
+
+        if (!sessionEnded && state.selected === selected && !result.opened) {
+            setPortsStatus(`The preview of ${port.name} on port ${String(port.port)} was not opened: ${result.reason}.`);
+            // The next read redraws the list, which brings the count back instead of leaving this reason up.
+            portsRead.shown = undefined;
+        }
+    } catch (error) {
+        // Another session was opened during the check: its window is not the place for this error.
+        if (state.selected !== selected) {
+            return;
+        }
+
+        portsRead.shown = undefined;
+        refreshPorts();
+
+        throw error;
+    } finally {
+        previewing.delete(key);
+    }
+};
+
+const closePreview = async (selected: string | undefined, hadFocus: boolean): Promise<void> => {
+    if (selected === undefined || state.selected !== selected) {
+        return;
+    }
+
+    await globalThis.neoreDevice.acpPreviewClose(selected);
+    portsRead.quiet = 0;
+    portsRead.shown = undefined;
+    await refreshPorts();
+    keepListFocus(hadFocus);
+};
 
 /** Ends one listed server, then reads the list again; a stop that did not end says why in the ports status line. */
 const stopPort = async (
@@ -1156,10 +1262,7 @@ const stopPort = async (
             setPortsStatus(other[1]);
         }
 
-        // The redrawn list no longer has the button that was pressed: focus that fell to the page goes to the list.
-        if (hadFocus && (document.activeElement === null || document.activeElement === document.body)) {
-            $("acp-ports-list").focus();
-        }
+        keepListFocus(hadFocus);
 
         if (!sessionEnded && !result.ended && state.selected === selected) {
             setPortsStatus(`${port.name} on port ${String(port.port)} did not end: ${result.reason}.`);

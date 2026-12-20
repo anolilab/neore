@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { PortsSystem } from "./ports";
 import { PortsService, STOP_GRACE_MS, STOP_REASON } from "./ports";
 import type { Listener, ProcessInfo } from "./process-table";
-import { descendantsOf, parseLsof, parsePs, parseSs } from "./process-table";
-import { firstExisting, portsSupported, realPortsSystem } from "./system";
+import { descendantsOf, parseLsof, parseLsofListeners, parsePs, parseSs, parseSsListeners } from "./process-table";
+import { firstExisting, portsSupported, readPortListeners, realPortsSystem } from "./system";
 
 const row = (pid: number, ppid: number, name = "proc", startedAt = "Mon Nov 3 10:00:00 2026"): ProcessInfo => {
     return { name, pid, ppid, startedAt };
@@ -121,6 +121,58 @@ describe("reading the process table", () => {
         expect(parseSs('LISTEN 0 511 *:80 *:* users:(("nginx",pid=5,fd=6),("nginx",pid=6,fd=6))\n').map((entry) => entry.pid)).toEqual([5, 6]);
         // A quote in a name could make another pid look like the owner, so the row is dropped instead.
         expect(parseSs('LISTEN 0 511 *:80 *:* users:(("",pid=3,fd=1),(",pid=77,fd=19))\n')).toEqual([]);
+    });
+
+    it("reads every ss socket for the shadow check, keeping the ones whose owner it cannot see", () => {
+        const output = [
+            'LISTEN 0 511 0.0.0.0:3773 0.0.0.0:* users:(("t3",pid=3093151,fd=26))',
+            "LISTEN 0 4096 127.0.0.1:631 0.0.0.0:*",
+            "LISTEN 0 4096 127.0.0.53%lo:53 0.0.0.0:*",
+            'LISTEN 0 4096 [::]:5173 [::]:* users:(("node",pid=7,fd=3),("node",pid=8,fd=3))',
+            "LISTEN 0 4096 *:80 *:*",
+            "garbage",
+        ].join("\n");
+
+        expect(parseSsListeners(output)).toEqual([
+            { address: "0.0.0.0", pids: [3_093_151], port: 3773 },
+            { address: "127.0.0.1", pids: [], port: 631 },
+            { address: "127.0.0.53%lo", pids: [], port: 53 },
+            { address: "::", pids: [7, 8], port: 5173 },
+            { address: "*", pids: [], port: 80 },
+        ]);
+    });
+
+    it("drops the owner of an ss row whose name could be misread, but keeps the socket", () => {
+        expect(parseSsListeners('LISTEN 0 511 *:80 *:* users:(("",pid=3,fd=1),(",pid=77,fd=19))\n')).toEqual([{ address: "*", pids: [], port: 80 }]);
+    });
+
+    it("keeps two sockets on one address and port apart when lsof gives each its own identifier", () => {
+        // Two reuse-port listeners: the same address and port, held by two different processes, each its own socket.
+        const output = "p12\nf5\nD0xaaa\nn127.0.0.1:5173\np13\nf7\nD0xbbb\nn127.0.0.1:5173\n";
+
+        expect(parseLsofListeners(output)).toEqual([
+            { address: "127.0.0.1", pids: [12], port: 5173 },
+            { address: "127.0.0.1", pids: [13], port: 5173 },
+        ]);
+    });
+
+    it("joins the pids that hold one socket (the same identifier, as after a fork)", () => {
+        const output = "p12\nf5\nF0xabc\nn*:3000\np13\nf5\nF0xabc\nn*:3000\nf8\nF0xdef\nn127.0.0.1:8080\n";
+
+        expect(parseLsofListeners(output)).toEqual([
+            { address: "*", pids: [12, 13], port: 3000 },
+            { address: "127.0.0.1", pids: [13], port: 8080 },
+        ]);
+    });
+
+    it("never merges sockets lsof gave no identifier for, whatever order the fields come in", () => {
+        expect(parseLsofListeners("p12\nf5\nn*:3000\np13\nf5\nn*:3000\n")).toEqual([
+            { address: "*", pids: [12], port: 3000 },
+            { address: "*", pids: [13], port: 3000 },
+        ]);
+        // The identifier may follow the address inside a file set.
+        expect(parseLsofListeners("p12\nf5\nn*:3000\nDx1\np13\nf5\nn*:3000\nDx2\n")).toHaveLength(2);
+        expect(parseLsofListeners("p12\nf5\nn*:3000\nDx1\np13\nf9\nDx1\nn*:3000\n")).toEqual([{ address: "*", pids: [12, 13], port: 3000 }]);
     });
 
     it("finds only the descendants of a process, never the process", () => {
@@ -496,5 +548,10 @@ describe.skipIf(toolsMissing)(toolsMissing ? "real processes (SKIPPED: needs mac
         const ports = await new PortsService(realPortsSystem).list(agentPid);
 
         expect(ports.map((port) => [port.pid, port.port, port.address])).toEqual([[seen.SERVER, seen.PORT, "127.0.0.1"]]);
+
+        // The unfiltered read the preview's shadow check uses finds the same socket, with its owner.
+        const read = await readPortListeners();
+
+        expect(read.listeners).toContainEqual({ address: "127.0.0.1", pids: [seen.SERVER], port: seen.PORT });
     });
 });

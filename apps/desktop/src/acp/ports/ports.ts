@@ -58,7 +58,7 @@ export interface PortsSystem {
 /** What tells two processes with one pid apart: `ps` start times are only to the second, so the name counts too. */
 const identity = (row: { name: string; startedAt: string }): string => JSON.stringify([row.startedAt, row.name]);
 
-const sameProcess = (row: ProcessInfo, other: { name: string; pid: number; startedAt: string }): boolean =>
+export const sameProcess = (row: Pick<ProcessInfo, "name" | "pid" | "startedAt">, other: StopTarget): boolean =>
     row.pid === other.pid && identity(row) === identity(other);
 
 /** Which of `victims` still run in `table`: the same process, and not a zombie (it has exited; its row stays until reaped). */

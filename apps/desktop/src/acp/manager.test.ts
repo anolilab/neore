@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SleepLock } from "./keep-awake";
 import { AcpManager } from "./manager";
+import { firstExisting, portsSupported } from "./ports/system";
 import { spawnAgent } from "./process";
 import { openNewSession } from "./protocol";
 import { AgentSignedOutError } from "./signed-out";
@@ -922,5 +923,38 @@ describe("starts that wait for their plan", () => {
 
         await expect(target.startSession("fake", "Fake", scratch.work)).rejects.toThrow(MISSING_COMMAND);
         expect(calls).toBe(1);
+    });
+});
+
+describe("port previews", () => {
+    const withWindow = (openPreviewWindow?: ConstructorParameters<typeof AcpManager>[0]["openPreviewWindow"]): AcpManager =>
+        new AcpManager({
+            appVersion: "9.9.9",
+            onChange: () => {},
+            plan: (_key, folder) => scratch.plan({}, folder),
+            spawn: spawnAgent,
+            startupTimeoutMs: 8000,
+            ...(openPreviewWindow !== undefined && { openPreviewWindow }),
+        });
+    const REQUEST = { name: "node", pid: 4242, port: 5173, startedAt: "Mon Nov 3 10:00:00 2026" };
+
+    // Reads the real process table and sockets, like the ports tests.
+    it.skipIf(!portsSupported || firstExisting(["/bin/ps", "/usr/bin/ps"]) === undefined)("refuses a server that is not below this session's agent, and opens no window for it", async () => {
+        const open = vi.fn();
+        const target = withWindow(open);
+        const id = await start(target);
+
+        expect(await target.openPreview(id, REQUEST)).toEqual({ opened: false, reason: "that server is no longer listening in this session" });
+        expect(open).not.toHaveBeenCalled();
+        target.killAll();
+    });
+
+    it("has no preview where no window opener was given, and refuses a session that no longer exists", async () => {
+        const target = withWindow();
+        const id = await start(target);
+
+        expect(await target.openPreview(id, REQUEST)).toEqual({ opened: false, reason: "previews are not available here" });
+        await expect(target.openPreview("missing", REQUEST)).rejects.toThrow("no longer exists");
+        target.killAll();
     });
 });
