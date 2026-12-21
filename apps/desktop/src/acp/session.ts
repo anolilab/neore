@@ -769,6 +769,11 @@ export class AgentSession {
         return this.queueDrops;
     }
 
+    /** Whether the session has ended but its agent's process has not yet exited: the agent can still write to the folder until it does. */
+    public isStopping(): boolean {
+        return this.status === "ended" && !this.processGone;
+    }
+
     /** Whether a turn runs or waits in this session (a restore of its root is refused meanwhile). */
     public takingTurn(): boolean {
         return this.status === "busy" || this.queue.length > 0;

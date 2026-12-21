@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import type { Captured } from "./capture";
 import { entryOnDisk } from "./capture";
+import { MAX_PATH_BYTES } from "./exclude";
 import type { RunGit } from "./git";
 import type { CheckpointStore } from "./store";
 import type { Entry } from "./tree";
@@ -178,7 +179,9 @@ export const makePlan = async (input: PlanInput): Promise<PlanOutcome> => {
         const wanted = chosen.get(file);
         const now = current.entries.get(file);
 
-        if (sameEntry(wanted, now) || underSkipped(current.skipped, file)) {
+        // A path the writer would refuse (over `MAX_PATH_BYTES`) can sit in a state recorded before captures skipped them: it is never a row, since the core
+        // would not sign a list that held one and the whole plan would fail with it.
+        if (sameEntry(wanted, now) || underSkipped(current.skipped, file) || Buffer.byteLength(file) > MAX_PATH_BYTES) {
             continue;
         }
 

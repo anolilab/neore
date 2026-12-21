@@ -1,6 +1,6 @@
 import type { AcpApprovals, AcpConsent, AcpWorktree } from "./types";
 import type { WorktreeLocks } from "./worktree-locks";
-import { worktreeKey } from "./worktree-locks";
+import { folderKey, worktreeKey } from "./worktree-locks";
 
 /**
  * Which approval covers a session's folder, for the main process to keep the right sessions open. The core decides
@@ -74,15 +74,15 @@ export const commitFolder = (view: AcpApprovals, target: CommitTarget): string |
 };
 
 /**
- * Registers a worktree's commit run (`begin`) inside the worktree's lock, as a session start does, and judges the registration again there: a
- * removal that holds the lock finishes first (the worktree is then gone: `undefined`), and one that waits for it finds the run and does not remove.
+ * Registers a commit's run (`begin`) inside the lock of the root it works in, as a session start does, and judges the registration again there. The
+ * root is the thread's worktree, or the approved folder itself: a removal of the worktree, or a restore (or the finishing or undoing of one) of the
+ * root, that holds the lock finishes first (a removed worktree is then `undefined`), and one that starts later finds the registered run and is
+ * refused. A commit therefore never stages files a restore is replacing.
  */
-export const beginCommitInWorktree = async <Run>(locks: WorktreeLocks, target: CommitTarget, view: () => AcpApprovals, begin: (folder: string) => Run): Promise<Run | undefined> => {
-    if (target.worktree === undefined) {
-        return undefined;
-    }
+export const beginCommitInRoot = async <Run>(locks: WorktreeLocks, target: CommitTarget, view: () => AcpApprovals, begin: (folder: string) => Run): Promise<Run | undefined> => {
+    const key = target.worktree === undefined ? folderKey(target.folderId) : worktreeKey(target.folderId, target.worktree.id);
 
-    return await locks.run(worktreeKey(target.folderId, target.worktree.id), async () => {
+    return await locks.run(key, async () => {
         const folder = commitFolder(view(), target);
 
         return folder === undefined ? undefined : begin(folder);

@@ -560,3 +560,24 @@ describe("what a root keeps", () => {
         expect(await made.checkpoints.list(made.root)).toEqual([]);
     });
 });
+
+describe("a path the writer would refuse", () => {
+    it("is never a row of a plan, so the rest of the plan still signs and restores", async () => {
+        const made = world();
+        const long = `${Array.from({ length: 6 }, (_part, index) => String(index).repeat(190)).join("/")}/x.txt`;
+
+        expect(Buffer.byteLength(long)).toBeGreaterThan(1024);
+        made.write("a.txt", "a v0\n");
+
+        const first = await turn(made, "t1", () => {
+            made.write("a.txt", "a v1\n");
+            made.write(long, "too long\n");
+        });
+        const plan = await planOf(made, first);
+
+        expect(paths(plan.rows)).toEqual(["a.txt"]);
+
+        // The file is still there: a path that cannot be restored is left alone, not deleted.
+        expect(Object.keys(made.readAll())).toContain(long);
+    });
+});

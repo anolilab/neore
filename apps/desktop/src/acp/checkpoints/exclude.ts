@@ -18,5 +18,8 @@ export type SecretTest = (relativePath: string) => boolean;
 /** A name no list of paths here can carry, or the writer refuses to write (`check_relative` in the core: `:`, a backslash and NUL), or git reads as a pathspec. Never recorded. */
 export const awkwardName = (name: string): boolean => ["\n", "\r", "\0", ":", "\\"].some((character) => name.includes(character));
 
+/** The longest relative path, in UTF-8 bytes, the core's writer and the signed restore list accept (`MAX_PATH_BYTES` in `device-core/src/folder_view.rs`, which `exclude.test.ts` reads). A longer one is never recorded, so it is never a row of a plan. */
+export const MAX_PATH_BYTES = 1024;
+
 /** The `.git` entry of a folder (a directory, or the file a worktree has) is a boundary: never recorded, never entered. */
 export const GIT_ENTRY = ".git";

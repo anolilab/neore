@@ -38,7 +38,7 @@ import { AgentRegistry } from "../acp/registry";
 import { RemoteAgents } from "../acp/remote-process";
 import { runRequestedStart } from "../acp/requested-start";
 import { ServerAgents } from "../acp/servers";
-import { beginCommitInWorktree, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
+import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
 import { AgentSignIn } from "../acp/sign-in";
 import { coreTerminals } from "../acp/terminals";
 import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, SpawnPlan } from "../acp/types";
@@ -866,11 +866,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
                 // Like a clone, the call stays open until git ends (the receipt says it was cut off until then): the signed detail is the answer.
                 return (async () => {
-                    // Kept under the folder git runs in, so taking away that folder's cover (not only the repository's) stops it.
-                    const signal =
-                        command.worktree === undefined
-                            ? beginRun(call.callId, root)
-                            : await beginCommitInWorktree(worktreeLocks, command, () => JSON.parse(core.acpView()) as AcpView, (folder) => beginRun(call.callId, folder));
+                    // Kept under the folder git runs in, so taking away that folder's cover (not only the repository's) stops it. Registered inside the root's
+                    // lock: a restore, or the finishing or undoing of one, that holds it finishes first, and one that starts later finds this run.
+                    const signal = await beginCommitInRoot(worktreeLocks, command, () => JSON.parse(core.acpView()) as AcpView, (folder) => beginRun(call.callId, folder));
 
                     if (signal === undefined) {
                         throw new Error(FOLDER_NOT_APPROVED);

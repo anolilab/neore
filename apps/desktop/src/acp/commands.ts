@@ -187,6 +187,9 @@ const CLONE_INTERRUPTED = "the app restarted before the clone finished, so the f
 /** What a redelivered restore is refused with when the app went down before it ended: files may or may not have been put back. A fixed phrase the backend maps. */
 export const RESTORE_INTERRUPTED = "interrupted";
 
+/** What a restore whose answer the core would not sign is refused with: the backend reads any word it does not know as a failure. */
+const RESTORE_FAILED = "failed";
+
 /** What a redelivered commit is refused with when the app went down before it ended: the commit or the push may or may not have been made. */
 export const COMMIT_INTERRUPTED = "the app restarted before the commit finished, so the commit or the push may or may not have been made";
 
@@ -353,7 +356,7 @@ export class HostCommands {
 
         // A restore's document: the plan's list held in memory, or an apply's phrase and counts kept in the receipt as the detail.
         if (list !== undefined || (detail !== undefined && parsedEnvelope(envelope).tool === "acp_restore")) {
-            return this.signList(envelope, signature, (list ?? detail) as string);
+            return await this.signList(prepared.callId, envelope, signature, (list ?? detail) as string);
         }
 
         return JSON.parse(detail === undefined ? core.acpSign(envelope, signature, outcome) : core.acpSignDetail(envelope, signature, detail)) as Signed;
@@ -449,14 +452,27 @@ export class HostCommands {
         return list;
     }
 
-    private signList(envelope: string, signature: string, body: string): Signed {
+    private async signList(callId: string, envelope: string, signature: string, body: string): Promise<Signed> {
         const { core } = this.options;
 
         try {
             return JSON.parse(core.acpSignList(envelope, signature, body)) as Signed;
         } catch {
-            // A document the core will not sign is never sent as it is: the call is refused with a word the backend reads as a failure.
-            return JSON.parse(core.acpSign(envelope, signature, "failed")) as Signed;
+            // A document the core will not sign is never sent as it is: the call is refused with a word the backend reads as a failure. The receipt says so
+            // before the answer leaves, so a redelivery signs the same refusal and not a bare `accepted`.
+            const receipt = this.receipts.get(callId);
+
+            if (receipt !== undefined) {
+                receipt.refusal = RESTORE_FAILED;
+
+                try {
+                    await this.persist();
+                } catch {
+                    // In memory it already holds for this run; a restart reads the receipt the call was received with (`interrupted`), which is no success either.
+                }
+            }
+
+            return JSON.parse(core.acpSign(envelope, signature, RESTORE_FAILED)) as Signed;
         }
     }
 
@@ -541,6 +557,8 @@ export class HostCommands {
             outcome = (error as Error).message.slice(0, 200) || "refused";
         }
 
+        const retained = typeof outcome !== "string" && "list" in outcome && outcome.keep === true;
+
         if (typeof outcome !== "string" && "list" in outcome) {
             if (outcome.keep === true) {
                 outcome = acceptedWith(outcome.list);
@@ -573,6 +591,13 @@ export class HostCommands {
         } catch {
             // The outcome is still signed. Without it on disk, a redelivery after a restart reads as carried out
             // (or, for a command acted on, runs again from its envelope: see the header on the window).
+            if (retained) {
+                // A restore's result is advertised as replayable only once it is durable: the receipt on disk still says `interrupted`, so that is the
+                // answer, now and after a restart, and the same one a redelivery gets.
+                receipt.refusal = RESTORE_INTERRUPTED;
+
+                return RESTORE_INTERRUPTED;
+            }
         }
 
         return outcome;

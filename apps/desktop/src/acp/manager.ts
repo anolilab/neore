@@ -661,7 +661,7 @@ export class AcpManager {
     }
 
     /**
-     * Whether any session of this root runs a turn, has one waiting, or is handing a typed prompt over: a restore of the root is refused then.
+     * Whether any session of this root runs a turn, has one waiting, is handing a typed prompt over, or has ended with its agent still stopping (the process can write to the folder until it exits): a restore of the root is refused then.
      * The root's lock (`Checkpoints`) serialises everything else, so a prompt that arrives later waits for the restore to end.
      */
     public rootBusy(root: Pick<CheckpointRoot, "folderId" | "worktreeId">): boolean {
@@ -672,7 +672,7 @@ export class AcpManager {
                 continue;
             }
 
-            if (session.takingTurn() || (this.sendReservations.get(id) ?? 0) > 0) {
+            if (session.takingTurn() || session.isStopping() || (this.sendReservations.get(id) ?? 0) > 0) {
                 return true;
             }
         }
@@ -876,7 +876,10 @@ export class AcpManager {
 
     /** Forgets an ended session. */
     public remove(sessionId: string): void {
-        if (this.sessions.get(sessionId)?.snapshot().status !== "ended") {
+        const session = this.sessions.get(sessionId);
+
+        // A session whose agent is still stopping stays listed: a restore of its folder waits for the process (`rootBusy`), and forgetting it would let one run.
+        if (session?.snapshot().status !== "ended" || session.isStopping()) {
             return;
         }
 

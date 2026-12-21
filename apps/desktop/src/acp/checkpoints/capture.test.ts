@@ -168,6 +168,36 @@ describe("what a capture records", () => {
         expect(after[".gitignore"]).toBe("*.log\nsrc/\n");
     });
 
+    it("reads the folder's ignore rules fresh at the start of each turn: a rule edited between two turns changes what the second `before` records", async () => {
+        const made = world();
+
+        made.write(".gitignore", "*.log\n");
+        made.write("a.ts", "code\n");
+        made.write("debug.log", "noise\n");
+        await made.checkpoints.beforeTurn(made.root, turn);
+        await made.checkpoints.afterTurn(made.root, turn.turnId);
+
+        // The person (between turns) stops ignoring logs and starts ignoring the source file.
+        made.write(".gitignore", "a.ts\n");
+        await made.checkpoints.beforeTurn(made.root, { sessionId: "s1", turnId: "t2" });
+
+        const [first, second] = await made.checkpoints.list(made.root);
+        const store = await CheckpointStore.open({ dataDirectory: made.dataDirectory, env: process.env, rootId: "f1", shared: made.shared });
+        const filesOf = async (state: NonNullable<typeof first>["before"]): Promise<string[]> => {
+            if (state.status !== "recorded") {
+                return [];
+            }
+
+            const tree = await listTree(store.gitFor(undefined), state.tree);
+
+            return Object.keys(Object.fromEntries(tree)).toSorted((left, right) => left.localeCompare(right));
+        };
+
+        expect(await filesOf(first?.before as never)).toEqual([".gitignore", "a.ts"]);
+        // Under the old rules the second `before` would still have left `debug.log` out and kept `a.ts`.
+        expect(await filesOf(second?.before as never)).toEqual([".gitignore", "debug.log"]);
+    });
+
     it("creates no objects when nothing changed, and records the same tree", async () => {
         const made = world();
 

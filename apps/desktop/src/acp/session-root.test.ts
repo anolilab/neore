@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
 import type { AcpCommand } from "./commands";
-import { beginCommitInWorktree, commitFolder, coveredFolders, coveredPaths, coveringFor } from "./session-root";
+import { beginCommitInRoot, commitFolder, coveredFolders, coveredPaths, coveringFor } from "./session-root";
 import type { AcpApprovals, AcpWorktree } from "./types";
-import { worktreeKey, WorktreeLocks } from "./worktree-locks";
+import { folderKey, worktreeKey, WorktreeLocks } from "./worktree-locks";
 
 const agent = { args: [], command: "x", envNames: [], install: null, key: "claude", label: "Claude" };
 const consent = { agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath: "/code/repo" };
@@ -152,7 +153,7 @@ describe("a worktree's commit and the removal of that worktree", () => {
             current = view({ worktrees: [] });
         });
         const begin = vi.fn((folder: string) => folder);
-        const commit = beginCommitInWorktree(locks, target, () => current, begin);
+        const commit = beginCommitInRoot(locks, target, () => current, begin);
 
         await new Promise<void>((resolve) => {
             setImmediate(resolve);
@@ -169,6 +170,61 @@ describe("a worktree's commit and the removal of that worktree", () => {
     it("registers the run at the worktree's path when it is still registered", async () => {
         const begin = vi.fn((folder: string) => folder);
 
-        await expect(beginCommitInWorktree(new WorktreeLocks(), target, () => view(), begin)).resolves.toBe(target.worktree.path);
+        await expect(beginCommitInRoot(new WorktreeLocks(), target, () => view(), begin)).resolves.toBe(target.worktree.path);
+    });
+});
+
+describe("a main-folder commit and a restore of that folder", () => {
+    const target = { folderId: "f1", folderPath: "/code/repo" };
+
+    it("registers its run only after a restore that holds the folder's lock, so it never stages files being replaced", async () => {
+        const locks = new WorktreeLocks();
+        let release!: () => void;
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const gate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const restoring = locks.run(folderKey("f1"), async () => await gate);
+        const begin = vi.fn((folder: string) => folder);
+        const commit = beginCommitInRoot(locks, target, () => view(), begin);
+
+        await new Promise<void>((resolve) => {
+            setImmediate(resolve);
+        });
+        expect(begin).not.toHaveBeenCalled();
+
+        release();
+        await restoring;
+
+        await expect(commit).resolves.toBe("/code/repo");
+        expect(begin).toHaveBeenCalledTimes(1);
+    });
+
+    it("judges the approval again inside the lock, and registers nothing for a folder that is no longer approved", async () => {
+        const locks = new WorktreeLocks();
+        let current = view();
+        let release!: () => void;
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const gate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const restoring = locks.run(folderKey("f1"), async () => await gate);
+        const begin = vi.fn((folder: string) => folder);
+        const commit = beginCommitInRoot(locks, target, () => current, begin);
+
+        current = view({ consents: [] });
+        release();
+        await restoring;
+
+        await expect(commit).resolves.toBeUndefined();
+        expect(begin).not.toHaveBeenCalled();
+    });
+
+    it("is how the device registers every commit's run: a main-folder commit never goes to git without the folder's lock", () => {
+        const device = readFileSync(join(import.meta.dirname, "../device/index.ts"), "utf8");
+        const commit = device.slice(device.indexOf('case "commit": {'), device.indexOf('case "permissionAnswer": {'));
+
+        expect(commit).toContain("await beginCommitInRoot(worktreeLocks, command");
+        expect(commit).not.toContain("beginRun(call.callId, root)");
     });
 });

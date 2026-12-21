@@ -1248,6 +1248,44 @@ describe("a restore", () => {
         const signed = await commands.execute(restore("r5"), "sig");
 
         expect(outcomeOf(signed)).toBe("failed");
+
+        // A redelivery after a lost answer signs the same refusal, not a bare `accepted` the backend could take for a plan that was never made.
+        const again = await commands.execute(restore("r5"), "sig");
+
+        expect(outcomeOf(again)).toBe("failed");
+        expect(listOf(again)).toBeUndefined();
+        expect(open()).toContain("failed");
+    });
+
+    it("does not advertise an apply's result when its receipt could not be written, and answers interrupted now, on a redelivery and after a restart", async () => {
+        const APPLIED = JSON.stringify({ counts: { restored: 3, skipped: 1 }, phrase: "restored" });
+        const command = { ...RESTORE, dryRun: false, planToken: "a".repeat(64) };
+        const commands = make([], {
+            apply: () => {
+                // The log cannot be written any more once the files are back: the temporary file's place is taken by a folder.
+                mkdirSync(`${receiptFile}.tmp`);
+
+                return { keep: true, list: APPLIED };
+            },
+        });
+
+        const first = await commands.execute(restore("r7", command), "sig");
+        const again = await commands.execute(restore("r7", command), "sig");
+
+        expect(outcomeOf(first)).toBe(RESTORE_INTERRUPTED);
+        expect(listOf(first)).toBeUndefined();
+        expect(outcomeOf(again)).toBe(RESTORE_INTERRUPTED);
+
+        rmSync(`${receiptFile}.tmp`, { recursive: true });
+
+        const restarted = make([]);
+
+        await restarted.recover();
+
+        const afterRestart = await restarted.execute(restore("r7", command), "sig");
+
+        expect(outcomeOf(afterRestart)).toBe(RESTORE_INTERRUPTED);
+        expect(listOf(afterRestart)).toBeUndefined();
     });
 });
 

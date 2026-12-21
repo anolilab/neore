@@ -189,7 +189,26 @@ describe("three prompts in a folder whose checkpoints are on", () => {
     });
 
     it("holds a prompt's before state, and so the prompt, while the root's lock is held (a restore in its apply), and sends it after", async () => {
-        const locks = new WorktreeLocks();
+        // Says when the capture asks for the root's lock (the second ask: the first is the restore's own below): from then on the prompt can only wait.
+        let asks = 0;
+        let captureAsked!: () => void;
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this package's TypeScript lib
+        const asked = new Promise<void>((resolve) => {
+            captureAsked = resolve;
+        });
+        const locks = new (class extends WorktreeLocks {
+            public override async run<Result>(key: string, work: () => Promise<Result>): Promise<Result> {
+                const running = super.run(key, work);
+
+                asks += 1;
+
+                if (asks === 2) {
+                    captureAsked();
+                }
+
+                return await running;
+            }
+        })();
         const made = world({ locks });
         const { agent, session } = await openSession(made);
         const promptsSent = (): number => agent.written.filter((frame) => frame.method === "session/prompt").length;
@@ -203,9 +222,7 @@ describe("three prompts in a folder whose checkpoints are on", () => {
         const restoring = locks.run(folderKey(made.root.folderId), async () => await held);
 
         session.send("while restoring");
-        await new Promise((resolve) => {
-            setTimeout(resolve, 150);
-        });
+        await asked;
 
         expect(session.snapshot().status).toBe("busy");
         expect(promptsSent()).toBe(0);

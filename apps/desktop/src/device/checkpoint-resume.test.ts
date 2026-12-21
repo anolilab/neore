@@ -145,6 +145,22 @@ describe("finishing and undoing a restore the app stopped in", () => {
         expect(replanned.status).toBe("planned");
     });
 
+    it("refuses an Undo drawn before a Finish completed the restore, and leaves the finished folder as Finish made it", async () => {
+        const made = world();
+        const { restoreId } = await interrupted(made);
+        const dependencies = dependenciesOf(made);
+
+        await resumeRestore(dependencies, { action: "finish", folderId: made.root.folderId, restoreId });
+
+        const finished = made.readAll();
+        const stale = await resumeRestore(dependencies, { action: "undo", folderId: made.root.folderId, restoreId });
+
+        expect(stale).toEqual({ message: "That interrupted restore is no longer there.", status: "refused" });
+        expect(made.readAll()).toEqual(finished);
+        // The engine says the same on its own, not only through the window's wording.
+        expect(await made.checkpoints.resume(made.root, restoreId, "undo")).toEqual({ phrase: "checkpoint_gone", status: "refused" });
+    });
+
     it("changes nothing and asks nothing while a session of the folder runs, queues or hands a prompt over, or a commit of it runs", async () => {
         const made = world();
         const { restoreId } = await interrupted(made);
