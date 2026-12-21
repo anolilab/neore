@@ -10,6 +10,7 @@ import { Checkpoints } from "../checkpoints";
 import type { Expect } from "../checkpoints/types";
 import type { RootWriter } from "../checkpoints/writer";
 import { WriteRefused } from "../checkpoints/writer";
+import type { WorktreeLocks } from "../worktree-locks";
 import { stampOfSync } from "./stamp";
 
 /**
@@ -43,6 +44,8 @@ export interface WorldOptions {
     env?: NodeJS.ProcessEnv;
     /** The name of the session root's folder (a root can have any name). */
     folderName?: string;
+    /** The root's lock, when the test holds it itself (as a restore in the middle of its apply does). */
+    locks?: WorktreeLocks;
     onTooLarge?: (folderId: string) => void;
     shared?: (folder: string, dataDirectory: string) => string[];
 }
@@ -139,6 +142,7 @@ export const makeWorld = (options: WorldOptions = {}): World => {
         enabled: () => set.enabled,
         env: options.env,
         isSecret,
+        locks: options.locks,
         onTooLarge: options.onTooLarge,
         rootBusy: () => set.busy,
         shared: () => shared,

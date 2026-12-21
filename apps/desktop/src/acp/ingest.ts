@@ -28,9 +28,10 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
 import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
-import { capExit, capPermissionRequest, capPrompt, capRequestId, childHostEvents, endReasonOf, jitteredBackoff, sessionOpenInfo, wirePost } from "./host-events";
+import { capExit, capPermissionRequest, capPrompt, capRequestId, CHECKPOINT_POSTING, childHostEvents, endReasonOf, jitteredBackoff, sessionOpenInfo, wirePost } from "./host-events";
 import type { ImportIo } from "./import-post";
 import type { MediaOptions } from "./media";
 import { collectMedia, imageReferences } from "./media";
@@ -505,6 +506,13 @@ export class HostPoster implements SessionObserver {
     /** Resolves once the backend recorded this turn's start, or when it never will be (no channel: not posted, or the turn is over). */
     public async turnStartPosted(turnId: string): Promise<void> {
         await this.channels.get(turnId)?.whenStartPosted();
+    }
+
+    /** A recorded state of the turn's folder: queued by itself, after the turn's start and before its end (`TurnChannel`). Nothing when posting is switched off. */
+    public checkpoint(_sessionId: string, turnId: string, event: CheckpointEvent): void {
+        if (CHECKPOINT_POSTING) {
+            this.channels.get(turnId)?.enqueue(event);
+        }
     }
 
     public text(_sessionId: string, turnId: string, delta: string): void {

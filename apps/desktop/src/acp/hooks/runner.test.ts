@@ -417,6 +417,49 @@ describe("file events", () => {
     });
 });
 
+describe("a restore putting files back", () => {
+    it("fires no hook for the files it writes, while it holds the runner and for the quiet time after", async () => {
+        await setup([review]);
+
+        const release = runner.holdForRestore();
+
+        fs.emit("change", "src/old.ts");
+        await settle();
+        expect(sent).toEqual([]);
+
+        release();
+        await vi.advanceTimersByTimeAsync(QUIET_MS - 500);
+        fs.emit("change", "src/old.ts");
+        await settle();
+        expect(sent).toEqual([]);
+
+        await vi.advanceTimersByTimeAsync(QUIET_MS);
+        fs.emit("change", "src/old.ts");
+        await settle();
+        expect(sent).toHaveLength(1);
+    });
+
+    it("keeps the hold until the last of two overlapping restores ends, and ending one twice ends it once", async () => {
+        await setup([review]);
+
+        const first = runner.holdForRestore();
+        const second = runner.holdForRestore();
+
+        first();
+        first();
+        await vi.advanceTimersByTimeAsync(QUIET_MS + 10);
+        fs.emit("change", "src/old.ts");
+        await settle();
+        expect(sent).toEqual([]);
+
+        second();
+        await vi.advanceTimersByTimeAsync(QUIET_MS + 10);
+        fs.emit("change", "src/old.ts");
+        await settle();
+        expect(sent).toHaveLength(1);
+    });
+});
+
 describe("the agent's own writes", () => {
     it("drops events while a turn runs", async () => {
         await setup([review]);

@@ -1,12 +1,13 @@
 /**
- * What the Checkpoints switch says in the device window. The engine is not connected to coding turns yet, so the words say so plainly: a person
- * who turns the switch on must not believe their turns are being copied or can be rolled back.
+ * What the Checkpoints switch says in the device window. On, the folder's files are copied before and after each turn of a coding agent that works in it,
+ * and a restore from the app puts them back; the words say what is kept and where, and what a restore does not undo.
  */
 
 /** The label beside the switch. */
-export const checkpointsLabel = (on: boolean): string => (on ? " Checkpoints (on, but not recording turns yet)" : " Checkpoints (not recording turns yet)");
+export const checkpointsLabel = (on: boolean): string => (on ? " Checkpoints (on: turns are recorded)" : " Checkpoints (off)");
 
 /** What the person is asked before checkpoints go on. */
 export const checkpointsConfirmation = (folderLabel: string): string =>
-    `Checkpoints are not recording agent turns yet. Turning this on only prepares “${folderLabel}”: until a later update connects them, no copy of its files is made before or after a turn, and nothing can be rolled back. `
-    + "Once they are connected, copies of the files stay on this computer, in the app's data folder, and are never sent to Neore's servers; files that look like keys or passwords, files over 5 MB and files your ignore rules leave out are not copied. Turn it off, or delete the copies, at any time.";
+    `Turn on checkpoints for “${folderLabel}”? Before and after each turn of a coding agent that works in this folder, a copy of its files is kept on this computer, in the app's data folder; the copies are never sent to Neore's servers, only a random id and a file count are. `
+    + "From the app, you can then put the files back to before an earlier prompt, after seeing the exact list of files. A restore does not undo commands the agent ran or a commit it made, and the agent still remembers the later turns. "
+    + "Files that look like keys or passwords, files over 5 MB and files your ignore rules leave out are not copied. If a folder is too large to copy, this switches itself off. Turn it off, or delete the copies, at any time.";

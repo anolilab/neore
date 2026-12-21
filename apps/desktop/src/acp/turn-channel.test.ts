@@ -171,3 +171,93 @@ describe("when the backend has recorded a turn's start", () => {
         await expect(waiting).resolves.toBeUndefined();
     });
 });
+
+describe("a turn's file checkpoints waiting to be posted", () => {
+    const state = (kind: "after" | "before"): HostEvent => {
+        return { fileCount: 3, id: `ckpt_${"a".repeat(40)}`, kind: "checkpoint", state: kind, status: "recorded" };
+    };
+
+    it("posts each checkpoint apart from the turn's output, in order, with the turn's end after the after state", async () => {
+        vi.useFakeTimers();
+        const { host, posts } = recordingHost();
+        const channel = new TurnChannel(host, "sess-1", "turn-1", "thread-1", false);
+
+        channel.enqueue({ kind: "turn_start", text: "fix it" });
+        channel.enqueue(state("before"));
+        channel.enqueue({ kind: "text", text: "done" });
+        channel.enqueue({ kind: "text", text: " it" });
+        channel.enqueue(state("after"));
+        channel.end("finished");
+
+        await vi.advanceTimersByTimeAsync(10_000);
+        channel.stop();
+
+        expect(posts.map((post) => post.map((event) => (event.kind === "checkpoint" ? `checkpoint:${event.state}` : event.kind)))).toEqual([
+            ["turn_start"],
+            ["checkpoint:before"],
+            ["text"],
+            ["checkpoint:after"],
+            ["turn_end"],
+        ]);
+    });
+
+    it("keeps the turn going when the backend refuses a post that holds only a checkpoint, and queues no more of them", async () => {
+        vi.useFakeTimers();
+        const { host: recorded, posts } = recordingHost();
+        const logs: string[] = [];
+        const host: ChannelHost = {
+            ...recorded,
+            log: (message) => {
+                logs.push(message);
+            },
+            // A receiver that predates the event refuses the whole post that carries one.
+            send: async (channel, firstSeq, events): Promise<PostResult> => {
+                if (events.some((event) => event.kind === "checkpoint")) {
+                    posts.push(events);
+
+                    return { kind: "refused" };
+                }
+
+                return await recorded.send(channel, firstSeq, events);
+            },
+        };
+        const channel = new TurnChannel(host, "sess-1", "turn-1", "thread-1", false);
+
+        channel.enqueue({ kind: "turn_start", text: "fix it" });
+        channel.enqueue(state("before"));
+        channel.enqueue({ kind: "text", text: "the reply" });
+        await vi.advanceTimersByTimeAsync(1000);
+
+        expect(channel.enqueue(state("after"))).toBe(false);
+
+        channel.end("finished");
+        await vi.advanceTimersByTimeAsync(10_000);
+        channel.stop();
+
+        const delivered = posts.filter((post) => post.every((event) => event.kind !== "checkpoint")).flat();
+
+        expect(delivered.map((event) => event.kind)).toEqual(["turn_start", "text", "turn_end"]);
+        expect(logs.some((line) => line.includes("file checkpoint"))).toBe(true);
+    });
+
+    it("still ends the channel when a post with the turn's own output is refused", async () => {
+        vi.useFakeTimers();
+        const { host: recorded } = recordingHost();
+        let finished = 0;
+        const host: ChannelHost = {
+            ...recorded,
+            finished: () => {
+                finished += 1;
+            },
+            send: async () => {
+                return { kind: "refused" };
+            },
+        };
+        const channel = new TurnChannel(host, "sess-1", "turn-1", "thread-1", false);
+
+        channel.enqueue({ kind: "text", text: "the reply" });
+        await vi.advanceTimersByTimeAsync(1000);
+
+        expect(finished).toBe(1);
+    });
+});

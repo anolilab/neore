@@ -546,7 +546,7 @@ const renderFolders = (): void => {
                 checkpointsBox.checked = view.folderFeatures?.[folder.folderId]?.checkpoints === true;
                 checkpointsBox.addEventListener("change", () => setFolderFeature("checkpoints", folder.folderId, checkpointsConfirmation(folder.folderLabel), checkpointsBox.checked));
                 checkpointsLabel.append(checkpointsBox, checkpointsText(checkpointsBox.checked));
-                checkpointsLabel.setAttribute("aria-label", `Checkpoints for ${folder.folderPath}, not recording turns yet`);
+                checkpointsLabel.setAttribute("aria-label", `Checkpoints for ${folder.folderPath}, ${checkpointsBox.checked ? "on" : "off"}`);
 
                 const row = item(folder.folderPath);
 

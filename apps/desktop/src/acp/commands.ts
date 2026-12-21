@@ -118,6 +118,8 @@ export interface CommandCore {
     acpSign: (envelope: string, signature: string, outcome: string) => string;
     /** The signed result of a carried-out commit, with the one line it made (`acpSignDetail` in the core). */
     acpSignDetail: (envelope: string, signature: string, detail: string) => string;
+    /** The signed result of an `acp_restore`: the one closed document (a plan's rows, or a phrase with counts) the core checks before it signs. */
+    acpSignList: (envelope: string, signature: string, body: string) => string;
 }
 
 /** What a command's `apply` is told about its call. */
@@ -132,6 +134,11 @@ export interface AppliedCall {
     server?: string;
     /** The thread the backend made the call for; absent only for an envelope that carried none. */
     threadId?: string;
+}
+
+/** `apply` carried out a restore and answers with its closed document (`checkpoints/answer.ts`). Held in memory until it is signed: it may hold paths, so no receipt keeps it. */
+export interface Answered {
+    list: string;
 }
 
 /** `apply` kept the command for later (a send for a session that is not open yet): the call is acknowledged, the receipt stays open until {@link HostCommands.finished}. */
@@ -150,7 +157,7 @@ export interface LapsedSend {
 
 export interface CommandOptions {
     /** Acts on a command and answers `accepted`, or the reason it was not carried out. Throws to refuse with the error's message. */
-    apply: (command: AcpCommand, call: AppliedCall) => Held | Promise<Held | string> | string;
+    apply: (command: AcpCommand, call: AppliedCall) => Answered | Held | Promise<Answered | Held | string> | string;
     core: CommandCore;
     /** Told of a held `send` whose session no replayed start will open: it may have run before the app went down. */
     interrupted?: (send: LapsedSend) => void;
@@ -171,6 +178,9 @@ export const CONTEXT_OFF = "context_off";
 const INTERRUPTED = "the app restarted before the agent answered, so the change may or may not have been made";
 /** What a redelivered clone is refused with when the app went down before the clone ended: the new folder may be there, whole or not. */
 const CLONE_INTERRUPTED = "the app restarted before the clone finished, so the folder may or may not be there";
+
+/** What a redelivered restore is refused with when the app went down before it ended: files may or may not have been put back. A fixed phrase the backend maps. */
+export const RESTORE_INTERRUPTED = "interrupted";
 
 /** What a redelivered commit is refused with when the app went down before it ended: the commit or the push may or may not have been made. */
 export const COMMIT_INTERRUPTED = "the app restarted before the commit finished, so the commit or the push may or may not have been made";
@@ -301,6 +311,9 @@ export class HostCommands {
     /** Deliveries being handled now. A second delivery of the same call waits for the first's outcome instead of guessing it. */
     private readonly handling = new Map<string, Promise<string>>();
 
+    /** The document of a restore that was carried out, until `execute` signs it (callId → JSON). Memory only: it may hold relative paths. */
+    private readonly lists = new Map<string, string>();
+
     private loaded: Promise<void> | undefined;
 
     /**
@@ -331,6 +344,18 @@ export class HostCommands {
         const prepared = JSON.parse(core.acpPrepare(envelope, signature)) as Prepared;
         const outcome = await this.outcomeOf(prepared, envelope, signature);
         const detail = detailOf(outcome);
+        const list = this.lists.get(prepared.callId);
+
+        this.lists.delete(prepared.callId);
+
+        if (outcome === ACCEPTED && list !== undefined) {
+            try {
+                return JSON.parse(core.acpSignList(envelope, signature, list)) as Signed;
+            } catch {
+                // A document the core will not sign is never sent as it is: the call is refused with a word the backend reads as a failure.
+                return JSON.parse(core.acpSign(envelope, signature, "failed")) as Signed;
+            }
+        }
 
         return JSON.parse(detail === undefined ? core.acpSign(envelope, signature, outcome) : core.acpSignDetail(envelope, signature, detail)) as Signed;
     }
@@ -471,6 +496,7 @@ export class HostCommands {
             ...(command.kind === "setConfig" && { refusal: INTERRUPTED }),
             ...(command.kind === "clone" && { refusal: CLONE_INTERRUPTED }),
             ...(command.kind === "commit" && { refusal: COMMIT_INTERRUPTED }),
+            ...(command.kind === "restore" && { refusal: RESTORE_INTERRUPTED }),
         };
 
         this.receipts.set(callId, receipt);
@@ -489,12 +515,17 @@ export class HostCommands {
     /** Acts on a command whose receipt is on disk, and records what came of it. */
     private async act(command: AcpCommand, call: AppliedCall): Promise<string> {
         const receipt = this.receipts.get(call.callId) as Receipt;
-        let outcome: Held | string;
+        let outcome: Answered | Held | string;
 
         try {
             outcome = await this.options.apply(command, call);
         } catch (error) {
             outcome = (error as Error).message.slice(0, 200) || "refused";
+        }
+
+        if (typeof outcome !== "string" && "list" in outcome) {
+            this.lists.set(call.callId, outcome.list);
+            outcome = ACCEPTED;
         }
 
         if (typeof outcome !== "string") {

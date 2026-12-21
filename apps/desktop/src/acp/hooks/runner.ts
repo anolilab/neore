@@ -159,6 +159,9 @@ const viewOf = (hook: Hook): HookView => {
 export class HookRunner {
     private busy = false;
 
+    /** Files of the folder are being put back (a restore): like a running turn, nothing fires, and it stays quiet for a while after. */
+    private restoring = 0;
+
     private root: string | undefined;
 
     /** The folder's real path, once resolved: the window may ask before `start` has finished looking at the folder. */
@@ -266,6 +269,36 @@ export class HookRunner {
         this.quietUntil = Date.now() + QUIET_MS;
     }
 
+    /**
+     * Holds the runner as busy while a restore puts files back, as a turn does, so the writes it makes are not read as the person's edits and fire
+     * no hook. The returned function ends the hold; the runner then stays quiet for {@link QUIET_MS}, as after a turn. Ending it twice does nothing.
+     */
+    public holdForRestore(): () => void {
+        this.restoring += 1;
+        // What was waiting for its debounce or the fork hold is older than the restore: dropped, as at the start of a turn.
+        const running = this.busy;
+
+        this.turnStarted();
+        this.busy = running;
+
+        let released = false;
+
+        return () => {
+            if (released) {
+                return;
+            }
+
+            released = true;
+            this.restoring -= 1;
+            this.quietUntil = Date.now() + QUIET_MS;
+        };
+    }
+
+    /** A turn runs, or a restore is putting files back. */
+    private get paused(): boolean {
+        return this.busy || this.restoring > 0;
+    }
+
     /** Stops watching. Safe to call again. */
     public stop(): void {
         this.stopped = true;
@@ -339,7 +372,7 @@ export class HookRunner {
         }
 
         // A trigger waiting for the fork hold, or being handed over, counts: its prompt is the one the idle session is about to get.
-        if (this.busy || this.manualSending || this.triggerSending || this.held !== undefined || !this.options.isIdle()) {
+        if (this.paused || this.manualSending || this.triggerSending || this.held !== undefined || !this.options.isIdle()) {
             throw new Error("the agent is busy; try again when it is ready");
         }
 
@@ -414,7 +447,7 @@ export class HookRunner {
 
     /** Events are dropped (only remembered as touched): a turn is running or just ended, or the session is over. */
     private dropping(): boolean {
-        return this.stopped || this.busy || this.manualSending || Date.now() < this.quietUntil;
+        return this.stopped || this.paused || this.manualSending || Date.now() < this.quietUntil;
     }
 
     /** A file-event trigger is waiting for the fork hold or being handed over: no other one fires, but events are kept for it. */
@@ -765,7 +798,7 @@ export class HookRunner {
 
     /** The fork hold refused the trigger: kept and asked again, unless a turn started (now or since it fired) or the session ended while it was being asked. */
     private keepOrForget(trigger: HeldTrigger): void {
-        if (this.stopped || this.busy || trigger.generation !== this.turnGeneration) {
+        if (this.stopped || this.paused || trigger.generation !== this.turnGeneration) {
             this.forget(trigger, this.stopped ? "the session ended" : "a turn started first");
 
             return;
@@ -845,7 +878,7 @@ export class HookRunner {
             return;
         }
 
-        if (this.busy || Date.now() < this.quietUntil || !this.options.isIdle()) {
+        if (this.paused || Date.now() < this.quietUntil || !this.options.isIdle()) {
             this.release("the agent was no longer idle");
 
             return;
