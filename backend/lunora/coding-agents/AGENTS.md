@@ -19,6 +19,9 @@
   `-p` executes the repo's `.claude/settings.json` hooks and `.mcp.json`
   servers. CLI flags are cited in `buildAgentCommand`; re-check them when
   bumping `npmVersion`. E2B itself is unit-tested against a fake only.
+  **Provider terms**: a run uses the person's own API key only, never a subscription token (Anthropic bars routing
+  requests through plan credentials; Google bars pooling). The CLI is installed unmodified at the pinned version.
+  Hosting Claude Code needs Anthropic's Commercial Terms accepted by the operator.
 - **Fix setup** (`setup-fix.ts`) — a poll that sees `setup-failed:<step>` stores
   the step and the capped end of the redacted log (`setupFailure`), read from
   the sandbox's own log (`readSetupLogTail`), not the poll's chunk. A timeout
