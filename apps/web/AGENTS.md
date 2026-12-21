@@ -85,6 +85,8 @@ pnpm lint:types           # TypeScript check (NOT pnpm typecheck); inside apps/w
 - **Chat rows are memoized on message IDENTITY**: keep `useUIMessages`' structural sharing
   (`lib/agent/share-unchanged-messages.ts`, per-turn reuse in `combine-unchanged-turns.ts`); chat action callbacks read `messagesRef`, never close over `messages`;
   stream chunks are batched per frame (`createFrameBatcher`).
+- A route's `loader`, `beforeLoad` and `head` stay in the entry, so a value they take from a page module keeps that
+  whole page eager (the admin feedback page cost 1.9 KiB gzip). Put such values in a small `lib/` module.
 - KaTeX/Mermaid stay off the startup path: import `@streamdown/math`/`@streamdown/mermaid` only via
   `@neore/ui/hooks/use-streamdown-plugins`; keep the tiptap editors `lazy()` at chat-route call sites; never put a
   lazily loaded package in a `codeSplitting` group in `apps/web/vite.config.ts`.

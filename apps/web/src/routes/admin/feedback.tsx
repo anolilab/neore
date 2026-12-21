@@ -1,7 +1,8 @@
 import { api } from "@neore/backend/api";
 import { createFileRoute } from "@tanstack/react-router";
 
-import FeedbackAdminPage, { FEEDBACK_PAGE_SIZE } from "@/features/admin/components/feedback-admin-page";
+import FeedbackAdminPage from "@/features/admin/components/feedback-admin-page";
+import { FEEDBACK_PAGE_SIZE } from "@/features/admin/lib/feedback-page-size";
 import { createLunoraQueryOptions } from "@/lib/lunora/crpc";
 
 const RouteComponent = () => <FeedbackAdminPage />;

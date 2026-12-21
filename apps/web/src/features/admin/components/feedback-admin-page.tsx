@@ -14,10 +14,8 @@ import { useState } from "react";
 
 import type { AdminFeedbackItem, FeedbackKind } from "../hooks/use-admin";
 import { useAdminFeedback } from "../hooks/use-admin";
+import { FEEDBACK_PAGE_SIZE } from "../lib/feedback-page-size";
 import { AdminSection } from "./admin-section";
-
-/** One page of the list; the route loader preloads the first with the same size. */
-export const FEEDBACK_PAGE_SIZE = 20;
 
 const KIND_LABELS: Record<FeedbackKind, MessageDescriptor> = {
     idea: msg`Idea`,
