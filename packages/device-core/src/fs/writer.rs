@@ -197,22 +197,6 @@ mod unix {
         }
     }
 
-    fn expected(dir: &OwnedFd, name: &CString, expect: &Expect) -> Result<(), WriteError> {
-        let found = leaf(dir, name)?;
-        let matches = match (expect, &found) {
-            (Expect::Any, _) => true,
-            (Expect::Absent, None) => true,
-            (Expect::Is(wanted), Some(now)) => wanted == now,
-            _ => false,
-        };
-
-        if matches {
-            Ok(())
-        } else {
-            Err(WriteError::Changed)
-        }
-    }
-
     fn temp_name() -> CString {
         let count = COUNTER.fetch_add(1, Ordering::SeqCst);
         let nanos = std::time::SystemTime::now()
@@ -244,6 +228,153 @@ mod unix {
             Ok(())
         } else {
             Err(WriteError::Io)
+        }
+    }
+
+    /// Moves `name` out of the way under `aside`. `Changed` when there was nothing to move: the file it was to replace is gone.
+    fn move_aside(dir: &OwnedFd, name: &CString, aside: &CString) -> Result<(), WriteError> {
+        // SAFETY: both names are NUL-terminated and `dir` is open.
+        let done = unsafe {
+            libc::renameat(
+                dir.as_raw_fd(),
+                name.as_ptr(),
+                dir.as_raw_fd(),
+                aside.as_ptr(),
+            )
+        };
+
+        if done == 0 {
+            return Ok(());
+        }
+
+        match std::io::Error::last_os_error().raw_os_error() {
+            Some(libc::ENOENT) => Err(WriteError::Changed),
+            _ => Err(WriteError::Io),
+        }
+    }
+
+    #[cfg(test)]
+    type Hooks = std::collections::HashMap<&'static str, Box<dyn Fn()>>;
+
+    #[cfg(test)]
+    thread_local! {
+        /// Test seams for what no test can time: a save that lands at one named step of an install.
+        pub(super) static HOOKS: std::cell::RefCell<Hooks> = std::cell::RefCell::new(Hooks::new());
+    }
+
+    #[cfg(test)]
+    fn hook(step: &str) {
+        HOOKS.with(|hooks| {
+            if let Some(run) = hooks.borrow().get(step) {
+                run();
+            }
+        });
+    }
+
+    #[cfg(not(test))]
+    fn hook(_step: &str) {}
+
+    /// Makes `temp` the file called `name`, unless something is called that already: `Changed` then, and nothing was replaced. A hard link
+    /// is the one step that refuses to replace on every unix, so a save that lands between the last look and this is never overwritten.
+    fn link_new(dir: &OwnedFd, temp: &CString, name: &CString) -> Result<(), WriteError> {
+        hook("before_link");
+
+        // SAFETY: both names are NUL-terminated and `dir` is open.
+        let made = unsafe {
+            libc::linkat(
+                dir.as_raw_fd(),
+                temp.as_ptr(),
+                dir.as_raw_fd(),
+                name.as_ptr(),
+                0,
+            )
+        };
+
+        if made == 0 {
+            return Ok(());
+        }
+
+        match std::io::Error::last_os_error().raw_os_error() {
+            Some(libc::EEXIST) => Err(WriteError::Changed),
+            // A file system without hard links: the name is looked at once more and the file is renamed in, with the short window that leaves.
+            Some(code)
+                if matches!(code, libc::EPERM | libc::EMLINK)
+                    || code == libc::ENOTSUP
+                    || code == libc::EOPNOTSUPP =>
+            {
+                if leaf(dir, name)?.is_some() {
+                    Err(WriteError::Changed)
+                } else {
+                    rename(dir, temp, name)
+                }
+            }
+            _ => Err(WriteError::Io),
+        }
+    }
+
+    /// Puts a file moved aside back under its name. When another file took the name meanwhile it stays where the person put it, and the
+    /// moved one is kept under its temporary name rather than lost.
+    fn put_back(dir: &OwnedFd, aside: &CString, name: &CString) -> WriteError {
+        match link_new(dir, aside, name) {
+            Ok(()) => {
+                let _ = unlink(dir, aside, 0);
+            }
+            Err(WriteError::Changed) => {}
+            Err(_) => {
+                let _ = rename(dir, aside, name);
+            }
+        }
+
+        WriteError::Changed
+    }
+
+    /// Makes `temp` the file called `name` while the file there is the one that was captured. The old file is moved aside first, so the
+    /// identity that is checked is the identity of the file that is replaced, and anything saved after that lands under a free name and is
+    /// kept: a check followed by a rename would let a save in between be overwritten.
+    fn install(
+        dir: &OwnedFd,
+        name: &CString,
+        temp: &CString,
+        expect: &Expect,
+    ) -> Result<(), WriteError> {
+        match expect {
+            Expect::Any => rename(dir, temp, name),
+            Expect::Absent => {
+                link_new(dir, temp, name)?;
+                let _ = unlink(dir, temp, 0);
+
+                Ok(())
+            }
+            Expect::Is(wanted) => {
+                let aside = temp_name();
+
+                move_aside(dir, name, &aside)?;
+                hook("after_aside");
+
+                if leaf(dir, &aside)?.as_ref() != Some(wanted) {
+                    return Err(put_back(dir, &aside, name));
+                }
+
+                match link_new(dir, temp, name) {
+                    Ok(()) => {
+                        let _ = unlink(dir, temp, 0);
+                        let _ = unlink(dir, &aside, 0);
+
+                        Ok(())
+                    }
+                    // Another file took the name since the old one went aside: it stays, and the old one, which was the captured one, goes.
+                    Err(WriteError::Changed) => {
+                        let _ = unlink(dir, &aside, 0);
+
+                        Err(WriteError::Changed)
+                    }
+                    Err(error) => {
+                        put_back(dir, &aside, name);
+
+                        Err(error)
+                    }
+                }
+            }
         }
     }
 
@@ -331,8 +462,7 @@ mod unix {
 
         let finish = written
             .map_err(|_| WriteError::Io)
-            .and_then(|()| expected(&dir, &name, expect))
-            .and_then(|()| rename(&dir, &temp, &name));
+            .and_then(|()| install(&dir, &name, &temp, expect));
 
         if finish.is_err() {
             let _ = unlink(&dir, &temp, 0);
@@ -364,7 +494,7 @@ mod unix {
             return Err(WriteError::Io);
         }
 
-        let finish = expected(&dir, &name, expect).and_then(|()| rename(&dir, &temp, &name));
+        let finish = install(&dir, &name, &temp, expect);
 
         if finish.is_err() {
             let _ = unlink(&dir, &temp, 0);
@@ -386,12 +516,34 @@ mod unix {
         };
         let name = c_name(last)?;
 
-        expected(&dir, &name, expect)?;
+        let found = leaf(&dir, &name)?;
 
-        match leaf(&dir, &name)? {
-            None => Ok(()),
-            Some(found) if found.kind == StampKind::Dir => Err(WriteError::Io),
-            Some(_) => unlink(&dir, &name, 0).map_err(|_| WriteError::Io),
+        if found
+            .as_ref()
+            .is_some_and(|stamp| stamp.kind == StampKind::Dir)
+        {
+            return Err(WriteError::Io);
+        }
+
+        match expect {
+            Expect::Any => match found {
+                None => Ok(()),
+                Some(_) => unlink(&dir, &name, 0).map_err(|_| WriteError::Io),
+            },
+            Expect::Absent => found.map_or(Ok(()), |_| Err(WriteError::Changed)),
+            Expect::Is(wanted) => {
+                // Moved aside, and only then looked at: what is deleted is the file that was checked, never one saved in between.
+                let aside = temp_name();
+
+                move_aside(&dir, &name, &aside)?;
+                hook("after_aside");
+
+                if leaf(&dir, &aside)?.as_ref() != Some(wanted) {
+                    return Err(put_back(&dir, &aside, &name));
+                }
+
+                unlink(&dir, &aside, 0).map_err(|_| WriteError::Io)
+            }
         }
     }
 

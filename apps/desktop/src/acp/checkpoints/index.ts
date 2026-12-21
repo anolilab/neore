@@ -21,7 +21,7 @@ import { GitError } from "./git";
 import { pruneStore } from "./prune";
 import { orUndefined } from "./quiet";
 import type { ApplyResult, Environment, Plan } from "./restore";
-import { applyPlan, finishJournalOps, interruptedJournals, makePlan, undoJournal } from "./restore";
+import { applyPlan, finishJournalOps, interruptedJournals, makePlan, supersededIds, undoJournal } from "./restore";
 import { CheckpointStore, pin, unpin } from "./store";
 import { listTree } from "./tree";
 import type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, NotRecordedReason, RestorePhrase, StateRecord } from "./types";
@@ -32,6 +32,9 @@ export type { ApplyResult, Plan } from "./restore";
 export { removeFolderStores, removeUnapprovedStores } from "./store";
 export type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, PlanRow, RestorePhrase } from "./types";
 export { rootIdOf } from "./types";
+
+/** Said when the copies of a folder that is no longer approved could not all be deleted. Fixed text: it is shown in the local window. */
+export const CHECKPOINTS_NOT_DELETED = "The copies kept for a folder could not all be deleted. Use \"Delete checkpoints\" on the folder to try again.";
 
 /** What a restore call is answered with until the engine is wired into turns. Fixed text, never carried out. */
 export const RESTORE_UNAVAILABLE = "restoring files is not available in this version of the app";
@@ -128,13 +131,20 @@ export class Checkpoints {
                 return eventOf(id, "before", { reason: reasonOf(error), status: "not_recorded" });
             }
 
-            const index = await store.readIndex();
-            const before = await this.record(root, store, id, "before", latestTree(index.checkpoints));
+            try {
+                const index = await store.readIndex();
+                const before = await this.record(root, store, id, "before", latestTree(index.checkpoints));
 
-            index.checkpoints.push({ before, capturedAt: this.deps.clock(), id, sessionId: turn.sessionId, state: "ready", turnId: turn.turnId });
-            await store.writeIndex(index);
+                index.checkpoints.push({ before, capturedAt: this.deps.clock(), id, sessionId: turn.sessionId, state: "ready", turnId: turn.turnId });
+                await store.writeIndex(index);
 
-            return eventOf(id, "before", before);
+                return eventOf(id, "before", before);
+            } catch (error) {
+                // A state that cannot be written down (a full disk) is not a record: it is said so and the prompt goes on, and its refs do not outlive it.
+                await orUndefined(async () => await unpin(store.gitFor(undefined), `${id}-before`));
+
+                return eventOf(id, "before", { reason: reasonOf(error), status: "not_recorded" });
+            }
         });
     }
 
@@ -161,14 +171,25 @@ export class Checkpoints {
             // The rules of the turn's own `before` tree: a rule the agent added during the turn does not hide what it changed.
             const rulesFrom = found.before.status === "recorded" ? found.before.tree : latestTree(index.checkpoints);
 
-            found.after = await this.record(root, store, found.id, "after", rulesFrom);
-            await store.writeIndex(index);
+            try {
+                found.after = await this.record(root, store, found.id, "after", rulesFrom);
+                await store.writeIndex(index);
+            } catch (error) {
+                return eventOf(found.id, "after", { reason: reasonOf(error), status: "not_recorded" });
+            }
 
             const pruned = await orUndefined(async () => await pruneStore(store, store.gitFor(undefined), index.checkpoints, this.deps.clock()));
 
+            if (pruned?.overBudget === true) {
+                // What is kept is over its budget with nothing older left to drop: the folder's switch goes off, as for a capture that is too large.
+                this.deps.onTooLarge?.(root.folderId);
+            }
+
             if (pruned !== undefined && pruned.checkpoints > 0) {
                 index.checkpoints = pruned.kept;
-                await store.writeIndex(index);
+                await orUndefined(async () => {
+                    await store.writeIndex(index);
+                });
             }
 
             return eventOf(found.id, "after", found.after);
@@ -229,6 +250,10 @@ export class Checkpoints {
 
             await pin(plain, `pre-${restoreId}`, current.tree);
 
+            // A token is spent before the first file changes, so a restore the app stops in, finished or undone, cannot be applied again with it.
+            index.used = [...index.used, token].slice(-500);
+            await store.writeIndex(index);
+
             const result = await applyPlan(this.environment(root, store, plain), {
                 checkpointId,
                 current,
@@ -239,12 +264,14 @@ export class Checkpoints {
             });
 
             if (typeof result === "string") {
+                // Refused before any file changed: the token and the safety copy go back.
                 await unpin(plain, `pre-${restoreId}`);
+                index.used = index.used.filter((spent) => spent !== token);
+                await store.writeIndex(index);
 
                 return { phrase: result, status: "refused" };
             }
 
-            index.used = [...index.used, token].slice(-500);
             checkpoint.state = "restored";
             await store.writeIndex(index);
 
@@ -416,6 +443,13 @@ export class Checkpoints {
         const store = await orUndefined(async () => await this.open(root, { create: false }));
         const journal = store === undefined ? undefined : await store.readJournal(restoreId);
 
-        return store === undefined || journal === undefined || !states.includes(journal.state) ? undefined : { journal, store };
+        if (store === undefined || journal === undefined || !states.includes(journal.state)) {
+            return undefined;
+        }
+
+        // A restore an undo has taken over is the undo's to finish; running both would do the restore's rows after the undo undid them.
+        const taken = await supersededIds(store);
+
+        return taken.has(restoreId) ? undefined : { journal, store };
     }
 }

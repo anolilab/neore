@@ -10,6 +10,7 @@ import type { RegistryListing } from "../../acp/registry";
 import type { SignInStatus } from "../../acp/sign-in";
 import type { AcpConsent, AcpView, AcpWorktree, ImportSummary, NativeSessionView, PermissionView, SessionSnapshot, SessionSummary, ToolStatus } from "../../acp/types";
 import type { CleanupWindow } from "./api";
+import { checkpointsConfirmation, checkpointsLabel as checkpointsText } from "./checkpoints-text";
 import type { CardAction } from "./cleanup-card";
 import { CLEANUP_EMPTY, cleanupActionKey, cleanupRows, cleanupSignature, parseCleanupDate } from "./cleanup-card";
 import { HooksPanelModel } from "./hooks-panel";
@@ -472,11 +473,6 @@ const filesConfirmation = (folderLabel: string): string =>
     + "The files stay on this computer and are never sent to Neore's servers. Files that look like keys or passwords are listed but never opened. "
     + "The first time in each run of the app you are asked once more; if you decline then, it stays off until you restart Neore. Turn it off again at any time.";
 
-/** What the person is asked before checkpoints go on: what is copied, where it stays, and what is never copied. */
-const checkpointsConfirmation = (folderLabel: string): string =>
-    `Keep a copy of the files of “${folderLabel}” before and after each turn of a coding agent, so you can roll a turn back? The copies stay on this computer, in the app's data folder, and are never sent to Neore's servers. `
-    + "Files that look like keys or passwords, files over 5 MB and files your ignore rules leave out are not copied. Turn it off, or delete the copies, at any time.";
-
 /** Deletes a folder's copies after the person confirms. The folder's own files are never touched. */
 const deleteCheckpoints = (folder: Pick<AcpConsent, "folderId" | "folderLabel">): void => {
     guarded(async () => {
@@ -549,8 +545,8 @@ const renderFolders = (): void => {
                 checkpointsBox.type = "checkbox";
                 checkpointsBox.checked = view.folderFeatures?.[folder.folderId]?.checkpoints === true;
                 checkpointsBox.addEventListener("change", () => setFolderFeature("checkpoints", folder.folderId, checkpointsConfirmation(folder.folderLabel), checkpointsBox.checked));
-                checkpointsLabel.append(checkpointsBox, " Checkpoints");
-                checkpointsLabel.setAttribute("aria-label", `Checkpoints for ${folder.folderPath}`);
+                checkpointsLabel.append(checkpointsBox, checkpointsText(checkpointsBox.checked));
+                checkpointsLabel.setAttribute("aria-label", `Checkpoints for ${folder.folderPath}, not recording turns yet`);
 
                 const row = item(folder.folderPath);
 

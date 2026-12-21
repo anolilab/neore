@@ -16,7 +16,7 @@ import { pathToFileURL } from "node:url";
 import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, WebContents } from "electron";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker, shell } from "electron";
 
-import { removeFolderStores, removeUnapprovedStores, RESTORE_UNAVAILABLE } from "../acp/checkpoints";
+import { CHECKPOINTS_NOT_DELETED, removeFolderStores, removeUnapprovedStores, RESTORE_UNAVAILABLE } from "../acp/checkpoints";
 import { cloneRepo, CloneRuns } from "../acp/clone";
 import type { AcpCommand, AppliedCall } from "../acp/commands";
 import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
@@ -714,13 +714,26 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const guidanceStillAllowed = (call: AppliedCall): boolean =>
         contextAllowed(call.deviceId) && (call.guidanceEpoch === undefined || requireCore().guidanceEpoch(call.deviceId) === call.guidanceEpoch);
 
+    let checkpointCleanupFailed = false;
+
     /** Deletes the file checkpoints of every folder that is not in `approved`: an unshared folder, a removed agent, an unpair. */
     const dropCheckpointStores = async (approved: ReadonlySet<string>): Promise<void> => {
         try {
             await removeUnapprovedStores(app.getPath("userData"), approved);
         } catch {
-            // Copies that could not be deleted now are deleted with the next sweep; a failed sweep is no reason to fail the update that caused it.
+            checkpointCleanupFailed = true;
         }
+    };
+
+    /** Said once the update that caused a failed cleanup is done: the copies are still on the computer, and "Delete checkpoints" tries again. */
+    const raiseCheckpointCleanupFailure = (): void => {
+        if (!checkpointCleanupFailed) {
+            return;
+        }
+
+        checkpointCleanupFailed = false;
+
+        throw new Error(CHECKPOINTS_NOT_DELETED);
     };
 
     /** Carries out one command the backend sent, after its receipt is written (`acp/commands.ts`). */
@@ -1273,7 +1286,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
                 // The answer is read again: the one the update returned is from before the cleanup above, which can have taken long
                 // enough for a pairing or another update to change a switch, and the window draws what this says.
-                return requireTransport().settingsGet();
+                const current = requireTransport().settingsGet();
+
+                raiseCheckpointCleanupFailure();
+
+                return current;
             } finally {
                 if (unpair === true) {
                     unpairing = false;
@@ -1362,6 +1379,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         await dropCheckpointStores(new Set(view.consents.map((consent) => consent.folderId)));
         // The variables for every agent reach a server's agents as well, and the core drops their approvals the same way.
         await state.servers?.reviewApprovals();
+        raiseCheckpointCleanupFailure();
 
         return view;
     };

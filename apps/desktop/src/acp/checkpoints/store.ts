@@ -156,16 +156,27 @@ export class CheckpointStore {
 }
 
 /** The names of the root stores under the data folder. */
-export const storeNames = async (dataDirectory: string): Promise<string[]> =>
-    (await orUndefined(async () => await readdir(path.join(dataDirectory, "checkpoints")))) ?? [];
+export const storeNames = async (dataDirectory: string): Promise<string[]> => {
+    try {
+        return await readdir(path.join(dataDirectory, "checkpoints"));
+    } catch (error) {
+        // No folder is no store; a folder that cannot be listed is not the same, and must not look like an empty one.
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+            return [];
+        }
+
+        throw error;
+    }
+};
 
 /** Keeps a tree alive under a ref, so a prune that removes the ref is what lets `gc` drop it. */
 export const pin = async (run: RunGit, name: string, tree: string): Promise<void> => {
     await run(["update-ref", `${REF_PREFIX}${name}`, tree]);
 };
 
+/** Removes a ref; one that is not there is done. A ref that cannot be removed throws, so the tree it keeps is not forgotten. */
 export const unpin = async (run: RunGit, name: string): Promise<void> => {
-    await orUndefined(async () => await run(["update-ref", "-d", `${REF_PREFIX}${name}`]));
+    await run(["update-ref", "-d", `${REF_PREFIX}${name}`]);
 };
 
 /** Removes one root's store without opening it. Safe for a name this module made; any other name is refused. */

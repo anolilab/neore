@@ -290,12 +290,34 @@ const finishJournal = async (env: Environment, journal: Journal, outside: boolea
     };
 };
 
+const depthOf = (file: string): number => file.split("/").length;
+
+/**
+ * The order rows are done in: deletions first, deepest first, then the writes by path. A file that takes the place of a folder needs the folder
+ * gone, and a folder is only empty once what was under it has been deleted.
+ */
+const inOrder = (ops: ReadonlyArray<JournalOp>): JournalOp[] =>
+    ops.toSorted((left, right) => {
+        if ((left.op === "delete") !== (right.op === "delete")) {
+            return left.op === "delete" ? -1 : 1;
+        }
+
+        return left.op === "delete" ? depthOf(right.path) - depthOf(left.path) || compareText(left.path, right.path) : compareText(left.path, right.path);
+    });
+
 const runOps = async (env: Environment, journal: Journal, contents: ReadonlyMap<string, Buffer>): Promise<boolean> => {
     let outside = false;
+    let tidied = false;
 
     for (const op of journal.ops) {
         if (op.done || op.skipped) {
             continue;
+        }
+
+        // The folders the deletions emptied go before the first write, which may be a file where one of them was.
+        if (!tidied && op.op !== "delete") {
+            tidy(env.writer, journal.ops);
+            tidied = true;
         }
 
         const result = perform(env.writer, op, op.entry === undefined ? undefined : contents.get(op.entry.oid));
@@ -365,7 +387,7 @@ export const applyPlan = async (env: Environment, input: ApplyInput): Promise<Ap
     const journal: Journal = {
         checkpointId: input.checkpointId,
         id: input.restoreId,
-        ops,
+        ops: inOrder(ops),
         preRestore: input.current.tree,
         startedAt: env.clock(),
         state: "applying",
@@ -376,16 +398,35 @@ export const applyPlan = async (env: Environment, input: ApplyInput): Promise<Ap
     return await finishJournal(env, journal, await runOps(env, journal, contents));
 };
 
-/** Journals of restores that did not finish: the app stopped, or the folder's lock was lost, while they ran. */
-export const interruptedJournals = async (store: CheckpointStore): Promise<Journal[]> => {
-    const found: Journal[] = [];
-
+/** The ids of restores that an undo has taken over: an undo's journal names the restore it reverses, whatever state the restore's own was left in. */
+export const supersededIds = async (store: CheckpointStore): Promise<Set<string>> => {
+    const taken = new Set<string>();
     const ids = await store.journals();
 
     for (const id of ids) {
         const journal = await store.readJournal(id);
 
-        if (journal?.state === "applying") {
+        if (journal?.undoOf !== undefined) {
+            taken.add(journal.undoOf);
+        }
+    }
+
+    return taken;
+};
+
+/**
+ * Journals of restores that did not finish: the app stopped, or the folder's lock was lost, while they ran. A restore an undo has taken over
+ * is not one of them, even when the app stopped before it was closed: only the undo is finished, never both.
+ */
+export const interruptedJournals = async (store: CheckpointStore): Promise<Journal[]> => {
+    const found: Journal[] = [];
+    const taken = await supersededIds(store);
+    const ids = await store.journals();
+
+    for (const id of ids) {
+        const journal = await store.readJournal(id);
+
+        if (journal?.state === "applying" && !taken.has(journal.id)) {
             found.push(journal);
         }
     }
@@ -445,6 +486,13 @@ export const undoJournal = async (env: Environment, journal: Journal): Promise<A
     const inverse: JournalOp[] = [];
 
     for (const op of journal.ops) {
+        // A row the restore skipped left its file alone, and whatever is there now is the person's.
+        if (op.skipped) {
+            continue;
+        }
+
+        // What the path is now is read before it is judged: a file made in between is a changed file, not the state the undo expects.
+        const stamp = statOf(env.writer, op.path);
         // A change that landed just before the app stopped has no marker in the journal, and is the restore's all the same.
         const applied = await alreadyApplied(env, op);
 
@@ -452,14 +500,13 @@ export const undoJournal = async (env: Environment, journal: Journal): Promise<A
             continue;
         }
 
-        const stamp = statOf(env.writer, op.path);
         const entry = before.get(op.path);
 
         inverse.push({
             done: false,
             ...(entry !== undefined && { entry }),
             expect: stamp ?? "absent",
-            op: opFor(entry, stamp !== null),
+            op: opFor(entry, stamp !== null && stamp !== undefined),
             path: op.path,
             // What the restore left must still be there, and the writer must be able to say what it is now.
             skipped: !applied || stamp === undefined,
@@ -467,7 +514,7 @@ export const undoJournal = async (env: Environment, journal: Journal): Promise<A
     }
 
     const contents = await readBlobs(env.plain, inverse.flatMap((op) => (op.entry === undefined ? [] : [op.entry.oid])));
-    const undo: Journal = { ...journal, id: randomBytes(8).toString("hex"), ops: inverse, startedAt: env.clock(), state: "applying", undoOf: journal.id };
+    const undo: Journal = { ...journal, id: randomBytes(8).toString("hex"), ops: inOrder(inverse), startedAt: env.clock(), state: "applying", undoOf: journal.id };
 
     // The undo's journal exists before its first change, as a restore's does; only then is the restore's own closed.
     await env.store.writeJournal(undo.id, undo);

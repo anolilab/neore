@@ -31,25 +31,54 @@ export const storeBytes = async (plain: RunGit): Promise<number> => {
     return kib * KIB;
 };
 
+export interface PruneLimits {
+    bytes: number;
+    checkpoints: number;
+    ms: number;
+}
+
+const LIMITS: PruneLimits = { bytes: KEEP_BYTES, checkpoints: KEEP_CHECKPOINTS, ms: KEEP_MS };
+
 export interface Pruned {
     checkpoints: number;
     journals: number;
     /** The records that stay, oldest first. */
     kept: CheckpointRecord[];
+    /** What stays is still over the size limit, and nothing older is left to drop. */
+    overBudget: boolean;
 }
 
 const COLLECT = ["gc", "--prune=now", "--quiet"];
 
-/** Removes the journals of finished restores older than the age limit, with the refs that kept their pre-restore trees. */
-const dropOldJournals = async (store: CheckpointStore, plain: RunGit, now: number): Promise<number> => {
-    let removed = 0;
-
+/** What unfinished restores and undos hold on to: the checkpoints they restore to, and the restores whose safety copy an undo still reads. */
+const heldBy = async (store: CheckpointStore): Promise<{ checkpoints: Set<string>; restores: Set<string> }> => {
+    const held = { checkpoints: new Set<string>(), restores: new Set<string>() };
     const ids = await store.journals();
 
     for (const id of ids) {
         const journal = await store.readJournal(id);
 
-        if (journal !== undefined && journal.state !== "applying" && now - journal.startedAt > KEEP_MS) {
+        if (journal?.state === "applying") {
+            held.checkpoints.add(journal.checkpointId);
+
+            if (journal.undoOf !== undefined) {
+                held.restores.add(journal.undoOf);
+            }
+        }
+    }
+
+    return held;
+};
+
+/** Removes the journals of finished restores older than the age limit, with the refs that kept their pre-restore trees. One an undo still reads stays. */
+const dropOldJournals = async (store: CheckpointStore, plain: RunGit, now: number, limits: PruneLimits, held: ReadonlySet<string>): Promise<number> => {
+    let removed = 0;
+    const ids = await store.journals();
+
+    for (const id of ids) {
+        const journal = await store.readJournal(id);
+
+        if (journal !== undefined && journal.state !== "applying" && !held.has(id) && now - journal.startedAt > limits.ms) {
             await rm(store.journalPath(id), { force: true });
             await unpin(plain, `pre-${id}`);
             removed += 1;
@@ -67,11 +96,14 @@ const unpinRecord = async (plain: RunGit, id: string): Promise<void> => {
 /**
  * Drops the oldest checkpoints beyond the limits, oldest first, and the refs that kept their trees alive; then `gc` lets the objects go.
  * A checkpoint is dropped for age, for count, or while the store is over its size. Journals older than the age limit (and finished) go with them.
+ * A checkpoint an unfinished restore restores to, and the safety copy of a restore an unfinished undo reads, are kept whatever their age.
+ * A ref that cannot be removed throws, and nothing is dropped from the index: the next prune tries again.
  */
-export const pruneStore = async (store: CheckpointStore, plain: RunGit, records: ReadonlyArray<CheckpointRecord>, now: number): Promise<Pruned> => {
+export const pruneStore = async (store: CheckpointStore, plain: RunGit, records: ReadonlyArray<CheckpointRecord>, now: number, limits: PruneLimits = LIMITS): Promise<Pruned> => {
     const ordered = records.toSorted((left, right) => left.capturedAt - right.capturedAt);
-    const dropped = ordered.filter((record, at) => now - record.capturedAt > KEEP_MS || ordered.length - at > KEEP_CHECKPOINTS);
-    const removedJournals = await dropOldJournals(store, plain, now);
+    const held = await heldBy(store);
+    const dropped = ordered.filter((record, at) => !held.checkpoints.has(record.id) && (now - record.capturedAt > limits.ms || ordered.length - at > limits.checkpoints));
+    const removedJournals = await dropOldJournals(store, plain, now, limits, held.restores);
 
     for (const record of dropped) {
         await unpinRecord(plain, record.id);
@@ -84,18 +116,22 @@ export const pruneStore = async (store: CheckpointStore, plain: RunGit, records:
     }
 
     // Over the size: the oldest go, one at a time, until it fits.
-    while (kept.length > 1 && ((await orUndefined(async () => await storeBytes(plain))) ?? 0) > KEEP_BYTES) {
-        const [oldest, ...rest] = kept;
+    for (;;) {
+        const over = ((await orUndefined(async () => await storeBytes(plain))) ?? 0) > limits.bytes;
+        const [oldest, ...rest] = kept.filter((record) => !held.checkpoints.has(record.id));
 
-        if (oldest === undefined) {
-            break;
+        if (!over) {
+            return { checkpoints: dropped.length, journals: removedJournals, kept, overBudget: false };
+        }
+
+        // One left that may not go: what is kept is over its limit, and that is said rather than taken for done.
+        if (oldest === undefined || rest.length === 0) {
+            return { checkpoints: dropped.length, journals: removedJournals, kept, overBudget: true };
         }
 
         dropped.push(oldest);
         await unpinRecord(plain, oldest.id);
-        kept = rest;
+        kept = kept.filter((record) => record !== oldest);
         await orUndefined(async () => await plain(COLLECT));
     }
-
-    return { checkpoints: dropped.length, journals: removedJournals, kept };
 };

@@ -224,7 +224,8 @@ const publish = async (from: string, to: string): Promise<void> => {
 export const isInside = (folder: string, child: string): boolean => {
     const relative = path.relative(folder, child);
 
-    return relative === "" || !(relative.startsWith("..") || path.isAbsolute(relative));
+    // A folder called `..data` is inside; only a parent component (`..` alone, or followed by a separator) is outside.
+    return relative === "" || !(relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative));
 };
 
 /** Makes the folder the clone is made in, under the app's own data and outside the shared folder; a fixed phrase when it cannot be. */

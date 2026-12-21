@@ -422,3 +422,113 @@ fn a_stamp_has_the_json_shape_the_desktop_writes() {
     );
     assert_eq!(serde_json::to_string(&stamp).unwrap(), text);
 }
+
+/// Runs `work` with a save that lands at `step` of the install: the one thing the writer cannot be timed against from outside.
+fn with_save_at<R>(
+    step: &'static str,
+    path: PathBuf,
+    content: &'static str,
+    work: impl FnOnce() -> R,
+) -> R {
+    super::unix::HOOKS.with(|hooks| {
+        hooks
+            .borrow_mut()
+            .insert(step, Box::new(move || fs::write(&path, content).unwrap()));
+    });
+
+    let result = work();
+
+    super::unix::HOOKS.with(|hooks| hooks.borrow_mut().clear());
+
+    result
+}
+
+#[test]
+fn a_name_made_after_the_last_look_is_never_replaced() {
+    let fixture = fixture("race-absent");
+    let target = fixture.root.join("new.txt");
+
+    let result = with_save_at("before_link", target.clone(), "saved by the person", || {
+        write_file(
+            &fixture.root,
+            "new.txt",
+            b"restored",
+            false,
+            &Expect::Absent,
+        )
+    });
+
+    assert_eq!(result, Err(WriteError::Changed));
+    assert_eq!(fs::read_to_string(&target).unwrap(), "saved by the person");
+    no_temp_left(&fixture.root);
+}
+
+#[test]
+fn a_save_that_lands_while_the_old_file_is_being_replaced_is_kept() {
+    let fixture = fixture("race-replace");
+    let target = fixture.root.join("f.txt");
+
+    fs::write(&target, "old").unwrap();
+
+    let stamp = stat(&fixture.root, "f.txt").unwrap().unwrap();
+    let result = with_save_at("after_aside", target.clone(), "saved by the person", || {
+        write_file(
+            &fixture.root,
+            "f.txt",
+            b"restored",
+            false,
+            &Expect::Is(stamp),
+        )
+    });
+
+    assert_eq!(result, Err(WriteError::Changed));
+    assert_eq!(fs::read_to_string(&target).unwrap(), "saved by the person");
+    no_temp_left(&fixture.root);
+}
+
+#[test]
+fn a_save_that_lands_while_a_file_is_being_removed_is_kept() {
+    let fixture = fixture("race-remove");
+    let target = fixture.root.join("f.txt");
+
+    fs::write(&target, "old").unwrap();
+
+    let stamp = stat(&fixture.root, "f.txt").unwrap().unwrap();
+
+    // The identity is read after the file is moved aside: an edit made before it shows as a changed file, which goes back under its name.
+    fs::write(&target, "edited since it was read, so longer").unwrap();
+    assert_eq!(
+        remove(&fixture.root, "f.txt", &Expect::Is(stamp.clone())),
+        Err(WriteError::Changed)
+    );
+    assert_eq!(
+        fs::read_to_string(&target).unwrap(),
+        "edited since it was read, so longer"
+    );
+    no_temp_left(&fixture.root);
+
+    // A name saved after the old file went aside is the person's, and stays.
+    let fresh = stat(&fixture.root, "f.txt").unwrap().unwrap();
+    let result = with_save_at("after_aside", target.clone(), "saved by the person", || {
+        remove(&fixture.root, "f.txt", &Expect::Is(fresh.clone()))
+    });
+
+    assert_eq!(result, Ok(()));
+    assert_eq!(
+        fs::read_to_string(&target).unwrap_or_default(),
+        "saved by the person"
+    );
+}
+
+#[test]
+fn a_link_is_not_made_over_a_name_taken_after_the_last_look() {
+    let fixture = fixture("race-link");
+    let target = fixture.root.join("l");
+
+    let result = with_save_at("before_link", target.clone(), "saved by the person", || {
+        write_link(&fixture.root, "l", "somewhere", &Expect::Absent)
+    });
+
+    assert_eq!(result, Err(WriteError::Changed));
+    assert_eq!(fs::read_to_string(&target).unwrap(), "saved by the person");
+}

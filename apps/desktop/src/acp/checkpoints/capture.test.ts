@@ -1,4 +1,4 @@
-import { linkSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -79,6 +79,58 @@ describe("what a capture records", () => {
         const plan = await made.checkpoints.plan(made.root, record?.id ?? "");
 
         expect(plan).toMatchObject({ plan: { rows: [] }, status: "planned" });
+    });
+
+    it("keeps the rules of a .gitignore that ignores itself, so the next state is read under them", async () => {
+        const made = world();
+
+        made.write(".gitignore", ".gitignore\nbuild/\n");
+        made.write("build/out.js", "generated\n");
+        made.write("src/a.ts", "a\n");
+
+        await made.checkpoints.beforeTurn(made.root, turn);
+        // The second state is read under the rules the first one recorded.
+        await made.checkpoints.afterTurn(made.root, turn.turnId);
+
+        const after = await recorded(made, "after");
+
+        expect(new Set(Object.keys(after))).toEqual(new Set([".gitignore", "src/a.ts"]));
+    });
+
+    it("records a root whose own path has a newline in it", async () => {
+        const made = world({ folderName: "project\ncopy" });
+
+        made.write("a.txt", "one\n");
+
+        const event = await made.checkpoints.beforeTurn(made.root, turn);
+
+        expect(event).toMatchObject({ fileCount: 1, status: "recorded" });
+        expect(await recorded(made)).toEqual({ "a.txt": "one\n" });
+    });
+
+    it("leaves out a link whose target is not text, rather than recording another link", async () => {
+        const made = world();
+
+        made.write("a.txt", "one\n");
+        symlinkSync(Buffer.from([0x74, 0xff, 0x6f]), path.join(made.folder, "odd"));
+        symlinkSync("a.txt", path.join(made.folder, "fine"));
+
+        await made.checkpoints.beforeTurn(made.root, turn);
+        expect(await recorded(made)).toEqual({ "a.txt": "one\n", fine: "-> a.txt" });
+    });
+
+    it("says a state was not recorded when its record cannot be written, and the prompt goes on", async () => {
+        const made = world();
+
+        made.write("a.txt", "one\n");
+        await made.checkpoints.beforeTurn(made.root, turn);
+        // The index can no longer be written (a full disk looks the same): a folder is where its file should be.
+        const index = path.join(made.dataDirectory, "checkpoints", "f1", "index.json");
+
+        rmSync(index);
+        mkdirSync(index);
+
+        expect(await made.checkpoints.beforeTurn(made.root, { sessionId: "s1", turnId: "t2" })).toMatchObject({ reason: "unreadable", status: "not_recorded" });
     });
 
     it("keeps every byte: line endings, attributes and filters of the folder change nothing", async () => {
@@ -166,6 +218,17 @@ describe("what a capture records", () => {
 
         slow.write("a.txt", "x");
         expect(await slow.checkpoints.beforeTurn(slow.root, turn)).toMatchObject({ reason: "too_slow", status: "not_recorded" });
+    });
+
+    it("refuses a store under a shared folder even when the folder it sits in is called `..data`", async () => {
+        const made = world();
+        const shared = path.join(made.folder, "projects");
+        const dataDirectory = path.join(shared, "..data");
+
+        mkdirSync(dataDirectory, { recursive: true });
+        await expect(CheckpointStore.open({ dataDirectory, env: process.env, rootId: "f1", shared: [shared] })).rejects.toThrow(STORE_SHARED);
+        // A sibling that only starts with two dots is outside, and is fine.
+        await expect(CheckpointStore.open({ dataDirectory: path.join(made.folder, "..data2"), env: process.env, rootId: "f1", shared: [shared] })).resolves.toBeDefined();
     });
 
     it("keeps no path, name or content in what it lists", async () => {

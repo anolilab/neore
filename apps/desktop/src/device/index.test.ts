@@ -4,7 +4,7 @@
  * relay, who may call the local window's commands, where events go, and what
  * happens to a prompt when its window closes.
  */
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -2325,6 +2325,30 @@ describe("the copies kept for file checkpoints", () => {
         core.acpView.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [{ agentKey: "alpha", folderId: "fedcba9876543210", folderLabel: "b", folderPath: "/b" }], envNames: [] }));
         await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
         expect(left()).toStrictEqual([]);
+    });
+
+    // A folder that cannot be listed is not an empty one: root can read anything, so there is nothing to refuse.
+    describe.skipIf(process.getuid?.() === 0)("when the copies cannot be listed", () => {
+        afterEach(() => {
+            chmodSync(stores(), 0o700);
+        });
+
+        it("says so on Delete checkpoints, instead of reporting that there was nothing to delete", async () => {
+            make("0123456789abcdef");
+            await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+            chmodSync(stores(), 0o000);
+
+            await expect(invoke(LOCAL_CHANNEL.checkpointsDelete, localEvent(), "0123456789abcdef") as Promise<unknown>).rejects.toThrow();
+        });
+
+        it("says so on an unpair that could not delete them, though the unpair itself is done", async () => {
+            make("0123456789abcdef");
+            await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+            chmodSync(stores(), 0o000);
+
+            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true }) as Promise<unknown>).rejects.toThrow("Delete checkpoints");
+            expect(core.settingsUpdate).toHaveBeenCalled();
+        });
     });
 
     it("takes an id and never a path", async () => {

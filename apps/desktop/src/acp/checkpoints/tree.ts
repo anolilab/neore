@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
-import { rm } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { deflateSync } from "node:zlib";
 
 import type { RunGit } from "./git";
 import type { CheckpointStore } from "./store";
@@ -132,4 +133,19 @@ export const writeTree = async (store: CheckpointStore, entries: ReadonlyMap<str
     } finally {
         await rm(indexFile, { force: true });
     }
+};
+
+/**
+ * Writes a blob to the store as a loose object, from the bytes in hand: git reads it like any other. Made under a temporary name and renamed,
+ * so a reader never sees half an object, and an object that is there already is replaced by the same bytes.
+ */
+export const writeBlob = async (gitDirectory: string, oid: string, content: Uint8Array): Promise<void> => {
+    const folder = path.join(gitDirectory, "objects", oid.slice(0, 2));
+    const temporary = path.join(folder, `tmp_obj_${randomBytes(6).toString("hex")}`);
+    const framed = Buffer.concat([Buffer.from(`blob ${String(content.length)}\0`), content]);
+    const packed = deflateSync(framed);
+
+    await mkdir(folder, { recursive: true });
+    await writeFile(temporary, packed, { mode: 0o444 });
+    await rename(temporary, path.join(folder, oid.slice(2)));
 };

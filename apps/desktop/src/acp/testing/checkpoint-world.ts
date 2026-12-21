@@ -26,6 +26,8 @@ export interface World {
     readAll: () => Record<string, string>;
     root: CheckpointRoot;
     set: {
+        /** Runs before the writer says what a path is; `call` counts the earlier looks at that path. */
+        beforeStat: ((relativePath: string, call: number) => void) | undefined;
         beforeWrite: ((relativePath: string) => void) | undefined;
         busy: boolean;
         crashAfterWrite: number | undefined;
@@ -39,6 +41,8 @@ export interface World {
 export interface WorldOptions {
     clock?: () => number;
     env?: NodeJS.ProcessEnv;
+    /** The name of the session root's folder (a root can have any name). */
+    folderName?: string;
     onTooLarge?: (folderId: string) => void;
     shared?: (folder: string, dataDirectory: string) => string[];
 }
@@ -62,15 +66,16 @@ const isSecret = (relativePath: string): boolean => relativePath.split("/").some
 export const makeWorld = (options: WorldOptions = {}): World => {
     const made = mkdtempSync(path.join(tmpdir(), "checkpoints-"));
     const base = realpathSync(made);
-    const folder = path.join(base, "folder");
+    const folder = path.join(base, options.folderName ?? "folder");
     const dataDirectory = path.join(base, "data");
 
     mkdirSync(folder, { recursive: true });
     mkdirSync(dataDirectory, { recursive: true });
 
-    const set: World["set"] = { beforeWrite: undefined, busy: false, crashAfterWrite: undefined, enabled: true, failWriteAfter: undefined };
+    const set: World["set"] = { beforeStat: undefined, beforeWrite: undefined, busy: false, crashAfterWrite: undefined, enabled: true, failWriteAfter: undefined };
     const shared = options.shared?.(folder, dataDirectory) ?? [folder];
     let writes = 0;
+    const looks = new Map<string, number>();
     const abs = (relativePath: string): string => path.join(folder, relativePath);
     // The write is refused when the file is not what the plan read; a new name is made beside it and renamed over it, as the real writer does.
     const begin = (relativePath: string, expect: Expect): string => {
@@ -104,7 +109,14 @@ export const makeWorld = (options: WorldOptions = {}): World => {
         removeEmptyDir: (relativePath) => {
             rmdirSync(abs(relativePath));
         },
-        stat: (relativePath) => stampOfSync(abs(relativePath)),
+        stat: (relativePath) => {
+            const call = looks.get(relativePath) ?? 0;
+
+            looks.set(relativePath, call + 1);
+            set.beforeStat?.(relativePath, call);
+
+            return stampOfSync(abs(relativePath));
+        },
         writeFile: (relativePath, bytes, executable, expect) => {
             const temporary = begin(relativePath, expect);
 
