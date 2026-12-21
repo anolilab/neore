@@ -13,6 +13,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AcpCommand, Answered, AppliedCall, Held } from "./commands";
 import { acceptedWith, COMMIT_INTERRUPTED, HELD, HostCommands, isAcpEnvelope, RESTORE_INTERRUPTED } from "./commands";
 
+/** Set by a test to make the sync of the receipt's folder fail, the last step of a write, after the new receipt has been renamed into place. */
+const injected = vi.hoisted(() => {
+    return { directorySync: false };
+});
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+    const original = await importOriginal<typeof import("node:fs/promises")>();
+
+    return {
+        ...original,
+        open: (async (...arguments_: Parameters<typeof original.open>) => {
+            if (injected.directorySync && arguments_[1] === "r") {
+                throw new Error("EIO");
+            }
+
+            return await original.open(...arguments_);
+        }) as typeof original.open,
+    };
+});
+
 const SEND: AcpCommand = { kind: "send", sessionId: "s1", text: "fix it", turnId: "u1" };
 
 let directory: string;
@@ -1227,6 +1247,38 @@ describe("a restore", () => {
 
         expect(outcomeOf(again)).toBe(RESTORE_INTERRUPTED);
         expect(applied).toEqual([]);
+    });
+
+    it("answers interrupted, and leaves interrupted on disk, when the folder sync fails after the new receipt was renamed into place", async () => {
+        const APPLIED = JSON.stringify({ counts: { restored: 3, skipped: 1 }, phrase: "restored" });
+        const command = { ...RESTORE, dryRun: false, planToken: "a".repeat(64) };
+        const commands = make([], {
+            apply: () => {
+                injected.directorySync = true;
+
+                return { keep: true, list: APPLIED };
+            },
+        });
+
+        try {
+            const first = await commands.execute(restore("r8", command), "sig");
+
+            expect(outcomeOf(first)).toBe(RESTORE_INTERRUPTED);
+        } finally {
+            injected.directorySync = false;
+        }
+
+        // What a restart reads is what was answered: the file does not hold the success the answer refused to advertise.
+        expect(open()).not.toContain("restored");
+
+        const restarted = make([]);
+
+        await restarted.recover();
+
+        const afterRestart = await restarted.execute(restore("r8", command), "sig");
+
+        expect(outcomeOf(afterRestart)).toBe(RESTORE_INTERRUPTED);
+        expect(listOf(afterRestart)).toBeUndefined();
     });
 
     it("is refused with a word the backend reads as a failure when the core will not sign the document", async () => {

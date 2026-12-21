@@ -747,6 +747,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
      */
     const contextAllowed = (deviceId: string | undefined): boolean => !unpairing && requireCore().acpContextAllowed(deviceId);
 
+    /** Whether the pairing a prepared call was judged under has changed since: an unpair, or a new pairing. */
+    const pairingMoved = (call: AppliedCall): boolean => call.guidanceEpoch !== undefined && requireCore().guidanceEpoch(call.deviceId) !== call.guidanceEpoch;
+
     /**
      * Whether guidance may still go with a call: the switch is on, and the consent it was prepared under has not changed since (an off and
      * on again of its own target, a pairing or an unpair while its receipt was written is a new consent, which the call was not judged
@@ -852,7 +855,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             }
             case "commit": {
                 // The pairing it was prepared under has changed since its receipt was written (an unpair, or a new pairing): it is not made.
-                if (call.guidanceEpoch !== undefined && requireCore().guidanceEpoch(call.deviceId) !== call.guidanceEpoch) {
+                if (pairingMoved(call)) {
                     throw new Error(PAIRING_CHANGED);
                 }
 
@@ -868,7 +871,20 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 return (async () => {
                     // Kept under the folder git runs in, so taking away that folder's cover (not only the repository's) stops it. Registered inside the root's
                     // lock: a restore, or the finishing or undoing of one, that holds it finishes first, and one that starts later finds this run.
-                    const signal = await beginCommitInRoot(worktreeLocks, command, () => JSON.parse(core.acpView()) as AcpView, (folder) => beginRun(call.callId, folder));
+                    const signal = await beginCommitInRoot(
+                        worktreeLocks,
+                        command,
+                        () => JSON.parse(core.acpView()) as AcpView,
+                        (folder) => {
+                            // Judged again now that the lock is held: a commit that waited behind a restore or another run may have outlived an unpair, which clears
+                            // `unpairing` and aborts only the runs already registered, so one registering after it would reach git under a pairing that is gone.
+                            if (pairingMoved(call)) {
+                                throw new Error(PAIRING_CHANGED);
+                            }
+
+                            return beginRun(call.callId, folder);
+                        },
+                    );
 
                     if (signal === undefined) {
                         throw new Error(FOLDER_NOT_APPROVED);

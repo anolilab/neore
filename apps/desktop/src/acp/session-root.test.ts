@@ -220,11 +220,42 @@ describe("a main-folder commit and a restore of that folder", () => {
         expect(begin).not.toHaveBeenCalled();
     });
 
+    it("registers nothing, and frees the lock, when the registration refuses after the wait (the pairing moved while it queued)", async () => {
+        const locks = new WorktreeLocks();
+        let release!: () => void;
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const gate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const earlier = locks.run(folderKey("f1"), async () => await gate);
+        let pairing = "first";
+        const begin = vi.fn((folder: string) => {
+            if (pairing !== "first") {
+                throw new Error("the pairing changed");
+            }
+
+            return folder;
+        });
+        const queued = beginCommitInRoot(locks, target, () => view(), begin);
+
+        pairing = "second";
+        release();
+        await earlier;
+
+        await expect(queued).rejects.toThrow("the pairing changed");
+
+        // The lock is free for the next holder.
+        await expect(locks.run(folderKey("f1"), async () => "next")).resolves.toBe("next");
+    });
+
     it("is how the device registers every commit's run: a main-folder commit never goes to git without the folder's lock", () => {
         const device = readFileSync(join(import.meta.dirname, "../device/index.ts"), "utf8");
         const commit = device.slice(device.indexOf('case "commit": {'), device.indexOf('case "permissionAnswer": {'));
 
-        expect(commit).toContain("await beginCommitInRoot(worktreeLocks, command");
+        expect(commit).toContain("await beginCommitInRoot(");
+        // Judged again inside the registration, once the lock is held, and before the run is registered.
+        expect(commit.indexOf("pairingMoved(call)", commit.indexOf("(folder) =>"))).toBeGreaterThan(commit.indexOf("(folder) =>"));
+        expect(commit.indexOf("pairingMoved(call)", commit.indexOf("(folder) =>"))).toBeLessThan(commit.indexOf("beginRun(call.callId, folder)"));
         expect(commit).not.toContain("beginRun(call.callId, root)");
     });
 });

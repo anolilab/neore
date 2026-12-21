@@ -592,15 +592,33 @@ export class HostCommands {
             // The outcome is still signed. Without it on disk, a redelivery after a restart reads as carried out
             // (or, for a command acted on, runs again from its envelope: see the header on the window).
             if (retained) {
-                // A restore's result is advertised as replayable only once it is durable: the receipt on disk still says `interrupted`, so that is the
-                // answer, now and after a restart, and the same one a redelivery gets.
-                receipt.refusal = RESTORE_INTERRUPTED;
-
-                return RESTORE_INTERRUPTED;
+                return await this.interruptedInstead(call.callId);
             }
         }
 
         return outcome;
+    }
+
+    /**
+     * A restore's result is advertised as replayable only once it is durable, so when its receipt could not be written the answer is `interrupted`: now, on a
+     * redelivery and after a restart. The write may have failed after its rename (the directory sync), leaving the result on disk: the receipt is written
+     * again as `interrupted`, so what a restart reads is what was answered. If that fails too, either the first write never reached the rename (the disk
+     * still says `interrupted`) or this one did, and then it says so too.
+     */
+    private async interruptedInstead(callId: string): Promise<string> {
+        const receipt = this.receipts.get(callId);
+
+        if (receipt !== undefined) {
+            receipt.refusal = RESTORE_INTERRUPTED;
+        }
+
+        try {
+            await this.persist();
+        } catch {
+            // Nothing newer than the content of a rename that happened can be on disk.
+        }
+
+        return RESTORE_INTERRUPTED;
     }
 
     /** A replay that fails is logged, and {@link verifyLog} is told: a delivery waits for it and must not wait for ever. */
