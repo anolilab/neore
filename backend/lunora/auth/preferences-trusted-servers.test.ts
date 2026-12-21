@@ -126,7 +126,9 @@ describe("an address that carries a login in the saved MCP server list", () => {
         await saveServers([SERVER]);
 
         await expect(saveServers([{ ...SERVER, url: WITH_LOGIN.url }])).rejects.toThrow("Put credentials in a header");
-        expect((await storedServers()).map((server) => server.url)).toStrictEqual([URL]);
+        const stored = await storedServers();
+
+        expect(stored.map((server) => server.url)).toStrictEqual([URL]);
     });
 
     it("does not block another save when a server already saved that way stays as it is", async () => {
@@ -136,6 +138,8 @@ describe("an address that carries a login in the saved MCP server list", () => {
 
         await saveServers([WITH_LOGIN, { ...SERVER, name: "Other", url: "https://other.example/mcp" }]);
 
-        expect((await storedServers()).map((server) => server.name)).toStrictEqual(["Files", "Other"]);
+        const stored = await storedServers();
+
+        expect(stored.map((server) => server.name)).toStrictEqual(["Files", "Other"]);
     });
 });
