@@ -103,3 +103,43 @@ describe("trusted servers in the saved MCP server list", () => {
         expect(await trusted()).toStrictEqual(["connector:notion"]);
     });
 });
+
+describe("an address that carries a login in the saved MCP server list", () => {
+    const WITH_LOGIN = { enabled: true, name: "Files", protocol: "http", url: "https://user:secret@files.example/mcp" }; // secret-scanner:allow
+
+    const storedServers = async (): Promise<{ name: string; url: string }[]> =>
+        await harness.run(async (ctx: any) => {
+            const row = await ctx.db
+                .query("aiUserPreferences")
+                .withIndex("by_userId", (q: any) => q.eq("userId", USER))
+                .unique();
+
+            return row?.mcpServers ?? [];
+        });
+
+    it("refuses a new server whose address carries a login, and stores nothing", async () => {
+        await expect(saveServers([WITH_LOGIN])).rejects.toThrow("Put credentials in a header");
+        expect(await storedServers()).toStrictEqual([]);
+    });
+
+    it("refuses a saved server whose address was changed to one with a login", async () => {
+        await saveServers([SERVER]);
+
+        await expect(saveServers([{ ...SERVER, url: WITH_LOGIN.url }])).rejects.toThrow("Put credentials in a header");
+        const stored = await storedServers();
+
+        expect(stored.map((server) => server.url)).toStrictEqual([URL]);
+    });
+
+    it("does not block another save when a server already saved that way stays as it is", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("aiUserPreferences", { mcpServers: [WITH_LOGIN], userId: USER });
+        });
+
+        await saveServers([WITH_LOGIN, { ...SERVER, name: "Other", url: "https://other.example/mcp" }]);
+
+        const stored = await storedServers();
+
+        expect(stored.map((server) => server.name)).toStrictEqual(["Files", "Other"]);
+    });
+});
