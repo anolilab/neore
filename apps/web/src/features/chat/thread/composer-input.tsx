@@ -110,7 +110,6 @@ import { usePasteGuard } from "./use-paste-guard";
 import { PromptHistorySource, usePromptHistory } from "./use-prompt-history";
 
 // Context window limits (in characters, roughly 4 chars per token)
-
 const CONTEXT_WARNING_THRESHOLD = 100_000; // ~25k tokens - show warning
 const CONTEXT_ERROR_THRESHOLD = 400_000; // ~100k tokens - strong warning
 
@@ -2184,6 +2183,7 @@ const ComposerInput = ({
         [addAttachment, attachmentAdapter, updateAttachment, t, describeUploadError],
     );
 
+    // `takenByCloudComposer` leaves a request that quotes lines of a file to the coding-agent composer: this draft is stored and synced.
     useEffect(
         () =>
             onComposerRestore((payload) => {
@@ -2209,7 +2209,6 @@ const ComposerInput = ({
 
                 void Promise.all(payload.files.map((file, index) => restoreFile(file, index)));
                 inputAreaRef.current?.focus();
-                // `takenByCloudComposer` leaves a request that quotes lines of a file to the coding-agent composer: this draft is stored and synced.
             }, takenByCloudComposer),
         [getComposerText, promptHistory, restoreFile, setText],
     );

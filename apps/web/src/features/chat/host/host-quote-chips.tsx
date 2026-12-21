@@ -47,45 +47,49 @@ const HostQuoteChips: FC<{ onRemove: (id: string) => void; quotes: ReadonlyArray
 
     return (
         <ul aria-label={t`Quotes in your message`} className="flex max-h-40 flex-col gap-1 overflow-auto">
-            {quotes.map((quote) => (
-                // Lines of a file are the person's own files: analytics capture leaves them out, as it does the viewer.
-                <li
-                    className={cn(
-                        "bg-muted text-muted-foreground flex items-center gap-2 rounded-md border px-2 py-1 text-xs",
-                        quote.file !== undefined && "ph-no-capture",
-                    )}
-                    key={quote.id}
-                >
-                    <span className="sr-only">{quote.file === undefined ? quote.text : `${placeOf(quote.file)}\n${quote.text}`}</span>
-                    {/* The excerpt is for the eye; a screen reader reads the whole quote instead. */}
-                    {quote.file !== undefined && (
-                        <span aria-hidden="true" className="max-w-[45%] shrink-0 truncate font-mono">
-                            {placeOf(quote.file)}
-                        </span>
-                    )}
-                    <span aria-hidden="true" className="min-w-0 flex-1 truncate">
-                        {quoteExcerpt(quote.text)}
-                    </span>
-                    {quote.file === undefined && quote.messageId !== "" && (
-                        <button className={`text-primary ${CHIP_BUTTON}`} onClick={() => scrollToMessage(quote.messageId)} type="button">
-                            {t`Go to reply`}
-                        </button>
-                    )}
-                    {quote.file !== undefined && (
-                        <button className={`text-primary ${CHIP_BUTTON}`} onClick={() => showFile(quote.file as FileQuoteSource)} type="button">
-                            {t`Show file`}
-                        </button>
-                    )}
-                    <button
-                        aria-label={t`Remove quote`}
-                        className={`hover:text-foreground justify-center rounded p-1 ${CHIP_BUTTON}`}
-                        onClick={() => onRemove(quote.id)}
-                        type="button"
+            {quotes.map((quote) => {
+                const { file } = quote;
+
+                return (
+                    // Lines of a file are the person's own files: analytics capture leaves them out, as it does the viewer.
+                    <li
+                        className={cn(
+                            "bg-muted text-muted-foreground flex items-center gap-2 rounded-md border px-2 py-1 text-xs",
+                            file !== undefined && "ph-no-capture",
+                        )}
+                        key={quote.id}
                     >
-                        <X aria-hidden="true" className="size-3.5" />
-                    </button>
-                </li>
-            ))}
+                        <span className="sr-only">{file === undefined ? quote.text : `${placeOf(file)}\n${quote.text}`}</span>
+                        {/* The excerpt is for the eye; a screen reader reads the whole quote instead. */}
+                        {file !== undefined && (
+                            <span aria-hidden="true" className="max-w-[45%] shrink-0 truncate font-mono">
+                                {placeOf(file)}
+                            </span>
+                        )}
+                        <span aria-hidden="true" className="min-w-0 flex-1 truncate">
+                            {quoteExcerpt(quote.text)}
+                        </span>
+                        {file === undefined && quote.messageId !== "" && (
+                            <button className={`text-primary ${CHIP_BUTTON}`} onClick={() => scrollToMessage(quote.messageId)} type="button">
+                                {t`Go to reply`}
+                            </button>
+                        )}
+                        {file !== undefined && (
+                            <button className={`text-primary ${CHIP_BUTTON}`} onClick={() => showFile(file)} type="button">
+                                {t`Show file`}
+                            </button>
+                        )}
+                        <button
+                            aria-label={t`Remove quote`}
+                            className={`hover:text-foreground justify-center rounded p-1 ${CHIP_BUTTON}`}
+                            onClick={() => onRemove(quote.id)}
+                            type="button"
+                        >
+                            <X aria-hidden="true" className="size-3.5" />
+                        </button>
+                    </li>
+                );
+            })}
         </ul>
     );
 };

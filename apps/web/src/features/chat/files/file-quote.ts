@@ -48,7 +48,7 @@ const isLineNumber = (value: unknown): value is number => typeof value === "numb
 export const isFileLineRange = (startLine: unknown, endLine: unknown): boolean =>
     isLineNumber(startLine) && isLineNumber(endLine) && endLine >= startLine && endLine - startLine + 1 <= FILE_QUOTE_MAX_LINES;
 
-export type FileQuoteRefusal = "invalid" | "too_large";
+type FileQuoteRefusal = "invalid" | "too_large";
 
 /**
  * Why `text` of `source` is not a quote, or undefined when it is. `too_large` is the cap on lines and bytes (the one the person is
