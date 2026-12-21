@@ -7810,6 +7810,7 @@ msgid "Close the document open in another chat to view this one."
 msgstr "Zamknij dokument otwarty w innym czacie, aby zobaczyć ten."
 
 #: src/features/chat/files/files-tab.tsx
+#: src/features/chat/host/host-quote-chips.tsx
 msgid "Close the open document to view this file in the panel."
 msgstr "Zamknij otwarty dokument, aby zobaczyć ten plik w panelu."
 
@@ -29223,14 +29224,23 @@ msgstr "Cytat"
 msgid "Quote Card"
 msgstr "Karta z cytatem"
 
+#: src/features/chat/files/file-quote-bar.tsx
+msgid "Quote in message"
+msgstr "Zacytuj w wiadomości"
+
 #: src/features/chat/thread/text-selection-menu.tsx
 msgid "Quote in reply"
 msgstr "Zacytuj w odpowiedzi"
+
+#: src/features/chat/files/use-file-quote-messages.ts
+msgid "Quote up to {maxLines} lines or {maxKiB} KiB at a time. Select less and try again."
+msgstr "Naraz można zacytować najwyżej {maxLines} wierszy lub {maxKiB} KiB. Zaznacz mniej i spróbuj ponownie."
 
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "Quoted diff lines will be shortened to fit; your comments are sent in full."
 msgstr "Cytowane wiersze diffu zostaną skrócone, aby się zmieściły; Twoje komentarze są wysyłane w całości."
 
+#: src/features/chat/files/file-quote-bar.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
 msgid "Quoted in composer"
 msgstr "Zacytowano w kompozytorze"
@@ -32552,6 +32562,14 @@ msgstr "Wybrany {requestNoun}"
 msgid "Selected account"
 msgstr ""
 
+#: src/features/chat/files/file-quote-bar.tsx
+msgid "Selected line {startLine}"
+msgstr "Zaznaczono wiersz {startLine}"
+
+#: src/features/chat/files/file-quote-bar.tsx
+msgid "Selected lines {startLine}-{endLine}"
+msgstr "Zaznaczono wiersze {startLine}-{endLine}"
+
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Selected reference"
 msgstr "Wybrana referencja"
@@ -33275,6 +33293,10 @@ msgstr "Pokaż wszystkie zadania"
 #: ../../packages/chat-ui/src/chat/page-context-chip.tsx
 msgid "Show attached content"
 msgstr "Pokaż załączoną treść"
+
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "Show file"
+msgstr "Pokaż plik"
 
 #: src/features/chat/thread/composer-followup-suggestions.tsx
 msgid "Show follow-up suggestions"
@@ -39276,6 +39298,10 @@ msgstr "Ten worktree został zachowany"
 #: src/features/chat/thread/composer-research-depth.tsx
 msgid "Thorough"
 msgstr "Dokładny"
+
+#: src/features/chat/files/use-file-quote-messages.ts
+msgid "Those lines could not be quoted."
+msgstr "Nie można zacytować tych wierszy."
 
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 msgid "Thought for a few seconds"

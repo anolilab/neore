@@ -2,6 +2,7 @@ import { api } from "@neore/backend/api";
 import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor } from "storybook/test";
 
+import { onComposerRestore } from "@/features/chat/core/utils/composer-restore";
 import { ago, HOUR, MINUTE, STORY_NOW } from "@/storybook/clock";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraHandlers } from "@/storybook/lunora";
@@ -174,5 +175,78 @@ export const ChangedSinceOpened: Story = {
         await waitFor(
             async () => await expect(canvas.getByRole("textbox", { name: "Contents of release-notes.txt" })).toHaveTextContent("Refunds are folded in."),
         );
+    },
+};
+
+/**
+ * Lines selected from the keyboard (the text takes a caret though it cannot be edited), then quoted into the message to the agent: the
+ * bar names the lines, and the composer is asked for them with the file, the lines and the time they were viewed.
+ */
+export const QuoteLines: Story = {
+    play: async ({ canvas }) => {
+        const area = await canvas.findByRole("textbox", { name: "Contents of release-notes.txt" });
+
+        await expect(area).toHaveTextContent("Orders are totalled from the line prices.");
+
+        await userEvent.click(area);
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        // The last line of the text is empty, and the selection only reaches its start: it is not one of the lines.
+        await expect(await canvas.findByText("Selected lines 1-4")).toBeVisible();
+
+        const taken: { quote?: { file?: { endLine: number; path: string; startLine: number; threadId: string }; text: string } }[] = [];
+        const stop = onComposerRestore((payload) => {
+            taken.push(payload);
+        });
+
+        // From the text to the button by Tab, then Enter: the text is a caret now, and must not hold the keyboard.
+        await userEvent.tab();
+        await expect(canvas.getByRole("button", { name: "Quote in message" })).toHaveFocus();
+        await userEvent.keyboard("{Enter}");
+        stop();
+
+        await expect(await canvas.findByText("Quoted in composer")).toBeVisible();
+        await expect(taken).toHaveLength(1);
+        await expect(taken[0]?.quote?.file).toMatchObject({ endLine: 4, path: "notes/release-notes.txt", startLine: 1, threadId: THREAD });
+        await expect(taken[0]?.quote?.text).toBe("Release notes\n\nOrders are totalled from the line prices.\nRefunds are listed apart.");
+        // The file stays read-only, though it took a selection: typing over the selected lines changes nothing.
+        await userEvent.keyboard("x");
+        await expect(area).toHaveTextContent("Release notes");
+        await expect(area).not.toHaveTextContent("xRelease");
+    },
+};
+
+/** More lines than a quote holds: the bar says so, the button stays in the tab order, and nothing is sent to the composer. */
+export const QuoteTooLarge: Story = {
+    // The editor's line numbers in the dark theme are under the 4.5:1 contrast axe asks for (3.86:1): an existing defect of the gutter, left out
+    // here so the rest of the panel, the refusal text included, is still checked.
+    parameters: { a11y: { context: { exclude: [".cm-gutters"] } } },
+    beforeEach: () => {
+        const many = Array.from({ length: 100 }, (_, index) => `line ${index + 1}`).join("\n");
+
+        answer.mockResolvedValue({ bytes: text(many), meta: { kind: "text", size: many.length, truncated: false } });
+    },
+    play: async ({ canvas }) => {
+        const area = await canvas.findByRole("textbox", { name: "Contents of release-notes.txt" });
+
+        await expect(area).toHaveTextContent("line 1");
+        await userEvent.click(area);
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        const note = await canvas.findByText("Quote up to 60 lines or 8 KiB at a time. Select less and try again.");
+
+        await expect(note).toBeVisible();
+
+        const taken: unknown[] = [];
+        const stop = onComposerRestore((payload) => {
+            taken.push(payload);
+        });
+        const button = canvas.getByRole("button", { name: "Quote in message" });
+
+        await userEvent.click(button);
+        stop();
+
+        await expect(button).toHaveAttribute("aria-disabled", "true");
+        await expect(taken).toHaveLength(0);
     },
 };

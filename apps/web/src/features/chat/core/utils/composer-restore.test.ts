@@ -1,6 +1,15 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { decodeDataUrl, extractComposerRestorePayload, onComposerRestore, requestComposerRestore, restoreFileName, textAfterRestore } from "./composer-restore";
+import {
+    decodeDataUrl,
+    extractComposerRestorePayload,
+    isFileQuoteRequest,
+    onComposerRestore,
+    requestComposerRestore,
+    restoreFileName,
+    takenByCloudComposer,
+    textAfterRestore,
+} from "./composer-restore";
 
 describe(extractComposerRestorePayload, () => {
     it("collects text and file parts", () => {
@@ -93,5 +102,49 @@ describe("page context", () => {
 
     it("keeps message.text for messages without the marker", () => {
         expect(extractComposerRestorePayload({ parts: [{ text: "a", type: "text" }], text: "a" }).text).toBe("a");
+    });
+});
+
+describe("a request that quotes lines of a file", () => {
+    const FILE = { endLine: 3, path: "src/a.ts", startLine: 2, threadId: "thread-1", viewedAt: 0 };
+
+    // The channel holds one request for whoever takes it next: one an earlier test left must not reach these.
+    beforeEach(() => {
+        onComposerRestore(() => undefined)();
+    });
+
+    it("is told apart from a quote of a message", () => {
+        expect(isFileQuoteRequest({ files: [], quote: { file: FILE, messageId: "", text: "x" }, text: "" })).toBe(true);
+        expect(isFileQuoteRequest({ files: [], quote: { messageId: "m", text: "x" }, text: "" })).toBe(false);
+        expect(isFileQuoteRequest({ files: [], text: "x" })).toBe(false);
+    });
+
+    it("is never taken by the cloud composer, and waits for the composer that takes it", () => {
+        const cloud = vi.fn();
+        const host = vi.fn();
+        const stopCloud = onComposerRestore(cloud, takenByCloudComposer);
+
+        requestComposerRestore({ files: [], quote: { file: FILE, messageId: "", text: "lines" }, text: "" });
+
+        expect(cloud).not.toHaveBeenCalled();
+
+        // The composer of the thread's folder, mounting later, takes it.
+        const stopHost = onComposerRestore(host, isFileQuoteRequest);
+
+        expect(host).toHaveBeenCalledTimes(1);
+        expect(host.mock.calls[0]?.[0]?.quote?.file).toEqual(FILE);
+        stopCloud();
+        stopHost();
+    });
+
+    it("leaves the cloud composer every other request", () => {
+        const cloud = vi.fn();
+        const stop = onComposerRestore(cloud, takenByCloudComposer);
+
+        requestComposerRestore({ files: [], quote: { messageId: "m", text: "a reply" }, text: "" });
+        requestComposerRestore({ files: [], text: "restored" });
+
+        expect(cloud).toHaveBeenCalledTimes(2);
+        stop();
     });
 });

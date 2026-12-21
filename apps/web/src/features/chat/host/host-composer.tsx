@@ -24,6 +24,7 @@ import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { allowPromptQueueRestore, selectThreadQueue, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { onComposerRestore } from "@/features/chat/core/utils/composer-restore";
 import { cleanPromptText } from "@/features/chat/core/utils/prompt-queue";
+import { useFileQuoteMessages } from "@/features/chat/files/use-file-quote-messages";
 import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
 import ContextUsageMeter from "@/features/chat/thread/context-usage-meter";
@@ -330,6 +331,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const answer = useMutation(crpc.acp.remote.answerHostPermission.mutationOptions());
 
     const messages = useHostSendErrorMessages();
+    const fileQuoteMessages = useFileQuoteMessages();
 
     const queue = usePromptQueueStore(selectThreadQueue(threadId));
     const enqueue = usePromptQueueStore((state) => state.enqueue);
@@ -940,7 +942,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // A quote chosen in a message of this thread (the selection menu's "Quote in reply"): a chip beside the box, not text in it. Only
     // quotes are taken here; a restore of a message's text stays pending for the cloud composer, as before. A session that has ended
     // takes none, and says so rather than letting the request wait for a composer of another chat.
-    const takeQuote = useEffectEvent((incoming: { messageId: string; text: string }) => {
+    const takeQuote = useEffectEvent((incoming: Parameters<typeof addHostQuote>[1]) => {
         if (blocked) {
             toast.error(blockedText);
 
@@ -956,8 +958,18 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
         if (added.kind === "added") {
             changeQuotes(added.quotes);
-        } else if (added.kind === "too_long") {
-            toast.error(messages.too_large);
+        } else {
+            // A duplicate or an empty selection says nothing: there is nothing to add and nothing wrong.
+            const reasons: Partial<Record<typeof added.kind, string>> = {
+                invalid: fileQuoteMessages.invalid,
+                too_large: fileQuoteMessages.tooLarge,
+                too_long: messages.too_large,
+            };
+            const reason = reasons[added.kind];
+
+            if (reason !== undefined) {
+                toast.error(reason);
+            }
         }
 
         boxRef.current?.focus();
@@ -971,9 +983,10 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                         takeQuote(payload.quote);
                     }
                 },
-                (payload) => payload.quote !== undefined,
+                // A quote of a file's lines is taken only by the composer of the thread whose folder it came from.
+                (payload) => payload.quote !== undefined && (payload.quote.file === undefined || payload.quote.file.threadId === threadId),
             ),
-        [],
+        [threadId],
     );
 
     // A caret move that lands in another slash query lists other commands: the highlight starts again at the first, as an edit does.

@@ -6,9 +6,11 @@ import type { FC } from "react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import { ErrorBoundary } from "@/components/error-boundary";
+import type { LineSelection } from "@/features/canvas/editors/selection-lines";
 import type { HostPreviewFile } from "@/features/chat/core/stores/chat-ui-store";
 import { useCanvasState } from "@/features/chat/core/stores/chat-ui-store";
 
+import FileQuoteBar from "./file-quote-bar";
 import { attempt, useFilesClient } from "./files-client";
 import { useFilesEpoch } from "./files-epoch";
 import type { FilesBlock, FileView } from "./files-model";
@@ -22,7 +24,8 @@ const PdfViewer = lazy(() => import("@neore/ui/components/file-renderers/pdf-vie
 // 32px, and 44px on a touch screen, as the PDF panel's own controls.
 const ICON_BUTTON = "hover:bg-accent inline-flex items-center justify-center rounded p-2 pointer-coarse:size-11";
 
-type Shown = { block: FilesBlock; status: "blocked" } | { status: "loading" } | { status: "ready"; view: FileView };
+/** `readAt` is when this version was read: the line numbers of a quote belong to it, and the quote says when it was viewed. */
+type Shown = { block: FilesBlock; status: "blocked" } | { status: "loading" } | { readAt: number; status: "ready"; view: FileView };
 
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, index) => byte === b[index]);
 
@@ -73,7 +76,39 @@ const Loading: FC = () => {
     return <span className="text-muted-foreground p-3 text-sm" role="status">{t`Loading preview…`}</span>;
 };
 
-const FileBody: FC<{ name: string; view: FileView }> = ({ name, view }) => {
+/** The text of a file, with the bar that quotes the lines selected in it into the message to the agent. */
+const TextView: FC<{ name: string; readAt: number; rel: string; threadId: string; view: FileView & { kind: "text" } }> = ({
+    name,
+    readAt,
+    rel,
+    threadId,
+    view,
+}) => {
+    const { t } = useLingui();
+    const [selection, setSelection] = useState<LineSelection | null>(null);
+
+    return (
+        <>
+            {view.truncated && (
+                <p className="text-muted-foreground border-b px-3 py-1.5 text-xs">{t`Showing the first part of this file. The whole file is ${formatFileSize(view.size)}.`}</p>
+            )}
+            <div className="min-h-0 flex-1 overflow-hidden">
+                <Suspense fallback={<Loading />}>
+                    <CanvasCodemirrorEditor
+                        content={view.text}
+                        label={t`Contents of ${name}`}
+                        language={languageOf(name)}
+                        onSelectionLines={setSelection}
+                        readOnly
+                    />
+                </Suspense>
+            </div>
+            {selection !== null && <FileQuoteBar path={rel} readAt={readAt} selection={selection} threadId={threadId} />}
+        </>
+    );
+};
+
+const FileBody: FC<{ name: string; readAt: number; rel: string; threadId: string; view: FileView }> = ({ name, readAt, rel, threadId, view }) => {
     const { t } = useLingui();
 
     switch (view.kind) {
@@ -101,18 +136,7 @@ const FileBody: FC<{ name: string; view: FileView }> = ({ name, view }) => {
         }
         // The last kind: text.
         default: {
-            return (
-                <>
-                    {view.truncated && (
-                        <p className="text-muted-foreground border-b px-3 py-1.5 text-xs">{t`Showing the first part of this file. The whole file is ${formatFileSize(view.size)}.`}</p>
-                    )}
-                    <div className="min-h-0 flex-1 overflow-hidden">
-                        <Suspense fallback={<Loading />}>
-                            <CanvasCodemirrorEditor content={view.text} label={t`Contents of ${name}`} language={languageOf(name)} readOnly />
-                        </Suspense>
-                    </div>
-                </>
-            );
+            return <TextView name={name} readAt={readAt} rel={rel} threadId={threadId} view={view} />;
         }
     }
 };
@@ -123,7 +147,7 @@ const HostFileBody: FC<{ file: HostPreviewFile }> = ({ file }) => {
     const client = useFilesClient(file.threadId);
     const epoch = useFilesEpoch(file.threadId);
     const [shown, setShown] = useState<Shown>({ status: "loading" });
-    const [fresher, setFresher] = useState<FileView | undefined>(undefined);
+    const [fresher, setFresher] = useState<{ readAt: number; view: FileView } | undefined>(undefined);
     const shownReference = useRef(shown);
     const epochAtOpen = useRef(epoch);
     const name = baseName(file.rel);
@@ -139,7 +163,7 @@ const HostFileBody: FC<{ file: HostPreviewFile }> = ({ file }) => {
             const result = await attempt(async () => await client.read(file.rel));
 
             if (!cancelled) {
-                setShown(result.block === undefined ? { status: "ready", view: result.value } : { block: result.block, status: "blocked" });
+                setShown(result.block === undefined ? { readAt: Date.now(), status: "ready", view: result.value } : { block: result.block, status: "blocked" });
             }
         };
 
@@ -167,9 +191,9 @@ const HostFileBody: FC<{ file: HostPreviewFile }> = ({ file }) => {
 
             // What the reader sees is kept; only a read that differs from it is offered. A read that failed changes nothing.
             if (current.status === "blocked") {
-                setShown({ status: "ready", view: result.value });
+                setShown({ readAt: Date.now(), status: "ready", view: result.value });
             } else if (current.status === "ready") {
-                setFresher(sameView(current.view, result.value) ? undefined : result.value);
+                setFresher(sameView(current.view, result.value) ? undefined : { readAt: Date.now(), view: result.value });
             }
         };
 
@@ -188,7 +212,7 @@ const HostFileBody: FC<{ file: HostPreviewFile }> = ({ file }) => {
                     <button
                         className="text-primary-text underline-offset-4 hover:underline"
                         onClick={() => {
-                            setShown({ status: "ready", view: fresher });
+                            setShown({ readAt: fresher.readAt, status: "ready", view: fresher.view });
                             setFresher(undefined);
                         }}
                         type="button"
@@ -200,7 +224,7 @@ const HostFileBody: FC<{ file: HostPreviewFile }> = ({ file }) => {
             <div className="flex min-h-0 flex-1 flex-col">
                 {shown.status === "loading" && <Loading />}
                 {shown.status === "blocked" && <FilesBlockedCard block={shown.block} className="m-3" />}
-                {shown.status === "ready" && <FileBody name={name} view={shown.view} />}
+                {shown.status === "ready" && <FileBody name={name} readAt={shown.readAt} rel={file.rel} threadId={file.threadId} view={shown.view} />}
             </div>
         </>
     );

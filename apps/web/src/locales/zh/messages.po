@@ -7810,6 +7810,7 @@ msgid "Close the document open in another chat to view this one."
 msgstr "请关闭在其他聊天中打开的文档，以查看此文档。"
 
 #: src/features/chat/files/files-tab.tsx
+#: src/features/chat/host/host-quote-chips.tsx
 msgid "Close the open document to view this file in the panel."
 msgstr "请先关闭已打开的文档，再在面板中查看此文件。"
 
@@ -29223,14 +29224,23 @@ msgstr "引用"
 msgid "Quote Card"
 msgstr "引言卡片"
 
+#: src/features/chat/files/file-quote-bar.tsx
+msgid "Quote in message"
+msgstr "引用到消息中"
+
 #: src/features/chat/thread/text-selection-menu.tsx
 msgid "Quote in reply"
 msgstr "引用到回复"
+
+#: src/features/chat/files/use-file-quote-messages.ts
+msgid "Quote up to {maxLines} lines or {maxKiB} KiB at a time. Select less and try again."
+msgstr "一次最多可引用 {maxLines} 行或 {maxKiB} KiB。请缩小选择范围后重试。"
 
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "Quoted diff lines will be shortened to fit; your comments are sent in full."
 msgstr "被引用的差异行将缩短以适应；你的评论会完整发送。"
 
+#: src/features/chat/files/file-quote-bar.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
 msgid "Quoted in composer"
 msgstr "已引用到输入框"
@@ -32552,6 +32562,14 @@ msgstr "已选{requestNoun}"
 msgid "Selected account"
 msgstr ""
 
+#: src/features/chat/files/file-quote-bar.tsx
+msgid "Selected line {startLine}"
+msgstr "已选中第 {startLine} 行"
+
+#: src/features/chat/files/file-quote-bar.tsx
+msgid "Selected lines {startLine}-{endLine}"
+msgstr "已选中第 {startLine}-{endLine} 行"
+
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Selected reference"
 msgstr "已选参考"
@@ -33275,6 +33293,10 @@ msgstr "显示所有任务"
 #: ../../packages/chat-ui/src/chat/page-context-chip.tsx
 msgid "Show attached content"
 msgstr "显示附加内容"
+
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "Show file"
+msgstr "显示文件"
 
 #: src/features/chat/thread/composer-followup-suggestions.tsx
 msgid "Show follow-up suggestions"
@@ -39276,6 +39298,10 @@ msgstr "此工作树已保留"
 #: src/features/chat/thread/composer-research-depth.tsx
 msgid "Thorough"
 msgstr "深入"
+
+#: src/features/chat/files/use-file-quote-messages.ts
+msgid "Those lines could not be quoted."
+msgstr "无法引用这些行。"
 
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 msgid "Thought for a few seconds"

@@ -55,3 +55,72 @@ describe("addHostQuote", () => {
         });
     });
 });
+
+describe("a quote of lines of a file", () => {
+    const file = { endLine: 3, path: "src/a.ts", startLine: 2, threadId: "thread-1", viewedAt: new Date(2026, 11, 21, 14, 32).getTime() };
+    const lines = "  const a = 1;\n  const b = 2;";
+    const add = (incoming: { file?: typeof file; text: string }, quotes: Parameters<typeof addHostQuote>[0]["quotes"] = [], typed = "") =>
+        addHostQuote({ quotes, typed }, { messageId: "ignored", ...incoming }, "q", LIMIT);
+
+    it("is added with no message to link back to, whatever the request named", () => {
+        const result = add({ file, text: lines });
+
+        expect(result).toEqual({ kind: "added", quotes: [{ file, id: "q", messageId: "", text: lines }] });
+    });
+
+    it("goes into the prompt behind a line that names the file, the lines and the time, with the indentation kept", () => {
+        const result = add({ file, text: lines });
+
+        expect(result.kind === "added" && composeHostPrompt(result.quotes, "why two?")).toBe(
+            "> `src/a.ts`, lines 2-3, as viewed at 14:32:\n>   const a = 1;\n>   const b = 2;\n\nwhy two?",
+        );
+    });
+
+    it("is refused when the path leaves the folder, however the request was built", () => {
+        for (const path of ["../secret", "/etc/passwd", "a/../b", "c:x", "a\nb", ""]) {
+            expect(add({ file: { ...file, path }, text: lines })).toEqual({ kind: "invalid" });
+        }
+    });
+
+    it("is refused when the line numbers are not a range, however the request was built", () => {
+        for (const range of [
+            { endLine: 1, startLine: 2 },
+            { endLine: 3, startLine: 0 },
+            { endLine: 3.5, startLine: 2 },
+            { endLine: NaN, startLine: 1 },
+        ]) {
+            expect(add({ file: { ...file, ...range }, text: lines })).toEqual({ kind: "invalid" });
+        }
+    });
+
+    it("is refused whole past 60 lines or 8 KiB, never cut", () => {
+        expect(add({ file: { ...file, endLine: 62, startLine: 2 }, text: lines })).toEqual({ kind: "too_large" });
+        expect(add({ file, text: "x".repeat(8193) })).toEqual({ kind: "too_large" });
+        expect(add({ file: { ...file, endLine: 61, startLine: 2 }, text: "x".repeat(8192) }).kind).toBe("added");
+    });
+
+    it("drops hidden characters from the lines, and takes nothing from lines that are only hidden characters", () => {
+        const result = add({ file, text: "a\u{200B}b\u{202E}c" });
+
+        expect(result.kind === "added" && result.quotes[0]?.text).toBe("abc");
+        expect(add({ file, text: "\u{200B}\u{200D}" })).toEqual({ kind: "empty" });
+    });
+
+    it("counts the line that names the file against the send limit, and refuses whole", () => {
+        const block = "> `src/a.ts`, lines 2-3, as viewed at 14:32:\n> xxxx\n\n";
+
+        expect(add({ file, text: "xxxx" }, [], "t".repeat(LIMIT - block.length)).kind).toBe("added");
+        expect(add({ file, text: "xxxx" }, [], "t".repeat(LIMIT - block.length + 1))).toEqual({ kind: "too_long" });
+    });
+
+    it("keys a duplicate on the path and the lines: the same text in another file or at other lines is another quote", () => {
+        const first = add({ file, text: lines });
+        const quotes = first.kind === "added" ? first.quotes : [];
+
+        expect(add({ file, text: lines }, quotes)).toEqual({ kind: "duplicate" });
+        expect(add({ file: { ...file, path: "src/b.ts" }, text: lines }, quotes).kind).toBe("added");
+        expect(add({ file: { ...file, endLine: 4 }, text: lines }, quotes).kind).toBe("added");
+        // A message's quote of the same words is not the file's.
+        expect(addHostQuote({ quotes, typed: "" }, { messageId: "", text: lines }, "q2", LIMIT).kind).toBe("added");
+    });
+});

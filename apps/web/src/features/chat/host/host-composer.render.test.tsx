@@ -3602,3 +3602,117 @@ describe("quotes in the coding-agent composer", () => {
         expect(taken).toEqual([]);
     });
 });
+
+describe("quotes of a file's lines in the coding-agent composer", () => {
+    const QUOTES = { name: "Quotes in your message" };
+    const FILE = { endLine: 3, path: "src/a.ts", startLine: 2, threadId: "thread-1", viewedAt: new Date(2026, 11, 21, 14, 32).getTime() };
+    const LINES = "  const a = 1;\n  const b = 2;";
+    const quoteFile = (file: Record<string, unknown> = FILE, text = LINES) => {
+        act(() => {
+            requestComposerRestore({ append: true, files: [], quote: { file: file as typeof FILE, messageId: "", text }, text: "" });
+        });
+    };
+
+    it("shows the lines as a chip that names the file and the lines, and sends them behind a line that says where they are from", async () => {
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        quoteFile();
+
+        const chips = await screen.findByRole("list", QUOTES);
+
+        expect(within(chips).getByText("src/a.ts:2-3")).toBeTruthy();
+        expect(box.value).toBe("");
+
+        fireEvent.change(box, { target: { value: "why two?" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+        await waitFor(() => expect(harness.calls).toHaveLength(1));
+        expect((harness.calls[0]?.[1] as { text: string }).text).toBe(
+            "> `src/a.ts`, lines 2-3, as viewed at 14:32:\n>   const a = 1;\n>   const b = 2;\n\nwhy two?",
+        );
+        await waitFor(() => expect(screen.queryByRole("list", QUOTES)).toBeNull());
+    });
+
+    it("keeps the chip's lines out of analytics capture, as the viewer's are", async () => {
+        mount(session());
+        await screen.findByLabelText("Message to the coding agent");
+        quoteFile();
+
+        const item = within(await screen.findByRole("list", QUOTES)).getByRole("listitem");
+
+        expect(item.className).toContain("ph-no-capture");
+    });
+
+    it("opens the file in the viewer from the chip's Show file, and offers no jump to a reply", async () => {
+        const { useChatUIStore } = await import("@/features/chat/core/stores/chat-ui-store");
+
+        useChatUIStore.getState().closeCanvas();
+        mount(session());
+        await screen.findByLabelText("Message to the coding agent");
+        quoteFile();
+
+        expect(screen.queryByRole("button", { name: "Go to reply" })).toBeNull();
+        fireEvent.click(await screen.findByRole("button", { name: "Show file" }));
+
+        expect(useChatUIStore.getState().previewFile).toEqual({ rel: "src/a.ts", threadId: "thread-1" });
+        useChatUIStore.getState().closeCanvas();
+    });
+
+    it("leaves lines of another chat's folder to that chat's composer", async () => {
+        mount(session());
+        await screen.findByLabelText("Message to the coding agent");
+
+        quoteFile({ ...FILE, threadId: "thread-2" });
+
+        const taken: string[] = [];
+        const unsubscribe = onComposerRestore((payload) => {
+            taken.push(payload.quote?.file?.threadId ?? "");
+        });
+
+        unsubscribe();
+
+        expect(taken).toEqual(["thread-2"]);
+        expect(screen.queryByRole("list", QUOTES)).toBeNull();
+    });
+
+    it("refuses a request whose path leaves the folder or whose lines are not a range, and says so", async () => {
+        mount(session());
+        await screen.findByLabelText("Message to the coding agent");
+
+        for (const forged of [
+            { ...FILE, path: "../../etc/passwd" },
+            { ...FILE, path: "/etc/passwd" },
+            { ...FILE, endLine: 1, startLine: 5 },
+            { ...FILE, startLine: 0 },
+        ]) {
+            vi.mocked(toast.error).mockClear();
+            quoteFile(forged);
+
+            await waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Those lines could not be quoted."));
+            expect(screen.queryByRole("list", QUOTES)).toBeNull();
+        }
+    });
+
+    it("refuses lines past the cap whole, with a message, and adds no chip", async () => {
+        mount(session());
+        await screen.findByLabelText("Message to the coding agent");
+
+        quoteFile({ ...FILE, endLine: 80, startLine: 1 });
+
+        await waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Quote up to 60 lines or 8 KiB at a time. Select less and try again."));
+        expect(screen.queryByRole("list", QUOTES)).toBeNull();
+    });
+
+    it("asks for no taint and no draft mark: the send is the text and the thread, as any other", async () => {
+        mount(session());
+        await screen.findByLabelText("Message to the coding agent");
+        quoteFile();
+        await screen.findByRole("list", QUOTES);
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+        await waitFor(() => expect(harness.calls).toHaveLength(1));
+        expect(Object.keys(harness.calls[0]?.[1] as object).toSorted((a, b) => a.localeCompare(b))).toEqual(["requestId", "text", "threadId"]);
+    });
+});

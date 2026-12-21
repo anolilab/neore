@@ -1,0 +1,124 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { ComposerRestorePayload } from "@/features/chat/core/utils/composer-restore";
+import { onComposerRestore } from "@/features/chat/core/utils/composer-restore";
+
+vi.mock("@lingui/react/macro", () => {
+    return {
+        Trans: ({ children }: { children: unknown }) => children,
+        useLingui: () => {
+            return { i18n: { locale: "en" }, t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+        },
+    };
+});
+
+const { default: FileQuoteBar } = await import("./file-quote-bar");
+
+const READ_AT = new Date(2026, 11, 21, 14, 32).getTime();
+const TOO_LARGE = "Quote up to 60 lines or 8 KiB at a time. Select less and try again.";
+
+/** What the composer would be asked to take, read off the channel the way a composer does. */
+const requested = (): ComposerRestorePayload[] => {
+    const taken: ComposerRestorePayload[] = [];
+
+    onComposerRestore((payload) => {
+        taken.push(payload);
+    })();
+
+    return taken;
+};
+
+const mount = (selection: { endLine: number; startLine: number; text: string | undefined }) =>
+    render(<FileQuoteBar path="src/lib/a.ts" readAt={READ_AT} selection={selection} threadId="thread-1" />);
+
+afterEach(() => {
+    // A request nobody took must not reach the next test.
+    requested();
+});
+
+describe("the quote bar of the Files view", () => {
+    it("names the selected lines, and quotes them for this thread's composer with where they came from", async () => {
+        mount({ endLine: 3, startLine: 2, text: "  one\n  two" });
+
+        expect(screen.getByRole("status").textContent).toBe("Selected lines 2-3");
+
+        await userEvent.click(screen.getByRole("button", { name: "Quote in message" }));
+
+        expect(requested()).toEqual([
+            {
+                append: true,
+                files: [],
+                quote: {
+                    file: { endLine: 3, path: "src/lib/a.ts", startLine: 2, threadId: "thread-1", viewedAt: READ_AT },
+                    messageId: "",
+                    text: "  one\n  two",
+                },
+                text: "",
+            },
+        ]);
+        expect(screen.getByRole("status").textContent).toBe("Quoted in composer");
+    });
+
+    it("says line, not lines, for one line", () => {
+        mount({ endLine: 7, startLine: 7, text: "x" });
+
+        expect(screen.getByRole("status").textContent).toBe("Selected line 7");
+    });
+
+    it("is reached and used by keyboard", async () => {
+        mount({ endLine: 2, startLine: 2, text: "x" });
+        await userEvent.tab();
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this asserts
+        expect(screen.getByRole("button", { name: "Quote in message" })).toBe(document.activeElement);
+
+        await userEvent.keyboard("{Enter}");
+
+        expect(requested()).toHaveLength(1);
+    });
+
+    it("refuses more than 60 lines where the person can read it, stays reachable, and sends nothing", async () => {
+        mount({ endLine: 61, startLine: 1, text: "x" });
+
+        const button = screen.getByRole("button", { name: "Quote in message" });
+
+        expect(screen.getByRole("status").textContent).toBe(TOO_LARGE);
+        expect(button.getAttribute("aria-disabled")).toBe("true");
+        expect(button.getAttribute("aria-describedby")).toBe(screen.getByRole("status").id);
+
+        await userEvent.tab();
+        await userEvent.keyboard("{Enter}");
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this asserts
+        expect(document.activeElement).toBe(button);
+        expect(requested()).toEqual([]);
+    });
+
+    it("takes exactly 60 lines", () => {
+        mount({ endLine: 60, startLine: 1, text: "x" });
+
+        expect(screen.getByRole("button", { name: "Quote in message" }).getAttribute("aria-disabled")).toBe("false");
+    });
+
+    it("refuses more than 8 KiB, and a selection too long to have been read", async () => {
+        const { rerender } = mount({ endLine: 2, startLine: 1, text: "a".repeat(8193) });
+
+        expect(screen.getByRole("status").textContent).toBe(TOO_LARGE);
+
+        rerender(<FileQuoteBar path="src/lib/a.ts" readAt={READ_AT} selection={{ endLine: 2, startLine: 1, text: undefined }} threadId="thread-1" />);
+        await userEvent.click(screen.getByRole("button", { name: "Quote in message" }));
+
+        expect(screen.getByRole("status").textContent).toBe(TOO_LARGE);
+        expect(requested()).toEqual([]);
+    });
+
+    it("says so when the selected lines are blank, and quotes nothing", async () => {
+        mount({ endLine: 3, startLine: 2, text: "\n\u{200B}" });
+        await userEvent.click(screen.getByRole("button", { name: "Quote in message" }));
+
+        expect(screen.getByRole("status").textContent).toBe("Those lines could not be quoted.");
+        expect(requested()).toEqual([]);
+    });
+});

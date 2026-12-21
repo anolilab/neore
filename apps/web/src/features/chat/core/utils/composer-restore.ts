@@ -12,6 +12,7 @@ import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
 
 import { createRequestChannel } from "@/features/chat/core/stores/request-channel-store";
+import type { FileQuoteSource } from "@/features/chat/files/file-quote";
 
 export interface ComposerRestoreFile {
     filename?: string;
@@ -25,10 +26,20 @@ export interface ComposerRestorePayload {
     /** The text was not typed by the owner (`draft-origin.ts`): the draft it lands in is marked. */
     draftFrom?: DraftFrom;
     files: ComposerRestoreFile[];
-    /** A quoted reply, added as a quote chip linked to the reply (`text` is then unused). */
-    quote?: { messageId: string; text: string };
+
+    /**
+     * A quoted reply, added as a quote chip linked to the reply (`text` is then unused). With `file` it is lines of a file the person
+     * selected in the Files view (`messageId` is then empty): only the coding-agent composer of that thread takes it.
+     */
+    quote?: { file?: FileQuoteSource; messageId: string; text: string };
     text: string;
 }
+
+/** Whether the request quotes lines of a file: such a request is never taken by the cloud composer, whose draft is stored and synced. */
+export const isFileQuoteRequest = (payload: ComposerRestorePayload): boolean => payload.quote?.file !== undefined;
+
+/** What the cloud composer takes from the channel: anything but lines of a file, which only a coding-agent composer takes (`onComposerRestore`'s filter). */
+export const takenByCloudComposer = (payload: ComposerRestorePayload): boolean => !isFileQuoteRequest(payload);
 
 /** The composer text after a restore request: the request's text, or the typed text with it added on a new line. */
 export const textAfterRestore = (current: string, { append, text }: ComposerRestorePayload): string =>

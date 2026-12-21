@@ -57,7 +57,7 @@ import { MIN_COMPARISON_MODELS, useModelStore } from "@/features/chat/core/store
 import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { captureScreenFrame, isScreenCaptureSupported } from "@/features/chat/core/utils/capture-screen";
 import type { ComposerRestoreFile } from "@/features/chat/core/utils/composer-restore";
-import { loadRestoreFile, onComposerRestore, textAfterRestore } from "@/features/chat/core/utils/composer-restore";
+import { loadRestoreFile, onComposerRestore, takenByCloudComposer, textAfterRestore } from "@/features/chat/core/utils/composer-restore";
 import { onComposerAttachRequest, onComposerSubmitRequest, SIGNED_OUT } from "@/features/chat/core/utils/composer-submit";
 import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { composerDraftFrom, draftFromField, markComposerDraft } from "@/features/chat/core/utils/draft-origin";
@@ -110,6 +110,7 @@ import { usePasteGuard } from "./use-paste-guard";
 import { PromptHistorySource, usePromptHistory } from "./use-prompt-history";
 
 // Context window limits (in characters, roughly 4 chars per token)
+
 const CONTEXT_WARNING_THRESHOLD = 100_000; // ~25k tokens - show warning
 const CONTEXT_ERROR_THRESHOLD = 400_000; // ~100k tokens - strong warning
 
@@ -2208,7 +2209,8 @@ const ComposerInput = ({
 
                 void Promise.all(payload.files.map((file, index) => restoreFile(file, index)));
                 inputAreaRef.current?.focus();
-            }),
+                // `takenByCloudComposer` leaves a request that quotes lines of a file to the coding-agent composer: this draft is stored and synced.
+            }, takenByCloudComposer),
         [getComposerText, promptHistory, restoreFile, setText],
     );
 
