@@ -1290,7 +1290,7 @@ overrides:
   glob@10.5.0: 11.1.0
   glob@>=13.0.0 <14.0.6: ^14.0.6
   minimatch@>=9.0.0 <9.0.7: ^10.2.3
-  plist@<3.1.1: 3.1.1
+  plist@<5.0.1: 5.0.1
   '@visulima/error>ai': 7.0.139
   babel-plugin-react-compiler>@babel/types: 7.29.18
   cross-spawn@>=7.0.0 <7.1.0: ^7.1.2
@@ -21518,9 +21518,9 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  plist@3.1.1:
-    resolution: {integrity: sha512-ZIfcLJC+7E7FBFnDxm9MPmt7D+DidyQ26lewieO75AdhA2ayMtsJSES0iWzqJQbcVRSrTufQoy0DR94xHue0oA==}
-    engines: {node: '>=10.4.0'}
+  plist@5.0.1:
+    resolution: {integrity: sha512-glEmKqNrWpLJAf7VSUxAUTCQ1eh3R4lm6uOYyiSx/eLSlzh+X/Zw59cJCB5IXVTb7AAr3QKNHo1RF+ZK58MdtA==}
+    engines: {node: '>=18'}
 
   plop@4.0.5:
     resolution: {integrity: sha512-pJz6oWC9LyBp5mBrRp8AUV2RNiuGW+t/HOs4zwN+b/3YxoObZOOFvjn1mJMpAeKi2pbXADMFOOVQVTVXEdDHDw==}
@@ -27165,7 +27165,7 @@ snapshots:
       fs-extra: 10.1.0
       isbinaryfile: 4.0.10
       minimist: 1.2.8
-      plist: 3.1.1
+      plist: 5.0.1
     transitivePeerDependencies:
       - supports-color
 
@@ -27188,7 +27188,7 @@ snapshots:
       dir-compare: 4.2.0
       fs-extra: 11.4.1
       minimatch: 10.2.6
-      plist: 3.1.1
+      plist: 5.0.1
     transitivePeerDependencies:
       - supports-color
 
@@ -37615,7 +37615,7 @@ snapshots:
       lazy-val: 1.0.5
       minimatch: 10.2.6
       pkijs: 3.4.3
-      plist: 3.1.1
+      plist: 5.0.1
       proper-lockfile: 4.1.2
       resedit: 1.7.2
       semver: 7.8.6
@@ -45028,10 +45028,9 @@ snapshots:
     dependencies:
       playwright-core: 1.65.2
 
-  plist@3.1.1:
+  plist@5.0.1:
     dependencies:
       '@xmldom/xmldom': 0.9.12
-      base64-js: 1.5.1
       xmlbuilder: 15.1.1
 
   plop@4.0.5(@types/node@26.6.12):
@@ -46933,7 +46932,7 @@ snapshots:
     dependencies:
       bplist-creator: 0.1.0
       bplist-parser: 0.3.1
-      plist: 3.1.1
+      plist: 5.0.1
 
   simple-update-notifier@2.0.0:
     dependencies:
