@@ -116,10 +116,24 @@ const parseBounded = (html: string): DefaultTreeAdapterTypes.Document | null => 
     // `Parser.parse`, with the bounded tokenizer in place of its own before it reads anything.
     const parser = new Parser<DefaultTreeAdapterMap>({ treeAdapter });
 
-    walk = () => parser.openElements.stackTop + 1 + parser.activeFormattingElements.entries.length;
+    // The formatting elements are a chain from the newest, with no length kept; counting walks it, and what the count
+    // costs is what `spend` is then charged, so the budget bounds the counting too.
+    const formattingElements = (): number => {
+        let count = 0;
+
+        for (let entry = parser.activeFormattingElements.newest; entry !== null; entry = entry.older) {
+            count += 1;
+        }
+
+        return count;
+    };
+
+    walk = () => parser.openElements.stackTop + 1 + formattingElements();
     parser.tokenizer = new BoundedTokenizer(parser.options, parser, (attributes) => {
         // A start or end tag can walk every open element, and a formatting one every open formatting element.
-        spend(walk() + parser.activeFormattingElements.entries.length * attributes);
+        const formatting = formattingElements();
+
+        spend(parser.openElements.stackTop + 1 + formatting + formatting * attributes);
     });
 
     try {
