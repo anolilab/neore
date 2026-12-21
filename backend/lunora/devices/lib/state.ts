@@ -18,6 +18,11 @@ import {
     MIN_WORKTREE_PROTOCOL,
 } from "./constants";
 
+/** The calls that answer when their work ends, long after the claim window: they keep their open-call slot until their deadline. */
+const LONG_RUNNING_ACP_TOOLS: ReadonlySet<string> = new Set(["acp_clone", "acp_commit", "acp_restore"]);
+
+export const isLongRunningAcpCall = (toolName: string): boolean => LONG_RUNNING_ACP_TOOLS.has(toolName);
+
 /** Whether the computer reported (in its signed manifest) a protocol older than the backend still serves. Unreported is not outdated. */
 export const isDeviceOutdated = (device: Pick<Doc<"devices">, "hostProtocol">): boolean =>
     device.hostProtocol !== undefined && device.hostProtocol < MIN_DEVICE_PROTOCOL;

@@ -47,6 +47,9 @@ export const ACP_CLEARED = { envelope: "", input: "" } as const;
  */
 export const RESTORE_PLAN_KEEP_MS = 10 * 60_000;
 
+/** The checkpoints a thread keeps: the newest this many, as the computer keeps its own (a row past it is dropped when a newer one is written). */
+export const CHECKPOINTS_PER_THREAD = 100;
+
 /** How long a checkpoint row is kept and offered for a restore: the computer prunes its own copies at the same age (30 days), and the row goes with them. */
 export const CHECKPOINT_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 

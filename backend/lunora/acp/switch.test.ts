@@ -534,6 +534,34 @@ describe("the restore notice beside a pending handoff", () => {
     });
 });
 
+describe("an edit across a switch", () => {
+    it("is refused for a prompt sent to the thread's earlier agent, and nothing is saved or sent", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await switchTo(threadId, hostTarget(device, CODEX));
+        await openStartedSession(device, threadId);
+
+        const earlier = (await rows("messages", { threadId })).find((message) => message.message?.role === "user");
+        const before = (await rows("messages", { threadId })).length;
+        const result = await run(
+            async (ctx) =>
+                await ctx.runMutation(send.sendToHost, {
+                    fromMessageId: earlier?._id,
+                    plan: "free",
+                    requestId: crypto.randomUUID(),
+                    text: "again",
+                    threadId,
+                    userId: ownerId,
+                }),
+        );
+
+        expect(result).toEqual({ outcome: "earlier_session" });
+        expect(await rows("messages", { threadId })).toHaveLength(before);
+        expect(await acpSends()).toHaveLength(0);
+    });
+});
+
 describe("host to host", () => {
     it("keeps the thread and its runner, ends the old session and opens the next in the same thread", async () => {
         const device = await pairedDevice(ownerId);

@@ -34,11 +34,9 @@ import { clearRestorePlanOutput, sweepOldCheckpoints } from "./lib/checkpoint-ro
 import { CHECKPOINT_KEEP_MS } from "./lib/constants";
 import { REFUSAL_PREFIX } from "./lib/calls";
 import { ownHostThread } from "./lib/host-thread";
-import { hasOpenCommit } from "./lib/open-commit";
-import { hasOpenRestore } from "./lib/open-restore";
-import { RESTORE_BUSY_REASON } from "./lib/restore-reasons";
-import type { AnsweredPhrase } from "./lib/restore-result";
-import { COMPUTER_RESTORE_PHRASES, isAnswer, parseRestoreOutput, RESTORE_PLAN_MAX_ROWS } from "./lib/restore-result";
+import { hasOpenFileWork } from "./lib/open-calls";
+import { phraseOfRefusal } from "./lib/restore-reasons";
+import { isAnswer, parseRestoreOutput, RESTORE_PLAN_MAX_ROWS } from "./lib/restore-result";
 import { sessionOfThread } from "./lib/sessions";
 import { HOST_START_OUT_OF_SCOPE } from "./lib/start";
 import { liveHostStream } from "./lib/waiting-requests";
@@ -171,11 +169,7 @@ const startRestore = async (
     }
 
     // The agent may be writing the files, a commit stages them, another restore replaces them: none of the three runs beside this one.
-    if (
-        (await liveHostStream(ctx, args.threadId)) ||
-        (await hasOpenCommit(ctx, session.deviceId, args.threadId, now)) ||
-        (await hasOpenRestore(ctx, session.deviceId, args.threadId, now))
-    ) {
+    if ((await liveHostStream(ctx, args.threadId)) || (await hasOpenFileWork(ctx, session.deviceId, args.threadId, now))) {
         return { reason: "busy", sent: false };
     }
 
@@ -312,23 +306,11 @@ export const getRestorePlan = authQuery
             return isAnswer(document) ? { phrase: document.phrase, state: "refused" as const } : { state: "cleared" as const };
         }
 
-        return { phrase: failedPhraseOf(call), state: "failed" as const };
+        return {
+            phrase: call.status === "expired" ? ("no_answer" as const) : phraseOfRefusal((call.error ?? "").replace(REFUSAL_PREFIX, "")),
+            state: "failed" as const,
+        };
     });
-
-/** The fixed phrase a restore that did not complete ends with: the computer's own when it signed one, the busy refusal of the first hand-out, or the generic ones. */
-const failedPhraseOf = (call: { error?: string; status: string }): "failed" | "no_answer" | AnsweredPhrase => {
-    if (call.status === "expired") {
-        return "no_answer";
-    }
-
-    const signed = (call.error ?? "").replace(REFUSAL_PREFIX, "").trim();
-
-    if (signed === RESTORE_BUSY_REASON) {
-        return "session_running";
-    }
-
-    return (COMPUTER_RESTORE_PHRASES as ReadonlyArray<string>).includes(signed) && signed !== "planned" ? (signed as AnsweredPhrase) : "failed";
-};
 
 /**
  * The person's client has shown the list `getRestorePlan` gave it: it is blanked now. Idempotent, and answers nothing, so no result of it can hold a path.

@@ -32,8 +32,7 @@ import { readCappedBody } from "./http";
 import { liveHostStream } from "./lib/waiting-requests";
 import { isHostRunThread } from "./lib/host-thread";
 import { hostContextForTurn } from "./lib/host-context-send";
-import { hasOpenCommit } from "./lib/open-commit";
-import { hasOpenRestore } from "./lib/open-restore";
+import { hasOpenFileWork } from "./lib/open-calls";
 import { RESTORE_NOTICE } from "./lib/restore-notice";
 import { editTargetOf } from "./lib/edit-target";
 import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organization-cap";
@@ -210,13 +209,9 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
         return { outcome: "turn_running" as const };
     }
 
-    // A commit of this chat's files is on its way on this computer: a turn that edits them meanwhile would be committed and pushed with it.
-    if (await hasOpenCommit(ctx, session.deviceId, threadId, now)) {
-        return { outcome: "busy" as const };
-    }
-
-    // A restore of this chat's files is on its way: a turn would read or write the files it replaces.
-    if (await hasOpenRestore(ctx, session.deviceId, threadId, now)) {
+    // A commit or a restore of this chat's files is on its way on this computer: a turn that edits them meanwhile would be committed and pushed with the
+    // commit, or read and write the files the restore replaces.
+    if (await hasOpenFileWork(ctx, session.deviceId, threadId, now)) {
         return { outcome: "busy" as const };
     }
 
@@ -258,7 +253,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     const handoff = pendingHandoff === undefined ? undefined : stripHiddenText(pendingHandoff).text;
     // Files were put back from a checkpoint since the agent's last turn: ONE fixed notice rides this prompt, joined after any handoff. Together they count
     // against the call's input cap, which refuses the send (`too_large`), never cuts either. It is cleared when the agent opens this turn (`ingest.ts`).
-    const restoreNotice = session.restoreNoticePending === true ? stripHiddenText(RESTORE_NOTICE).text : undefined;
+    const restoreNotice = session.restoreNoticePending === true ? RESTORE_NOTICE : undefined;
     // After every check above, and only now: the read is skipped for any computer that does not take guidance. A turn the guard refuses
     // below wrote nothing, so the session's stamp is not moved by it.
     const context = args.hostContext === true ? await hostContextForTurn(ctx, { session, thread, userId }, now) : undefined;

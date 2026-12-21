@@ -26,7 +26,16 @@ import {
     MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE,
 } from "./constants";
 import { signDevicePayload, utf8Length } from "./signing";
-import { canTakeCommit, countOpenCalls, isAcpTool, isCheckpointCapable, isContextCapable, isDeviceOnline, isDeviceOutdated } from "./state";
+import {
+    canTakeCommit,
+    countOpenCalls,
+    isAcpTool,
+    isCheckpointCapable,
+    isContextCapable,
+    isDeviceOnline,
+    isDeviceOutdated,
+    isLongRunningAcpCall,
+} from "./state";
 import type { DeviceTaintSource } from "./taint";
 import { mergeTaint } from "./taint";
 
@@ -36,9 +45,6 @@ export type AcpCallKind = "acp_cancel" | "acp_clone" | "acp_commit" | "acp_permi
 type CallInputValue = ReadonlyArray<number> | ReadonlyArray<string> | boolean | Readonly<Record<string, string | undefined>> | string;
 
 export type AcpCallResult = { callId: string } | { error: "busy" | "context_unsupported" | "ineligible" | "input_too_large" | "offline" | "outdated" };
-
-/** The calls that answer when their work ends, not within the claim window. */
-const LONG_RUNNING: ReadonlySet<string> = new Set(["acp_clone", "acp_commit", "acp_restore"]);
 
 /** Slack past a window, so the check that enforces it runs after the window rather than a tick before. */
 const CHECK_SLACK_MS = 1000;
@@ -173,15 +179,18 @@ export const createAcpCall = async (
     const limit = openBudgetOf(kind);
     const budgetOf = (name: string): string => (["acp_cancel", "acp_clone", "acp_commit", "acp_restore", "acp_set_config"].includes(name) ? name : "other");
     // A clone, a commit and a restore answer when their work ends, long after the claim window: claimed once, they keep their slot until their deadline.
-    const isLongRunning = (name: string): boolean => LONG_RUNNING.has(name);
     const open = await countOpenCalls(
         ctx,
         deviceId,
         (call) =>
             isAcpTool(call.toolName) &&
-            !(call.status === "pending" && (!isLongRunning(call.toolName) || call.claimedAt === undefined) && now - call.createdAt > ACP_CLAIM_WINDOW_MS) &&
+            !(
+                call.status === "pending" &&
+                (!isLongRunningAcpCall(call.toolName) || call.claimedAt === undefined) &&
+                now - call.createdAt > ACP_CLAIM_WINDOW_MS
+            ) &&
             // A clone back in the queue past its deadline can no longer be claimed or answered: only the expiry check is left to run.
-            !(isLongRunning(call.toolName) && call.status === "pending" && now >= call.deadline) &&
+            !(isLongRunningAcpCall(call.toolName) && call.status === "pending" && now >= call.deadline) &&
             budgetOf(call.toolName) === budgetOf(kind),
         limit,
     );

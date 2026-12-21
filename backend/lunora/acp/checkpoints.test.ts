@@ -51,7 +51,8 @@ const { default: schema } = await import("../schema");
 const devices = await import("../devices/functions");
 const devicesGdpr = await import("../devices/gdpr");
 const { signDevicePayload } = await import("../devices/lib/signing");
-const { CHECKPOINT_KEEP_MS, RESTORE_PLAN_KEEP_MS } = await import("./lib/constants");
+const { CHECKPOINT_KEEP_MS, CHECKPOINTS_PER_THREAD, RESTORE_PLAN_KEEP_MS } = await import("./lib/constants");
+const { RESTORE_LOCKED_REASON } = await import("./lib/restore-reasons");
 const { applyHostEvents } = await import("./ingest");
 const calls = await import("./calls");
 const commit = await import("./commit");
@@ -296,6 +297,59 @@ describe("the checkpoint event", () => {
 
         expect((await rows("acpCheckpoints"))[0]?.before).toEqual({ reason: "unreadable", status: "not_recorded" });
         expect((await rows("persistentStreams", { hostTurnId: "turn-1" }))[0]?.status).toBe("pending");
+        // The chunk the stream keeps carries the fixed token too, not the word the computer sent.
+        expect((await rows("persistentChunks")).find((chunk) => chunk.event?.kind === "checkpoint")?.event.reason).toBe("unreadable");
+    });
+
+    it("keeps the newest hundred checkpoints of a thread: a newer one drops the oldest, with any list of paths its dry run still held", async () => {
+        const { device, threadId } = await readySession();
+        const [open] = await rows("acpSessions", { threadId });
+        const planned = await run(
+            async (ctx) =>
+                await ctx.db.insert("deviceCalls", {
+                    createdAt: 1,
+                    deadline: Date.now() + 60_000,
+                    deviceId: open?.deviceId,
+                    deviceName: "Laptop",
+                    envelope: "",
+                    input: "",
+                    output: JSON.stringify(PLANNED),
+                    signature: "",
+                    status: "completed",
+                    taintedBy: [],
+                    threadId,
+                    toolName: "acp_restore",
+                    userId: ownerId,
+                }),
+        );
+
+        await run(async (ctx) => {
+            for (let index = 1; index <= CHECKPOINTS_PER_THREAD; index += 1) {
+                await ctx.db.insert("acpCheckpoints", {
+                    before: { status: "recorded" },
+                    capturedAt: index,
+                    checkpointId: `ckpt_${String(index).padStart(40, "0")}`,
+                    deviceId: open?.deviceId,
+                    folderId: "f1",
+                    messageId: `m${String(index)}`,
+                    sessionId: open?._id,
+                    state: "ready",
+                    threadId,
+                    turnId: `old-${String(index)}`,
+                    userId: ownerId,
+                    ...(index === 1 && { planCallId: planned }),
+                });
+            }
+        });
+
+        await post(device, threadId, "turn-1", 0, [{ kind: "turn_start", text: "p" }, before(1)]);
+
+        const kept = await rows("acpCheckpoints", { threadId });
+
+        expect(kept).toHaveLength(CHECKPOINTS_PER_THREAD);
+        expect(kept.some((row) => row.capturedAt === 1)).toBe(false);
+        expect(kept.some((row) => row.checkpointId === idOf(1))).toBe(true);
+        expect((await callRow(planned as string)).output).toBe("");
     });
 
     it("names one checkpoint for a prompt: a second id for the same turn writes no row", async () => {
@@ -652,6 +706,22 @@ describe("the list of paths", () => {
         expect((await rows("acpCheckpoints"))[0]?.lastRestore).toMatchObject({ phrase: "no_answer" });
     });
 
+    it("records the phrase the computer refused an apply with, and any other refusal as a failure", async () => {
+        const { callId: planId, device, messageId, threadId } = await planned();
+
+        await answerPlan(device, planId);
+
+        const refused = (await apply(threadId, messageId)) as { callId: string };
+
+        await answer(device, refused.callId, { error: "refused: not_enabled", status: "failed" });
+        expect((await rows("acpCheckpoints"))[0]?.lastRestore).toMatchObject({ phrase: "not_enabled" });
+
+        const other = (await apply(threadId, messageId)) as { callId: string };
+
+        await answer(device, other.callId, { error: "something the list does not have", status: "failed" });
+        expect((await rows("acpCheckpoints"))[0]?.lastRestore).toMatchObject({ phrase: "failed" });
+    });
+
     it("is blanked when the computer is removed, though the call is no longer open", async () => {
         const { callId, device } = await planned();
 
@@ -754,6 +824,17 @@ describe("what runs beside a restore", () => {
             outcome: "busy",
         });
         expect(await rows("deviceCalls", { toolName: "acp_send" })).toHaveLength(0);
+    });
+
+    it("is judged again when the computer first takes it: a chat locked since ends the call and nothing is handed out", async () => {
+        const { device, threadId } = await readySession();
+        const { messageId } = await recordedTurn(device, threadId, 1);
+        const { callId } = (await plan(threadId, messageId)) as { callId: string };
+
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: 1 }));
+
+        expect(await as(ownerId).mutation(devices.claimDeviceCall as never, { callId, deviceId: device.deviceId } as never)).toEqual({ claimed: false });
+        expect(await callRow(callId)).toMatchObject({ error: RESTORE_LOCKED_REASON, status: "failed" });
     });
 
     it("is judged again when the computer first takes it: a turn that began meanwhile ends the call and nothing is handed out", async () => {
@@ -914,7 +995,7 @@ describe("an edit or a resend of an earlier prompt", () => {
         expect(path).toEqual(["new reply", "edited", "done", "prompt 1"]);
     });
 
-    it("refuses a message that is no prompt of this thread's, one sent to an earlier session, and a fork being copied, and writes nothing", async () => {
+    it("refuses a message that is no prompt of this thread's, and a prompt older than the newest session, and writes nothing", async () => {
         const { device, threadId } = await readySession();
         const { messageId } = await recordedTurn(device, threadId, 1);
         const reply = (await rows("messages", { threadId })).find((message) => message.message?.role !== "user");
@@ -928,6 +1009,28 @@ describe("an edit or a resend of an earlier prompt", () => {
 
         await expect(run(async (ctx) => await editTargetOf(ctx, thread, newer, messageId))).resolves.toEqual({ outcome: "earlier_session" });
         expect(await rows("deviceCalls", { toolName: "acp_send" })).toHaveLength(sent);
+    });
+});
+
+describe("retention", () => {
+    it("drops the rows past 30 days with the list of paths their dry run still held, and keeps the newer ones", async () => {
+        const { device, threadId } = await readySession();
+        const { messageId } = await recordedTurn(device, threadId, 1);
+
+        await recordedTurn(device, threadId, 2);
+
+        const { callId } = (await plan(threadId, messageId)) as { callId: string };
+
+        await answerPlan(device, callId);
+        await run(async (ctx) => {
+            const [old] = (await ctx.db.acpCheckpoints.findMany({ where: { checkpointId: idOf(1) } })).page;
+
+            await ctx.db.patch("acpCheckpoints", old._id, { capturedAt: Date.now() - CHECKPOINT_KEEP_MS - 1000 });
+        });
+        await run(async (ctx) => await ctx.runMutation(checkpoints.sweepCheckpoints, {} as never));
+
+        expect((await rows("acpCheckpoints")).map((row) => row.checkpointId)).toEqual([idOf(2)]);
+        expect((await callRow(callId)).output).toBe("");
     });
 });
 

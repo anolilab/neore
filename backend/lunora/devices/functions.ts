@@ -59,6 +59,7 @@ import {
     isContextCapable,
     isDeviceOutdated,
     isForwardPhase,
+    isLongRunningAcpCall,
 } from "./lib/state";
 import { capUtf8, clockSkewData, clockSkewMessage, isFreshTimestamp, parseSignedPayload, verifyDevicePayload } from "./lib/signing";
 import { vDeviceCallView, vDevicePlatform, vDeviceView, vDeviceCallStatusView } from "./validators";
@@ -872,10 +873,7 @@ export const completeDeviceCall = authMutation
         // A clone, a commit and a restore answer when their work ends, long after the 30 s lease: the window that claimed it may still give its result while the call
         // waits in the queue, until another window claims it (which names a new `claimId`).
         const lapsedLongCall =
-            (call?.toolName === "acp_clone" || call?.toolName === "acp_commit" || call?.toolName === "acp_restore") &&
-            call.status === "pending" &&
-            call.claimedAt !== undefined &&
-            ctx.now < call.deadline;
+            call !== null && isLongRunningAcpCall(call.toolName) && call.status === "pending" && call.claimedAt !== undefined && ctx.now < call.deadline;
 
         if (!call || (call.status !== "claimed" && !lapsedLongCall) || (call.claimId !== undefined && args.claimId !== call.claimId)) {
             return { accepted: false };

@@ -13,7 +13,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { patchDeviceCall } from "../../devices/lib/call-writes";
 import { patchRow } from "../../lib/patch";
 import type { vHostEvent } from "../validators";
-import { CHECKPOINT_KEEP_MS } from "./constants";
+import { CHECKPOINT_KEEP_MS, CHECKPOINTS_PER_THREAD } from "./constants";
 
 type Event = Infer<typeof vHostEvent>;
 type CheckpointEvent = Extract<Event, { kind: "checkpoint" }>;
@@ -32,13 +32,16 @@ const NOT_RECORDED_REASONS: ReadonlySet<string> = new Set([
     "worktree_unsupported",
 ]);
 
-/** What a state holds, from the event: a status, the fixed reason (any other word is `unreadable`), a count. */
+type StoredReason = NonNullable<Doc<"acpCheckpoints">["after"]>["reason"];
+
+/** The fixed reason of an event's word: any word that is not one of the computer's fixed tokens reads as `unreadable`. */
+export const fixedReasonOf = (reason: string): StoredReason => (NOT_RECORDED_REASONS.has(reason) ? (reason as StoredReason) : "unreadable");
+
+/** What a state holds, from the event: a status, the fixed reason, a count. */
 const stateOf = (event: CheckpointEvent): NonNullable<Doc<"acpCheckpoints">["after"]> => {
     return {
         status: event.status,
-        ...(event.reason !== undefined && {
-            reason: (NOT_RECORDED_REASONS.has(event.reason) ? event.reason : "unreadable") as NonNullable<Doc<"acpCheckpoints">["after"]>["reason"],
-        }),
+        ...(event.reason !== undefined && { reason: fixedReasonOf(event.reason) }),
         ...(event.fileCount !== undefined && { fileCount: event.fileCount }),
     };
 };
@@ -77,6 +80,19 @@ export const recordCheckpointEvent = async (
             userId: session.userId,
             ...(session.worktreeId !== undefined && { worktreeId: session.worktreeId }),
         });
+
+        // The newest `CHECKPOINTS_PER_THREAD` stay: one row is added at a time, so at most one goes.
+        const { page: oldest } = await ctx.db.acpCheckpoints.findMany({
+            limit: CHECKPOINTS_PER_THREAD + 1,
+            orderBy: [{ capturedAt: "asc" }],
+            where: { threadId: session.threadId },
+        });
+        const [dropped] = oldest;
+
+        if (dropped && oldest.length > CHECKPOINTS_PER_THREAD) {
+            await clearPlansOf(ctx, [dropped]);
+            await ctx.db.delete("acpCheckpoints", dropped._id);
+        }
 
         return;
     }

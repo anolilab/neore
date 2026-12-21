@@ -199,7 +199,7 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
     }
 
     if (call.toolName === "acp_restore") {
-        await onRestoreEnded(ctx, call, input, end, now);
+        await onRestoreEnded(ctx, call, input, { ...end, ...(end.error !== undefined && { error: end.error.replace(REFUSAL_PREFIX, "") }) }, now);
 
         return;
     }

@@ -39,7 +39,7 @@ import { noteShardDue } from "../lib/shard-housekeeping";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
-import { recordCheckpointEvent } from "./lib/checkpoint-rows";
+import { fixedReasonOf, recordCheckpointEvent } from "./lib/checkpoint-rows";
 import { confirmedOf, mergeAgentState, sameReportedFields, settledBy } from "./lib/agent-state";
 import { MAX_EVENTS_PER_POST } from "./lib/constants";
 import { endLiveHostTurns, finishHostTurn } from "./lib/finish";
@@ -401,6 +401,11 @@ const chunkFor = (event: Event): Pick<Doc<"persistentChunks">, "event" | "reason
     // reply, so its patch is not kept a second time for every reader of the stream.
     if (event.kind === "turn_end") {
         return { event: { kind: "turn_end", reason: event.reason, ...(event.error !== undefined && { error: event.error }) }, text: "" };
+    }
+
+    // A checkpoint's reason is stored as the fixed token the row keeps (`recordCheckpointEvent`), not as the word the computer sent.
+    if (event.kind === "checkpoint" && event.reason !== undefined) {
+        return { event: { ...event, reason: fixedReasonOf(event.reason) }, text: "" };
     }
 
     return { event: event.kind === "turn_start" ? { kind: "turn_start", text: "" } : event, text: "" };
