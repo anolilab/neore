@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Doc } from "../../_generated/dataModel";
 import { MIN_CONTEXT_PROTOCOL, MIN_DEVICE_PROTOCOL, MIN_FILES_PROTOCOL } from "./constants";
-import { isContextCapable, isDeviceOutdated, isFilesCapable } from "./state";
+import { filesRefusalOf, isContextCapable, isDeviceOutdated } from "./state";
 
 describe("isDeviceOutdated", () => {
     it("is true for a protocol below the floor", () => {
@@ -49,28 +49,29 @@ describe("isContextCapable", () => {
     });
 });
 
-describe("isFilesCapable", () => {
-    const capable: Parameters<typeof isFilesCapable>[0] = { filesFolders: ["f1"], hostProtocol: MIN_FILES_PROTOCOL };
+describe("filesRefusalOf", () => {
+    const capable: Parameters<typeof filesRefusalOf>[0] = { filesFolders: ["f1"], hostProtocol: MIN_FILES_PROTOCOL };
     const viaDeviceId = "d1" as Doc<"devices">["viaDeviceId"];
 
-    it("is true for the desktop app at the protocol, for a folder whose switch it reports on", () => {
-        expect(isFilesCapable(capable, "f1")).toBe(true);
+    it("refuses nothing for the desktop app at the protocol, for a folder whose switch it reports on", () => {
+        expect(filesRefusalOf(capable, "f1")).toBeUndefined();
     });
 
-    it("is false below the protocol, and when none was reported (an older build has no ticket check)", () => {
-        expect(isFilesCapable({ ...capable, hostProtocol: MIN_FILES_PROTOCOL - 1 }, "f1")).toBe(false);
-        expect(isFilesCapable({ filesFolders: ["f1"] }, "f1")).toBe(false);
+    it("is outdated below the protocol, and when none was reported (an older build has no ticket check)", () => {
+        expect(filesRefusalOf({ ...capable, hostProtocol: MIN_FILES_PROTOCOL - 1 }, "f1")).toBe("outdated");
+        expect(filesRefusalOf({ filesFolders: ["f1"] }, "f1")).toBe("outdated");
     });
 
-    it("is false for a folder whose switch is off, or when no folders were reported", () => {
-        expect(isFilesCapable(capable, "f2")).toBe(false);
-        expect(isFilesCapable({ hostProtocol: MIN_FILES_PROTOCOL }, "f1")).toBe(false);
-        expect(isFilesCapable({ ...capable, filesFolders: [] }, "f1")).toBe(false);
+    it("is switched off for a folder not listed, or when no folders were reported", () => {
+        expect(filesRefusalOf(capable, "f2")).toBe("switched_off");
+        expect(filesRefusalOf({ hostProtocol: MIN_FILES_PROTOCOL }, "f1")).toBe("switched_off");
+        expect(filesRefusalOf({ ...capable, filesFolders: [] }, "f1")).toBe("switched_off");
     });
 
-    it("is false for a server over SSH and for a machine paired by code", () => {
-        expect(isFilesCapable({ ...capable, viaDeviceId }, "f1")).toBe(false);
-        expect(isFilesCapable({ ...capable, transport: "ssh" }, "f1")).toBe(false);
-        expect(isFilesCapable({ ...capable, transport: "headless" }, "f1")).toBe(false);
+    it("is unpaired for a server over SSH and for a machine paired by code, whatever else it reports", () => {
+        expect(filesRefusalOf({ ...capable, viaDeviceId }, "f1")).toBe("unpaired");
+        expect(filesRefusalOf({ ...capable, transport: "ssh" }, "f1")).toBe("unpaired");
+        expect(filesRefusalOf({ ...capable, transport: "headless" }, "f1")).toBe("unpaired");
+        expect(filesRefusalOf({ ...capable, hostProtocol: 1, transport: "headless" }, "f1")).toBe("unpaired");
     });
 });

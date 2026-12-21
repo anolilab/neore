@@ -167,6 +167,10 @@ describe("issueTicket", () => {
 
         expect(ticket).toMatchObject({ deviceId: device.deviceId, folderId: "f1", kind: "files", sessionId: "host-s1", v: 1 });
         // The computer refuses a life longer than five minutes, and one that has lapsed.
+        // The computer reads the times as unsigned integers and the ids as strings: a string or a fraction here would be refused there.
+        expect(Number.isSafeInteger(ticket.issuedAt)).toBe(true);
+        expect(Number.isSafeInteger(ticket.expiresAt)).toBe(true);
+        expect([ticket.deviceId, ticket.folderId, ticket.kind, ticket.nonce, ticket.sessionId].every((field) => typeof field === "string")).toBe(true);
         expect(ticket.expiresAt - ticket.issuedAt).toBe(FILES_TICKET_LIFETIME_MS);
         expect(answer.expiresAt).toBe(ticket.expiresAt);
         expect(ticket.nonce.length).toBeGreaterThan(0);
@@ -341,7 +345,7 @@ describe("issueTicket", () => {
             await run(async (ctx) => await checkRateLimit(ctx, "hosts/files:free", { key: ownerId }));
         }
 
-        await expect(ask(threadId)).rejects.toThrow();
+        await expect(ask(threadId)).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
     });
 
     it("logs a count and a status, never an id, a folder or a secret", async () => {

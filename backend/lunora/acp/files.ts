@@ -7,17 +7,19 @@
  * is open there now and that the folder's own switch is on, and serves the folder from its own approval. A ticket never names a path, a
  * file or a folder's name, and nothing in it is a credential: the person's own switch on the computer is what lets a read happen.
  *
- * Every check is made in the same mutation as the signing, so no answer can outlive the state it was read from: the thread is the
+ * Every check is made in the same mutation as the signing, so none of them is judged on state read in an earlier call: the thread is the
  * caller's, not locked, not under an impersonating admin; its newest session is open on one of the caller's own computers (never a
  * server over SSH, never a machine paired by code); and that computer's signed manifest reports a build that checks tickets with this
- * folder's switch on.
+ * folder's switch on. A ticket already signed is good for its five minutes: the computer judges the session, the folder's switch and its own
+ * pairing again on every request it serves, but a lock or a project change made after the signing does not reach it.
  */
+import type { Infer } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
 
-import { FILES_TICKET_LIFETIME_MS, MIN_FILES_PROTOCOL } from "../devices/lib/constants";
+import { FILES_TICKET_LIFETIME_MS } from "../devices/lib/constants";
 import { isDeviceInScope, resolveThreadProject } from "../devices/lib/scope";
 import { signDevicePayload } from "../devices/lib/signing";
-import { isFilesCapable } from "../devices/lib/state";
+import { filesRefusalOf } from "../devices/lib/state";
 import { decryptKey } from "../lib/encryption";
 import { authMutation, rateLimit } from "../lib/crpc";
 import { isThreadLocked } from "../lib/thread-lock";
@@ -26,7 +28,9 @@ import { ownHostThread } from "./lib/host-thread";
 import { sessionOfThread } from "./lib/sessions";
 
 /** The reasons no ticket is signed, as a fixed list the web words itself; never a name, id or path. */
-type FilesRefusal = "ended" | "outdated" | "starting" | "switched_off" | "unpaired";
+const vFilesRefusal = v.union(v.literal("ended"), v.literal("outdated"), v.literal("starting"), v.literal("switched_off"), v.literal("unpaired"));
+
+type FilesRefusal = Infer<typeof vFilesRefusal>;
 
 /**
  * Asks for a ticket for the files of this thread's folder. The owner's own host thread only, not locked, never under an impersonating
@@ -40,10 +44,7 @@ export const issueTicket = authMutation
     .output(
         v.union(
             v.object({ expiresAt: v.number(), issued: v.literal(true), payload: v.string(), signature: v.string() }),
-            v.object({
-                issued: v.literal(false),
-                reason: v.union(v.literal("ended"), v.literal("outdated"), v.literal("starting"), v.literal("switched_off"), v.literal("unpaired")),
-            }),
+            v.object({ issued: v.literal(false), reason: vFilesRefusal }),
         ),
     )
     .mutation(async ({ args, ctx }) => {
@@ -85,18 +86,16 @@ export const issueTicket = authMutation
         // From the primary: the pairing and the switch decide, and a replica can show them as they were.
         const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: session.deviceId, userId } });
 
-        // A server over SSH and a machine paired by code have no window to switch the view on or to confirm a first read.
-        if (!device?.encryptedSecret || device.viaDeviceId !== undefined || device.transport !== undefined) {
+        if (!device?.encryptedSecret) {
             return refuse("unpaired");
         }
 
-        // An older build has no ticket check (and reports no folders): never signed for, whatever its switches say.
-        if (device.hostProtocol === undefined || device.hostProtocol < MIN_FILES_PROTOCOL) {
-            return refuse("outdated");
-        }
+        // A server over SSH and a machine paired by code have no window to switch the view on or to confirm a first read, and an older build has
+        // no ticket check: neither is signed for, whatever the manifest says of its switches.
+        const refusal = filesRefusalOf(device, session.folderId);
 
-        if (!isFilesCapable(device, session.folderId)) {
-            return refuse("switched_off");
+        if (refusal) {
+            return refuse(refusal);
         }
 
         // A computer limited to some projects is not asked about a chat outside them, the rule a send and a commit follow.

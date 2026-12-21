@@ -389,7 +389,7 @@ mod tests {
     }
 
     /// The ticket the backend signs, byte for byte, with the signature its own test pins (`backend/lunora/acp/files.test.ts`):
-    /// a change to the payload's shape or the domain on either side fails both suites.
+    /// a change to the domain or to how the signed bytes are made on either side fails both suites.
     #[test]
     fn the_ticket_the_backend_signs_is_one_this_core_accepts() {
         let signed = Signed {
