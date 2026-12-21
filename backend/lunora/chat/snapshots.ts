@@ -27,6 +27,7 @@ import { systemDb } from "../lib/rls/scope";
 import { type StatementBudget, spend } from "../lib/statement-budget";
 import { MAX_LENGTH } from "../lib/validators";
 import { SNAPSHOT_MAX_PER_OWNER, SNAPSHOT_MAX_PER_THREAD } from "./lib/snapshot";
+import { repairOverCapMakersPage, SNAPSHOT_REPAIR_BUDGET } from "./lib/snapshot-cap-repair";
 import { buildSnapshotDraft, makerMayStillShare, notShareable, snapshotRefusal } from "./lib/snapshot-draft";
 import { SNAPSHOT_ERROR_CODES } from "./lib/snapshot-error-codes";
 import { snapshotCreateDeadline, snapshotCreateMayWrite } from "./lib/snapshot-lease";
@@ -587,6 +588,7 @@ export const sweepExpiredSnapshots = internalMutation
  * before its link, and the ones a rollback to a build that knows no places leaves when it removes the links. A place within its create's
  * deadline is never taken. The next page is its own run with the cursor in its arguments, as the other daily sweeps chain: a chain that
  * breaks is started again from the first page by the next daily run, and a place it reclaimed is gone, so nothing is repeated or skipped.
+ * The first page also starts the cap repair (`repairSnapshotMakerCaps`).
  */
 export const sweepOrphanSnapshotSlots = internalMutation
     .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)) })
@@ -596,6 +598,31 @@ export const sweepOrphanSnapshotSlots = internalMutation
 
         if (result.cursor !== null) {
             await context.scheduler.runAfter(0, internal.chat.snapshots.sweepOrphanSnapshotSlots, { cursor: result.cursor });
+        }
+
+        // The daily pass also starts the cap repair, once, from the first page: its own chain, so the places this page frees and the
+        // repair's statements are never one invocation's budget, and a chain of either that breaks is started whole by the next day's run.
+        if (args.cursor === undefined) {
+            await context.scheduler.runAfter(0, internal.chat.snapshots.repairSnapshotMakerCaps, {});
+        }
+
+        return result;
+    });
+
+/**
+ * Brings a maker that a rollout left above the cap of live links back to it (`lib/snapshot-cap-repair.ts`): a page of the placeless live
+ * links, the makers they name, and for each at or above the cap the oldest surplus revoked and a free place given to a link without one.
+ * Its own run with the cursor in its arguments, started by the daily orphan sweep and chaining itself while there is more; one page is
+ * charged at most `SNAPSHOT_REPAIR_BUDGET` of the invocation's 50 `.global()` statements.
+ */
+export const repairSnapshotMakerCaps = internalMutation
+    .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)) })
+    .output(v.object({ cursor: v.union(v.string(), v.null()), more: v.boolean(), placed: v.number(), revoked: v.number() }))
+    .mutation(async ({ args, ctx: context }) => {
+        const result = await repairOverCapMakersPage(context, args.cursor ?? null, { left: SNAPSHOT_REPAIR_BUDGET });
+
+        if (result.more) {
+            await context.scheduler.runAfter(0, internal.chat.snapshots.repairSnapshotMakerCaps, result.cursor === null ? {} : { cursor: result.cursor });
         }
 
         return result;

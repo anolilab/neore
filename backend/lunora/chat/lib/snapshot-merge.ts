@@ -77,7 +77,7 @@ const moveSnapshotBody = async (ctx: Pick<MutationCtx, "db">, bodyId: Id<"chatSn
 };
 
 /** Newest first: the link made last, then by id so two made in the same millisecond keep one order across calls. */
-const newestFirst = (first: Doc<"chatSnapshots">, second: Doc<"chatSnapshots">): number =>
+export const newestFirst = (first: Doc<"chatSnapshots">, second: Doc<"chatSnapshots">): number =>
     second.createdAt - first.createdAt || second._id.localeCompare(first._id);
 
 /**

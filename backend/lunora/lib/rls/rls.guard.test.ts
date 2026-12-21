@@ -104,6 +104,8 @@ const SYSTEM_DB_IMPORTERS = [
     "browser/human-check-card.ts",
     // Snapshot links: the token's hash is the capability; owner and maker are checked in each procedure.
     "chat/snapshots.ts",
+    // The cap repair: internal, reads placeless links and a maker's links by the maker's id read from those rows, never from a caller.
+    "chat/lib/snapshot-cap-repair.ts",
     "chat/lib/snapshot-slots.ts",
     "chat/lib/snapshot-store.ts",
 ].toSorted(byName);
