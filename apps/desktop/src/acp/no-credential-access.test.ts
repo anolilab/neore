@@ -52,24 +52,14 @@ const sourceFiles = (directory: string): string[] =>
 describe("agent logins", () => {
     it("are never read, stored or relayed by a non-test source file", () => {
         const found: string[] = [];
+        const files = SCANNED_ROOTS.flatMap((root) => sourceFiles(join(REPO_ROOT, root)));
 
-        for (const root of SCANNED_ROOTS) {
-            let files: string[];
+        for (const file of files) {
+            const text = readFileSync(file, "utf8");
 
-            try {
-                files = sourceFiles(join(REPO_ROOT, root));
-            } catch {
-                // A root a checkout does not have (a partial clone) has nothing to scan.
-                continue;
-            }
-
-            for (const file of files) {
-                const text = readFileSync(file, "utf8");
-
-                for (const [pattern, what] of FORBIDDEN) {
-                    if (pattern.test(text)) {
-                        found.push(`${relative(REPO_ROOT, file)}: ${what}`);
-                    }
+            for (const [pattern, what] of FORBIDDEN) {
+                if (pattern.test(text)) {
+                    found.push(`${relative(REPO_ROOT, file)}: ${what}`);
                 }
             }
         }
