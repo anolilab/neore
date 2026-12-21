@@ -60,6 +60,7 @@ impl Tool for TestTool {
                 Err("cancelled".into())
             }
             "big" => Ok("x".repeat(90_000)),
+            "empty" => Ok(String::new()),
             _ => Ok("done".into()),
         }
     }

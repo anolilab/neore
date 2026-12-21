@@ -25,6 +25,81 @@ use model_mock::{
 use serde_json::json;
 use test_tools::with_tool;
 
+/// The reasoning lines the agent showed: its retry notices are among them.
+fn thoughts(client: &Client) -> Vec<String> {
+    client
+        .updates()
+        .iter()
+        .filter(|update| update["sessionUpdate"] == "agent_thought_chunk")
+        .filter_map(|update| update["content"]["text"].as_str().map(str::to_owned))
+        .collect()
+}
+
+/// An Anthropic reply as the connection would leave it if it dropped before the stop reason arrived.
+fn dropped_before_the_stop(reply: Reply) -> Reply {
+    let Reply::Sse(body) = reply else {
+        panic!("only a stream can be cut")
+    };
+
+    Reply::Sse(
+        body.split("event: message_delta")
+            .next()
+            .unwrap()
+            .to_owned(),
+    )
+}
+
+fn openai_config(mock: &Mock) -> Config {
+    let mut config = Config::new(vec![Arc::new(
+        OpenAi::new(&mock.url, None, limits()).unwrap(),
+    )]);
+
+    config.backoff = Duration::from_millis(5);
+    config
+}
+
+/// A chat-completions reply of one call; with no `finish`, the stream ends before it says it is over.
+fn openai_call(name: &str, finish: Option<&str>) -> Reply {
+    let chunk = json!({ "choices": [{
+        "delta": { "tool_calls": [{ "index": 0, "id": "c1", "function": { "name": name, "arguments": "{}" } }] },
+        "finish_reason": finish,
+    }] });
+
+    Reply::Sse(format!(
+        "data: {chunk}\n\n{}",
+        if finish.is_some() {
+            "data: [DONE]\n\n"
+        } else {
+            ""
+        }
+    ))
+}
+
+fn openai_text(text: &str, finish: Option<&str>) -> Reply {
+    let chunk = json!({ "choices": [{ "delta": { "content": text }, "finish_reason": finish }] });
+
+    Reply::Sse(format!(
+        "data: {chunk}\n\n{}",
+        if finish.is_some() {
+            "data: [DONE]\n\n"
+        } else {
+            ""
+        }
+    ))
+}
+
+fn text_so_far() -> String {
+    the_start_of_a_reply()
+        + &event(
+            "content_block_start",
+            json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "text", "text": "" } }),
+        )
+        + &event(
+            "content_block_delta",
+            json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "text_delta", "text": "Half an ans" } }),
+        )
+}
+
 #[test]
 fn tool_names_match_in_any_case() {
     let mock = Mock::start(vec![
@@ -61,8 +136,13 @@ fn malformed_arguments_are_repaired_once_and_a_second_failure_goes_back_to_the_m
         "only the repairable call ran"
     );
 
-    let result = &mock.posts()[2]["messages"][4]["content"][0];
+    // A provider rejects a result whose call is not in the conversation.
+    let sent = &mock.posts()[2]["messages"];
+    let (call, result) = (&sent[3]["content"][0], &sent[4]["content"][0]);
 
+    assert_eq!(call["type"], "tool_use");
+    assert_eq!(call["id"], "t2");
+    assert_eq!(result["tool_use_id"], "t2");
     assert_eq!(result["is_error"], true);
     assert!(result["content"]
         .as_str()
@@ -222,12 +302,7 @@ fn a_busy_model_is_asked_again_after_a_pause_shown_as_progress() {
     assert_eq!(stop_reason(&client.response(id)), "end_turn");
     assert_eq!(mock.posts().len(), 3);
 
-    let thoughts: Vec<String> = client
-        .updates()
-        .iter()
-        .filter(|update| update["sessionUpdate"] == "agent_thought_chunk")
-        .filter_map(|update| update["content"]["text"].as_str().map(str::to_owned))
-        .collect();
+    let thoughts = thoughts(&client);
 
     assert_eq!(thoughts.len(), 2, "{thoughts:?}");
     assert!(
@@ -302,34 +377,6 @@ fn a_stream_that_never_ends_is_cut_at_the_total_limit_even_while_it_is_alive() {
 }
 
 #[test]
-fn a_reply_cut_off_after_part_of_it_was_shown_is_not_asked_again() {
-    let partial = the_start_of_a_reply()
-        + &event(
-            "content_block_start",
-            json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "text", "text": "" } }),
-        )
-        + &event(
-            "content_block_delta",
-            json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "text_delta", "text": "Half an ans" } }),
-        );
-    let mock = Mock::start(vec![Reply::Stall(partial), a_text("duplicate", "end_turn")]);
-    let mut config = config(&mock);
-
-    config.idle = Duration::from_millis(200);
-
-    let mut client = Client::start(config);
-    let session = client.open();
-    let id = client.prompt(&session, "hi");
-
-    assert!(told(&client, id).contains("had already been shown"));
-    assert_eq!(
-        mock.posts().len(),
-        1,
-        "asking again would show the first words twice"
-    );
-}
-
-#[test]
 fn a_stream_that_never_ends_its_line_is_refused_at_a_limit_and_the_turn_ends() {
     let sent = Arc::new(AtomicU64::new(0));
     let mock = Mock::start(vec![Reply::Endless(Arc::clone(&sent))]);
@@ -383,22 +430,197 @@ fn an_overloaded_chat_completions_server_is_asked_again_after_it_said_so_in_the_
         "data: {}\n\n",
         json!({ "error": { "type": "server_error", "message": "the engine is overloaded" } })
     );
-    let done = format!(
-        "data: {}\n\ndata: [DONE]\n\n",
-        json!({ "choices": [{ "delta": { "content": "ok" }, "finish_reason": "stop" }] })
-    );
-    let mock = Mock::start(vec![Reply::Sse(overloaded), Reply::Sse(done)]);
-    let mut config = Config::new(vec![Arc::new(
-        OpenAi::new(&mock.url, None, limits()).unwrap(),
-    )]);
-
-    config.backoff = Duration::from_millis(5);
-
-    let mut client = Client::start(config);
+    let mock = Mock::start(vec![
+        Reply::Sse(overloaded),
+        openai_text("ok", Some("stop")),
+    ]);
+    let mut client = Client::start(openai_config(&mock));
     let session = client.open();
     let id = client.prompt(&session, "hi");
 
     assert_eq!(stop_reason(&client.response(id)), "end_turn");
     assert_eq!(client.text(), "ok");
     assert_eq!(mock.posts().len(), 2);
+}
+
+#[test]
+fn a_reply_that_drops_or_fails_after_its_text_was_shown_is_never_asked_again() {
+    let overloaded = text_so_far()
+        + &event(
+            "error",
+            json!({ "type": "error", "error": { "type": "overloaded_error", "message": "Overloaded" } }),
+        );
+
+    // The connection is lost, the stream goes quiet, or the server says it is busy: each leaves the words already shown
+    // on the screen.
+    let rows = [
+        (Reply::Cut(text_so_far()), false),
+        (Reply::Stall(text_so_far()), true),
+        (Reply::Sse(overloaded), false),
+    ];
+
+    for (broken, stalls) in rows {
+        let mock = Mock::start(vec![broken, a_text("duplicate", "end_turn")]);
+        let mut config = config(&mock);
+
+        if stalls {
+            config.idle = Duration::from_millis(200);
+        }
+
+        let mut client = Client::start(config);
+        let session = client.open();
+        let id = client.prompt(&session, "hi");
+        let said = told(&client, id);
+
+        assert!(said.contains("had already been shown"), "{said}");
+        assert_eq!(
+            said.matches("Half an ans").count(),
+            1,
+            "shown twice: {said}"
+        );
+        assert!(!said.contains("duplicate"));
+        assert_eq!(mock.posts().len(), 1);
+    }
+
+    let mock = Mock::start(vec![
+        Reply::Cut(format!(
+            "data: {}\n\n",
+            json!({ "choices": [{ "delta": { "content": "Half an ans" } }] })
+        )),
+        openai_text("duplicate", Some("stop")),
+    ]);
+    let mut client = Client::start(openai_config(&mock));
+    let session = client.open();
+    let id = client.prompt(&session, "hi");
+    let said = told(&client, id);
+
+    assert!(said.contains("had already been shown"), "{said}");
+    assert!(!said.contains("duplicate"));
+    assert_eq!(mock.posts().len(), 1);
+}
+
+#[test]
+fn a_call_in_a_stream_that_ended_early_never_runs_and_is_asked_for_again() {
+    // The call is whole, but the reply never said it was over: nothing was shown and nothing ran, so asking again is safe.
+    let mock = Mock::start(vec![
+        dropped_before_the_stop(a_tool("t1", "echo", r#"{"text":"cut"}"#, "tool_use")),
+        a_tool("t2", "echo", r#"{"text":"whole"}"#, "tool_use"),
+        a_text("ok", "end_turn"),
+    ]);
+    let mut config = config(&mock);
+    let probe = with_tool(&mut config, "echo", false);
+    let mut client = Client::start(config);
+    let session = client.open();
+    let id = client.prompt(&session, "go");
+
+    assert_eq!(stop_reason(&client.response(id)), "end_turn");
+    assert_eq!(*probe.ran.lock().unwrap(), [json!({ "text": "whole" })]);
+    assert_eq!(mock.posts().len(), 3);
+    assert!(
+        thoughts(&client)
+            .iter()
+            .any(|line| line.contains("ended before it was complete")),
+        "the retry is shown, and is not taken for an empty reply: {:?}",
+        thoughts(&client)
+    );
+    assert_eq!(client.text(), "ok");
+
+    // The same for a server that speaks chat completions.
+    let mock = Mock::start(vec![
+        openai_call("echo", None),
+        openai_text("ok", Some("stop")),
+    ]);
+    let mut config = openai_config(&mock);
+    let probe = with_tool(&mut config, "echo", false);
+    let mut client = Client::start(config);
+    let session = client.open();
+    let id = client.prompt(&session, "go");
+
+    assert_eq!(stop_reason(&client.response(id)), "end_turn");
+    assert!(probe.ran.lock().unwrap().is_empty());
+    assert_eq!(mock.posts().len(), 2);
+    assert_eq!(client.text(), "ok");
+}
+
+#[test]
+fn a_reset_after_tool_results_goes_on_with_them_and_runs_nothing_twice() {
+    let mock = Mock::start(vec![
+        a_tool("t1", "echo", r#"{"text":"hi"}"#, "tool_use"),
+        Reply::Cut(the_start_of_a_reply()),
+        a_text("ok", "end_turn"),
+    ]);
+    let mut config = config(&mock);
+    let probe = with_tool(&mut config, "echo", false);
+    let mut client = Client::start(config);
+    let session = client.open();
+    let id = client.prompt(&session, "go");
+
+    assert_eq!(stop_reason(&client.response(id)), "end_turn");
+    assert_eq!(client.text(), "ok");
+    assert_eq!(probe.ran.lock().unwrap().len(), 1, "the tool ran again");
+
+    let posts = mock.posts();
+
+    assert_eq!(posts.len(), 3);
+    assert_eq!(posts[1], posts[2], "the retry asks the same question again");
+    assert_eq!(
+        posts[2]["messages"][2]["content"][0]["type"], "tool_result",
+        "the result of the finished call is in what is sent"
+    );
+    assert_eq!(
+        client
+            .updates()
+            .iter()
+            .filter(|update| update["sessionUpdate"] == "tool_call")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn an_empty_tool_result_is_sent_as_an_empty_string() {
+    let mock = Mock::start(vec![
+        a_tool("t1", "empty", "{}", "tool_use"),
+        a_text("ok", "end_turn"),
+    ]);
+    let mut config = config(&mock);
+
+    with_tool(&mut config, "empty", false);
+
+    let mut client = Client::start(config);
+    let session = client.open();
+    let id = client.prompt(&session, "go");
+
+    assert_eq!(stop_reason(&client.response(id)), "end_turn");
+
+    let result = &mock.posts()[1]["messages"][2]["content"][0];
+
+    assert_eq!(result["type"], "tool_result");
+    assert_eq!(result["content"], "", "{result}");
+    assert_eq!(result["is_error"], false);
+
+    let mock = Mock::start(vec![
+        openai_call("empty", Some("tool_calls")),
+        openai_text("ok", Some("stop")),
+    ]);
+    let mut config = openai_config(&mock);
+
+    with_tool(&mut config, "empty", false);
+
+    let mut client = Client::start(config);
+    let session = client.open();
+    let id = client.prompt(&session, "go");
+
+    assert_eq!(stop_reason(&client.response(id)), "end_turn");
+
+    let posts = mock.posts();
+    let result = posts[1]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|message| message["role"] == "tool")
+        .unwrap_or_else(|| panic!("no tool message: {}", posts[1]));
+
+    assert_eq!(result["tool_call_id"], "c1");
+    assert_eq!(result["content"], "", "{result}");
 }

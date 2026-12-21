@@ -21,6 +21,8 @@ pub enum Reply {
     Error(u16, &'static str),
     /// The head of a stream, then silence.
     Stall(String),
+    /// A chunked stream that loses its connection in the middle of the body: one chunk, never the closing one.
+    Cut(String),
     /// A keep-alive every 40 ms, for as long as the test runs.
     Drip,
     /// The request is taken and never answered.
@@ -55,6 +57,15 @@ pub fn respond(mut stream: TcpStream, reply: Reply, stop: &AtomicBool) {
             let _ = stream.write_all(
                 format!(
                     "HTTP/1.1 {status} Error\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .as_bytes(),
+            );
+        }
+        Reply::Cut(body) => {
+            let _ = stream.write_all(
+                format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\nconnection: close\r\n\r\n{:x}\r\n{body}\r\n",
                     body.len()
                 )
                 .as_bytes(),

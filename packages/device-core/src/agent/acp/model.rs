@@ -44,6 +44,17 @@ pub(super) fn shrunk(messages: &[Message], target: usize) -> Vec<Message> {
     copy
 }
 
+/// The longest pause before a retry.
+const MAX_PAUSE: Duration = Duration::from_secs(30);
+
+/// How long to wait before retry number `attempt` (the first is 1): `backoff`, twice that, and so on, never more than
+/// `MAX_PAUSE`. An `attempt` of 0 waits as the first does, and a huge one cannot overflow.
+fn pause_before(backoff: Duration, attempt: u32) -> Duration {
+    backoff
+        .saturating_mul(2u32.saturating_pow(attempt.saturating_sub(1)))
+        .min(MAX_PAUSE)
+}
+
 pub(super) enum CallError {
     Cancelled,
     Closed,
@@ -145,8 +156,7 @@ impl Agent {
                 {
                     transient += 1;
 
-                    let pause =
-                        (self.cfg.backoff * 2u32.pow(transient - 1)).min(Duration::from_secs(30));
+                    let pause = pause_before(self.cfg.backoff, transient);
                     let text = format!(
                         "{message}; trying again in {} s (try {transient} of {})",
                         pause.as_secs().max(1),
@@ -292,5 +302,31 @@ impl Agent {
         turn.call = 0;
 
         end
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_pause_is_twice_the_one_before_up_to_a_limit() {
+        let base = Duration::from_secs(2);
+        let seconds: Vec<u64> = (1..=6).map(|n| pause_before(base, n).as_secs()).collect();
+
+        assert_eq!(seconds, [2, 4, 8, 16, 30, 30]);
+        assert_eq!(
+            pause_before(Duration::from_millis(5), 3),
+            Duration::from_millis(20)
+        );
+    }
+
+    #[test]
+    fn a_pause_cannot_overflow_or_start_below_the_base() {
+        let base = Duration::from_secs(2);
+
+        assert_eq!(pause_before(base, 0), base);
+        assert_eq!(pause_before(base, u32::MAX), MAX_PAUSE);
+        assert_eq!(pause_before(Duration::MAX, 40), MAX_PAUSE);
     }
 }
