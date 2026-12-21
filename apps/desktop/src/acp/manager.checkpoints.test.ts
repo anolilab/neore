@@ -162,6 +162,30 @@ describe("a manager that records turns", () => {
         manager.killAll();
     });
 
+    it("keeps a session busy for a restore from the moment it ends until its agent's process has exited, and keeps it listed meanwhile", async () => {
+        const manager = make({ checkpoints: recorder() });
+        const id = await manager.startSession("fake", "Fake", scratch.work);
+        const root = { folderId: "folder-1" };
+
+        expect(manager.rootBusy(root)).toBe(false);
+
+        // `end()` marks the session ended at once; the process is still stopping.
+        const closing = manager.close(id);
+
+        expect(manager.snapshot(id).status).toBe("ended");
+        expect(manager.rootBusy(root)).toBe(true);
+
+        manager.remove(id);
+        expect(manager.rootBusy(root)).toBe(true);
+
+        await closing;
+
+        expect(manager.rootBusy(root)).toBe(false);
+        manager.remove(id);
+        expect(() => manager.snapshot(id)).toThrow();
+        manager.killAll();
+    });
+
     it("holds the hooks of the root's sessions quiet, and only theirs, until the hold is let go", async () => {
         const hold = vi.spyOn(HookRunner.prototype, "holdForRestore");
         const manager = make({ checkpoints: recorder() });

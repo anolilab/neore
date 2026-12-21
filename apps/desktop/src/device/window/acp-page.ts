@@ -11,8 +11,8 @@ import type { SignInStatus } from "../../acp/sign-in";
 import type { AcpConsent, AcpView, AcpWorktree, ImportSummary, NativeSessionView, PermissionView, SessionSnapshot, SessionSummary, ToolStatus } from "../../acp/types";
 import type { InterruptedRestore, ResumeAction } from "../checkpoint-resume";
 import type { CleanupWindow } from "./api";
-import { restoreRows } from "./checkpoint-restores";
-import { checkpointsConfirmation, checkpointsLabel as checkpointsText } from "./checkpoints-text";
+import { newestOnly, restoreRows } from "./checkpoint-restores";
+import { checkpointsAvailable, checkpointsConfirmation, checkpointsLabel as checkpointsText } from "./checkpoints-text";
 import type { CardAction } from "./cleanup-card";
 import { CLEANUP_EMPTY, cleanupActionKey, cleanupRows, cleanupSignature, parseCleanupDate } from "./cleanup-card";
 import { HooksPanelModel } from "./hooks-panel";
@@ -490,15 +490,21 @@ const deleteCheckpoints = (folder: Pick<AcpConsent, "folderId" | "folderLabel">)
     });
 };
 
-/** Reads the restores the app stopped in, and draws the folders again when they changed. Not through `guarded`: it must not clear a message the person has not read. */
-const refreshInterrupted = async (): Promise<void> => {
-    const found = await globalThis.neoreDevice.checkpointsInterrupted();
+/**
+ * Reads the restores the app stopped in, and draws the folders again when they changed. Not through `guarded`: it must not clear a message the person
+ * has not read. Overlapping reads (a change event while the person's own finish refreshes) keep the newest answer only.
+ */
+const refreshInterrupted = newestOnly(
+    async () => await globalThis.neoreDevice.checkpointsInterrupted(),
+    (found) => {
+        if (JSON.stringify(found) === JSON.stringify(state.interrupted)) {
+            return;
+        }
 
-    if (JSON.stringify(found) !== JSON.stringify(state.interrupted)) {
         state.interrupted = found;
         renderFolders();
-    }
-};
+    },
+);
 
 /**
  * Finishes or undoes a restore the app stopped in. The main process asks the person (a native question, Cancel by default) and answers with one
@@ -569,11 +575,18 @@ const renderFolders = (): void => {
                 const checkpointsBox = document.createElement("input");
                 const checkpointsLabel = document.createElement("label");
 
+                // eslint-disable-next-line n/no-unsupported-features/node-builtins -- this is a page in a window, not Node: it has `navigator`
+                const available = checkpointsAvailable(navigator.userAgent);
+
                 checkpointsBox.type = "checkbox";
-                checkpointsBox.checked = view.folderFeatures?.[folder.folderId]?.checkpoints === true;
-                checkpointsBox.addEventListener("change", () => setFolderFeature("checkpoints", folder.folderId, checkpointsConfirmation(folder.folderLabel), checkpointsBox.checked));
-                checkpointsLabel.append(checkpointsBox, checkpointsText(checkpointsBox.checked));
-                checkpointsLabel.setAttribute("aria-label", `Checkpoints for ${folder.folderPath}, ${checkpointsBox.checked ? "on" : "off"}`);
+                checkpointsBox.checked = available && view.folderFeatures?.[folder.folderId]?.checkpoints === true;
+                checkpointsBox.disabled = !available;
+
+                const switchWord = checkpointsBox.checked ? "on" : "off";
+
+                checkpointsBox.addEventListener("change", () => setFolderFeature("checkpoints", folder.folderId, checkpointsConfirmation(folder.folderLabel, available), checkpointsBox.checked));
+                checkpointsLabel.append(checkpointsBox, checkpointsText(checkpointsBox.checked, available));
+                checkpointsLabel.setAttribute("aria-label", `Checkpoints for ${folder.folderPath}, ${available ? switchWord : "not available on Windows"}`);
 
                 const row = item(folder.folderPath);
 

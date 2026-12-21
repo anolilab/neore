@@ -28,3 +28,22 @@ export const restoreRows = (entries: ReadonlyArray<InterruptedRestore> | undefin
             ...(entry.worktreeId !== undefined && { worktreeId: entry.worktreeId }),
         };
     });
+
+/**
+ * A refresh whose answer is used only if no newer refresh was started meanwhile. Overlapping reads can finish out of order; the one started last
+ * is the newer observation, so an older answer that arrives after it (and would draw a row the person has since finished) is dropped.
+ */
+export const newestOnly = <Value>(read: () => Promise<Value>, apply: (value: Value) => void): (() => Promise<void>) => {
+    let latest = 0;
+
+    return async () => {
+        latest += 1;
+
+        const mine = latest;
+        const value = await read();
+
+        if (mine === latest) {
+            apply(value);
+        }
+    };
+};

@@ -137,7 +137,9 @@ export class Checkpoints {
 
             try {
                 const index = await store.readIndex();
-                const before = await this.record(root, store, id, "before", latestTree(index.checkpoints));
+                // The folder's own ignore files, read now: a rule the person edited since the last turn applies at once. (The `after` of the turn still takes
+                // the rules of this `before`, so a rule the agent adds during the turn does not hide what it changed.)
+                const before = await this.record(root, store, id, "before", undefined);
 
                 index.checkpoints.push({ before, capturedAt: this.deps.clock(), id, sessionId: turn.sessionId, state: "ready", turnId: turn.turnId });
                 await store.writeIndex(index);
@@ -308,13 +310,13 @@ export class Checkpoints {
     }
 
     /** Goes back to the state the folder held just before a restore, for the files that restore changed. */
-    public async undo(root: CheckpointRoot, restoreId: string): Promise<ApplyResult | undefined> {
+    public async undo(root: CheckpointRoot, restoreId: string, states: ReadonlyArray<Journal["state"]> = ["applying", "done", "partly"]): Promise<ApplyResult | undefined> {
         return await this.deps.locks.run(lockKeyOf(root), async () => {
             if (this.blockedFor(root) !== undefined) {
                 return undefined;
             }
 
-            const found = await this.journalOf(root, restoreId, ["applying", "done", "partly"]);
+            const found = await this.journalOf(root, restoreId, states);
 
             // The journal of an undo is finished, not undone in turn.
             return found === undefined || found.journal.undoOf !== undefined
@@ -333,7 +335,8 @@ export class Checkpoints {
      * switch is off, run under the root's lock with its hooks quiet. A restore that is not interrupted any more (or never was) is `checkpoint_gone`.
      */
     public async resume(root: CheckpointRoot, restoreId: string, action: "finish" | "undo"): Promise<ApplyOutcome> {
-        const result = action === "finish" ? await this.finish(root, restoreId) : await this.undo(root, restoreId);
+        // Judged under the lock `undo` takes: a row drawn while a Finish was still running must not undo the restore that Finish has completed since.
+        const result = action === "finish" ? await this.finish(root, restoreId) : await this.undo(root, restoreId, ["applying"]);
 
         if (result !== undefined) {
             return { result, status: "done" };

@@ -176,6 +176,11 @@ export interface CommandOptions {
     refused?: (send: LapsedSend, reason: string) => void;
 }
 
+/** An error from a receipt write that failed after the file was replaced, and only making that durable failed: the file now holds the new content. */
+const renamedError = (cause: unknown): Error => Object.assign(new Error("the receipt log was replaced but its folder could not be synced", { cause }), { renamed: true });
+
+const isRenamed = (error: unknown): boolean => error instanceof Error && "renamed" in error;
+
 export const ACCEPTED = "accepted";
 /** The reason a send with account guidance is refused while the person's switch for it is off; the core refuses with the same token. */
 export const CONTEXT_OFF = "context_off";
@@ -186,6 +191,9 @@ const CLONE_INTERRUPTED = "the app restarted before the clone finished, so the f
 
 /** What a redelivered restore is refused with when the app went down before it ended: files may or may not have been put back. A fixed phrase the backend maps. */
 export const RESTORE_INTERRUPTED = "interrupted";
+
+/** What a restore whose answer the core would not sign is refused with: the backend reads any word it does not know as a failure. */
+const RESTORE_FAILED = "failed";
 
 /** What a redelivered commit is refused with when the app went down before it ended: the commit or the push may or may not have been made. */
 export const COMMIT_INTERRUPTED = "the app restarted before the commit finished, so the commit or the push may or may not have been made";
@@ -353,7 +361,7 @@ export class HostCommands {
 
         // A restore's document: the plan's list held in memory, or an apply's phrase and counts kept in the receipt as the detail.
         if (list !== undefined || (detail !== undefined && parsedEnvelope(envelope).tool === "acp_restore")) {
-            return this.signList(envelope, signature, (list ?? detail) as string);
+            return await this.signList(prepared.callId, envelope, signature, (list ?? detail) as string);
         }
 
         return JSON.parse(detail === undefined ? core.acpSign(envelope, signature, outcome) : core.acpSignDetail(envelope, signature, detail)) as Signed;
@@ -449,14 +457,27 @@ export class HostCommands {
         return list;
     }
 
-    private signList(envelope: string, signature: string, body: string): Signed {
+    private async signList(callId: string, envelope: string, signature: string, body: string): Promise<Signed> {
         const { core } = this.options;
 
         try {
             return JSON.parse(core.acpSignList(envelope, signature, body)) as Signed;
         } catch {
-            // A document the core will not sign is never sent as it is: the call is refused with a word the backend reads as a failure.
-            return JSON.parse(core.acpSign(envelope, signature, "failed")) as Signed;
+            // A document the core will not sign is never sent as it is: the call is refused with a word the backend reads as a failure. The receipt says so
+            // before the answer leaves, so a redelivery signs the same refusal and not a bare `accepted`.
+            const receipt = this.receipts.get(callId);
+
+            if (receipt !== undefined) {
+                receipt.refusal = RESTORE_FAILED;
+
+                try {
+                    await this.persist();
+                } catch {
+                    // In memory it already holds for this run; a restart reads the receipt the call was received with (`interrupted`), which is no success either.
+                }
+            }
+
+            return JSON.parse(core.acpSign(envelope, signature, RESTORE_FAILED)) as Signed;
         }
     }
 
@@ -541,6 +562,8 @@ export class HostCommands {
             outcome = (error as Error).message.slice(0, 200) || "refused";
         }
 
+        const retained = typeof outcome !== "string" && "list" in outcome && outcome.keep === true;
+
         if (typeof outcome !== "string" && "list" in outcome) {
             if (outcome.keep === true) {
                 outcome = acceptedWith(outcome.list);
@@ -570,12 +593,45 @@ export class HostCommands {
         try {
             await this.persist();
             this.revoking.delete(call.callId);
-        } catch {
+        } catch (error) {
             // The outcome is still signed. Without it on disk, a redelivery after a restart reads as carried out
             // (or, for a command acted on, runs again from its envelope: see the header on the window).
+            return await this.afterFailedWrite(call.callId, outcome, error, retained);
         }
 
         return outcome;
+    }
+
+    /**
+     * A restore's result is advertised as replayable only once it is durable, so when its receipt could not be written the answer is `interrupted`, and the
+     * answer sent must be what a restart reads. If the write failed before the receipt file was replaced, the disk still holds the receipt the call was
+     * received with: `interrupted`. If it failed after (the folder sync), the disk holds the result, so the receipt is written again as `interrupted`;
+     * when that write fails before its own replacement the disk still holds the result, and then the result is the answer.
+     */
+    private async afterFailedWrite(callId: string, result: string, failure: unknown, retained: boolean): Promise<string> {
+        const receipt = this.receipts.get(callId);
+
+        if (!retained || receipt === undefined) {
+            return result;
+        }
+
+        receipt.refusal = RESTORE_INTERRUPTED;
+
+        if (!isRenamed(failure)) {
+            return RESTORE_INTERRUPTED;
+        }
+
+        try {
+            await this.persist();
+        } catch (error) {
+            if (!isRenamed(error)) {
+                receipt.refusal = result;
+
+                return result;
+            }
+        }
+
+        return RESTORE_INTERRUPTED;
     }
 
     /** A replay that fails is logged, and {@link verifyLog} is told: a delivery waits for it and must not wait for ever. */
@@ -839,6 +895,11 @@ export class HostCommands {
         }
 
         await rename(`${receiptFile}.tmp`, receiptFile);
-        await syncDirectory(path.dirname(receiptFile));
+
+        try {
+            await syncDirectory(path.dirname(receiptFile));
+        } catch (error) {
+            throw renamedError(error);
+        }
     }
 }

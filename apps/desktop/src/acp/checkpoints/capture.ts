@@ -5,7 +5,7 @@ import { lstat, mkdir, mkdtemp, open, readdir, readlink, rm, writeFile } from "n
 import path from "node:path";
 
 import type { SecretTest } from "./exclude";
-import { awkwardName, GIT_ENTRY, MAX_FILE_BYTES, MAX_FILES, MAX_NEW_BYTES, MAX_RULES_BYTES } from "./exclude";
+import { awkwardName, GIT_ENTRY, MAX_FILE_BYTES, MAX_FILES, MAX_NEW_BYTES, MAX_PATH_BYTES, MAX_RULES_BYTES } from "./exclude";
 import type { RunGit } from "./git";
 import { GitError } from "./git";
 import { orUndefined } from "./quiet";
@@ -274,7 +274,8 @@ const candidatesOf = async (walk: Walk, folder: string, listing: ReadonlyArray<D
 
         if (item.name === GIT_ENTRY) {
             skipped.set(relativePath, "git");
-        } else if (awkwardName(item.name)) {
+        } else if (awkwardName(item.name) || Buffer.byteLength(relativePath) > MAX_PATH_BYTES) {
+            // The writer refuses a path that long, and the core would not sign a list that held one: it is not recorded, so it is never a row.
             skipped.set(relativePath, "name");
         } else if (options.isSecret(relativePath)) {
             skipped.set(relativePath, "secret");
