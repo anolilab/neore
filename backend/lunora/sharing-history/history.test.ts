@@ -241,7 +241,7 @@ describe("the export", () => {
         const asActor = (await page(ALICE, "actor")).page;
         const asSubject = (await page(ALICE, "subject")).page;
 
-        expect(asActor.map((row) => row.kind).toSorted(compareStrings)).toEqual(["thread.access_removed", "thread.invite_accepted"]);
+        expect(asActor.map((row) => String(row.kind)).toSorted(compareStrings)).toEqual(["thread.access_removed", "thread.invite_accepted"]);
         expect(asActor.find((row) => row.kind === "thread.access_removed")).toMatchObject({ levelFrom: "write", otherParty: "another member", role: "actor" });
         // The row where she is both is exported once, as the actor.
         expect(asActor.find((row) => row.kind === "thread.invite_accepted")).not.toHaveProperty("otherParty");

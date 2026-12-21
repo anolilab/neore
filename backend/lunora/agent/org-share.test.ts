@@ -1,3 +1,4 @@
+/* eslint-disable unicorn/no-await-expression-member */
 /**
  * Sharing a chat with its organization (`org-share.ts`, whose state table these tests walk) and ending the share: every refusal, and
  * every path that makes the chat or the membership go. Procedures run as the caller (`withIdentity`, no active organization in the
