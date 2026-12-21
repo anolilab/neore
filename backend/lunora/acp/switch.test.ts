@@ -534,6 +534,22 @@ describe("the restore notice beside a pending handoff", () => {
     });
 });
 
+describe("the restore notice across a switch", () => {
+    it("is still owed after a switch to another agent of the same thread, and the new session's first prompt carries it", async () => {
+        const { RESTORE_NOTICE } = await import("./lib/restore-notice");
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const [first] = await rows("acpSessions", { threadId });
+
+        await run(async (ctx) => await ctx.db.patch("acpSessions", first?._id, { restoreNoticePending: true }));
+        await switchTo(threadId, hostTarget(device, CODEX));
+        await openStartedSession(device, threadId);
+
+        expect((await sendText(threadId, "carry on")).outcome).toBe("sent");
+        expect((await acpSends()).at(-1)).toContain(RESTORE_NOTICE);
+    });
+});
+
 describe("an edit across a switch", () => {
     it("is refused for a prompt sent to the thread's earlier agent, and nothing is saved or sent", async () => {
         const device = await pairedDevice(ownerId);

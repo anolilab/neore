@@ -184,14 +184,10 @@ export const recordRestoreEnd = async (
     userId: string,
     last: NonNullable<Doc<"acpCheckpoints">["lastRestore"]>,
     restored: boolean,
-): Promise<Doc<"acpCheckpoints"> | undefined> => {
+): Promise<void> => {
     const row = await ctx.db.acpCheckpoints.findFirst({ where: { checkpointId } });
 
-    if (!row || row.userId !== userId) {
-        return undefined;
+    if (row && row.userId === userId) {
+        await patchRow(ctx.db, "acpCheckpoints", row, { lastRestore: last, ...(restored && { state: "restored" as const }) });
     }
-
-    await patchRow(ctx.db, "acpCheckpoints", row, { lastRestore: last, ...(restored && { state: "restored" as const }) });
-
-    return row;
 };

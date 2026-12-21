@@ -581,12 +581,6 @@ const applyTurnPost = async (
             await ctx.db.patch("acpSessions", session._id, { handoffSentAt: now });
         }
 
-        // The turn whose prompt carried the notice that files were restored is the agent's proof of having it: the marker is cleared only now, so a
-        // prompt withdrawn before it ran leaves the notice pending. No restore can end while a turn is live, so none sets it again in between.
-        if (event.kind === "turn_start" && stream.carriesRestoreNotice === true && session.restoreNoticePending === true) {
-            await ctx.db.patch("acpSessions", session._id, { restoreNoticePending: false });
-        }
-
         if (event.kind === "checkpoint") {
             await recordCheckpointEvent(ctx, { event, messageId: stream.messageId, session, turnId }, now);
         }
@@ -606,6 +600,12 @@ const applyTurnPost = async (
                         contextSentAt: now,
                         contextStamp: stream.contextStamp,
                     });
+                }
+
+                // The same proof for the notice that files were restored: `turn_start` only says the computer has the prompt, which it may queue behind a
+                // busy turn and drop before the agent runs it. No restore can end while a turn is live, so none sets the marker again in between.
+                if (stream.carriesRestoreNotice === true && session.restoreNoticePending === true) {
+                    await ctx.db.patch("acpSessions", session._id, { restoreNoticePending: false });
                 }
             }
         }

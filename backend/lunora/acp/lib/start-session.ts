@@ -2,6 +2,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { createAcpCall, type AcpCallResult } from "../../devices/lib/acp-call";
 import { type DeviceTaintSource, mergeTaint } from "../../devices/lib/taint";
+import { sessionOfThread } from "./sessions";
 import { type WorktreeAsk, worktreeStartFor } from "./worktree";
 
 /**
@@ -39,6 +40,10 @@ export const openHostSession = async (
     // Before the row: a refusal leaves nothing behind, and a start that needs a worktree is never sent without its key.
     const worktree = await worktreeStartFor(ctx, { ...(args.worktree !== undefined && { ask: args.worktree }), device, folderId: offer.folderId, threadId });
 
+    // The thread's files were restored since its agent last took a prompt: the next session of the same thread (a switch of agent, a clear) is owed the notice too.
+    const previous = await sessionOfThread(ctx, threadId);
+    const restoreNoticeOwed = previous?.restoreNoticePending === true;
+
     // lunora-advisor-exempt owner_field_from_args_not_auth -- a helper, not a procedure: `userId` is the owner each caller checked the device and thread against (`startHostSessionFor` takes `ctx.user.userId`)
     await ctx.db.insert("acpSessions", {
         agentKey: offer.agentKey,
@@ -57,6 +62,7 @@ export const openHostSession = async (
         // The computer marks a session it restores or forks as one whose requests only its own window may allow (`device-core`
         // `acp_prepare`): the row says so too, so the web and the phone are not offered an allow it would refuse.
         ...((forkSessionId !== undefined || nativeSessionId !== undefined) && { restored: true }),
+        ...(restoreNoticeOwed && { restoreNoticePending: true }),
         status: "starting",
         ...(taintedBy.length > 0 && { taintedBy }),
         threadId,

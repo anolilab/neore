@@ -14,13 +14,13 @@ import { LunoraError, v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { ACP_CLEARED } from "../acp/lib/constants";
-import { onAcpCallEnded, recordRemovedDeviceOptions } from "../acp/lib/calls";
+import { onAcpCallEnded, recordRemovedDeviceOptions, REFUSAL_PREFIX } from "../acp/lib/calls";
 import { clearPlansOfDevice } from "../acp/lib/checkpoint-rows";
 import { COMMIT_LOCKED_REASON, COMMIT_OUTDATED_REASON } from "../acp/lib/commit-input";
 import { projectOfContextStamp } from "../acp/lib/context-stamp";
 import { hasOpenCommit } from "../acp/lib/open-commit";
 import { restoreOutputToKeep } from "../acp/lib/restore-end";
-import { RESTORE_BUSY_REASON, RESTORE_LOCKED_REASON } from "../acp/lib/restore-reasons";
+import { phraseOfRefusal, RESTORE_BUSY_REASON, RESTORE_LOCKED_REASON } from "../acp/lib/restore-reasons";
 import { liveHostStream } from "../acp/lib/waiting-requests";
 import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE, OUTDATED_NOTICE } from "../acp/lib/start";
 import { callerSignInStanding } from "../auth/lib/caller-session";
@@ -56,6 +56,7 @@ import {
     expireOpenCalls,
     inputWithoutContext,
     isAcpTool,
+    isCheckpointCapable,
     isContextCapable,
     isDeviceOutdated,
     isForwardPhase,
@@ -668,13 +669,18 @@ const commitRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, devi
 };
 
 /**
- * Why a queued restore is not handed out as it stands now, or `undefined`: the chat was locked or removed since, a turn started on it (a prompt typed on
- * the computer is not held by the send guard), or a commit began. A restore writes the person's files, so it is judged again at its first hand-out;
- * one whose lease lapsed while it ran is claimed again and not judged, since it may be half done and its result is wanted.
+ * Why a queued restore is not handed out as it stands now, or `undefined`: the computer reports a protocol that no longer answers it (an older build
+ * never signs a result for it), the chat was locked or removed since, a turn started on it (a prompt typed on the computer is not held by the send guard),
+ * or a commit began. A restore writes the person's files, so it is judged again at its first hand-out; one whose lease lapsed while it ran is claimed
+ * again and not judged, since it may be half done and its result is wanted.
  */
-const restoreRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">): Promise<string | undefined> => {
+const restoreRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<string | undefined> => {
     if (call.toolName !== "acp_restore" || call.threadId === undefined) {
         return undefined;
+    }
+
+    if (!isCheckpointCapable(device)) {
+        return OUTDATED_NOTICE;
     }
 
     const thread = await ctx.db.threads.findFirst({ where: { _id: call.threadId, userId: call.userId } });
@@ -789,7 +795,7 @@ export const claimDeviceCall = authMutation
         }
 
         // Only a first hand-out is judged again, as a commit's: a restore whose lease lapsed while it ran is claimed again and its result is wanted.
-        const restoreRefusal = call.claimedAt === undefined ? await restoreRefusalNow(ctx, call) : undefined;
+        const restoreRefusal = call.claimedAt === undefined ? await restoreRefusalNow(ctx, call, device) : undefined;
 
         if (restoreRefusal !== undefined) {
             await refuseClaim(ctx, call, restoreRefusal, now);
@@ -881,15 +887,26 @@ export const completeDeviceCall = authMutation
 
         const { now } = ctx;
         const output = typeof result.output === "string" ? capUtf8(result.output, MAX_DEVICE_OUTPUT_BYTES) : undefined;
-        const error = typeof result.error === "string" ? result.error.slice(0, 1000) : undefined;
+        const signedError = typeof result.error === "string" ? result.error.slice(0, 1000) : undefined;
         const decision = typeof result.decision === "string" && DECISIONS.has(result.decision) ? result.decision : undefined;
         const exitCode = typeof result.exitCode === "number" && Number.isSafeInteger(result.exitCode) ? result.exitCode : undefined;
 
         const status = result.status as "completed" | "denied" | "failed";
         const isRestore = call.toolName === "acp_restore";
-        // A restore's answer is never kept as the computer sent it: only a completed dry run's closed document stays, and only until it is acknowledged or
-        // ten minutes pass (`acp/lib/restore-end.ts`); an apply's phrase and counts go to its checkpoint, a failed or malformed answer is dropped.
-        const keptRestoreOutput = isRestore ? restoreOutputToKeep(call.input, status, output?.text) : undefined;
+        // A restore's reason is kept as one of the fixed phrases, never as the computer worded it: the call is listed and exported, and free text there could
+        // name a path. The audit list and the export show it as it is stored.
+        const error = isRestore && signedError !== undefined ? phraseOfRefusal(signedError.replace(REFUSAL_PREFIX, "")) : signedError;
+        // A restore's answer is never kept as the computer sent it: only its closed document stays (a dry run's list until it is acknowledged or ten minutes
+        // pass, an apply's phrase and counts), and none for a thread deleted since the call was claimed (`acp/lib/restore-end.ts`).
+        const restoreThread = isRestore && call.threadId !== undefined ? await ctx.db.threads.findFirst({ where: { _id: call.threadId, userId } }) : null;
+        const keptRestoreOutput = isRestore
+            ? restoreOutputToKeep(
+                  call.input,
+                  status,
+                  output?.text,
+                  restoreThread !== null && restoreThread.deleted !== true && restoreThread.deletingAt === undefined,
+              )
+            : undefined;
 
         await ctx.db.patch("deviceCalls", call._id, {
             completedAt: now,

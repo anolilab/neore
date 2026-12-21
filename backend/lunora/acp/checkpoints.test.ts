@@ -53,6 +53,8 @@ const devicesGdpr = await import("../devices/gdpr");
 const { signDevicePayload } = await import("../devices/lib/signing");
 const { CHECKPOINT_KEEP_MS, CHECKPOINTS_PER_THREAD, RESTORE_PLAN_KEEP_MS } = await import("./lib/constants");
 const { RESTORE_LOCKED_REASON } = await import("./lib/restore-reasons");
+const { OUTDATED_NOTICE } = await import("./lib/start");
+const { HOUSEKEEPING_HORIZON_MS, HOUSEKEEPING_IDLE_INTERVAL_MS } = await import("../lib/shard-housekeeping");
 const { applyHostEvents } = await import("./ingest");
 const calls = await import("./calls");
 const commit = await import("./commit");
@@ -179,16 +181,23 @@ const readPlan = async (threadId: string, callId: string, userId = ownerId) =>
 const acknowledge = async (threadId: string, callId: string, userId = ownerId) =>
     await as(userId).mutation(checkpoints.acknowledgeRestorePlan as never, { callId, threadId } as never);
 
-/** The computer's answer to a call: claims it, then reports `fields` over the call's signed result. */
-const answer = async (device: Device, callId: string, fields: Record<string, unknown>) => {
+const claim = async (device: Device, callId: string) =>
     await as(ownerId).mutation(devices.claimDeviceCall as never, { callId, deviceId: device.deviceId } as never);
 
+/** The computer's signed result of a call it already claimed. */
+const complete = async (device: Device, callId: string, fields: Record<string, unknown>) => {
     const payload = JSON.stringify({ callId, deviceId: device.deviceId, kind: "result", v: 1, ...fields });
 
     await as(ownerId).mutation(
         devices.completeDeviceCall as never,
         { callId, deviceId: device.deviceId, payload, signature: await signDevicePayload(device.secret, "result", payload) } as never,
     );
+};
+
+/** The computer's answer to a call: claims it, then reports `fields` over the call's signed result. */
+const answer = async (device: Device, callId: string, fields: Record<string, unknown>) => {
+    await claim(device, callId);
+    await complete(device, callId, fields);
 };
 
 const answerPlan = async (device: Device, callId: string, document: unknown = PLANNED) =>
@@ -652,7 +661,7 @@ describe("the list of paths", () => {
         expect(await readPlan(threadId, callId)).toEqual({ phrase: "too_many", state: "refused" });
     });
 
-    it("is blanked at once for an apply, whose phrase and counts go to its checkpoint and which marks the agent's notice", async () => {
+    it("is never held by an apply, which keeps only its phrase and counts, on its checkpoint and on its own call, and marks the agent's notice", async () => {
         const { callId: planId, device, messageId, threadId } = await planned();
 
         await answerPlan(device, planId);
@@ -663,7 +672,7 @@ describe("the list of paths", () => {
 
         const [row] = await rows("acpCheckpoints");
 
-        expect((await callRow(callId)).output).toBe("");
+        expect(JSON.parse((await callRow(callId)).output as string)).toEqual({ counts: { restored: 3, skipped: 1 }, phrase: "restored" });
         expect(row).toMatchObject({ lastRestore: { counts: { restored: 3, skipped: 1 }, phrase: "restored" }, state: "restored" });
         expect((await session(threadId)).restoreNoticePending).toBe(true);
         expect(
@@ -720,6 +729,85 @@ describe("the list of paths", () => {
 
         await answer(device, other.callId, { error: "something the list does not have", status: "failed" });
         expect((await rows("acpCheckpoints"))[0]?.lastRestore).toMatchObject({ phrase: "failed" });
+    });
+
+    it("is not kept when the thread was deleted before the computer answered", async () => {
+        const { callId, device, threadId } = await planned();
+
+        await claim(device, callId);
+        await run(async (ctx) => await ctx.runMutation(deleteSessionsOfThread, { threadId } as never));
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { deleted: true }));
+        await complete(device, callId, { output: JSON.stringify(PLANNED), status: "completed" });
+
+        expect((await callRow(callId)).output).toBe("");
+        expect(await everything()).not.toContain(PATH);
+    });
+
+    it("does not count a failed call as a restore because its reason says so", async () => {
+        const { callId: planId, device, messageId, threadId } = await planned();
+
+        await answerPlan(device, planId);
+
+        for (const reason of ["restored", "partly_restored"]) {
+            const { callId } = (await apply(threadId, messageId)) as { callId: string };
+
+            await answer(device, callId, { error: reason, status: "failed" });
+        }
+
+        expect((await rows("acpCheckpoints"))[0]).toMatchObject({ lastRestore: { phrase: "failed" }, state: "ready" });
+        expect((await session(threadId)).restoreNoticePending).toBeUndefined();
+    });
+
+    it("still marks the agent's notice when the checkpoint was dropped by retention before the answer came", async () => {
+        const { callId: planId, device, messageId, threadId } = await planned();
+
+        await answerPlan(device, planId);
+
+        const { callId } = (await apply(threadId, messageId)) as { callId: string };
+
+        await claim(device, callId);
+        await run(async (ctx) => {
+            const [row] = (await ctx.db.acpCheckpoints.findMany({ where: { threadId } })).page;
+
+            await ctx.db.delete("acpCheckpoints", row._id);
+        });
+        await complete(device, callId, { output: JSON.stringify({ counts: { restored: 1, skipped: 0 }, phrase: "restored" }), status: "completed" });
+
+        expect((await session(threadId)).restoreNoticePending).toBe(true);
+    });
+
+    it("keeps no text the computer signed as a reason beyond the fixed phrase: a path in an error is never stored, listed or exported", async () => {
+        const { callId, device, threadId } = await planned();
+
+        await answer(device, callId, { error: `could not read ${PATH}`, status: "failed" });
+
+        expect((await callRow(callId)).error).toBe("failed");
+        expect(await readPlan(threadId, callId)).toEqual({ phrase: "failed", state: "failed" });
+        expect(await everything()).not.toContain(PATH);
+
+        const listed = (await as(ownerId).query(devices.listDeviceCalls as never, {} as never)) as Row[];
+        const exported = await run(async (ctx) => await ctx.runQuery(devicesGdpr.collectDevicesForExport, { userId: ownerId } as never));
+
+        expect(JSON.stringify(listed)).not.toContain(PATH);
+        expect(JSON.stringify(exported)).not.toContain(PATH);
+    });
+
+    it("reads back what each apply did by its own call, whatever a later apply left on the checkpoint", async () => {
+        const { callId: planId, device, messageId, threadId } = await planned();
+
+        await answerPlan(device, planId);
+
+        const first = (await apply(threadId, messageId)) as { callId: string };
+
+        await answer(device, first.callId, { output: JSON.stringify({ counts: { restored: 3, skipped: 1 }, phrase: "restored" }), status: "completed" });
+
+        const second = (await apply(threadId, messageId)) as { callId: string };
+
+        await answer(device, second.callId, { output: JSON.stringify({ phrase: "folder_changed" }), status: "completed" });
+
+        expect(await readPlan(threadId, first.callId)).toEqual({ counts: { restored: 3, skipped: 1 }, phrase: "restored", state: "done" });
+        expect(await readPlan(threadId, second.callId)).toEqual({ phrase: "folder_changed", state: "refused" });
+        expect((await rows("acpCheckpoints"))[0]?.lastRestore).toMatchObject({ phrase: "folder_changed" });
     });
 
     it("is blanked when the computer is removed, though the call is no longer open", async () => {
@@ -826,6 +914,29 @@ describe("what runs beside a restore", () => {
         expect(await rows("deviceCalls", { toolName: "acp_send" })).toHaveLength(0);
     });
 
+    it("is judged again when the computer first takes it: a computer that now reports an older protocol is handed nothing", async () => {
+        const { device, threadId } = await readySession();
+        const { messageId } = await recordedTurn(device, threadId, 1);
+        const { callId } = (await plan(threadId, messageId)) as { callId: string };
+        const payload = JSON.stringify({
+            acpOffers: [OFFER],
+            deviceId: device.deviceId,
+            issuedAt: Date.now() + 5000,
+            kind: "manifest",
+            protocol: MIN_CHECKPOINT_PROTOCOL - 1,
+            tools: [],
+            v: 1,
+        });
+
+        await as(ownerId).mutation(
+            devices.updateDeviceManifest as never,
+            { deviceId: device.deviceId, payload, signature: await signDevicePayload(device.secret, "manifest", payload) } as never,
+        );
+
+        expect(await claim(device, callId)).toEqual({ claimed: false });
+        expect(await callRow(callId)).toMatchObject({ error: OUTDATED_NOTICE, status: "failed" });
+    });
+
     it("is judged again when the computer first takes it: a chat locked since ends the call and nothing is handed out", async () => {
         const { device, threadId } = await readySession();
         const { messageId } = await recordedTurn(device, threadId, 1);
@@ -896,8 +1007,13 @@ describe("the one fixed notice", () => {
         expect(stream?.carriesRestoreNotice).toBe(true);
         expect(stream?.carriesHandoff).toBeUndefined();
 
-        await post(device, threadId, stream?.hostTurnId as string, 0, [
-            { kind: "turn_start", text: "carry on" },
+        await post(device, threadId, stream?.hostTurnId as string, 0, [{ kind: "turn_start", text: "carry on" }]);
+
+        // The computer has the prompt, the agent has not: the notice is still owed.
+        expect((await session(threadId)).restoreNoticePending).toBe(true);
+
+        await post(device, threadId, stream?.hostTurnId as string, 1, [
+            { kind: "text", text: "on it" },
             { kind: "turn_end", reason: "finished" },
         ]);
 
@@ -909,14 +1025,19 @@ describe("the one fixed notice", () => {
         expect(await lastSend()).toBe("and again");
     });
 
-    it("stays owed when the prompt that carried it was never opened by the agent", async () => {
-        const { threadId } = await restored();
+    it("stays owed when the prompt that carried it was received by the computer and withdrawn before the agent ran it", async () => {
+        const { device, threadId } = await restored();
 
         await sendText(threadId, "first try");
 
         const [stream] = await rows("persistentStreams", { status: "pending", threadId });
 
-        await run(async (ctx) => await ctx.db.patch("persistentStreams", stream?._id, { hostState: "ended", status: "error" }));
+        // The computer queued the prompt behind a busy turn and posted its start; the person withdrew it, and the turn ended with no agent output.
+        await post(device, threadId, stream?.hostTurnId as string, 0, [
+            { kind: "turn_start", text: "first try" },
+            { kind: "turn_end", reason: "cancelled" },
+        ]);
+
         expect((await session(threadId)).restoreNoticePending).toBe(true);
         expect(await sendText(threadId, "second try")).toMatchObject({ outcome: "sent" });
         expect(await lastSend()).toBe(`${RESTORE_NOTICE}\n\nsecond try`);
@@ -1013,6 +1134,10 @@ describe("an edit or a resend of an earlier prompt", () => {
 });
 
 describe("retention", () => {
+    it("expires a checkpoint before a shard that stopped being used leaves the daily housekeeping, so the last one is not kept for good", () => {
+        expect(CHECKPOINT_KEEP_MS + HOUSEKEEPING_IDLE_INTERVAL_MS).toBeLessThanOrEqual(HOUSEKEEPING_HORIZON_MS);
+    });
+
     it("drops the rows past 30 days with the list of paths their dry run still held, and keeps the newer ones", async () => {
         const { device, threadId } = await readySession();
         const { messageId } = await recordedTurn(device, threadId, 1);

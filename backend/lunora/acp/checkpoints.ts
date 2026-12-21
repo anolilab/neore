@@ -21,6 +21,7 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
+import type { Doc } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 import type { MutationCtx } from "../_generated/server";
 import { createAcpCall } from "../devices/lib/acp-call";
@@ -36,7 +37,7 @@ import { REFUSAL_PREFIX } from "./lib/calls";
 import { ownHostThread } from "./lib/host-thread";
 import { hasOpenFileWork } from "./lib/open-calls";
 import { phraseOfRefusal } from "./lib/restore-reasons";
-import { isAnswer, parseRestoreOutput, RESTORE_PLAN_MAX_ROWS } from "./lib/restore-result";
+import { isAnswer, parseRestoreOutput, RESTORE_PLAN_MAX_ROWS, restoredFiles } from "./lib/restore-result";
 import { sessionOfThread } from "./lib/sessions";
 import { HOST_START_OUT_OF_SCOPE } from "./lib/start";
 import { liveHostStream } from "./lib/waiting-requests";
@@ -276,9 +277,18 @@ export const getRestorePlan = authQuery
     .input({ callId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
     .output(
         v.object({
+            counts: v.optional(v.object({ restored: v.number(), skipped: v.number() })),
             paths: v.optional(v.array(vPlanRow)),
             phrase: v.optional(vRestoreEndPhrase),
-            state: v.union(v.literal("cleared"), v.literal("failed"), v.literal("planned"), v.literal("refused"), v.literal("running"), v.literal("unknown")),
+            state: v.union(
+                v.literal("cleared"),
+                v.literal("done"),
+                v.literal("failed"),
+                v.literal("planned"),
+                v.literal("refused"),
+                v.literal("running"),
+                v.literal("unknown"),
+            ),
             token: v.optional(v.string()),
         }),
     )
@@ -287,30 +297,42 @@ export const getRestorePlan = authQuery
         const callId = ctx.db.normalizeId("deviceCalls", args.callId);
         const call = callId ? await ctx.db.deviceCalls.findFirst({ where: { _id: callId, threadId: args.threadId, toolName: "acp_restore", userId } }) : null;
         const thread = call && !impersonatedBy ? await ownHostThread(ctx, args.threadId, userId) : null;
+        const result = !call || !thread || thread.deletingAt !== undefined || isThreadLocked(thread) ? { state: "unknown" as const } : restoreReadOf(call);
 
-        if (!call || !thread || thread.deletingAt !== undefined || isThreadLocked(thread)) {
-            return { state: "unknown" as const };
-        }
+        ctx.log.event("acp.get_restore_plan", { state: result.state });
 
-        if (call.status === "pending" || call.status === "claimed") {
-            return { state: "running" as const };
-        }
-
-        if (call.status === "completed") {
-            const document = parseRestoreOutput(call.output);
-
-            if (document?.phrase === "planned" && document.paths !== undefined && document.token !== undefined) {
-                return { paths: document.paths, state: "planned" as const, token: document.token };
-            }
-
-            return isAnswer(document) ? { phrase: document.phrase, state: "refused" as const } : { state: "cleared" as const };
-        }
-
-        return {
-            phrase: call.status === "expired" ? ("no_answer" as const) : phraseOfRefusal((call.error ?? "").replace(REFUSAL_PREFIX, "")),
-            state: "failed" as const,
-        };
+        return result;
     });
+
+/** What a restore call the caller owns reads as: running, its dry run's list, how an apply ended, or the fixed phrase it was refused or failed with. */
+const restoreReadOf = (call: Doc<"deviceCalls">) => {
+    if (call.status === "pending" || call.status === "claimed") {
+        return { state: "running" as const };
+    }
+
+    if (call.status === "completed") {
+        const document = parseRestoreOutput(call.output);
+
+        if (document?.phrase === "planned" && document.paths !== undefined && document.token !== undefined) {
+            return { paths: document.paths, state: "planned" as const, token: document.token };
+        }
+
+        if (!isAnswer(document)) {
+            return { state: "cleared" as const };
+        }
+
+        // An apply that put files back reads as done, with its counts: the answer is kept against its own call, so a client that asked reads its own result
+        // however many restores of the checkpoint came after it.
+        return restoredFiles(document.phrase) && document.counts !== undefined
+            ? { counts: document.counts, phrase: document.phrase, state: "done" as const }
+            : { phrase: document.phrase, state: "refused" as const };
+    }
+
+    return {
+        phrase: call.status === "expired" ? ("no_answer" as const) : phraseOfRefusal((call.error ?? "").replace(REFUSAL_PREFIX, "")),
+        state: "failed" as const,
+    };
+};
 
 /**
  * The person's client has shown the list `getRestorePlan` gave it: it is blanked now. Idempotent, and answers nothing, so no result of it can hold a path.
@@ -381,6 +403,8 @@ export const listHostCheckpoints = authQuery
         const thread = impersonatedBy ? null : await ownHostThread(ctx, args.threadId, userId);
 
         if (!thread || thread.deletingAt !== undefined || isThreadLocked(thread)) {
+            ctx.log.event("acp.list_host_checkpoints", { capable: false, count: 0 });
+
             return { capable: false, checkpoints: [] };
         }
 
@@ -393,6 +417,8 @@ export const listHostCheckpoints = authQuery
             where: { threadId: args.threadId, userId },
         });
         const { now } = ctx;
+
+        ctx.log.event("acp.list_host_checkpoints", { capable, count: page.length });
 
         return {
             capable,

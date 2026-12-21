@@ -21,5 +21,10 @@ export const phraseOfRefusal = (reason: string | undefined): AnsweredPhrase | "f
         return "session_running";
     }
 
-    return text !== "planned" && (COMPUTER_RESTORE_PHRASES as ReadonlyArray<string>).includes(text) ? (text as AnsweredPhrase) : "failed";
+    // A failed or refused call never says files were put back, whatever its reason reads: only a validated completed answer does (`parseRestoreOutput`).
+    if (["partly_restored", "planned", "restored"].includes(text)) {
+        return "failed";
+    }
+
+    return (COMPUTER_RESTORE_PHRASES as ReadonlyArray<string>).includes(text) ? (text as AnsweredPhrase) : "failed";
 };

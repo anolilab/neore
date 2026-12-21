@@ -17,16 +17,16 @@ const isDryRun = (input: string): boolean => {
 };
 
 /**
- * The output a finished `acp_restore` call may keep in its row, decided before the terminal write (`completeDeviceCall`): the closed document of a
- * COMPLETED DRY RUN, re-serialised from what passed the shape check, and nothing else. An apply keeps none (its phrase and counts go to the checkpoint,
- * `onRestoreEnded`), and a dry run that failed, was denied, or answered with anything but the closed shape keeps none either: the list of paths is
- * never stored for a call that did not complete cleanly. A kept list is blanked when the person's client acknowledges it, and ten minutes after the
- * answer at the latest (`clearRestorePlan`).
+ * The output a finished `acp_restore` call may keep in its row, decided before the terminal write (`completeDeviceCall`): the closed document that passed
+ * the shape check, re-serialised, of a COMPLETED call whose thread is still there, and nothing else. A dry run keeps its list of paths; an apply keeps
+ * only its phrase and two counts (so the client that asked can read its own result by the call's id, whatever a later restore left on the checkpoint),
+ * never a list. A call that failed, was denied or answered with anything but the closed shape keeps none, and neither does one answered after its thread
+ * was deleted. A kept list is blanked when the person's client acknowledges it, and ten minutes after the answer at the latest (`clearRestorePlan`).
  */
-export const restoreOutputToKeep = (input: string, status: "completed" | "denied" | "failed", output: string | undefined): string => {
-    const parsed = isDryRun(input) && status === "completed" ? parseRestoreOutput(output) : undefined;
+export const restoreOutputToKeep = (input: string, status: "completed" | "denied" | "failed", output: string | undefined, threadLive: boolean): string => {
+    const parsed = threadLive && status === "completed" ? parseRestoreOutput(output) : undefined;
 
-    return parsed === undefined ? "" : JSON.stringify(parsed);
+    return parsed !== undefined && (isDryRun(input) || isAnswer(parsed)) ? JSON.stringify(parsed) : "";
 };
 
 /**
@@ -58,7 +58,8 @@ export const onRestoreEnded = async (
 
     const answered = isAnswer(parsed) ? parsed : undefined;
     const phrase = answered?.phrase ?? (end.status === "expired" ? "no_answer" : phraseOfRefusal(end.error));
-    const row = await recordRestoreEnd(
+
+    await recordRestoreEnd(
         ctx,
         input.checkpointId,
         call.userId,
@@ -66,8 +67,9 @@ export const onRestoreEnded = async (
         restoredFiles(phrase),
     );
 
-    if (row && restoredFiles(phrase)) {
-        const session = await sessionOfThread(ctx, row.threadId);
+    // The call names the thread, so the notice does not depend on the checkpoint having outlived the restore (retention may have removed it).
+    if (restoredFiles(phrase) && call.threadId !== undefined) {
+        const session = await sessionOfThread(ctx, call.threadId);
 
         if (session) {
             await ctx.db.patch("acpSessions", session._id, { restoreNoticePending: true });
