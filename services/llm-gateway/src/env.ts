@@ -189,6 +189,8 @@ export interface AppVariables {
     rootSpan: import("./lib/otel/index.js").Span;
     /** Per-request telemetry collector (OTLP traces + metrics). */
     telemetry: import("./lib/otel/index.js").RequestTelemetry;
+    /** The budgeted key's own reference (the issuer's name for it, stored in `session_id`), carried on the usage report so the backend can tell what each token has spent. Set only with `keyBudget`. */
+    tokenRef: string | undefined;
     userId: string;
     userTier: string;
     usesOwnKeys: boolean;

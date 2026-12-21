@@ -14,6 +14,7 @@ interface UsageReport {
     orgId?: string;
     promptTokens: number;
     requestId: string;
+    tokenRef?: unknown;
     userId: string;
 }
 
@@ -57,6 +58,7 @@ export const gatewayUsageReportHttpAction = async (_context: HttpActionCtx, requ
             modelId: report.modelId,
             orgId: report.orgId,
             requestId: report.requestId,
+            tokenRef: typeof report.tokenRef === "string" ? report.tokenRef : undefined,
             userId: report.userId,
         });
     } catch (error) {

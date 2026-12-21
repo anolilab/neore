@@ -743,6 +743,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                             orgId,
                             promptTokens: tokens.promptTokens,
                             requestId,
+                            tokenRef: c.get("tokenRef"),
                             userId,
                         }),
                     ];
@@ -1028,6 +1029,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                     orgId,
                     promptTokens: tokens.promptTokens,
                     requestId,
+                    tokenRef: c.get("tokenRef"),
                     userId,
                 }),
                 // Fire completion webhook (non-blocking)

@@ -43,6 +43,8 @@ interface ApiKeyCacheRow {
     rate_limit_rpm: number;
     /** Unset = an unscoped key (today's behaviour). Anything else, `""` included, is a scoped token. */
     scope?: string | null;
+    /** The issuer's reference for the key (its `tokenRef`): for a host session's token, its id in the backend's ledger. The column keeps the name migration 0018 gave it. */
+    session_id?: string | null;
     tier: string;
     user_id: string;
     uses_own_keys: number;
@@ -163,6 +165,7 @@ export const scopedBearerAuth = (route?: ScopedRoute) =>
             c.set("apiKeyId", keyHash);
             c.set("usesOwnKeys", cached.uses_own_keys === 1);
             c.set("keyBudget", budget);
+            c.set("tokenRef", budget === undefined ? undefined : (cached.session_id ?? undefined));
             await next();
 
             return undefined;

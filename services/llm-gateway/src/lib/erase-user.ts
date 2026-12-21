@@ -21,6 +21,8 @@
  * file when the rows went leaves that one object behind. A KV list can lag a delete, so `complete` can stay false for one
  * more call than the data needs.
  */
+import type { GatewayErasePage } from "@neore/ai/gateway";
+
 import type { AppEnv } from "../env.js";
 import { idempotencyKeyPrefix } from "../middleware/idempotency.js";
 import {
@@ -96,13 +98,6 @@ interface JobRow {
     touched_at: string;
 }
 
-export interface EraseResult {
-    /** Whether nothing is left to erase. When false, call again. */
-    complete: boolean;
-    /** Rows deleted by this call, by table. */
-    deleted: Record<string, number>;
-}
-
 /** The epoch ms of a `datetime('now')` text, or `undefined` when it is not one. */
 const parseSqliteTime = (value: string): number | undefined => {
     const time = Date.parse(`${value.replace(" ", "T")}Z`);
@@ -124,7 +119,7 @@ const kvKeysOf = (kind: JobKind, job: JobRow, now: number): { cache: string[]; s
     };
 };
 
-export const eraseUser = async (env: AppEnv, userId: string, now = Date.now()): Promise<EraseResult> => {
+export const eraseUser = async (env: AppEnv, userId: string, now = Date.now()): Promise<GatewayErasePage> => {
     const { CACHE_KV: cache, RATE_LIMIT_KV: state, USAGE_DB: database } = env;
     let operations = 0;
     let isComplete = true;

@@ -9,6 +9,7 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
+import { scheduleOrganizationHostTokenCheck } from "../acp/gateway-token-eligibility";
 import { claimFence, ORGANIZATION_POLICY_CREATE_CLAIM_TTL_MS, ORGANIZATION_POLICY_CREATE_SCOPE, releaseClaim } from "../lib/claim-once";
 import { authMutation, authQuery, internalQuery, rateLimit } from "../lib/crpc";
 import { logger } from "../lib/logger";
@@ -96,6 +97,9 @@ export const setOrganizationPolicy = authMutation
                 throw error;
             }
         }
+
+        // A cap lowered from `auto` ends the organization's members' gateway tokens (`acp/gateway-token-eligibility.ts`).
+        await scheduleOrganizationHostTokenCheck(context, organizationId);
 
         context.log.event("organization.set_policy", { organizationId, revision });
 

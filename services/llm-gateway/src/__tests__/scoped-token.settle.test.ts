@@ -11,6 +11,7 @@ import type { AppEnv } from "../env.js";
 import { app } from "../index.js";
 import { MOCK_PRICING } from "../providers/mock-model.js";
 import { BUDGETED_MAX_OUTPUT_TOKENS, RESERVATION_TTL_MS, sweepExpiredHolds } from "../usage/key-budget.js";
+import { UsageReporter } from "../usage/reporter.js";
 import { chatRequest, heldAmount, holds, insertKey, keyRow, scopedEnv, statusOf } from "./helpers/scoped-token.js";
 import { useTrackedAppFetch } from "./helpers/tracked-app-fetch.js";
 
@@ -70,6 +71,50 @@ beforeEach(() => {
     generate.fn.mockReset();
     stream.fn.mockReset();
     reserved.amounts.length = 0;
+});
+
+describe("the usage report of a budgeted call", () => {
+    it("names the token that made the call, so the backend can tell what each token has spent, and names none for any other key", async () => {
+        generate.fn.mockResolvedValue({ finishReason: "stop", text: "ok", toolCalls: [], usage: { inputTokens: 10, outputTokens: 5 } });
+
+        const report = vi.spyOn(UsageReporter.prototype, "report").mockResolvedValue(true);
+        const { db, env } = freshEnv();
+
+        await insertKey(db, "gk_ref_budgeted", { ...HOST, sessionId: "ledger-row-7" });
+        await insertKey(db, "gk_ref_plain", { budget: null, scope: null });
+
+        expect(await statusOf(() => fetchApp(chatRequest("gk_ref_budgeted", BODY), env))).toBe(200);
+        expect(await statusOf(() => fetchApp(chatRequest("gk_ref_plain", BODY), env))).toBe(200);
+
+        const [budgeted, plain] = report.mock.calls.map(([usage]) => usage);
+
+        expect(budgeted).toMatchObject({ tokenRef: "ledger-row-7" });
+        expect(plain?.tokenRef).toBeUndefined();
+        report.mockRestore();
+    });
+
+    it("names the token on a streamed call too", async () => {
+        stream.fn.mockImplementation(() => {
+            return {
+                finishReason: Promise.resolve("stop"),
+                fullStream: (async function* sendText() {
+                    yield { text: "hi", type: "text-delta" };
+                })(),
+                usage: Promise.resolve({ inputTokens: 10, outputTokens: 5 }),
+            };
+        });
+
+        const report = vi.spyOn(UsageReporter.prototype, "report").mockResolvedValue(true);
+        const { db, env } = freshEnv();
+
+        await insertKey(db, "gk_ref_stream", { ...HOST, sessionId: "ledger-row-8" });
+        const streamed = await fetchApp(chatRequest("gk_ref_stream", { ...BODY, stream: true }), env);
+
+        await streamed.text();
+
+        expect(report.mock.calls.map(([usage]) => usage)).toEqual([expect.objectContaining({ tokenRef: "ledger-row-8" })]);
+        report.mockRestore();
+    });
 });
 
 describe("settling a budgeted call", () => {
