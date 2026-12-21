@@ -366,15 +366,14 @@ export const clearRestorePlan = internalMutation
         return null;
     });
 
-/** The shard sweep (`lib/shard-housekeeping.ts`): checkpoint rows past their retention go, with any list of paths still on their dry-run call. */
+/**
+ * The shard sweep (`lib/shard-housekeeping.ts`): checkpoint rows past their retention go, with any list of paths still on their dry-run call. The shard tick
+ * runs it for a shard the daily visit no longer reaches, and arms the shard for `nextWakeAt` (the earliest row left), or for now while `hasMore`.
+ */
 export const sweepCheckpoints = internalMutation
     .input({})
-    .output(v.null())
-    .mutation(async ({ ctx }) => {
-        await sweepOldCheckpoints(ctx, ctx.now);
-
-        return null;
-    });
+    .output(v.object({ hasMore: v.boolean(), nextWakeAt: v.optional(v.number()) }))
+    .mutation(async ({ ctx }) => await sweepOldCheckpoints(ctx, ctx.now));
 
 const vListedCheckpoint = v.object({
     after: v.optional(vCheckpointStateRecord),

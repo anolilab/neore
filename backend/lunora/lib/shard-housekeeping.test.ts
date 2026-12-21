@@ -3,6 +3,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
+import { CHECKPOINT_KEEP_MS } from "../acp/lib/constants";
+import { recordCheckpointEvent } from "../acp/lib/checkpoint-rows";
 import { RATE_LIMIT_RETENTION_MS, RATE_LIMIT_SWEEP_PAGE, sweepDormantShardRateLimits, sweepExpiredRateLimits } from "./rate-limit-sweep";
 import { createRatelimit, getRateLimitKey } from "./rate-limiter";
 import { internalMutation } from "../_generated/server";
@@ -17,8 +19,10 @@ import {
     HOUSEKEEPING_HORIZON_MS,
     HOUSEKEEPING_IDLE_INTERVAL_MS,
     markRateLimitsPending,
+    RATE_LIMITS_PENDING_RETRY_MS,
     needsHousekeeping,
     noteShardDue,
+    retryShardDue,
     runShardTick,
     settleRateLimitsPending,
 } from "./shard-housekeeping";
@@ -49,6 +53,7 @@ beforeAll(async () => {
     registerModule(registry, "triggers_functions", await import("../triggers/functions"));
     registerModule(registry, "triggers_events", await import("../triggers/events"));
     registerModule(registry, "acp_ingest", await import("../acp/ingest"));
+    registerModule(registry, "acp_checkpoints", await import("../acp/checkpoints"));
     registerModule(registry, "usage_gdpr", await import("../usage/gdpr"));
     const { resumeStalledGuestMergesOnTick } = await import("./account-merge");
 
@@ -608,6 +613,214 @@ describe("a stalled guest merge behind more active shards", () => {
             await ctx.db.patch("shardActivity", row._id, { nextDueAt: NOW - 1 });
         });
         expect(await dispatchWith(dispatchDueShards)).toContainEqual({ path: "lib_shard_housekeeping:runShardTick", shardKey: "user" });
+    });
+
+    describe("checkpoint rows", () => {
+        const KEEP = CHECKPOINT_KEEP_MS;
+        const row = (capturedAt: number, index: number) => {
+            return {
+                before: { status: "recorded" as const },
+                capturedAt,
+                checkpointId: `ckpt_${String(index).padStart(40, "0")}`,
+                deviceId: "00000000-0000-4000-8000-000000000001",
+                folderId: "f1",
+                messageId: `m${String(index)}`,
+                sessionId: "00000000-0000-4000-8000-000000000002",
+                state: "ready" as const,
+                threadId: "00000000-0000-4000-8000-000000000003",
+                turnId: `t${String(index)}`,
+                userId: "user",
+            };
+        };
+        const checkpointRows = async (): Promise<string[]> =>
+            await harness.run(async (ctx: any) => {
+                const { page } = await ctx.db.acpCheckpoints.findMany({ where: { userId: "user" } });
+
+                return page.map((r: any) => r.checkpointId as string);
+            });
+
+        it("removes the expired ones on a shard past the housekeeping horizon, and wakes it exactly when the next one expires", async () => {
+            const dormant = NOW - HOUSEKEEPING_HORIZON_MS - 1000;
+            // One expired, one with 5 days left: the dormant shard's owner has not been seen for longer than the horizon, so no daily visit will come.
+            const expired = NOW - KEEP - 1000;
+            const later = NOW - KEEP + 5 * 24 * 60 * 60 * 1000;
+
+            await harness.run(async (ctx: any) => {
+                await ctx.db.insert("shardActivity", { lastActiveAt: dormant, nextDueAt: NOW - 60_000, shardKey: "user" });
+                await ctx.db.insert("acpCheckpoints", row(expired, 1));
+                await ctx.db.insert("acpCheckpoints", row(later, 2));
+            });
+            expect(needsHousekeeping({ lastActiveAt: dormant }, NOW)).toBe(false);
+
+            await runInShard("user", async () => await harness.run(async (ctx: any) => await ctx.runMutation(runShardTick, {})));
+
+            expect(await checkpointRows()).toEqual([`ckpt_${"2".padStart(40, "0")}`]);
+            // Woken when the remaining one expires (`capturedAt` plus its keep, and a millisecond: a row is gone only once it is older than that).
+            expect(await dueOf("user")).toBe(later + KEEP + 1);
+        });
+
+        it("arms the shard for now when a page of expired rows did not finish", async () => {
+            await harness.run(async (ctx: any) => {
+                await ctx.db.insert("shardActivity", { lastActiveAt: NOW, nextDueAt: NOW - 60_000, shardKey: "user" });
+
+                for (let index = 1; index <= 201; index += 1) {
+                    await ctx.db.insert("acpCheckpoints", row(NOW - KEEP - 1000 - index, index));
+                }
+            });
+
+            await runInShard("user", async () => await harness.run(async (ctx: any) => await ctx.runMutation(runShardTick, {})));
+
+            expect(await checkpointRows()).toHaveLength(1);
+            // Left over from the first page: the re-arm is the earliest allowed (`MIN_TICK_INTERVAL_MS` after now), exactly. The seeded time was in the past, so a
+            // tick that did not re-arm would leave `NOW - 60_000` here and fail this.
+            expect(await dueOf("user")).toBe(NOW + 60_000);
+        });
+
+        it("arms the shard for the new row's expiry when a checkpoint is recorded", async () => {
+            await harness.run(async (ctx: any) => {
+                await ctx.db.insert("shardActivity", { lastActiveAt: NOW, shardKey: "user" });
+            });
+            await runInShard(
+                "user",
+                async () =>
+                    await harness.run(
+                        async (ctx: any) =>
+                            await recordCheckpointEvent(
+                                ctx,
+                                {
+                                    event: { id: `ckpt_${"3".padStart(40, "0")}`, kind: "checkpoint", state: "before", status: "recorded" },
+                                    messageId: "m3",
+                                    session: {
+                                        _id: "00000000-0000-4000-8000-000000000002",
+                                        deviceId: "00000000-0000-4000-8000-000000000001",
+                                        folderId: "f1",
+                                        threadId: "00000000-0000-4000-8000-000000000003",
+                                        userId: "user",
+                                    } as never,
+                                    turnId: "t3",
+                                },
+                                NOW,
+                            ),
+                    ),
+            );
+
+            expect(await dueOf("user")).toBe(NOW + KEEP + 1);
+        });
+    });
+
+    describe("a census write that fails", () => {
+        const KEEP = CHECKPOINT_KEEP_MS;
+        /** Runs `work` with every write to the census failing, as an outage of that table would. */
+        const withCensusDown = async (ctx: any, work: () => Promise<unknown>): Promise<void> => {
+            const { patch } = ctx.db;
+
+            ctx.db.patch = async (table: string, ...rest: unknown[]) => {
+                if (table === "shardActivity") {
+                    throw new Error("the census is unavailable");
+                }
+
+                return await patch.call(ctx.db, table, ...rest);
+            };
+
+            try {
+                await work();
+            } finally {
+                ctx.db.patch = patch;
+            }
+        };
+        const retries = () => enqueued.filter((job) => job.path === "lib_shard_housekeeping:retryShardDue");
+
+        it("leaves a retry for the tick's re-arm, which arms the shard for the checkpoint left once it runs", async () => {
+            const later = NOW - KEEP + 5 * 24 * 60 * 60 * 1000;
+
+            await harness.run(async (ctx: any) => {
+                // The dispatch cleared the due time before sending the tick.
+                await ctx.db.insert("shardActivity", { lastActiveAt: NOW - HOUSEKEEPING_HORIZON_MS - 1000, shardKey: "user" });
+                await ctx.db.insert("acpCheckpoints", {
+                    before: { status: "recorded" },
+                    capturedAt: later,
+                    checkpointId: `ckpt_${"1".padStart(40, "0")}`,
+                    deviceId: "00000000-0000-4000-8000-000000000001",
+                    folderId: "f1",
+                    messageId: "m1",
+                    sessionId: "00000000-0000-4000-8000-000000000002",
+                    state: "ready",
+                    threadId: "00000000-0000-4000-8000-000000000003",
+                    turnId: "t1",
+                    userId: "user",
+                });
+            });
+            await runInShard(
+                "user",
+                async () => await harness.run(async (ctx: any) => await withCensusDown(ctx, async () => await ctx.runMutation(runShardTick, {}))),
+            );
+
+            // The re-arm was lost, and a retry that carries it was left.
+            expect(await dueOf("user")).toBeUndefined();
+            expect(retries()).toHaveLength(1);
+            expect(retries()[0]).toMatchObject({
+                args: { dueAt: later + KEEP + 1, shardKey: "user" },
+                options: { delayMs: RATE_LIMITS_PENDING_RETRY_MS, shardKey: "user" },
+            });
+
+            await harness.run(async (ctx: any) => await ctx.runMutation(retryShardDue, retries()[0]!.args as never));
+
+            expect(await dueOf("user")).toBe(later + KEEP + 1);
+        });
+
+        it("leaves a retry for a recorded checkpoint's first wake, which arms the shard for its expiry once it runs", async () => {
+            await harness.run(async (ctx: any) => {
+                await ctx.db.insert("shardActivity", { lastActiveAt: NOW, shardKey: "user" });
+            });
+            await runInShard(
+                "user",
+                async () =>
+                    await harness.run(
+                        async (ctx: any) =>
+                            await withCensusDown(
+                                ctx,
+                                async () =>
+                                    await recordCheckpointEvent(
+                                        ctx,
+                                        {
+                                            event: { id: `ckpt_${"4".padStart(40, "0")}`, kind: "checkpoint", state: "before", status: "recorded" },
+                                            messageId: "m4",
+                                            session: {
+                                                _id: "00000000-0000-4000-8000-000000000002",
+                                                deviceId: "00000000-0000-4000-8000-000000000001",
+                                                folderId: "f1",
+                                                threadId: "00000000-0000-4000-8000-000000000003",
+                                                userId: "user",
+                                            } as never,
+                                            turnId: "t4",
+                                        },
+                                        NOW,
+                                    ),
+                            ),
+                    ),
+            );
+
+            // The checkpoint is stored (the caller did not fail), the wake was not, and a retry carries it.
+            expect(await dueOf("user")).toBeUndefined();
+            expect(retries()).toHaveLength(1);
+            expect(retries()[0]).toMatchObject({ args: { dueAt: NOW + KEEP + 1, shardKey: "user" } });
+
+            await harness.run(async (ctx: any) => await ctx.runMutation(retryShardDue, retries()[0]!.args as never));
+
+            expect(await dueOf("user")).toBe(NOW + KEEP + 1);
+        });
+
+        it("makes the retry fail while the census is still down, so the queue delivers it again", async () => {
+            await harness.run(async (ctx: any) => {
+                await ctx.db.insert("shardActivity", { lastActiveAt: NOW, shardKey: "user" });
+            });
+
+            await expect(
+                harness.run(
+                    async (ctx: any) => await withCensusDown(ctx, async () => await ctx.runMutation(retryShardDue, { dueAt: NOW + 1000, shardKey: "user" })),
+                ),
+            ).rejects.toThrow("The shard's wake was not written");
+        });
     });
 
     it("keeps a due time saved while the dispatched tick is being sent, after the dispatch's clear", async () => {

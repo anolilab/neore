@@ -54,7 +54,6 @@ const { signDevicePayload } = await import("../devices/lib/signing");
 const { CHECKPOINT_KEEP_MS, CHECKPOINTS_PER_THREAD, RESTORE_PLAN_KEEP_MS } = await import("./lib/constants");
 const { RESTORE_LOCKED_REASON } = await import("./lib/restore-reasons");
 const { OUTDATED_NOTICE } = await import("./lib/start");
-const { HOUSEKEEPING_HORIZON_MS, HOUSEKEEPING_IDLE_INTERVAL_MS } = await import("../lib/shard-housekeeping");
 const { applyHostEvents } = await import("./ingest");
 const calls = await import("./calls");
 const commit = await import("./commit");
@@ -1134,10 +1133,6 @@ describe("an edit or a resend of an earlier prompt", () => {
 });
 
 describe("retention", () => {
-    it("expires a checkpoint before a shard that stopped being used leaves the daily housekeeping, so the last one is not kept for good", () => {
-        expect(CHECKPOINT_KEEP_MS + HOUSEKEEPING_IDLE_INTERVAL_MS).toBeLessThanOrEqual(HOUSEKEEPING_HORIZON_MS);
-    });
-
     it("drops the rows past 30 days with the list of paths their dry run still held, and keeps the newer ones", async () => {
         const { device, threadId } = await readySession();
         const { messageId } = await recordedTurn(device, threadId, 1);
