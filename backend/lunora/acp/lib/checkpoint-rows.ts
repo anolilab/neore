@@ -12,7 +12,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { patchDeviceCall } from "../../devices/lib/call-writes";
 import { patchRow } from "../../lib/patch";
-import { noteShardDue } from "../../lib/shard-housekeeping";
+import { noteShardDueOrRetry } from "../../lib/shard-housekeeping";
 import type { vHostEvent } from "../validators";
 import { CHECKPOINT_KEEP_MS, CHECKPOINTS_PER_THREAD } from "./constants";
 
@@ -84,7 +84,7 @@ export const recordCheckpointEvent = async (
 
         // The shard is woken when this row expires (the earliest due time stays armed), so a shard its owner stops using still removes it: the daily
         // housekeeping visit ends 30 days after the last activity, which is when the last row expires.
-        await noteShardDue(ctx, now + CHECKPOINT_KEEP_MS + 1);
+        await noteShardDueOrRetry(ctx, now + CHECKPOINT_KEEP_MS + 1);
 
         // The newest `CHECKPOINTS_PER_THREAD` stay: one row is added at a time, so at most one goes.
         const { page: oldest } = await ctx.db.acpCheckpoints.findMany({

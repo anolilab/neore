@@ -29,7 +29,7 @@
  * (`shard-scheduler.ts`), so shards are swept side by side, not one at a time.
  */
 import type { FunctionReference } from "lunorash/client";
-import { v } from "lunorash/server";
+import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
@@ -252,6 +252,39 @@ export const noteShardDue = async (
         }
     });
 };
+
+/**
+ * Arms a wake like {@link noteShardDue} for work that must not be lost when the census write fails: the shard's own work is already committed (a checkpoint row,
+ * or the tick that cleared the due time), so a failed write would leave it with no wake at all. The write is retried out of band, as a failed
+ * {@link noteRateLimitsPending} write is, through the jobs queue ({@link retryShardDue}, whose own redelivery bounds it to three tries). Neither the write nor the
+ * send ever fails the caller.
+ */
+export const noteShardDueOrRetry = async (
+    ctx: CensusCtx,
+    dueAt: number,
+    shardKey: string | undefined = currentUserShard(),
+    options: { consumed?: number; rearmPassed?: boolean } = {},
+): Promise<void> => {
+    if (shardKey === undefined || (await noteShardDue(ctx, dueAt, shardKey, options))) {
+        return;
+    }
+
+    await bestEffort("noteShardDue retry", async () => {
+        await enqueueJob(internal.lib.shard_housekeeping.retryShardDue, { dueAt, shardKey }, { delayMs: RATE_LIMITS_PENDING_RETRY_MS, shardKey });
+    });
+};
+
+/** The retry of a failed {@link noteShardDueOrRetry} write. It throws on failure, so the queue delivers it again. */
+export const retryShardDue = internalMutation
+    .input({ dueAt: v.number(), shardKey: v.string() })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        if (!(await noteShardDue(ctx, args.dueAt, args.shardKey))) {
+            throw new LunoraError("INTERNAL", "The shard's wake was not written");
+        }
+
+        return null;
+    });
 
 /**
  * The census's retained-rows time when the shard holds none. A plain number, not an absent field: clearing a field means replacing the
@@ -785,7 +818,7 @@ export const runShardTick = internalMutation
 
         if (candidates.length > 0) {
             // A passed due time left armed (a save moved it while the dispatch read it) is this tick's to replace.
-            await noteShardDue(ctx, Math.max(Math.min(...candidates), now + MIN_TICK_INTERVAL_MS), undefined, {
+            await noteShardDueOrRetry(ctx, Math.max(Math.min(...candidates), now + MIN_TICK_INTERVAL_MS), undefined, {
                 ...(consumedDue !== undefined && { consumed: consumedDue }),
             });
         }
