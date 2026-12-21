@@ -804,6 +804,11 @@ msgstr "{MAX_TERMS} 件中 {0} 件"
 msgid "{0} of {maxReferences} selected"
 msgstr "{0} / {maxReferences} 個を選択中"
 
+#. placeholder {0}: selection.size
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "{0} of {total} selected"
+msgstr "{total} 件中 {0} 件を選択中"
+
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.deviceName
 #. placeholder {2}: offer.folderLabel
@@ -1589,6 +1594,10 @@ msgstr "{requestCount} 件"
 msgid "{requestNoun} views"
 msgstr "{requestNoun}ビュー"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "{restored, plural, one {# file restored} other {# files restored}}"
+msgstr "{restored, plural, other {# 個のファイルを復元}}"
+
 #: src/components/settings/settings-search.tsx
 msgid "{resultCount, plural, one {# result} other {# results}}"
 msgstr "{resultCount, plural, other {# 件の結果}}"
@@ -1648,6 +1657,10 @@ msgstr "{shown}。{queuedNote}"
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "{skipped, plural, one {# file could not be imported and was} other {# files could not be imported and were}} left out"
 msgstr "{skipped, plural, other {#個のファイルをインポートできず、除外されました}}"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "{skipped, plural, one {# file skipped} other {# files skipped}}"
+msgstr "{skipped, plural, other {# 個のファイルをスキップ}}"
 
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "{skipped, plural, one {# file} other {# files}} could not be included in the export"
@@ -2375,6 +2388,10 @@ msgstr "Neore から共有されたページです。"
 msgid "A passcode keeps this chat closed to anyone using a browser you are already signed in to. It is not end-to-end encryption: the service can still read the chat. If you forget the passcode, the only way out is to delete the chat."
 msgstr "パスコードにより、すでにサインインしているブラウザを使っている人からもこのチャットを閉じた状態に保てます。これはエンドツーエンド暗号化ではなく、サービスはチャットを読み取ることができます。パスコードを忘れた場合は、チャットを削除するしかありません。"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "A path lies outside the shared folder, so the restore was refused."
+msgstr "共有フォルダの外にあるパスが含まれていたため、復元は拒否されました。"
+
 #: src/features/workflow/components/nodes/text-node.tsx
 msgid "A placeholder or @mention outside quotes is read as null here, so this error may come from it until a run fills it in"
 msgstr "引用符の外のプレースホルダーまたは @メンションはここでは null として扱われるため、実行時に値が入るまでこのエラーが出ることがあります"
@@ -2431,6 +2448,10 @@ msgstr "返信を生成中です。完了してからメッセージを送信し
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A reply that used memories shows a \"Memories used\" list, so you can see exactly what it was given."
 msgstr "メモリを使った返信には「使用されたメモリ」の一覧が表示され、どの情報が渡されたかを確認できます。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "A restore of this chat was interrupted. Finish this on your computer."
+msgstr "このチャットの復元が中断されました。お使いのコンピュータで完了してください。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A routed or mentioned turn has at most three speakers. A parallel turn has up to four answers and a synthesis, and a debate runs up to three rounds."
@@ -2547,6 +2568,10 @@ msgstr "承認が必要なツールは、カードを表示してターンを一
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "A tool you typed was not added. Add it or clear the field first."
 msgstr "入力したツールが追加されていません。先に追加するか、入力欄を空にしてください。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "A turn, a commit or another restore is running on this chat. Try again when it ends."
+msgstr "このチャットでターン、コミット、または別の復元が実行中です。終了してからもう一度お試しください。"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "A unique webhook URL and secret will be generated when you create this trigger. Use the URL as the target for external services (Zapier, n8n, your own code, etc.)."
@@ -4303,6 +4328,10 @@ msgstr "このキーの組み合わせは別の操作で使われているため
 #: src/features/settings/components/personalization/memory-import-apps.ts
 msgid "Another assistant"
 msgstr "別のアシスタント"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Another session of this folder is running. Stop it, then try again."
+msgstr "このフォルダの別のセッションが実行中です。停止してから、もう一度お試しください。"
 
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Another snapshot link was being made at the same time. Try again."
@@ -6490,6 +6519,7 @@ msgstr "カナダ"
 #: src/features/auth/components/team/leave-team-dialog.tsx
 #: src/features/auth/components/team/team-settings-dialog.tsx
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
 #: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
 #: src/features/chat/forward/forward-dialog.tsx
@@ -6857,6 +6887,10 @@ msgstr "管理者が変更しました"
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Changed on {hostLabel}"
 msgstr "{hostLabel} で変更されました"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Changed since this turn"
+msgstr "このターン以降に変更あり"
 
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "Changes from the last refinement"
@@ -7329,6 +7363,10 @@ msgstr "撮影に使うカメラシステムを選択します"
 msgid "Choose the project's folder, or type a path."
 msgstr "プロジェクトのフォルダーを選択するか、パスを入力してください。"
 
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "Choose which files to put back as they were before this message was sent."
+msgstr "このメッセージを送信する前の状態に戻すファイルを選択してください。"
+
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Choose which files to show and add to. New uploads go into the collection you pick."
 msgstr "表示するファイルと追加先を選びます。新しくアップロードしたファイルは選んだコレクションに入ります。"
@@ -7684,6 +7722,7 @@ msgstr "お使いのコンピュータでクローン中です。1 分ほどか�
 #: src/features/admin/components/user-sessions-dialog.tsx
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/canvas/pdf-preview-panel.tsx
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
 #: src/features/chat/files/host-file-panel.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-clone.tsx
@@ -11354,6 +11393,7 @@ msgstr "委任された{0}の作業はこのモデルで実行されます。"
 #: src/features/auth/components/settings/api-key/api-key-cell.tsx
 #: src/features/auth/components/settings/api-key/api-key-delete-dialog.tsx
 #: src/features/auth/components/settings/passkey/passkey-cell.tsx
+#: src/features/chat/checkpoints/restore-copy.ts
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/develop/components/draft-comment-card.tsx
@@ -15976,6 +16016,10 @@ msgstr "ファイル「{fileName}」を削除しました"
 msgid "File access and AI-powered universal search across work apps"
 msgstr "仕事用アプリ全体のファイルアクセスと AI によるユニバーサル検索"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "File checkpoints are not turned on for this folder."
+msgstr "このフォルダではファイルのチェックポイントが有効になっていません。"
+
 #. placeholder {0}: shown.title
 #: src/features/chat/thread/composer-project-hint.tsx
 msgid "File in {0}"
@@ -16087,9 +16131,21 @@ msgstr "見つかったファイル"
 msgid "Files not imported"
 msgstr "インポートされなかったファイル"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Files partly restored to before this message"
+msgstr "ファイルをこのメッセージより前の状態に一部復元しました"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Files restored to before this message"
+msgstr "ファイルをこのメッセージより前の状態に復元しました"
+
 #: src/features/chat/files/files-notice.tsx
 msgid "Files that often hold keys or passwords are listed but never opened."
 msgstr "鍵やパスワードを含むことが多いファイルは一覧に表示されますが、開かれることはありません。"
+
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "Files that would change"
+msgstr "変更されるファイル"
 
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Files:"
@@ -17290,6 +17346,10 @@ msgstr "Git が時間内に完了しませんでした。"
 #: src/features/chat/host/worktree-reasons.ts
 msgid "Git is not installed on this computer."
 msgstr "このコンピューターに Git がインストールされていません。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Git was not found on your computer, so files cannot be restored."
+msgstr "お使いのコンピュータで Git が見つからないため、ファイルを復元できません。"
 
 #: src/features/appearance/components/appearance-controls.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
@@ -21629,6 +21689,10 @@ msgstr "{baseUrl} で Ollama を探しています…"
 msgid "Looking for your computers…"
 msgstr "コンピューターを探しています…"
 
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "Looking up what would change…"
+msgstr "変更される内容を確認しています…"
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Looking..."
 msgstr "検索中..."
@@ -24438,6 +24502,10 @@ msgstr "まだファイルがありません。"
 msgid "No files in your knowledge base yet. Upload documents above to get started."
 msgstr "ナレッジベースにはまだファイルがありません。上からドキュメントをアップロードして始めましょう。"
 
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "No files would change."
+msgstr "変更されるファイルはありません。"
+
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "No focal length selected"
 msgstr "焦点距離が選択されていません"
@@ -25539,6 +25607,10 @@ msgstr "localhost 上の Ollama または LM Studio をブラウザーから呼�
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "On {0}"
 msgstr "{0}"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "On disk, but in no saved state"
+msgstr "ディスク上にあるが、保存された状態には含まれていない"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "On this computer"
@@ -26933,6 +27005,10 @@ msgstr "ご自身の API キーで既定の AI プロバイダーを上書きし
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Override the default search and retrieval providers with your own API keys for web search and URL content extraction."
 msgstr "Web 検索と URL のコンテンツ抽出について、既定の検索・取得プロバイダーをご自身の API キーで上書きします。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Overwrite"
+msgstr "上書き"
 
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "Overwrite with mine"
@@ -29614,6 +29690,10 @@ msgstr "Recraft V4 Pro — ブランドシステムと本番対応ワークフ�
 msgid "Recraft's text-to-image model with long text generation, vector art, and brand-style images"
 msgstr "長文テキスト生成、ベクターアート、ブランドスタイルの画像に対応した Recraft のテキストから画像生成モデル"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Recreate"
+msgstr "再作成"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Rectangle"
 msgstr "長方形"
@@ -30667,6 +30747,15 @@ msgstr "復元"
 msgid "Restore all"
 msgstr "すべて元に戻す"
 
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "Restore files"
+msgstr "ファイルを復元"
+
+#: src/features/chat/checkpoints/restore-files-action.tsx
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "Restore files to before this turn"
+msgstr "ファイルをこのターンより前の状態に復元"
+
 #: src/features/pages/components/page-version-panel.tsx
 msgid "Restore this version"
 msgstr "このバージョンを復元"
@@ -30697,6 +30786,14 @@ msgstr "{restored} 件を復元しました"
 #: src/features/prompts/components/prompt-history-dialog.tsx
 msgid "Restored to version {0}"
 msgstr "バージョン {0} に復元しました"
+
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "Restoring files…"
+msgstr "ファイルを復元しています…"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Restoring puts files back. Commands the agent ran are not undone, and a commit the agent made stays."
+msgstr "復元で戻るのはファイルだけです。エージェントが実行したコマンドは元に戻らず、エージェントが作成したコミットも残ります。"
 
 #: src/features/prompts/components/prompt-history-dialog.tsx
 msgid "Restoring..."
@@ -36520,6 +36617,10 @@ msgstr "そのリポジトリのアドレスは、ここでは読み取れませ
 msgid "That request is no longer waiting."
 msgstr "そのリクエストはもう待機していません。"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "That request was not valid. Close this and try again."
+msgstr "このリクエストは無効でした。閉じてからもう一度お試しください。"
+
 #: src/features/chat/host/host-options.tsx
 msgid "that session no longer exists"
 msgstr "そのセッションはもう存在しません"
@@ -36665,6 +36766,10 @@ msgstr "エージェントはファイルを変更しませんでした。"
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent on your computer is reading the change…"
 msgstr "お使いのコンピュータ上のエージェントが変更を読み取っています…"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
+msgstr "エージェントは、その後のターンを含め会話全体を引き続き覚えています。次のメッセージで、ファイルが復元されたことが伝えられます。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent's browser closed while the page loaded."
@@ -37037,6 +37142,10 @@ msgstr "説明は保存されませんでした。{hostLabel} が説明を短縮
 msgid "The desktop app is too old"
 msgstr "デスクトップアプリのバージョンが古すぎます"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The desktop app on your computer is too old for this. Update it, then try again."
+msgstr "お使いのコンピュータのデスクトップアプリが古すぎて対応していません。アップデートしてから、もう一度お試しください。"
+
 #: src/features/download/components/download-page.tsx
 msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."
 msgstr "デスクトップアプリは macOS、Windows、Linux で動作します。インストーラーは GitHub のデスクトップリリースに添付され、そのリリースが公開されるとそこに表示されます。"
@@ -37160,6 +37269,10 @@ msgstr "ファイルはお使いのコンピューターに残るため、Neore 
 msgid "The files view is off for this folder"
 msgstr "このフォルダーではファイルビューがオフです"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The files were not recorded before this turn."
+msgstr "このターンの前にファイルは記録されていませんでした。"
+
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "The filters and the signature come from the event. Only the provider's own deliveries for it run."
 msgstr "フィルターと署名はイベントから取得されます。そのプロバイダ自身の配信のみが実行されます。"
@@ -37171,6 +37284,10 @@ msgstr "各ターンの完成したテキストは、通常のチャットと同
 #: src/features/chat/group/group-mode-options.tsx
 msgid "The first two other participants debate, for and against, in list order."
 msgstr "リスト順で他の最初の2人の参加者が賛成・反対に分かれてディベートします。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The folder changed since the list was made. Check again."
+msgstr "リストの作成後にフォルダが変更されました。もう一度確認してください。"
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The folder for worktrees could not be made."
@@ -37371,6 +37488,10 @@ msgstr "リンクが間違っているか、所有者が会話を非公開にし
 #: src/features/pages/components/public-page-view.tsx
 msgid "The link may be wrong, or its owner has unpublished or deleted the page."
 msgstr "リンクが間違っているか、所有者がページの公開を停止したか削除した可能性があります。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The list is not available any more. Try again."
+msgstr "リストは利用できなくなりました。もう一度お試しください。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The live view could not be opened."
@@ -37729,6 +37850,14 @@ msgstr "リクエストは {hostLabel} に届く前に拒否されました。�
 msgid "The resource endpoint from Keys and Endpoint — *.openai.azure.com or *.cognitiveservices.azure.com."
 msgstr "「キーとエンドポイント」に表示されるリソースのエンドポイント（*.openai.azure.com または *.cognitiveservices.azure.com）。"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The restore did not run. Try again."
+msgstr "復元は実行されませんでした。もう一度お試しください。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The result is not available. Check your files before trying again."
+msgstr "結果を取得できません。もう一度試す前にファイルを確認してください。"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "The retry is taking longer than expected"
 msgstr "再試行に予想より時間がかかっています"
@@ -37749,6 +37878,14 @@ msgstr "ルールフォルダーには、この一覧に表示されているよ
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The run goes where you chose: a new chat each time, the same chat as before, or the same chat with a fresh context."
 msgstr "実行は選択した先に送られます: 毎回新しいチャット、以前と同じチャット、または新しいコンテキストを持つ同じチャット。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The saved state for this turn has expired."
+msgstr "このターンの保存済みの状態は期限切れです。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The saved state for this turn is gone."
+msgstr "このターンの保存済みの状態は失われました。"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "The screenshot could not be saved."
@@ -37938,6 +38075,10 @@ msgstr "表示するアイテムがありません。"
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There are too many worktrees; remove one first."
 msgstr "ワークツリーが多すぎます。先に1つ削除してください。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "There is no saved state for this turn."
+msgstr "このターンには保存された状態がありません。"
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There is not enough free disk space for another worktree."
@@ -38250,6 +38391,10 @@ msgstr "このチャットは長すぎてコピーできません。"
 msgid "This chat is too long to share as a snapshot."
 msgstr "このチャットは長すぎて、スナップショットとして共有できません。"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
+msgstr "このチャットは保存された状態とは別のフォルダまたは別のコンピュータで実行されているため、ここでは復元できません。"
+
 #: src/features/chat/header/commit-reasons.ts
 msgid "This chat was locked or removed before the computer took the commit."
 msgstr "コンピューターがコミットを受け取る前に、このチャットがロックまたは削除されました。"
@@ -38261,6 +38406,10 @@ msgstr "このチャットが見つかりません。"
 #: src/features/chat/host/host-clone.tsx
 msgid "This chat's computer cannot clone repositories."
 msgstr "このチャットのコンピュータはリポジトリをクローンできません。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "This chat's computer cannot restore files from here."
+msgstr "このチャットのコンピュータでは、ここからファイルを復元できません。"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "This check can no longer be read here."
@@ -38305,6 +38454,10 @@ msgstr "このコードは無効か、すでに使用されています。`neore
 #: src/features/auth/components/device-approval.tsx
 msgid "This code was opened with a different account. Sign in with that account, or run `neore login --device` or `neore-host pair` again."
 msgstr "このコードは別のアカウントで開かれました。そのアカウントでサインインするか、`neore login --device` または `neore-host pair` をもう一度実行してください。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "This coding session has ended."
+msgstr "このコーディングセッションは終了しました。"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "This collection is shared with you by a member of your organization. You can attach it to chats and projects; only its owner can change its files."
@@ -39508,6 +39661,10 @@ msgstr "変更が多すぎます。しばらくしてからもう一度お試し
 msgid "too many files"
 msgstr "ファイルが多すぎます"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Too many files changed to list here (more than 200)."
+msgstr "変更されたファイルが多すぎてここに表示できません（200 件を超えています）。"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Too many files to name in one question. Pick fewer agents."
 msgstr "1 回の質問で示すにはファイルが多すぎます。エージェントを減らしてください。"
@@ -39951,6 +40108,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/browser-live-view/browser-live-view.tsx
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/header/direct-commit.tsx
@@ -43427,6 +43585,10 @@ msgstr "お使いのコンピュータが {folderLabel} の中に新しいフォ
 msgid "Your computer did not accept the account guidance for this message. Check that sharing is on in the Neore app there, then send again."
 msgstr "お使いのコンピューターは、このメッセージのアカウントのガイダンスを受け付けませんでした。そのコンピューターのNeoreアプリで共有がオンになっているか確認し、もう一度送信してください。"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Your computer did not answer. Check that the desktop app is open, then try again."
+msgstr "お使いのコンピュータから応答がありませんでした。デスクトップアプリが開いていることを確認して、もう一度お試しください。"
+
 #: src/features/chat/host/host-clone.tsx
 msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."
 msgstr "お使いのコンピュータはすでにリポジトリをクローン中です。クローンは一度に 1 つだけです。完了してからもう一度お試しください。"
@@ -43434,6 +43596,10 @@ msgstr "お使いのコンピュータはすでにリポジトリをクローン
 #: src/features/chat/host/host-send-errors.ts
 msgid "Your computer is busy. Try again in a moment."
 msgstr "お使いのコンピュータはビジー状態です。しばらくしてからもう一度お試しください。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Your computer is offline."
+msgstr "お使いのコンピュータはオフラインです。"
 
 #: src/features/chat/host/host-send-errors.ts
 msgid "Your computer is offline. Open Neore on it and try again."

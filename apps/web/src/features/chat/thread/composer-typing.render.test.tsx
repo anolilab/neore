@@ -203,6 +203,8 @@ for (const path of [
     "./generation-model-menu",
     "./read-aloud-action",
     "./restore-to-input-action",
+    "@/features/chat/checkpoints/restore-files-action",
+    "@/features/chat/checkpoints/restore-divider",
     "./memory-usage-action",
     "./fork-branch-dialog",
 ]) {

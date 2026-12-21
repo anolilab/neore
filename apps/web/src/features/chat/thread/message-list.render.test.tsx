@@ -76,6 +76,11 @@ vi.mock("./host-changes-of-thread", () => {
     return { default: () => null };
 });
 
+// The divider where files were restored reads the thread's checkpoints from the backend; it has its own tests.
+vi.mock("@/features/chat/checkpoints/restore-divider", () => {
+    return { default: () => null };
+});
+
 vi.mock("./message-content", () => {
     return {
         default: ({ message }: { message: UIMessage }) => {
@@ -147,6 +152,10 @@ vi.mock("./read-aloud-action", () => {
 });
 
 vi.mock("./restore-to-input-action", () => {
+    return { default: () => null };
+});
+
+vi.mock("@/features/chat/checkpoints/restore-files-action", () => {
     return { default: () => null };
 });
 

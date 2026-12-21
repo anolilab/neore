@@ -1,7 +1,5 @@
 # CHAT FEATURES KNOWLEDGE BASE
 
-**Generated:** 2026-01-23 20:32:15
-**Updated:** 2026-10-10 (structure re-checked; sidebar tabs: summary, prompts, variables, pins)
 **Parent:** ../../AGENTS.md
 
 ## OVERVIEW
@@ -97,3 +95,4 @@ a `blob:` URL revoked on cleanup. Both are `lazy()`: keep them out of the entry 
   `@neore/client-runtime`). A drop on a collection header or its chats files the dragged chat and changes nothing else; a member dropped
   anywhere else only leaves the collection (`apply-drag-end.ts`). While the list is the stored copy no status is shown: it holds no read
   state. "Archive all" always asks, is one call, and offers "Restore all" for ten seconds only for the batch it wrote.
+- Restoring a coding thread's files (`checkpoints/`): shown only when the runner reports `checkpoints.fileRollback` AND the message's checkpoint is `ready` and `restorable`. The dry run's list is read by `getRestorePlan`, copied into state, then cleared with `acknowledgeRestorePlan` and removed from the query cache (the live read answers `cleared`); the choice goes back as row indexes, never paths. No copy may say the agent lost the later turns.

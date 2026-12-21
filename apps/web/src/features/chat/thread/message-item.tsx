@@ -40,6 +40,7 @@ import { memo, useCallback, useState } from "react";
 import { toast } from "sonner";
 
 import { findModelById } from "@/components/model-picker/utilities";
+import RestoreFilesAction from "@/features/chat/checkpoints/restore-files-action";
 import { useChatActions, useChatThreadIdentity } from "@/features/chat/core/context/chat-context";
 import { useThreadManager } from "@/features/chat/core/hooks/use-thread-manager";
 import { isValidThreadId } from "@/features/chat/core/hooks/use-validated-thread";
@@ -404,6 +405,8 @@ const DefaultActionBar: FC<ActionBarProps> = memo(({ isCopied, isHovered, isStre
                 )}
 
                 {isUser && <RestoreToInputAction message={message} />}
+
+                {isUser && <RestoreFilesAction messageId={message.id} />}
 
                 {isUser && <CopyPromptLinkAction message={message} />}
 
