@@ -37,6 +37,17 @@ agent = ["dep:ureq"]
 # every build that ships: only this crate's own dev-dependency below turns it on, so none of them is in the addon or
 # the host.
 test-support = []
+# The measurement spike for the Windows confinement (`tests/windows_confinement_spike/`). It is a probe, not a mechanism:
+# off in every build and every other test run, so none of it is in the addon or the host.
+confinement-spike = []
+
+# The Windows confinement spike: a test binary with its own `main` (it re-runs itself inside the confinement it measures).
+# Run it by name; `.github/workflows/windows-confinement-spike.yml` is the only caller.
+[[test]]
+name = "windows_confinement_spike"
+path = "tests/windows_confinement_spike/main.rs"
+harness = false
+required-features = ["confinement-spike"]
 
 # The relay of `neore-host mcp-bridge` against a fake MCP server.
 [[test]]
@@ -95,6 +106,24 @@ required-features = ["agent"]
 [dev-dependencies]
 device-core = { path = ".", default-features = false, features = ["test-support"] }
 pretty_assertions = "1"
+
+# What only the confinement spike's probes call (AppContainer profiles, ACL edits, library probing, the registry). A
+# dev-dependency, so none of these bindings is compiled into a shipped build.
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Isolation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_IO",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Pipes",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+] }
 
 [dependencies]
 flate2 = { version = "1.1", optional = true }

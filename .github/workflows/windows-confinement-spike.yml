@@ -1,0 +1,107 @@
+# The measurement spike for the Windows confinement of the first-party agent (plan 046, slice S1w-b). It runs the probes of
+# `packages/device-core/tests/windows_confinement_spike/` on real Windows runners and keeps what they measured. It is not a
+# check: it never fails a PR for what it finds (only for a harness that does not build or start), and it runs only for the
+# spike's own files, so it never runs for any other change.
+
+name: "Windows confinement spike"
+
+on: # yamllint disable-line rule:truthy
+    pull_request:
+        types: ["opened", "synchronize", "reopened"]
+        paths:
+            - ".github/workflows/windows-confinement-spike.yml"
+            - "packages/device-core/tests/windows_confinement_spike/**"
+
+concurrency:
+    group: "${{ github.workflow }}-${{ github.ref }}"
+    cancel-in-progress: true
+
+permissions:
+    contents: "read" # to fetch code (actions/checkout)
+
+jobs:
+    spike:
+        name: "Confinement probes (${{ matrix.name }})"
+        runs-on: "${{ matrix.runner }}"
+        # The crash cases kill a grant part of the way through a tree of thousands of files, and each shell start under a
+        # confinement can take many seconds: the budget is generous, and a probe that hangs is killed by its own timeout.
+        timeout-minutes: 75
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    # Windows Server 2025, build 26100: the plan says it is not suitable for the operating system's own
+                    # container; the probes record exactly what it does have.
+                    - name: "windows-latest"
+                      runner: "windows-latest"
+                    # A client Windows 11 on arm64: the nearest hosted image to the one the container needs.
+                    - name: "windows-11-arm"
+                      runner: "windows-11-arm"
+        env:
+            SPIKE_RUNNER: "${{ matrix.name }}"
+            SPIKE_REPORT_DIR: "${{ github.workspace }}\\spike-report"
+            SPIKE_TREE_FILES: "6000"
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
+              with:
+                  egress-policy: "audit"
+
+            - name: "Git checkout"
+              uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+              with:
+                  persist-credentials: false
+
+            # Written before anything is built, so a build that fails still leaves the runner's identity in the log.
+            - name: "Record the runner"
+              shell: "pwsh"
+              run: |
+                  "runner label: $env:SPIKE_RUNNER"
+                  [System.Environment]::OSVersion | Format-List *
+                  Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' | Select-Object ProductName, DisplayVersion, CurrentBuildNumber, UBR, EditionID, InstallationType, BuildLabEx | Format-List
+                  "PROCESSOR_ARCHITECTURE=$env:PROCESSOR_ARCHITECTURE"
+                  $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+                  "administrator: $($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))"
+                  "EnableLUA: $((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA)"
+                  whoami /groups
+                  whoami /priv
+
+            - name: "Install Rust (stable)"
+              timeout-minutes: 10
+              uses: "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31" # v1
+              with:
+                  toolchain: "stable"
+
+            - name: "Cache Rust build"
+              timeout-minutes: 10
+              uses: "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0" # v2.9.3
+              with:
+                  workspaces: "packages/device-core -> target"
+
+            - name: "Build the probes"
+              timeout-minutes: 20
+              shell: "bash"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features confinement-spike --test windows_confinement_spike --no-run"
+
+            # The probes assert nothing; the step fails only when the harness itself breaks. `FACT` lines are the
+            # measurements, one per line, and the matrix block gives each operation under each confinement in one table.
+            - name: "Run the probes"
+              timeout-minutes: 60
+              shell: "bash"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features confinement-spike --test windows_confinement_spike"
+
+            - name: "Add the report to the job summary"
+              if: "!cancelled()"
+              shell: "pwsh"
+              run: |
+                  $report = Join-Path $env:SPIKE_REPORT_DIR 'report.md'
+                  if (Test-Path $report) { Get-Content $report -TotalCount 4000 | Add-Content $env:GITHUB_STEP_SUMMARY } else { "no report was written" | Add-Content $env:GITHUB_STEP_SUMMARY }
+
+            - name: "Upload the report"
+              if: "!cancelled()"
+              uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9" # v7.0.2
+              with:
+                  name: "confinement-spike-${{ matrix.name }}"
+                  path: "${{ github.workspace }}\\spike-report"
+                  if-no-files-found: "warn"
+                  retention-days: 14
