@@ -54,6 +54,7 @@ import { backendOrigin } from "../site";
 import type { TerminalOpener } from "../terminal/index";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
 import { interruptedRestores, resumeRestore } from "./checkpoint-resume";
+import { tooLargeFolders } from "./checkpoints-too-large";
 import { deviceDiagnostics, serverDiagnostics } from "./diagnostics";
 import { createAddProjectMachines } from "./machines";
 import { McpCommands } from "./mcp-commands";
@@ -466,7 +467,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         (message) => console.error(message),
     );
 
-    /** Switches a folder's checkpoints off after its first capture was too large (the plan's fixed outcome): switching off needs no pairing epoch. Never throws. */
+    /** Switches a folder's checkpoints off after what is kept went over its size budget with nothing older left to drop: switching off needs no pairing epoch. Never throws. */
     const switchCheckpointsOff = (folderId: string): void => {
         try {
             requireTransport().settingsUpdate(JSON.stringify({ folderFeatures: { checkpoints: false, folderId } }));
@@ -486,7 +487,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             hold: (root) => state.acp?.holdHooks(root) ?? (() => {}),
             locks: worktreeLocks,
             log: (line) => console.error(line),
-            onTooLarge: switchCheckpointsOff,
+            onOverBudget: switchCheckpointsOff,
             // A commit of the root is under way (it stages and reads the same files) as well as a session's turn.
             rootBusy: (root) => state.acp?.rootBusy(root) === true || cloneRuns.isRunningIn(root.path),
             shared: () => view().consents.map((consent) => consent.folderPath),
@@ -1209,6 +1210,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     // The restores the app stopped in, by folder id, and the two ways out of one. Both are this window's alone: the page never reaches them. The person
     // is asked in a native dialog with Cancel as the default; what comes back is a fixed sentence with counts (`checkpoint-resume.ts`).
     local(LOCAL_CHANNEL.checkpointsInterrupted, async () => await interruptedRestores(requireCheckpoints(), JSON.parse(requireCore().acpView()) as AcpView));
+    // The folders whose latest copy was too large to make (the switch stays on and the next turn tries again): one top-level name at most, never a path.
+    local(LOCAL_CHANNEL.checkpointsTooLarge, () => tooLargeFolders(requireCheckpoints().tooLargeNow(), JSON.parse(requireCore().acpView()) as AcpView));
     local(LOCAL_CHANNEL.checkpointsResume, async (request) => {
         const outcome = await resumeRestore(
             { checkpoints: requireCheckpoints(), confirm: askNative, view: () => JSON.parse(requireCore().acpView()) as AcpView },
