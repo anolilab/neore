@@ -683,7 +683,9 @@ jobs:
               timeout-minutes: 10
               uses: "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0" # v2.9.3
               with:
-                  workspaces: "packages/device-core -> target"
+                  workspaces: |
+                      packages/device-core -> target
+                      packages/device-core-node -> target
 
             # The Linux keyring backend (`keyring`'s Secret Service) links libdbus at build time.
             - name: "Install libdbus for the Linux keyring"
@@ -730,16 +732,27 @@ jobs:
             # The `agent` feature (`neore-host agent`, the first-party coding agent) is off by default too, yet
             # `host-bundle.mjs` ships the host binary with it. Like the main run it requires the sandbox, so the
             # sandboxed vectors cannot skip silently; its tests drive the agent against a local scripted model (the tools called
-            # directly, over ACP, and the built binary's hardening, whose Unix-only files are empty on Windows, where
+            # directly, over ACP, the built binary's hardening and its start as the starters make it (`agent_start`: `--policy`
+            # appended and the keys on the first line, on every platform; `agent_host_stdio`: a server's host starting it, Unix),
+            # whose Unix-only files are empty on Windows, where
             # the `agent_windows_*` files run in the steps below: paths, PowerShell, the process's own security descriptor and its job). The
-            # rest of the suite runs without the feature in the step below, so only what the feature adds runs here.
+            # rest of the suite (the ungated `agent_policy` and `agent_host` tests included) runs without the feature in the main step above,
+            # so only what the feature adds runs here: the `agent::` and `net::` unit tests and the one launch test that needs the agent built in.
             # NEORE_REQUIRE_SANDBOX stays unset on Windows: it has no sandbox until the confinement slice.
             - name: "Run the agent feature's tests"
               timeout-minutes: 20
               shell: "bash"
               env:
                   NEORE_REQUIRE_SANDBOX: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
-              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent --test agent_robustness --test agent_binary --test agent_tools --test agent_guard --test agent_session --test agent_hardening --no-fail-fast && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --lib --no-fail-fast -- agent:: net::"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent --test agent_robustness --test agent_binary --test agent_tools --test agent_guard --test agent_session --test agent_hardening --test agent_start --test agent_host_stdio --no-fail-fast && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --lib --no-fail-fast -- agent:: net:: agent_host::launch::tests::the_sentinel_is_this_hosts_own_binary"
+
+            # The addon's own tests (its terminal and slot handling). Its test binary does not link on
+            # Windows (the N-API symbols are the host's), where the addon is built and smoke-tested by the desktop job instead.
+            - name: "Run the addon's tests"
+              if: "matrix.os != 'windows-latest'"
+              timeout-minutes: 20
+              shell: "bash"
+              run: "cargo test --manifest-path packages/device-core-node/Cargo.toml --lib --no-fail-fast"
 
             # The Windows-only agent suites, one binary per step, so a failure in one does not hide behind another's and
             # one run reports every failing test. Two test threads: each PowerShell start is heavy on a 2-core runner.
@@ -1061,7 +1074,9 @@ jobs:
               run: "pnpm --filter @neore/desktop run smoke"
 
             # Neore's own agent on Windows, through the desktop's real session code: the per-agent platform gate lets it
-            # start, its stop is the end of its input, and the app's quit ends it. Built here, and a missing binary fails.
+            # start, its keys arrive on the first line of its input and are masked, a settings change ends its session by the end
+            # of its input (then `taskkill`) with no tool process of the turn left, and the app's quit ends it. Built here, and a
+            # missing binary fails.
             - name: "Build neore-host with the agent feature (Windows)"
               run: "cargo build --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --bin neore-host"
 
@@ -1069,7 +1084,7 @@ jobs:
               env:
                   NEORE_HOST_BIN: "${{ github.workspace }}\\packages\\device-core\\target\\debug\\neore-host.exe"
                   NEORE_REQUIRE_AGENT_BIN: "1"
-              run: "pnpm --filter @neore/desktop exec vitest run src/acp/agent-binary.test.ts src/acp/agent-platform.test.ts src/acp/process.tree.test.ts"
+              run: "pnpm --filter @neore/desktop exec vitest run src/acp/agent-binary.test.ts src/acp/agent-platform.test.ts src/acp/process.tree.test.ts src/acp/process.secrets.test.ts src/acp/shell-policy.test.ts"
 
             # The host bundle's Windows target: built as the release builds it (no keyring, with the agent), after proving the
             # keyring check would refuse the pairing half, then run once: the shipped binary carries the agent and ends

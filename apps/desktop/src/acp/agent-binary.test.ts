@@ -6,7 +6,7 @@
  * (or point `NEORE_HOST_BIN` at one). With `NEORE_REQUIRE_AGENT_BIN=1` (CI) a missing binary fails instead.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { createServer } from "node:http";
 import type { AddressInfo, Socket } from "node:net";
@@ -17,8 +17,10 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { AcpManager } from "./manager";
+import type { PermissionGate } from "./permission";
+import { offeredOptions } from "./permission";
 import { spawnAgent } from "./process";
-import { acpSchema, Scratch } from "./testing/harness";
+import { acpSchema, alive, expectGone, Scratch } from "./testing/harness";
 import type { SpawnPlan } from "./types";
 
 const crate = fileURLToPath(new URL("../../../../packages/device-core/", import.meta.url));
@@ -55,8 +57,21 @@ const reply = (text: string): string =>
     event("message_delta", { delta: { stop_reason: "end_turn" }, type: "message_delta", usage: { output_tokens: 5 } }) +
     event("message_stop", { type: "message_stop" });
 
+/** The command tool's name for the agent's platform (`agent/toolkit/mod.rs#SHELL_TOOL`): PowerShell on Windows. */
+const shellTool = process.platform === "win32" ? "powershell" : "bash";
+
+/** A reply that asks for the command tool: what the model says when it wants a command run. */
+const toolReply = (command: string): string =>
+    event("message_start", { message: { usage: { input_tokens: 10 } }, type: "message_start" }) +
+    event("content_block_start", { content_block: { id: "t1", input: {}, name: shellTool, type: "tool_use" }, index: 0, type: "content_block_start" }) +
+    event("content_block_delta", { delta: { partial_json: JSON.stringify({ command }), type: "input_json_delta" }, index: 0, type: "content_block_delta" }) +
+    event("message_delta", { delta: { stop_reason: "tool_use" }, type: "message_delta", usage: { output_tokens: 5 } }) +
+    event("message_stop", { type: "message_stop" });
+
 let scratch: Scratch;
 let model: Server;
+/** Replies the model gives next, in order, before it goes back to answering with text. */
+let script: string[] = [];
 let modelUrl: string;
 /** What the model does with a prompt: answer, or hold the stream open (until the test ends). */
 let hold = false;
@@ -68,6 +83,7 @@ beforeEach(async () => {
     scratch = new Scratch();
     hold = false;
     refuse = false;
+    script = [];
     model = createServer((request, response) => {
         if (request.method === "GET") {
             response.setHeader("content-type", "application/json");
@@ -93,7 +109,7 @@ beforeEach(async () => {
             return;
         }
 
-        response.end(reply("Hello from the agent"));
+        response.end(script.shift() ?? reply("Hello from the agent"));
     });
     model.on("connection", (socket) => {
         open.add(socket);
@@ -118,12 +134,57 @@ afterEach(async () => {
 
 const systemRoot: Record<string, string> = process.platform === "win32" ? { SystemRoot: process.env.SystemRoot ?? String.raw`C:\Windows` } : {};
 
+const homeEnvironment: Record<string, string> = Object.fromEntries(
+    ["HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP"].flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]])),
+);
+
+/**
+ * The plan the core makes for the first-party agent: the registered `["agent"]` with `--policy <json>` appended, the person's key out of the environment
+ * and in `secrets` (the first line of the agent's input), and the flag. The folder is the one root, a host's `dataDir` is `null`, and "Require sandbox"
+ * is off so the command tool runs wherever this test does (the sandboxed form is the core's and the agent's own tests).
+ */
+const firstPartyPlan = (cwd: string): SpawnPlan => {
+    return {
+        args: ["agent", "--policy", JSON.stringify({ dataDir: null, roots: [cwd], secrets: "stdin", shell: { allowUnsandboxed: true } })],
+        command: binary ?? "",
+        cwd,
+        // The home folder is in a plan's environment (the core builds it from the app's own): the agent keeps its scratch folder there.
+        env: { ANTHROPIC_BASE_URL: modelUrl, PATH: process.env.PATH ?? "", ...homeEnvironment, ...systemRoot },
+        firstParty: true,
+        scratch: false,
+        secretNames: ["ANTHROPIC_API_KEY"],
+        secrets: { ANTHROPIC_API_KEY: "sk-test-planted" },
+        secretsLine: `${JSON.stringify({ ANTHROPIC_API_KEY: "sk-test-planted" })}\n`,
+    };
+};
+
+/**
+ * Ends the agents of a test and waits until each is gone: a session's own close awaits the stop of its process, and on Windows a process that is
+ * still ending holds its working folder, which the test's teardown then cannot remove. The kill is the backstop.
+ */
+const endAgents = async (manager: AcpManager): Promise<void> => {
+    await manager.closeAgent("neore");
+    manager.killAll();
+};
+
+/** Says yes to every request, with the agent's own "allow once" option (the host never invents an id). */
+const allowEverything: PermissionGate = {
+    ask: async (request) => {
+        const allow = offeredOptions(request.params).find((option) => option.kind === "allow_once");
+
+        return allow === undefined ? { outcome: "cancelled" as const } : { optionId: allow.optionId, outcome: "selected" as const };
+    },
+    cancelSession: () => {},
+};
+
 const plan = (cwd: string): SpawnPlan => ({
     args: ["agent"],
     command: binary ?? "",
     cwd,
     // `SystemRoot` is what Windows' networking and loader need; a plan from the core carries it (`agent_env`).
     env: { ANTHROPIC_API_KEY: "sk-test-key", ANTHROPIC_BASE_URL: modelUrl, PATH: process.env.PATH ?? "", ...systemRoot },
+    // The core flags Neore's own agent on the saved `["agent"]`; Windows runs only an agent that is flagged.
+    firstParty: true,
     scratch: false,
     secretNames: ["ANTHROPIC_API_KEY"],
 });
@@ -151,7 +212,7 @@ describe.skipIf(binary === undefined && !required)("neore-host agent", () => {
 
             expect(manager.snapshot(id).turns[0]).toMatchObject({ text: "Hello from the agent", user: "hello" });
         } finally {
-            manager.killAll();
+            await endAgents(manager);
         }
     });
 
@@ -213,7 +274,7 @@ describe.skipIf(binary === undefined && !required)("neore-host agent", () => {
 
             expect(manager.snapshot(id).turns[1]?.text).toBe("Hello from the agent");
         } finally {
-            manager.killAll();
+            await endAgents(manager);
         }
     });
 
@@ -237,7 +298,93 @@ describe.skipIf(binary === undefined && !required)("neore-host agent", () => {
             manager.cancel(id);
             await expect.poll(() => manager.snapshot(id).turns[0]?.stopReason, { timeout: 15_000 }).toBe("cancelled");
         } finally {
-            manager.killAll();
+            await endAgents(manager);
+        }
+    });
+
+    it("answers a text turn when its key came on the first line of its input and not in its environment", async () => {
+        const manager = new AcpManager({
+            appVersion: "9.9.9",
+            onChange: () => {},
+            plan: () => firstPartyPlan(scratch.work),
+            spawn: spawnAgent,
+            startupTimeoutMs: 15_000,
+        });
+
+        try {
+            // `session/new` fails for want of a key, so a session at all says the line reached the agent, which reads no key from its environment.
+            const id = await manager.startSession("neore", "Neore", scratch.work);
+
+            manager.send(id, "hello");
+            await expect.poll(() => manager.snapshot(id).turns[0]?.stopReason, { timeout: 15_000 }).toBe("end_turn");
+
+            expect(manager.snapshot(id).turns[0]?.text).toBe("Hello from the agent");
+        } finally {
+            await endAgents(manager);
+        }
+    });
+
+    it("ends a live session when the shell policy changes, and no tool process of the turn survives it", async () => {
+        const pidFile = path.join(scratch.work, "tool.pid");
+        // The command writes its own pid and then waits: it is the "tool process of the turn" the session end must not leave behind.
+        const command =
+            process.platform === "win32" ? `$PID | Out-File -Encoding ascii '${pidFile}'; Start-Sleep 600` : `echo $$ > '${pidFile}'; exec sleep 600`;
+
+        script = [toolReply(command)];
+
+        const manager = new AcpManager({
+            appVersion: "9.9.9",
+            gate: allowEverything,
+            onChange: () => {},
+            plan: () => firstPartyPlan(scratch.work),
+            spawn: spawnAgent,
+            startupTimeoutMs: 15_000,
+        });
+
+        try {
+            const id = await manager.startSession("neore", "Neore", scratch.work);
+
+            manager.send(id, "run it");
+
+            // The first PowerShell start on a Windows runner can take seconds; if the tool never runs, say what the turn did.
+            try {
+                await expect.poll(() => (existsSync(pidFile) ? readFileSync(pidFile, "utf8").trim() : ""), { timeout: 45_000 }).not.toBe("");
+            } catch (error) {
+                throw new Error(`${(error as Error).message}; the turn so far: ${JSON.stringify(manager.snapshot(id).turns)}`, { cause: error });
+            }
+
+            const toolPid = Number(readFileSync(pidFile, "utf8").replaceAll(/\D/gu, ""));
+
+            expect(alive(toolPid)).toBe(true);
+
+            // The core's view says this agent is Neore's own; the manager ends its sessions (the end of the session is its own close).
+            await manager.closeFirstParty({ agents: [{ args: [], command: "@neore-host", envNames: [], firstParty: true, install: null, key: "neore", label: "Neore" }] });
+
+            expect(manager.snapshot(id).status).toBe("ended");
+            await expectGone(toolPid);
+        } finally {
+            await endAgents(manager);
+        }
+    }, process.platform === "win32" ? 60_000 : undefined);
+
+    it("leaves a session of another agent alone when the shell policy changes", async () => {
+        const manager = new AcpManager({
+            appVersion: "9.9.9",
+            onChange: () => {},
+            plan: () => firstPartyPlan(scratch.work),
+            spawn: spawnAgent,
+            startupTimeoutMs: 15_000,
+        });
+
+        try {
+            const id = await manager.startSession("neore", "Neore", scratch.work);
+
+            await manager.closeFirstParty({ agents: [{ args: [], command: "/bin/other", envNames: [], firstParty: false, install: null, key: "neore", label: "Neore" }] });
+            await manager.closeFirstParty({ agents: [] });
+
+            expect(manager.snapshot(id).status).toBe("idle");
+        } finally {
+            await endAgents(manager);
         }
     });
 

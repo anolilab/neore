@@ -17,7 +17,7 @@ use std::io::{BufRead, Read};
 use serde_json::Value;
 
 /// The longest preamble: a handful of keys and a token.
-const MAX_PREAMBLE_BYTES: u64 = 64 * 1024;
+const MAX_PREAMBLE_BYTES: u64 = crate::agent_policy::MAX_PREAMBLE_BYTES as u64;
 
 /// The shortest value that is removed from text: shorter ones would also remove ordinary words.
 const MIN_SECRET_CHARS: usize = 4;
@@ -32,15 +32,8 @@ pub struct Vars {
     from_line: bool,
 }
 
-/// Whether a variable's value is a key or a token: a name that ends in `_KEY`, `_TOKEN`, `_SECRET` or `_PASSWORD`
-/// (`ANTHROPIC_API_KEY`, a gateway token). The starters name them so; every other name is a setting.
-pub fn is_secret_name(name: &str) -> bool {
-    let name = name.to_ascii_uppercase();
-
-    ["_KEY", "_TOKEN", "_SECRET", "_PASSWORD"]
-        .iter()
-        .any(|ending| name.ends_with(ending))
-}
+// The rule is the one the starters use to move the variables onto the line (`agent_policy.rs`, ungated).
+pub use crate::agent_policy::is_secret_name;
 
 impl Vars {
     pub fn get(&self, name: &str) -> Option<String> {

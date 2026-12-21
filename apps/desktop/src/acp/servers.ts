@@ -12,6 +12,7 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 
+import { isFirstPartyAgent } from "./agent-platform";
 import { EarlySends, SERVER_REMOVED } from "./early-sends";
 import type { RunningTurn } from "./ingest";
 import { HostPoster } from "./ingest";
@@ -35,7 +36,12 @@ export interface ServerAgentsOptions {
     /** Whether the person's switch for account guidance is on right now for this server. */
     contextAllowed: (deviceId: string) => boolean;
     /** The server's agents, as the core lists them; the plan is the core's `acpHostSpawnPlan`. */
-    core: { acpHostSpawnPlan: (deviceId: string, agentKey: string, folder: string) => string; signTurn: (payload: string) => string };
+    core: {
+        acpHostSpawnPlan: (deviceId: string, agentKey: string, folder: string) => string;
+        /** Checks the server's host binary for Neore's own agent; it runs ssh, so it is awaited before the (synchronous) start. */
+        hostAgentCheckAsync: (deviceId: string, agentKey: string, folder: string) => Promise<string>;
+        signTurn: (payload: string) => string;
+    };
     fetch?: typeof fetch;
     /** A command's receipt can leave the log (`commands.ts`); `strict` throws a failed write. */
     finished: (callId: string, strict?: boolean) => Promise<void> | void;
@@ -136,6 +142,13 @@ export class ServerAgents {
     /** Fails the messages held with account guidance on every server that has a runtime (a pairing resets each server's switch). */
     public async withdrawAllContext(reason: string): Promise<void> {
         await Promise.all(Array.from(this.runtimes.values(), async (runtime) => await runtime.early.withdrawContext(reason)));
+    }
+
+    /** Ends the open sessions of Neore's own agent on a server whose shell settings changed: the host built each one's policy when it started. */
+    public async closeFirstParty(deviceId: string): Promise<void> {
+        const agents = this.options.servers().find((candidate) => candidate.deviceId === deviceId)?.acpAgents ?? [];
+
+        await this.runtimes.get(deviceId)?.acp.closeFirstParty({ agents });
     }
 
     /** Ends the sessions the person's approvals for a server no longer cover. */
@@ -351,12 +364,19 @@ export class ServerAgents {
             log: options.log,
             observer: poster,
             onChange: options.onChange,
-            plan: (agentKey, folder) => {
+            plan: async (agentKey, folder) => {
                 if (folder === null) {
                     throw new Error("a coding agent on a server starts in a folder");
                 }
 
-                return JSON.parse(options.core.acpHostSpawnPlan(deviceId, agentKey, folder)) as SpawnPlan;
+                const plan = JSON.parse(options.core.acpHostSpawnPlan(deviceId, agentKey, folder)) as SpawnPlan;
+
+                // Neore's own agent runs the host binary of the server: checked here, where waiting on ssh blocks nothing, and not inside the start.
+                if (isFirstPartyAgent(plan)) {
+                    await options.core.hostAgentCheckAsync(deviceId, agentKey, folder);
+                }
+
+                return plan;
             },
             sleepLock: options.sleepLock,
             spawn: options.remote.spawner(deviceId),

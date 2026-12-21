@@ -4,6 +4,7 @@
 //! is the already approved action (`host.rs` runs it).
 
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::thread;
 
 use super::host_agents::approved_folder;
@@ -285,6 +286,8 @@ struct AskUser {
     changed_prompts: Arc<Mutex<HashSet<String>>>,
     /// False for a reconnect in the background, which asks nobody anything: no trust prompt, no passphrase.
     interactive: bool,
+    /// Set when a background (non-interactive) attempt was refused a question it would have asked.
+    declined: Arc<AtomicBool>,
     prompts: Arc<Prompts>,
     sink: SharedSink,
 }
@@ -304,6 +307,8 @@ impl AskUser {
 impl Interact for AskUser {
     fn trust_key(&self, target: &Target, key: &HostKey) -> bool {
         if !self.interactive {
+            self.declined.store(true, Ordering::SeqCst);
+
             return false;
         }
 
@@ -345,6 +350,7 @@ impl Interact for AskUser {
         let ask = AskUser {
             changed_prompts: Arc::clone(&self.changed_prompts),
             interactive: true,
+            declined: Arc::default(),
             prompts: Arc::clone(&self.prompts),
             sink: Arc::clone(&self.sink),
         };
@@ -361,6 +367,8 @@ impl Interact for AskUser {
 
     fn passphrase(&self, target: &Target, prompt: &str) -> Option<String> {
         if !self.interactive {
+            self.declined.store(true, Ordering::SeqCst);
+
             return None;
         }
 
@@ -480,6 +488,69 @@ impl DeviceState {
         self.ssh.connections.lock().unwrap().get(device_id).cloned()
     }
 
+    /// Refuses unless the server's host binary is the one this build ships: the first-party agent runs from it, so a
+    /// binary that is `different` or `missing` there means the agent is not offered. The existing status script runs over
+    /// the ssh exec and blocks on it (see `host_agent_check`); the name the desktop sends is resolved on the server to the
+    /// binary that serves the connection, never to a path from here.
+    pub(super) fn require_current_host_binary(&self, host: &Host) -> Result<(), String> {
+        use install::BinaryStatus;
+
+        match self.server_binary_status(host)? {
+            BinaryStatus::Current => Ok(()),
+            BinaryStatus::Different => Err(format!(
+                "Neore's own coding agent is not started on {}: the host software there is not the version this app ships. Upgrade it first.",
+                host.name
+            )),
+            BinaryStatus::Missing => Err(format!(
+                "Neore's own coding agent is not started on {}: the host software is not installed there.",
+                host.name
+            )),
+        }
+    }
+
+    /// What the status script says of the server's host binary, over the ssh exec. It **never asks the person**: nobody is
+    /// waiting to answer a prompt during a start, so a server that cannot be reached without one is not checked.
+    fn server_binary_status(&self, host: &Host) -> Result<install::BinaryStatus, String> {
+        #[cfg(test)]
+        if let Some(answer) = self.ssh.binary_status.lock().unwrap().clone() {
+            return answer;
+        }
+
+        let bundle = self.ssh.bundle.as_ref().map_err(|error| {
+            format!(
+                "Neore's own coding agent is not available on {}: {error}",
+                host.name
+            )
+        })?;
+        let target = target_of(host);
+        let ask = Arc::new(AskUser {
+            changed_prompts: Arc::clone(&self.ssh.changed_prompts),
+            interactive: false,
+            declined: Arc::default(),
+            prompts: Arc::clone(&self.prompts),
+            sink: Arc::clone(&self.sink),
+        });
+        let interact: Arc<dyn Interact> = Arc::clone(&ask) as Arc<dyn Interact>;
+        let remote = Remote {
+            interact: &interact,
+            paths: &self.ssh.paths,
+            target: &target,
+        };
+
+        install::binary_status(&remote, bundle, &self.ssh.root).map_err(|error| {
+            let hint = if ask.declined.load(Ordering::SeqCst) {
+                " It needs you to answer a question, such as a key's passphrase: connect the server in the device window first."
+            } else {
+                ""
+            };
+
+            format!(
+                "Neore's own coding agent is not started on {}: its host software could not be checked: {error}.{hint}",
+                host.name
+            )
+        })
+    }
+
     fn ask_user(&self) -> Arc<dyn Interact> {
         self.ask_user_as(true)
     }
@@ -488,6 +559,7 @@ impl DeviceState {
         Arc::new(AskUser {
             changed_prompts: Arc::clone(&self.ssh.changed_prompts),
             interactive,
+            declined: Arc::default(),
             prompts: Arc::clone(&self.prompts),
             sink: Arc::clone(&self.sink),
         })

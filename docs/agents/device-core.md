@@ -279,3 +279,36 @@ The rules are summarized in `packages/device-core/AGENTS.md`, which agents load 
   - **Posting** (`host-events.ts#CHECKPOINT_POSTING`): the one switch for recording and posting. A `checkpoint` event goes in a post of its own (`TurnChannel.takeBatch`), after `turn_start` and, for `after`, before `turn_end`; a receiver that refuses a post holding only a checkpoint (an older backend, HTTP 400) costs that event and the rest of that turn's checkpoints, never its output. Turn the constant off BEFORE rolling any ingest receiver back.
 
 - **The agent on Windows: what CI measured** (`powershell.rs`, `shell.rs`, `agent/winproc.rs`). Windows PowerShell 5.1 on a `windows-latest` runner (2 cores, hundreds of modules installed): a cleared start took 17 to 19 s, up to 40 s on a loaded run, because the wrapper's first cmdlet made it analyse every module folder of the machine; with no cmdlet before the four core modules are imported by their `$PSHOME` manifests it takes 0.29 to 0.31 s. `PSModulePath` limited to the system's two folders removes the rest of that cost and keeps a project's or Documents module from loading. The command's timeout counts from the start event (`NEORE_SHELL_STARTED`, a random per-run name with a descriptor that names only the user and SYSTEM); a shell that is not in full language mode or cannot signal exits `20051` and the host reports that the command was not run, only when the event was never set. A runner's administrator account has UAC off, so a plain child holds `SeDebugPrivilege`, which bypasses every descriptor: the tests probe from a restricted copy of the token (no privilege, Administrators deny-only). `NEORE_REQUIRE_SANDBOX` stays unset on Windows until the confinement slice; `NEORE_REQUIRE_SHORT_NAMES=1` and `NEORE_REQUIRE_FAST_START=1` make the 8.3 rows and the start-time check failures instead of skipped (the CI steps set them).
+
+## Starting Neore's own agent
+
+The agent is registered as the command `@neore-host` with exactly the arguments `["agent"]`, under any key (the command is
+its identity, so an app update or a moved app drops no folder approval). `agent_policy.rs` (ungated, so a `neore-host`
+built without `keychain` calls it) holds `first_party`, the sentinel, `check_sentinel` (the one refusal of the name with other
+arguments, called by `validate_agent` for every writer and by a host asked to start one), `is_secret_name` and `prepare`.
+`prepare` is the one assembly of a start for both starters: the policy appended to the saved arguments as `--policy <json>`,
+the variables `is_secret_name` picks (`_KEY`, `_TOKEN`, `_SECRET`, `_PASSWORD`) removed from the environment, and the first
+stdin line they make (`{}` when there are none: the agent reads a line and refuses to go on without one). `SpawnPlan.secret_names`
+stays the wider masking list.
+
+**Computer** (`acp.rs#acp_spawn_plan`): the sentinel is resolved before a probe makes its scratch folder, to the bundle's
+binary for this machine (`install::Bundle::checked_binary`: the file is hashed against the manifest, must be executable on
+Unix, and the plan runs that same path; no bundle or no entry for this platform means the agent is not offered). The policy
+holds the approved folder as its one root, the person's shell settings, the account shell's `PATH` (`login_path.rs`, read once,
+never from the agent), `secrets: "stdin"` and the app's data folder. The plan carries `first_party`, `secrets` (for masking) and
+`secrets_line` (what the desktop writes, as it is, before any other byte).
+
+**Server**: the desktop awaits `host_agent_check` (the addon's async call, in the server plan step) which runs the status script
+over ssh and refuses anything but `current`. It needs a live connection first, never asks the person anything (a server that needs
+a passphrase and has no shared connection is refused with a plain message) and leaves one pass per check, which one
+`host_agent_start` uses within two minutes; the start itself runs no ssh. `neore-host` (`agent_host/launch.rs`) resolves the name
+to its own `current_exe`, builds the policy from the request's shell flags and its working folder (`dataDir` null, and the one
+root narrower than the folders shared with the server, as on a computer), reads the login `PATH`, and writes the key line before
+it reads any desktop byte.
+
+**The check-then-start window** (a binary swapped between the hash and the start) is **not closed on Linux** (hashing through one
+open descriptor and starting from it would close it, but the desktop starts the child through Node, which takes a path) and **not
+closed on macOS** (no equivalent; the binaries are signed before they are hashed). **On Windows it is not measured**: the system
+may deny a write to a running image, which may close it; nothing has shown that it does. The key notice states it wherever it is
+not measured closed.
+

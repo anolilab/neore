@@ -178,11 +178,7 @@ fn run_request_from(params: RunParams, received: Instant) -> Outcome {
     };
     let shell = ShellSettings {
         allow_unsandboxed: params.allow_unsandboxed_shell,
-        network: if params.allow_shell_network {
-            sandbox::NetworkTier::On
-        } else {
-            sandbox::NetworkTier::Off
-        },
+        network: sandbox::NetworkTier::from_allowed(params.allow_shell_network),
     };
 
     match plan_builtin(&params.tool, &params.input, &roots, shell) {

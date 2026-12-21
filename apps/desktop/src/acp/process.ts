@@ -45,7 +45,7 @@ export interface AgentProcess {
     /** SIGKILL to the group, now and without waiting (the app is quitting). */
     killNow: () => void;
     readonly pid: number | undefined;
-    /** The text with the values of the variables the user set replaced: safe to put in an error or show in the window. */
+    /** The text with the values of the variables the user set (and the first-party agent's keys) replaced: safe to put in an error or show in the window. */
     scrub: (text: string) => string;
     /** Length of the longest value `scrub` replaces; 0 when it replaces nothing. A value split across two chunks of text is caught by holding back this much of the tail. */
     readonly secretLength: number;
@@ -60,18 +60,26 @@ export interface AgentProcess {
 export type Spawner = (plan: SpawnPlan, agentKey: string) => AgentProcess;
 
 /**
- * Replaces every occurrence of a variable the user set. Agents sometimes echo their environment. The built
- * variables (`HOME`, `PATH`, …) are not secrets and stay readable, or every path in a message would be garbled.
- * Longest first: a shorter value that is a prefix of a longer one would otherwise leave the longer one's tail.
+ * The values `scrub` replaces: those of the variables the user set that are in the environment, and every value of `plan.secrets` (Neore's own agent's keys, which
+ * are not in `env` any more). Only values, never names: `HOME` and the like are not secrets.
  */
-export const scrub = (text: string, plan: SpawnPlan): string => {
-    const values = plan.secretNames
-        .map((name) => plan.env[name])
-        .filter((value): value is string => value !== undefined && value.length >= MIN_SCRUBBED_LENGTH);
+type Masked = Pick<SpawnPlan, "env" | "secretNames" | "secrets">;
 
+const secretValues = (plan: Masked): string[] => {
+    const values = [...plan.secretNames.map((name) => plan.env[name]), ...Object.values(plan.secrets ?? {})];
+
+    return values.filter((value): value is string => value !== undefined && value.length >= MIN_SCRUBBED_LENGTH);
+};
+
+/**
+ * Replaces every occurrence of a variable the user set, in the environment or on the first line of the agent's input. Agents sometimes echo their environment, and a key
+ * that was handed over on standard input can be echoed just the same. The built variables (`HOME`, `PATH`, …) are not secrets and stay readable, or every path in a message
+ * would be garbled. Longest first: a shorter value that is a prefix of a longer one would otherwise leave the longer one's tail.
+ */
+export const scrub = (text: string, plan: Masked): string => {
     // `sort` on the list this call built: the desktop's tsconfig `lib` predates `toSorted`.
     // eslint-disable-next-line unicorn/no-array-sort
-    const longestFirst = values.sort((a, b) => b.length - a.length);
+    const longestFirst = secretValues(plan).sort((a, b) => b.length - a.length);
     let result = text;
 
     for (const value of longestFirst) {
@@ -80,6 +88,9 @@ export const scrub = (text: string, plan: SpawnPlan): string => {
 
     return result;
 };
+
+/** The length of the longest value `scrub` replaces; 0 when it replaces nothing. */
+export const longestSecret = (plan: Masked): number => Math.max(0, ...secretValues(plan).map((value) => value.length));
 
 /** How much nicer than the app an agent runs: its niceness is the app's plus this, capped at {@link MAX_NICE}. */
 export const AGENT_NICE_DELTA = 10;
@@ -474,6 +485,13 @@ export const createSpawner = (tree: TreeControl): Spawner => (plan) => {
         child.on("error", () => {});
         child.stdin?.on("error", () => {});
 
+        // Neore's own agent's keys are the first line of its input, finished by the core (an empty object too: the agent reads a line and
+        // refuses to go on without one). Written on the child's own pipe ahead of the session's frames and never through the session, so
+        // no recording or log holds it.
+        if (plan.secretsLine !== undefined) {
+            child.stdin?.write(plan.secretsLine);
+        }
+
         return {
             exited,
             killNow: () => {
@@ -481,7 +499,7 @@ export const createSpawner = (tree: TreeControl): Spawner => (plan) => {
             },
             pid: child.pid,
             scrub: (text) => scrub(text, plan),
-            secretLength: Math.max(0, ...plan.secretNames.map((name) => plan.env[name]?.length ?? 0).filter((length) => length >= MIN_SCRUBBED_LENGTH)),
+            secretLength: longestSecret(plan),
             stderrTail: () => scrub(stderr, plan),
             stdin: child.stdin as Writable,
             stdout: child.stdout as Readable,

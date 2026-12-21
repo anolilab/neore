@@ -233,6 +233,12 @@ export declare class DeviceCore {
    */
   acpHostSpawnPlan(deviceId: string, agentKey: string, folder: string): string
   /**
+   * Checks, off the calling thread, that the host binary on a server is the one this build ships, when the agent there
+   * is Neore's own (for any other agent it answers at once). It runs ssh and never asks the person anything. A pass
+   * lets the one `hostAgentStart` for that agent through that follows; `hostAgentStart` itself runs no ssh.
+   */
+  hostAgentCheckAsync(deviceId: string, agentKey: string, folder: string): Promise<string>
+  /**
    * Starts an approved agent on a connected server under `handle`, a number the caller chose and has not used. Its
    * output and end arrive as `hostAgent` and `hostAgentEnded` events. Returns the plan (JSON).
    */

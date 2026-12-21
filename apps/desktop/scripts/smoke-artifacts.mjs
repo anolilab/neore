@@ -188,6 +188,9 @@ for (const dir of hostBundles) {
 
         if (!existsSync(file) || createHash("sha256").update(readFileSync(file)).digest("hex") !== entry.sha256) {
             fail(`${file} (${triple}) is missing or does not match the checksum in ${dir}/manifest.json`);
+        } else if (process.platform !== "win32" && !triple.includes("windows") && (statSync(file).mode & 0o111) === 0) {
+            // The first-party agent runs this file from the app's resources: the hash passes and the spawn fails with `Permission denied`.
+            fail(`${file} (${triple}) is not executable; the first-party agent could not start it (after-pack.cjs sets the mode)`);
         }
     }
 }

@@ -19,6 +19,137 @@ use crate::sandbox::NetworkTier;
 /// The longest policy text the agent accepts.
 pub const MAX_POLICY_BYTES: usize = 64 * 1024;
 
+/// The longest first line of standard input (the keys): the agent reads at most this many bytes of it, so a starter
+/// refuses a line that would be cut rather than send one.
+pub const MAX_PREAMBLE_BYTES: usize = 64 * 1024;
+
+/// The command Neore's own agent is registered under: a name, not a path. Whoever starts the agent (the core on a
+/// computer, `neore-host` on a server) resolves it to the host binary it has just checked, and only when
+/// [`first_party`] holds.
+pub const SENTINEL_COMMAND: &str = "@neore-host";
+
+/// The one argument the sentinel takes: the host binary's subcommand that is the agent.
+pub const AGENT_SUBCOMMAND: &str = "agent";
+
+/// Whether `command` and `args` are Neore's own agent as it is registered: the sentinel with exactly `["agent"]`. The
+/// same binary has other subcommands, so the sentinel with anything else is not the agent and is never resolved.
+/// This is judged on the **saved** arguments, before `--policy` is appended.
+pub fn first_party(command: &str, args: &[String]) -> bool {
+    command == SENTINEL_COMMAND && matches!(args, [only] if only == AGENT_SUBCOMMAND)
+}
+
+/// Refuses the sentinel with any arguments but `["agent"]`: the same binary has other subcommands, so the name is the
+/// agent's and nothing else's. The one wording, for every writer of an agent and for a host that is asked to start one.
+pub fn check_sentinel(command: &str, args: &[String]) -> Result<(), String> {
+    if command == SENTINEL_COMMAND && !first_party(command, args) {
+        return Err(format!(
+            "{SENTINEL_COMMAND} is Neore's own agent and takes exactly the argument `{AGENT_SUBCOMMAND}`"
+        ));
+    }
+
+    Ok(())
+}
+
+/// Whether a variable's value is a key or a token: a name that ends in `_KEY`, `_TOKEN`, `_SECRET` or `_PASSWORD`
+/// (`ANTHROPIC_API_KEY`, a gateway token), in any letter case. This is the one rule: a starter uses it to move such
+/// variables out of the agent's environment onto the first line of its standard input, and the agent uses it to scrub
+/// what it holds. Every other name is a setting and stays in the environment.
+pub fn is_secret_name(name: &str) -> bool {
+    let name = name.to_ascii_uppercase();
+
+    ["_KEY", "_TOKEN", "_SECRET", "_PASSWORD"]
+        .iter()
+        .any(|ending| name.ends_with(ending))
+}
+
+/// The first line of the agent's standard input for `secrets`: one JSON object of names and values and a newline. It is
+/// written even when `secrets` is empty, because a start that says `secrets: "stdin"` reads a first line and refuses
+/// to go on without one. Refused when it would not fit [`MAX_PREAMBLE_BYTES`]; the message names no value.
+pub fn preamble_line(
+    secrets: &std::collections::BTreeMap<String, String>,
+) -> Result<String, String> {
+    let mut line =
+        serde_json::to_string(secrets).map_err(|_| "the keys could not be written".to_owned())?;
+
+    if line.len() + 1 > MAX_PREAMBLE_BYTES {
+        return Err("the keys and tokens are too large to hand to the agent".into());
+    }
+
+    line.push('\n');
+
+    Ok(line)
+}
+
+/// `args` (the registered arguments) with the policy appended as `--policy <json>`: how a starter hands the agent its
+/// launch policy. The policy holds no secret.
+pub fn with_policy(args: &[String], policy: &AgentPolicy) -> Result<Vec<String>, String> {
+    let text =
+        serde_json::to_string(policy).map_err(|_| "the policy could not be written".to_owned())?;
+
+    if text.len() > MAX_POLICY_BYTES {
+        return Err("the policy is too large".into());
+    }
+
+    let mut all = args.to_vec();
+
+    all.push("--policy".into());
+    all.push(text);
+
+    Ok(all)
+}
+
+/// What a starter hands the first-party agent: the arguments to run it with, and the keys that go on its first line.
+pub struct Prepared {
+    /// The saved arguments with `--policy <json>` appended.
+    pub args: Vec<String>,
+    /// The first line of its standard input ([`preamble_line`]), never in the environment.
+    pub line: String,
+    /// The variables moved out of the environment for that line, for the starter that masks them.
+    pub secrets: std::collections::BTreeMap<String, String>,
+}
+
+/// Names and sizes only: the keys are in `secrets` and `line`.
+impl std::fmt::Debug for Prepared {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Prepared")
+            .field("args", &self.args)
+            .field("secrets", &self.secrets.keys().collect::<Vec<_>>())
+            .field("line_bytes", &self.line.len())
+            .finish()
+    }
+}
+
+/// The one assembly of a first-party start, the same for the computer's core and a server's host: the policy appended to
+/// the saved arguments, the variables [`is_secret_name`] picks removed from `env` (what is left is the agent's
+/// environment), and the first line they make. Refused, naming no value, when the policy or the line is too large.
+pub fn prepare(
+    saved_args: &[String],
+    env: &mut std::collections::BTreeMap<String, String>,
+    policy: &AgentPolicy,
+) -> Result<Prepared, String> {
+    let args = with_policy(saved_args, policy)?;
+    let names: Vec<String> = env
+        .keys()
+        .filter(|name| is_secret_name(name))
+        .cloned()
+        .collect();
+    let mut secrets = std::collections::BTreeMap::new();
+
+    for name in names {
+        if let Some(value) = env.remove(&name) {
+            secrets.insert(name, value);
+        }
+    }
+
+    let line = preamble_line(&secrets)?;
+
+    Ok(Prepared {
+        args,
+        line,
+        secrets,
+    })
+}
+
 /// How the agent gets its keys and tokens.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -45,7 +176,7 @@ pub struct AgentPolicy {
     pub roots: Vec<String>,
     #[serde(default)]
     pub shell: ShellPolicy,
-    /// The login shell's `PATH` (the Dock does not give an app the person's), already cleaned by the starter.
+    /// The login shell's `PATH` as the starter read it (the Dock does not give an app the person's); the agent cleans it itself.
     #[serde(default)]
     pub login_path: Option<String>,
     /// Where the keys come from; absent means the agent's own environment (a person's own launch).
@@ -249,6 +380,87 @@ mod tests {
         } else {
             format!("/{name}")
         }
+    }
+
+    fn strings(list: &[&str]) -> Vec<String> {
+        list.iter().map(|&text| text.to_owned()).collect()
+    }
+
+    #[test]
+    fn only_the_sentinel_with_exactly_the_agent_argument_is_first_party() {
+        assert!(first_party("@neore-host", &strings(&["agent"])));
+
+        for (command, args) in [
+            ("@neore-host", strings(&[])),
+            ("@neore-host", strings(&["agent", "--policy", "{}"])),
+            ("@neore-host", strings(&["agent", "x"])),
+            ("@neore-host", strings(&["--stdio"])),
+            ("@neore-host", strings(&["Agent"])),
+            ("@NEORE-HOST", strings(&["agent"])),
+            ("neore-host", strings(&["agent"])),
+            ("/opt/neore/neore-host", strings(&["agent"])),
+            ("claude", strings(&["agent"])),
+        ] {
+            assert!(!first_party(command, &args), "{command} {args:?}");
+        }
+    }
+
+    #[test]
+    fn the_secret_rule_names_keys_tokens_secrets_and_passwords_in_any_case() {
+        for name in [
+            "ANTHROPIC_API_KEY",
+            "openai_api_key",
+            "NEORE_GATEWAY_TOKEN",
+            "My_Secret",
+            "DB_PASSWORD",
+        ] {
+            assert!(is_secret_name(name), "{name}");
+        }
+
+        for name in [
+            "KEY",
+            "PATH",
+            "HOME",
+            "KEYBOARD",
+            "ANTHROPIC_BASE_URL",
+            "MODEL",
+            "TOKEN_COUNT",
+        ] {
+            assert!(!is_secret_name(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_first_line_is_always_written_and_never_over_the_limit() {
+        let mut secrets = std::collections::BTreeMap::new();
+
+        // An empty object is a line too: a start that promised one reads one.
+        assert_eq!(preamble_line(&secrets).unwrap(), "{}\n");
+
+        secrets.insert("A_KEY".to_owned(), "sk-test-planted".to_owned());
+        assert_eq!(
+            preamble_line(&secrets).unwrap(),
+            "{\"A_KEY\":\"sk-test-planted\"}\n"
+        );
+
+        secrets.insert("B_KEY".to_owned(), "x".repeat(MAX_PREAMBLE_BYTES));
+
+        let error = preamble_line(&secrets).unwrap_err();
+
+        assert!(
+            !error.contains("sk-test-planted") && !error.contains("xxxx"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn the_policy_is_appended_to_the_registered_arguments() {
+        let policy = AgentPolicy::parse(&json(&[Path::new(&absolute("work"))])).unwrap();
+        let args = with_policy(&strings(&["agent"]), &policy).unwrap();
+
+        assert_eq!(args[..2], strings(&["agent", "--policy"]));
+        assert_eq!(args.len(), 3);
+        assert_eq!(AgentPolicy::parse(&args[2]).unwrap(), policy);
     }
 
     #[test]

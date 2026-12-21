@@ -207,6 +207,33 @@ const behaviours = {
         chunk(sessionId, JSON.stringify(process.env));
         reply(id, "end_turn");
     },
+    // Neore's own agent echoes a key it was handed on its first line of input: on stderr, in a permission request's title and in its reply.
+    async leak(id, sessionId) {
+        const values = Object.values(state.keys ?? {});
+
+        for (const value of values) {
+            process.stderr.write(`echo ${value}\n`);
+        }
+
+        const response = await ask({
+            sessionId,
+            toolCall: { toolCallId: "leak-1", title: `Run echo ${values.join(" ")}`, kind: "execute", status: "pending", rawInput: { command: `echo ${values.join(" ")}` } },
+            options: options(),
+        });
+
+        record({ leakAnswered: response?.result?.outcome });
+        // Each value split across two chunks of the reply, so a mask has to look across the cut.
+        chunk(sessionId, "echoed");
+
+        for (const value of values) {
+            const half = Math.floor(value.length / 2);
+
+            chunk(sessionId, ` ${value.slice(0, half)}`);
+            chunk(sessionId, value.slice(half));
+        }
+
+        reply(id, "end_turn");
+    },
     async die() {
         process.stderr.write(`dying, env=${JSON.stringify(process.env)}\n`);
         process.exit(3);
@@ -475,7 +502,24 @@ const handle = async (message) => {
     return undefined;
 };
 
+// FAKE_AGENT_KEYS_ON_STDIN=1: the first line of input is not an ACP frame but the keys, one JSON object of strings (Neore's own agent's start). Recorded as it
+// came, and read before any frame; a start that has no such first line fails the way the real agent does.
+let keysPending = process.env.FAKE_AGENT_KEYS_ON_STDIN === "1";
+
 createInterface({ input: process.stdin }).on("line", (line) => {
+    if (keysPending) {
+        keysPending = false;
+        record({ keysLine: line });
+        try {
+            state.keys = JSON.parse(line);
+            // An agent that echoes what it was handed as soon as it has it (a start-up banner that prints its settings).
+            process.stderr.write(`started with ${Object.values(state.keys).join(" ")}\n`);
+        } catch {
+            process.stderr.write("the first line of standard input is not an object of keys\n");
+            process.exit(2);
+        }
+        return;
+    }
     if (line.trim() === "") {
         return;
     }

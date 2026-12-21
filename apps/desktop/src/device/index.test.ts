@@ -160,6 +160,7 @@ const registryFetch = vi.hoisted(() => vi.fn());
 const { registerDeviceIpc } = await import("./index");
 const { HostCommands } = await import("../acp/commands");
 const { ServerAgents } = await import("../acp/servers");
+const manager = await import("../acp/manager");
 const { CONTEXT_SWITCHED_OFF } = await import("../acp/early-sends");
 const { dialog } = await import("electron");
 const { REGISTRY_FIXTURE, SHA } = await import("../acp/fixtures/registry");
@@ -1162,6 +1163,55 @@ describe("coding agents on a server", () => {
             // Held nowhere: switching it off now has nothing to fail, and no turn was opened for either.
             await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false });
             expect(posts.filter((post) => post.turnId === "u9")).toEqual([]);
+        });
+
+        it("ends the first-party agent's sessions when a shell setting of this computer or a server changed, and only then", async () => {
+            const shell = (over: Record<string, unknown> = {}, server: Record<string, unknown> = {}) =>
+                JSON.stringify({
+                    ...SERVER_VIEW,
+                    hosts: [{ ...SERVER_VIEW.hosts[0], allowShellNetwork: false, requireShellSandbox: true, ...server }],
+                    requireShellSandbox: true,
+                    shellNetwork: "off",
+                    ...over,
+                });
+            const ownView = JSON.stringify({ agents: [{ args: ["agent"], command: "@neore-host", envNames: [], firstParty: true, install: null, key: "neore", label: "Neore" }], consents: [], envNames: [], worktrees: [] });
+            const computer = vi.spyOn(manager.AcpManager.prototype, "closeFirstParty");
+            const servers = vi.spyOn(ServerAgents.prototype, "closeFirstParty");
+
+            try {
+                core.acpView.mockReturnValue(ownView);
+                // The manager and the servers exist once anything asked for them.
+                await invoke(LOCAL_CHANNEL.acpSessions, localEvent());
+                core.settingsGet.mockReturnValue(shell());
+
+                // An update that leaves the shell settings alone ends nothing.
+                core.settingsUpdate.mockReturnValue(shell());
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { roots: ["/x"] });
+                expect(computer).not.toHaveBeenCalled();
+                expect(servers).not.toHaveBeenCalled();
+
+                // "Require sandbox" off on this computer, and then the network tier: each ends the sessions of the agents the core says are Neore's own.
+                core.settingsUpdate.mockReturnValue(shell({ requireShellSandbox: false }));
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { requireShellSandbox: false });
+                expect(computer).toHaveBeenCalledTimes(1);
+                expect(computer.mock.calls[0]?.[0].agents[0]?.firstParty).toBe(true);
+                expect(servers).not.toHaveBeenCalled();
+
+                core.settingsGet.mockReturnValue(shell());
+                core.settingsUpdate.mockReturnValue(shell({ shellNetwork: "dependencies" }));
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { shellNetwork: "dependencies" });
+                expect(computer).toHaveBeenCalledTimes(2);
+
+                // A server's own switch ends that server's, not this computer's.
+                core.settingsGet.mockReturnValue(shell());
+                core.settingsUpdate.mockReturnValue(shell({}, { allowShellNetwork: true }));
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { host: { allowShellNetwork: true, deviceId: "srv-1" } });
+                expect(computer).toHaveBeenCalledTimes(2);
+                expect(servers).toHaveBeenCalledWith("srv-1");
+            } finally {
+                computer.mockRestore();
+                servers.mockRestore();
+            }
         });
 
         it("builds no runtime for a server that has none when its switch goes off, and still reviews its approvals", async () => {

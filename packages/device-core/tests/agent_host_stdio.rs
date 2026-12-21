@@ -1,0 +1,218 @@
+//! A server starts Neore's own agent: the real `neore-host --stdio`, built with the agent, asked to run the sentinel command.
+//! The host resolves the name to its own binary, builds the launch policy itself and moves the person's keys onto the
+//! agent's standard input, so with this build (no `keychain`, as on a server) the secret rule and `first_party` are the ones
+//! it calls.
+//!
+//! `cargo test --no-default-features --features agent --test agent_host_stdio`
+#![cfg(all(feature = "agent", unix))]
+
+#[path = "common/host.rs"]
+mod host;
+#[path = "common/http_mock.rs"]
+mod http_mock;
+#[path = "common/model_mock.rs"]
+mod model_mock;
+
+use std::path::Path;
+
+use device_core::frame::{write_frame, CHUNK_TAG};
+use device_core::test_dir::TestDir;
+use host::Host;
+use model_mock::{a_text, a_tool, tool_text, Mock};
+use serde_json::{json, Value};
+
+/// A key that is obviously fake.
+const KEY: &str = "sk-test-planted";
+
+/// ACP spoken to the agent started by request 1: lines in as chunk frames, lines out from the chunks of its standard output.
+struct Acp {
+    host: Host,
+    next: u64,
+    out: Vec<u8>,
+    err: Vec<u8>,
+    /// The host's answer to request 1, once the agent has ended.
+    ended: Option<Value>,
+}
+
+impl Acp {
+    fn start(root: &Path, command: &str, args: &[&str], env: &Value) -> Acp {
+        let mut host = Host::start();
+
+        host.send(json!({
+            "kind": "request", "id": 1, "op": "agent",
+            "params": {
+                "args": args, "command": command, "cwd": root, "env": env, "roots": [root],
+            },
+        }));
+
+        Acp {
+            host,
+            next: 0,
+            out: Vec::new(),
+            err: Vec::new(),
+            ended: None,
+        }
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        let mut frame = vec![CHUNK_TAG];
+
+        frame.extend_from_slice(&1u64.to_be_bytes());
+        frame.extend_from_slice(bytes);
+        write_frame(self.host.stdin.as_mut().unwrap(), &frame).unwrap();
+    }
+
+    fn request(&mut self, method: &str, params: Value) -> u64 {
+        self.next += 1;
+
+        let line = json!({ "jsonrpc": "2.0", "id": self.next, "method": method, "params": params });
+
+        self.write(format!("{line}\n").as_bytes());
+
+        self.next
+    }
+
+    /// The agent's answer to `id`; its requests for permission are allowed once on the way.
+    fn answer(&mut self, id: u64) -> Value {
+        loop {
+            while let Some(end) = self.out.iter().position(|&byte| byte == b'\n') {
+                let line: Vec<u8> = self.out.drain(..=end).collect();
+                let frame: Value = serde_json::from_slice(&line).expect("an ACP frame");
+
+                if frame["method"] == "session/request_permission" {
+                    let reply = json!({
+                        "jsonrpc": "2.0", "id": frame["id"],
+                        "result": { "outcome": { "outcome": "selected", "optionId": "allow" } },
+                    });
+
+                    self.write(format!("{reply}\n").as_bytes());
+                }
+
+                if frame["id"] == json!(id) && frame.get("method").is_none() {
+                    return frame;
+                }
+            }
+
+            let frame = self.host.next();
+
+            match frame["kind"].as_str() {
+                Some("chunk") if frame["id"] == 1 => {
+                    let bytes: Vec<u8> = frame["bytes"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|byte| byte.as_u64().unwrap() as u8)
+                        .collect();
+
+                    if frame["stream"] == "stdout" {
+                        self.out.extend(bytes);
+                    } else {
+                        self.err.extend(bytes);
+                    }
+                }
+                Some("response") if frame["id"] == 1 => {
+                    self.ended = Some(frame);
+
+                    panic!(
+                        "the agent ended before it answered {id}: {:?}; stderr: {}",
+                        self.ended,
+                        String::from_utf8_lossy(&self.err)
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn open(&mut self, root: &Path) -> String {
+        let init = self.request(
+            "initialize",
+            json!({ "protocolVersion": 1, "clientCapabilities": {} }),
+        );
+
+        assert_eq!(self.answer(init)["result"]["protocolVersion"], 1);
+
+        let new = self.request("session/new", json!({ "cwd": root, "mcpServers": [] }));
+        let answer = self.answer(new);
+
+        answer["result"]["sessionId"]
+            .as_str()
+            .unwrap_or_else(|| {
+                panic!(
+                    "no session: {answer} (stderr: {})",
+                    String::from_utf8_lossy(&self.err)
+                )
+            })
+            .to_owned()
+    }
+}
+
+#[test]
+fn the_host_starts_the_agent_from_the_sentinel_with_its_keys_on_standard_input() {
+    let root = TestDir::new("agent-host-stdio").canonical();
+
+    std::fs::write(root.join("present.txt"), "x").unwrap();
+
+    let mock = Mock::start(vec![
+        a_tool("t1", "list", "{}", "tool_use"),
+        a_text("done", "end_turn"),
+    ]);
+    // The person's key variable and a setting, as the desktop sends them: the host moves the key, never the desktop.
+    let mut acp = Acp::start(
+        &root,
+        "@neore-host",
+        &["agent"],
+        &json!({ "ANTHROPIC_API_KEY": KEY, "ANTHROPIC_BASE_URL": mock.url }),
+    );
+
+    // `session/new` is refused for want of a key, so a session at all means the key reached the agent: it holds none in
+    // its environment, as `plan_launch` removed it before the start.
+    let session = acp.open(&root);
+    let id = acp.request(
+        "session/prompt",
+        json!({ "sessionId": session, "prompt": [{ "type": "text", "text": "list it" }] }),
+    );
+
+    assert_eq!(acp.answer(id)["result"]["stopReason"], "end_turn");
+
+    // The policy the host built reached the tools: the working folder is their one root.
+    assert!(
+        tool_text(&mock).contains("present.txt"),
+        "{}",
+        tool_text(&mock)
+    );
+    assert!(
+        !String::from_utf8_lossy(&acp.err).contains(KEY),
+        "the key was echoed on the agent's standard error"
+    );
+}
+
+#[test]
+fn the_sentinel_with_other_arguments_is_refused_and_starts_nothing() {
+    let root = TestDir::new("agent-host-stdio-args").canonical();
+
+    for args in [vec![], vec!["agent", "--policy", "{}"], vec!["--stdio"]] {
+        let mut host = Host::start();
+
+        host.send(json!({
+            "kind": "request", "id": 1, "op": "agent",
+            "params": {
+                "args": args, "command": "@neore-host", "cwd": &*root, "env": {}, "roots": [&*root],
+            },
+        }));
+
+        loop {
+            let frame = host.next();
+
+            if frame["kind"] == "response" && frame["id"] == 1 {
+                assert_eq!(frame["ok"], false, "{frame}");
+                assert!(
+                    frame.to_string().contains("takes exactly the argument"),
+                    "{args:?}: {frame}"
+                );
+
+                break;
+            }
+        }
+    }
+}

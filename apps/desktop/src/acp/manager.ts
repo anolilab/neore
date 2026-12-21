@@ -9,7 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { CapabilityReport } from "@neore/ai/capabilities";
 
-import { requireSupported } from "./agent-platform";
+import { isFirstPartyAgent, requireSupported } from "./agent-platform";
 import { reportFromHandshake } from "./capabilities";
 import type { CheckpointRoot, Checkpoints } from "./checkpoints";
 import { rootIdOf } from "./checkpoints";
@@ -215,8 +215,8 @@ export interface ManagerOptions {
     plan: (agentKey: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan;
     /** The platform the agents' commands are judged for (default this one); a test injects its own. */
     platform?: NodeJS.Platform;
-    /** The command and arguments `agentKey` is registered with, read from the core's view as it is now: judged before anything is planned or closed. */
-    registered?: (agentKey: string) => Pick<SpawnPlan, "args" | "command"> | undefined;
+    /** Whether `agentKey` is Neore's own agent, from the core's view as it is now (its `firstParty` flag): judged before anything is planned or closed. */
+    registered?: (agentKey: string) => Pick<SpawnPlan, "firstParty"> | undefined;
     /** Held while any of this manager's turns runs, so the computer does not sleep mid-turn (`keep-awake.ts`). */
     sleepLock?: SleepLock;
     spawn: Spawner;
@@ -803,6 +803,20 @@ export class AcpManager {
         }
     }
 
+    /**
+     * Ends the open sessions of Neore's own agent, whose launch policy (shell settings, folder) is fixed when it starts. Each goes through its own `close`, so the
+     * stop is the platform's usual one. A start being planned meanwhile is planned again, so it never spawns with the old policy.
+     */
+    public async closeFirstParty(view: Pick<AcpApprovals, "agents">): Promise<void> {
+        const keys = view.agents.filter((agent) => isFirstPartyAgent(agent)).map((agent) => agent.key);
+
+        for (const key of keys) {
+            this.environmentChanged(key);
+        }
+
+        await Promise.all(keys.map(async (key) => await this.closeAgent(key)));
+    }
+
     /** Ends every open session of one agent: its account is about to change (a sign-out). */
     public async closeAgent(agentKey: string): Promise<void> {
         const closing: Promise<void>[] = [];
@@ -1042,8 +1056,8 @@ export class AcpManager {
     }
 
     /**
-     * Throws when the platform cannot run the agent as registered. The plan is judged again once it is made (it names the
-     * command the core resolved), but by then a superseded session may be closed: this first look comes before any of that.
+     * Throws when the platform cannot run the agent as registered. The plan is judged again once it is made (it carries the
+     * same flag), but by then a superseded session may be closed: this first look comes before any of that.
      */
     private refuseUnsupported(agentKey: string): void {
         const registered = this.options.registered?.(agentKey);

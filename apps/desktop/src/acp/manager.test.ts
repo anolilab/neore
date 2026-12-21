@@ -244,7 +244,7 @@ describe("a session", () => {
         it("closes a session whose start failed and never opens it", async () => {
             const closed = vi.fn();
             const opened = vi.fn(() => true);
-            const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, scratch: false, secretNames: [] };
+            const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, firstParty: false, scratch: false, secretNames: [] };
             const target = new AcpManager({
                 appVersion: "9.9.9",
                 onChange: () => {},
@@ -416,7 +416,7 @@ describe("an approval that is taken away", () => {
     const view = (consents: { agentKey: string; folderPath: string }[], agents = ["fake"]) => {
         return {
             agents: agents.map((key) => {
-                return { args: [], command: "x", envNames: [], install: null, key, label: key };
+                return { args: [], command: "x", envNames: [], firstParty: false, install: null, key, label: key };
             }),
             consents: consents.map((consent) => {
                 return { ...consent, folderId: "f", folderLabel: "work" };
@@ -502,7 +502,7 @@ describe("a version probe", () => {
         mkdirSync(made);
 
         const plan = (): SpawnPlan => {
-            return { ...scratch.plan({}, null), cwd: made, scratch: true };
+            return { ...scratch.plan({}, null), cwd: made, firstParty: false, scratch: true };
         };
         const target = make({}, { plan });
 
@@ -725,7 +725,7 @@ describe("unsupported platforms and missing commands", () => {
             {},
             {
                 plan: () => {
-                    return { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, scratch: false, secretNames: [] };
+                    return { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, firstParty: false, scratch: false, secretNames: [] };
                 },
             },
         );
@@ -735,7 +735,7 @@ describe("unsupported platforms and missing commands", () => {
 });
 
 describe("an agent the platform cannot run", () => {
-    const build = (registered: Pick<SpawnPlan, "args" | "command">, platform: NodeJS.Platform) => new AcpManager({
+    const build = (registered: Pick<SpawnPlan, "firstParty">, platform: NodeJS.Platform) => new AcpManager({
             appVersion: "9.9.9",
             cancelGraceMs: 400,
             onChange: () => {},
@@ -751,9 +751,9 @@ describe("an agent the platform cannot run", () => {
             spawn: spawnAgent,
             startupTimeoutMs: 8000,
         });
-    const other = { args: [], command: "claude.cmd" };
+    const other = { firstParty: false };
 
-    it("is refused from its registered command before anything is planned or closed, with no view of the approvals read yet", async () => {
+    it("is refused from its registered flag before anything is planned or closed, with no view of the approvals read yet", async () => {
         const target = build(other, "win32");
         const planned = plans.length;
 
@@ -788,7 +788,7 @@ describe("an agent the platform cannot run", () => {
     });
 
     it("is refused from its plan when the registration looked fine", async () => {
-        const target = build({ args: ["agent"], command: "neore-host" }, "win32");
+        const target = build({ firstParty: true }, "win32");
         const planned = plans.length;
 
         expect(await messageOf(target.startSession("fake", "Fake", scratch.work))).toBe(UNSUPPORTED_ON_WINDOWS);
@@ -974,7 +974,7 @@ describe("starts that wait for their plan", () => {
 
     it("plan again when approvals were revoked while the plan was being made", async () => {
         const calls: number[] = [];
-        const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, scratch: false, secretNames: [] };
+        const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, firstParty: false, scratch: false, secretNames: [] };
         const target = make(
             {},
             {
@@ -1049,7 +1049,7 @@ describe("starts that wait for their plan", () => {
                     made.push(cwd);
                     await target.closeUnapproved({ agents: [], consents: [] });
 
-                    return { args: [], command: "neore-no-such-agent", cwd, env: { PATH: "/nonexistent" }, scratch: true, secretNames: [] };
+                    return { args: [], command: "neore-no-such-agent", cwd, env: { PATH: "/nonexistent" }, firstParty: false, scratch: true, secretNames: [] };
                 },
             },
         );
@@ -1062,8 +1062,8 @@ describe("starts that wait for their plan", () => {
     it("is not held up by updates of other agents or of this one's unrelated settings during a slow plan", async () => {
         const calls: number[] = [];
         const cwd = scratch.dir;
-        const unrelated = { agents: [{ args: [], command: "other", envNames: [], install: null, key: "other", label: "Other" }], consents: [] };
-        const mine = { args: [], command: "fake", envNames: [], install: null, key: "fake", label: "Fake" };
+        const unrelated = { agents: [{ args: [], command: "other", envNames: [], firstParty: false, install: null, key: "other", label: "Other" }], consents: [] };
+        const mine = { args: [], command: "fake", envNames: [], firstParty: false, install: null, key: "fake", label: "Fake" };
         const target = make(
             {},
             {
@@ -1077,7 +1077,7 @@ describe("starts that wait for their plan", () => {
                         }
                     }
 
-                    return { args: [], command: "neore-no-such-agent", cwd, env: { PATH: "/nonexistent" }, scratch: false, secretNames: [] };
+                    return { args: [], command: "neore-no-such-agent", cwd, env: { PATH: "/nonexistent" }, firstParty: false, scratch: false, secretNames: [] };
                 },
             },
         );
@@ -1089,7 +1089,7 @@ describe("starts that wait for their plan", () => {
     });
 
     it("still sees a start in flight after another start of the same agent has finished", async () => {
-        const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, scratch: false, secretNames: [] };
+        const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, firstParty: false, scratch: false, secretNames: [] };
         let released = false;
         let calls = 0;
         const target = make(
@@ -1122,7 +1122,7 @@ describe("starts that wait for their plan", () => {
     });
 
     it("makes a plan again when the agent's variables were edited while it was made", async () => {
-        const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, scratch: false, secretNames: [] };
+        const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, firstParty: false, scratch: false, secretNames: [] };
         let calls = 0;
         const target = make(
             {},
@@ -1145,7 +1145,7 @@ describe("starts that wait for their plan", () => {
     });
 
     it("leaves a plan of another agent alone when only this agent's variables changed", async () => {
-        const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, scratch: false, secretNames: [] };
+        const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, firstParty: false, scratch: false, secretNames: [] };
         let calls = 0;
         const target = make(
             {},

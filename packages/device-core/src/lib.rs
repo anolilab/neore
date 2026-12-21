@@ -58,6 +58,7 @@ pub mod jobs;
 pub mod launch;
 #[cfg(feature = "keychain")]
 pub mod lifecycle;
+pub mod login_path;
 pub mod mcp;
 #[cfg(feature = "mcp-bridge")]
 pub mod mcp_bridge;

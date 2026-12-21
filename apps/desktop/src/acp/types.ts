@@ -9,10 +9,22 @@ export interface SpawnPlan {
     command: string;
     cwd: string;
     env: Record<string, string>;
+
+    /** Neore's own agent, as the core judged it on the saved command and arguments (`first_party`). The one definition: nothing here compares a command. */
+    firstParty: boolean;
+
     /** `cwd` is a folder the core made for a version probe: removed once the probe is over. */
     scratch: boolean;
-    /** Names of the variables the user set: the only values scrubbed from what the window shows. */
+    /** Names of the variables the user set; their values in `env` are scrubbed from what the window shows (as are the values of `secrets`). */
     secretNames: string[];
+
+    /**
+     * Neore's own agent's keys and tokens, taken out of `env` by the core: written as the first line of its standard input, one JSON object, before any other byte,
+     * and never anywhere else (not a log, not a recorded frame). Present, even empty, only for that agent; masked like `env`'s values.
+     */
+    secrets?: Record<string, string>;
+    /** The first line of the agent's standard input for `secrets`, finished by the core and written as it is. Present exactly when `secrets` is. */
+    secretsLine?: string;
 }
 
 /** `acpView` from the core: names only, never a variable's value. */
@@ -80,7 +92,7 @@ export interface FolderFeatures {
 }
 
 export interface AcpView {
-    agents: { args: string[]; command: string; envNames: string[]; install: AcpInstall | null; key: string; label: string }[];
+    agents: { args: string[]; command: string; envNames: string[]; firstParty: boolean; install: AcpInstall | null; key: string; label: string }[];
     consents: AcpConsent[];
     envNames: string[];
     /** By folder id; a folder with nothing on is absent. The core's view of this computer always has it, a server's has none. */

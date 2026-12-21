@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path};
 use std::sync::Arc;
+use std::time::Instant;
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -21,6 +22,9 @@ use crate::acp::{
 };
 use crate::ssh::{base64_encode_unpadded, AgentExit, AgentSink, RunningAgents};
 use crate::store::Host;
+
+/// How long a pass of `host_agent_check` lets a start through.
+const HOST_CHECK_VALID: std::time::Duration = std::time::Duration::from_secs(120);
 
 /// A server's folder for an agent: an absolute path on the server inside one of the folders shared for it. Checked
 /// by text here, because this computer cannot canonicalise a path on another machine; the host resolves it on its own
@@ -80,6 +84,7 @@ pub(crate) fn host_agent_views(host: &Host) -> Vec<AcpAgentView> {
         .map(|agent| AcpAgentView {
             args: agent.args.clone(),
             command: agent.command.clone(),
+            first_party: crate::acp::first_party(&agent.command, &agent.args),
             env_names: agent.env.names(),
             install: None,
             key: agent.key.clone(),
@@ -354,16 +359,81 @@ impl DeviceState {
         }
         let secret_names: BTreeSet<String> =
             global.0.keys().chain(agent.env.0.keys()).cloned().collect();
+        // The server's `neore-host` resolves the sentinel (to the binary serving the connection), appends `--policy`
+        // itself and moves the secret variables out of the environment onto the agent's standard input: this plan holds
+        // the saved command and arguments and the person's variables, and nothing more.
         let plan = SpawnPlan {
             args: agent.args.clone(),
             command: agent.command.clone(),
             cwd: folder.to_owned(),
             env,
+            first_party: crate::acp::first_party(&agent.command, &agent.args),
             scratch: false,
             secret_names: secret_names.into_iter().collect(),
+            secrets: None,
+            secrets_line: None,
         };
 
         Ok((plan, host))
+    }
+
+    /// Checks that the host binary on a server is the one this build ships, when `agent_key` there is Neore's own agent (any
+    /// other agent has nothing to check). Runs the status script over ssh and **never asks the person anything**, so a server
+    /// that needs a passphrase and has no shared connection is refused with a plain message instead of waiting. It blocks on
+    /// that ssh exec: call it off the app's main thread (the addon's async form). A pass lets one `host_agent_start` for the
+    /// same agent through within [`HOST_CHECK_VALID`].
+    pub fn host_agent_check(
+        &self,
+        device_id: &str,
+        agent_key: &str,
+        folder: &str,
+    ) -> Result<(), String> {
+        let (plan, host) = self.acp_host_spawn_plan(device_id, agent_key, folder)?;
+
+        if !plan.first_party {
+            return Ok(());
+        }
+
+        // Before any ssh: a server this computer is not connected to (disconnected, down) is not logged in to, which would leave
+        // an authenticated master behind or hang, for a start that is refused anyway.
+        self.connection(device_id)
+            .filter(|link| link.is_alive())
+            .ok_or_else(|| format!("this computer is not connected to {}", host.name))?;
+        self.require_current_host_binary(&host)?;
+
+        let mut passes = self.ssh.host_checks.lock().unwrap();
+        let mine = passes
+            .entry((device_id.to_owned(), agent_key.to_owned()))
+            .or_default();
+
+        mine.retain(|at| at.elapsed() <= HOST_CHECK_VALID);
+        mine.push(Instant::now());
+
+        Ok(())
+    }
+
+    /// Takes one pass `host_agent_check` left for this start: each check lets one start through, so overlapping starts of
+    /// the same agent each use their own.
+    fn take_host_check(&self, device_id: &str, agent_key: &str, name: &str) -> Result<(), String> {
+        let mut passes = self.ssh.host_checks.lock().unwrap();
+        let key = (device_id.to_owned(), agent_key.to_owned());
+        let mine = passes.entry(key.clone()).or_default();
+
+        mine.retain(|at| at.elapsed() <= HOST_CHECK_VALID);
+
+        let used = mine.pop().is_some();
+
+        if mine.is_empty() {
+            passes.remove(&key);
+        }
+
+        if used {
+            Ok(())
+        } else {
+            Err(format!(
+                "Neore's own coding agent was not checked on {name} just before it started; start it again"
+            ))
+        }
     }
 
     /// Starts an approved agent on a connected server. Its output and its end arrive as [`Event::HostAgent`] and
@@ -377,6 +447,13 @@ impl DeviceState {
         folder: &str,
     ) -> Result<SpawnPlan, String> {
         let (plan, host) = self.acp_host_spawn_plan(device_id, agent_key, folder)?;
+
+        // The first-party agent starts from the server's own host binary, which must be the one this build ships. Checked
+        // by `host_agent_check` (ssh, off the main thread) just before; this call runs no ssh and only takes its mark.
+        if plan.first_party {
+            self.take_host_check(device_id, agent_key, &host.name)?;
+        }
+
         let link = self
             .connection(device_id)
             .filter(|link| link.is_alive())
@@ -386,7 +463,11 @@ impl DeviceState {
             return Err("that handle is in use".into());
         }
 
+        // The shell settings of this server ride along: the host builds the first-party agent's policy from them (a request
+        // that leaves them out requires a sandbox and blocks the network). Other agents ignore them.
         let params = json!({
+            "allowShellNetwork": host.allow_shell_network,
+            "allowUnsandboxedShell": host.allow_unsandboxed_shell,
             "args": plan.args, "command": plan.command, "cwd": plan.cwd,
             "env": plan.env.0, "roots": host.roots,
         });
@@ -1117,5 +1198,316 @@ mod tests {
         // A folder that only shares a name prefix with a shared one is not inside it.
         state.settings_update(share(&["/srv/ap"])).unwrap();
         assert!(state.settings().hosts[0].acp_consents.is_empty());
+    }
+
+    /// The server `ha-<test>-host` with Neore's own agent registered under `key` and approved for `/srv/app`, over a
+    /// connection that records what is started.
+    fn first_party_server(test: &str, key: &str) -> (DeviceState, Arc<Link>, TestDir, String) {
+        let link = Link::new();
+        let (state, dir, _, host) = first_party_server_over(test, key, Some(&link));
+
+        (state, link, dir, host)
+    }
+
+    /// [`first_party_server`] over `link`, or with this computer not connected to the server at all.
+    fn first_party_server_over(
+        test: &str,
+        key: &str,
+        link: Option<&Arc<Link>>,
+    ) -> (DeviceState, TestDir, Events, String) {
+        let (state, dir, events) = engine(test, link);
+        let host = format!("ha-{test}-host");
+
+        state
+            .host_acp_update(
+                &host,
+                serde_json::from_value(json!({
+                    "op": "saveAgent", "key": key, "label": "Neore",
+                    "command": "@neore-host", "args": ["agent"],
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        state
+            .host_acp_update(
+                &host,
+                AcpUpdate::Grant {
+                    agent_key: key.into(),
+                    folder: "/srv/app".into(),
+                },
+            )
+            .unwrap();
+
+        (state, dir, events, host)
+    }
+
+    #[test]
+    fn the_server_plan_of_the_sentinel_keeps_the_name_and_the_keys_in_the_environment() {
+        let (state, _link, _dir, host) = first_party_server("fp-plan", "neore-2");
+
+        state
+            .host_acp_update(
+                &host,
+                AcpUpdate::SetEnv {
+                    agent_key: Some("neore-2".into()),
+                    name: "ANTHROPIC_API_KEY".into(),
+                    value: "sk-test-planted".into(),
+                },
+            )
+            .unwrap();
+
+        let (plan, _) = state
+            .acp_host_spawn_plan(&host, "neore-2", "/srv/app")
+            .unwrap();
+
+        // The server resolves the name and appends the policy itself; the desktop sends neither a path nor `--policy`,
+        // and does not move the keys: the host does, on its own side of the connection.
+        assert!(plan.first_party);
+        assert_eq!(plan.command, "@neore-host");
+        assert_eq!(plan.args, ["agent"]);
+        assert!(plan.secrets.is_none());
+        assert_eq!(
+            plan.env.0.get("ANTHROPIC_API_KEY").map(String::as_str),
+            Some("sk-test-planted")
+        );
+        assert!(plan.secret_names.contains(&"ANTHROPIC_API_KEY".to_owned()));
+    }
+
+    #[test]
+    fn the_server_never_plans_the_sentinel_with_other_arguments_as_the_agent() {
+        let (state, _link, _dir, host) = first_party_server("fp-args", "neore");
+
+        // Past the writer, as a settings file edited by hand would be.
+        state
+            .change_settings(|settings| {
+                settings.hosts[0].acp_agents[1].args = vec!["--stdio".into()];
+
+                Ok(())
+            })
+            .unwrap();
+
+        let (plan, _) = state
+            .acp_host_spawn_plan(&host, "neore", "/srv/app")
+            .unwrap();
+
+        assert!(!plan.first_party);
+        assert_eq!(plan.args, ["--stdio"]);
+        assert_eq!(
+            plan.command, "@neore-host",
+            "the name is not resolved here either"
+        );
+    }
+
+    #[test]
+    fn the_writer_of_a_servers_agents_refuses_the_sentinel_with_other_arguments() {
+        let (state, _link, _dir, host) = first_party_server("fp-writer", "neore");
+
+        for args in [json!([]), json!(["agent", "--x"]), json!(["--stdio"])] {
+            let error = state
+                .host_acp_update(
+                    &host,
+                    serde_json::from_value(json!({
+                        "op": "saveAgent", "key": "neore", "label": "Neore",
+                        "command": "@neore-host", "args": args,
+                    }))
+                    .unwrap(),
+                )
+                .err()
+                .expect("refused");
+
+            assert!(
+                error.contains("takes exactly the argument"),
+                "{args}: {error}"
+            );
+        }
+
+        assert!(
+            state
+                .acp_host_spawn_plan(&host, "neore", "/srv/app")
+                .unwrap()
+                .0
+                .first_party
+        );
+    }
+
+    #[test]
+    fn the_first_party_agent_starts_on_a_server_only_when_its_binary_is_current() {
+        use crate::install::BinaryStatus;
+
+        let (state, link, _dir, host) = first_party_server("fp-start", "neore");
+
+        state
+            .change_settings(|settings| {
+                settings.hosts[0].allow_unsandboxed_shell = true;
+                settings.hosts[0].allow_shell_network = true;
+
+                Ok(())
+            })
+            .unwrap();
+
+        // The start runs no ssh: without a pass of the check it is refused, whatever the server has.
+        *state.ssh.binary_status.lock().unwrap() = Some(Ok(BinaryStatus::Current));
+
+        let error = state
+            .host_agent_start(&host, 1, "neore", "/srv/app")
+            .unwrap_err();
+
+        assert!(error.contains("was not checked"), "{error}");
+
+        for (status, wanted) in [
+            (BinaryStatus::Different, "not the version this app ships"),
+            (BinaryStatus::Missing, "not installed there"),
+        ] {
+            *state.ssh.binary_status.lock().unwrap() = Some(Ok(status));
+
+            let error = state
+                .host_agent_check(&host, "neore", "/srv/app")
+                .unwrap_err();
+
+            assert!(error.contains(wanted), "{status:?}: {error}");
+            assert!(state
+                .host_agent_start(&host, 1, "neore", "/srv/app")
+                .is_err());
+        }
+
+        // The ssh exec itself failing (a server that needs a passphrase and has no shared connection, say) is a refusal too.
+        *state.ssh.binary_status.lock().unwrap() = Some(Err("ssh did not answer".into()));
+        assert!(state.host_agent_check(&host, "neore", "/srv/app").is_err());
+        assert!(link.started.lock().unwrap().is_empty());
+
+        *state.ssh.binary_status.lock().unwrap() = Some(Ok(BinaryStatus::Current));
+        state.host_agent_check(&host, "neore", "/srv/app").unwrap();
+        state
+            .host_agent_start(&host, 2, "neore", "/srv/app")
+            .unwrap();
+
+        // One pass, one start.
+        assert!(state
+            .host_agent_start(&host, 3, "neore", "/srv/app")
+            .is_err());
+
+        let started = link.started.lock().unwrap();
+
+        // The name, never a path; no `--policy` from here; the server's own shell settings for the host to build it from.
+        assert_eq!(started.len(), 1);
+        assert_eq!(started[0]["command"], "@neore-host");
+        assert_eq!(started[0]["args"], json!(["agent"]));
+        assert_eq!(started[0]["allowUnsandboxedShell"], true);
+        assert_eq!(started[0]["allowShellNetwork"], true);
+    }
+
+    /// Two starts of one agent on one server that overlap (the desktop starts a requested session without awaiting the
+    /// one before) each check and then each start: a pass is per check, not one slot for the pair.
+    #[test]
+    fn overlapping_starts_of_one_agent_each_use_their_own_pass() {
+        use crate::install::BinaryStatus;
+
+        let (state, link, _dir, host) = first_party_server("fp-overlap", "neore");
+
+        *state.ssh.binary_status.lock().unwrap() = Some(Ok(BinaryStatus::Current));
+
+        // Both checks pass before either start runs.
+        state.host_agent_check(&host, "neore", "/srv/app").unwrap();
+        state.host_agent_check(&host, "neore", "/srv/app").unwrap();
+        state
+            .host_agent_start(&host, 1, "neore", "/srv/app")
+            .unwrap();
+        state
+            .host_agent_start(&host, 2, "neore", "/srv/app")
+            .unwrap();
+
+        assert_eq!(link.started.lock().unwrap().len(), 2);
+
+        // Two passes were two starts, and no third.
+        assert!(state
+            .host_agent_start(&host, 3, "neore", "/srv/app")
+            .is_err());
+    }
+
+    /// A server this computer is not connected to is not logged in to for a check that its start would refuse anyway.
+    #[test]
+    fn a_server_that_is_not_connected_is_not_checked_over_ssh() {
+        let (state, _dir, _events, host) = first_party_server_over("fp-offline", "neore", None);
+
+        // The stand-in for the ssh exec: reaching it is what must not happen.
+        *state.ssh.binary_status.lock().unwrap() = Some(Err("ssh was called".into()));
+
+        let error = state
+            .host_agent_check(&host, "neore", "/srv/app")
+            .unwrap_err();
+
+        assert!(error.contains("not connected to build-box"), "{error}");
+        assert!(!error.contains("ssh was called"), "{error}");
+    }
+
+    /// The check raises no prompt of its own: with nothing standing in for ssh it runs the real exec against a closed
+    /// port, fails, and the person was asked nothing.
+    #[test]
+    fn the_start_check_asks_the_person_nothing() {
+        let (state, _dir, events, host) =
+            first_party_server_over("fp-noask", "neore", Some(&Link::new()));
+        let closed = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let folder = TestDir::at("host-agents-fp-noask-bundle");
+
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("host"), b"binary").unwrap();
+        std::fs::write(
+            folder.join("manifest.json"),
+            json!({
+                "version": crate::ssh::HOST_VERSION,
+                "targets": { "x86_64-unknown-linux-musl": {
+                    "file": "host",
+                    "sha256": crate::hmac::to_hex(&<sha2::Sha256 as sha2::Digest>::digest(b"binary")),
+                } },
+            })
+            .to_string(),
+        )
+        .unwrap();
+        state
+            .change_settings(|settings| {
+                settings.hosts[0].address = "127.0.0.1".into();
+                settings.hosts[0].port = closed;
+
+                Ok(())
+            })
+            .unwrap();
+
+        let state = state.with_host_bundle(
+            crate::install::Bundle::load(&folder),
+            crate::install::Root::Home,
+        );
+        let error = state
+            .host_agent_check(&host, "neore", "/srv/app")
+            .unwrap_err();
+
+        assert!(error.contains("could not be checked"), "{error}");
+        assert!(
+            !events
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|event| matches!(event, Event::Prompt { .. })),
+            "the check put a question to the person"
+        );
+    }
+
+    #[test]
+    fn another_agent_on_a_server_is_not_checked_for_the_hosts_binary() {
+        let link = Link::new();
+        let (state, _dir, _) = engine("fp-other", Some(&link));
+
+        // A stand-in that would refuse everything: it must not be asked, by the check or by the start.
+        *state.ssh.binary_status.lock().unwrap() = Some(Err("asked".into()));
+
+        state
+            .host_agent_check("ha-fp-other-host", "claude", "/srv/app")
+            .unwrap();
+        assert!(state
+            .host_agent_start("ha-fp-other-host", 1, "claude", "/srv/app")
+            .is_ok());
     }
 }

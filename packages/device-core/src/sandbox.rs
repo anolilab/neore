@@ -55,6 +55,17 @@ pub enum NetworkTier {
     On,
 }
 
+impl NetworkTier {
+    /// The tier of a yes/no network switch (a server has no tiers): everything, or nothing.
+    pub fn from_allowed(allowed: bool) -> Self {
+        if allowed {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
 /// Whether this computer can confine a shell command, probed per call.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Support {

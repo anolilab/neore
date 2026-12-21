@@ -75,6 +75,16 @@ required-features = ["agent"]
 name = "agent_hardening"
 required-features = ["agent"]
 
+# The agent started as its starters start it: `--policy` appended, the keys on the first line (every platform), and
+# behind `neore-host --stdio` on a server (`agent_host_stdio`, Unix).
+[[test]]
+name = "agent_start"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_host_stdio"
+required-features = ["agent"]
+
 # The same agent on Windows: its tools' paths, its PowerShell, its process hardening and its process tree.
 [[test]]
 name = "agent_windows_paths"
