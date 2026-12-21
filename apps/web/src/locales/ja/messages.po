@@ -17421,6 +17421,7 @@ msgstr "前のページへ"
 msgid "Go to Prompts"
 msgstr "プロンプトへ移動"
 
+#: src/features/chat/host/host-quote-chips.tsx
 #: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 msgid "Go to reply"
 msgstr "返信に移動"
@@ -29143,6 +29144,10 @@ msgstr "引用された差分の行は収まるように短縮されますが、
 msgid "Quoted in composer"
 msgstr "コンポーザーに引用済み"
 
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "Quotes in your message"
+msgstr "メッセージ内の引用"
+
 #: src/lib/model-descriptions.ts
 msgid "Qwen's advanced instruct LLM"
 msgstr "Qwen の高度なインストラクト LLM"
@@ -30160,6 +30165,10 @@ msgstr "キューのメッセージ {0} を削除"
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Remove queued message {position}"
 msgstr "待機中のメッセージ {position} を削除"
+
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "Remove quote"
+msgstr "引用を削除"
 
 #: src/features/workflow/components/nodes/character-ref-node.tsx
 msgid "Remove reference image"

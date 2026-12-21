@@ -130,6 +130,8 @@ export const requestComposerRestore = (payload: ComposerRestorePayload): void =>
 
 /**
  * Subscribes to restore requests — including one made before the composer
- * mounted — and returns the unsubscribe function.
+ * mounted — and returns the unsubscribe function. A request `accepts` refuses stays pending for another composer: the coding-agent
+ * composer takes quotes only, so a restore of a message's text still waits for the cloud composer.
  */
-export const onComposerRestore = (handler: (payload: ComposerRestorePayload) => void): (() => void) => composerRestoreChannel.consume(handler);
+export const onComposerRestore = (handler: (payload: ComposerRestorePayload) => void, accepts?: (payload: ComposerRestorePayload) => boolean): (() => void) =>
+    composerRestoreChannel.consume(handler, accepts);
