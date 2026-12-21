@@ -1,3 +1,4 @@
+/* eslint-disable unicorn/no-await-expression-member */
 /**
  * The sharing history's own rules: the kinds, who may read a row, what erasure does to the people in it, how long it is kept, and what the
  * export hands back. What each writer records is tested beside the writer (`chat/sharing.accept-invite.test.ts`, `chat/share-token.test.ts`,
@@ -7,6 +8,7 @@ import { lunoraTest } from "@lunora/testing";
 import { v } from "lunorash/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { compareStrings } from "../lib/collections";
 import { authMutation, authQuery } from "../lib/crpc";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
 import schema from "../schema";
@@ -76,6 +78,8 @@ const leakyInsert = authMutation
         return null;
     });
 
+const DENIED = /denied by policy/u;
+
 let harness: ReturnType<typeof lunoraTest>;
 
 const run = async <T>(body: (ctx: any) => Promise<T>): Promise<T> => await harness.run(body as never);
@@ -142,9 +146,9 @@ describe("who reads a row", () => {
         await expect(as("user-stranger").query(leakyList as never, {} as never)).resolves.toEqual([]);
 
         // Not even a row the caller is part of is changed or deleted through a client; no row is added in another's name.
-        await expect(as(ALICE).mutation(leakyPatch as never, { id: row } as never)).rejects.toThrow(/denied by policy/u);
-        await expect(as(ALICE).mutation(leakyDelete as never, { id: row } as never)).rejects.toThrow(/denied by policy/u);
-        await expect(as(ALICE).mutation(leakyInsert as never, { actorId: BOB } as never)).rejects.toThrow(/denied by policy/u);
+        await expect(as(ALICE).mutation(leakyPatch as never, { id: row } as never)).rejects.toThrow(DENIED);
+        await expect(as(ALICE).mutation(leakyDelete as never, { id: row } as never)).rejects.toThrow(DENIED);
+        await expect(as(ALICE).mutation(leakyInsert as never, { actorId: BOB } as never)).rejects.toThrow(DENIED);
         expect(await all()).toHaveLength(1);
     });
 });
@@ -220,7 +224,7 @@ describe("a deleted organization", () => {
         expect(harness.scheduler.list().some((job) => String(job.functionPath).includes("eraseSharingEventsOfOrganization"))).toBe(true);
         await run(async (ctx) => await ctx.runMutation(eraseSharingEventsOfOrganization, { organizationId: "org-gone" }));
 
-        expect((await all()).map((row) => row._id).toSorted()).toEqual([kept, personal].toSorted());
+        expect((await all()).map((row) => row._id).toSorted(compareStrings)).toEqual([kept, personal].toSorted(compareStrings));
     });
 });
 
@@ -237,7 +241,7 @@ describe("the export", () => {
         const asActor = (await page(ALICE, "actor")).page;
         const asSubject = (await page(ALICE, "subject")).page;
 
-        expect(asActor.map((row) => row.kind).toSorted()).toEqual(["thread.access_removed", "thread.invite_accepted"]);
+        expect(asActor.map((row) => row.kind).toSorted(compareStrings)).toEqual(["thread.access_removed", "thread.invite_accepted"]);
         expect(asActor.find((row) => row.kind === "thread.access_removed")).toMatchObject({ levelFrom: "write", otherParty: "another member", role: "actor" });
         // The row where she is both is exported once, as the actor.
         expect(asActor.find((row) => row.kind === "thread.invite_accepted")).not.toHaveProperty("otherParty");

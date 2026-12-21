@@ -9,6 +9,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
+import { compareStrings } from "../lib/collections";
 import { ADMIN, asText, createSnapshotKit, IMPERSONATING, LEAKED_KEY, MEMBER, NOW, ORG, OWNER, STRANGER, WRITER } from "../../test/snapshot-test-kit";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
@@ -388,7 +389,7 @@ describe("expiry, revocation and the one answer", () => {
 
         const history = (await rows("sharingEvents")) as { actorId: string; itemId: string; kind: string; ownerId: string }[];
 
-        expect(history.map((row) => row.kind).toSorted()).toEqual(["thread.snapshot_created", "thread.snapshot_revoked"]);
+        expect(history.map((row) => row.kind).toSorted(compareStrings)).toEqual(["thread.snapshot_created", "thread.snapshot_revoked"]);
         expect(history.find((row) => row.kind === "thread.snapshot_created")).toMatchObject({ actorId: ADMIN, itemId: threadId, ownerId: OWNER });
         expect(history.find((row) => row.kind === "thread.snapshot_revoked")).toMatchObject({ actorId: OWNER, itemId: threadId, ownerId: OWNER });
         expect(JSON.stringify(history)).not.toContain(made.token);

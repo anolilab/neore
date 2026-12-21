@@ -1,3 +1,4 @@
+/* eslint-disable unicorn/no-await-expression-member */
 /**
  * Redeeming a thread invite only ever raises access: a grantee who redeems a
  * weaker link keeps what they have, and one who redeems a stronger link gets it.
@@ -565,6 +566,8 @@ describe("undoInviteGrant", () => {
     });
 });
 
+const ADDRESS_OR_TOKEN = /@example\.com|token/u;
+
 describe("the sharing history of invites and grants", () => {
     /** Every column a history row may have: ids, fixed words, levels and a time. No name, title, address, token or text. */
     const ALLOWED = new Set([
@@ -622,7 +625,7 @@ describe("the sharing history of invites and grants", () => {
 
         for (const row of rows) {
             expect(Object.keys(row).filter((key) => !ALLOWED.has(key))).toEqual([]);
-            expect(JSON.stringify(row)).not.toMatch(/@example\.com|token/u);
+            expect(JSON.stringify(row)).not.toMatch(ADDRESS_OR_TOKEN);
         }
     });
 

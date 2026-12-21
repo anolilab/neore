@@ -37,9 +37,15 @@ const COLUMNS = ["actorId", "subjectId", "ownerId"] as const;
 type Column = (typeof COLUMNS)[number];
 
 const WHERE_BY_COLUMN = {
-    actorId: (userId: string) => ({ actorId: userId }),
-    ownerId: (userId: string) => ({ ownerId: userId }),
-    subjectId: (userId: string) => ({ subjectId: userId }),
+    actorId: (userId: string) => {
+        return { actorId: userId };
+    },
+    ownerId: (userId: string) => {
+        return { ownerId: userId };
+    },
+    subjectId: (userId: string) => {
+        return { subjectId: userId };
+    },
 } as const satisfies Record<Column, (userId: string) => object>;
 
 /** Whether an id still names a person: not erased, not the system. */

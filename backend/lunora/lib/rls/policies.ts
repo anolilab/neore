@@ -370,6 +370,19 @@ const RULES: Record<string, TableRules> = {
 
     // ── Organization-shared ──
     prompts: orgShared({ orgAdminWrites: false }),
+    // The sharing history (`sharing-history/`): a person reads the rows they are part of, as actor, subject or owner. The views of an
+    // organization's owner and of a project's owner are not a read filter (a role is no row predicate), so their procedures prove the
+    // role and read past this policy. Nothing is written or changed through a client: rows are inserted by `recordSharingEvent`, which
+    // runs as the actor (or `system`, past RLS), and are never updated or deleted but by the erase step and the retention sweep.
+    sharingEvents: {
+        delete: () => false,
+        insert: (scope, row) => ownsRow(scope, row, "actorId"),
+        read: (_scope, userId) => {
+            return { OR: [{ actorId: userId }, { subjectId: userId }, { ownerId: userId }] };
+        },
+        update: () => false,
+    },
+
     // Owner, public, or shared with the caller's organization (`canReadSkill`);
     // org admins manage org-shared skills (`canWriteSkill`).
     skills: {
@@ -389,7 +402,6 @@ const RULES: Record<string, TableRules> = {
     },
 
     streamingMessages: threadScoped({ hasUserId: true }),
-
     // `userId` is the GRANTEE. Every member of a thread sees who else it is
     // shared with (`getThreadAccess` hides the e-mails from non-admins); the
     // owner and admin grantees manage the grants.
@@ -453,18 +465,6 @@ const RULES: Record<string, TableRules> = {
             return { OR: [{ ownerId: userId }, { organizationId: { in: scope.organizations } }, { threadId: { in: scope.threads.full } }] };
         },
         update: (scope, row) => ownsRow(scope, row, "ownerId"),
-    },
-    // The sharing history (`sharing-history/`): a person reads the rows they are part of, as actor, subject or owner. The views of an
-    // organization's owner and of a project's owner are not a read filter (a role is no row predicate), so their procedures prove the
-    // role and read past this policy. Nothing is written or changed through a client: rows are inserted by `recordSharingEvent`, which
-    // runs as the actor (or `system`, past RLS), and are never updated or deleted but by the erase step and the retention sweep.
-    sharingEvents: {
-        delete: () => false,
-        insert: (scope, row) => ownsRow(scope, row, "actorId"),
-        read: (_scope, userId) => {
-            return { OR: [{ actorId: userId }, { subjectId: userId }, { ownerId: userId }] };
-        },
-        update: () => false,
     },
     // ── Auth ──
     // The owner of a `user` row is its `_id` (the `userId` column is unused).

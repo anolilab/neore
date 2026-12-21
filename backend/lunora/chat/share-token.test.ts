@@ -1,3 +1,4 @@
+/* eslint-disable unicorn/no-await-expression-member */
 /**
  * `/chat/<id>` of someone else's PUBLIC thread sends a signed-in viewer to its
  * share page. The thread lives on its owner's shard, not the viewer's, so the

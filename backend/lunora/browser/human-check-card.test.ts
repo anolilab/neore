@@ -287,7 +287,7 @@ describe("the card's read", () => {
         await harness.run(async (ctx: any) => {
             const grant = await ctx.db.threadAccess.findFirst({ where: { threadId, userId: READER } });
 
-            await ctx.runMutation(updateThreadAccess, { actorId: "test-actor", accessId: grant._id, permission: "read" });
+            await ctx.runMutation(updateThreadAccess, { accessId: grant._id, actorId: "test-actor", permission: "read" });
         });
         await expect(read(READER, checkId)).resolves.toMatchObject({ kind: "found", revision: 1 });
 
