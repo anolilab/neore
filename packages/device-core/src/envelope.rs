@@ -388,6 +388,41 @@ mod tests {
         sign_value(SECRET, Domain::Files, &base)
     }
 
+    /// The ticket the backend signs, byte for byte, with the signature its own test pins (`backend/lunora/acp/files.test.ts`):
+    /// a change to the domain or to how the signed bytes are made on either side fails both suites.
+    #[test]
+    fn the_ticket_the_backend_signs_is_one_this_core_accepts() {
+        let signed = Signed {
+            payload: r#"{"v":1,"kind":"files","deviceId":"dev1","sessionId":"s1","folderId":"f1","worktreeId":"0a1b2c3d","issuedAt":1000,"expiresAt":301000,"nonce":"n1"}"#.into(),
+            signature: "a9bad8abfb00e8397d3e64bb35e60f94b1606151dd71da08197c40b5f116538a".into(),
+        };
+        let ticket = verify_files_ticket(SECRET, "dev1", &signed, 2_000).unwrap();
+
+        assert_eq!(
+            (
+                ticket.session_id.as_str(),
+                ticket.folder_id.as_str(),
+                ticket.worktree_id.as_deref()
+            ),
+            ("s1", "f1", Some("0a1b2c3d"))
+        );
+        assert_eq!(
+            ticket.expires_at - ticket.issued_at,
+            FILES_TICKET_LIFETIME_MS
+        );
+        // The same bytes under another domain are not a ticket.
+        assert!(verify_files_ticket(
+            SECRET,
+            "dev1",
+            &Signed {
+                signature: sign(SECRET, Domain::Call, &signed.payload),
+                payload: signed.payload.clone(),
+            },
+            2_000
+        )
+        .is_err());
+    }
+
     #[test]
     fn a_files_ticket_is_good_until_it_expires_and_is_not_used_up() {
         let signed = files_ticket(json!({ "worktreeId": "0a1b2c3d" }));

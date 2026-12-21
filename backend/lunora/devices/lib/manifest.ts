@@ -130,3 +130,30 @@ export const parseAcpOffers = (value: unknown): AcpOffer[] | null => {
 
     return offers;
 };
+
+/**
+ * The folders whose files view the computer's signed manifest reports on (`filesFolders`, ids only). An absent field is `undefined` (a build
+ * that predates it, which clears a stored list); a malformed one is none, never a view switched on: this list is the only thing that lets
+ * a ticket be signed, so it is read strictly and a bad entry drops the whole list instead of a part of it.
+ */
+export const parseFilesFolders = (value: unknown): string[] | undefined => {
+    if (value === undefined) {
+        return undefined;
+    }
+
+    if (!Array.isArray(value) || value.length > MAX_MANIFEST_OFFERS) {
+        return [];
+    }
+
+    const ids = new Set<string>();
+
+    for (const id of value as unknown[]) {
+        if (typeof id !== "string" || id.length === 0 || id.length > OFFER_FIELD_LIMITS.folderId) {
+            return [];
+        }
+
+        ids.add(id);
+    }
+
+    return [...ids];
+};

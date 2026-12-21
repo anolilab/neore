@@ -42,7 +42,7 @@ import { isAppVersion } from "./lib/app-version";
 import { scheduleClearDeviceProjects, scheduleRemovedDeviceAlert } from "./internal";
 import { noteShardActivity } from "../lib/shard-housekeeping";
 import { announceNewDevice, assertRoomForDevice, insertDevice } from "./lib/register";
-import { parseAcpOffers, parseManifestTools } from "./lib/manifest";
+import { parseAcpOffers, parseFilesFolders, parseManifestTools } from "./lib/manifest";
 import { filterOwnProjectIds, isDeviceInScope, ownProjectTitles, resolveThreadProject } from "./lib/scope";
 import {
     canTakeCommit,
@@ -469,6 +469,7 @@ export const updateDeviceManifest = authMutation
         // Signed with the rest: a computer that predates the field reports none, which is not "outdated".
         const protocol = parseProtocol(manifest.protocol);
         const contextPush = parseAcpContext(manifest.acpContext);
+        const filesFolders = parseFilesFolders(manifest.filesFolders);
         // Not covered by the signature: display-only, so a value that is not shaped like a version is ignored, never an error.
         const appVersion = args.appVersion !== undefined && isAppVersion(args.appVersion) ? args.appVersion : undefined;
 
@@ -478,6 +479,8 @@ export const updateDeviceManifest = authMutation
             acpOffers: offers,
             // Like the protocol, `undefined` clears it: a manifest that stops reporting the switch is not still "on".
             contextPush,
+            // `undefined` clears it, as for the protocol: a build that stops reporting the folders has none on.
+            filesFolders,
             hostProtocol: protocol,
             lastSeenAt: now,
             manifest: tools,

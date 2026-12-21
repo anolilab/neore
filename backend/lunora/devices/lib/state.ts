@@ -12,6 +12,7 @@ import {
     MIN_COMMIT_PROTOCOL,
     MIN_CONTEXT_PROTOCOL,
     MIN_DEVICE_PROTOCOL,
+    MIN_FILES_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
 } from "./constants";
@@ -30,18 +31,41 @@ export const isCommitCapable = (device: Pick<Doc<"devices">, "hostProtocol">): b
 /** What decides whether a computer is the desktop app itself, and which protocol it reported. */
 type DeviceKind = Pick<Doc<"devices">, "hostProtocol" | "transport" | "viaDeviceId">;
 
+/** Whether the device is the desktop app itself: not a server over SSH (`viaDeviceId`) and not a machine paired by code (`transport`). */
+const isDesktopApp = (device: Pick<DeviceKind, "transport" | "viaDeviceId">): boolean => device.transport === undefined && device.viaDeviceId === undefined;
+
 /**
  * Whether a thread may run in a worktree on this device: the desktop app itself (not a server over SSH, not a machine paired by code) that
  * reported a protocol which knows the key. Unreported is NOT capable: an older build drops the key and starts in the shared folder.
  */
 export const isWorktreeCapable = (device: DeviceKind): boolean =>
-    device.transport === undefined && device.viaDeviceId === undefined && device.hostProtocol !== undefined && device.hostProtocol >= MIN_WORKTREE_PROTOCOL;
+    isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_WORKTREE_PROTOCOL;
 
 /**
  * Whether the computer commits in a thread's worktree: the desktop app itself that reported a protocol which reads the commit's `worktreeId`.
  * Unreported is NOT capable: an older build drops the key and would commit in the shared folder.
  */
 export const isWorktreeCommitCapable = (device: DeviceKind): boolean => isWorktreeCapable(device) && (device.hostProtocol ?? 0) >= MIN_WORKTREE_COMMIT_PROTOCOL;
+
+/** Why no files ticket is signed for a folder of this device: not the desktop app itself, a build without the ticket check, or the folder's switch off. */
+type FilesRefusal = "outdated" | "switched_off" | "unpaired";
+
+/**
+ * Why a files ticket may not be signed for this folder of this device, or `undefined` when it may: the desktop app itself (not a server over SSH,
+ * not a machine paired by code) that reported a protocol which checks a ticket AND names the folder among those whose files switch is on.
+ * Unreported is NOT capable: an older build has no ticket check, so a ticket for it would be a signature nothing verifies.
+ */
+export const filesRefusalOf = (device: DeviceKind & Pick<Doc<"devices">, "filesFolders">, folderId: string): FilesRefusal | undefined => {
+    if (!isDesktopApp(device)) {
+        return "unpaired";
+    }
+
+    if (device.hostProtocol === undefined || device.hostProtocol < MIN_FILES_PROTOCOL) {
+        return "outdated";
+    }
+
+    return (device.filesFolders ?? []).includes(folderId) ? undefined : "switched_off";
+};
 
 /**
  * Whether the computer takes this `acp_commit`: it knows the call, and, when the input names a worktree, it also reads the key (a build that

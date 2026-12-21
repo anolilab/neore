@@ -1167,6 +1167,9 @@ export const schema = defineSchema({
         contextPush: v.optional(v.boolean()),
         createdAt: v.number(),
         encryptedSecret: v.optional(v.string()),
+        // The approved folders whose files view the computer's own switch has on, from the signed manifest (`filesFolders`, ids only);
+        // unset until a build that reports it has sent one. Read through `filesRefusalOf`, never on its own.
+        filesFolders: v.optional(v.array(v.string().max(128))),
         // The wire protocol the computer's signed manifest reported (`MIN_DEVICE_PROTOCOL`); unset until a build that reports it has sent one.
         hostProtocol: v.optional(v.number()),
         lastSeenAt: v.optional(v.number()),

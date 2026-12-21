@@ -54,20 +54,23 @@ export const collectDevicesForExport = internalQuery
                     toolName,
                 };
             }),
-            devices: devices.page.map(({ acpOffers, appVersion, contextPush, createdAt, lastSeenAt, manifest, name, platform, projectIds, transport }) => {
-                return {
-                    acpOffers,
-                    appVersion,
-                    contextPush,
-                    createdAt,
-                    lastSeenAt,
-                    name,
-                    platform,
-                    projectIds,
-                    tools: (manifest ?? []).map((tool) => tool.name),
-                    transport,
-                };
-            }),
+            devices: devices.page.map(
+                ({ acpOffers, appVersion, contextPush, createdAt, filesFolders, lastSeenAt, manifest, name, platform, projectIds, transport }) => {
+                    return {
+                        acpOffers,
+                        appVersion,
+                        contextPush,
+                        createdAt,
+                        filesFolders,
+                        lastSeenAt,
+                        name,
+                        platform,
+                        projectIds,
+                        tools: (manifest ?? []).map((tool) => tool.name),
+                        transport,
+                    };
+                },
+            ),
         };
     });
 

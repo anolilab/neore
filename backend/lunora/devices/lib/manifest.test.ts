@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_MANIFEST_TOOLS } from "./constants";
-import { parseManifestTools } from "./manifest";
+import { MAX_MANIFEST_OFFERS, MAX_MANIFEST_TOOLS } from "./constants";
+import { parseFilesFolders, parseManifestTools } from "./manifest";
 
 const tool = (overrides: Record<string, unknown> = {}) => {
     return {
@@ -52,5 +52,27 @@ describe("parseManifestTools", () => {
 
     it("truncates long descriptions", () => {
         expect(parseManifestTools([tool({ description: "x".repeat(5000) })])?.[0]?.description).toHaveLength(2000);
+    });
+});
+
+describe("parseFilesFolders", () => {
+    it("reads the folder ids a manifest reports, once each", () => {
+        expect(parseFilesFolders(["f1", "f2", "f1"])).toEqual(["f1", "f2"]);
+        expect(parseFilesFolders([])).toEqual([]);
+    });
+
+    it("reads an absent field as none (a build that predates it), never as an error", () => {
+        expect(parseFilesFolders(undefined)).toBeUndefined();
+    });
+
+    it.each([
+        ["not a list", "f1"],
+        ["an object", { f1: true }],
+        ["a non-string id", ["f1", 2]],
+        ["an empty id", ["f1", ""]],
+        ["an id over 128 characters", ["x".repeat(129)]],
+        ["more ids than a manifest offers pairs", Array.from({ length: MAX_MANIFEST_OFFERS + 1 }, (_, index) => `f${String(index)}`)],
+    ])("reads %s as none, so a malformed field never switches a view on", (_label, value) => {
+        expect(parseFilesFolders(value)).toEqual([]);
     });
 });
