@@ -60,6 +60,10 @@
   opened in ONE stable folder per agent under `<userData>/acp-sign-in/`: some agents keep a record per folder, so a fresh
   folder per check would add one each time. Sign-out is the agent's own `logout`, after its open sessions end. Never
   sign a real account in or out in a test: Claude keeps its credential in the macOS Keychain, so an empty HOME isolates nothing.
+  **Provider terms**: Neore never reads, relays or stores a login code or token (Anthropic bars third parties from
+  collecting or intermediating Claude credentials; Google bars Antigravity OAuth outside its runtime). A login that needs
+  a pasted code is finished in the agent's own terminal; nothing writes to a login's stdin. `acp/no-credential-access.test.ts`
+  pins the credential stores and endpoints out of every source file. `CLAUDE_CODE_ENTRYPOINT=neore` stays: an honest label.
 
 - **Offline cold start** is the SITE's service worker, not the shell: `apps/web/public/offline-shell-sw.js` keeps
   `/offline-shell` (root route only, rendered for nobody: the root `beforeLoad` never reads the session on that path,
