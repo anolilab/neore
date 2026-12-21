@@ -544,8 +544,7 @@ catalogs:
     mediabunny: 1.66.6
     my-ua-parser: ^2.0.4
     nanoid: 6.0.2
-    # Held at 8.1.0: 8.1.1 drops `activeFormattingElements.entries`, which `services/browser-renderer/src/served-form.ts` reads (TS2339).
-    parse5: 8.1.0
+    parse5: 8.1.1
     pptxgenjs: 4.0.1
     react-hotkeys-hook: 5.4.0
     react-qr-code: 2.2.0
@@ -644,6 +643,11 @@ overrides:
   # minimatch 9 (@electron/universal, @swc/cli) carries GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4, fixed only in 11. They share the one 10.x copy, as
   # before: never open-ended (minimatch 11 removed `makeRe`, and a bare `>=` drops the CJS default export older consumers load).
   minimatch@>=9.0.0 <9.0.7: ^10.2.3
+  # parse5 >=7.0.0 <8.1.1 carries GHSA-wp8c-jm64-5g84 (denial of service through incorrect low-surrogate pairing),
+  # fixed in 8.1.1. The 7.x copy was jsdom 26's `^7.2.1` (fabric's optional Node-side dependency). parse5 8 is
+  # ESM-only: jsdom 26 `require()`s it, which needs Node >= 22.12 (CI runs 22 and 24), and the calls it makes
+  # (`parse`, `parseFragment`, `serialize`, `serializeOuter` with its own tree adapters) behave the same on 8.
+  parse5@>=7.0.0 <8.1.1: 8.1.1
   # plist < 5.0.1 has uncontrolled recursion in its binary property-list parser (GHSA-rwwr-mcmf-whxp).
   # The old pin to 3.1.1 existed because 3.1.0 needed @xmldom/xmldom 0.8 and called its parser without a
   # mime type, which the 0.9.12 pin above broke on electron-builder's Info.plist read; plist 5 takes

@@ -10,6 +10,8 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { onComposerRestore, requestComposerRestore } from "@/features/chat/core/utils/composer-restore";
+import { scrollToMessageChannel } from "@/features/chat/core/utils/scroll-to-message";
 import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { prefillComposer, useComposerTakesPrefill } from "@/features/chat/thread/composer-prefill";
 import { focusNextArea } from "@/features/keyboard/lib/focus-areas";
@@ -3295,5 +3297,249 @@ describe("clone a repository, in the coding-agent composer", () => {
         await screen.findByLabelText("Message to the coding agent");
 
         expect(screen.queryByRole("button", CLONE_BUTTON)).toBeNull();
+    });
+});
+
+describe("quotes in the coding-agent composer", () => {
+    const QUOTES = { name: "Quotes in your message" };
+    const quote = (text: string, messageId = "msg-1") => {
+        act(() => {
+            requestComposerRestore({ append: true, files: [], quote: { messageId, text }, text: "" });
+        });
+    };
+
+    it("shows a quoted selection as a chip beside the box, not as text in it", async () => {
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        quote("The first line\nthe second line");
+
+        const chips = await screen.findByRole("list", QUOTES);
+
+        // The whole quote is there for a screen reader; the box holds only what is typed.
+        expect(within(chips).getByText("The first line\nthe second line", { normalizer: (value) => value })).toBeTruthy();
+        expect(box.value).toBe("");
+    });
+
+    it("sends the quote as `>` lines ahead of the typed text, and clears the chip and the box once it is sent", async () => {
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        quote("The first line\nthe second line");
+        await screen.findByRole("list", QUOTES);
+        fireEvent.change(box, { target: { value: "why is this slow?" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+        await waitFor(() => expect(harness.calls).toHaveLength(1));
+        expect(harness.calls[0]).toEqual([
+            "send",
+            { requestId: expect.any(String), text: "> The first line\n> the second line\n\nwhy is this slow?", threadId: "thread-1" },
+        ]);
+        await waitFor(() => expect(screen.queryByRole("list", QUOTES)).toBeNull());
+        expect(box.value).toBe("");
+    });
+
+    it("does not send a quote twice when text is typed while its send is in flight", async () => {
+        const hold = gate();
+
+        harness.sendGate = hold.promise;
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        quote("Sent once");
+        await screen.findByRole("list", QUOTES);
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await waitFor(() => expect(harness.calls).toHaveLength(1));
+        fireEvent.change(box, { target: { value: "typed meanwhile" } });
+        hold.release();
+
+        await waitFor(() => expect(screen.queryByRole("list", QUOTES)).toBeNull());
+        expect(box.value).toBe("typed meanwhile");
+
+        await waitFor(() => expect((screen.getByRole("button", { name: NAME_0 }) as HTMLButtonElement).disabled).toBe(false));
+        fireEvent.click(screen.getByRole("button", { name: NAME_0 }));
+
+        // Queued or sent, the second message holds the typed text and no quote.
+        await waitFor(() => {
+            const second = harness.calls[1]?.[1] as { text: string } | undefined;
+            const queued = usePromptQueueStore.getState().queues["thread-1"]?.items.map((item) => item.text) ?? [];
+
+            expect([second?.text, ...queued].filter((text) => text !== undefined)).toEqual(["typed meanwhile"]);
+        });
+    });
+
+    it("sends a quote with nothing typed", async () => {
+        mount(session());
+        await screen.findByLabelText("Message to the coding agent");
+
+        quote("Explain this");
+        await screen.findByRole("list", QUOTES);
+
+        const send = screen.getByRole("button", { name: "Send" }) as HTMLButtonElement;
+
+        expect(send.disabled).toBe(false);
+        fireEvent.click(send);
+
+        await waitFor(() => expect(harness.calls).toHaveLength(1));
+        expect((harness.calls[0]?.[1] as { text: string }).text).toBe("> Explain this");
+        await waitFor(() => expect(screen.queryByRole("list", QUOTES)).toBeNull());
+    });
+
+    it("keeps the chip and the text when the send is refused, and sends the same prompt again under the same id", async () => {
+        harness.sendResults = [{ error: "unreachable", ok: false }];
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        quote("Kept");
+        await screen.findByRole("list", QUOTES);
+        fireEvent.change(box, { target: { value: "ask" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await waitFor(() => expect(harness.calls).toHaveLength(1));
+        await waitFor(() => expect((screen.getByRole("button", { name: NAME_0 }) as HTMLButtonElement).disabled).toBe(false));
+
+        expect(screen.getByRole("list", QUOTES)).toBeTruthy();
+        expect(box.value).toBe("ask");
+
+        fireEvent.click(screen.getByRole("button", { name: NAME_0 }));
+        await waitFor(() => expect(harness.calls).toHaveLength(2));
+
+        const [first, second] = harness.calls.map(([, input]) => input as { requestId: string; text: string });
+
+        expect(second?.requestId).toBe(first?.requestId);
+        expect(second?.text).toBe("> Kept\n\nask");
+    });
+
+    it("takes a chip out, and returns focus to the box", async () => {
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        quote("Drop me");
+        fireEvent.click(await screen.findByRole("button", { name: "Remove quote" }));
+
+        await waitFor(() => expect(screen.queryByRole("list", QUOTES)).toBeNull());
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this asserts
+        expect(document.activeElement).toBe(box);
+        expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("adds the same text of the same message once", async () => {
+        mount(session());
+        await screen.findByLabelText("Message to the coding agent");
+
+        quote("Twice");
+        quote("Twice");
+        quote("Twice", "msg-2");
+
+        await waitFor(() => expect(within(screen.getByRole("list", QUOTES)).getAllByRole("listitem")).toHaveLength(2));
+    });
+
+    it("jumps to the message a quote came from, and offers no jump for one without a message", async () => {
+        const jumps: string[] = [];
+        const unsubscribe = scrollToMessageChannel.consume(({ messageId }) => {
+            jumps.push(messageId);
+        });
+
+        try {
+            mount(session());
+            await screen.findByLabelText("Message to the coding agent");
+
+            quote("From a reply", "msg-7");
+            fireEvent.click(await screen.findByRole("button", { name: "Go to reply" }));
+
+            expect(jumps).toEqual(["msg-7"]);
+        } finally {
+            unsubscribe();
+        }
+    });
+
+    it("counts the quotes against the limit: a quote that would make the message too long is refused whole", async () => {
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        fireEvent.change(box, { target: { value: "a".repeat(29_990) } });
+        quote("b".repeat(50));
+
+        await waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalledWith("That message is too long to send from here."));
+        expect(screen.queryByRole("list", QUOTES)).toBeNull();
+        expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("keeps Send off, and says why, when typing after a quote makes the message too long", async () => {
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        quote("c".repeat(100));
+        await screen.findByRole("list", QUOTES);
+        fireEvent.change(box, { target: { value: "d".repeat(29_950) } });
+
+        expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(await screen.findByText("That message is too long to send from here.")).toBeTruthy();
+    });
+
+    it("queues the quote with the text while a turn runs, and clears the chip", async () => {
+        mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        quote("Queued quote");
+        await screen.findByRole("list", QUOTES);
+        fireEvent.change(box, { target: { value: "then this" } });
+        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+
+        await waitFor(() => expect(screen.queryByRole("list", QUOTES)).toBeNull());
+        expect(usePromptQueueStore.getState().queues["thread-1"]?.items.map((item) => item.text)).toEqual(["> Queued quote\n\nthen this"]);
+        expect(harness.calls.some(([name]) => name === "send")).toBe(false);
+    });
+
+    it("takes a quote requested before it mounted", async () => {
+        quote("Early");
+        mount(session());
+
+        expect(await screen.findByRole("list", QUOTES)).toBeTruthy();
+    });
+
+    it("takes quotes only: a restore of a message's text stays pending for the cloud composer", async () => {
+        mount(session());
+        await screen.findByLabelText("Message to the coding agent");
+
+        act(() => {
+            requestComposerRestore({ files: [], text: "restored words" });
+        });
+
+        const taken: string[] = [];
+        const unsubscribe = onComposerRestore((payload) => {
+            taken.push(payload.text);
+        });
+
+        unsubscribe();
+
+        expect(taken).toEqual(["restored words"]);
+        expect(screen.queryByRole("list", QUOTES)).toBeNull();
+    });
+
+    it("takes no quote into an ended session, and says so instead of holding it for another chat's composer", async () => {
+        mount(session({ status: "ended" }));
+        await screen.findByText("This session has ended. Start a new one from the desktop app.");
+
+        quote("Too late");
+
+        await waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalledWith("This session has ended. Start a new one from the desktop app."));
+        expect(screen.queryByRole("list", QUOTES)).toBeNull();
+
+        const taken: string[] = [];
+        const unsubscribe = onComposerRestore((payload) => {
+            taken.push(payload.quote?.text ?? "");
+        });
+
+        unsubscribe();
+
+        expect(taken).toEqual([]);
     });
 });
