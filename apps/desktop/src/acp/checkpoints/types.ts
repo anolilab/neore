@@ -1,3 +1,5 @@
+import type { Entry } from "./tree";
+
 /** The words and shapes the file checkpoints share. Nothing here leaves the computer: a checkpoint's trees and paths stay in its own store. */
 
 /** Why a state was not recorded. Fixed tokens: the backend and the window match them. */
@@ -5,7 +7,7 @@ export type NotRecordedReason = "disabled" | "git_missing" | "too_large" | "too_
 
 export type StateRecord = { fileCount: number; status: "recorded"; tree: string } | { reason: NotRecordedReason; status: "not_recorded" };
 
-export type CheckpointState = "expired" | "ready" | "restored";
+export type CheckpointState = "ready" | "restored";
 
 /** One turn's two states. `after` is missing while the turn runs, and for good when the app died during it. */
 export interface CheckpointRecord {
@@ -74,3 +76,28 @@ export type RestorePhrase =
     | "restored"
     | "session_running"
     | "too_many";
+
+/** One row of a restore as it is journaled. */
+export interface JournalOp {
+    done: boolean;
+    /** The file the restore puts in place: absent for a delete. */
+    entry?: Entry;
+    /** What the path was when the pre-restore state was captured: a write is held to it. */
+    expect: "absent" | Stamp;
+    op: RestoreOp;
+    path: string;
+    skipped: boolean;
+}
+
+/** What a restore writes down, file by file, so that one the app stopped in can be finished or undone. */
+export interface Journal {
+    checkpointId: string;
+    id: string;
+    ops: JournalOp[];
+    /** The tree of the folder just before the restore: what "Undo restore" goes back to. */
+    preRestore: string;
+    startedAt: number;
+    state: "applying" | "done" | "partly" | "undone";
+    /** Set on the journal of an undo: the restore it reverses. Such a journal is finished, never undone in turn. */
+    undoOf?: string;
+}

@@ -51,7 +51,7 @@ fn no_temp_left(dir: &Path) {
 }
 
 #[test]
-fn writes_a_file_and_the_folders_on_the_way_with_the_asked_mode() {
+fn writes_a_file_and_the_folders_on_the_way() {
     let fixture = fixture("make");
 
     write_file(&fixture.root, "a/b/c.txt", b"hello", false, &Expect::Absent).unwrap();
@@ -65,13 +65,14 @@ fn writes_a_file_and_the_folders_on_the_way_with_the_asked_mode() {
     .unwrap();
 
     assert_eq!(fs::read(fixture.root.join("a/b/c.txt")).unwrap(), b"hello");
+    // A new plain file is not executable, whatever the umask; a new executable one is `0755`.
     assert_eq!(
         fs::metadata(fixture.root.join("a/b/c.txt"))
             .unwrap()
             .permissions()
             .mode()
-            & 0o777,
-        0o644
+            & 0o111,
+        0
     );
     assert_eq!(
         fs::metadata(fixture.root.join("a/run.sh"))
@@ -82,6 +83,39 @@ fn writes_a_file_and_the_folders_on_the_way_with_the_asked_mode() {
         0o755
     );
     no_temp_left(&fixture.root.join("a"));
+}
+
+#[test]
+fn a_replaced_file_keeps_its_permission_bits_and_changes_only_the_execute_bits() {
+    let fixture = fixture("modes");
+    let mode = |name: &str| {
+        fs::metadata(fixture.root.join(name))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777
+    };
+
+    for (name, bits) in [
+        ("private.txt", 0o600),
+        ("shared.txt", 0o644),
+        ("tool.sh", 0o755),
+    ] {
+        fs::write(fixture.root.join(name), "old").unwrap();
+        fs::set_permissions(fixture.root.join(name), fs::Permissions::from_mode(bits)).unwrap();
+    }
+
+    write_file(&fixture.root, "private.txt", b"new", false, &Expect::Any).unwrap();
+    write_file(&fixture.root, "shared.txt", b"new", true, &Expect::Any).unwrap();
+    write_file(&fixture.root, "tool.sh", b"new", false, &Expect::Any).unwrap();
+
+    // A private file stays private; an executable one gets the execute bit beside each read bit; and loses them when it is not.
+    assert_eq!(mode("private.txt"), 0o600);
+    assert_eq!(mode("shared.txt"), 0o755);
+    assert_eq!(mode("tool.sh"), 0o644);
+
+    write_file(&fixture.root, "private.txt", b"newer", true, &Expect::Any).unwrap();
+    assert_eq!(mode("private.txt"), 0o700);
 }
 
 #[test]
@@ -368,4 +402,23 @@ fn removal_keeps_a_folder_and_a_missing_name_is_done() {
     fs::remove_file(fixture.root.join("dir/keep")).unwrap();
     assert_eq!(remove_empty_dir(&fixture.root, "dir"), Ok(()));
     assert!(!fixture.root.join("dir").exists());
+}
+
+/// The stamp crosses the napi seam as JSON text: `apps/desktop/src/acp/checkpoints/writer.test.ts` pins the same literal on the TypeScript side.
+#[test]
+fn a_stamp_has_the_json_shape_the_desktop_writes() {
+    let text = r#"{"dev":"1","ino":"2","kind":"file","mtimeNs":"3","size":4}"#;
+    let stamp: Stamp = serde_json::from_str(text).unwrap();
+
+    assert_eq!(
+        stamp,
+        Stamp {
+            dev: "1".into(),
+            ino: "2".into(),
+            kind: StampKind::File,
+            mtime_ns: "3".into(),
+            size: 4,
+        }
+    );
+    assert_eq!(serde_json::to_string(&stamp).unwrap(), text);
 }

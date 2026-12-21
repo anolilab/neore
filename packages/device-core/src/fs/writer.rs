@@ -84,9 +84,9 @@ pub enum Expect {
     Is(Stamp),
 }
 
-/// The relative path judged on its text. A path to write is never empty.
-#[cfg(unix)]
-fn judged(rel: &str) -> Result<Vec<&str>, WriteError> {
+/// The relative path judged on its text: the one judgement of what a restore may write, which the signed plan's list uses too. A path to
+/// write is never empty.
+pub(crate) fn judged(rel: &str) -> Result<Vec<&str>, WriteError> {
     let segments = check_relative(rel).map_err(|_| WriteError::Path)?;
 
     if segments.is_empty() {
@@ -257,6 +257,47 @@ mod unix {
         }
     }
 
+    /// The permission bits of the regular file at `name`, when there is one.
+    fn leaf_mode(dir: &OwnedFd, name: &CString) -> Option<libc::mode_t> {
+        // SAFETY: an all-zero `stat` is a valid out-parameter for `fstatat`.
+        let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+        // SAFETY: `dir` is open, `name` is NUL-terminated, `stat` is a valid out-parameter.
+        let found = unsafe {
+            libc::fstatat(
+                dir.as_raw_fd(),
+                name.as_ptr(),
+                &mut stat,
+                libc::AT_SYMLINK_NOFOLLOW,
+            )
+        };
+
+        (found == 0 && stat.st_mode & libc::S_IFMT == libc::S_IFREG).then_some(stat.st_mode & 0o777)
+    }
+
+    /// The bits the written file gets, or `None` to leave a new file as the umask makes it.
+    fn target_mode(existing: Option<libc::mode_t>, executable: bool) -> Option<libc::mode_t> {
+        match (existing, executable) {
+            // Each read bit gains the execute bit beside it.
+            (Some(bits), true) => Some(bits | ((bits & 0o444) >> 2)),
+            (Some(bits), false) => Some(bits & !0o111),
+            (None, true) => Some(0o755),
+            (None, false) => None,
+        }
+    }
+
+    fn set_mode(file: &File, mode: Option<libc::mode_t>) -> std::io::Result<()> {
+        let Some(mode) = mode else {
+            return Ok(());
+        };
+
+        // SAFETY: `file` is open.
+        if unsafe { libc::fchmod(file.as_raw_fd(), mode) } == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+
     pub fn write_file(
         root: &Path,
         rel: &str,
@@ -269,7 +310,9 @@ mod unix {
         let dir = parent(root, folders, true)?.ok_or(WriteError::Io)?;
         let name = c_name(last)?;
         let temp = temp_name();
-        let mode: libc::c_uint = if executable { 0o755 } else { 0o644 };
+        // What the file will be: a file that is replaced keeps its permission bits and changes only its execute bits (a private file
+        // stays private); a new one is made under the process's umask, and an executable one is `0755`.
+        let mode = target_mode(leaf_mode(&dir, &name), executable);
         let fd = openat(
             dir.as_raw_fd(),
             OsStr::from_bytes(temp.to_bytes()),
@@ -279,17 +322,9 @@ mod unix {
         // SAFETY: `fd` is an owned, open descriptor that `File` takes over.
         let mut file = unsafe { File::from_raw_fd(std::os::fd::IntoRawFd::into_raw_fd(fd)) };
 
-        let written = file
-            .write_all(bytes)
-            .and_then(|()| {
-                // The mode is set on the open file, so the process's umask and a leaf's old mode play no part.
-                // SAFETY: `file` is open.
-                if unsafe { libc::fchmod(file.as_raw_fd(), mode as libc::mode_t) } == 0 {
-                    Ok(())
-                } else {
-                    Err(std::io::Error::last_os_error())
-                }
-            })
+        // Before the first byte: the temp file never holds the content under looser bits than the file it replaces.
+        let written = set_mode(&file, mode)
+            .and_then(|()| file.write_all(bytes))
             .and_then(|()| file.sync_all());
 
         drop(file);
@@ -390,7 +425,8 @@ pub fn stat(root: &Path, rel: &str) -> Result<Option<Stamp>, WriteError> {
 }
 
 /// Writes `bytes` to `rel` under `root`: made beside it and renamed over it, so a link there is replaced and never
-/// written through. Folders on the way are made. The mode is `0644`, or `0755` when `executable`.
+/// written through. Folders on the way are made. A file that is replaced keeps its permission bits and changes only its
+/// execute bits (`executable` turns them on, else off); a new file gets the umask's bits, or `0755` when `executable`.
 pub fn write_file(
     root: &Path,
     rel: &str,

@@ -1,10 +1,11 @@
-import { symlinkSync, writeFileSync } from "node:fs";
+import { rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import type { World } from "../testing/checkpoint-world";
 import { trackedWorlds } from "../testing/checkpoint-world";
+import { removeFolderStores, removeUnapprovedStores } from "./store";
 import type { PlanRow } from "./types";
 
 const world = trackedWorlds();
@@ -128,15 +129,18 @@ describe("restoring to before a prompt", () => {
         const made = world();
 
         made.write("target.txt", "t\n");
+        symlinkSync("target.txt", path.join(made.folder, "ln"));
 
         const first = await turn(made, "t1", () => {
-            symlinkSync("target.txt", path.join(made.folder, "ln"));
+            // The agent replaces the link with a plain file of its own.
+            rmSync(path.join(made.folder, "ln"));
+            made.write("ln", "not a link any more\n");
         });
         const plan = await planOf(made, first);
 
-        expect(plan.rows).toEqual([{ conflict: false, edited: false, op: "delete", path: "ln" }]);
+        expect(plan.rows).toEqual([{ conflict: false, edited: false, op: "restore", path: "ln" }]);
         await made.checkpoints.apply(made.root, first, plan.token, [0]);
-        expect(made.readAll()).toEqual({ "target.txt": "t\n" });
+        expect(made.readAll()).toEqual({ ln: "-> target.txt", "target.txt": "t\n" });
     });
 
     it("refuses a plan the folder has moved on from, and a plan used once", async () => {
@@ -289,6 +293,62 @@ describe("a restore that does not finish, and undoing one", () => {
         expect(made.readAll()).toEqual(before);
     });
 
+    it("finishes an undo the app stopped in, and does not offer the restore's own journal again", async () => {
+        const made = world();
+        const [, second] = await threeTurns(made);
+        const before = made.readAll();
+        const plan = await planOf(made, second);
+        const done = await made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows));
+
+        if (done.status !== "done") {
+            throw new Error("the restore was refused");
+        }
+
+        // The undo changes the first file and the app stops; the others have not been put back.
+        made.crashIn(1);
+        await expect(made.checkpoints.undo(made.root, done.result.restoreId)).rejects.toThrow("the app stopped here");
+        made.set.crashAfterWrite = undefined;
+
+        const journals = await made.checkpoints.interrupted(made.root);
+
+        expect(journals).toHaveLength(1);
+        expect(journals[0]?.undoOf).toBe(done.result.restoreId);
+        // The restore's own journal is closed: undoing it again, or finishing it, does nothing.
+        expect(await made.checkpoints.undo(made.root, done.result.restoreId)).toBeUndefined();
+
+        await made.checkpoints.finish(made.root, journals[0]?.id ?? "");
+        expect(made.readAll()).toEqual(before);
+    });
+
+    it("does not finish or undo while a session of the root runs or with the switch off", async () => {
+        const made = world();
+        const [, second] = await threeTurns(made);
+        const plan = await planOf(made, second);
+
+        made.crashIn(1);
+        await expect(made.checkpoints.apply(made.root, second, plan.token, everything(plan.rows))).rejects.toThrow("the app stopped here");
+        made.set.crashAfterWrite = undefined;
+
+        const [journal] = await made.checkpoints.interrupted(made.root);
+
+        const refusedWhile = async (change: () => void): Promise<void> => {
+            change();
+            expect(await made.checkpoints.finish(made.root, journal?.id ?? "")).toBeUndefined();
+            expect(await made.checkpoints.undo(made.root, journal?.id ?? "")).toBeUndefined();
+            made.set.busy = false;
+            made.set.enabled = true;
+        };
+
+        await refusedWhile(() => {
+            made.set.busy = true;
+        });
+        await refusedWhile(() => {
+            made.set.enabled = false;
+        });
+
+        expect(await made.checkpoints.interrupted(made.root)).toHaveLength(1);
+    });
+
     it("undoes a finished restore, and keeps a file the person changed since", async () => {
         const made = world();
         const [, second] = await threeTurns(made);
@@ -354,17 +414,22 @@ describe("what a root keeps", () => {
         expect(kept).toHaveLength(1);
     });
 
-    it("deletes a root's store, and the stores of folders that are no longer approved", async () => {
+    it("keeps working after its store was deleted under it, and the stores of folders that are no longer approved go", async () => {
         const made = world();
 
         await turn(made, "t1", () => made.write("a.txt", "one\n"));
         expect(await made.checkpoints.list(made.root)).toHaveLength(1);
-        expect(await made.checkpoints.forgetUnapproved(new Set(["f1"]))).toEqual([]);
-        expect(await made.checkpoints.forgetUnapproved(new Set(["other"]))).toEqual(["f1"]);
+        expect(await removeUnapprovedStores(made.dataDirectory, new Set(["f1"]))).toEqual([]);
+        expect(await removeUnapprovedStores(made.dataDirectory, new Set(["other"]))).toEqual(["f1"]);
         expect(await made.checkpoints.list(made.root)).toEqual([]);
 
-        await turn(made, "t2", () => made.write("b.txt", "two\n"));
-        await made.checkpoints.deleteStore(made.root);
+        // The engine's cache of blob ids still names what the deleted store held: a new capture must not put them in a tree.
+        const next = await turn(made, "t2", () => made.write("b.txt", "two\n"));
+
+        const kept = await made.checkpoints.list(made.root);
+
+        expect(kept.map((record) => record.id)).toEqual([next]);
+        expect(await removeFolderStores(made.dataDirectory, "f1")).toBe(1);
         expect(await made.checkpoints.list(made.root)).toEqual([]);
     });
 });

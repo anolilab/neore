@@ -1,11 +1,4 @@
-import { lstat, readlink } from "node:fs/promises";
-import path from "node:path";
-
 import type { DeviceCore } from "../../device/types";
-import { modeOf, readRegular } from "./capture";
-import { orUndefined } from "./quiet";
-import type { Entry } from "./tree";
-import { blobOid } from "./tree";
 import type { CheckpointRoot, Expect, Stamp } from "./types";
 
 /** A write the confined writer refused. `phrase` is its fixed word (`changed`, `outside_folder`, `secret`, `path`, `io`, `not_enabled`, ...). */
@@ -63,28 +56,4 @@ export const coreWriter = (core: WriterCore, root: Pick<CheckpointRoot, "folderI
             call(() => core.checkpointWriteLink(root.folderId, root.worktreeId, relativePath, target, expectText(expect)));
         },
     };
-};
-
-/** What a path is on disk now as a recorded entry (mode and blob id), or `undefined` when nothing readable is there. Reads, never writes. */
-export const entryOnDisk = async (root: string, relativePath: string): Promise<Entry | undefined> => {
-    const abs = path.join(root, relativePath);
-    const info = await orUndefined(async () => await lstat(abs, { bigint: true }));
-
-    if (info === undefined) {
-        return undefined;
-    }
-
-    if (info.isSymbolicLink()) {
-        const target = await orUndefined(async () => await readlink(abs, { encoding: "buffer" }));
-
-        return target === undefined ? undefined : { mode: "120000", oid: blobOid(target) };
-    }
-
-    if (!info.isFile()) {
-        return undefined;
-    }
-
-    const bytes = await readRegular(abs, info);
-
-    return bytes === undefined ? undefined : { mode: modeOf(info.mode), oid: blobOid(bytes) };
 };

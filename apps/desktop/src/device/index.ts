@@ -16,8 +16,7 @@ import { pathToFileURL } from "node:url";
 import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, WebContents } from "electron";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker, shell } from "electron";
 
-import { orUndefined } from "../acp/checkpoints/quiet";
-import { removeFolderStores, removeUnapprovedStores, RESTORE_UNAVAILABLE } from "../acp/checkpoints/store";
+import { removeFolderStores, removeUnapprovedStores, RESTORE_UNAVAILABLE } from "../acp/checkpoints";
 import { cloneRepo, CloneRuns } from "../acp/clone";
 import type { AcpCommand, AppliedCall } from "../acp/commands";
 import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
@@ -717,7 +716,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /** Deletes the file checkpoints of every folder that is not in `approved`: an unshared folder, a removed agent, an unpair. */
     const dropCheckpointStores = async (approved: ReadonlySet<string>): Promise<void> => {
-        await orUndefined(async () => await removeUnapprovedStores(app.getPath("userData"), approved));
+        try {
+            await removeUnapprovedStores(app.getPath("userData"), approved);
+        } catch {
+            // Copies that could not be deleted now are deleted with the next sweep; a failed sweep is no reason to fail the update that caused it.
+        }
     };
 
     /** Carries out one command the backend sent, after its receipt is written (`acp/commands.ts`). */

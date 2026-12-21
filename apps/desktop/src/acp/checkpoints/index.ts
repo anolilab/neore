@@ -12,7 +12,7 @@
 import { randomBytes } from "node:crypto";
 
 import { loadSecretPath } from "../../device/addon";
-import { WorktreeLocks } from "../worktree-locks";
+import { folderKey, worktreeKey, WorktreeLocks } from "../worktree-locks";
 import type { CacheEntry, Captured } from "./capture";
 import { capture, CaptureRefused } from "./capture";
 import type { SecretTest } from "./exclude";
@@ -20,17 +20,21 @@ import { CAPTURE_MS } from "./exclude";
 import { GitError } from "./git";
 import { pruneStore } from "./prune";
 import { orUndefined } from "./quiet";
-import type { ApplyResult, Environment, Journal, Plan } from "./restore";
+import type { ApplyResult, Environment, Plan } from "./restore";
 import { applyPlan, finishJournalOps, interruptedJournals, makePlan, undoJournal } from "./restore";
-import { CheckpointStore, pin, removeStore, removeUnapprovedStores, unpin } from "./store";
+import { CheckpointStore, pin, unpin } from "./store";
 import { listTree } from "./tree";
-import type { CheckpointEvent, CheckpointRecord, CheckpointRoot, NotRecordedReason, RestorePhrase, StateRecord } from "./types";
+import type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, NotRecordedReason, RestorePhrase, StateRecord } from "./types";
 import { rootIdOf } from "./types";
 import type { RootWriter } from "./writer";
 
-export type { ApplyResult, Journal, Plan } from "./restore";
-export type { CheckpointEvent, CheckpointRecord, CheckpointRoot, PlanRow, RestorePhrase } from "./types";
+export type { ApplyResult, Plan } from "./restore";
+export { removeFolderStores, removeUnapprovedStores } from "./store";
+export type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, PlanRow, RestorePhrase } from "./types";
 export { rootIdOf } from "./types";
+
+/** What a restore call is answered with until the engine is wired into turns. Fixed text, never carried out. */
+export const RESTORE_UNAVAILABLE = "restoring files is not available in this version of the app";
 export { coreWriter } from "./writer";
 
 export interface CheckpointsDependencies {
@@ -78,6 +82,9 @@ const eventOf = (id: string, state: "after" | "before", record: StateRecord): Ch
         ? { fileCount: record.fileCount, id, kind: "checkpoint", state, status: "recorded" }
         : { id, kind: "checkpoint", reason: record.reason, state, status: "not_recorded" };
 
+/** The root's lock: the key the rest of the app takes for the same folder or worktree, so one `WorktreeLocks` serializes them all. */
+const lockKeyOf = (root: CheckpointRoot): string => (root.worktreeId === undefined ? folderKey(root.folderId) : worktreeKey(root.folderId, root.worktreeId));
+
 /** Why a capture or a store could not be made: the capture's own reason, git missing, or a store or folder that cannot be read. */
 const reasonOf = (error: unknown): NotRecordedReason => {
     if (error instanceof CaptureRefused) {
@@ -112,7 +119,7 @@ export class Checkpoints {
             return eventOf(id, "before", { reason: refused, status: "not_recorded" });
         }
 
-        return await this.deps.locks.run(rootIdOf(root), async () => {
+        return await this.deps.locks.run(lockKeyOf(root), async () => {
             let store: CheckpointStore;
 
             try {
@@ -137,7 +144,7 @@ export class Checkpoints {
             return undefined;
         }
 
-        return await this.deps.locks.run(rootIdOf(root), async () => {
+        return await this.deps.locks.run(lockKeyOf(root), async () => {
             const store = await orUndefined(async () => await this.open(root));
 
             if (store === undefined) {
@@ -182,7 +189,7 @@ export class Checkpoints {
 
     /** What a restore to before the checkpoint's prompt would change. Writes nothing in the folder. */
     public async plan(root: CheckpointRoot, checkpointId: string): Promise<PlanResult> {
-        return await this.deps.locks.run(rootIdOf(root), async () => {
+        return await this.deps.locks.run(lockKeyOf(root), async () => {
             const prepared = await this.prepare(root, checkpointId);
 
             if (prepared.phrase !== undefined) {
@@ -200,7 +207,7 @@ export class Checkpoints {
      * capture is kept as the state "Undo restore" goes back to. Refused while a session of the root runs, or while a restore is unfinished.
      */
     public async apply(root: CheckpointRoot, checkpointId: string, token: string, selected: ReadonlyArray<number>): Promise<ApplyOutcome> {
-        return await this.deps.locks.run(rootIdOf(root), async () => {
+        return await this.deps.locks.run(lockKeyOf(root), async () => {
             const prepared = await this.prepare(root, checkpointId);
 
             if (prepared.phrase !== undefined) {
@@ -253,7 +260,11 @@ export class Checkpoints {
     }
 
     public async finish(root: CheckpointRoot, restoreId: string): Promise<ApplyResult | undefined> {
-        return await this.deps.locks.run(rootIdOf(root), async () => {
+        return await this.deps.locks.run(lockKeyOf(root), async () => {
+            if (this.blockedFor(root) !== undefined) {
+                return undefined;
+            }
+
             const found = await this.journalOf(root, restoreId, ["applying"]);
 
             return found === undefined ? undefined : await finishJournalOps(this.environment(root, found.store, found.store.gitFor(undefined)), found.journal);
@@ -262,34 +273,16 @@ export class Checkpoints {
 
     /** Goes back to the state the folder held just before a restore, for the files that restore changed. */
     public async undo(root: CheckpointRoot, restoreId: string): Promise<ApplyResult | undefined> {
-        return await this.deps.locks.run(rootIdOf(root), async () => {
-            if (this.deps.rootBusy(root)) {
+        return await this.deps.locks.run(lockKeyOf(root), async () => {
+            if (this.blockedFor(root) !== undefined) {
                 return undefined;
             }
 
             const found = await this.journalOf(root, restoreId, ["applying", "done", "partly"]);
 
-            return found === undefined ? undefined : await undoJournal(this.environment(root, found.store, found.store.gitFor(undefined)), found.journal);
+            // The journal of an undo is finished, not undone in turn.
+            return found === undefined || found.journal.undoOf !== undefined ? undefined : await undoJournal(this.environment(root, found.store, found.store.gitFor(undefined)), found.journal);
         });
-    }
-
-    /** Deletes the root's store (objects, index and journals) for "Delete checkpoints". The folder is not touched. */
-    public async deleteStore(root: Pick<CheckpointRoot, "folderId" | "worktreeId">): Promise<void> {
-        await this.deps.locks.run(rootIdOf(root), async () => {
-            this.caches.delete(rootIdOf(root));
-            await removeStore(this.deps.dataDirectory, rootIdOf(root));
-        });
-    }
-
-    /** Removes every store whose folder is no longer approved: an unshared folder, an unpair. */
-    public async forgetUnapproved(approvedFolderIds: ReadonlySet<string>): Promise<string[]> {
-        const removed = await removeUnapprovedStores(this.deps.dataDirectory, approvedFolderIds);
-
-        for (const name of removed) {
-            this.caches.delete(name);
-        }
-
-        return removed;
     }
 
     // ── internals ─────────────────────────────────────────────────────────────────────────────
@@ -421,7 +414,7 @@ export class Checkpoints {
 
     private async journalOf(root: CheckpointRoot, restoreId: string, states: ReadonlyArray<Journal["state"]>): Promise<{ journal: Journal; store: CheckpointStore } | undefined> {
         const store = await orUndefined(async () => await this.open(root, { create: false }));
-        const journal = store === undefined ? undefined : await store.readJournal<Journal>(restoreId);
+        const journal = store === undefined ? undefined : await store.readJournal(restoreId);
 
         return store === undefined || journal === undefined || !states.includes(journal.state) ? undefined : { journal, store };
     }

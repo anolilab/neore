@@ -34,12 +34,12 @@ const OID = /^[\da-f]{40}$/u;
 export const isOid = (text: string): boolean => OID.test(text);
 
 /** Every path of a tree with its mode and blob. No path is quoted: `-z` and `core.quotepath=off`. */
-export const listTree = async (run: RunGit, tree: string): Promise<Map<string, Entry>> => {
+export const listTree = async (run: RunGit, tree: string, timeoutMs?: number): Promise<Map<string, Entry>> => {
     if (!isOid(tree)) {
         throw new Error("not a tree id");
     }
 
-    const out = await run(["ls-tree", "-r", "-z", "--full-tree", tree]);
+    const out = await run(["ls-tree", "-r", "-z", "--full-tree", tree], { timeoutMs });
     const entries = new Map<string, Entry>();
 
     for (const record of out.toString("utf8").split("\0")) {
@@ -59,7 +59,7 @@ export const listTree = async (run: RunGit, tree: string): Promise<Map<string, E
 };
 
 /** The bytes of some blobs, read from the store without checking anything out. A blob the store lacks throws. */
-export const readBlobs = async (run: RunGit, oids: ReadonlyArray<string>): Promise<Map<string, Buffer>> => {
+export const readBlobs = async (run: RunGit, oids: ReadonlyArray<string>, timeoutMs?: number): Promise<Map<string, Buffer>> => {
     const found = new Map<string, Buffer>();
     const wanted = [...new Set(oids)];
 
@@ -71,7 +71,7 @@ export const readBlobs = async (run: RunGit, oids: ReadonlyArray<string>): Promi
         }
 
         // eslint-disable-next-line no-await-in-loop -- sixteen blobs at a time keeps one answer small
-        const out = await run(["cat-file", "--batch"], { input: `${group.join("\n")}\n`, maxBytes: 96 * 1024 * 1024 });
+        const out = await run(["cat-file", "--batch"], { input: `${group.join("\n")}\n`, maxBytes: 96 * 1024 * 1024, timeoutMs });
         let at = 0;
 
         for (const oid of group) {
@@ -93,12 +93,12 @@ export const readBlobs = async (run: RunGit, oids: ReadonlyArray<string>): Promi
 };
 
 /** Which of these blobs the store already holds. */
-export const presentBlobs = async (run: RunGit, oids: ReadonlyArray<string>): Promise<Set<string>> => {
+export const presentBlobs = async (run: RunGit, oids: ReadonlyArray<string>, timeoutMs?: number): Promise<Set<string>> => {
     if (oids.length === 0) {
         return new Set();
     }
 
-    const out = await run(["cat-file", "--batch-check"], { input: `${oids.join("\n")}\n` });
+    const out = await run(["cat-file", "--batch-check"], { input: `${oids.join("\n")}\n`, timeoutMs });
     const present = new Set<string>();
 
     for (const line of out.toString("utf8").split("\n")) {
@@ -113,7 +113,7 @@ export const presentBlobs = async (run: RunGit, oids: ReadonlyArray<string>): Pr
 };
 
 /** Makes a tree object of these entries through a private index file, which is removed again. */
-export const writeTree = async (store: CheckpointStore, entries: ReadonlyMap<string, Entry>): Promise<string> => {
+export const writeTree = async (store: CheckpointStore, entries: ReadonlyMap<string, Entry>, timeoutMs?: number): Promise<string> => {
     const indexFile = path.join(store.directory, `index-${randomBytes(6).toString("hex")}`);
     const run = store.gitFor(store.directory, { indexFile });
     const lines = [...entries]
@@ -123,10 +123,10 @@ export const writeTree = async (store: CheckpointStore, entries: ReadonlyMap<str
 
     try {
         if (lines !== "") {
-            await run(["update-index", "-z", "--add", "--index-info"], { input: lines });
+            await run(["update-index", "-z", "--add", "--index-info"], { input: lines, timeoutMs });
         }
 
-        const written = await run(["write-tree"]);
+        const written = await run(["write-tree"], { timeoutMs });
 
         return written.toString("utf8").trim();
     } finally {

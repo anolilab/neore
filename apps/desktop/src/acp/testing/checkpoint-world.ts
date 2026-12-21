@@ -19,6 +19,8 @@ import { stampOfSync } from "./stamp";
  */
 export interface World {
     checkpoints: Checkpoints;
+    /** The app stops after this many more changes have landed in the folder. */
+    crashIn: (changes: number) => void;
     dataDirectory: string;
     folder: string;
     readAll: () => Record<string, string>;
@@ -26,7 +28,6 @@ export interface World {
     set: {
         beforeWrite: ((relativePath: string) => void) | undefined;
         busy: boolean;
-        /** The app stops right after this many changes have landed, before the journal hears of the last. */
         crashAfterWrite: number | undefined;
         enabled: boolean;
         failWriteAfter: number | undefined;
@@ -157,6 +158,9 @@ export const makeWorld = (options: WorldOptions = {}): World => {
 
     return {
         checkpoints,
+        crashIn: (changes) => {
+            set.crashAfterWrite = writes + changes;
+        },
         dataDirectory,
         folder,
         readAll,

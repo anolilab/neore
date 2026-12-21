@@ -15,8 +15,8 @@ export const MAX_RULES_BYTES = 1024 * 1024;
  */
 export type SecretTest = (relativePath: string) => boolean;
 
-/** A name git would read as a path of its own, or one the plain-text lists of this module cannot carry. */
-export const awkwardName = (name: string): boolean => name.includes("\n") || name.includes("\r") || name.includes("\0");
+/** A name no list of paths here can carry, or the writer refuses to write (`check_relative` in the core: `:`, a backslash and NUL), or git reads as a pathspec. Never recorded. */
+export const awkwardName = (name: string): boolean => ["\n", "\r", "\0", ":", "\\"].some((character) => name.includes(character));
 
 /** The `.git` entry of a folder (a directory, or the file a worktree has) is a boundary: never recorded, never entered. */
 export const GIT_ENTRY = ".git";

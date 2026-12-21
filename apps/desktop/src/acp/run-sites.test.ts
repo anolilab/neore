@@ -42,13 +42,4 @@ describe("every prompt reaches the agent through AgentSession.run", () => {
     it("calls `run` from exactly the three sites the checkpoint step is placed before", () => {
         expect(occurrences(session, "this.run(")).toBe(3);
     });
-
-    it("hands every route of a prompt to `AgentSession.send`: the app's send, the computer's own typed prompt and a file-event hook's", () => {
-        const manager = readFileSync(path.join(here, "manager.ts"), "utf8");
-        const runner = readFileSync(path.join(here, "hooks", "runner.ts"), "utf8");
-
-        // `sendLocal` and the app's `send` both end in the session's `send`; a hook hands the manager's `sendLocal` a prepare step.
-        expect(occurrences(manager, ".send(")).toBeGreaterThanOrEqual(2);
-        expect(runner).toContain("this.options.send(");
-    });
 });

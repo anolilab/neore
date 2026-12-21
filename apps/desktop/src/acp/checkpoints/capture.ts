@@ -62,14 +62,26 @@ export interface Captured {
 const RACY_NS = 2000n * 1_000_000n;
 const MAX_LINK_BYTES = 4096;
 
-const stampOf = (info: { dev: bigint; ino: bigint; mtimeNs: bigint; size: bigint }, kind: Stamp["kind"]): Stamp => {
- return {
-    dev: info.dev.toString(),
-    ino: info.ino.toString(),
-    kind,
-    mtimeNs: info.mtimeNs.toString(),
-    size: Number(info.size),
-};
+interface StatLike {
+    dev: bigint;
+    ino: bigint;
+    isFile: () => boolean;
+    isSymbolicLink: () => boolean;
+    mtimeNs: bigint;
+    size: bigint;
+}
+
+/** What a name is on disk, in the shape the Rust writer reads and compares (`fs/writer.rs`). */
+export const stampOf = (info: StatLike): Stamp => {
+    let kind: Stamp["kind"] = "dir";
+
+    if (info.isSymbolicLink()) {
+        kind = "link";
+    } else if (info.isFile()) {
+        kind = "file";
+    }
+
+    return { dev: info.dev.toString(), ino: info.ino.toString(), kind, mtimeNs: info.mtimeNs.toString(), size: Number(info.size) };
 };
 
 // eslint-disable-next-line no-bitwise -- the execute bits of a file mode
@@ -137,14 +149,14 @@ interface Looking {
     startNs: bigint;
 }
 
-const inspectLink = async (abs: string, relativePath: string, info: { dev: bigint; ino: bigint; mtimeNs: bigint; size: bigint }): Promise<Inspected> => {
+const inspectLink = async (abs: string, relativePath: string, info: StatLike): Promise<Inspected> => {
     const target = await orUndefined(async () => await readlink(abs, { encoding: "buffer" }));
 
     if (target === undefined || target.length === 0 || target.length > MAX_LINK_BYTES) {
         return { skip: "unreadable" };
     }
 
-    return { seen: { abs, cached: false, entry: { mode: "120000", oid: blobOid(target) }, relativePath, size: target.length, stamp: stampOf(info, "link"), target } };
+    return { seen: { abs, cached: false, entry: { mode: "120000", oid: blobOid(target) }, relativePath, size: target.length, stamp: stampOf(info), target } };
 };
 
 /** What one path of the folder is: a link or a file to record, or why it is not. A file whose identity is unchanged and old enough keeps its blob. */
@@ -172,7 +184,7 @@ const inspect = async (relativePath: string, looking: Looking): Promise<Inspecte
         return { skip: "hard_linked" };
     }
 
-    const stamp = stampOf(info, "file");
+    const stamp = stampOf(info);
     const mode = modeOf(info.mode);
     const known = looking.cache?.get(relativePath);
 
@@ -216,9 +228,9 @@ interface Walk {
 
 /** The ignore files of the tree this state follows, put where git can read them as a work tree of ignore files only. */
 const seedRules = async (walk: Walk, rulesFrom: string): Promise<void> => {
-    const tree = await listTree(walk.plain, rulesFrom);
+    const tree = await listTree(walk.plain, rulesFrom, walk.left());
     const ignoreFiles = [...tree].filter(([file, entry]) => entry.mode !== "120000" && path.posix.basename(file) === ".gitignore");
-    const blobs = await readBlobs(walk.plain, ignoreFiles.map(([, entry]) => entry.oid));
+    const blobs = await readBlobs(walk.plain, ignoreFiles.map(([, entry]) => entry.oid), walk.left());
 
     for (const [file, entry] of ignoreFiles) {
         await mkdir(path.join(walk.scratch, path.posix.dirname(file)), { recursive: true });
@@ -337,6 +349,8 @@ export const capture = async (options: CaptureOptions): Promise<Captured> => {
 
     try {
         return await guarded(async () => {
+            looking.cache = await stillStored(walk, options.cache);
+
             if (options.rulesFrom !== undefined) {
                 await seedRules(walk, options.rulesFrom);
             }
@@ -358,6 +372,8 @@ export const capture = async (options: CaptureOptions): Promise<Captured> => {
                 level = kept.filter((item) => item.isDirectory).map((item) => item.relativePath);
 
                 for (const item of files) {
+                    left();
+
                     const result = await inspect(item.relativePath, looking);
 
                     if ("seen" in result) {
@@ -379,11 +395,23 @@ export const capture = async (options: CaptureOptions): Promise<Captured> => {
     }
 };
 
+/** The cached blobs the store still holds: a store that lost some (deleted, or pruned) must not have their ids put in a tree. */
+const stillStored = async (walk: Walk, cache: ReadonlyMap<string, CacheEntry> | undefined): Promise<ReadonlyMap<string, CacheEntry> | undefined> => {
+    if (cache === undefined) {
+        return undefined;
+    }
+
+    const oids = new Set(Array.from(cache.values(), (known) => known.oid));
+    const present = await presentBlobs(walk.plain, [...oids], walk.left());
+
+    return new Map([...cache].filter(([, known]) => present.has(known.oid)));
+};
+
 /** Writes the blobs the store lacks and makes the tree of what was seen. */
 const record = async (walk: Walk, seen: ReadonlyArray<Seen>): Promise<Captured> => {
     const { left, plain, skipped } = walk;
     const fresh = seen.filter((file) => !file.cached);
-    const present = await presentBlobs(plain, [...new Set(fresh.map((file) => file.entry.oid))]);
+    const present = await presentBlobs(plain, [...new Set(fresh.map((file) => file.entry.oid))], left());
     const missing = fresh.filter((file) => !present.has(file.entry.oid));
     const sizes = new Map(missing.map((file) => [file.entry.oid, file.size]));
     let newBytes = 0;
@@ -417,7 +445,27 @@ const record = async (walk: Walk, seen: ReadonlyArray<Seen>): Promise<Captured> 
 
     left();
 
-    return { cache, entries, fileCount: entries.size, skipped, stamps, tree: await writeTree(walk.options.store, entries) };
+    const tree = await writeTree(walk.options.store, entries, left());
+
+    // git leaves out a name it will not hold in a tree (`.GIT`, `git~1`) and still succeeds: what is not in the tree was not recorded.
+    const stored = await listTree(plain, tree, left());
+
+    const refused: string[] = [];
+
+    for (const file of entries.keys()) {
+        if (!stored.has(file)) {
+            refused.push(file);
+        }
+    }
+
+    for (const file of refused) {
+        entries.delete(file);
+        stamps.delete(file);
+        cache.delete(file);
+        skipped.set(file, "name");
+    }
+
+    return { cache, entries, fileCount: entries.size, skipped, stamps, tree };
 };
 
 /**
@@ -474,4 +522,28 @@ const writeLinks = async (run: RunGit, links: ReadonlyArray<Seen>, skipped: Map<
             skipped.set(link.relativePath, "unreadable");
         }
     }
+};
+
+/** What a path is on disk now as a recorded entry (mode and blob id), or `undefined` when nothing readable is there. Reads, never writes. */
+export const entryOnDisk = async (root: string, relativePath: string): Promise<Entry | undefined> => {
+    const abs = path.join(root, relativePath);
+    const info = await orUndefined(async () => await lstat(abs, { bigint: true }));
+
+    if (info === undefined) {
+        return undefined;
+    }
+
+    if (info.isSymbolicLink()) {
+        const target = await orUndefined(async () => await readlink(abs, { encoding: "buffer" }));
+
+        return target === undefined ? undefined : { mode: "120000", oid: blobOid(target) };
+    }
+
+    if (!info.isFile()) {
+        return undefined;
+    }
+
+    const bytes = await readRegular(abs, info);
+
+    return bytes === undefined ? undefined : { mode: modeOf(info.mode), oid: blobOid(bytes) };
 };

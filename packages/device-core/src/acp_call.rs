@@ -1523,14 +1523,14 @@ mod tests {
             .unwrap()
             .is_none());
 
-        // The switch is the folder's own, read at every write (a folder with none is off); a malformed worktree id is outside.
+        // The switch is the folder's own, read at every write; a folder the person did not approve, or a malformed worktree id, is outside.
         assert_eq!(
             off.checkpoint_write_file("f1", None, "c.txt", b"x", false, "any"),
             Err("not_enabled".into())
         );
         assert_eq!(
             state.checkpoint_write_file("nope", None, "c.txt", b"x", false, "any"),
-            Err("not_enabled".into())
+            Err("outside_folder".into())
         );
         assert_eq!(
             state.checkpoint_write_file("f1", Some("../x"), "c.txt", b"x", false, "any"),

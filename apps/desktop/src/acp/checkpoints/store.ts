@@ -5,13 +5,11 @@ import { isInside } from "../clone";
 import type { RunGit } from "./git";
 import { createGit, storeEnvironment } from "./git";
 import { orUndefined } from "./quiet";
-import type { CheckpointRecord } from "./types";
+import type { CheckpointRecord, Journal } from "./types";
 
 /** The store cannot be kept where the agent can rewrite it. Fixed text: it is shown in the local window. */
 export const STORE_SHARED = "the app's data folder is inside a shared folder, so checkpoints cannot be kept safely";
 export const STORE_FAILED = "the checkpoint store could not be made on this computer";
-/** What a restore call is answered with until the engine is wired into turns. Fixed text, never carried out. */
-export const RESTORE_UNAVAILABLE = "restoring files is not available in this version of the app";
 
 const ROOT_ID = /^[\w-]{1,80}$/u;
 const REF_PREFIX = "refs/neore/";
@@ -144,7 +142,7 @@ export class CheckpointStore {
         return names.flatMap((name) => JOURNAL_FILE.exec(name)?.[1] ?? []);
     }
 
-    public async readJournal<Journal>(restoreId: string): Promise<Journal | undefined> {
+    public async readJournal(restoreId: string): Promise<Journal | undefined> {
         try {
             return JSON.parse(await readFile(this.journalPath(restoreId), "utf8")) as Journal;
         } catch {
@@ -152,7 +150,7 @@ export class CheckpointStore {
         }
     }
 
-    public async writeJournal(restoreId: string, journal: unknown): Promise<void> {
+    public async writeJournal(restoreId: string, journal: Journal): Promise<void> {
         await writeAtomic(this.journalPath(restoreId), JSON.stringify(journal));
     }
 }

@@ -3,7 +3,6 @@ import { rm } from "node:fs/promises";
 
 import type { RunGit } from "./git";
 import { orUndefined } from "./quiet";
-import type { Journal } from "./restore";
 import type { CheckpointStore } from "./store";
 import { unpin } from "./store";
 import type { CheckpointRecord } from "./types";
@@ -48,7 +47,7 @@ const dropOldJournals = async (store: CheckpointStore, plain: RunGit, now: numbe
     const ids = await store.journals();
 
     for (const id of ids) {
-        const journal = await store.readJournal<Journal>(id);
+        const journal = await store.readJournal(id);
 
         if (journal !== undefined && journal.state !== "applying" && now - journal.startedAt > KEEP_MS) {
             await rm(store.journalPath(id), { force: true });

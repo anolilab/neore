@@ -13,9 +13,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::folder_view::{check_relative, MAX_PATH_BYTES};
-use crate::secret_names::is_secret_path;
-
 /// The most paths a plan lists: a restore of more is refused with `too_many`, not cut.
 pub const LIST_MAX_PATHS: usize = 200;
 /// The whole signed document, in bytes.
@@ -99,10 +96,7 @@ struct RestoreOutput {
 }
 
 fn path_ok(path: &str) -> bool {
-    path.len() <= MAX_PATH_BYTES
-        && !path.is_empty()
-        && check_relative(path).is_ok()
-        && !is_secret_path(path)
+    crate::fs::writer::judged(path).is_ok()
 }
 
 /// Checks the document the desktop wants signed and returns it as the core will sign it (re-serialised, so nothing the
@@ -154,6 +148,7 @@ mod command {
     use crate::acp_call::{id_of, refusal, AcpCommand, CommitWorktree};
     use crate::acp_worktree::{checkpoints_on, consent_for_id, SessionRoot};
     use crate::engine::DeviceState;
+    use crate::fs::writer::WriteError;
     use crate::store::Host;
 
     use std::path::PathBuf;
@@ -162,9 +157,14 @@ mod command {
 
     use super::{checkpoint_id_ok, token_ok, LIST_MAX_PATHS};
 
-    /// The fixed words a refused write answers with.
+    /// The fixed word of a folder whose checkpoints switch is off.
     const NOT_ENABLED: &str = "not_enabled";
-    const OUTSIDE: &str = "outside_folder";
+
+    /// Why a folder does not cover a checkpoint call.
+    enum Gate {
+        NotApproved,
+        NotEnabled,
+    }
 
     /// What a write expects to find at its last component: `any`, `absent`, or the stamp (JSON) the capture read.
     fn parse_expect(text: &str) -> Result<Expect, String> {
@@ -173,7 +173,7 @@ mod command {
             "absent" => Ok(Expect::Absent),
             other => serde_json::from_str::<Stamp>(other)
                 .map(Expect::Is)
-                .map_err(|_| "path".to_owned()),
+                .map_err(|_| WriteError::Path.phrase().to_owned()),
         }
     }
 
@@ -188,26 +188,36 @@ mod command {
     ];
 
     impl DeviceState {
-        /// The folder a checkpoint write may change, by the ids the offers name, and only while the folder's checkpoints
-        /// switch is on. The path comes from the person's approval; the caller never names one.
+        /// The approval that covers a checkpoint call, by the ids the offers name, and only while the folder's checkpoints switch is on.
+        /// The paths come from the person's approval; the caller never names one.
+        fn checkpoint_session_root(
+            &self,
+            folder_id: &str,
+            worktree_id: Option<&str>,
+        ) -> Result<SessionRoot, Gate> {
+            let settings = self.settings();
+            let root =
+                consent_for_id(&settings, None, folder_id, worktree_id).ok_or(Gate::NotApproved)?;
+
+            if checkpoints_on(&settings, folder_id) {
+                Ok(root)
+            } else {
+                Err(Gate::NotEnabled)
+            }
+        }
+
+        /// The folder a checkpoint write may change: [`Self::checkpoint_session_root`]'s path, or the fixed word of why not.
         fn checkpoint_root(
             &self,
             folder_id: &str,
             worktree_id: Option<&str>,
         ) -> Result<PathBuf, String> {
-            if worktree_id.is_some_and(|id| !crate::acp_worktree::valid_id(id)) {
-                return Err(OUTSIDE.to_owned());
-            }
-
-            let settings = self.settings();
-
-            if !checkpoints_on(&settings, folder_id) {
-                return Err(NOT_ENABLED.to_owned());
-            }
-
-            consent_for_id(&settings, None, folder_id, worktree_id)
+            self.checkpoint_session_root(folder_id, worktree_id)
                 .map(|root| PathBuf::from(root.path()))
-                .ok_or_else(|| OUTSIDE.to_owned())
+                .map_err(|gate| match gate {
+                    Gate::NotApproved => WriteError::Outside.phrase().to_owned(),
+                    Gate::NotEnabled => NOT_ENABLED.to_owned(),
+                })
         }
 
         /// What `rel` is in the folder: a stamp as JSON, or `None` when nothing is there.
@@ -346,29 +356,22 @@ mod command {
                 (Some(token), picked)
             };
 
-            let settings = self.settings();
-
-            match consent_for_id(&settings, None, &folder_id, worktree_id) {
-                Some(SessionRoot { consent, worktree }) => {
-                    if !checkpoints_on(&settings, &folder_id) {
-                        return refusal("not_enabled");
-                    }
-
-                    Ok(AcpCommand::Restore {
-                        checkpoint_id,
-                        dry_run,
-                        folder_id,
-                        folder_label: consent.folder_label,
-                        folder_path: consent.folder_path,
-                        plan_token,
-                        selected,
-                        worktree: worktree.map(|worktree| CommitWorktree {
-                            id: worktree.id,
-                            path: worktree.path,
-                        }),
-                    })
-                }
-                None => refusal("not approved on this computer"),
+            match self.checkpoint_session_root(&folder_id, worktree_id) {
+                Ok(SessionRoot { consent, worktree }) => Ok(AcpCommand::Restore {
+                    checkpoint_id,
+                    dry_run,
+                    folder_id,
+                    folder_label: consent.folder_label,
+                    folder_path: consent.folder_path,
+                    plan_token,
+                    selected,
+                    worktree: worktree.map(|worktree| CommitWorktree {
+                        id: worktree.id,
+                        path: worktree.path,
+                    }),
+                }),
+                Err(Gate::NotEnabled) => refusal(NOT_ENABLED),
+                Err(Gate::NotApproved) => refusal("not approved on this computer"),
             }
         }
     }

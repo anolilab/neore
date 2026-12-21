@@ -1,14 +1,15 @@
 /* eslint-disable no-await-in-loop, no-param-reassign -- a restore writes one file at a time and journals each, in order; the journal is its own bookkeeping, changed in place as the rows run */
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 import type { Captured } from "./capture";
+import { entryOnDisk } from "./capture";
 import type { RunGit } from "./git";
 import type { CheckpointStore } from "./store";
 import type { Entry } from "./tree";
 import { compareText, listTree, readBlobs } from "./tree";
-import type { CheckpointRecord, PlanRow, RestoreOp, RestorePhrase, Stamp, StateRecord } from "./types";
+import type { CheckpointRecord, Journal, JournalOp, PlanRow, RestoreOp, RestorePhrase, Stamp, StateRecord } from "./types";
 import type { RootWriter } from "./writer";
-import { entryOnDisk, WriteRefused } from "./writer";
+import { WriteRefused } from "./writer";
 
 /** The most rows one plan lists: more is `too_many`, never cut. */
 export const MAX_PLAN_ROWS = 200;
@@ -203,27 +204,6 @@ export const makePlan = async (input: PlanInput): Promise<PlanOutcome> => {
 
 // ── applying ────────────────────────────────────────────────────────────────────────────────────
 
-export interface JournalOp {
-    done: boolean;
-    /** The file the restore puts in place: absent for a delete. */
-    entry?: Entry;
-    /** What the path was when the pre-restore state was captured: a write is held to it. */
-    expect: "absent" | Stamp;
-    op: PlanRow["op"];
-    path: string;
-    skipped: boolean;
-}
-
-export interface Journal {
-    checkpointId: string;
-    id: string;
-    ops: JournalOp[];
-    /** The tree of the folder just before the restore: what "Undo restore" goes back to. */
-    preRestore: string;
-    startedAt: number;
-    state: "applying" | "done" | "partly" | "undone";
-}
-
 export interface ApplyResult {
     phrase: RestorePhrase;
     restored: number;
@@ -403,7 +383,7 @@ export const interruptedJournals = async (store: CheckpointStore): Promise<Journ
     const ids = await store.journals();
 
     for (const id of ids) {
-        const journal = await store.readJournal<Journal>(id);
+        const journal = await store.readJournal(id);
 
         if (journal?.state === "applying") {
             found.push(journal);
@@ -413,12 +393,25 @@ export const interruptedJournals = async (store: CheckpointStore): Promise<Journ
     return found;
 };
 
+/** What a path is now, or `undefined` when the writer will not say (a link or a file where a folder was): that is not the same as "nothing there". */
+const statOf = (writer: RootWriter, relativePath: string): Stamp | null | undefined => {
+    try {
+        return writer.stat(relativePath);
+    } catch (error) {
+        if (error instanceof WriteRefused) {
+            return undefined;
+        }
+
+        throw error;
+    }
+};
+
 /** Whether a row's work is already on disk: the file holds the restored content, or the path is gone for a delete. */
 const alreadyApplied = async (env: Environment, op: JournalOp): Promise<boolean> => {
     const now = await entryOnDisk(env.root, op.path);
 
     if (op.entry === undefined) {
-        return now === undefined && env.writer.stat(op.path) === null;
+        return now === undefined && statOf(env.writer, op.path) === null;
     }
 
     return now?.oid === op.entry.oid && now.mode === op.entry.mode;
@@ -443,6 +436,9 @@ export const finishJournalOps = async (env: Environment, journal: Journal): Prom
 /**
  * Puts back, for each row the restore did, what the folder held just before it (the journal's pre-restore tree): "Undo restore". A file that
  * is no longer what the restore left is the person's own since and stays. A row the restore never got to left its file as it was.
+ *
+ * The undo is a journal of its own, so that an undo the app stops in is finished or undone like any other restore; the restore's journal is
+ * closed first, and is never run again.
  */
 export const undoJournal = async (env: Environment, journal: Journal): Promise<ApplyResult> => {
     const before = await listTree(env.plain, journal.preRestore);
@@ -456,7 +452,7 @@ export const undoJournal = async (env: Environment, journal: Journal): Promise<A
             continue;
         }
 
-        const stamp = env.writer.stat(op.path);
+        const stamp = statOf(env.writer, op.path);
         const entry = before.get(op.path);
 
         inverse.push({
@@ -465,16 +461,17 @@ export const undoJournal = async (env: Environment, journal: Journal): Promise<A
             expect: stamp ?? "absent",
             op: opFor(entry, stamp !== null),
             path: op.path,
-            // What the restore left must still be there.
-            skipped: !applied,
+            // What the restore left must still be there, and the writer must be able to say what it is now.
+            skipped: !applied || stamp === undefined,
         });
     }
 
     const contents = await readBlobs(env.plain, inverse.flatMap((op) => (op.entry === undefined ? [] : [op.entry.oid])));
-    const undo: Journal = { ...journal, ops: inverse, state: "applying" };
-    const result = await finishJournal(env, undo, await runOps(env, undo, contents));
+    const undo: Journal = { ...journal, id: randomBytes(8).toString("hex"), ops: inverse, startedAt: env.clock(), state: "applying", undoOf: journal.id };
 
-    await env.store.writeJournal(journal.id, { ...undo, state: "undone" });
+    // The undo's journal exists before its first change, as a restore's does; only then is the restore's own closed.
+    await env.store.writeJournal(undo.id, undo);
+    await env.store.writeJournal(journal.id, { ...journal, state: "undone" });
 
-    return result;
+    return await finishJournal(env, undo, await runOps(env, undo, contents));
 };

@@ -61,6 +61,26 @@ describe("what a capture records", () => {
         });
     });
 
+    it("leaves out names it cannot record, without failing the capture or inventing a restore row", async () => {
+        const made = world();
+
+        made.write("kept.txt", "kept\n");
+        // A name that starts like a pathspec, one the writer refuses (`:`), and names git will not hold in a tree.
+        made.write(":!kept.txt", "pathspec\n");
+        made.write("a:b.txt", "colon\n");
+        made.write(".GIT", "git\n");
+
+        const event = await made.checkpoints.beforeTurn(made.root, turn);
+
+        expect(event).toMatchObject({ fileCount: 1, status: "recorded" });
+        expect(await recorded(made)).toEqual({ "kept.txt": "kept\n" });
+
+        const [record] = await made.checkpoints.list(made.root);
+        const plan = await made.checkpoints.plan(made.root, record?.id ?? "");
+
+        expect(plan).toMatchObject({ plan: { rows: [] }, status: "planned" });
+    });
+
     it("keeps every byte: line endings, attributes and filters of the folder change nothing", async () => {
         const made = world();
         const crlf = "line one\r\nline two\r\n$Id$\r\n";
