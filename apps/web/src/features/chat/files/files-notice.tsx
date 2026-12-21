@@ -1,28 +1,10 @@
 import { useLingui } from "@lingui/react/macro";
+import { formatFileSize } from "@neore/ui/components/file-renderers/file-type-utilities";
 import cn from "@neore/ui/utils/cn";
 import { FolderLock } from "lucide-react";
 import type { FC } from "react";
 
 import type { FilesBlock, ViewReason } from "./files-model";
-
-const unitOf = (bytes: number): { divisor: number; unit: "byte" | "kilobyte" | "megabyte" } => {
-    if (bytes >= 1024 * 1024) {
-        return { divisor: 1024 * 1024, unit: "megabyte" };
-    }
-
-    return bytes >= 1024 ? { divisor: 1024, unit: "kilobyte" } : { divisor: 1, unit: "byte" };
-};
-
-/** A byte count in the reader's units and language ("1.5 MB"). */
-export const useByteFormatter = (): ((bytes: number) => string) => {
-    const { i18n } = useLingui();
-
-    return (bytes) => {
-        const { divisor, unit } = unitOf(bytes);
-
-        return new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 1, style: "unit", unit }).format(bytes / divisor);
-    };
-};
 
 interface NoticeProps {
     className?: string;
@@ -91,7 +73,6 @@ export const FilesBlockedCard: FC<{ block: FilesBlock; className?: string }> = (
 /** The state of one file that was asked for and not shown. `size` is what the computer reported. */
 export const FileRefusedCard: FC<{ className?: string; reason: ViewReason; size: number }> = ({ className, reason, size }) => {
     const { t } = useLingui();
-    const formatBytes = useByteFormatter();
     const words: Record<ViewReason, { detail: string; title: string }> = {
         hard_linked: {
             detail: t`It has another name elsewhere on the computer, so it is not opened here.`,
@@ -110,7 +91,7 @@ export const FileRefusedCard: FC<{ className?: string; reason: ViewReason; size:
             title: t`This file is kept private`,
         },
         too_large: {
-            detail: size > 0 ? t`It is ${formatBytes(size)}, more than the files view opens.` : t`It is more than the files view opens.`,
+            detail: size > 0 ? t`It is ${formatFileSize(size)}, more than the files view opens.` : t`It is more than the files view opens.`,
             title: t`This file is too large`,
         },
         unreadable: {

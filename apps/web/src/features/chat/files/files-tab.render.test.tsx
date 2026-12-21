@@ -20,8 +20,21 @@ const answers = vi.hoisted(() => {
         issueTicket: vi.fn(),
     };
 });
+// A client that records what is captured, so a path sent as an event is seen, not only a call that sent nothing.
 const analytics = vi.hoisted(() => {
-    return { captureException: vi.fn(), getPostHog: vi.fn(), usePostHog: vi.fn(), useFeatureFlagEnabled: vi.fn() };
+    const capture = vi.fn();
+
+    return {
+        capture,
+        captureException: vi.fn(),
+        getPostHog: vi.fn(() => {
+            return { capture };
+        }),
+        useFeatureFlagEnabled: vi.fn(),
+        usePostHog: vi.fn(() => {
+            return { capture };
+        }),
+    };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -311,7 +324,7 @@ describe("the Files tab", () => {
             globalThis.document.title,
             JSON.stringify({ ...localStorage }),
             JSON.stringify({ ...sessionStorage }),
-            JSON.stringify([analytics.captureException.mock.calls, analytics.getPostHog.mock.calls, analytics.usePostHog.mock.calls]),
+            JSON.stringify([analytics.capture.mock.calls, analytics.captureException.mock.calls.map((call) => call.map(String))]),
         ];
 
         for (const place of seen) {

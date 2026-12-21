@@ -19705,12 +19705,12 @@ msgstr "它不存在，或你的 {label} 账号看不到它。"
 msgid "It has another name elsewhere on the computer, so it is not opened here."
 msgstr "它在这台电脑的其他位置还有另一个名称，因此不会在此处打开。"
 
-#. placeholder {0}: formatBytes(view.size)
+#. placeholder {0}: formatFileSize(view.size)
 #: src/features/chat/files/host-file-panel.tsx
 msgid "It is {0} and is not text, an image or a PDF, so the files view cannot show it."
 msgstr "大小为 {0}，且不是文本、图片或 PDF，因此文件视图无法显示。"
 
-#. placeholder {0}: formatBytes(size)
+#. placeholder {0}: formatFileSize(size)
 #: src/features/chat/files/files-notice.tsx
 msgid "It is {0}, more than the files view opens."
 msgstr "大小为 {0}，超出了文件视图可打开的上限。"
@@ -33295,7 +33295,7 @@ msgstr "显示第 {firstShown} 至 {lastShown} 行，共 {totalRows} 行"
 msgid "Showing files was declined"
 msgstr "已拒绝显示文件"
 
-#. placeholder {0}: formatBytes(view.size)
+#. placeholder {0}: formatFileSize(view.size)
 #: src/features/chat/files/host-file-panel.tsx
 msgid "Showing the first part of this file. The whole file is {0}."
 msgstr "正在显示此文件的开头部分。完整文件大小为 {0}。"

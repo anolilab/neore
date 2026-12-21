@@ -19705,12 +19705,12 @@ msgstr "Não existe, ou a sua conta de {label} não consegue vê-lo."
 msgid "It has another name elsewhere on the computer, so it is not opened here."
 msgstr "Ele tem outro nome em outro lugar do computador, por isso não é aberto aqui."
 
-#. placeholder {0}: formatBytes(view.size)
+#. placeholder {0}: formatFileSize(view.size)
 #: src/features/chat/files/host-file-panel.tsx
 msgid "It is {0} and is not text, an image or a PDF, so the files view cannot show it."
 msgstr "Tem {0} e não é texto, imagem nem PDF, então a visualização de arquivos não consegue exibi-lo."
 
-#. placeholder {0}: formatBytes(size)
+#. placeholder {0}: formatFileSize(size)
 #: src/features/chat/files/files-notice.tsx
 msgid "It is {0}, more than the files view opens."
 msgstr "Tem {0}, mais do que a visualização de arquivos abre."
@@ -33295,7 +33295,7 @@ msgstr "Mostrando {firstShown} a {lastShown} de {totalRows} linhas"
 msgid "Showing files was declined"
 msgstr "A exibição dos arquivos foi recusada"
 
-#. placeholder {0}: formatBytes(view.size)
+#. placeholder {0}: formatFileSize(view.size)
 #: src/features/chat/files/host-file-panel.tsx
 msgid "Showing the first part of this file. The whole file is {0}."
 msgstr "Mostrando a primeira parte deste arquivo. O arquivo inteiro tem {0}."

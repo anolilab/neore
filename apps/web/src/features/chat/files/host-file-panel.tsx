@@ -1,4 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
+import { formatFileSize } from "@neore/ui/components/file-renderers/file-type-utilities";
 import cn from "@neore/ui/utils/cn";
 import { X } from "lucide-react";
 import type { FC } from "react";
@@ -12,7 +13,7 @@ import { attempt, useFilesClient } from "./files-client";
 import { useFilesEpoch } from "./files-epoch";
 import type { FilesBlock, FileView } from "./files-model";
 import { baseName, languageOf } from "./files-model";
-import { FileRefusedCard, FilesBlockedCard, FilesCard, useByteFormatter } from "./files-notice";
+import { FileRefusedCard, FilesBlockedCard, FilesCard } from "./files-notice";
 import { useFilesTurnEnd } from "./use-files-turn-end";
 
 const CanvasCodemirrorEditor = lazy(() => import("@/features/canvas/editors/canvas-codemirror-editor"));
@@ -74,14 +75,13 @@ const Loading: FC = () => {
 
 const FileBody: FC<{ name: string; view: FileView }> = ({ name, view }) => {
     const { t } = useLingui();
-    const formatBytes = useByteFormatter();
 
     switch (view.kind) {
         case "binary": {
             return (
                 <FilesCard
                     className="m-3"
-                    detail={t`It is ${formatBytes(view.size)} and is not text, an image or a PDF, so the files view cannot show it.`}
+                    detail={t`It is ${formatFileSize(view.size)} and is not text, an image or a PDF, so the files view cannot show it.`}
                     title={t`This file cannot be shown`}
                 />
             );
@@ -104,7 +104,7 @@ const FileBody: FC<{ name: string; view: FileView }> = ({ name, view }) => {
             return (
                 <>
                     {view.truncated && (
-                        <p className="text-muted-foreground border-b px-3 py-1.5 text-xs">{t`Showing the first part of this file. The whole file is ${formatBytes(view.size)}.`}</p>
+                        <p className="text-muted-foreground border-b px-3 py-1.5 text-xs">{t`Showing the first part of this file. The whole file is ${formatFileSize(view.size)}.`}</p>
                     )}
                     <div className="min-h-0 flex-1 overflow-hidden">
                         <Suspense fallback={<Loading />}>
@@ -161,8 +161,14 @@ const HostFileBody: FC<{ file: HostPreviewFile }> = ({ file }) => {
             const result = await attempt(async () => await client.read(file.rel));
             const { current } = shownReference;
 
+            if (cancelled || result.block !== undefined) {
+                return;
+            }
+
             // What the reader sees is kept; only a read that differs from it is offered. A read that failed changes nothing.
-            if (!cancelled && result.block === undefined && current.status === "ready") {
+            if (current.status === "blocked") {
+                setShown({ status: "ready", view: result.value });
+            } else if (current.status === "ready") {
                 setFresher(sameView(current.view, result.value) ? undefined : result.value);
             }
         };

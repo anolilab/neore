@@ -111,8 +111,9 @@ const ask = async (threadId: string, issue: IssueTicket, question: FilesQuestion
     } catch (error) {
         const block = blockOfError(error);
 
-        // A refusal the words do not name may be a ticket the computer no longer takes: the next request asks for a new one.
-        if (block === "refused") {
+        // A ticket belongs to one open session: once the computer turns it down for any reason but the person's no or the rate, the next
+        // request asks for a new one, so a session that has started again is not held back by the old ticket.
+        if (block !== "declined" && block !== "rate_limited") {
             held.delete(threadId);
         }
 

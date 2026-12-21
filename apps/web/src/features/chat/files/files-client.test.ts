@@ -104,4 +104,20 @@ describe("the files client", () => {
 
         expect(issue).toHaveBeenCalledTimes(2);
     });
+
+    it("asks for a new ticket after the computer says the session is not open, and keeps the ticket after a no or a rate limit", async () => {
+        const issue = vi.fn(async () => ticket(NOW + 300_000));
+        const client = createFilesClient("t1", issue);
+
+        bridge.request.mockRejectedValueOnce(new Error("that session is not open on this computer"));
+        expect(await attempt(async () => await client.list(""))).toEqual({ block: "ended" });
+
+        bridge.request.mockRejectedValueOnce(new Error("too many requests; try again in a moment"));
+        await attempt(async () => await client.list(""));
+        bridge.request.mockRejectedValueOnce(new Error("you declined showing files of this folder"));
+        await attempt(async () => await client.list(""));
+
+        // One ticket for the first request, one after "not open"; the rate limit and the no did not drop it.
+        expect(issue).toHaveBeenCalledTimes(2);
+    });
 });

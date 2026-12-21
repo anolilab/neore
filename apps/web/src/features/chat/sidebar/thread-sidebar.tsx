@@ -333,8 +333,8 @@ const ThreadSidebar: FC<ThreadSidebarProps> = ({ threadId }) => {
     // since an image chat's replies are what people pin there. The header reads the same rule (`useThreadContextShown`).
     const isFilesShown = useFilesTabShown(threadId);
     const activeRightSidebarTab = effectiveRightSidebarTab(storedRightSidebarTab, isTextModel, isFilesShown);
-    // The Files tab is mounted the first time it is chosen and kept after that: a hidden tab must not ask the computer for anything,
-    // and the first request of an app run shows the person a question.
+    // The Files tab is mounted the first time it is chosen: a tab never opened must not ask the computer for anything, and the
+    // first request of an app run shows the person a question.
     const [hasOpenedFiles, setHasOpenedFiles] = useState(false);
 
     if (activeRightSidebarTab === FILES_TAB && !hasOpenedFiles) {

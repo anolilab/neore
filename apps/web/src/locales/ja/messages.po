@@ -19705,12 +19705,12 @@ msgstr "存在しないか、お使いの {label} アカウントでは表示で
 msgid "It has another name elsewhere on the computer, so it is not opened here."
 msgstr "コンピューター上の別の場所に別名があるため、ここでは開きません。"
 
-#. placeholder {0}: formatBytes(view.size)
+#. placeholder {0}: formatFileSize(view.size)
 #: src/features/chat/files/host-file-panel.tsx
 msgid "It is {0} and is not text, an image or a PDF, so the files view cannot show it."
 msgstr "サイズは {0} で、テキスト・画像・PDF のいずれでもないため、ファイルビューでは表示できません。"
 
-#. placeholder {0}: formatBytes(size)
+#. placeholder {0}: formatFileSize(size)
 #: src/features/chat/files/files-notice.tsx
 msgid "It is {0}, more than the files view opens."
 msgstr "サイズは {0} で、ファイルビューで開ける上限を超えています。"
@@ -33295,7 +33295,7 @@ msgstr "{totalRows} 行中 {firstShown}〜{lastShown} 行を表示"
 msgid "Showing files was declined"
 msgstr "ファイルの表示が拒否されました"
 
-#. placeholder {0}: formatBytes(view.size)
+#. placeholder {0}: formatFileSize(view.size)
 #: src/features/chat/files/host-file-panel.tsx
 msgid "Showing the first part of this file. The whole file is {0}."
 msgstr "このファイルの先頭部分を表示しています。ファイル全体のサイズは {0} です。"

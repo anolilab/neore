@@ -18,7 +18,7 @@ import loadLanguageExtension from "../lib/codemirror-languages";
 interface CanvasCodemirrorEditorProps {
     className?: string;
     content: string;
-    /** The accessible name of a read-only editor's text area, which is also made focusable so it can be scrolled and read by keyboard. */
+    /** The accessible name of a read-only editor's text area. With it, the text area is also made focusable, so it can be scrolled and read by keyboard. */
     label?: string;
     language: string;
     onSave?: (content: string) => void;
@@ -102,9 +102,10 @@ const CanvasCodemirrorEditor: FC<CanvasCodemirrorEditorProps> = memo(({ classNam
         extensions.push(oneDark);
     }
 
-    // A read-only editor is not editable, so its text would not take focus: give it a name and a place in the tab order.
-    if (readOnly) {
-        extensions.push(EditorView.contentAttributes.of({ "aria-readonly": "true", ...(label !== undefined && { "aria-label": label }), tabindex: "0" }));
+    // A read-only editor is not editable, so its text would not take focus: a named one is given a place in the tab order, so it can be
+    // scrolled and read by keyboard.
+    if (readOnly && label !== undefined) {
+        extensions.push(EditorView.contentAttributes.of({ "aria-label": label, "aria-readonly": "true", tabindex: "0" }));
     }
 
     return (

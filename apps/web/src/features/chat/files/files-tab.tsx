@@ -4,11 +4,12 @@ import { Input } from "@neore/ui/components/input";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import type { FC } from "react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { isDocumentOpen, isHostPreviewFile, useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { BLOCKED_PDF_NOTICE_ID } from "@/features/chat/use-blocked-pdf-notice";
 import { isDeviceOnline } from "@/features/devices/lib/device-relay";
+import useDebouncedValue from "@/hooks/use-debounced-value";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { supportsHostFiles } from "@/lib/native/device-bridge";
 import { showWarning } from "@/lib/toast";
@@ -65,37 +66,48 @@ const FilesTab: FC<{ threadId: string }> = ({ threadId }) => {
         state.previewFile !== null && isHostPreviewFile(state.previewFile) && state.previewFile.threadId === threadId ? state.previewFile.rel : undefined,
     );
     const trimmed = query.trim();
+    const debounced = useDebouncedValue(trimmed, SEARCH_DEBOUNCE_MS);
+    // A state replaces the last one; an answered request ends only a rate limit, which passes by itself.
+    const onBlock = useCallback((next: FilesBlock | undefined) => {
+        setBlock((previous) => {
+            if (next !== undefined) {
+                return next;
+            }
+
+            return previous === "rate_limited" ? undefined : previous;
+        });
+    }, []);
 
     useFilesTurnEnd(threadId);
 
-    // The search waits for a pause in typing; an answer to an older query is dropped.
+    // The search runs once per pause in typing; an answer to an older query is dropped.
     useEffect(() => {
-        if (trimmed.length < MIN_QUERY_LENGTH) {
+        if (debounced.length < MIN_QUERY_LENGTH) {
             return undefined;
         }
 
         let cancelled = false;
-        const timer = setTimeout(async () => {
-            const result = await attempt(async () => await client.search(trimmed));
+
+        const run = async () => {
+            const result = await attempt(async () => await client.search(debounced));
 
             if (cancelled) {
                 return;
             }
 
-            if (result.block !== undefined) {
-                setBlock(result.block);
+            onBlock(result.block);
 
-                return;
+            if (result.block === undefined) {
+                setHits({ paths: result.value.paths ?? [], query: debounced, truncated: result.value.truncated === true });
             }
+        };
 
-            setHits({ paths: result.value.paths ?? [], query: trimmed, truncated: result.value.truncated === true });
-        }, SEARCH_DEBOUNCE_MS);
+        void run();
 
         return () => {
             cancelled = true;
-            clearTimeout(timer);
         };
-    }, [client, epoch, trimmed]);
+    }, [client, debounced, epoch, onBlock]);
 
     const openFile = (rel: string, opener: HTMLElement) => {
         const state = useChatUIStore.getState();
@@ -180,7 +192,7 @@ const FilesTab: FC<{ threadId: string }> = ({ threadId }) => {
             <div className="min-h-0 flex-1 overflow-y-auto">
                 {trimmed.length >= MIN_QUERY_LENGTH ? (
                     <div>
-                        {current === undefined && <p className="text-muted-foreground px-2 py-1 text-xs">{t`Searching…`}</p>}
+                        {current === undefined && shown !== "rate_limited" && <p className="text-muted-foreground px-2 py-1 text-xs">{t`Searching…`}</p>}
                         {current !== undefined && current.paths.length === 0 && (
                             <FilesCard detail={t`Try part of the name, in order.`} title={t`No file matches`} />
                         )}
@@ -205,7 +217,7 @@ const FilesTab: FC<{ threadId: string }> = ({ threadId }) => {
                         )}
                     </div>
                 ) : (
-                    <FilesTree client={client} epoch={epoch} onBlock={setBlock} onOpen={openFile} openRel={openRel} />
+                    <FilesTree client={client} epoch={epoch} onBlock={onBlock} onOpen={openFile} openRel={openRel} />
                 )}
             </div>
         </div>

@@ -75,7 +75,8 @@ interface FilesTreeProps {
     client: FilesClient;
     /** Raised when the folder may have changed: every open folder is read again, one after the other. */
     epoch: number;
-    onBlock: (block: FilesBlock) => void;
+    /** Called with the state a request ended in, and with `undefined` when one was answered. */
+    onBlock: (block: FilesBlock | undefined) => void;
     onOpen: (rel: string, opener: HTMLElement) => void;
     /** The file shown in the panel now, marked as selected. */
     openRel: string | undefined;
@@ -111,11 +112,17 @@ const FilesTree: FC<FilesTreeProps> = ({ client, epoch, onBlock, onOpen, openRel
             if (result.block !== undefined) {
                 onBlock(result.block);
                 setDirectories((previous) => {
-                    return { ...previous, [directory]: { entries: previous[directory]?.entries ?? [], failed: true, loading: false } };
+                    return {
+                        ...previous,
+                        [directory]: { entries: previous[directory]?.entries ?? [], failed: true, loading: false, next: previous[directory]?.next },
+                    };
                 });
 
                 return;
             }
+
+            // A folder that answered is no longer waiting on a rate limit.
+            onBlock(undefined);
 
             const { page } = result.value;
 
@@ -190,7 +197,9 @@ const FilesTree: FC<FilesTreeProps> = ({ client, epoch, onBlock, onOpen, openRel
 
     const activate = (row: Row, element: HTMLElement) => {
         if (row.kind === "more") {
-            void load(row.parent, directories[row.parent]?.next);
+            if (directories[row.parent]?.loading !== true) {
+                void load(row.parent, directories[row.parent]?.next);
+            }
         } else if (row.kind === "entry" && row.entry.kind === "dir") {
             toggle(row.rel, !expanded.has(row.rel));
         } else if (row.kind === "entry" && row.entry.kind === "file" && !row.entry.hidden) {

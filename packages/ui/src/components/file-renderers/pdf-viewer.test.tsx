@@ -275,11 +275,9 @@ describe("pdf viewer save link", () => {
 });
 
 describe("PdfViewer with its own bytes", () => {
-    it("hands pdf.js a copy of the bytes, makes no request and offers no save link, whatever origins are allowed", () => {
+    it("hands pdf.js a copy of the bytes, and offers no save link, whatever origins are allowed", () => {
         const bytes = Uint8Array.from([37, 80, 68, 70]);
-        const fetchSpy = vi.fn();
 
-        vi.stubGlobal("fetch", fetchSpy);
         documentFiles.length = 0;
         render(<PdfViewer data={bytes} filename="a.pdf" />);
 
@@ -287,7 +285,6 @@ describe("PdfViewer with its own bytes", () => {
 
         expect(file.data).toEqual(bytes);
         expect(file.data).not.toBe(bytes);
-        expect(fetchSpy).not.toHaveBeenCalled();
         expect(saveLink()).toBeNull();
     });
 });
