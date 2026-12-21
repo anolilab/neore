@@ -171,7 +171,10 @@ describe("obtainAccessToken", () => {
             throw new Error("network down");
         };
 
-        await expect(obtainAccessToken(fakeCtx({ current: grant.encryptedTokens }).ctx, grant, failing)).resolves.toStrictEqual({ accessToken: "old" });
+        await expect(obtainAccessToken(fakeCtx({ current: grant.encryptedTokens }).ctx, grant, failing)).resolves.toStrictEqual({
+            accessToken: "old",
+            stale: true,
+        });
     });
 
     it("reports undecryptable credentials as expired", async () => {

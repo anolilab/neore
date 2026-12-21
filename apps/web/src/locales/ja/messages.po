@@ -2194,6 +2194,10 @@ msgstr "コミットはサーバーではなく、このコンピューターで
 msgid "A commit stages plain paths inside the repository."
 msgstr "コミットがステージできるのは、リポジトリ内の通常のパスだけです。"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A connector needs you to sign in again"
+msgstr "コネクタに再度サインインする必要があります"
+
 #: src/routes/(public)/snapshot/$token.tsx
 #: src/routes/(public)/thread/$token.tsx
 msgid "A conversation shared from Neore Chat."

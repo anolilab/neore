@@ -13,6 +13,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { checkOAuthState } from "./lib/oauth-state";
+import { LAST_USED_WRITE_INTERVAL_MS } from "./lib/refresh-timing";
 import type { GrantRef, OAuthTarget } from "./lib/validators";
 import { vConnectorStatus, vGrantRef, vOAuthClientRecord, vOAuthFlow, vOAuthTarget } from "./lib/validators";
 
@@ -226,6 +227,7 @@ export const saveConnectorGrant = internalMutation
 const vRuntimeConnector = v.object({
     encryptedTokens: v.string(),
     hasRefreshToken: v.boolean(),
+    lastUsedAt: v.optional(v.number()),
     mcpProtocol: v.union(v.literal("sse"), v.literal("http")),
     mcpUrl: v.string(),
     name: v.string(),
@@ -269,6 +271,7 @@ export const listConnectorGrants = internalQuery
                 return {
                     encryptedTokens: row.encryptedTokens as string,
                     hasRefreshToken: row.hasRefreshToken === true,
+                    ...(row.lastUsedAt !== undefined && { lastUsedAt: row.lastUsedAt }),
                     mcpProtocol: definition.mcpProtocol,
                     mcpUrl: definition.mcpWorkerUrl,
                     name: definition.name,
@@ -416,6 +419,7 @@ const vMcpServerGrant = v.object({
     grantId: v.id("mcpServerGrants"),
     hasRefreshToken: v.boolean(),
     lastError: v.optional(v.string()),
+    lastUsedAt: v.optional(v.number()),
     oauthClient: vOAuthClientRecord,
     scopes: v.array(v.string()),
     serverName: v.string(),
@@ -441,6 +445,7 @@ export const listMcpServerGrants = internalQuery
                 grantId: row._id,
                 hasRefreshToken: row.hasRefreshToken,
                 ...(row.lastError && { lastError: row.lastError }),
+                ...(row.lastUsedAt !== undefined && { lastUsedAt: row.lastUsedAt }),
                 oauthClient: row.oauthClient,
                 scopes: row.scopes,
                 serverName: row.serverName,
@@ -535,6 +540,20 @@ export const markConnectorStatus = internalMutation
 
         if (row) {
             await patchRow(ctx.db, grant.table, row, { lastError: lastError?.slice(0, 500), status });
+        }
+
+        return null;
+    });
+
+/** A run took this grant's token: stamp `lastUsedAt`, at most once an hour whatever the caller believes. */
+export const touchGrantUsed = internalMutation
+    .input({ grant: vGrantRef })
+    .output(v.null())
+    .mutation(async ({ args: { grant }, ctx }) => {
+        const row = await getGrantRow(ctx, grant);
+
+        if (row && row.status !== "disconnected" && (row.lastUsedAt === undefined || ctx.now - row.lastUsedAt >= LAST_USED_WRITE_INTERVAL_MS)) {
+            await patchRow(ctx.db, grant.table, row, { lastUsedAt: ctx.now });
         }
 
         return null;

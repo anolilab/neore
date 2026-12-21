@@ -13149,6 +13149,12 @@
           "optional": true,
           "unique": false
         },
+        "lastUsedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "oauthClient": {
           "kind": "object",
           "nullable": false,
@@ -13249,6 +13255,12 @@
               ]
             }
           }
+        },
+        "refreshAttemptedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
         },
         "scopes": {
           "kind": "array",
@@ -15295,6 +15307,13 @@
               "optional": false,
               "unique": false,
               "literal": "\"coding_agent\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"connector_sign_in\""
             },
             {
               "kind": "literal",
@@ -38657,6 +38676,12 @@
         },
         "organizationId": {
           "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "refreshAttemptedAt": {
+          "kind": "number",
           "nullable": false,
           "optional": true,
           "unique": false
