@@ -64,6 +64,8 @@
   collecting or intermediating Claude credentials; Google bars Antigravity OAuth outside its runtime). A login that needs
   a pasted code is finished in the agent's own terminal; nothing writes to a login's stdin. `acp/no-credential-access.test.ts`
   pins the credential stores and endpoints out of every source file. `CLAUDE_CODE_ENTRYPOINT=neore` stays: an honest label.
+  Agents appear by plain-text name only: no provider logo and no registry icon (Anthropic bars its names and logos as part of
+  a product feature). An agent for Google's Antigravity runs only as Google's unmodified binary, for one person.
 
 - **Offline cold start** is the SITE's service worker, not the shell: `apps/web/public/offline-shell-sw.js` keeps
   `/offline-shell` (root route only, rendered for nobody: the root `beforeLoad` never reads the session on that path,

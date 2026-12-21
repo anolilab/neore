@@ -293,7 +293,10 @@ export const PROMPT_PATH = "/tmp/neore-agent-prompt.txt";
  *   CLAUDE.md. Without it a `-p` session RUNS the hooks in the repository's
  *   `.claude/settings.json` and connects its `.mcp.json` servers, with no trust
  *   prompt — untrusted repository content executing with the API key in env.
- *   Bare mode authenticates from `ANTHROPIC_API_KEY` only.
+ *   Bare mode authenticates from `ANTHROPIC_API_KEY` only. That is Anthropic's own
+ *   documented flag on the unmodified binary, and the key is the person's own, so a
+ *   run never signs in with a Claude account (a hosted run must not use one anyway).
+ *   Do not patch the CLI or strip its other sign-in methods to get this effect.
  * - `-p <prompt>`: non-interactive; `--output-format stream-json` needs `--verbose`.
  * - `--permission-mode bypassPermissions` (≡ `--dangerously-skip-permissions`):
  *   nobody is there to answer a prompt; the E2B sandbox is the boundary.
