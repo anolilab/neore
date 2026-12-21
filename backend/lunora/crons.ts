@@ -284,6 +284,12 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
         ref: internal.chat.snapshots.sweepOrphanSnapshotSlots,
         schedule: { hourUTC: 4, kind: "daily", minuteUTC: 55 },
     },
+    // Sharing-history rows past their 24 months (`sharing-history/retention.ts`); a daily pass in pages.
+    {
+        name: "sweepExpiredSharingEvents",
+        ref: internal.sharing_history.retention.sweepExpiredSharingEvents,
+        schedule: { hourUTC: 5, kind: "daily", minuteUTC: 10 },
+    },
     // Erasing markers of the admin cleanup whose user is gone, left by a release that failed every retry (`lib/account-moves-sweep.ts`).
     {
         name: "sweepOrphanedEraseMarkers",

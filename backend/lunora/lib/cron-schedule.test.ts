@@ -70,6 +70,7 @@ describe("the single cron trigger", () => {
             purgeIdempotencyClaims: { everyMinutes: 60, kind: "interval" },
             sweepExpiredAuthRateLimits: { everyMinutes: 60, kind: "interval" },
             sweepExpiredRateLimits: { everyMinutes: 60, kind: "interval" },
+            sweepExpiredSharingEvents: { hourUTC: 5, kind: "daily", minuteUTC: 10 },
             sweepExpiredSnapshots: { everyMinutes: 30, kind: "interval" },
             sweepOrphanedEraseMarkers: { hourUTC: 4, kind: "daily", minuteUTC: 50 },
             sweepOrphanedOrganizationPolicies: { hourUTC: 4, kind: "daily", minuteUTC: 15 },

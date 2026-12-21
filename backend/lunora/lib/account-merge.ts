@@ -298,6 +298,8 @@ export const GLOBAL_USER_COLUMNS: Readonly<Record<string, ReadonlyArray<string>>
     promptHistory: ["userId", "contentBy"],
     prompts: ["userId", "contentBy"],
     shardRoutes: ["ownerId"],
+    // The history follows the account, in every column that can name it (`sharing-history/record.ts`).
+    sharingEvents: ["actorId", "subjectId", "ownerId"],
     // The owner-side route follows an owner who moved. The guest's own routes (`userId`) move in the merge's `pins` step, each
     // only after the guest's pins behind it, so a pin made between runs never stays the guest's under a route that is not.
     sharedPinRoutes: ["ownerId"],

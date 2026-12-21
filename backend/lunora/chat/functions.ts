@@ -72,6 +72,7 @@ import { insertTemporaryThread, publicThread, threadForViewer } from "../agent/t
 import { insertThread, patchThread } from "../agent/table-writes";
 import { withoutUndefined } from "../lib/patch";
 import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
+import { viaAdminOf } from "../sharing-history/record";
 import { GOAL_CONTINUATION_AGENT } from "./goals/shared";
 import { readChildThreads } from "./lib/child-threads";
 import { capSearchTerms, hasCjkPair, matchesQueryTerms, queryTerms } from "./lib/search-terms";
@@ -3273,9 +3274,12 @@ export const updateThreadVisibility = authMutation
         // does. It used to be caller-chosen: guessable, or equal to another
         // thread's token so `getPublicThread`'s `.first()` could shadow that share.
         await context.runMutation(internal.agent.threads.updateThreadVisibility, {
+            actorId: userId,
             isPublic,
             publicAccessToken: isPublic ? crypto.randomUUID() : undefined,
             threadId: threadId as Id<"threads">,
+            // The sharing history says an administrator acted for the person, never which one.
+            viaAdmin: viaAdminOf(context.user),
         });
 
         context.log.event("chat.update_thread_visibility", { isPublic: isPublic === true });

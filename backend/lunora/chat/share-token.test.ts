@@ -10,6 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registeredApi, registerModule } from "../../test/registered-api";
 
 import schema from "../schema";
+import { updateThreadVisibility } from "./functions";
 import { getThreadShareToken, toggleThreadVisibility } from "./sharing";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
@@ -23,14 +24,22 @@ beforeAll(async () => {
     registerModule(registry, "lib_shard_routes", await import("../lib/shard-routes"));
 });
 
-const { sessionFrom } = vi.hoisted(() => {
+afterEach(() => {
+    actingAdmin.by = undefined;
+});
+
+const { actingAdmin, sessionFrom } = vi.hoisted(() => {
+    const state = { by: undefined as string | undefined };
+
     return {
+        actingAdmin: state,
         sessionFrom: async (context: { auth: { userId?: string | null } }) =>
             context.auth.userId
                 ? {
                       activeOrganization: null,
                       email: `${context.auth.userId}@example.com`,
                       id: context.auth.userId,
+                      impersonatedBy: state.by,
                       isAdmin: false,
                       name: context.auth.userId,
                       userId: context.auth.userId,
@@ -116,5 +125,44 @@ describe("getThreadShareToken", () => {
         await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { deleted: true }));
 
         await expect(tokenFor(STRANGER, threadId)).resolves.toBeNull();
+    });
+});
+
+describe("the sharing history of the public link", () => {
+    const events = async (): Promise<Record<string, unknown>[]> =>
+        (await harness.run(async (ctx: any) => (await ctx.db.sharingEvents.findMany({ orderBy: [{ at: "asc" }] })).page)) as Record<string, unknown>[];
+
+    it("records the link going on and off once each, from either writer, and never the token", async () => {
+        const threadId = await newThread();
+        const token = await setPublic(threadId, true);
+
+        // Off through the owner-only twin, then on again through it.
+        await as(OWNER).mutation(updateThreadVisibility as never, { isPublic: false, threadId } as never);
+        await as(OWNER).mutation(updateThreadVisibility as never, { isPublic: true, threadId } as never);
+        await setPublic(threadId, false);
+        // Already private: nothing changes, nothing is recorded.
+        await setPublic(threadId, false);
+
+        const rows = await events();
+
+        expect(rows.map((row) => row.kind)).toEqual(["thread.made_public", "thread.made_private", "thread.made_public", "thread.made_private"]);
+
+        for (const row of rows) {
+            expect(row).toMatchObject({ actorId: OWNER, itemId: threadId, ownerId: OWNER });
+            expect(JSON.stringify(row)).not.toContain(String(token));
+        }
+    });
+
+    it("says an administrator acted, and never which one", async () => {
+        const threadId = await newThread();
+
+        actingAdmin.by = "admin-user-1";
+        await setPublic(threadId, true);
+
+        const rows = await events();
+
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ actorId: OWNER, kind: "thread.made_public", viaAdmin: true });
+        expect(JSON.stringify(rows)).not.toContain("admin-user-1");
     });
 });

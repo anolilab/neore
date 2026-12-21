@@ -948,6 +948,65 @@ export const schema = defineSchema({
         .index("by_createdBy_and_slot", ["createdBy", "slot"], { unique: true })
         .index("by_expiresAt", ["expiresAt"]),
 
+    /**
+     * What was shared, unshared or changed, and by whom (`sharing-history/record.ts`): one small immutable row per effect, fixed fields
+     * only. Ids, never names, titles, e-mail addresses, tokens or text. `.global()`: the readers cross users (an owner reads what a
+     * member did) and a row on the actor's shard would be out of the owner's reach. Written by `recordSharingEvent` after the effect, read
+     * by procedures that decide the viewer, pseudonymised by account erasure (`sharing-history/gdpr.ts`) and deleted after 24 months.
+     * `kind` is spelled out here because codegen reads columns only as written; `sharing-history/events.ts` pins it to its list.
+     */
+    sharingEvents: defineTable({
+        /** Who did it: a user id, `system` for an end nobody chose, or `deleted-user` once the account is erased. */
+        actorId: v.string(),
+        at: v.number(),
+        itemId: v.string(),
+        itemKind: v.union(v.literal("thread"), v.literal("skill"), v.literal("ruleFile")),
+        itemRef: v.optional(v.string()),
+        kind: v.union(
+            v.literal("thread.made_public"),
+            v.literal("thread.made_private"),
+            v.literal("thread.snapshot_created"),
+            v.literal("thread.snapshot_revoked"),
+            v.literal("thread.org_shared"),
+            v.literal("thread.org_unshared"),
+            v.literal("thread.invited"),
+            v.literal("thread.invite_revoked"),
+            v.literal("thread.invite_accepted"),
+            v.literal("thread.access_changed"),
+            v.literal("thread.access_removed"),
+            v.literal("skill.shared"),
+            v.literal("skill.unshared"),
+            v.literal("skill.access_changed"),
+            v.literal("skill.edited_by_other"),
+            v.literal("ruleFile.access_changed"),
+            v.literal("proposal.requested"),
+            v.literal("proposal.accepted"),
+            v.literal("proposal.rejected"),
+            v.literal("proposal.withdrawn"),
+            v.literal("proposal.stale"),
+            v.literal("proposal.expired"),
+        ),
+        /** Access levels, or a thread permission, before and after. */
+        levelFrom: v.optional(v.string()),
+        levelTo: v.optional(v.string()),
+        organizationId: v.optional(v.string()),
+        /** The item's owner at that time. */
+        ownerId: v.string(),
+        projectId: v.optional(v.string()),
+        proposalId: v.optional(v.string()),
+        /** Who it is about (the grantee); an id only. Never set on an invite, which has an e-mail address and no account yet. */
+        subjectId: v.optional(v.string()),
+        /** The writer ran as an administrator acting as the user. Never the administrator's id. */
+        viaAdmin: v.optional(v.boolean()),
+    })
+        .global()
+        .index("by_organization_and_at", ["organizationId", "at"])
+        .index("by_project_and_at", ["projectId", "at"])
+        .index("by_actor_and_at", ["actorId", "at"])
+        .index("by_subject_and_at", ["subjectId", "at"])
+        .index("by_owner_and_at", ["ownerId", "at"])
+        .index("by_at", ["at"]),
+
     cleanupConfigs: defineTable({
         batchSize: v.number(),
         isEnabled: v.boolean(),

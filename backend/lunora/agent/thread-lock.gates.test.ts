@@ -413,7 +413,9 @@ describe("documents", () => {
 
 describe("sharing and forks", () => {
     it("updateThreadVisibility refuses to make a locked chat public (BAD_REQUEST)", async () => {
-        await expect(run(async (ctx) => await ctx.runMutation(updateThreadVisibility, { isPublic: true, threadId: lockedId }))).rejects.toMatchObject({
+        await expect(
+            run(async (ctx) => await ctx.runMutation(updateThreadVisibility, { actorId: "test-actor", isPublic: true, threadId: lockedId })),
+        ).rejects.toMatchObject({
             code: "BAD_REQUEST",
         });
     });

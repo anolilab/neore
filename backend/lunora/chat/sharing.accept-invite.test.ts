@@ -8,10 +8,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 
+import { updateThreadAccess } from "../agent/sharing";
 import { deleteShardRoute, setShardRoute } from "../lib/shard-routes";
 import schema from "../schema";
 import { setThreadFollowState } from "./follows/functions";
-import { acceptThreadInvite, createThreadInvite } from "./sharing";
+import { acceptThreadInvite, createThreadInvite, removeThreadAccess, revokeThreadInvite } from "./sharing";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 /** The invitee's id, for the mocks hoisted above the test's own state. */
@@ -66,6 +67,8 @@ vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await 
 beforeAll(async () => {
     registerModule(registry, "chat_sharing", await import("./sharing"));
     registerModule(registry, "agent_sharing", await import("../agent/sharing"));
+    registerModule(registry, "agent_followup_suggestions", await import("../agent/followup-suggestions"));
+    registerModule(registry, "chat_follows_functions", await import("./follows/functions"));
 });
 
 const { sessionFrom } = vi.hoisted(() => {
@@ -559,5 +562,104 @@ describe("undoInviteGrant", () => {
 
         await expect(permissionOf(threadId)).resolves.toBe("write");
         await expect(grantOf(threadId)).resolves.toMatchObject({ revision: 4 });
+    });
+});
+
+describe("the sharing history of invites and grants", () => {
+    /** Every column a history row may have: ids, fixed words, levels and a time. No name, title, address, token or text. */
+    const ALLOWED = new Set([
+        "_creationTime",
+        "_id",
+        "actorId",
+        "at",
+        "itemId",
+        "itemKind",
+        "kind",
+        "levelFrom",
+        "levelTo",
+        "ownerId",
+        "subjectId",
+        "viaAdmin",
+    ]);
+
+    const events = async (): Promise<Record<string, unknown>[]> =>
+        (await harness.run(async (ctx: any) => (await ctx.db.sharingEvents.findMany({ orderBy: [{ at: "asc" }] })).page)) as Record<string, unknown>[];
+
+    it("records an invite, its acceptance, the removal and a revoked invite, with ids only", async () => {
+        const threadId = await newThread();
+        const { inviteToken } = (await as(OWNER).mutation(
+            createThreadInvite as never,
+            { expirationType: "1_day", invitedEmail: "grantee@example.com", permission: "write", threadId } as never,
+        )) as { inviteToken: string };
+
+        await as(GRANTEE).mutation(acceptThreadInvite as never, { inviteToken } as never);
+        await as(OWNER).mutation(removeThreadAccess as never, { targetUserId: GRANTEE, threadId } as never);
+
+        const second = (await as(OWNER).mutation(
+            createThreadInvite as never,
+            { expirationType: "1_day", invitedEmail: "other@example.com", permission: "read", threadId } as never,
+        )) as { inviteToken: string };
+        const pending = await harness.run(async (ctx: any) => await ctx.db.threadInvites.findFirst({ where: { inviteToken: second.inviteToken } }));
+
+        await as(OWNER).mutation(revokeThreadInvite as never, { inviteId: pending._id } as never);
+        // A second revoke ends nothing: no row.
+        await as(OWNER).mutation(revokeThreadInvite as never, { inviteId: pending._id } as never);
+
+        const rows = await events();
+
+        expect(rows.map((row) => row.kind)).toEqual([
+            "thread.invited",
+            "thread.invite_accepted",
+            "thread.access_removed",
+            "thread.invited",
+            "thread.invite_revoked",
+        ]);
+        // An invite names no one: the person appears when they accept, and is the subject of the removal.
+        expect(rows[0]).toMatchObject({ actorId: OWNER, itemId: threadId, levelTo: "write", ownerId: OWNER });
+        expect(rows[0]).not.toHaveProperty("subjectId");
+        expect(rows[1]).toMatchObject({ actorId: GRANTEE, levelTo: "write", ownerId: OWNER, subjectId: GRANTEE });
+        expect(rows[2]).toMatchObject({ actorId: OWNER, levelFrom: "write", ownerId: OWNER, subjectId: GRANTEE });
+
+        for (const row of rows) {
+            expect(Object.keys(row).filter((key) => !ALLOWED.has(key))).toEqual([]);
+            expect(JSON.stringify(row)).not.toMatch(/@example\.com|token/u);
+        }
+    });
+
+    it("records a change of role by the internal writer (which has no caller today), and nothing for an unchanged role or a new expiry", async () => {
+        const threadId = await newThread();
+
+        await giveAccess(threadId, "read", 1);
+
+        const { _id } = (await harness.run(async (ctx: any) => await ctx.db.threadAccess.findFirst({ where: { threadId, userId: GRANTEE } }))) as {
+            _id: string;
+        };
+        const change = async (fields: Record<string, unknown>) =>
+            await harness.run(async (ctx: any) => await ctx.runMutation(updateThreadAccess, { accessId: _id, actorId: OWNER, ...fields } as never));
+
+        await change({ permission: "read" });
+        await change({ expiresAt: Date.now() + 86_400_000 });
+        await change({ permission: "admin", viaAdmin: true });
+
+        const rows = await events();
+
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({
+            actorId: OWNER,
+            kind: "thread.access_changed",
+            levelFrom: "read",
+            levelTo: "admin",
+            ownerId: OWNER,
+            subjectId: GRANTEE,
+            viaAdmin: true,
+        });
+    });
+
+    it("records nothing for removing a person who holds no grant", async () => {
+        const threadId = await newThread();
+
+        await as(OWNER).mutation(removeThreadAccess as never, { targetUserId: GRANTEE, threadId } as never);
+
+        expect(await events()).toEqual([]);
     });
 });

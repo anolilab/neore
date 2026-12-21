@@ -16,7 +16,7 @@ import { measureDb } from "../../test/db-cost";
 import schema from "../schema";
 import { ORG_SHARES_READ_BYTES } from "../gdpr/read-budget";
 import { collectOrgSharesForExport, collectShareCardsForExport, eraseGrantRevisionsForUser, SHARE_CARDS_EXPORT_PAGE } from "./gdpr";
-import { SHARE_GRACE_MS, writeOrgShare } from "./org-share";
+import { endShareForLock, revokeOrgShare, SHARE_GRACE_MS, writeOrgShare } from "./org-share";
 import {
     ERASE_PAGE,
     eraseOrganizationShares,
@@ -2251,5 +2251,64 @@ describe("the share card", () => {
             expect(await cardCountOf(mine)).toBe(0);
             expect(await cardCountOf(theirs)).toBe(1);
         });
+    });
+});
+
+describe("the sharing history of an organization share", () => {
+    const eventsOf = async (threadId: string): Promise<any[]> =>
+        await run(async (ctx) =>
+            (await ctx.db.sharingEvents.findMany({ where: { itemId: threadId } })).page.toSorted((left: any, right: any) =>
+                left.kind.localeCompare(right.kind),
+            ),
+        ); // the pinned clock gives every row one time: by kind, share before unshare
+
+    it("records the share and the owner's unshare, once each, and nothing for an unshare of nothing", async () => {
+        const threadId = await newThread();
+
+        await share(threadId, false);
+        expect(await eventsOf(threadId)).toEqual([]);
+
+        await share(threadId);
+        await share(threadId, false);
+        await share(threadId, false);
+
+        const rows = await eventsOf(threadId);
+
+        expect(rows.map((row) => row.kind)).toEqual(["thread.org_shared", "thread.org_unshared"]);
+        expect(rows[0]).toMatchObject({ actorId: OWNER, levelTo: "read", organizationId: ORG, ownerId: OWNER });
+        expect(rows[1]).toMatchObject({ actorId: OWNER, organizationId: ORG, ownerId: OWNER });
+        expect(rows[1]).not.toHaveProperty("subjectId");
+    });
+
+    it("records an end nobody chose (a chat made stateless, a lock's cleanup) as the system's, with the owner's organization", async () => {
+        const stateless = await newThread();
+        const locked = await newThread();
+
+        await share(stateless);
+        await share(locked);
+        await run(async (ctx) => await ctx.runMutation(updateThreadSettings, { patch: { statelessMode: true } as never, threadId: stateless }));
+        await run(async (ctx) => await endShareForLock(ctx, locked as never));
+
+        for (const threadId of [stateless, locked]) {
+            const rows = await eventsOf(threadId);
+
+            expect(rows.map((row) => row.kind)).toEqual(["thread.org_shared", "thread.org_unshared"]);
+            expect(rows[1]).toMatchObject({ actorId: "system", organizationId: ORG, ownerId: OWNER });
+        }
+    });
+
+    it("counts the history write in the statements a revoke plans, and writes none during an account's erasure", async () => {
+        const [counted, erased] = [await newThread(), await newThread()];
+
+        await share(counted);
+        await share(erased);
+
+        const withEvent = await run(async (ctx) => await revokeOrgShare(ctx, counted as never));
+        const without = await run(async (ctx) => await revokeOrgShare(ctx, erased as never, { record: false }));
+
+        // A read, a delete (two), the thread's rows read, and for the history one more write (two).
+        expect(withEvent - without).toBe(2);
+        expect((await eventsOf(counted)).map((row) => row.kind)).toEqual(["thread.org_shared", "thread.org_unshared"]);
+        expect((await eventsOf(erased)).map((row) => row.kind)).toEqual(["thread.org_shared"]);
     });
 });

@@ -454,6 +454,18 @@ const RULES: Record<string, TableRules> = {
         },
         update: (scope, row) => ownsRow(scope, row, "ownerId"),
     },
+    // The sharing history (`sharing-history/`): a person reads the rows they are part of, as actor, subject or owner. The views of an
+    // organization's owner and of a project's owner are not a read filter (a role is no row predicate), so their procedures prove the
+    // role and read past this policy. Nothing is written or changed through a client: rows are inserted by `recordSharingEvent`, which
+    // runs as the actor (or `system`, past RLS), and are never updated or deleted but by the erase step and the retention sweep.
+    sharingEvents: {
+        delete: () => false,
+        insert: (scope, row) => ownsRow(scope, row, "actorId"),
+        read: (_scope, userId) => {
+            return { OR: [{ actorId: userId }, { subjectId: userId }, { ownerId: userId }] };
+        },
+        update: () => false,
+    },
     // ── Auth ──
     // The owner of a `user` row is its `_id` (the `userId` column is unused).
     // Names and e-mails of collaborators are read across users (share lists,

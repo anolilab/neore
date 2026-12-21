@@ -1168,6 +1168,18 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                 ),
         );
 
+        // The sharing history the account is part of: its id in a row becomes the marker, and a row with no live person left goes
+        // (`sharing-history/gdpr.ts`). After the final snapshot drain, so no create that began before the erasing marker can still write.
+        await drain(
+            "anonymise-sharing-events",
+            async (round) =>
+                await context.run(
+                    internal.sharing_history.gdpr.anonymiseSharingEvents,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "anonymise-sharing-events", round) },
+                ),
+        );
+
         // Last data step: every audited delete above wrote a `documentHistory` snapshot.
         await drain(
             "purge-user-document-history",
