@@ -496,6 +496,44 @@ describe("cloud to host", () => {
     });
 });
 
+describe("the restore notice beside a pending handoff", () => {
+    it("is refused whole, with the prompt, when the handoff, the notice and the prompt together pass what a call may carry, though the handoff and prompt fit alone", async () => {
+        const { MAX_DEVICE_INPUT_BYTES } = await import("../devices/lib/constants");
+        const { utf8Length } = await import("../devices/lib/signing");
+        const prepare = async () => {
+            const device = await pairedDevice(ownerId);
+            const source = await cloudThread();
+            const { forkedThreadId } = await switchTo(source, hostTarget(device));
+
+            await openStartedSession(device, forkedThreadId as string);
+
+            return forkedThreadId as string;
+        };
+        const control = await prepare();
+        const owing = await prepare();
+        const handoff = (await dividers(control)).at(-1)?.handoff as string;
+        const [opened] = await rows("acpSessions", { threadId: control });
+        // The call's input as the send builds it, with a prompt of nothing: what is left of the cap is what the prompt may take, to the byte.
+        const bare = utf8Length(JSON.stringify({ sessionId: opened?.hostSessionId, text: `${handoff}\n\n`, turnId: crypto.randomUUID() }));
+        const prompt = "x".repeat(MAX_DEVICE_INPUT_BYTES - bare - 10);
+
+        // Without the notice the prompt fits beside the handoff.
+        expect((await sendText(control, prompt)).outcome).toBe("sent");
+
+        // With it owed, the same prompt is too much: refused, nothing is saved or sent, and the notice is still owed.
+        await run(async (ctx) => {
+            const [session] = (await ctx.db.acpSessions.findMany({ where: { threadId: owing } })).page;
+
+            await ctx.db.patch("acpSessions", session._id, { restoreNoticePending: true });
+        });
+
+        expect((await sendText(owing, prompt)).outcome).toBe("too_large");
+        expect((await rows("messages", { threadId: owing })).filter((message) => message.message?.role === "user")).toHaveLength(0);
+        expect((await rows("deviceCalls", { toolName: "acp_send" })).filter((call) => call.threadId === owing)).toHaveLength(0);
+        expect(((await rows("acpSessions", { threadId: owing })) as Row[])[0]?.restoreNoticePending).toBe(true);
+    });
+});
+
 describe("host to host", () => {
     it("keeps the thread and its runner, ends the old session and opens the next in the same thread", async () => {
         const device = await pairedDevice(ownerId);
@@ -1928,6 +1966,58 @@ describe("a saved session is reattached only if it received the conversation", (
         const [started] = (await rows("acpSessions", { agentKey: "codex", threadId })) as Row[];
 
         expect(started?.handoffSentAt).toBeTypeOf("number");
+    });
+
+    it("sends the handoff with an edited first prompt only while no turn of the session carried it", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await loadableHostThread(device);
+
+        await switchTo(threadId, hostTarget(device, CODEX));
+        await openStartedSession(device, threadId, undefined, "native-codex", CAN_LOAD);
+        expect((await sendText(threadId, "look at the build")).outcome).toBe("sent");
+
+        // Stopped before the agent opened the turn: the handoff is still owed, so the edited prompt carries it.
+        const [stream] = await rows("persistentStreams", { threadId });
+
+        await run(async (ctx) => await stopHostTurn(ctx, stream as never, Date.now()));
+
+        const original = (await rows("messages", { threadId })).find((message) => message.text === "look at the build");
+        const edit = async (text: string) =>
+            await run(
+                async (ctx) =>
+                    await ctx.runMutation(send.sendToHost, {
+                        fromMessageId: original?._id,
+                        plan: "free",
+                        requestId: crypto.randomUUID(),
+                        text,
+                        threadId,
+                        userId: ownerId,
+                    }),
+            );
+        const lastSend = async () => {
+            const delivered = (await rows("deviceCalls", { toolName: "acp_send" })).filter((call) => call.status !== "expired");
+
+            return (JSON.parse(delivered.at(-1)?.input as string) as { text: string }).text;
+        };
+
+        expect((await edit("look at the build again")).outcome).toBe("sent");
+        expect(await lastSend()).toContain("question 0");
+
+        // The agent opened that turn: it holds the handoff now, and an edit of the same prompt sends none.
+        await finishSentTurn(device, threadId);
+        expect((await edit("once more")).outcome).toBe("sent");
+
+        const text = await lastSend();
+
+        expect(text).not.toContain("question 0");
+        expect(text.endsWith("once more")).toBe(true);
+
+        // Each edit sits beside the original: under the divider the original follows.
+        const all = await rows("messages", { threadId });
+        const divider = all.find((message) => agentSwitchOf(message));
+        const edited = all.find((message) => message.text === "look at the build again");
+
+        expect(edited?.parentMessageId).toBe(divider?._id);
     });
 
     it("hands the conversation over when the only prompt the agent got was typed in the computer's own window", async () => {

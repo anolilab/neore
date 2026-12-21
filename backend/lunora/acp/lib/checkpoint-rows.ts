@@ -1,0 +1,167 @@
+/**
+ * The cloud's half of a file checkpoint: one row per turn (`acpCheckpoints`), written from the `checkpoint` events a computer posts, and the clearing of
+ * the one place a list of paths can sit, a dry run's call output.
+ *
+ * Nothing here holds a path, a tree id or file content. A state is a status, the fixed reason it was not recorded and a file count; the checkpoint is
+ * named by a random id the computer minted. The list of relative paths a dry run returns is the call's `output` only (`restore-result.ts`), and every
+ * function below that takes a plan away does so by blanking that output.
+ */
+import type { Infer } from "lunorash/server";
+
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { MutationCtx } from "../../_generated/server";
+import { patchDeviceCall } from "../../devices/lib/call-writes";
+import { patchRow } from "../../lib/patch";
+import type { vHostEvent } from "../validators";
+import { CHECKPOINT_KEEP_MS } from "./constants";
+
+type Event = Infer<typeof vHostEvent>;
+type CheckpointEvent = Extract<Event, { kind: "checkpoint" }>;
+
+/** Rows read or removed in one go by the sweeps below. */
+const BATCH = 200;
+
+/** What a state holds, from the event: a status, the fixed reason, a count. */
+const stateOf = (event: CheckpointEvent): NonNullable<Doc<"acpCheckpoints">["after"]> => {
+    return {
+        status: event.status,
+        ...(event.reason !== undefined && { reason: event.reason }),
+        ...(event.fileCount !== undefined && { fileCount: event.fileCount }),
+    };
+};
+
+/**
+ * Records one state of a turn's checkpoint. `before` makes the row (a replay of the same id writes nothing); `after` fills it in, and only for the row
+ * of this very turn, thread and owner: an id the backend never saw, or one that belongs to another turn, is dropped. The caller has already compared the
+ * device with the thread's owner and session (`applyTurnPost`), so the row's owner and place are those of the session, never the event's.
+ */
+export const recordCheckpointEvent = async (
+    ctx: MutationCtx,
+    args: { event: CheckpointEvent; messageId: string; session: Doc<"acpSessions">; turnId: string },
+    now: number,
+): Promise<void> => {
+    const { event, messageId, session, turnId } = args;
+    const existing = await ctx.db.acpCheckpoints.findFirst({ where: { checkpointId: event.id } });
+
+    if (event.state === "before") {
+        if (existing) {
+            return;
+        }
+
+        // lunora-advisor-exempt owner_field_from_args_not_auth -- a helper, not a procedure: the owner is the session's, read from the verified device's thread
+        await ctx.db.insert("acpCheckpoints", {
+            before: stateOf(event),
+            capturedAt: now,
+            checkpointId: event.id,
+            deviceId: session.deviceId,
+            folderId: session.folderId,
+            messageId,
+            sessionId: session._id,
+            state: "ready",
+            threadId: session.threadId,
+            turnId,
+            userId: session.userId,
+            ...(session.worktreeId !== undefined && { worktreeId: session.worktreeId }),
+        });
+
+        return;
+    }
+
+    if (
+        !existing ||
+        existing.userId !== session.userId ||
+        existing.threadId !== session.threadId ||
+        existing.turnId !== turnId ||
+        existing.after !== undefined
+    ) {
+        return;
+    }
+
+    await ctx.db.patch("acpCheckpoints", existing._id, { after: stateOf(event) });
+};
+
+/** Blanks a dry run's output: the list of paths it carried is gone. A call that is no restore, or has none, is left as it is. */
+export const clearRestorePlanOutput = async (ctx: Pick<MutationCtx, "db">, callId: Id<"deviceCalls">): Promise<void> => {
+    const call = await ctx.db.deviceCalls.findFirst({ where: { _id: callId } });
+
+    if (call?.toolName === "acp_restore" && call.output !== undefined && call.output !== "") {
+        await patchDeviceCall(ctx, call._id, { output: "" });
+    }
+};
+
+/** Clears the plan output of every checkpoint row in `rows` that has one asked for. */
+const clearPlansOf = async (ctx: Pick<MutationCtx, "db">, rows: ReadonlyArray<Doc<"acpCheckpoints">>): Promise<void> => {
+    for (const row of rows) {
+        if (row.planCallId !== undefined) {
+            await clearRestorePlanOutput(ctx, row.planCallId);
+        }
+    }
+};
+
+/** A computer was removed: any list of paths its dry runs left unread goes with it, now and not at the ten-minute mark. */
+export const clearPlansOfDevice = async (ctx: Pick<MutationCtx, "db">, deviceId: Id<"devices">): Promise<void> => {
+    let cursor: string | undefined;
+
+    do {
+        const page = await ctx.db.acpCheckpoints.findMany({ cursor, limit: BATCH, where: { deviceId } });
+
+        await clearPlansOf(ctx, page.page);
+        cursor = page.isDone ? undefined : (page.continueCursor ?? undefined);
+    } while (cursor !== undefined);
+};
+
+/** A thread is gone for good: its checkpoint rows are deleted, and any unread list of paths with them. */
+export const eraseCheckpointsOfThread = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">): Promise<void> => {
+    for (;;) {
+        const { page } = await ctx.db.acpCheckpoints.findMany({ limit: BATCH, where: { threadId } });
+
+        await clearPlansOf(ctx, page);
+
+        for (const row of page) {
+            await ctx.db.delete("acpCheckpoints", row._id);
+        }
+
+        if (page.length < BATCH) {
+            return;
+        }
+    }
+};
+
+/**
+ * The retention of the rows: a checkpoint older than `CHECKPOINT_KEEP_MS` is the computer's own to prune and no restore is offered from it, so the row goes
+ * with it. A pass removes at most `BATCH` and answers whether more are left, so a shard sweep calls it until it is done.
+ */
+export const sweepOldCheckpoints = async (ctx: Pick<MutationCtx, "db">, now: number): Promise<boolean> => {
+    const { page } = await ctx.db.acpCheckpoints.findMany({
+        limit: BATCH,
+        orderBy: [{ capturedAt: "asc" }],
+        where: { capturedAt: { lt: now - CHECKPOINT_KEEP_MS } },
+    });
+
+    await clearPlansOf(ctx, page);
+
+    for (const row of page) {
+        await ctx.db.delete("acpCheckpoints", row._id);
+    }
+
+    return page.length >= BATCH;
+};
+
+/** What a finished restore changes on its row: the state moves to `restored` once files were put back, wholly or in part. */
+export const recordRestoreEnd = async (
+    ctx: Pick<MutationCtx, "db">,
+    checkpointId: string,
+    userId: string,
+    last: NonNullable<Doc<"acpCheckpoints">["lastRestore"]>,
+    restored: boolean,
+): Promise<Doc<"acpCheckpoints"> | undefined> => {
+    const row = await ctx.db.acpCheckpoints.findFirst({ where: { checkpointId } });
+
+    if (!row || row.userId !== userId) {
+        return undefined;
+    }
+
+    await patchRow(ctx.db, "acpCheckpoints", row, { lastRestore: last, ...(restored && { state: "restored" as const }) });
+
+    return row;
+};

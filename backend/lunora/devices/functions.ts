@@ -15,8 +15,13 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { ACP_CLEARED } from "../acp/lib/constants";
 import { onAcpCallEnded, recordRemovedDeviceOptions } from "../acp/lib/calls";
+import { clearPlansOfDevice } from "../acp/lib/checkpoint-rows";
 import { COMMIT_LOCKED_REASON, COMMIT_OUTDATED_REASON } from "../acp/lib/commit-input";
 import { projectOfContextStamp } from "../acp/lib/context-stamp";
+import { hasOpenCommit } from "../acp/lib/open-commit";
+import { restoreOutputToKeep } from "../acp/lib/restore-end";
+import { RESTORE_BUSY_REASON, RESTORE_LOCKED_REASON } from "../acp/lib/restore-reasons";
+import { liveHostStream } from "../acp/lib/waiting-requests";
 import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE, OUTDATED_NOTICE } from "../acp/lib/start";
 import { callerSignInStanding } from "../auth/lib/caller-session";
 import { isThreadLocked } from "../lib/thread-lock";
@@ -328,6 +333,8 @@ export const revokeDevice = authMutation
             }
 
             await expireOpenCalls(ctx, revoked._id, "The device was removed");
+            // A dry run's list of paths that nobody read yet is not an open call, so it is cleared here, not left to the ten-minute job.
+            await clearPlansOfDevice(ctx, revoked._id);
             await endHostSessionsOfDevice(ctx, revoked._id, ctx.now);
             await deleteShardRoute(ctx, "device", revoked._id as string);
             // The projects live in D1, outside this mutation's transaction, so the revoke writes none of them: a failed
@@ -659,6 +666,25 @@ const commitRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, devi
     return !thread || thread.deleted === true || thread.deletingAt !== undefined || isThreadLocked(thread) ? COMMIT_LOCKED_REASON : undefined;
 };
 
+/**
+ * Why a queued restore is not handed out as it stands now, or `undefined`: the chat was locked or removed since, a turn started on it (a prompt typed on
+ * the computer is not held by the send guard), or a commit began. A restore writes the person's files, so it is judged again at its first hand-out;
+ * one whose lease lapsed while it ran is claimed again and not judged, since it may be half done and its result is wanted.
+ */
+const restoreRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">): Promise<string | undefined> => {
+    if (call.toolName !== "acp_restore" || call.threadId === undefined) {
+        return undefined;
+    }
+
+    const thread = await ctx.db.threads.findFirst({ where: { _id: call.threadId, userId: call.userId } });
+
+    if (!thread || thread.deleted === true || thread.deletingAt !== undefined || isThreadLocked(thread)) {
+        return RESTORE_LOCKED_REASON;
+    }
+
+    return (await liveHostStream(ctx, call.threadId)) || (await hasOpenCommit(ctx, call.deviceId, call.threadId, ctx.now)) ? RESTORE_BUSY_REASON : undefined;
+};
+
 /** Ends a call the computer is not given: failed with `notice`, its payload cleared, its turn told (`onAcpCallEnded`). */
 const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: string, now: number): Promise<void> => {
     await ctx.db.patch("deviceCalls", call._id, {
@@ -761,6 +787,15 @@ export const claimDeviceCall = authMutation
             return { claimed: false };
         }
 
+        // Only a first hand-out is judged again, as a commit's: a restore whose lease lapsed while it ran is claimed again and its result is wanted.
+        const restoreRefusal = call.claimedAt === undefined ? await restoreRefusalNow(ctx, call) : undefined;
+
+        if (restoreRefusal !== undefined) {
+            await refuseClaim(ctx, call, restoreRefusal, now);
+
+            return { claimed: false };
+        }
+
         await ctx.db.patch("deviceCalls", call._id, { claimedAt: now, status: "claimed", ...(args.claimId !== undefined && { claimId: args.claimId }) });
 
         if (isAcpTool(call.toolName)) {
@@ -833,10 +868,10 @@ export const completeDeviceCall = authMutation
 
         const call = await ctx.db.deviceCalls.findFirst({ where: { _id: args.callId, deviceId: device._id, userId } });
 
-        // A clone answers when git ends, long after the 30 s lease: the window that claimed it may still give its result while the call
+        // A clone, a commit and a restore answer when their work ends, long after the 30 s lease: the window that claimed it may still give its result while the call
         // waits in the queue, until another window claims it (which names a new `claimId`).
         const lapsedLongCall =
-            (call?.toolName === "acp_clone" || call?.toolName === "acp_commit") &&
+            (call?.toolName === "acp_clone" || call?.toolName === "acp_commit" || call?.toolName === "acp_restore") &&
             call.status === "pending" &&
             call.claimedAt !== undefined &&
             ctx.now < call.deadline;
@@ -852,17 +887,22 @@ export const completeDeviceCall = authMutation
         const exitCode = typeof result.exitCode === "number" && Number.isSafeInteger(result.exitCode) ? result.exitCode : undefined;
 
         const status = result.status as "completed" | "denied" | "failed";
+        const isRestore = call.toolName === "acp_restore";
+        // A restore's answer is never kept as the computer sent it: only a completed dry run's closed document stays, and only until it is acknowledged or
+        // ten minutes pass (`acp/lib/restore-end.ts`); an apply's phrase and counts go to its checkpoint, a failed or malformed answer is dropped.
+        const keptRestoreOutput = isRestore ? restoreOutputToKeep(call.input, status, output?.text) : undefined;
 
         await ctx.db.patch("deviceCalls", call._id, {
             completedAt: now,
             status,
-            ...(output && { output: output.text, truncated: output.truncated || result.truncated === true }),
+            ...(!isRestore && output && { output: output.text, truncated: output.truncated || result.truncated === true }),
+            ...(keptRestoreOutput !== undefined && { output: keptRestoreOutput }),
             ...(error !== undefined && { error }),
             ...(decision !== undefined && { decision }),
             ...(exitCode !== undefined && { exitCode }),
             ...(isAcpTool(call.toolName) && ACP_CLEARED),
         });
-        await onAcpCallEnded(ctx, call, { status, ...(error !== undefined && { error }) }, now);
+        await onAcpCallEnded(ctx, call, { status, ...(error !== undefined && { error }), ...(isRestore && output && { output: output.text }) }, now);
 
         ctx.log.event("devices.complete_device_call", { accepted: true, status: result.status });
 
@@ -980,7 +1020,8 @@ export const listDeviceCalls = authQuery
         const { impersonatedBy } = ctx.user;
 
         return page.map((call) => {
-            const output = impersonatedBy && isGlobalInstructionsTool(call.toolName) ? undefined : call.output;
+            // A restore's output is a list of the person's relative paths until it is acknowledged: no audit list previews it, whoever asks.
+            const output = (impersonatedBy && isGlobalInstructionsTool(call.toolName)) || call.toolName === "acp_restore" ? undefined : call.output;
 
             return {
                 _id: call._id as string,

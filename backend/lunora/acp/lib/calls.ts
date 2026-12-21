@@ -9,6 +9,8 @@
  *   its own to end, and is left alone.
  * - `acp_start` refused or never answered: the session never opened, so it ends.
  * - `acp_clone` needs nothing here: it touches no session or turn, and its own row (status and signed refusal) is what `getHostClone` reads.
+ * - `acp_restore` ended: a dry run that answered schedules the clearing of its list of paths; an apply records its phrase and counts on its checkpoint and,
+ *   when files were put back, marks the session so the agent's next prompt carries the one fixed notice (`restore-end.ts`).
  * - `acp_set_config` ended either way: the session row records how the agent answered (`optionResult`), which the
  *   options row beside the composer shows. A change that was not carried out leaves the options as they were.
  *
@@ -25,13 +27,15 @@ import { START_GRACE_MS } from "./constants";
 import { finishHostTurn } from "./finish";
 import { dropBranchLinks } from "./fork-fallback";
 import { markReattachFailed } from "./reattach";
+import { onRestoreEnded } from "./restore-end";
 import { endSessionRow } from "./sessions";
 import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE } from "./start";
 import { markWorktreeFailed } from "./worktree";
 
 type Call = Doc<"deviceCalls">;
 
-export type AcpCallEnd = { error?: string; status: "completed" | "denied" | "expired" | "failed" };
+/** `output` is the computer's signed answer of an `acp_restore` only (judged, and dropped unless it is a closed document, by `onRestoreEnded`): no other call passes one. */
+export type AcpCallEnd = { error?: string; output?: string; status: "completed" | "denied" | "expired" | "failed" };
 
 export const HOST_DID_NOT_ANSWER = "host did not answer";
 
@@ -190,6 +194,12 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
 
     if (call.toolName === "acp_set_config") {
         await recordOptionResult(ctx, call, input, end, now);
+
+        return;
+    }
+
+    if (call.toolName === "acp_restore") {
+        await onRestoreEnded(ctx, call, input, end, now);
 
         return;
     }

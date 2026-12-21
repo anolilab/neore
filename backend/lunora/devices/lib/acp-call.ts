@@ -22,19 +22,23 @@ import {
     MAX_OPEN_ACP_CANCELS_PER_DEVICE,
     MAX_OPEN_ACP_CLONES_PER_DEVICE,
     MAX_OPEN_ACP_COMMITS_PER_DEVICE,
+    MAX_OPEN_ACP_RESTORES_PER_DEVICE,
     MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE,
 } from "./constants";
 import { signDevicePayload, utf8Length } from "./signing";
-import { canTakeCommit, countOpenCalls, isAcpTool, isContextCapable, isDeviceOnline, isDeviceOutdated } from "./state";
+import { canTakeCommit, countOpenCalls, isAcpTool, isCheckpointCapable, isContextCapable, isDeviceOnline, isDeviceOutdated } from "./state";
 import type { DeviceTaintSource } from "./taint";
 import { mergeTaint } from "./taint";
 
-export type AcpCallKind = "acp_cancel" | "acp_clone" | "acp_commit" | "acp_permission_answer" | "acp_send" | "acp_set_config" | "acp_start";
+export type AcpCallKind = "acp_cancel" | "acp_clone" | "acp_commit" | "acp_permission_answer" | "acp_restore" | "acp_send" | "acp_set_config" | "acp_start";
 
 /** What a call's input may hold: text, a flag, a list of ids, or one flat object of text (a start's `worktree`). */
-type CallInputValue = ReadonlyArray<string> | boolean | Readonly<Record<string, string | undefined>> | string;
+type CallInputValue = ReadonlyArray<number> | ReadonlyArray<string> | boolean | Readonly<Record<string, string | undefined>> | string;
 
 export type AcpCallResult = { callId: string } | { error: "busy" | "context_unsupported" | "ineligible" | "input_too_large" | "offline" | "outdated" };
+
+/** The calls that answer when their work ends, not within the claim window. */
+const LONG_RUNNING: ReadonlySet<string> = new Set(["acp_clone", "acp_commit", "acp_restore"]);
 
 /** Slack past a window, so the check that enforces it runs after the window rather than a tick before. */
 const CHECK_SLACK_MS = 1000;
@@ -50,6 +54,9 @@ const openBudgetOf = (kind: AcpCallKind): number => {
         }
         case "acp_commit": {
             return MAX_OPEN_ACP_COMMITS_PER_DEVICE;
+        }
+        case "acp_restore": {
+            return MAX_OPEN_ACP_RESTORES_PER_DEVICE;
         }
         case "acp_set_config": {
             return MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE;
@@ -142,6 +149,11 @@ export const createAcpCall = async (
         return { error: "outdated" };
     }
 
+    // A restore goes only to a desktop that answers it: an older build never signs a result for an unknown `acp_*` call, so it would run to its deadline.
+    if (kind === "acp_restore" && !isCheckpointCapable(device)) {
+        return { error: "outdated" };
+    }
+
     // A cancel is the one command that may wait for a host that is not answering right now.
     if (kind !== "acp_cancel" && !isDeviceOnline(device, now)) {
         return { error: "offline" };
@@ -159,9 +171,9 @@ export const createAcpCall = async (
     // lapsed is the exception: it is claimed again, and its first window may still answer, so it keeps the computer's one clone.
     // Stop, an option change and a clone have budgets of their own, so three answers waiting to be delivered cannot swallow any of them.
     const limit = openBudgetOf(kind);
-    const budgetOf = (name: string): string => (["acp_cancel", "acp_clone", "acp_commit", "acp_set_config"].includes(name) ? name : "other");
-    // A clone and a commit answer when git ends, long after the claim window: claimed once, they keep their slot until their deadline.
-    const isLongRunning = (name: string): boolean => name === "acp_clone" || name === "acp_commit";
+    const budgetOf = (name: string): string => (["acp_cancel", "acp_clone", "acp_commit", "acp_restore", "acp_set_config"].includes(name) ? name : "other");
+    // A clone, a commit and a restore answer when their work ends, long after the claim window: claimed once, they keep their slot until their deadline.
+    const isLongRunning = (name: string): boolean => LONG_RUNNING.has(name);
     const open = await countOpenCalls(
         ctx,
         deviceId,

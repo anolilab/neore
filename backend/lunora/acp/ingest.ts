@@ -39,6 +39,7 @@ import { noteShardDue } from "../lib/shard-housekeeping";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
+import { recordCheckpointEvent } from "./lib/checkpoint-rows";
 import { confirmedOf, mergeAgentState, sameReportedFields, settledBy } from "./lib/agent-state";
 import { MAX_EVENTS_PER_POST } from "./lib/constants";
 import { endLiveHostTurns, finishHostTurn } from "./lib/finish";
@@ -381,7 +382,10 @@ const closeSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSessio
 };
 
 /** Events that come from the agent itself: the first of them moves a turn to `running`. */
-const isAgentEvent = (event: Event): boolean => event.kind !== "turn_start" && event.kind !== "turn_end" && event.kind !== "session_open";
+const isAgentEvent = (event: Event): boolean =>
+    // A file checkpoint's state is the computer's own bookkeeping around the turn, not the agent speaking: it must not move the turn to `running`
+    // or record the account guidance as handed over.
+    event.kind !== "turn_start" && event.kind !== "turn_end" && event.kind !== "session_open" && event.kind !== "checkpoint";
 
 /** The chunk an event leaves. Text and reasoning are the chunk's own fields; anything else rides as `event`. */
 const chunkFor = (event: Event): Pick<Doc<"persistentChunks">, "event" | "reasoning" | "text"> => {
@@ -570,6 +574,16 @@ const applyTurnPost = async (
         // The agent opened the turn whose prompt carried the handoff: only now does its saved session hold it (`receivedItsHandoff`).
         if (event.kind === "turn_start" && stream.carriesHandoff === true && session.handoffSentAt === undefined) {
             await ctx.db.patch("acpSessions", session._id, { handoffSentAt: now });
+        }
+
+        // The turn whose prompt carried the notice that files were restored is the agent's proof of having it: the marker is cleared only now, so a
+        // prompt withdrawn before it ran leaves the notice pending. No restore can end while a turn is live, so none sets it again in between.
+        if (event.kind === "turn_start" && stream.carriesRestoreNotice === true && session.restoreNoticePending === true) {
+            await ctx.db.patch("acpSessions", session._id, { restoreNoticePending: false });
+        }
+
+        if (event.kind === "checkpoint") {
+            await recordCheckpointEvent(ctx, { event, messageId: stream.messageId, session, turnId }, now);
         }
 
         if (isAgentEvent(event)) {

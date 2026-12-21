@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
+    MIN_CHECKPOINT_PROTOCOL,
     MIN_COMMIT_PROTOCOL,
     MIN_CONTEXT_PROTOCOL,
     MIN_DEVICE_PROTOCOL,
@@ -11,7 +12,7 @@ import {
     MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
 } from "./constants";
-import { isWorktreeCapable, isWorktreeCommitCapable } from "./state";
+import { isCheckpointCapable, isWorktreeCapable, isWorktreeCommitCapable } from "./state";
 
 const REPORTED = /pub const BACKEND_PROTOCOL_VERSION: u32 = (\d+);/;
 
@@ -94,5 +95,25 @@ describe("files protocol floor", () => {
         // Fixed at merge to the number the release that ships the view bumps to: a build below it has no ticket check.
         expect(MIN_FILES_PROTOCOL).toBeLessThanOrEqual(reported);
         expect(MIN_FILES_PROTOCOL).toBeGreaterThan(MIN_WORKTREE_COMMIT_PROTOCOL);
+    });
+});
+
+describe("checkpoint protocol floor", () => {
+    it("stays strictly above the protocol of every released desktop until the release that answers a restore bumps it to this number", () => {
+        const envelope = readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src/envelope.rs"), "utf8");
+        const reported = Number(REPORTED.exec(envelope)?.[1]);
+
+        // The engine release validates `acp_restore` but never answers it: a call sent to it would run to its deadline. The release that wires
+        // checkpoints into turns raises `BACKEND_PROTOCOL_VERSION` to this number, and only then may this equal it (and the test says `toBeLessThanOrEqual`).
+        expect(MIN_CHECKPOINT_PROTOCOL).toBeGreaterThan(reported);
+        expect(MIN_CHECKPOINT_PROTOCOL).toBeGreaterThan(MIN_FILES_PROTOCOL);
+    });
+
+    it("counts only the desktop app itself that reported it: not an older one, not an unreported one, not a server, not a machine paired by code", () => {
+        expect(isCheckpointCapable({ hostProtocol: MIN_CHECKPOINT_PROTOCOL })).toBe(true);
+        expect(isCheckpointCapable({ hostProtocol: MIN_CHECKPOINT_PROTOCOL - 1 })).toBe(false);
+        expect(isCheckpointCapable({})).toBe(false);
+        expect(isCheckpointCapable({ hostProtocol: MIN_CHECKPOINT_PROTOCOL, viaDeviceId: "d" as never })).toBe(false);
+        expect(isCheckpointCapable({ hostProtocol: MIN_CHECKPOINT_PROTOCOL, transport: "headless" })).toBe(false);
     });
 });
