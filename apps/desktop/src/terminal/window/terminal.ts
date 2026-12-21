@@ -5,12 +5,14 @@
  * Shell output is written to the view as text and never rendered as HTML.
  */
 import { FitAddon } from "@xterm/addon-fit";
+import { SearchAddon } from "@xterm/addon-search";
 import { Terminal } from "@xterm/xterm";
 
 import { SCROLLBACK_LINES } from "../scrollback";
 import { MAX_COPY_CHARS, MAX_INPUT_CHARS } from "../validate";
 import type { TerminalExit } from "./api";
 import { createCopyPrompt } from "./copy-prompt";
+import { createFindBar } from "./find-bar";
 import { createInputHold } from "./input-hold";
 import { parseOsc52 } from "./osc52";
 
@@ -39,7 +41,7 @@ const quietly = async (work: Promise<unknown>): Promise<void> => {
     }
 };
 
-const createView = (): { fit: FitAddon; term: Terminal } => {
+const createView = (): { fit: FitAddon; search: SearchAddon; term: Terminal } => {
     const term = new Terminal({
         allowProposedApi: false,
         cursorBlink: true,
@@ -49,15 +51,17 @@ const createView = (): { fit: FitAddon; term: Terminal } => {
         theme: { background: "#1e1e1e", foreground: "#f2f2f2" },
     });
     const fit = new FitAddon();
+    const search = new SearchAddon();
 
     term.loadAddon(fit);
+    term.loadAddon(search);
     term.open($("terminal"));
     fit.fit();
 
-    return { fit, term };
+    return { fit, search, term };
 };
 
-const { fit, term } = createView();
+const { fit, search, term } = createView();
 // Page-wide state, kept on one object so the functions below assign properties rather than module bindings.
 // `generation` names the shell the page is on, so a reply that outlives its shell can be told apart; `ended` is
 // set when the current one has already exited, which can happen before its start request is answered.
@@ -112,7 +116,38 @@ const pasteFromClipboard = async (): Promise<void> => {
     }
 };
 
-/** Copy with the selection (⌘C on macOS; Ctrl+Shift+C elsewhere, where Ctrl+C is the interrupt); paste likewise. */
+const findInput = $("find-text") as HTMLInputElement;
+const findCase = $("find-case") as HTMLInputElement;
+
+/** Find in the buffer. The text stays in the input: it is never stored, sent to the main process or logged. */
+const findBar = createFindBar(
+    {
+        clear: () => {
+            search.clearDecorations();
+            term.clearSelection();
+        },
+        next: (text, options) => search.findNext(text, options),
+        previous: (text, options) => search.findPrevious(text, options),
+    },
+    {
+        clearInput: () => {
+            findInput.value = "";
+        },
+        focusInput: () => {
+            findInput.focus();
+            findInput.select();
+        },
+        focusTerminal: () => term.focus(),
+        setOpen: (open) => {
+            $("find").hidden = !open;
+        },
+        setStatus: (text) => {
+            $("find-status").textContent = text;
+        },
+    },
+);
+
+/** Copy with the selection (⌘C on macOS; Ctrl+Shift+C elsewhere, where Ctrl+C is the interrupt); paste likewise. Find likewise (⌘F; Ctrl+Shift+F). */
 const handleKey = (event: KeyboardEvent): boolean => {
     if (event.type !== "keydown") {
         return true;
@@ -140,6 +175,13 @@ const handleKey = (event: KeyboardEvent): boolean => {
     if (modifier && key === "v") {
         event.preventDefault();
         quietly(pasteFromClipboard());
+
+        return false;
+    }
+
+    if (modifier && key === "f") {
+        event.preventDefault();
+        findBar.open();
 
         return false;
     }
@@ -281,6 +323,24 @@ api.onExit((exit: TerminalExit) => {
 });
 
 $("restart").addEventListener("click", () => start());
+findInput.addEventListener("input", () => findBar.retype(findInput.value));
+findCase.addEventListener("change", () => findBar.setCaseSensitive(findCase.checked, findInput.value));
+// Enter (the form's submit) finds the next match; Shift+Enter the previous one; Escape closes the bar from any control in it.
+$("find").addEventListener("submit", (event) => {
+    event.preventDefault();
+    findBar.step(findInput.value, false);
+});
+$("find-previous").addEventListener("click", () => findBar.step(findInput.value, true));
+$("find-close").addEventListener("click", () => findBar.close());
+$("find").addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+        event.preventDefault();
+        findBar.close();
+    } else if (event.key === "Enter" && event.shiftKey) {
+        event.preventDefault();
+        findBar.step(findInput.value, true);
+    }
+});
 $("allow-copy").addEventListener("click", () => {
     quietly(copyPrompt.allow(() => api.allowProgramCopy()));
 });
