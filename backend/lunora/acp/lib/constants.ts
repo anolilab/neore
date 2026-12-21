@@ -41,6 +41,22 @@ export const START_GRACE_MS = 2 * 60_000;
 /** Written on every terminal path of a coding-agent call, beside its status: the prompt does not outlive the call. */
 export const ACP_CLEARED = { envelope: "", input: "" } as const;
 
+/**
+ * How long a dry run's list of relative paths may sit in its call's output after the computer answered: it is cleared when the person's client has
+ * shown it and acknowledged it (`acknowledgeRestorePlan`), and at the latest this long after the answer (`clearRestorePlan`). A guess, not a measurement.
+ */
+export const RESTORE_PLAN_KEEP_MS = 10 * 60_000;
+
+/** The checkpoints a thread keeps: the newest this many, as the computer keeps its own (a row past it is dropped when a newer one is written). */
+export const CHECKPOINTS_PER_THREAD = 100;
+
+/**
+ * How long a checkpoint row is kept and offered for a restore: 29 days, a day short of the computer's own 30, so the daily housekeeping of a shard still
+ * visits it before expiry. A shard is visited daily for 30 days after its owner's last activity (`HOUSEKEEPING_HORIZON_MS`) and not after, so a row that expired
+ * only at 30 days could outlive its owner's last visit for good. `checkpoints.test.ts` pins the margin.
+ */
+export const CHECKPOINT_KEEP_MS = 29 * 24 * 60 * 60 * 1000;
+
 /** An imported transcript (S6) takes at most this many turns; the host keeps the first ones and says it cut the rest. */
 export const MAX_IMPORT_TURNS = 1000;
 

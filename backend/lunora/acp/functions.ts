@@ -12,6 +12,7 @@ import { isLocalBrowserModel, loadCustomProviders } from "../chat/lib/local-turn
 import { authQuery } from "../lib/crpc";
 import { vCapabilityReport } from "../lib/capability-report";
 import { MAX_LENGTH } from "../lib/validators";
+import { eraseCheckpointsOfThread } from "./lib/checkpoint-rows";
 import { newestHostStream } from "./lib/host-streams";
 import { isHostRunThread } from "./lib/host-thread";
 import { resumableFork } from "./lib/sessions";
@@ -107,6 +108,11 @@ export const deleteSessionsOfThread = internalMutation
 
         for (const session of page) {
             await ctx.db.delete("acpSessions", session._id);
+        }
+
+        // The thread's checkpoint rows go with it, and any list of paths a dry run left unread.
+        if (threadId) {
+            await eraseCheckpointsOfThread(ctx, threadId);
         }
 
         return null;

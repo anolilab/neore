@@ -28,9 +28,20 @@ export const MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE = 3;
 export const MAX_OPEN_ACP_CLONES_PER_DEVICE = 1;
 /** `acp_commit` runs hooks and a push, so like a clone it can hold its slot for minutes: its own budget, one at a time per computer. */
 export const MAX_OPEN_ACP_COMMITS_PER_DEVICE = 1;
+/** `acp_restore` writes to the person's folder and can run past the claim lease (a copy of the current state is taken first): its own budget, one at a time per computer. */
+export const MAX_OPEN_ACP_RESTORES_PER_DEVICE = 1;
 
 /** The coding-agent call kinds, and the only names `isAcpTool` takes for one. A device cannot advertise any of them as a tool. */
-export const ACP_TOOLS: ReadonlyArray<string> = ["acp_start", "acp_send", "acp_cancel", "acp_permission_answer", "acp_set_config", "acp_clone", "acp_commit"];
+export const ACP_TOOLS: ReadonlyArray<string> = [
+    "acp_start",
+    "acp_send",
+    "acp_cancel",
+    "acp_permission_answer",
+    "acp_set_config",
+    "acp_clone",
+    "acp_commit",
+    "acp_restore",
+];
 
 export const GLOBAL_INSTRUCTIONS_LIST_TOOL = "instructions_list";
 export const GLOBAL_INSTRUCTIONS_READ_TOOL = "instructions_read";
@@ -128,6 +139,14 @@ export const MIN_WORKTREE_COMMIT_PROTOCOL = 7;
  * the view. `constants.test.ts` pins it at or below the Rust constant.
  */
 export const MIN_FILES_PROTOCOL = 8;
+
+/**
+ * The first protocol whose desktop answers `acp_restore` and posts `checkpoint` events. The desktop that ships the engine alone (protocol 8) validates
+ * the call but never answers it, so a restore sent to it would run to its deadline: this stays STRICTLY ABOVE the protocol of every released desktop
+ * until the release that wires checkpoints into turns bumps `BACKEND_PROTOCOL_VERSION` to it. A manifest that reports none is NOT capable. It is also
+ * the only switch the backend has: a file checkpoint control stays off for a computer below it. `constants.test.ts` pins it above the Rust number now.
+ */
+export const MIN_CHECKPOINT_PROTOCOL = 9;
 
 /**
  * How long a files ticket lives from the time it is signed. The computer refuses a life longer than this (`FILES_TICKET_LIFETIME_MS` in

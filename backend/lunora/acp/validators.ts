@@ -127,6 +127,57 @@ export const vAcpOptionResult = v.object({
 /** Where a session's worktree stands. Unset on a session that never asked for one, and until the computer reports. */
 export const vWorktreeState = v.union(v.literal("active"), v.literal("removed"), v.literal("kept"), v.literal("failed"));
 
+const CHECKPOINT_ID = /^ckpt_[0-9a-f]{40}$/u;
+
+/**
+ * The shape of a file checkpoint's id (`ckpt_` and 20 random bytes in hex, as the desktop mints it). A random handle: never a path, a tree id or content.
+ * A function, so the validator's `.check` names it (codegen reads the check by reference).
+ */
+const isCheckpointId = (value: string): boolean => CHECKPOINT_ID.test(value);
+
+/** What one recorded or unrecorded state of a checkpoint holds: a status, the fixed reason when it was not recorded, and how many files it holds. Never a path. */
+export const vCheckpointStateRecord = v.object({
+    fileCount: v.optional(v.number().check((count) => Number.isSafeInteger(count) && count >= 0, { message: "Counts are non-negative integers" })),
+    reason: v.optional(
+        v.union(
+            v.literal("disabled"),
+            v.literal("git_missing"),
+            v.literal("too_large"),
+            v.literal("too_slow"),
+            v.literal("unreadable"),
+            v.literal("unsupported_platform"),
+            v.literal("worktree_unsupported"),
+        ),
+    ),
+    status: v.union(v.literal("not_recorded"), v.literal("recorded")),
+});
+
+/**
+ * How a restore ended: the fixed phrases the computer signs (`PHRASES` in `device-core/src/acp_checkpoint.rs`, which `acp/lib/restore-result.ts` pins),
+ * plus two of the backend's own: `failed` (refused or ended with no phrase from the list) and `no_answer` (the computer never answered).
+ */
+export const vRestoreEndPhrase = v.union(
+    v.literal("checkpoint_gone"),
+    v.literal("failed"),
+    v.literal("folder_changed"),
+    v.literal("git_missing"),
+    v.literal("interrupted"),
+    v.literal("no_answer"),
+    v.literal("not_enabled"),
+    v.literal("outside_folder"),
+    v.literal("partly_restored"),
+    v.literal("restored"),
+    v.literal("session_running"),
+    v.literal("too_many"),
+);
+
+/** What a finished restore left on its checkpoint: the phrase, the counts when the computer gave them, the time. Never a path. */
+export const vLastRestore = v.object({
+    at: v.number(),
+    counts: v.optional(v.object({ restored: v.number(), skipped: v.number() })),
+    phrase: vRestoreEndPhrase,
+});
+
 export const vAcpSessionStatus = v.union(v.literal("starting"), v.literal("idle"), v.literal("busy"), v.literal("offline"), v.literal("ended"));
 
 /**
@@ -222,6 +273,19 @@ export const vHostEvent = v.union(
         // clocks say (`applySessionState`); a desktop that sends none is ordered by `at`.
         seq: v.optional(v.number().check((seq) => Number.isSafeInteger(seq) && seq >= 1, { message: "Invalid sequence number" })),
         usage: v.optional(vAgentUsage),
+    }),
+    // One state of a turn's file checkpoint (`acp/lib/checkpoint-rows.ts`): `before` is posted once the prompt is accepted and `after` BEFORE the
+    // turn's `turn_end` (a stream that has ended takes nothing more). Only an id, a status, the fixed reason it was not recorded and a file count: never a
+    // path, a tree id or content. It is not agent output (`isAgentEvent`), so it never moves a turn to `running`.
+    v.object({
+        fileCount: v.optional(v.number().check((count) => Number.isSafeInteger(count) && count >= 0, { message: "Counts are non-negative integers" })),
+        id: v.string().check(isCheckpointId, { message: "A checkpoint id is ckpt_ and 40 hex digits" }),
+        kind: v.literal("checkpoint"),
+        // A bounded string, not a union: a reason this backend does not know yet must not fail the whole turn post (`recordCheckpointEvent` keeps only the
+        // fixed ones and reads any other as `unreadable`).
+        reason: v.optional(v.string().max(64)),
+        state: v.union(v.literal("after"), v.literal("before")),
+        status: v.union(v.literal("not_recorded"), v.literal("recorded")),
     }),
     v.object({ kind: v.literal("turn_start"), text: v.string().max(100_000) }),
     v.object({ kind: v.literal("text"), text: v.string().max(65_536) }),

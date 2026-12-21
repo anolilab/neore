@@ -39,6 +39,7 @@ import { noteShardDue } from "../lib/shard-housekeeping";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
+import { fixedReasonOf, recordCheckpointEvent } from "./lib/checkpoint-rows";
 import { confirmedOf, mergeAgentState, sameReportedFields, settledBy } from "./lib/agent-state";
 import { MAX_EVENTS_PER_POST } from "./lib/constants";
 import { endLiveHostTurns, finishHostTurn } from "./lib/finish";
@@ -381,7 +382,10 @@ const closeSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSessio
 };
 
 /** Events that come from the agent itself: the first of them moves a turn to `running`. */
-const isAgentEvent = (event: Event): boolean => event.kind !== "turn_start" && event.kind !== "turn_end" && event.kind !== "session_open";
+const isAgentEvent = (event: Event): boolean =>
+    // A file checkpoint's state is the computer's own bookkeeping around the turn, not the agent speaking: it must not move the turn to `running`
+    // or record the account guidance as handed over.
+    event.kind !== "turn_start" && event.kind !== "turn_end" && event.kind !== "session_open" && event.kind !== "checkpoint";
 
 /** The chunk an event leaves. Text and reasoning are the chunk's own fields; anything else rides as `event`. */
 const chunkFor = (event: Event): Pick<Doc<"persistentChunks">, "event" | "reasoning" | "text"> => {
@@ -397,6 +401,11 @@ const chunkFor = (event: Event): Pick<Doc<"persistentChunks">, "event" | "reason
     // reply, so its patch is not kept a second time for every reader of the stream.
     if (event.kind === "turn_end") {
         return { event: { kind: "turn_end", reason: event.reason, ...(event.error !== undefined && { error: event.error }) }, text: "" };
+    }
+
+    // A checkpoint's reason is stored as the fixed token the row keeps (`recordCheckpointEvent`), not as the word the computer sent.
+    if (event.kind === "checkpoint" && event.reason !== undefined) {
+        return { event: { ...event, reason: fixedReasonOf(event.reason) }, text: "" };
     }
 
     return { event: event.kind === "turn_start" ? { kind: "turn_start", text: "" } : event, text: "" };
@@ -572,6 +581,10 @@ const applyTurnPost = async (
             await ctx.db.patch("acpSessions", session._id, { handoffSentAt: now });
         }
 
+        if (event.kind === "checkpoint") {
+            await recordCheckpointEvent(ctx, { event, messageId: stream.messageId, session, turnId }, now);
+        }
+
         if (isAgentEvent(event)) {
             sawContent = true;
 
@@ -587,6 +600,12 @@ const applyTurnPost = async (
                         contextSentAt: now,
                         contextStamp: stream.contextStamp,
                     });
+                }
+
+                // The same proof for the notice that files were restored: `turn_start` only says the computer has the prompt, which it may queue behind a
+                // busy turn and drop before the agent runs it. No restore can end while a turn is live, so none sets the marker again in between.
+                if (stream.carriesRestoreNotice === true && session.restoreNoticePending === true) {
+                    await ctx.db.patch("acpSessions", session._id, { restoreNoticePending: false });
                 }
             }
         }

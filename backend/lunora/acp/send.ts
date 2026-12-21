@@ -32,7 +32,9 @@ import { readCappedBody } from "./http";
 import { liveHostStream } from "./lib/waiting-requests";
 import { isHostRunThread } from "./lib/host-thread";
 import { hostContextForTurn } from "./lib/host-context-send";
-import { hasOpenCommit } from "./lib/open-commit";
+import { hasOpenFileWork } from "./lib/open-calls";
+import { RESTORE_NOTICE } from "./lib/restore-notice";
+import { editTargetOf } from "./lib/edit-target";
 import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { awaitingReattach, pendingHandoffOf } from "./lib/pending-handoff";
 import { queueHostTurn } from "./lib/send-turn";
@@ -50,6 +52,9 @@ const MAX_SEND_CHARS = 30_000;
 /** A prompt of that many characters is at most four bytes each; the rest of the body is three short fields. */
 const MAX_SEND_BODY_BYTES = 130_000;
 
+/** What a send says when the prompt it goes back to may not be: a chat being copied is told as `busy`, which is what it is until the copy ends. */
+const EDIT_REFUSALS = { earlier_session: "earlier_session", fork_copying: "busy", not_found: "not_found" } as const;
+
 const vSendResult = v.union(
     v.object({ messageId: v.string(), outcome: v.literal("sent"), streamId: v.string() }),
     v.object({ messageId: v.optional(v.string()), outcome: v.literal("duplicate"), streamId: v.optional(v.string()) }),
@@ -57,6 +62,7 @@ const vSendResult = v.union(
         outcome: v.union(
             v.literal("busy"),
             v.literal("context_unsupported"),
+            v.literal("earlier_session"),
             v.literal("fork_pending"),
             v.literal("left_organization"),
             v.literal("locked"),
@@ -77,6 +83,8 @@ const vSendResult = v.union(
 export interface SendToHostInput {
     /** The app built the text (the pull-request guide's prompt): saved as no typing of the person's (`queueHostTurn`). */
     appWritten?: boolean;
+    /** An edit or a resend of an earlier prompt of this thread: the new prompt is saved beside it, and becomes the leaf. */
+    fromMessageId?: string;
     /** The person's own send (`/hosts/send`): the turn may carry their account guidance (`lib/host-context-send.ts`). The guide's send and a worker's brief do not yet. */
     hostContext?: boolean;
     /** The caller's verified active organization, unset in the personal space. A thread filed under one is capped by that one. */
@@ -201,9 +209,17 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
         return { outcome: "turn_running" as const };
     }
 
-    // A commit of this chat's files is on its way on this computer: a turn that edits them meanwhile would be committed and pushed with it.
-    if (await hasOpenCommit(ctx, session.deviceId, threadId, now)) {
+    // A commit or a restore of this chat's files is on its way on this computer: a turn that edits them meanwhile would be committed and pushed with the
+    // commit, or read and write the files the restore replaces.
+    if (await hasOpenFileWork(ctx, session.deviceId, threadId, now)) {
         return { outcome: "busy" as const };
+    }
+
+    // An edit or a resend goes back to an earlier prompt of the newest session; judged here, before the rate limit and before anything is written.
+    const target = args.fromMessageId === undefined ? undefined : await editTargetOf(ctx, thread, session, args.fromMessageId);
+
+    if (target !== undefined && target.outcome !== "ok") {
+        return { outcome: EDIT_REFUSALS[target.outcome] };
     }
 
     const limited = await checkRateLimit(ctx, `hosts/send:${args.plan}`, { key: userId });
@@ -235,10 +251,28 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     // The handoff is earlier conversation, sent ahead of the prompt: it is cleaned the same way.
     const pendingHandoff = await pendingHandoffOf(ctx, thread);
     const handoff = pendingHandoff === undefined ? undefined : stripHiddenText(pendingHandoff).text;
+    // Files were put back from a checkpoint since the agent's last turn: ONE fixed notice rides this prompt, joined after any handoff. Together they count
+    // against the call's input cap, which refuses the send (`too_large`), never cuts either. It is cleared when the agent opens this turn (`ingest.ts`).
+    const restoreNotice = session.restoreNoticePending === true ? RESTORE_NOTICE : undefined;
     // After every check above, and only now: the read is skipped for any computer that does not take guidance. A turn the guard refuses
     // below wrote nothing, so the session's stamp is not moved by it.
     const context = args.hostContext === true ? await hostContextForTurn(ctx, { session, thread, userId }, now) : undefined;
-    const queued = await queueHostTurn(ctx, { appWritten: args.appWritten, context, handoff, session, taintedBy: args.taintedBy, text, threadId, userId }, now);
+    const queued = await queueHostTurn(
+        ctx,
+        {
+            appWritten: args.appWritten,
+            context,
+            handoff,
+            parentMessageId: target?.outcome === "ok" ? target.parentId : undefined,
+            restoreNotice,
+            session,
+            taintedBy: args.taintedBy,
+            text,
+            threadId,
+            userId,
+        },
+        now,
+    );
 
     if ("error" in queued) {
         const outcomes = {
@@ -260,6 +294,8 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
 
 export const sendToHost = internalMutation
     .input({
+        // An edit or a resend of an earlier prompt of this thread (`editTargetOf`): the new prompt is saved beside it.
+        fromMessageId: v.optional(v.string().max(MAX_LENGTH.id)),
         // An admin acting as the person (the verified sign-in's mark, `getSessionOrganizationForCap`): their send carries no account guidance.
         impersonated: v.optional(v.boolean()),
         // The caller's verified active organization (`getSessionOrganizationForCap`).
@@ -282,6 +318,7 @@ const json = (body: unknown, status: number): Response => Response.json(body, { 
 const STATUS: Record<string, number> = {
     busy: 429,
     context_unsupported: 409,
+    earlier_session: 409,
     fork_pending: 409,
     left_organization: 403,
     locked: 403,
@@ -319,7 +356,13 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
         return json({ error: "malformed" }, 400);
     }
 
-    const { requestId, text: rawText, threadId, unlockProof } = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+    const {
+        fromMessageId,
+        requestId,
+        text: rawText,
+        threadId,
+        unlockProof,
+    } = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
     // Hidden characters go before the cap and the empty check, so both apply to the text sent. No client can skip this.
     const text = typeof rawText === "string" ? stripHiddenText(rawText).text : rawText;
 
@@ -330,6 +373,7 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
         requestId.length === 0 ||
         requestId.length > MAX_LENGTH.id ||
         threadId.length > MAX_LENGTH.id ||
+        (fromMessageId !== undefined && (typeof fromMessageId !== "string" || fromMessageId.length === 0 || fromMessageId.length > MAX_LENGTH.id)) ||
         text.trim() === "" ||
         text.length > MAX_SEND_CHARS ||
         (unlockProof !== undefined && (typeof unlockProof !== "string" || unlockProof.length > MAX_LENGTH.short))
@@ -371,6 +415,7 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
     const organizationId = placed.organizationId ?? undefined;
 
     const result = await context.runMutation(internal.acp.send.sendToHost, {
+        fromMessageId,
         impersonated: placed.impersonating === true,
         organizationId,
         plan,

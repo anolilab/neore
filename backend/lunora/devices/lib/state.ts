@@ -9,6 +9,7 @@ import {
     ACP_TOOLS,
     DEVICE_CLAIM_WINDOW_MS,
     DEVICE_ONLINE_WINDOW_MS,
+    MIN_CHECKPOINT_PROTOCOL,
     MIN_COMMIT_PROTOCOL,
     MIN_CONTEXT_PROTOCOL,
     MIN_DEVICE_PROTOCOL,
@@ -16,6 +17,11 @@ import {
     MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
 } from "./constants";
+
+/** The calls that answer when their work ends, long after the claim window: they keep their open-call slot until their deadline. */
+const LONG_RUNNING_ACP_TOOLS: ReadonlySet<string> = new Set(["acp_clone", "acp_commit", "acp_restore"]);
+
+export const isLongRunningAcpCall = (toolName: string): boolean => LONG_RUNNING_ACP_TOOLS.has(toolName);
 
 /** Whether the computer reported (in its signed manifest) a protocol older than the backend still serves. Unreported is not outdated. */
 export const isDeviceOutdated = (device: Pick<Doc<"devices">, "hostProtocol">): boolean =>
@@ -46,6 +52,13 @@ export const isWorktreeCapable = (device: DeviceKind): boolean =>
  * Unreported is NOT capable: an older build drops the key and would commit in the shared folder.
  */
 export const isWorktreeCommitCapable = (device: DeviceKind): boolean => isWorktreeCapable(device) && (device.hostProtocol ?? 0) >= MIN_WORKTREE_COMMIT_PROTOCOL;
+
+/**
+ * Whether file checkpoints may be used on this computer: the desktop app itself (not a server over SSH, not a machine paired by code: neither has a window
+ * for the folder's switch) that reported a protocol which answers `acp_restore`. Unreported is NOT capable: an older build never signs a result for it.
+ */
+export const isCheckpointCapable = (device: DeviceKind): boolean =>
+    isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_CHECKPOINT_PROTOCOL;
 
 /** Why no files ticket is signed for a folder of this device: not the desktop app itself, a build without the ticket check, or the folder's switch off. */
 type FilesRefusal = "outdated" | "switched_off" | "unpaired";

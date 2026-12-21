@@ -15,7 +15,7 @@ import type { QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { vCapabilityReport } from "../lib/capability-report";
 import type { AgentState } from "./lib/agent-state";
-import { vAcpOptionResult, vAcpSessionStatus, vAgentUsage, vHostEvent, vWorktreeState } from "./validators";
+import { vAcpOptionResult, vAcpSessionStatus, vAgentUsage, vCheckpointStateRecord, vHostEvent, vLastRestore, vWorktreeState } from "./validators";
 
 const BATCH = 200;
 
@@ -74,6 +74,20 @@ const vExportAgentState = v.object({
     usage: v.optional(vAgentUsage),
 });
 
+/** The checkpoints of a session as the export carries them: the prompt's message, the time, how each state was recorded and how a restore ended. Never an id the computer names one by, and no path exists to export. */
+const vExportCheckpoint = v.object({
+    after: v.optional(vCheckpointStateRecord),
+    before: vCheckpointStateRecord,
+    capturedAt: v.number(),
+    lastRestore: v.optional(vLastRestore),
+    messageId: v.string(),
+    state: v.union(v.literal("expired"), v.literal("ready"), v.literal("restored")),
+    turnId: v.string(),
+});
+
+/** Checkpoints exported per session: the computer keeps 100 per folder, and the rows are dropped after 29 days. */
+const EXPORT_CHECKPOINTS_PER_SESSION = 200;
+
 const vExportSession = v.object({
     agentKey: v.string(),
     agentLabel: v.string(),
@@ -82,6 +96,7 @@ const vExportSession = v.object({
     // When the agent's report was observed: the time the stored values are dated by.
     agentStateAt: v.optional(v.number()),
     capabilities: v.optional(vCapabilityReport),
+    checkpoints: v.optional(v.array(vExportCheckpoint)),
     createdAt: v.number(),
     folderLabel: v.string(),
     importedTurns: v.optional(v.number()),
@@ -187,8 +202,34 @@ export const collectAcpSessionsForExport = internalQuery
             ).toSorted(compareSessionKeys);
 
             // Labels and times only: no device id, no path ever reaches the backend.
+            const checkpointsOf = new Map<string, Infer<typeof vExportCheckpoint>[]>();
+
+            for (const session of pending) {
+                const { page: checkpoints } = await ctx.db.acpCheckpoints.findMany({
+                    limit: EXPORT_CHECKPOINTS_PER_SESSION,
+                    orderBy: [{ capturedAt: "asc" }],
+                    where: { sessionId: session._id },
+                });
+
+                checkpointsOf.set(
+                    session._id as string,
+                    checkpoints.map(({ after: last, before: first, capturedAt, lastRestore, messageId, state, turnId }) => {
+                        return {
+                            before: first,
+                            capturedAt,
+                            messageId,
+                            state,
+                            turnId,
+                            ...(last !== undefined && { after: last }),
+                            ...(lastRestore !== undefined && { lastRestore }),
+                        };
+                    }),
+                );
+            }
+
             const rows = pending.map(
                 ({
+                    _id,
                     agentKey,
                     agentLabel,
                     agentState,
@@ -208,6 +249,8 @@ export const collectAcpSessionsForExport = internalQuery
                     worktreeReason,
                     worktreeState,
                 }) => {
+                    const checkpoints = checkpointsOf.get(_id as string);
+
                     return {
                         agentKey,
                         agentLabel,
@@ -215,6 +258,7 @@ export const collectAcpSessionsForExport = internalQuery
                         folderLabel,
                         status,
                         threadId: threadId as string,
+                        ...(checkpoints !== undefined && checkpoints.length > 0 && { checkpoints }),
                         ...(agentState !== undefined && { agentState: exportedAgentState(agentState) }),
                         ...(agentStateAt !== undefined && { agentStateAt }),
                         ...(capabilities !== undefined && { capabilities: withoutModelList(capabilities) }),
@@ -371,8 +415,11 @@ export const deleteUserAcpSessions = internalMutation
     .output(v.object({ hasMore: v.boolean() }))
     .mutation(async ({ args: { userId }, ctx }) => {
         const { page } = await ctx.db.acpSessions.findMany({ limit: BATCH, where: { userId } });
+        const { page: checkpoints } = await ctx.db.acpCheckpoints.findMany({ limit: BATCH, where: { userId } });
 
         await Promise.all(page.map(async (row) => await ctx.db.delete("acpSessions", row._id)));
+        // The rows hold no path (`schema.ts`); any list of paths a dry run left is on its call, which the devices module erases with the account.
+        await Promise.all(checkpoints.map(async (row) => await ctx.db.delete("acpCheckpoints", row._id)));
 
-        return { hasMore: page.length >= BATCH };
+        return { hasMore: page.length >= BATCH || checkpoints.length >= BATCH };
     });

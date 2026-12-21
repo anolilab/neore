@@ -34,7 +34,7 @@ import { openPullRequestForCommit } from "./lib/commit-pr";
 import { ACP_CLEARED } from "./lib/constants";
 import { onAcpCallEnded } from "./lib/calls";
 import { commitReasonOf, checkCommitInput, COMMIT_CANCELLED_REASON, COMMIT_PATHS_MAX, COMMIT_PATH_MAX_BYTES, parseCommitDetail } from "./lib/commit-input";
-import { hasOpenCommit } from "./lib/open-commit";
+import { hasOpenFileWork } from "./lib/open-calls";
 import { sessionOfThread } from "./lib/sessions";
 import { HOST_START_OUT_OF_SCOPE } from "./lib/start";
 import { ownHostThread } from "./lib/host-thread";
@@ -129,7 +129,8 @@ export const commitAndPush = authMutation
         }
 
         // One commit at a time in this thread. A pending call past its claim window can no longer be claimed, so it does not count.
-        if (await hasOpenCommit(ctx, session.deviceId, args.threadId, ctx.now)) {
+        // A restore of this chat's files is on its way too: the commit would stage files it is about to replace.
+        if (await hasOpenFileWork(ctx, session.deviceId, args.threadId, ctx.now)) {
             return { reason: "busy" as const, sent: false };
         }
 

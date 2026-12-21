@@ -2,6 +2,7 @@ import { LunoraError } from "lunorash/server";
 
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { setActiveLeafHandler } from "../../agent/branches";
 import { addMessagesHandler } from "../../agent/messages";
 import { appWrittenTextPart } from "../../chat/lib/attached-text";
 import { createHostStream } from "../../chat/streaming/persistent/host";
@@ -32,6 +33,10 @@ export const queueHostTurn = async (
         context?: HostContextForTurn;
         /** What an agent that took the thread over is told first (`pending-handoff.ts`): sent in the call, never saved as the user's message. */
         handoff?: string;
+        /** An edit or a resend of an earlier prompt: the row the new prompt hangs off (`BRANCH_ROOT` for the first), so it is saved beside the original and becomes the leaf. */
+        parentMessageId?: string;
+        /** The one fixed notice that files were restored (`restore-notice.ts`), sent with the call after any handoff and never saved as the user's message. */
+        restoreNotice?: string;
         session: Doc<"acpSessions">;
         /** Untrusted content the text carries; signed into the call so the computer never offers "Always allow" for the turn. */
         taintedBy?: ReadonlyArray<DeviceTaintSource>;
@@ -41,7 +46,7 @@ export const queueHostTurn = async (
     },
     now: number,
 ): Promise<{ error: Extract<AcpCallResult, { error: string }>["error"] } | { messageId: string; streamId: Id<"persistentStreams">; turnId: string }> => {
-    const { appWritten, handoff, session, taintedBy, text, threadId, userId } = args;
+    const { appWritten, handoff, parentMessageId, restoreNotice, session, taintedBy, text, threadId, userId } = args;
     const turnId = crypto.randomUUID();
     let carried = args.context !== undefined && args.context.text !== "" ? args.context : undefined;
     const send = async (guidance: HostContextForTurn | undefined) => {
@@ -54,7 +59,7 @@ export const queueHostTurn = async (
                 deviceId: session.deviceId,
                 input: {
                     sessionId: session.hostSessionId,
-                    text: handoff ? `${handoff}\n\n${text}` : text,
+                    text: [handoff, restoreNotice, text].filter((part) => part !== undefined && part !== "").join("\n\n"),
                     turnId,
                     ...(guidance && { context: guidance.text }),
                 },
@@ -89,6 +94,7 @@ export const queueHostTurn = async (
     const { messages } = await addMessagesHandler(ctx, {
         fromUser: true,
         messages: [{ message: { content: appWritten === true ? [appWrittenTextPart(text)] : text, role: "user" }, status: "success" }],
+        ...(parentMessageId !== undefined && { parentMessageId }),
         threadId,
         userId,
     });
@@ -98,10 +104,16 @@ export const queueHostTurn = async (
         throw new LunoraError("INTERNAL", "The prompt was not saved");
     }
 
+    // A prompt saved beside an earlier one becomes the thread's leaf, as an edited prompt does (`saveEditedSiblingHandler`): through the agent module's own write.
+    if (parentMessageId !== undefined) {
+        await setActiveLeafHandler(ctx, { messageId: prompt._id as Id<"messages">, threadId });
+    }
+
     const streamId = await createHostStream(
         ctx,
         {
             carriesHandoff: Boolean(handoff),
+            carriesRestoreNotice: Boolean(restoreNotice),
             context: carried && { digest: carried.digest, stamp: carried.stamp },
             hostState: "accepted",
             messageId: prompt._id,

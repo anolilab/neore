@@ -33,6 +33,7 @@ export const createHostStream = async (
     ctx: Pick<MutationCtx, "db">,
     stream: {
         carriesHandoff?: boolean;
+        carriesRestoreNotice?: boolean;
         /** The guidance the turn's prompt carried and the stamp it was read under: the session records them at the turn's first agent event. */
         context?: { digest: string; stamp: string };
         hostState: HostState;
@@ -44,7 +45,7 @@ export const createHostStream = async (
     },
     now: number,
 ): Promise<Id<"persistentStreams">> => {
-    const { carriesHandoff, context, hostState, messageId, regenerate, threadId, turnId, userId } = stream;
+    const { carriesHandoff, carriesRestoreNotice, context, hostState, messageId, regenerate, threadId, turnId, userId } = stream;
     const expiresAt = now + HOST_STREAM_IDLE_MS;
     const runSeq = await takeThreadRunSeq(ctx.db, threadId as Id<"threads">);
     const streamId = await ctx.db.insert("persistentStreams", {
@@ -60,6 +61,7 @@ export const createHostStream = async (
         userId,
         ...(regenerate && { hostRegenerate: true }),
         ...(carriesHandoff && { carriesHandoff: true }),
+        ...(carriesRestoreNotice && { carriesRestoreNotice: true }),
         ...(context && { contextDigest: context.digest, contextStamp: context.stamp }),
     });
 

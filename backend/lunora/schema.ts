@@ -13,7 +13,17 @@ import { paymentExtension } from "@lunora/payment";
 import { MAX_THREAD_TITLE_INSTRUCTIONS_LENGTH } from "@neore/ai/constants";
 import { defineSchema, defineTable, v } from "lunorash/server";
 
-import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason, vHostEvent, vHostState, vWorktreeState } from "./acp/validators";
+import {
+    vAcpAgentState,
+    vAcpOptionResult,
+    vAcpSessionStatus,
+    vCheckpointStateRecord,
+    vHostEndReason,
+    vHostEvent,
+    vHostState,
+    vLastRestore,
+    vWorktreeState,
+} from "./acp/validators";
 import { vAgentRef } from "./agent/agent-switch-validators";
 import { shareCardTriggers } from "./agent/share-card-triggers";
 import { threadSearchMessageTriggers, threadSearchTriggers } from "./agent/thread-search-triggers";
@@ -205,6 +215,38 @@ export const schema = defineSchema({
         .index("by_kind", ["kind"])
         .index("by_cleanup_key", ["cleanupKey"], { unique: true }),
 
+    // One turn's file checkpoint on a paired computer (`acp/lib/checkpoint-rows.ts`, `acp/checkpoints.ts`): which message's turn, which computer, folder and
+    // worktree (ids, never a path), and what each state held (a status, the fixed reason it was not recorded, a file count). `checkpointId` is the random
+    // handle the computer names the checkpoint by. Never a path, a tree id or file content: those stay on the computer, and the only place a list of paths
+    // sits here is a dry run's call output, until it is acknowledged or ten minutes pass. Erased and exported with the session (`acp/gdpr.ts`).
+    acpCheckpoints: defineTable({
+        after: v.optional(vCheckpointStateRecord),
+        before: vCheckpointStateRecord,
+        capturedAt: v.number(),
+        checkpointId: v.string(),
+        deviceId: v.id("devices"),
+        folderId: v.string(),
+        // How the latest restore from this checkpoint ended.
+        lastRestore: v.optional(vLastRestore),
+        // The prompt's own message row: what the web names a checkpoint by.
+        messageId: v.string(),
+        // The latest dry run asked for from this checkpoint: its list is the call's output until acknowledged or cleared, so a revoke or a delete clears that call too.
+        planCallId: v.optional(v.id("deviceCalls")),
+        sessionId: v.id("acpSessions"),
+        state: v.union(v.literal("ready"), v.literal("expired"), v.literal("restored")),
+        threadId: v.id("threads"),
+        turnId: v.string(),
+        userId: v.string(),
+        worktreeId: v.optional(v.string()),
+    })
+        .shardBy("userId")
+        .index("by_checkpointId", ["checkpointId"])
+        .index("by_threadId_messageId", ["threadId", "messageId"])
+        .index("by_deviceId", ["deviceId"])
+        .index("by_sessionId", ["sessionId"])
+        .index("by_userId", ["userId"])
+        .index("by_capturedAt", ["capturedAt"]),
+
     // One coding-agent session on a paired device (`acp/`): the thread it runs
     // in, which agent and folder (labels only; paths never leave the desktop) and
     // what it reported at the handshake. `hostSessionId` is the desktop's own id
@@ -259,6 +301,10 @@ export const schema = defineSchema({
         // The session was opened from an agent session saved earlier or forked from one (`acp_start` with a saved or forked id): the
         // computer cannot know what that context holds, so it allows the session's requests only in its own window. Unset: a fresh one.
         restored: v.optional(v.boolean()),
+        // Files were put back from a checkpoint and the agent has not been told yet: the next prompt sent from the app carries the one fixed notice
+        // (`acp/lib/restore-notice.ts`), and the turn's `turn_start` clears this (`carriesRestoreNotice`). Set by a restore that ended `restored` or
+        // `partly_restored`; a restore cannot end while a turn is live, so no turn is in flight when it is set.
+        restoreNoticePending: v.optional(v.boolean()),
         status: vAcpSessionStatus,
         // The untrusted content the agent was handed when it took over (`agent/thread-summary-taint.ts`), signed onto every
         // prompt it is sent. Unset: it was handed none.
@@ -2767,6 +2813,8 @@ export const schema = defineSchema({
         beatAt: v.optional(v.number()),
         // The turn's prompt carried a handoff; `turn_start` is the proof the agent received it (`acpSessions.handoffSentAt`).
         carriesHandoff: v.optional(v.boolean()),
+        // The turn's prompt carried the notice that files were restored; `turn_start` clears `acpSessions.restoreNoticePending`.
+        carriesRestoreNotice: v.optional(v.boolean()),
         // The turn's prompt carried account guidance for the agent: its digest and the stamp it was read under. The session records both at the
         // turn's first agent event (`ingest.ts`), the proof the agent received it; a turn that ends before that records nothing.
         contextDigest: v.optional(v.string()),
