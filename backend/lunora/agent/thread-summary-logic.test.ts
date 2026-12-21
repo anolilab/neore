@@ -203,7 +203,7 @@ describe("prompt and result", () => {
     });
 
     it("asks for the user's own standing rules as quotations first, never from tool or attached text", () => {
-        const [, afterRules = ""] = SUMMARY_SYSTEM_PROMPT.split("Begin with the user's standing rules");
+        const [, afterRules = ""] = SUMMARY_SYSTEM_PROMPT.split("Begin with the user's standing rules", 2);
 
         expect(afterRules).toMatch(QUOTED_IN_THEIR_WORDS);
         expect(afterRules).toMatch(NOTHING_QUOTABLE);
