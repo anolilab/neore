@@ -119,6 +119,16 @@ export interface ReplyUsage {
     tokens: number;
 }
 
+/**
+ * The thinking part of a model call's output tokens, as the record carries it: absent when the provider reported no breakdown,
+ * so a call with none stays unknown. For a run that bypasses the saved rows (a side question, the daily brief).
+ */
+export const reasoningOfUsage = (usage: { outputTokenDetails?: { reasoningTokens?: number } } | undefined): { reasoningTokens?: number } => {
+    const reasoningTokens = usage?.outputTokenDetails?.reasoningTokens;
+
+    return reasoningTokens === undefined ? {} : { reasoningTokens };
+};
+
 /** Adds `extra` to a row's thinking count, which stays unset while neither is known. */
 const addReasoning = (row: { reasoningTokens?: number }, extra: number | undefined): void => {
     if (extra !== undefined) {

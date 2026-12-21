@@ -11,6 +11,7 @@ import {
     foldSkillTotals,
     HEATMAP_DAYS,
     isDayKey,
+    reasoningOfUsage,
     PROJECT_SKILL_KEY,
     remainderOf,
     repliesByOrder,
@@ -205,6 +206,14 @@ describe("thinking tokens in a reply's record", () => {
         expect(projects).toHaveLength(1);
         expect(projects[0]?.reasoningTokens).toBe(6);
         expect(attributionRows([{ costMicrodollars: 1, date: "2026-09-01", projectKey: "q", replies: 1, tokens: 5 }])[0]).not.toHaveProperty("reasoningTokens");
+    });
+
+    it("is read from a model call's usage by the paths that bypass the saved rows, absent when not reported", () => {
+        expect(reasoningOfUsage({ outputTokenDetails: { reasoningTokens: 12 } })).toStrictEqual({ reasoningTokens: 12 });
+        expect(reasoningOfUsage({ outputTokenDetails: { reasoningTokens: 0 } })).toStrictEqual({ reasoningTokens: 0 });
+        expect(reasoningOfUsage({ outputTokenDetails: {} })).toStrictEqual({});
+        expect(reasoningOfUsage({})).toStrictEqual({});
+        expect(reasoningOfUsage(undefined)).toStrictEqual({});
     });
 
     it("is in the account export only for a row that has it", () => {

@@ -58,7 +58,7 @@ import { chatLogger } from "../lib/logger";
 import { gatewayFetch } from "../lib/services";
 import { MAX_LENGTH } from "../lib/validators";
 import { isWorkerThread } from "../sub-agents/functions";
-import { DEFAULT_SKILL_KEY, usageDayOf } from "../usage/activity-logic";
+import { DEFAULT_SKILL_KEY, reasoningOfUsage, usageDayOf } from "../usage/activity-logic";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { isAgentRunError, loadUserProviderKeys, resolveRunModel } from "./lib/agent-run";
 import { defaultModelUnderRules, readsImagesAndCallsTools } from "../lib/utility-model";
@@ -439,6 +439,7 @@ export const askAside = authAction
                     threadId,
                     tokens: result.totalUsage?.totalTokens ?? 0,
                     userId,
+                    ...reasoningOfUsage(result.totalUsage),
                 };
 
                 // No usage read here, so none can refuse or hold up the answer: the thread's own shard reads its project as
