@@ -176,6 +176,11 @@ export interface CommandOptions {
     refused?: (send: LapsedSend, reason: string) => void;
 }
 
+/** An error from a receipt write that failed after the file was replaced, and only making that durable failed: the file now holds the new content. */
+const renamedError = (cause: unknown): Error => Object.assign(new Error("the receipt log was replaced but its folder could not be synced", { cause }), { renamed: true });
+
+const isRenamed = (error: unknown): boolean => error instanceof Error && "renamed" in error;
+
 export const ACCEPTED = "accepted";
 /** The reason a send with account guidance is refused while the person's switch for it is off; the core refuses with the same token. */
 export const CONTEXT_OFF = "context_off";
@@ -588,34 +593,42 @@ export class HostCommands {
         try {
             await this.persist();
             this.revoking.delete(call.callId);
-        } catch {
+        } catch (error) {
             // The outcome is still signed. Without it on disk, a redelivery after a restart reads as carried out
             // (or, for a command acted on, runs again from its envelope: see the header on the window).
-            if (retained) {
-                return await this.interruptedInstead(call.callId);
-            }
+            return await this.afterFailedWrite(call.callId, outcome, error, retained);
         }
 
         return outcome;
     }
 
     /**
-     * A restore's result is advertised as replayable only once it is durable, so when its receipt could not be written the answer is `interrupted`: now, on a
-     * redelivery and after a restart. The write may have failed after its rename (the directory sync), leaving the result on disk: the receipt is written
-     * again as `interrupted`, so what a restart reads is what was answered. If that fails too, either the first write never reached the rename (the disk
-     * still says `interrupted`) or this one did, and then it says so too.
+     * A restore's result is advertised as replayable only once it is durable, so when its receipt could not be written the answer is `interrupted`, and the
+     * answer sent must be what a restart reads. If the write failed before the receipt file was replaced, the disk still holds the receipt the call was
+     * received with: `interrupted`. If it failed after (the folder sync), the disk holds the result, so the receipt is written again as `interrupted`;
+     * when that write fails before its own replacement the disk still holds the result, and then the result is the answer.
      */
-    private async interruptedInstead(callId: string): Promise<string> {
+    private async afterFailedWrite(callId: string, result: string, failure: unknown, retained: boolean): Promise<string> {
         const receipt = this.receipts.get(callId);
 
-        if (receipt !== undefined) {
-            receipt.refusal = RESTORE_INTERRUPTED;
+        if (!retained || receipt === undefined) {
+            return result;
+        }
+
+        receipt.refusal = RESTORE_INTERRUPTED;
+
+        if (!isRenamed(failure)) {
+            return RESTORE_INTERRUPTED;
         }
 
         try {
             await this.persist();
-        } catch {
-            // Nothing newer than the content of a rename that happened can be on disk.
+        } catch (error) {
+            if (!isRenamed(error)) {
+                receipt.refusal = result;
+
+                return result;
+            }
         }
 
         return RESTORE_INTERRUPTED;
@@ -882,6 +895,11 @@ export class HostCommands {
         }
 
         await rename(`${receiptFile}.tmp`, receiptFile);
-        await syncDirectory(path.dirname(receiptFile));
+
+        try {
+            await syncDirectory(path.dirname(receiptFile));
+        } catch (error) {
+            throw renamedError(error);
+        }
     }
 }

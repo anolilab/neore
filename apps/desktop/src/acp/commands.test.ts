@@ -15,7 +15,7 @@ import { acceptedWith, COMMIT_INTERRUPTED, HELD, HostCommands, isAcpEnvelope, RE
 
 /** Set by a test to make the sync of the receipt's folder fail, the last step of a write, after the new receipt has been renamed into place. */
 const injected = vi.hoisted(() => {
-    return { directorySync: false };
+    return { directorySync: false, refuseTemporary: false, thenRefuseTemporary: false };
 });
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -25,7 +25,14 @@ vi.mock("node:fs/promises", async (importOriginal) => {
         ...original,
         open: (async (...arguments_: Parameters<typeof original.open>) => {
             if (injected.directorySync && arguments_[1] === "r") {
+                // From here on the next write cannot even start: its temporary file is refused.
+                injected.refuseTemporary = injected.thenRefuseTemporary;
+
                 throw new Error("EIO");
+            }
+
+            if (injected.refuseTemporary && String(arguments_[0]).endsWith(".tmp")) {
+                throw new Error("ENOSPC");
             }
 
             return await original.open(...arguments_);
@@ -1279,6 +1286,40 @@ describe("a restore", () => {
 
         expect(outcomeOf(afterRestart)).toBe(RESTORE_INTERRUPTED);
         expect(listOf(afterRestart)).toBeUndefined();
+    });
+
+    it("answers with the result the disk holds when the folder sync failed and the second write could not start, so a restart reads what was answered", async () => {
+        const APPLIED = JSON.stringify({ counts: { restored: 3, skipped: 1 }, phrase: "restored" });
+        const command = { ...RESTORE, dryRun: false, planToken: "a".repeat(64) };
+        const commands = make([], {
+            apply: () => {
+                injected.directorySync = true;
+                injected.thenRefuseTemporary = true;
+
+                return { keep: true, list: APPLIED };
+            },
+        });
+
+        try {
+            const first = await commands.execute(restore("r9", command), "sig");
+            const again = await commands.execute(restore("r9", command), "sig");
+
+            expect(outcomeOf(first)).toBe("accepted");
+            expect(listOf(first)).toBe(APPLIED);
+            expect(listOf(again)).toBe(APPLIED);
+        } finally {
+            injected.directorySync = false;
+            injected.refuseTemporary = false;
+            injected.thenRefuseTemporary = false;
+        }
+
+        const restarted = make([]);
+
+        await restarted.recover();
+
+        const afterRestart = await restarted.execute(restore("r9", command), "sig");
+
+        expect(listOf(afterRestart)).toBe(APPLIED);
     });
 
     it("is refused with a word the backend reads as a failure when the core will not sign the document", async () => {
