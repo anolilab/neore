@@ -130,7 +130,19 @@ const summaryLines = (file: BaselineFile): string[] =>
         return `${set.agent} ${set.set} (${String(set.tasks)} tasks): turns ${shown(set.turns)}; tokens ${shown(set.tokens)}`;
     });
 
-export const evalCommand = async (env: NodeJS.ProcessEnv, log: (line: string) => void = () => {}, probe?: ToolProbe): Promise<CommandResult> => {
+export const evalCommand = async (
+    env: NodeJS.ProcessEnv,
+    log: (line: string) => void = () => {},
+    probe?: ToolProbe,
+    platform: NodeJS.Platform = process.platform,
+): Promise<CommandResult> => {
+    // The desktop starts no coding agent on Windows yet (`acpSupported`), so every run there would fail to start: say so before the first one.
+    if (platform === "win32") {
+        throw new Error(
+            "the eval's agent runs are not supported on Windows yet: only its checks run there (`eval:acp:verify`), until the first-party agent's Windows start is wired into the runner",
+        );
+    }
+
     const mode = env.EVAL_ACP_MODE ?? "dry";
     const settings = resolveMode(env);
     const comparison = comparisonNamed(env, settings.arms) ?? settings.comparison;

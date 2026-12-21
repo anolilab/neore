@@ -1,16 +1,19 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import { loadTasks, REQUIRED, SET_NAMES, tasksOfSet, validateTasks } from "./tasks";
 import { expectCheckDecides, expectExitZeroCheatFails, required } from "./test-support";
-import { prepareWorkdir, removeWorkdir, toolProblems } from "./workspace";
+import { checkCommand, copyTree, prepareWorkdir, removeWorkdir, toolProblems } from "./workspace";
 
 const tasks = loadTasks();
-const NAMES_A_TOOL = /^(python3|cargo) is not installed or does not run \(needed by \d+ of the selected tasks, such as /u;
+const PYTHON_COMMAND = /^python3?$/u;
+const NAMES_A_TOOL = /^(python3?|cargo) is not installed or does not run \(needed by \d+ of the selected tasks, such as /u;
 // The long-running tasks run their slow process inside the check (about 20 seconds): they are verified by the verify command.
-const nodeTasks = tasks.filter((candidate) => candidate.check.endsWith(".mjs") && !candidate.tags.includes("long-running"));
+// The Rust checks are Node scripts too, but each is a cold cargo build: they run in the verify command as well.
+const nodeTasks = tasks.filter((candidate) => candidate.check.endsWith(".mjs") && !candidate.tags.includes("long-running") && !candidate.tags.includes("rs"));
 const slices = SET_NAMES.filter((name) => name !== "all");
 const taskNamed = (id: string) =>
     required(
@@ -46,6 +49,16 @@ describe("the task set", () => {
         expect(tasksOfSet(tasks, "s6").some((task) => task.tags.includes("alternating"))).toBe(true);
     });
 
+    it("starts every check with Node or Python, never a shell", () => {
+        for (const task of tasks) {
+            const { command } = checkCommand(task.check);
+
+            expect(task.check.endsWith(".mjs") ? command === process.execPath : PYTHON_COMMAND.test(command), task.id).toBe(true);
+        }
+
+        expect(() => checkCommand("check.sh")).toThrow("no way to run");
+    });
+
     it("tells what is missing", () => {
         expect(validateTasks(tasks.slice(0, 5)).join("\n")).toContain("at least 36 are required");
         expect(validateTasks(tasks.filter((task) => !task.tags.includes("alternating"))).join("\n")).toContain("alternating");
@@ -62,6 +75,47 @@ describe("the task set", () => {
             expect(existsSync(path.join(workdir, "check.mjs"))).toBe(false);
         } finally {
             removeWorkdir(workdir);
+        }
+    });
+
+    it("keeps a Rust task's hidden tests out of the agent's working copy too", () => {
+        const workdir = prepareWorkdir(taskNamed("rs-01-count-words"));
+
+        try {
+            expect(existsSync(path.join(workdir, "hidden.rs"))).toBe(false);
+            expect(existsSync(path.join(workdir, "tests", "hidden.rs"))).toBe(false);
+            expect(existsSync(path.join(workdir, "src", "words.rs"))).toBe(true);
+        } finally {
+            removeWorkdir(workdir);
+        }
+    });
+
+    it("gives every copied file the current time, so a build tool that compares times sees a solution copied over a built tree", () => {
+        const from = mkdtempSync(path.join(tmpdir(), "neore-eval-copy-from-"));
+        const to = mkdtempSync(path.join(tmpdir(), "neore-eval-copy-to-"));
+
+        try {
+            mkdirSync(path.join(from, "src"));
+            mkdirSync(path.join(from, "target"));
+            writeFileSync(path.join(from, "src", "words.rs"), "// solved\n");
+            writeFileSync(path.join(from, "target", "left-out"), "");
+
+            const longAgo = new Date("2001-01-01T00:00:00Z");
+
+            utimesSync(path.join(from, "src", "words.rs"), longAgo, longAgo);
+
+            const before = Date.now();
+
+            copyTree(from, to);
+
+            const copied = path.join(to, "src", "words.rs");
+
+            expect(readFileSync(copied, "utf8")).toBe("// solved\n");
+            expect(statSync(copied).mtimeMs).toBeGreaterThanOrEqual(before - 1000);
+            expect(existsSync(path.join(to, "target"))).toBe(false);
+        } finally {
+            rmSync(from, { force: true, recursive: true });
+            rmSync(to, { force: true, recursive: true });
         }
     });
 

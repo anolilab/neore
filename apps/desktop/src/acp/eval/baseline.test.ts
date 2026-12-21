@@ -77,6 +77,7 @@ describe("the baseline file", () => {
     const file = buildBaseline({ detect: quick, mode: "dry", now: new Date("2026-12-20T10:00:00Z"), records, runsPerTask: 5, tasks });
 
     it("has a row per task and agent, with its cost and its variance, all finite and positive", () => {
+        expect(file.platform).toBe(process.platform);
         expect(file.rows).toHaveLength(tasks.length * 2);
 
         for (const row of file.rows) {

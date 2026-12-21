@@ -9,6 +9,6 @@
     "s4a",
     "outline"
   ],
-  "check": "check.sh",
+  "check": "check.mjs",
   "timeoutMs": 60000
 }

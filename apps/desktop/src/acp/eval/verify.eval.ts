@@ -2,17 +2,25 @@
  * `pnpm --filter @neore/desktop eval:acp:verify`: the checks of every task, with the toolchains they need. Each check must fail on
  * the untouched copy and pass with the reference answer, and must not be passed by code that ends its own process with exit code 0.
  * The Python and cargo checks are cold builds, so they are here and not in the ordinary test run (`tasks.test.ts` runs the Node
- * ones); CI and reviewers run this. A task whose toolchain is missing is skipped, and its name says which.
+ * ones); CI and reviewers run this. A task whose toolchain is missing is skipped, and its name says which, unless
+ * `NEORE_REQUIRE_EVAL_TOOLS=1` is set (the CI job sets it): then a toolchain that does not run fails the file, so a job cannot go green
+ * without running the checks it names.
  *
  * It runs under Vitest with no time limit (`vitest.eval.config.ts`): cargo's first build and the slow-process tasks take a while.
  */
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { loadTasks } from "./tasks";
 import { expectCheckDecides, expectExitZeroCheatFails, required } from "./test-support";
-import { toolProblem } from "./workspace";
+import { toolProblem, toolProblems } from "./workspace";
 
 const tasks = loadTasks();
+
+describe("the toolchains", () => {
+    it.runIf(process.env.NEORE_REQUIRE_EVAL_TOOLS === "1")("every toolchain the checks need runs here, so no task is skipped", () => {
+        expect(toolProblems(tasks)).toEqual([]);
+    });
+});
 
 describe.concurrent("every check decides", () => {
     for (const task of tasks) {

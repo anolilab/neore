@@ -239,7 +239,7 @@ describe("a check that cannot run is this machine's failure, not the agent's", (
     const left = (task: EvalTask): string[] => readdirSync(tmpdir()).filter((name) => name.startsWith(`neore-eval-${task.id}`));
 
     it("records a check that exits 127 as unjudged, leaves it out of the statistics and still removes the working copy", async () => {
-        const task = taskWithCheck("check.sh", "exit 127\n");
+        const task = taskWithCheck("check.mjs", "process.exit(127);\n");
         const records = await runEval({ arms: quiet, budget: { maxRuns: 10 }, requireCost: true, runs: 1, tasks: [task] });
 
         expect(records[0].checkError).toContain("not installed");
@@ -259,7 +259,7 @@ describe("a check that cannot run is this machine's failure, not the agent's", (
     });
 
     it("stops, and carries the runs so far, when checks keep failing to run", async () => {
-        const task = taskWithCheck("check.sh", "exit 127\n");
+        const task = taskWithCheck("check.mjs", "process.exit(127);\n");
         const stop = await failureOf(runEval({ arms: quiet, budget: { maxRuns: 10 }, consecutiveErrorLimit: 2, requireCost: true, runs: 3, tasks: [task] }));
 
         expect((stop as EvalStopError).reason).toBe("agent-errors");
@@ -276,6 +276,12 @@ describe("a check that cannot run is this machine's failure, not the agent's", (
             "python3 is not installed or does not run (needed by 1 of the selected tasks, such as py-01-negative-stock); cargo is not installed or does not run (needed by 1 of the selected tasks, such as rs-01-count-words)",
         );
         expect(readdirSync(out)).toEqual([]);
+    });
+});
+
+describe("an eval run on Windows", () => {
+    it("is refused up front: the checks run there, an agent does not start yet", async () => {
+        await expect(evalCommand({}, undefined, undefined, "win32")).rejects.toThrow("not supported on Windows yet");
     });
 });
 

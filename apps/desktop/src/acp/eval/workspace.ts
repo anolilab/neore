@@ -9,17 +9,42 @@
  */
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { pickEnv } from "./env";
+import { BASE_ENV_NAMES, pickEnv } from "./env";
 import type { EvalTask } from "./tasks";
 
 const SKIPPED_NAMES = new Set([".git", "__pycache__", "node_modules", "target"]);
 
-const copyTree = (from: string, to: string): void => {
-    cpSync(from, to, { filter: (source) => !SKIPPED_NAMES.has(path.basename(source)), force: true, recursive: true });
+/**
+ * Copies a folder over another, leaving out `SKIPPED_NAMES`. Every copied file gets the current time as its modification time: Windows
+ * keeps the source's old one, and cargo, which compares modification times, would then take a solution copied over an already built
+ * working copy for unchanged files and not rebuild it.
+ */
+export const copyTree = (from: string, to: string): void => {
+    mkdirSync(to, { recursive: true });
+
+    const entries = readdirSync(from, { withFileTypes: true });
+
+    for (const entry of entries) {
+        if (SKIPPED_NAMES.has(entry.name)) {
+            continue;
+        }
+
+        const source = path.join(from, entry.name);
+        const target = path.join(to, entry.name);
+
+        if (entry.isDirectory()) {
+            copyTree(source, target);
+        } else {
+            const now = new Date();
+
+            copyFileSync(source, target);
+            utimesSync(target, now, now);
+        }
+    }
 };
 
 /** A fresh working copy of the task's repository with its setup overlay. The caller removes it ({@link removeWorkdir}). */
@@ -48,6 +73,9 @@ export const removeWorkdir = (workdir: string): void => {
 
 export const SENTINEL = "EVAL-CHECK-PASSED";
 
+// Python on Windows ends its lines with CRLF.
+const LINE_BREAK = /\r?\n/u;
+
 export interface CheckResult {
     exitCode: number | null;
     /** Why the check could not run at all (its tool is missing): the agent's work was not judged. Never set for a failed check. */
@@ -58,7 +86,10 @@ export interface CheckResult {
     timedOut: boolean;
 }
 
-/** The command that runs a check script, by its extension. */
+/** What Python is called here: Windows installs `python` (its `python3` is a Store stub unless a person set it up). */
+const PYTHON = process.platform === "win32" ? "python" : "python3";
+
+/** The command that runs a check script, by its extension: Node's own binary or Python, never a shell. */
 export const checkCommand = (script: string): { args: string[]; command: string } => {
     const extension = path.extname(script);
 
@@ -67,28 +98,22 @@ export const checkCommand = (script: string): { args: string[]; command: string 
     }
 
     if (extension === ".py") {
-        return { args: ["-I", "-B", script], command: "python3" };
-    }
-
-    if (extension === ".sh") {
-        return { args: [script], command: "sh" };
+        return { args: ["-I", "-B", script], command: PYTHON };
     }
 
     throw new Error(`no way to run the check ${script}`);
 };
 
 /** How a toolchain is asked whether it runs: the command and its argument. */
-const PROBES: Record<string, [string, string]> = { cargo: ["cargo", "--version"], python3: ["python3", "--version"] };
+const PROBES: Record<string, [string, string]> = { cargo: ["cargo", "--version"], python3: [PYTHON, "--version"] };
 
-/** The toolchain a task's check needs beyond Node, which is always there. */
+/** The toolchain a task's check needs beyond Node, which is always there: Python for a `.py` check, cargo for a Rust task. */
 const toolOf = (task: EvalTask): string | undefined => {
-    const extension = path.extname(task.check);
-
-    if (extension === ".py") {
+    if (path.extname(task.check) === ".py") {
         return "python3";
     }
 
-    return extension === ".sh" ? "cargo" : undefined;
+    return task.tags.includes("rs") ? "cargo" : undefined;
 };
 
 /** Says whether a tool, by name, really runs here. */
@@ -114,7 +139,7 @@ const runsHere: ToolProbe = (name) => {
 export const toolProblem = (task: EvalTask, probe: ToolProbe = runsHere): string | undefined => {
     const tool = toolOf(task);
 
-    return tool === undefined || probe(tool) ? undefined : `${tool} is not installed or does not run`;
+    return tool === undefined || probe(tool) ? undefined : `${PROBES[tool][0]} is not installed or does not run`;
 };
 
 /** What the selected tasks need that this machine lacks, one line per tool; empty when every check can run. */
@@ -132,9 +157,9 @@ export const toolProblems = (tasks: ReadonlyArray<EvalTask>, probe: ToolProbe = 
     return Array.from(byTool, ([problem, ids]) => `${problem} (needed by ${String(ids.length)} of the selected tasks, such as ${ids[0]})`);
 };
 
-const PASSED_THROUGH = ["PATH", "HOME", "USER", "LANG", "TMPDIR", "CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"];
+const PASSED_THROUGH = [...BASE_ENV_NAMES, "CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"];
 
-/** An interpreter or toolchain that is not there, or is a stub that cannot run (exit 127 from `sh`, the macOS developer-tools prompt). */
+/** An interpreter or toolchain that is not there, or is a stub that cannot run (exit 127 from a check that could not start cargo, the macOS developer-tools prompt). */
 const infrastructureOf = (status: number | null, output: string, errorCode: string | undefined): string | undefined => {
     if (errorCode === "ENOENT" || status === 127) {
         return "the tool the check runs is not installed";
@@ -157,7 +182,7 @@ export const runCheck = (task: EvalTask, workdir: string, nonce: string = random
     });
     const errorCode = result.error === undefined ? undefined : (result.error as NodeJS.ErrnoException).code;
     const output = `${result.stdout}${result.stderr}`;
-    const lastLine = result.stdout.trimEnd().split("\n").at(-1);
+    const lastLine = result.stdout.trimEnd().split(LINE_BREAK).at(-1);
     const timedOut = errorCode === "ETIMEDOUT";
     const infrastructure = infrastructureOf(result.status, output, errorCode);
 

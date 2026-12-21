@@ -9,6 +9,6 @@
     "s4b",
     "long-running"
   ],
-  "check": "check.sh",
+  "check": "check.mjs",
   "timeoutMs": 120000
 }

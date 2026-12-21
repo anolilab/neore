@@ -11,7 +11,7 @@
     "rs",
     "s3a"
   ],
-  "check": "check.sh",
+  "check": "check.mjs",
   "timeoutMs": 60000,
   "minModelCalls": 60,
   "design": "Four or fewer prompts in ONE session; each prompt builds on the last, so a long context must keep every earlier rule."

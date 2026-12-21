@@ -6,21 +6,29 @@ for the desktop's host channel is `apps/desktop/src/acp/eval/`.
 
 ```text
 evals/coding/
-├── lib.mjs              # helper the TypeScript checks import
+├── lib.mjs              # helpers the Node checks import (`load()`, `pass()`)
+├── rust.mjs             # `rustCheck()`: what the ten Rust checks share
 ├── repos/<repo>/        # the fixture repositories: no dependencies, no network, nothing installed
 │   ├── ts-tasks/        #   Node strips the types: `node --test`
 │   ├── py-inventory/    #   standard library only: `python3 -m unittest discover -s tests`
 │   └── rs-textkit/      #   no crates: `cargo test --offline`
 └── tasks/<id>/
     ├── task.json        # id, repo, prompts (all sent in ONE session, in order), tags, check, timeoutMs
-    ├── check.{mjs,py,sh}# decides success; offline and deterministic
+    ├── check.{mjs,py}   # decides success; offline and deterministic; run by Node or Python, never a shell
+    ├── hidden.rs        # a Rust task: the hidden tests the check copies to tests/hidden.rs (never in the agent's copy)
     ├── setup/           # optional: copied over the repository before the agent starts
     └── solution/        # the reference answer: copied over the working copy to prove the check can pass
 ```
 
 The agent's working copy holds the repository and `setup/` only: the check and the reference answer stay in the task folder.
-A check reads the working copy from `EVAL_WORKDIR`. The Rust checks write their tests into `tests/hidden.rs` of the working
-copy and run `cargo test --offline`.
+A check reads the working copy from `EVAL_WORKDIR`. The Rust checks (`rustCheck()` in `rust.mjs`) copy the task's `hidden.rs` to `tests/hidden.rs` of
+the working copy and run `cargo test --offline`.
+
+**Platforms.** The runner starts a check with the `node` that runs it, or with Python (`python3`, and `python` on Windows); no check needs
+a shell, so every check runs on Linux, macOS and Windows (`eval:acp:verify`). **Agent runs do not:** the desktop starts no coding agent on
+Windows yet, so `eval:acp` refuses there until the first-party agent's Windows start is wired into the runner (a later step, the S1 eval).
+A baseline file records the `platform` it was made on. A Rust check is `rustCheck(import.meta.url)` (`rust.mjs`) over the task's `hidden.rs`.
+Fixture files keep LF line endings on every platform (`.gitattributes`), so a Windows checkout changes nothing a check depends on.
 
 ## What makes a check pass
 
@@ -32,7 +40,7 @@ need the test run's summary line (`test result: ok. N passed`), which a test bin
 
 A check that cannot run at all (exit 127, a missing interpreter, the macOS developer-tools stub) is not the agent's failure: the
 run is recorded with a `checkError`, left out of every statistic, counted in `unstartedRuns`, and the file is not complete. The
-eval asks each toolchain (`python3 --version`, `cargo --version`) for the selected tasks before the first run, and refuses to
+eval asks each toolchain (`python3 --version`, or `python` on Windows, and `cargo --version`) for the selected tasks before the first run, and refuses to
 start when one does not run.
 
 Residual cheats, left open on purpose: code that runs inside the check's own interpreter can still reach the check's state (a
@@ -69,12 +77,12 @@ EVAL_ACP_TASKS=ts-01-tag-case,s6 EVAL_ACP_RUNS=2 pnpm --filter @neore/desktop ev
 ```
 
 The eval needs the workspace packages built first (`pnpm build:packages`): the runner drives the desktop's own ACP client, which
-imports them. Its checks need `node`, `python3` and (for the Rust tasks) `cargo`.
+imports them. Its checks need `node`, Python (`python3`; `python` on Windows) and (for the Rust tasks) `cargo`.
 
 **The fixtures are verified by their own command**, `pnpm --filter @neore/desktop eval:acp:verify`: every check must fail on the
 untouched copy and pass with the reference answer, and an exit-0 cheat must fail. The Python and cargo checks are cold builds and
 two checks wait on a 20-second process, so the ordinary test run (`pnpm --filter @neore/desktop test`) verifies only the quick
-Node checks; CI and reviewers run the verify command. A task whose toolchain is missing is skipped, and its name says which.
+Node checks; CI and reviewers run the verify command. A task whose toolchain is missing is skipped, and its name says which; with `NEORE_REQUIRE_EVAL_TOOLS=1` (CI sets it) a missing toolchain fails instead.
 
 A **live** run (`EVAL_ACP_MODE=live`) starts real agents and spends money. It will not start without an agents file
 (`EVAL_ACP_AGENTS`, format in `live.ts`), a run budget (`EVAL_ACP_MAX_RUNS`) and a cost budget (`EVAL_ACP_MAX_COST_USD`). It
@@ -125,5 +133,5 @@ third of its runs) or loops at all. A fixture that every agent solves in a few c
 ## Adding a task
 
 Add a folder with `task.json`, a check that ends with the sentinel (`pass()` in `lib.mjs`, the last `print` of a Python check, the
-last `echo` of a shell check) and a `solution/`. `eval:acp:verify` runs every check twice (it must fail on the pristine copy and
+`rustCheck()` for a Rust one) and a `solution/`. `eval:acp:verify` runs every check twice (it must fail on the pristine copy and
 pass with the reference answer), and `validateTasks` holds the set to the plan's counts.

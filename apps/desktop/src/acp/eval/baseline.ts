@@ -109,6 +109,8 @@ export interface BaselineFile {
     definitions: Record<string, string>;
     detect: DetectParams & { method: string };
     mode: Mode;
+    /** The operating system the checks ran on (`process.platform`). */
+    platform: NodeJS.Platform;
     /** The bars, the set each is judged on, the success rule and the gateable limit this file was made under (`policy.ts`). */
     policy: typeof POLICY;
     /** What is wrong with the file as a baseline (`validateBaseline`); empty when it is one. A live run fails on any. */
@@ -437,6 +439,7 @@ export const buildBaseline = (input: BuildInput): BaselineFile => {
             method: "the plan's keep rule simulated on log-normal task levels and run noise; the smallest true reduction on a grid kept in `power` of the experiments",
         },
         mode: input.mode,
+        platform: process.platform,
         policy: POLICY,
         records: [...input.records],
         rows: rowsOf(input.records, input.tasks),

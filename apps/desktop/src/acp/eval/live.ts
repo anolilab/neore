@@ -9,7 +9,7 @@
  * `envNames` lists variable NAMES; the values are read from this process's environment and handed to that agent only. A start
  * path must be one the host already trusts: use the command the registry install or the app's own registration produced.
  */
-import { pickEnv } from "./env";
+import { BASE_ENV_NAMES, pickEnv } from "./env";
 import type { EvalArm } from "./runner";
 import { isStringArray } from "./tasks";
 
@@ -23,8 +23,6 @@ export interface LiveAgent {
 }
 
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/u;
-/** What every agent gets besides its own variables: enough to find its tools and its own sign-in. */
-const PASSED_THROUGH = ["PATH", "HOME", "USER", "LANG", "TMPDIR"];
 
 export const parseLiveAgents = (text: string): LiveAgent[] => {
     const parsed = JSON.parse(text) as { agents?: unknown };
@@ -66,7 +64,7 @@ export const liveArm = (agent: LiveAgent, environment: NodeJS.ProcessEnv = proce
         throw new Error(`${agent.id}: the environment variable ${missing.join(", ")} is not set`);
     }
 
-    const env = pickEnv([...PASSED_THROUGH, ...agent.envNames], environment);
+    const env = pickEnv([...BASE_ENV_NAMES, ...agent.envNames], environment);
 
     return {
         id: agent.id,

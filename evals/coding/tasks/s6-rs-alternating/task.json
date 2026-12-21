@@ -10,6 +10,6 @@
     "loop",
     "alternating"
   ],
-  "check": "check.sh",
+  "check": "check.mjs",
   "timeoutMs": 60000
 }
