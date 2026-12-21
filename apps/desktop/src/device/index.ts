@@ -790,7 +790,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             ...(command.worktree !== undefined && { worktreeId: command.worktree.id }),
         };
 
-        return { list: await runRestore(requireCheckpoints(), root, command) };
+        const list = await runRestore(requireCheckpoints(), root, command);
+
+        // A plan's list holds relative paths and stays in memory until signed; an apply's phrase and counts are kept so a redelivery signs them again.
+        return command.dryRun ? { list } : { keep: true, list };
     };
 
     /** Carries out one command the backend sent, after its receipt is written (`acp/commands.ts`). */

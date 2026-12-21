@@ -1156,7 +1156,7 @@ describe("a restore", () => {
         expect(open()).not.toContain("secret-name");
     });
 
-    it("signs a redelivery after a lost answer without the document, and does not act again", async () => {
+    it("signs a redelivery of a plan after a lost answer without the list, and does not act again", async () => {
         let attempts = 0;
         const commands = make([], {
             apply: () => {
@@ -1172,6 +1172,28 @@ describe("a restore", () => {
 
         expect(listOf(again)).toBeUndefined();
         expect(attempts).toBe(1);
+    });
+
+    it("keeps an apply's phrase and counts in the receipt, and signs them again on a redelivery after a lost answer", async () => {
+        const APPLIED = JSON.stringify({ counts: { restored: 3, skipped: 1 }, phrase: "restored" });
+        let attempts = 0;
+        const command = { ...RESTORE, dryRun: false, planToken: "a".repeat(64) };
+        const commands = make([], {
+            apply: () => {
+                attempts += 1;
+
+                return { keep: true, list: APPLIED };
+            },
+        });
+
+        const first = await commands.execute(restore("r6", command), "sig");
+        // A restart in between: the receipt log is all that is left.
+        const again = await make([]).execute(restore("r6", command), "sig");
+
+        expect(listOf(first)).toBe(APPLIED);
+        expect(listOf(again)).toBe(APPLIED);
+        expect(attempts).toBe(1);
+        expect(open()).not.toContain("secret-name");
     });
 
     it("is refused with a fixed phrase, the same way on a redelivery", async () => {

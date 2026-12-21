@@ -136,8 +136,13 @@ export interface AppliedCall {
     threadId?: string;
 }
 
-/** `apply` carried out a restore and answers with its closed document (`checkpoints/answer.ts`). Held in memory until it is signed: it may hold paths, so no receipt keeps it. */
+/**
+ * `apply` carried out a restore and answers with its closed document (`checkpoints/answer.ts`). A plan's list may hold paths, so it is held in
+ * memory until it is signed and no receipt keeps it; an apply's document (a phrase and two counts, `keep`) is kept in the receipt like a commit's
+ * detail, so a redelivery after a lost answer signs the same result.
+ */
 export interface Answered {
+    keep?: true;
     list: string;
 }
 
@@ -344,17 +349,11 @@ export class HostCommands {
         const prepared = JSON.parse(core.acpPrepare(envelope, signature)) as Prepared;
         const outcome = await this.outcomeOf(prepared, envelope, signature);
         const detail = detailOf(outcome);
-        const list = this.lists.get(prepared.callId);
+        const list = outcome === ACCEPTED ? this.takeList(prepared.callId) : undefined;
 
-        this.lists.delete(prepared.callId);
-
-        if (outcome === ACCEPTED && list !== undefined) {
-            try {
-                return JSON.parse(core.acpSignList(envelope, signature, list)) as Signed;
-            } catch {
-                // A document the core will not sign is never sent as it is: the call is refused with a word the backend reads as a failure.
-                return JSON.parse(core.acpSign(envelope, signature, "failed")) as Signed;
-            }
+        // A restore's document: the plan's list held in memory, or an apply's phrase and counts kept in the receipt as the detail.
+        if (list !== undefined || (detail !== undefined && parsedEnvelope(envelope).tool === "acp_restore")) {
+            return this.signList(envelope, signature, (list ?? detail) as string);
         }
 
         return JSON.parse(detail === undefined ? core.acpSign(envelope, signature, outcome) : core.acpSignDetail(envelope, signature, detail)) as Signed;
@@ -442,6 +441,25 @@ export class HostCommands {
         }
     }
 
+    private takeList(callId: string): string | undefined {
+        const list = this.lists.get(callId);
+
+        this.lists.delete(callId);
+
+        return list;
+    }
+
+    private signList(envelope: string, signature: string, body: string): Signed {
+        const { core } = this.options;
+
+        try {
+            return JSON.parse(core.acpSignList(envelope, signature, body)) as Signed;
+        } catch {
+            // A document the core will not sign is never sent as it is: the call is refused with a word the backend reads as a failure.
+            return JSON.parse(core.acpSign(envelope, signature, "failed")) as Signed;
+        }
+    }
+
     private async replayAfter(before: Promise<unknown> | undefined): Promise<void> {
         await before;
         await this.replayAll();
@@ -524,8 +542,12 @@ export class HostCommands {
         }
 
         if (typeof outcome !== "string" && "list" in outcome) {
-            this.lists.set(call.callId, outcome.list);
-            outcome = ACCEPTED;
+            if (outcome.keep === true) {
+                outcome = acceptedWith(outcome.list);
+            } else {
+                this.lists.set(call.callId, outcome.list);
+                outcome = ACCEPTED;
+            }
         }
 
         if (typeof outcome !== "string") {

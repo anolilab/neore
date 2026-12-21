@@ -485,13 +485,14 @@ export class AcpManager {
                 const resumeFields = remote === undefined ? {} : savedSessionFields(remote);
                 const { observer } = this.options;
                 const hostFields = folderInfo === undefined || observer === undefined ? {} : { hostInfo: { agentKey, agentLabel, ...folderInfo }, observer };
-                // A session the backend sees, on this computer's own folders: its turns are recorded when the folder's switch is on.
+                // A session the backend sees, on this computer's own folders has a root: a restore of it waits for the session, whatever records its turns.
                 const { checkpoints, folderIsRemote } = this.options;
-                const recording = CHECKPOINT_POSTING && folderIsRemote !== true;
-                const checkpointRoot: CheckpointRoot | undefined =
-                    !recording || checkpoints === undefined || folderInfo === undefined || observer === undefined
+                const root: CheckpointRoot | undefined =
+                    folderIsRemote === true || folderInfo === undefined || observer === undefined
                         ? undefined
                         : { folderId: folderInfo.folderId, path: plan.cwd, ...(folderInfo.worktreeId !== undefined && { worktreeId: folderInfo.worktreeId }) };
+                // Its turns are recorded when posting is on, the platform has checkpoints and this manager has a recorder.
+                const recorded = root !== undefined && checkpoints !== undefined && CHECKPOINT_POSTING && process.platform !== "win32";
                 let created: AgentSession;
 
                 try {
@@ -500,7 +501,7 @@ export class AcpManager {
                         agentLabel,
                         appVersion: this.options.appVersion,
                         cancelGraceMs: this.options.cancelGraceMs,
-                        ...(checkpoints !== undefined && checkpointRoot !== undefined && { checkpoints: checkpointsOf(checkpoints, checkpointRoot) }),
+                        ...(recorded && { checkpoints: checkpointsOf(checkpoints, root) }),
                         folder: plan.cwd,
                         folderIsRemote: this.options.folderIsRemote,
                         forkSourceBusy: (source) => this.sourceTakingTurn(agentKey, source),
@@ -536,8 +537,8 @@ export class AcpManager {
 
                 this.sessions.set(created.id, created);
 
-                if (checkpointRoot !== undefined) {
-                    this.roots.set(created, checkpointRoot);
+                if (root !== undefined) {
+                    this.roots.set(created, root);
                 }
 
                 if (hooks !== undefined) {

@@ -28,7 +28,7 @@ const after = (id: string): CheckpointEvent => {
     return { fileCount: 3, id, kind: "checkpoint", state: "after", status: "recorded" };
 };
 
-const open = async (options: { checkpoints?: SessionCheckpoints; folderIsRemote?: boolean } = {}) => {
+const open = async (options: { cancelGraceMs?: number; checkpoints?: SessionCheckpoints; folderIsRemote?: boolean } = {}) => {
     const calls: string[] = [];
     const opened: HostSessionInfo[] = [];
     const observer: SessionObserver = {
@@ -142,17 +142,25 @@ describe("a session that records the folder around its turns", () => {
         expect(calls[4]).toBe("turnStarted");
     });
 
-    it("does not send the prompt when a Stop comes while the folder is being recorded, and ends the turn as cancelled with its after state", async () => {
+    it("does not send the prompt when a Stop comes while the folder is being recorded, tells the agent nothing, and ends the turn as cancelled with its after state", async () => {
         const { checkpoints, release, seen } = gated();
-        const { calls, promptSent, session } = await open({ checkpoints });
+        // A grace period far shorter than the capture: a Stop that armed the agent's grace timer would end the session before the capture is done.
+        const { agent, calls, promptSent, session } = await open({ cancelGraceMs: 30, checkpoints });
 
         session.send("say hi");
         await expect.poll(() => seen.length).toBe(1);
         session.cancel();
+        await new Promise((resolve) => {
+            setTimeout(resolve, 150);
+        });
+
+        expect(session.snapshot().status).toBe("busy");
+
         release();
         await expect.poll(() => session.snapshot().status).toBe("idle");
 
         expect(promptSent()).toBe(false);
+        expect(agent.written.some((frame) => frame.method === "session/cancel")).toBe(false);
         expect(calls).toEqual(["turnStarted", "checkpoint:before:recorded", "checkpoint:after:recorded", "turnEnded:cancelled"]);
     });
 

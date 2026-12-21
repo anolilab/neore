@@ -149,6 +149,18 @@ describe("a manager that records turns", () => {
         manager.killAll();
     });
 
+    it("still says its root is busy when no recorder is attached, as when posting is switched off: a restore waits for the turn either way", async () => {
+        const manager = make();
+        const id = await manager.startSession("fake", "Fake", scratch.work);
+
+        manager.send(id, "say hi");
+
+        expect(manager.rootBusy({ folderId: "folder-1" })).toBe(true);
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+        expect(manager.rootBusy({ folderId: "folder-1" })).toBe(false);
+        manager.killAll();
+    });
+
     it("holds the hooks of the root's sessions quiet and lets go, for a root with no session too", async () => {
         const manager = make({ checkpoints: recorder() });
 

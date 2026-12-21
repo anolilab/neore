@@ -377,16 +377,7 @@ export class TurnChannel {
                 break;
             }
             case "refused": {
-                // A post that held only checkpoints is dropped, never the turn: its output and end are queued behind it and go on.
-                if (inflight.events.every((event) => event.kind === "checkpoint")) {
-                    this.host.log("[acp-host] the backend refused a file checkpoint; no more are posted for this turn");
-                    this.checkpointsRefused = true;
-                    this.inflight = undefined;
-                    this.attempts = 0;
-                    this.pending = this.pending.filter((event) => event.kind !== "checkpoint");
-                    this.pendingJson = this.pending.reduce((sum, event) => sum + jsonLength(event), 0);
-                    this.afterAck();
-
+                if (this.dropRefusedCheckpoints(inflight)) {
                     break;
                 }
 
@@ -414,6 +405,26 @@ export class TurnChannel {
                 this.schedule(jitteredBackoff(this.attempts, this.host.random));
             }
         }
+    }
+
+    /**
+     * A post that held only checkpoints was refused (a receiver that predates the event): it is dropped, never the turn, and no more are queued.
+     * False for anything else, including a keepalive with nothing in it, which is the channel's own to give up on.
+     */
+    private dropRefusedCheckpoints(inflight: Inflight): boolean {
+        if (inflight.events.length === 0 || inflight.events.some((event) => event.kind !== "checkpoint")) {
+            return false;
+        }
+
+        this.host.log("[acp-host] the backend refused a file checkpoint; no more are posted for this turn");
+        this.checkpointsRefused = true;
+        this.inflight = undefined;
+        this.attempts = 0;
+        this.pending = this.pending.filter((event) => event.kind !== "checkpoint");
+        this.pendingJson = this.pending.reduce((sum, event) => sum + jsonLength(event), 0);
+        this.afterAck();
+
+        return true;
     }
 
     /** The backend said where it is. A probe learns its position this way; anything else resends from there. */

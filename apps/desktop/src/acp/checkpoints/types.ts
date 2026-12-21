@@ -32,7 +32,7 @@ export interface Stamp {
 /** What the last component must be when a write replaces it. */
 export type Expect = "absent" | "any" | { is: Stamp };
 
-/** The posted shape of a state, for the slice that wires it into turns. */
+/** The posted shape of a state (`AgentSession` hands it to the observer, which posts it as its own event). */
 export interface CheckpointEvent {
     fileCount?: number;
     id: string;

@@ -240,6 +240,32 @@ describe("a turn's file checkpoints waiting to be posted", () => {
         expect(logs.some((line) => line.includes("file checkpoint"))).toBe(true);
     });
 
+    it("still ends the channel when the backend refuses a keepalive with nothing in it", async () => {
+        vi.useFakeTimers();
+        const { host: recorded } = recordingHost();
+        let finished = 0;
+        let answered = 0;
+        const host: ChannelHost = {
+            ...recorded,
+            finished: () => {
+                finished += 1;
+            },
+            // The turn's start is accepted; the empty keepalive that follows it is refused.
+            send: async (): Promise<PostResult> => {
+                answered += 1;
+
+                return answered === 1 ? { ended: false, kind: "ok", next: 1 } : { kind: "refused" };
+            },
+        };
+        const channel = new TurnChannel(host, "sess-1", "turn-1", "thread-1", false);
+
+        channel.enqueue({ kind: "turn_start", text: "fix it" });
+        await vi.advanceTimersByTimeAsync(40_000);
+
+        expect(answered).toBe(2);
+        expect(finished).toBe(1);
+    });
+
     it("still ends the channel when a post with the turn's own output is refused", async () => {
         vi.useFakeTimers();
         const { host: recorded } = recordingHost();

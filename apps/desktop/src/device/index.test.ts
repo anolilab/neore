@@ -267,6 +267,9 @@ const makeCore = () => {
         acpSign: vi.fn((_envelope: string, _signature: string, outcome: string) =>
             JSON.stringify({ payload: JSON.stringify({ outcome }), signature: "signed" }),
         ),
+        acpSignList: vi.fn((_envelope: string, _signature: string, body: string) =>
+            JSON.stringify({ payload: JSON.stringify({ list: body, outcome: "accepted" }), signature: "signed" }),
+        ),
         acpSpawnPlanAsync: vi.fn(async (): Promise<string> => {
             throw new Error("that folder is not allowed");
         }),
@@ -415,6 +418,45 @@ describe("relay channels (the site window)", () => {
         // The core would not allow it: nothing is acted on, and the refusal is what gets signed.
         expect(core.acpSign).toHaveBeenCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "not approved on this computer");
         expect(result).toEqual({ payload: JSON.stringify({ outcome: "not approved on this computer" }), signature: "signed" });
+    });
+
+    describe("a restore of a computer's files", () => {
+        const restoreCommand = { checkpointId: `ckpt_${"e".repeat(40)}`, dryRun: true, folderId: "f1", folderLabel: "neore", folderPath: "/work", kind: "restore", selected: [] };
+        const prepared = (callId: string, extra: Record<string, unknown> = {}) =>
+            JSON.stringify({ callId, command: restoreCommand, expiresAt: Date.now() + 60_000, refusal: null, ...extra });
+        const withSwitch = (on: boolean) =>
+            core.acpView.mockReturnValue(
+                JSON.stringify({ agents: [], consents: [], envNames: [], ...(on && { folderFeatures: { f1: { checkpoints: true, worktrees: false } } }) }),
+            );
+
+        it("is refused with a fixed word while the folder's switch is off, and never reaches a store", async () => {
+            withSwitch(false);
+            core.acpPrepare.mockReturnValue(prepared("r1"));
+
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+
+            expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "not_enabled");
+            expect(core.acpSignList).not.toHaveBeenCalled();
+        });
+
+        it("is refused with a fixed word for a checkpoint this computer does not have, with the switch on", async () => {
+            withSwitch(true);
+            core.acpPrepare.mockReturnValue(prepared("r2"));
+
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+
+            expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "checkpoint_gone");
+        });
+
+        it("is not carried out under a pairing that has changed since the call was prepared", async () => {
+            withSwitch(true);
+            core.guidanceEpoch.mockReturnValue(2);
+            core.acpPrepare.mockReturnValue(prepared("r3", { guidanceEpoch: 1 }));
+
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+
+            expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "not_enabled");
+        });
     });
 
     it("answer a coding-agent request from the web through the core, and report a request that is gone", async () => {

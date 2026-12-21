@@ -328,6 +328,9 @@ export class AgentSession {
     /** The turns whose `before` state was recorded and posted: only these get an `after` (`recordAfter`). */
     private readonly checkpointed = new WeakSet<Turn>();
 
+    /** The turn whose folder is being recorded: the agent has not been given its prompt, so a Stop has nothing to cancel in the agent yet. */
+    private unsent: Turn | undefined;
+
     /** How much of each turn's text has been handed to the observer, in characters of the scrubbed text. */
     private readonly sent = new WeakMap<Turn, { text: number; thought: number }>();
 
@@ -694,7 +697,15 @@ export class AgentSession {
         }
 
         this.cancelRequested = true;
-        this.connection.notify(METHOD.cancel, { sessionId: this.agentSessionId });
+
+        // A prompt the agent was never given is not cancelled in the agent, and the agent's grace period does not run: the turn ends when its
+        // folder has been recorded (`recordBefore`), however long that takes.
+        const unsent = this.unsent === this.current;
+
+        if (!unsent) {
+            this.connection.notify(METHOD.cancel, { sessionId: this.agentSessionId });
+        }
+
         // What the turn started in a terminal stops with it, and nothing an earlier turn started.
         const cancelledTurn = this.current?.id;
 
@@ -716,13 +727,16 @@ export class AgentSession {
 
         this.children.endAll("cancelled");
 
-        this.cancelTimer ??= setTimeout(() => {
-            if (this.status !== "busy") {
-                return;
-            }
+        if (!unsent) {
+            this.cancelTimer ??= setTimeout(() => {
+                if (this.status !== "busy") {
+                    return;
+                }
 
-            this.end("the agent did not stop after you cancelled, so it was ended");
-        }, this.options.cancelGraceMs ?? DEFAULT_CANCEL_GRACE_MS);
+                this.end("the agent did not stop after you cancelled, so it was ended");
+            }, this.options.cancelGraceMs ?? DEFAULT_CANCEL_GRACE_MS);
+        }
+
         this.options.onChange();
     }
 
@@ -1118,8 +1132,12 @@ export class AgentSession {
     private async prompt(turn: Turn, context?: string): Promise<void> {
         // The turn is already started (the backend has its `turn_start`) and the session is busy: the folder is recorded before the agent hears the prompt.
         // A session that records nothing hands the prompt over in the same tick, as it always did.
-        if (this.recordsTurns() && !(await this.recordBefore(turn))) {
-            return;
+        if (this.recordsTurns()) {
+            this.unsent = turn;
+
+            if (!(await this.recordBefore(turn))) {
+                return;
+            }
         }
 
         try {
@@ -1180,6 +1198,8 @@ export class AgentSession {
             this.checkpointed.add(turn);
             this.observe((observer) => observer.checkpoint?.(this.id, turn.id, event));
         }
+
+        this.unsent = undefined;
 
         if (this.status === "ended" || this.current !== turn) {
             return false;
