@@ -33,7 +33,8 @@ pub struct Vars {
 }
 
 /// Whether a variable's value is a key or a token: a name that ends in `_KEY`, `_TOKEN`, `_SECRET` or `_PASSWORD`
-/// (`ANTHROPIC_API_KEY`, a gateway token). The starters name them so; every other name is a setting.
+/// (`ANTHROPIC_API_KEY`, a gateway token). The starters name them so; every other name is a setting. `neore code`
+/// keeps a copy of this rule (`isSecretName`, `apps/cli/src/code/process.ts`): change both together.
 pub fn is_secret_name(name: &str) -> bool {
     let name = name.to_ascii_uppercase();
 
@@ -75,7 +76,8 @@ impl Vars {
     }
 }
 
-/// The key variables the agent reads from its environment when the keys did not come on standard input.
+/// The key variables the agent reads from its environment when the keys did not come on standard input. `neore code`
+/// (`apps/cli/src/code/process.ts`, `PROVIDER_KEY_NAMES`) keeps a copy of this list: change both together.
 const KEY_NAMES: &[&str] = &["ANTHROPIC_API_KEY", "OPENAI_API_KEY"];
 
 /// The first line of `input`: one JSON object whose values are all strings. The line is consumed whatever it holds, and
