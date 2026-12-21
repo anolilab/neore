@@ -388,71 +388,57 @@ fn a_start_line_that_is_not_keys_ends_the_agent_without_answering_anything() {
 }
 
 #[test]
-fn an_agent_started_without_a_usable_policy_talks_but_every_tool_refuses() {
+fn an_agent_started_with_a_policy_that_is_not_valid_talks_but_every_tool_refuses() {
     let dir = folder("hardening-nopolicy");
 
     std::fs::write(dir.join("a.txt"), "FILE-CONTENT").unwrap();
 
-    // No policy at all, and a policy that leaves out its data folder (it must say `null` if there is none): both fail
-    // closed.
-    for policy in [None, Some(json!({ "roots": [&*dir] }))] {
-        let mock = Mock::start(vec![
-            a_tool(
-                "t1",
-                "read_file",
-                &json!({ "path": dir.join("a.txt") }).to_string(),
-                "tool_use",
-            ),
-            a_tool(
-                "t2",
-                "bash",
-                &json!({ "command": "echo ran" }).to_string(),
-                "tool_use",
-            ),
-            a_text("done", "end_turn"),
-        ]);
-        let mut run = Run::start(Start {
-            policy,
-            first_line: None,
-            env: vec![
-                ("ANTHROPIC_API_KEY", KEY.to_owned()),
-                ("ANTHROPIC_BASE_URL", mock.url.clone()),
-            ],
-        });
-        let session = run.open(&dir);
+    // A policy that leaves out its data folder (it must say `null` if there is none) fails closed. A start with no
+    // policy and no folder does not start at all (`agent_standalone`).
+    let mock = Mock::start(vec![
+        a_tool(
+            "t1",
+            "read_file",
+            &json!({ "path": dir.join("a.txt") }).to_string(),
+            "tool_use",
+        ),
+        a_tool(
+            "t2",
+            "bash",
+            &json!({ "command": "echo ran" }).to_string(),
+            "tool_use",
+        ),
+        a_text("done", "end_turn"),
+    ]);
+    let mut run = Run::start(Start {
+        policy: Some(json!({ "roots": [&*dir] })),
+        first_line: None,
+        env: vec![
+            ("ANTHROPIC_API_KEY", KEY.to_owned()),
+            ("ANTHROPIC_BASE_URL", mock.url.clone()),
+        ],
+    });
+    let session = run.open(&dir);
 
-        assert_eq!(
-            run.prompt(&session, "read it")["result"]["stopReason"],
-            "end_turn"
-        );
+    assert_eq!(
+        run.prompt(&session, "read it")["result"]["stopReason"],
+        "end_turn"
+    );
 
-        let text = tool_text(&mock);
+    let text = tool_text(&mock);
 
-        assert!(text.contains("no usable policy"), "{text}");
-        assert!(
-            !text.contains("FILE-CONTENT") && !text.contains("ran"),
-            "{text}"
-        );
+    assert!(text.contains("no usable policy"), "{text}");
+    assert!(
+        !text.contains("FILE-CONTENT") && !text.contains("ran"),
+        "{text}"
+    );
 
-        let (_, err) = run.finish();
+    let (_, err) = run.finish();
 
-        assert!(
-            err.contains("the tools are off") && !err.contains(KEY),
-            "{err}"
-        );
-    }
-}
-
-#[test]
-fn the_agent_refuses_arguments_it_does_not_know() {
-    let output = Command::new(env!("CARGO_BIN_EXE_neore-host"))
-        .args(["agent", "--extra"])
-        .env_clear()
-        .output()
-        .unwrap();
-
-    assert_eq!(output.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("usage: neore-host agent"));
+    assert!(
+        err.contains("the tools are off") && !err.contains(KEY),
+        "{err}"
+    );
 }
 
 // --- what a tool's command inherits ---------------------------------------------------------------------------------

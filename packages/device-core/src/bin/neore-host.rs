@@ -33,9 +33,10 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
 
-    // Neore's own coding agent (`device_core::agent`): ACP on stdout and stdin, diagnostics on stderr. Nothing may
-    // follow the subcommand but its one option (`--policy <json>`), which `agent::main` checks and answers with the usage
-    // line. A build without the feature has no such subcommand and prints the usual usage.
+    // Neore's own coding agent (`device_core::agent`): ACP on stdout and stdin, diagnostics on stderr. Its options
+    // (`--policy <json>`, or `--root`, `--allow-unsandboxed`, `--secrets-stdin` and `--help` for a person's own launch)
+    // are checked by `agent::main`, which answers anything else with the usage line. A build without the feature has no
+    // such subcommand and prints the usual usage.
     #[cfg(feature = "agent")]
     if std::env::args().nth(1).as_deref() == Some("agent") {
         return device_core::agent::main();

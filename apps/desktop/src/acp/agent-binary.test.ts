@@ -30,8 +30,9 @@ const findBinary = (): string | undefined => {
 
     for (const candidate of candidates) {
         if (existsSync(candidate)) {
-            // A host built without the feature has no `agent` subcommand: it prints its usage and exits with 2.
-            const probe = spawnSync(candidate, ["agent"], { input: "", timeout: 10_000 });
+            // A host built without the feature has no `agent` subcommand: it prints its usage and exits with 2. With it,
+            // `--help` answers and exits 0 (a bare `agent` start is refused: it names no folder).
+            const probe = spawnSync(candidate, ["agent", "--help"], { input: "", timeout: 10_000 });
 
             if (probe.status === 0) {
                 return candidate;
@@ -115,8 +116,11 @@ afterEach(async () => {
     scratch.dispose();
 });
 
+/** What the desktop passes: the whole policy, with the folder the session works in as its one approved root. */
+const agentArgs = (cwd: string): string[] => ["agent", "--policy", JSON.stringify({ dataDir: null, roots: [cwd] })];
+
 const plan = (cwd: string): SpawnPlan => ({
-    args: ["agent"],
+    args: agentArgs(cwd),
     command: binary ?? "",
     cwd,
     env: { ANTHROPIC_API_KEY: "sk-test-key", ANTHROPIC_BASE_URL: modelUrl, PATH: process.env.PATH ?? "" },
@@ -209,7 +213,7 @@ describe.skipIf(binary === undefined && !required)("neore-host agent", () => {
     });
 
     it("writes only frames the protocol's own schema accepts", async () => {
-        const child = spawn(binary ?? "", ["agent"], { cwd: scratch.work, env: plan(scratch.work).env, stdio: ["pipe", "pipe", "pipe"] });
+        const child = spawn(binary ?? "", agentArgs(scratch.work), { cwd: scratch.work, env: plan(scratch.work).env, stdio: ["pipe", "pipe", "pipe"] });
         const frames: Record<string, unknown>[] = [];
         const lines = createInterface({ input: child.stdout });
 

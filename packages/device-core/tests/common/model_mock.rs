@@ -33,6 +33,8 @@ pub enum Reply {
 pub struct Mock {
     pub url: String,
     pub posts: Arc<Mutex<Vec<Value>>>,
+    /// The `x-api-key` of every request, in order.
+    pub keys: Arc<Mutex<Vec<String>>>,
     pub stop: Arc<AtomicBool>,
 }
 
@@ -112,15 +114,24 @@ impl Mock {
         let posts = Arc::new(Mutex::new(Vec::new()));
         let stop = Arc::new(AtomicBool::new(false));
         let replies = Arc::new(Mutex::new(replies.into_iter().collect::<VecDeque<_>>()));
-        let (seen, halt) = (Arc::clone(&posts), Arc::clone(&stop));
+        let keys = Arc::new(Mutex::new(Vec::new()));
+        let (seen, halt, used) = (Arc::clone(&posts), Arc::clone(&stop), Arc::clone(&keys));
 
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let (seen, replies, halt) =
-                    (Arc::clone(&seen), Arc::clone(&replies), Arc::clone(&halt));
+                let (seen, replies, halt, used) = (
+                    Arc::clone(&seen),
+                    Arc::clone(&replies),
+                    Arc::clone(&halt),
+                    Arc::clone(&used),
+                );
 
                 std::thread::spawn(move || {
                     let request = read_request(&stream);
+
+                    used.lock()
+                        .unwrap()
+                        .push(request.header("x-api-key").unwrap_or_default().to_owned());
 
                     if request.first_line.starts_with("GET") {
                         let list = r#"{"data":[{"id":"m1","display_name":"Model One","name":"Model One","max_input_tokens":100000}]}"#;
@@ -142,7 +153,12 @@ impl Mock {
             }
         });
 
-        Mock { url, posts, stop }
+        Mock {
+            url,
+            posts,
+            keys,
+            stop,
+        }
     }
 
     pub fn posts(&self) -> Vec<Value> {

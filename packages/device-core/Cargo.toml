@@ -75,6 +75,11 @@ required-features = ["agent"]
 name = "agent_hardening"
 required-features = ["agent"]
 
+# A start from a person's own launch: flags and the user-level file instead of `--policy`.
+[[test]]
+name = "agent_standalone"
+required-features = ["agent"]
+
 [dev-dependencies]
 device-core = { path = ".", default-features = false, features = ["test-support"] }
 pretty_assertions = "1"
@@ -106,4 +111,4 @@ keyring = { version = "3", features = ["apple-native"], optional = true }
 [target.'cfg(windows)'.dependencies]
 # The pairing secret (`store.rs`) in the Windows credential store.
 keyring = { version = "3", features = ["windows-native"], optional = true }
-windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading"] }

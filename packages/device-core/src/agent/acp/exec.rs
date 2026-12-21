@@ -232,14 +232,22 @@ impl Agent {
             },
         }));
 
+        let until = self
+            .cfg
+            .permission_timeout
+            .map(|limit| Instant::now() + limit);
+
         loop {
             if let Some(answer) = turn.answers.remove(&request) {
                 return Ok(read_outcome(&answer, ALLOW_ID));
             }
 
-            match self.wait(turn, None) {
+            match self.wait(turn, until) {
                 Wake::Cancelled => return Err(End::Cancelled),
                 Wake::Closed => return Err(End::Closed),
+                // The permission timeout of a standalone start: no answer is a refusal, and a late one finds no waiting
+                // call and is dropped with the turn's other answers.
+                Wake::Timeout => return Ok(Outcome::Reject),
                 _ => {}
             }
         }

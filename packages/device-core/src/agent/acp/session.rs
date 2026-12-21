@@ -212,6 +212,13 @@ impl Agent {
         else {
             return self.out.send(error_frame(id, -32602, "cwd is required"));
         };
+
+        if let Some(admit) = &self.cfg.admit_cwd {
+            if let Err(reason) = admit(cwd) {
+                return self.out.send(error_frame(id, -32602, &reason));
+            }
+        }
+
         let models = match self.models() {
             Ok(models) => models,
             Err((code, message)) => return self.out.send(error_frame(id, code, &message)),

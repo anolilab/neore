@@ -23,7 +23,8 @@ pub struct Run {
 
 #[derive(Default)]
 pub struct Start<'a> {
-    /// `--policy <json>`; `None` starts the agent with no policy.
+    /// `--policy <json>`; `None` passes no `--policy` (the agent then refuses to start, unless `start_with` gives it a
+    /// launch of its own).
     pub policy: Option<Value>,
     /// The first line of standard input.
     pub first_line: Option<String>,
@@ -33,12 +34,24 @@ pub struct Start<'a> {
 
 impl Run {
     pub fn start(start: Start) -> Run {
+        let args = start
+            .policy
+            .iter()
+            .flat_map(|policy| ["--policy".to_owned(), policy.to_string()])
+            .collect::<Vec<_>>();
+
+        Run::start_with(&args, start, None)
+    }
+
+    /// A start from a person's own launch: the arguments after `agent` as given (`start.policy` is not used), in the
+    /// directory `dir` (the test's own when `None`).
+    pub fn start_with(args: &[String], start: Start, dir: Option<&Path>) -> Run {
         let mut command = Command::new(env!("CARGO_BIN_EXE_neore-host"));
 
-        command.arg("agent");
+        command.arg("agent").args(args);
 
-        if let Some(policy) = &start.policy {
-            command.arg("--policy").arg(policy.to_string());
+        if let Some(dir) = dir {
+            command.current_dir(dir);
         }
 
         command

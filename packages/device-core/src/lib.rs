@@ -37,6 +37,7 @@ pub mod agent_policy;
 #[cfg(feature = "keychain")]
 pub mod approval;
 pub mod archive;
+pub mod config_dir;
 pub mod egress;
 #[cfg(feature = "keychain")]
 pub mod engine;

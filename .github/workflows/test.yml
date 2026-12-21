@@ -737,7 +737,7 @@ jobs:
               shell: "bash"
               env:
                   NEORE_REQUIRE_SANDBOX: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
-              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent --test agent_robustness --test agent_binary --test agent_tools --test agent_guard --test agent_session --test agent_hardening && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --lib -- agent:: net::"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent --test agent_robustness --test agent_binary --test agent_tools --test agent_guard --test agent_session --test agent_hardening --test agent_standalone && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --lib -- agent:: net::"
 
             # Records whether this runner's OpenSSH can multiplex (ControlMaster), for the plan's S5 note. The
             # step fails when it cannot reach a verdict (no sshd, no login), so a broken setup gets fixed.
@@ -827,8 +827,9 @@ jobs:
                       echo "neore-host is dynamically linked" >&2
                       exit 1
                   fi
-                  # The shipped binary carries the agent: it starts and ends with its input.
-                  "$binary" agent < /dev/null
+                  # The shipped binary carries the agent: it starts (with a policy, as the desktop starts it: a bare start
+                  # refuses) and ends with its input.
+                  "$binary" agent --policy "{\"dataDir\":null,\"roots\":[\"$(mktemp -d)\"]}" < /dev/null
                   NEORE_HOST_BIN="$binary" cargo test --manifest-path "$manifest" --no-default-features --test host_stdio
 
     # Packages the desktop shell without signing, so a packager break (the xmldom override,
