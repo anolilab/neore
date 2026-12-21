@@ -36912,6 +36912,10 @@ msgstr "説明は保存されませんでした。{hostLabel} が説明を短縮
 msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."
 msgstr "デスクトップアプリは macOS、Windows、Linux で動作します。インストーラーは GitHub のデスクトップリリースに添付され、そのリリースが公開されるとそこに表示されます。"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "The desktop app's menu may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
+msgstr "デスクトップアプリのメニューが、Neore に届く前にこのキーの組み合わせを処理する場合があり、ショートカットが実行されないことがあります。保存することは可能です。"
+
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "The desktop could not complete that. Try again."
 msgstr "デスクトップでその処理を完了できませんでした。もう一度お試しください。"
@@ -43155,6 +43159,10 @@ msgstr "ブラウザーがこのサイトからローカルネットワーク上
 msgid "Your browser does not say which processor you have, so choose the matching installer below."
 msgstr "お使いのブラウザはプロセッサーの種類を示さないため、下から該当するインストーラーを選んでください。"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Your browser may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
+msgstr "お使いのブラウザが、Neore に届く前にこのキーの組み合わせを処理する場合があり、ショートカットが実行されないことがあります。保存することは可能です。"
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Your browser talks to the server on this computer directly — the prompt and reply never pass through our AI servers, and nothing is billed."
 msgstr "ブラウザーがこのコンピューター上のサーバーと直接通信します。プロンプトと返信が当社の AI サーバーを経由することはなく、課金もされません。"
@@ -43544,6 +43552,10 @@ msgstr "あなたのスナップショットのリンク"
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Your snapshot links could not be loaded."
 msgstr "スナップショットのリンクを読み込めませんでした。"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Your system may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
+msgstr "お使いのシステムが、Neore に届く前にこのキーの組み合わせを処理する場合があり、ショートカットが実行されないことがあります。保存することは可能です。"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"

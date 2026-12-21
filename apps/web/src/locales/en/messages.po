@@ -36915,6 +36915,10 @@ msgstr "The description was not saved: {hostLabel} shortened it, so it cannot be
 msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."
 msgstr "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "The desktop app's menu may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
+msgstr "The desktop app's menu may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
+
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "The desktop could not complete that. Try again."
 msgstr "The desktop could not complete that. Try again."
@@ -43158,6 +43162,10 @@ msgstr "Your browser blocked access to local network devices for this site. Allo
 msgid "Your browser does not say which processor you have, so choose the matching installer below."
 msgstr "Your browser does not say which processor you have, so choose the matching installer below."
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Your browser may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
+msgstr "Your browser may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Your browser talks to the server on this computer directly — the prompt and reply never pass through our AI servers, and nothing is billed."
 msgstr "Your browser talks to the server on this computer directly — the prompt and reply never pass through our AI servers, and nothing is billed."
@@ -43547,6 +43555,10 @@ msgstr "Your snapshot links"
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Your snapshot links could not be loaded."
 msgstr "Your snapshot links could not be loaded."
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Your system may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
+msgstr "Your system may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"

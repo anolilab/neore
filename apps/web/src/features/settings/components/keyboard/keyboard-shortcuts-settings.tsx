@@ -15,7 +15,10 @@ import * as z from "zod";
 
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
+import { detectPlatform } from "@/features/download/lib/detect-platform";
 import { findEffortConflicts } from "@/features/keyboard/lib/recorded-shortcut-converter";
+import type { ReservedChordEnvironment, ReservedChordReason } from "@/features/keyboard/lib/reserved-chords";
+import { reservedChordReason } from "@/features/keyboard/lib/reserved-chords";
 import { activeSendAndNextChord, isAllowedSendAndNextChord, isRecordableSendAndNextPress } from "@/features/keyboard/lib/send-and-next-binding";
 import { editorChordIdentity, shortcutIdentity } from "@/features/keyboard/lib/shortcut-identity";
 import { SHORTCUT_ENTRIES, TAB_SHORTCUT_CHORDS } from "@/features/keyboard/lib/shortcut-sheet";
@@ -23,6 +26,7 @@ import { useKeyboardShortcuts } from "@/features/layout/hooks/use-ui-state";
 import type { KeyboardShortcuts } from "@/features/layout/stores/ui-state-store";
 import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { useCRPC } from "@/lib/lunora/crpc";
+import { isNativeShell } from "@/lib/native/bridge";
 
 // Same rule the backend applies on save (`@neore/backend/auth/shortcut`); "" is a cleared binding.
 const DUPLICATE_SHORTCUT_MESSAGE = "Already used by another action";
@@ -250,6 +254,11 @@ const KeyboardShortcutsSettings: FC = () => {
         sidebarLeft: t`Toggle left sidebar (${defaultShortcut("sidebarLeft")})`,
         sidebarRight: t`Toggle right sidebar (${defaultShortcut("sidebarRight")})`,
     };
+    const reservedChordNotes: Record<ReservedChordReason, string> = {
+        "app-menu": t`The desktop app's menu may take this key combination before Neore sees it, so the shortcut might not run. You can still save it.`,
+        browser: t`Your browser may take this key combination before Neore sees it, so the shortcut might not run. You can still save it.`,
+        system: t`Your system may take this key combination before Neore sees it, so the shortcut might not run. You can still save it.`,
+    };
     const { keyboardShortcuts, resetKeyboardShortcuts, setKeyboardShortcuts } = useKeyboardShortcuts();
     const sendBehavior = useUIStateStore((state) => state.preferences.sendBehavior);
     // Why a stored send-and-next chord does not run the command: another action's saved shortcut is on it, or the send mode leaves it unbound
@@ -268,6 +277,13 @@ const KeyboardShortcutsSettings: FC = () => {
             ? "conflict"
             : undefined;
     };
+    // Where the page runs, read after mount: the browser and the desktop shell decide which chords are taken before the page sees them.
+    const [environment, setEnvironment] = useState<ReservedChordEnvironment | undefined>(undefined);
+
+    useEffect(() => {
+        setEnvironment({ inDesktopShell: isNativeShell(), platform: detectPlatform(navigator.userAgent, navigator.maxTouchPoints).platform });
+    }, []);
+
     const crpc = useCRPC();
 
     const { mutateAsync: updateUserSettings } = useMutation(crpc.auth.functions.updateUserSettings.mutationOptions());
@@ -476,6 +492,18 @@ const KeyboardShortcutsSettings: FC = () => {
                                                 )
                                             }
                                         </form.Subscribe>
+                                        {environment && (
+                                            // A note, not an error: the chord still saves, it may just never reach the page.
+                                            <form.Subscribe selector={(state) => reservedChordReason(state.values[key], environment)}>
+                                                {(reason) =>
+                                                    reason && (
+                                                        <span className="text-muted-foreground mt-1 block" id={`${key}-reserved`}>
+                                                            {reservedChordNotes[reason]}
+                                                        </span>
+                                                    )
+                                                }
+                                            </form.Subscribe>
+                                        )}
                                         {key === "sendAndNextThread" && (
                                             <form.Subscribe selector={(state) => inactiveReason(state.values.sendAndNextThread, state.values)}>
                                                 {(reason) =>

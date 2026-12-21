@@ -36912,6 +36912,10 @@ msgstr "La descrizione non è stata salvata: {hostLabel} l’ha accorciata, quin
 msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."
 msgstr "L'app desktop funziona su macOS, Windows e Linux. I programmi di installazione sono allegati a una release desktop su GitHub e compaiono lì quando la release viene pubblicata."
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "The desktop app's menu may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
+msgstr "Il menu dell'app desktop potrebbe intercettare questa combinazione di tasti prima che Neore la veda, quindi la scorciatoia potrebbe non funzionare. Puoi comunque salvarla."
+
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "The desktop could not complete that. Try again."
 msgstr "Il desktop non è riuscito a completarlo. Riprova."
@@ -43155,6 +43159,10 @@ msgstr "Il tuo browser ha bloccato l'accesso ai dispositivi della rete locale pe
 msgid "Your browser does not say which processor you have, so choose the matching installer below."
 msgstr "Il browser non indica quale processore hai, quindi scegli il programma di installazione corrispondente qui sotto."
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Your browser may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
+msgstr "Il browser potrebbe intercettare questa combinazione di tasti prima che Neore la veda, quindi la scorciatoia potrebbe non funzionare. Puoi comunque salvarla."
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Your browser talks to the server on this computer directly — the prompt and reply never pass through our AI servers, and nothing is billed."
 msgstr "Il tuo browser comunica direttamente con il server su questo computer: il prompt e la risposta non passano mai dai nostri server di IA e non viene addebitato nulla."
@@ -43544,6 +43552,10 @@ msgstr "I tuoi link di istantanea"
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Your snapshot links could not be loaded."
 msgstr "Impossibile caricare i tuoi link delle istantanee."
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Your system may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
+msgstr "Il sistema potrebbe intercettare questa combinazione di tasti prima che Neore la veda, quindi la scorciatoia potrebbe non funzionare. Puoi comunque salvarla."
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"
