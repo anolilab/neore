@@ -104,6 +104,14 @@ describe(PaneTabStrip, () => {
         expect(screen.getByRole("tab", { name: FLAKY }).getAttribute("aria-controls")).toBe("panel");
     });
 
+    it("hands out an element for the focused pane's chat actions, so the strip is the pane's header", () => {
+        const actionsSlotRef = vi.fn();
+
+        render(<PaneTabStrip actionsSlotRef={actionsSlotRef} canClosePane info={INFO} isFocused pane={PANE} paneKey="p" panelId="panel" {...handlers()} />);
+
+        expect(actionsSlotRef).toHaveBeenCalledWith(expect.any(HTMLDivElement));
+    });
+
     it("links every tab to the panel, and marks only the displayed chat selected", () => {
         render(<Strip handlers={handlers()} />);
 

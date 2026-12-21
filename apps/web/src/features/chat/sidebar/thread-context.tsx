@@ -69,7 +69,7 @@ const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ 
     const totalTokens = usage?.totalTokens ?? 0;
 
     return (
-        <section aria-label={t`Context`} className="surface-raised overflow-hidden rounded-xl" data-slot="thread-context">
+        <section aria-label={t`Context`} className="surface-flat overflow-hidden rounded-xl" data-slot="thread-context">
             {hostSession && (
                 <Row icon={Monitor} label={t`Computer`}>
                     {/* A device revoked since keeps its session readable: say so rather than show the folder as the computer. */}

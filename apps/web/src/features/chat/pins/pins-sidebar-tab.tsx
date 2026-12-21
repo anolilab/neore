@@ -43,7 +43,7 @@ const PinsSidebarTab: FC<PinsSidebarTabProps> = ({ threadId }) => {
                 {Array.from({ length: 3 }, (_, i) => (
                     <motion.div
                         animate={{ opacity: 1 }}
-                        className="surface-raised rounded-xl px-3 pt-2.5 pb-2"
+                        className="surface-flat rounded-xl px-3 pt-2.5 pb-2"
                         initial={{ opacity: 0 }}
                         key={i}
                         transition={{ delay: i * 0.05, duration: 0.2 }}

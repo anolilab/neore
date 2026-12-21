@@ -31,7 +31,7 @@ const PresentationArtifact: FC<PresentationArtifactProps> = memo(({ className, o
     return (
         <button
             className={cn(
-                "surface-edge bg-surface-panel group my-2 flex w-full max-w-sm items-center gap-3 rounded-xl p-3 text-left transition-colors",
+                "surface-flat group my-2 flex w-full max-w-sm items-center gap-3 rounded-xl p-3 text-left transition-colors",
                 "hover:bg-surface-row-hover",
                 className,
             )}

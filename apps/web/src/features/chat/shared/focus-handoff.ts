@@ -4,7 +4,7 @@ export const SHARED_ROW_ATTRIBUTE = "data-shared-thread-id";
 /** Marks the Mine / Shared switch: where focus goes when no shared row is left. */
 export const SHARED_SWITCH_ATTRIBUTE = "data-shared-view-switch";
 
-/** Marks the dock's New Thread button, which the sidebar always renders: the last place focus can go, a control that shows it has focus. */
+/** Marks every New Thread button (the dock's, the rail's, a phone sheet's): the last place focus can go, a control that shows it has focus. */
 export const NEW_THREAD_ATTRIBUTE = "data-new-thread";
 
 /** Marks a refused row's `<li>`: it takes focus itself, where a live row's link does. */

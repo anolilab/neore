@@ -81,7 +81,7 @@ const DocumentArtifact: FC<DocumentArtifactProps> = memo(
         return (
             <button
                 className={cn(
-                    "surface-edge bg-surface-panel group my-2 flex w-full max-w-sm flex-col rounded-xl text-left transition-colors",
+                    "surface-flat group my-2 flex w-full max-w-sm flex-col rounded-xl text-left transition-colors",
                     "hover:bg-surface-row-hover",
                     isActive && "bg-surface-row-active bg-(image:--surface-glow)",
                     className,

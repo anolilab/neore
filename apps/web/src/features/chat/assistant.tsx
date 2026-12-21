@@ -6,12 +6,15 @@ import { useLingui } from "@lingui/react/macro";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@neore/ui/components/resizable";
 import { SidebarInset } from "@neore/ui/components/sidebar";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
-import type { CSSProperties, FC } from "react";
+import type { CSSProperties, FC, ReactNode } from "react";
 import { lazy, Suspense, useCallback, useState } from "react";
 
 import { ChatProvider } from "@/features/chat/core/context/chat-context";
 import type { ModelId } from "@/features/chat/core/stores/model-store";
+import { shellPanelClass } from "@/features/chat/shell-layout";
 import AppSidebar from "@/features/layout/components/app-sidebar";
+import ShellRailTop from "@/features/layout/components/shell-rail-top";
+import ShellTopBar from "@/features/layout/components/shell-top-bar";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import usePromptLoader from "@/features/prompts/hooks/use-prompt-loader";
 
@@ -53,6 +56,17 @@ interface AssistantProperties {
     threadId?: string;
 }
 
+/** The chat shell's frame: the bar across the window, and under it the rail, the thread list, the panel and the details panel. */
+const ShellFrame: FC<{ children: ReactNode }> = ({ children }) => (
+    <div className="animate-in fade-in flex h-dvh w-full flex-col duration-150">
+        <ShellTopBar />
+        <div className="flex min-h-0 flex-1">
+            <AppSidebar content={<ThreadList />} footer={<ThreadListDock />} header={<ThreadListHeader />} name="assistant" railTop={<ShellRailTop />} />
+            {children}
+        </div>
+    </div>
+);
+
 const AssistantContent: FC<{
     initialMessage?: string;
     promptId?: string;
@@ -66,13 +80,12 @@ const AssistantContent: FC<{
     const rightSidebarWidth = useUIStateStore((s) => s.rightSidebarWidth);
 
     return (
-        <div className="animate-in fade-in flex h-dvh w-full duration-150">
-            <AppSidebar content={<ThreadList />} footer={<ThreadListDock />} header={<ThreadListHeader />} name="assistant" />
-            <SidebarInset className="bg-surface-main overflow-hidden" data-focus-area="thread">
+        <ShellFrame>
+            <SidebarInset className={shellPanelClass} data-focus-area="thread">
                 <ChatSiteHeader threadId={threadId} />
                 {/* The thread keeps its place in the group whether or not the side panel is open: moving it would remount it,
                     which scrolls it to the bottom and reloads every attachment preview in it. */}
-                <ResizablePanelGroup className="h-[calc(100%-40px)]">
+                <ResizablePanelGroup className="h-[calc(100%-var(--header-height))]">
                     <ResizablePanel defaultSize={isPanelOpen ? "50%" : "100%"} id="thread" minSize={isPanelOpen ? "30%" : undefined}>
                         <Thread className="h-full" initialMessage={initialMessage} />
                     </ResizablePanel>
@@ -92,13 +105,13 @@ const AssistantContent: FC<{
             >
                 <ThreadSidebar threadId={threadId} />
             </div>
-        </div>
+        </ShellFrame>
     );
 };
 
 /**
  * The page with the split view on: several chats side by side in place of the single thread and the canvas group. The URL names
- * one chat; the header and the right-hand panel follow whichever pane has focus. The panes carry their own gates and providers,
+ * one chat; the chat actions and the right-hand panel follow whichever pane has focus. The panes carry their own gates and providers,
  * and the focused one renders the panel into the wrapper below, so it runs under its own chat's provider.
  */
 const SplitAssistantContent: FC<{
@@ -111,7 +124,6 @@ const SplitAssistantContent: FC<{
     const rightSidebarWidth = useUIStateStore((s) => s.rightSidebarWidth);
     const focusedThreadId = useSplitLayoutStore((s) => focusedThreadIdOf(s.layout)) ?? threadId;
     const [sidebarSlot, setSidebarSlot] = useState<HTMLDivElement | null>(null);
-    const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
     // A PDF opened from a pane's thumbnail belongs to that pane's chat, and that pane takes focus so the panel shows.
     const resolveOpenThreadId = useCallback((opener: HTMLElement | undefined): string | undefined => {
         const paneThreadId = opener?.closest<HTMLElement>("[data-pane-thread-id]")?.dataset.paneThreadId;
@@ -125,16 +137,13 @@ const SplitAssistantContent: FC<{
     const { isPanelOpen, isParked, keepAlive, label: panelLabel, panel } = useCanvasPanel(focusedThreadId, { resolveOpenThreadId });
 
     return (
-        <div className="animate-in fade-in flex h-dvh w-full duration-150">
-            <AppSidebar content={<ThreadList />} footer={<ThreadListDock />} header={<ThreadListHeader />} name="assistant" />
-            <SidebarInset className="bg-surface-main overflow-hidden" data-focus-area="thread">
-                {/* The focused pane renders its chat's header here, under its own gate and provider. */}
-                <div className="contents" ref={setHeaderSlot} />
-                <ResizablePanelGroup className="h-[calc(100%-40px)]">
+        <ShellFrame>
+            <SidebarInset className={shellPanelClass} data-focus-area="thread">
+                {/* No header row: each pane's tab strip is its header, and the focused pane draws its chat's actions into its strip. */}
+                <ResizablePanelGroup className="h-full">
                     <ResizablePanel defaultSize={isPanelOpen ? "60%" : "100%"} id="thread" minSize={isPanelOpen ? "30%" : undefined}>
                         <Suspense fallback={null}>
                             <ChatSplitView
-                                headerSlot={headerSlot}
                                 initialMessage={initialMessage}
                                 initialThread={initialThread}
                                 jwtToken={jwtToken}
@@ -165,7 +174,7 @@ const SplitAssistantContent: FC<{
                 role="complementary"
                 style={{ "--sidebar-width": `${rightSidebarWidth}px` } as CSSProperties}
             />
-        </div>
+        </ShellFrame>
     );
 };
 

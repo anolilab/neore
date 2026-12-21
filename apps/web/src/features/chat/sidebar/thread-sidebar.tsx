@@ -165,7 +165,7 @@ const ThreadSummary: FC<{ threadId?: string }> = ({ threadId }) => {
                 </div>
             ) : (
                 // Nothing to read yet: one row with its action, not a box of instructions.
-                <div className="surface-edge flex min-h-9 flex-wrap items-center justify-between gap-x-2 rounded-xl py-1 pr-1.5 pl-3">
+                <div className="surface-flat flex min-h-9 flex-wrap items-center justify-between gap-x-2 rounded-xl py-1 pr-1.5 pl-3">
                     <h2 className="text-foreground text-sm font-medium">{t`Thread summary`}</h2>
                     {isTextModel ? (
                         generateButton
@@ -305,7 +305,7 @@ export const LockedThreadSidebar: FC = () => {
 
     return (
         <Sidebar
-            className="[&>div]:surface-raised dark:[&>div]:bg-surface-panel py-2 pr-2 [&>div]:rounded-[14px]"
+            className="[&>div]:border-border [&>div]:bg-surface-panel top-(--shell-bar-height) h-[calc(100svh-var(--shell-bar-height))] pr-2 pb-2 [&>div]:rounded-[14px] md:[&>div]:border"
             collapsible="offcanvas"
             data-focus-area="panel"
             name="right"
@@ -343,7 +343,7 @@ const ThreadSidebar: FC<ThreadSidebarProps> = ({ threadId }) => {
 
     return (
         <Sidebar
-            className="[&>div]:surface-raised dark:[&>div]:bg-surface-panel py-2 pr-2 [&>div]:rounded-[14px]"
+            className="[&>div]:border-border [&>div]:bg-surface-panel top-(--shell-bar-height) h-[calc(100svh-var(--shell-bar-height))] pr-2 pb-2 [&>div]:rounded-[14px] md:[&>div]:border"
             collapsible="offcanvas"
             data-focus-area="panel"
             name="right"

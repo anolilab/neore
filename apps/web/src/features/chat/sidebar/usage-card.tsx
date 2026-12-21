@@ -79,7 +79,7 @@ const ContentLimitBar: FC<ContentLimitBarProps> = ({ capacity, icon, label, rema
     );
 };
 
-const UsageCard: FC = () => {
+const UsageCard: FC<{ className?: string }> = ({ className }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
 
@@ -102,8 +102,13 @@ const UsageCard: FC = () => {
 
     return (
         <HoverCard>
-            <HoverCardTrigger className="group border-surface-edge relative flex cursor-help flex-col items-center overflow-hidden rounded-lg border">
-                <div className="z-1 flex w-10 flex-col items-center gap-2.5 rounded-xl px-1.5 py-3 transition-colors">
+            <HoverCardTrigger
+                className={clsx(
+                    "group border-surface-edge relative flex w-10 shrink-0 cursor-help flex-col items-center overflow-hidden rounded-lg border",
+                    className,
+                )}
+            >
+                <div className="z-1 flex w-full flex-col items-center gap-2.5 rounded-xl px-1.5 py-3 transition-colors">
                     <span className="text-foreground text-[11px] tracking-tight tabular-nums">{overallPercentage}%</span>
                     <div className="relative h-12 w-1.5 overflow-hidden rounded-full">
                         <div
@@ -118,7 +123,7 @@ const UsageCard: FC = () => {
                 </div>
                 <div
                     className={clsx(
-                        "absolute inset-0 z-0 h-full w-11 mask-[radial-gradient(ellipse_60%_50%_at_50%_25%,#000_20%,transparent_100%)] bg-size-[4px_4px] opacity-60",
+                        "absolute inset-0 z-0 h-full w-full mask-[radial-gradient(ellipse_60%_50%_at_50%_25%,#000_20%,transparent_100%)] bg-size-[4px_4px] opacity-60",
                         getOverallDots(overallPercentage),
                     )}
                 />

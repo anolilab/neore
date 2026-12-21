@@ -308,8 +308,8 @@ const RowHost = () => {
 
     return (
         <>
-            <button data-search-toggle="" type="button">
-                Search threads
+            <button data-new-thread="" type="button">
+                New Thread
             </button>
             {!deleted && <ThreadNode {...baseProps} handleDeleteThread={() => setDeleted(true)} />}
         </>
@@ -353,7 +353,7 @@ describe("ThreadNode delete confirmation", () => {
         expect(screen.queryByRole("button", { name: "Confirm delete" })).toBeNull();
     });
 
-    it("moves focus to the search toggle when a delete at once takes the focused row away", async () => {
+    it("moves focus to the New Thread button when a delete at once takes the focused row away", async () => {
         userSettings.value = { confirmBeforeDeleteChat: false };
 
         renderWithMenu(<RowHost />);
@@ -363,19 +363,19 @@ describe("ThreadNode delete confirmation", () => {
         deleteItem.focus();
         fireEvent.click(deleteItem);
 
-        // The menu hands focus back to its trigger as it closes; the toggle takes it again once that has happened.
+        // The menu hands focus back to its trigger as it closes; the New Thread button takes it again once that has happened.
         // eslint-disable-next-line testing-library/no-node-access -- focus placement (document.activeElement) is what this test asserts
-        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Search threads" })));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "New Thread" })));
     });
 
-    it("moves focus to the search toggle after a confirmed delete, since the row's item that opened the dialog leaves", async () => {
+    it("moves focus to the New Thread button after a confirmed delete, since the row's item that opened the dialog leaves", async () => {
         renderWithMenu(<RowHost />);
 
         fireEvent.click(screen.getByRole("menuitem", { name: "Delete thread: Quarterly plan" }));
         fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement (document.activeElement) is what this test asserts
-        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Search threads" })));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "New Thread" })));
     });
 });
 

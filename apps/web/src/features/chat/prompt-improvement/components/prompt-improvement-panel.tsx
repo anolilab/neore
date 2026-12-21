@@ -174,7 +174,7 @@ const PromptImprovementPanel: FC<PromptImprovementPanelProps> = ({ className }) 
             {isOpen && (
                 <motion.div
                     animate={{ height: "auto", opacity: 1 }}
-                    className={cn("surface-raised mx-auto w-full overflow-hidden rounded-t-xl", className)}
+                    className={cn("surface-flat mx-auto w-full overflow-hidden rounded-t-xl", className)}
                     exit={{ height: 0, opacity: 0 }}
                     initial={{ height: 0, opacity: 0 }}
                     transition={{

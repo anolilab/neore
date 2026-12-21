@@ -97,7 +97,10 @@ const SignedOutRail: FC = () => {
                             <button
                                 aria-current={isChat ? "page" : undefined}
                                 aria-label={t(labelKey)}
-                                className={cn(RAIL_ITEM, isChat ? "bg-surface-row-active surface-edge text-foreground" : RAIL_IDLE)}
+                                className={cn(
+                                    RAIL_ITEM,
+                                    isChat ? "bg-surface-row-active surface-hairline [--hairline-color:var(--surface-edge)] text-foreground" : RAIL_IDLE,
+                                )}
                                 key={to}
                                 onClick={isChat ? undefined : askToSignIn}
                                 type="button"
@@ -129,7 +132,7 @@ const SignedOutThreadListDock: FC = () => {
     const { t } = useLingui();
 
     return (
-        <div className="surface-raised flex w-full items-center gap-0.5 rounded-[14px] p-1">
+        <div className="bg-card border-border flex w-full items-center gap-0.5 rounded-[14px] border p-1">
             <button
                 aria-label={t`Search threads`}
                 className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex h-[34px] min-w-0 flex-1 items-center gap-2 rounded-[10px] px-2.5 text-[13.5px] focus-visible:ring-2 focus-visible:outline-none"

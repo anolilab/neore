@@ -255,7 +255,7 @@ const ThreadWelcomeSuggestions: FC<ThreadWelcomeSuggestionsProps> = ({ className
 
                         return (
                             <TabsTrigger
-                                className="surface-edge hover:bg-surface-row-hover data-active:bg-surface-row-active! text-muted-foreground hover:text-foreground data-active:text-foreground h-7 flex-none rounded-full px-2.5 text-xs font-normal after:hidden"
+                                className="surface-hairline hover:bg-surface-row-hover data-active:bg-surface-row-active! text-muted-foreground hover:text-foreground data-active:text-foreground h-7 flex-none rounded-full px-2.5 text-xs font-normal after:hidden"
                                 key={key}
                                 value={key}
                             >

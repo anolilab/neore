@@ -57,8 +57,6 @@ const FocusModelSync: FC<{ isFocused: boolean }> = ({ isFocused }) => {
 
 interface PaneProps {
     canClose: boolean;
-    /** Where the focused pane's header goes; the page's header slot. */
-    headerSlot: HTMLElement | null;
     initialMessage?: string;
     initialThread?: Parameters<typeof ChatProvider>[0]["initialThread"];
     isFocused: boolean;
@@ -86,7 +84,6 @@ const Pane: FC<PaneProps> = ({
     canClose,
     initialMessage,
     initialThread,
-    headerSlot,
     isFocused,
     isRouteThread,
     jwtToken,
@@ -107,6 +104,10 @@ const Pane: FC<PaneProps> = ({
     const setTitle = useSplitLayoutStore((state) => state.setTitle);
     const clearTitle = useSplitLayoutStore((state) => state.clearTitle);
     const paneRef = useRef<HTMLElement>(null);
+    // Where this pane's chat header is drawn while the pane has focus: its actions in its strip, its title in a row above its chat.
+    const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
+    const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
+    const headerSlots = { actions: actionsSlot, title: titleSlot };
     // Set when the stub handed focus over: the composer is not there yet, so the focus follows once it is.
     const focusComposerRef = useRef(false);
     // A chat shared with the person lives on its owner's shard, and the page only settled the one in the URL.
@@ -177,6 +178,7 @@ const Pane: FC<PaneProps> = ({
             ref={paneRef}
         >
             <PaneTabStrip
+                actionsSlotRef={setActionsSlot}
                 canClosePane={canClose}
                 info={info}
                 isFocused={isFocused}
@@ -189,7 +191,9 @@ const Pane: FC<PaneProps> = ({
                 paneKey={headingId}
                 panelId={panelId}
             />
-            <div aria-labelledby={`${headingId}-tab-${threadId}`} className="relative min-h-0 flex-1" id={panelId} role="tabpanel">
+            <div aria-labelledby={`${headingId}-tab-${threadId}`} className="relative flex min-h-0 flex-1 flex-col" id={panelId} role="tabpanel">
+                {/* The row keeps its height in a pane without focus, so the chat does not move when focus does. */}
+                <div className="min-h-(--header-height) shrink-0" ref={setTitleSlot} />
                 {paneReadFailed && (
                     <p className="bg-card text-destructive absolute inset-x-0 top-0 z-10 px-3 py-2 text-sm" role="alert">
                         {t`Could not load this chat's details.`}
@@ -207,7 +211,7 @@ const Pane: FC<PaneProps> = ({
                         lockedExtras={
                             <>
                                 <LockedTabSync threadId={threadId} />
-                                {isFocused && headerSlot && createPortal(<LockedChatSiteHeader />, headerSlot)}
+                                {isFocused && <LockedChatSiteHeader split={headerSlots} />}
                                 {isFocused && sidebarSlot && createPortal(<LockedThreadSidebar />, sidebarSlot)}
                             </>
                         }
@@ -216,9 +220,15 @@ const Pane: FC<PaneProps> = ({
                         <ChatProvider initialThread={initialThread} jwtToken={jwtToken} splitPane threadId={threadId}>
                             <FocusModelSync isFocused={isFocused} />
                             <ActiveTabSync />
-                            {isFocused && headerSlot && createPortal(<ChatSiteHeader threadId={threadId} />, headerSlot)}
+                            {isFocused && <ChatSiteHeader split={headerSlots} threadId={threadId} />}
                             {isFocused && sidebarSlot && createPortal(<ThreadSidebar threadId={threadId} />, sidebarSlot)}
-                            <Thread className="h-full" composerActive={isFocused} initialMessage={initialMessage} onActivateComposer={activate} splitPane />
+                            <Thread
+                                className="h-full min-h-0 flex-1"
+                                composerActive={isFocused}
+                                initialMessage={initialMessage}
+                                onActivateComposer={activate}
+                                splitPane
+                            />
                         </ChatProvider>
                     </LockedChatGate>
                 )}
@@ -243,8 +253,6 @@ const PaneSlot: FC<{ children: React.ReactNode; index: number; label: string; th
 );
 
 interface ChatSplitViewProps {
-    /** Where the focused pane's header goes; the page's header wrapper. Without one no header shows. */
-    headerSlot?: HTMLElement | null;
     /** The route's `initialMessage`, for the chat in the URL only. */
     initialMessage?: string;
     initialThread?: PaneProps["initialThread"];
@@ -259,7 +267,7 @@ interface ChatSplitViewProps {
  * Up to three chats side by side. The URL names one chat and stays put while focus moves between panes, so everything a pane
  * does is keyed on the pane's own thread id, never on the route. Below 768px the split is off: the focused chat shows alone.
  */
-const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessage, initialThread, jwtToken, routeThreadId, sidebarSlot }) => {
+const ChatSplitView: FC<ChatSplitViewProps> = ({ initialMessage, initialThread, jwtToken, routeThreadId, sidebarSlot }) => {
     const { t } = useLingui();
     const layout = useSplitLayoutStore((state) => state.layout);
     const dispatch = useSplitLayoutStore((state) => state.dispatch);
@@ -438,7 +446,6 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
     const renderPane = (threadId: string, index: number) => (
         <Pane
             canClose={layout.panes.length > 1}
-            headerSlot={headerSlot}
             initialMessage={threadId === routeThreadId ? initialMessage : undefined}
             initialThread={threadId === routeThreadId ? initialThread : undefined}
             isFocused={index === layout.focus}

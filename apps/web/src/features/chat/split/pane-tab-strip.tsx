@@ -144,6 +144,8 @@ const Tab: FC<TabProps> = ({ canClose, count, id, info, isActive, isFocused, onA
 };
 
 interface PaneTabStripProps {
+    /** Receives the element the focused pane's chat actions are drawn into, between the "+" and the pane's own buttons. */
+    actionsSlotRef?: (element: HTMLDivElement | null) => void;
     canClosePane: boolean;
     info: Record<string, TabInfo>;
     isFocused: boolean;
@@ -164,6 +166,7 @@ interface PaneTabStripProps {
  * activates one (focus on a tab does not mount its chat), Delete closes it.
  */
 const PaneTabStrip: FC<PaneTabStripProps> = ({
+    actionsSlotRef,
     canClosePane,
     info,
     isFocused,
@@ -223,7 +226,7 @@ const PaneTabStrip: FC<PaneTabStripProps> = ({
 
     return (
         <div
-            className={cn("bg-muted/60 flex h-9 shrink-0 items-end gap-0.5 ps-1 pe-2 pt-1 pointer-coarse:h-11", isFocused && "bg-muted")}
+            className={cn("bg-muted/60 flex h-(--header-height) shrink-0 items-end gap-0.5 ps-1 pe-2 pointer-coarse:h-11", isFocused && "bg-muted")}
             data-chrome=""
             data-pane-strip=""
         >
@@ -280,6 +283,8 @@ const PaneTabStrip: FC<PaneTabStripProps> = ({
                 </DropdownMenu>
             </div>
             <div className="flex-1" />
+            {/* The focused pane's chat actions (share, details, more) are drawn here, so the strip is the pane's header. */}
+            <div className="flex h-8 shrink-0 items-center pointer-coarse:h-10" ref={actionsSlotRef} />
             <div className="flex h-8 shrink-0 items-center pointer-coarse:h-10">
                 <TooltipIconButton
                     aria-pressed={isFocused}

@@ -59,9 +59,6 @@ interface ThreadListUIState {
 
     // Project form dialog
     showProjectFormDialog: boolean;
-
-    // Search state
-    showSearch: boolean;
     /** The thread the "Snooze until…" dialog is open for. The list renders the dialog, so it outlives the row. */
     snoozeThreadId: string | null;
 }
@@ -97,12 +94,8 @@ interface ThreadListUIActions {
     setShowManageTagsDialog: (show: boolean) => void;
     // Project form dialog actions
     setShowProjectFormDialog: (show: boolean) => void;
-    // Search actions - supports both direct values and functional updates
-    setShowSearch: Dispatch<SetStateAction<boolean>>;
     setSnoozeThreadId: (threadId: string | null) => void;
     toggleShowKeyboardHelp: () => void;
-
-    toggleShowSearch: () => void;
 }
 
 type ThreadListUIStore = ThreadListUIActions & ThreadListUIState;
@@ -125,7 +118,6 @@ const initialState: ThreadListUIState = {
     showManageTagsDialog: false,
     showAddProjectDialog: false,
     showProjectFormDialog: false,
-    showSearch: false,
 };
 
 // Helper to resolve SetStateAction
@@ -244,21 +236,9 @@ const initialiseState: StateCreator<ThreadListUIStore> = (set) => {
         setShowManageTagsDialog: (show) => set({ showManageTagsDialog: show }),
         // Project form dialog actions
         setShowProjectFormDialog: (show) => set({ showProjectFormDialog: show }),
-        // Search actions
-        setShowSearch: ((action: SetStateAction<boolean>) =>
-            set((state) => {
-                return {
-                    showSearch: resolveSetStateAction(action, state.showSearch),
-                };
-            })) as Dispatch<SetStateAction<boolean>>,
         toggleShowKeyboardHelp: () =>
             set((state) => {
                 return { showKeyboardHelp: !state.showKeyboardHelp };
-            }),
-
-        toggleShowSearch: () =>
-            set((state) => {
-                return { showSearch: !state.showSearch };
             }),
     };
 };
@@ -296,7 +276,6 @@ export const useThreadListUIStore = create<ThreadListUIStore>()(
 );
 
 // Stable selector functions - define outside components for stable references
-export const selectShowSearch = (state: ThreadListUIStore) => state.showSearch;
 export const selectSearchQuery = (state: ThreadListUIStore) => state.searchQuery;
 export const selectSearchType = (state: ThreadListUIStore) => state.searchType;
 export const selectSectionFilter = (state: ThreadListUIStore) => state.sectionFilter;
@@ -312,8 +291,6 @@ export const selectShowProjectFormDialog = (state: ThreadListUIStore) => state.s
 export const selectEditingProject = (state: ThreadListUIStore) => state.editingProject;
 
 // Action selectors
-export const selectSetShowSearch = (state: ThreadListUIStore) => state.setShowSearch;
-export const selectToggleShowSearch = (state: ThreadListUIStore) => state.toggleShowSearch;
 export const selectSetSearchQuery = (state: ThreadListUIStore) => state.setSearchQuery;
 export const selectSetSearchType = (state: ThreadListUIStore) => state.setSearchType;
 export const selectSetSelectedCategory = (state: ThreadListUIStore) => state.setSelectedCategory;

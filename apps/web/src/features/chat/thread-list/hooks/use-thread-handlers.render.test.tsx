@@ -309,14 +309,14 @@ describe("chat action confirmations", () => {
         expect(calls).toStrictEqual([{ args: { model: "model-a", status: "archived", threadId: "t1" }, fn: "updateThread" }]);
     });
 
-    it("moves focus to the search toggle after a confirmed archive from the sidebar, since the archived row is leaving", async () => {
+    it("moves focus to the New Thread button after a confirmed archive from the sidebar, since the archived row is leaving", async () => {
         settings.value = { confirmBeforeArchiveChat: true };
         render(
             <>
                 <div data-slot="sidebar">
                     <button type="button">Archive row</button>
-                    <button data-search-toggle="" type="button">
-                        Search threads
+                    <button data-new-thread="" type="button">
+                        New Thread
                     </button>
                 </div>
                 <Confirmable />
@@ -330,7 +330,7 @@ describe("chat action confirmations", () => {
         fireEvent.click(screen.getByRole("button", { name: "Archive" }));
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement (document.activeElement) is what this test asserts
-        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Search threads" })));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "New Thread" })));
     });
 
     it("leaves focus where it was after a confirmed archive asked from outside the sidebar, such as the shortcut or the palette", async () => {
@@ -338,8 +338,8 @@ describe("chat action confirmations", () => {
         render(
             <>
                 <div data-slot="sidebar">
-                    <button data-search-toggle="" type="button">
-                        Search threads
+                    <button data-new-thread="" type="button">
+                        New Thread
                     </button>
                 </div>
                 <button type="button">Chat composer</button>
@@ -355,17 +355,17 @@ describe("chat action confirmations", () => {
         await act(flush);
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement (document.activeElement) is what this test asserts
-        expect(document.activeElement).not.toBe(screen.getByRole("button", { name: "Search threads" }));
+        expect(document.activeElement).not.toBe(screen.getByRole("button", { name: "New Thread" }));
     });
 
-    it("moves focus to the search toggle after a confirmed unpin from the sidebar, since the pinned row leaves its group", async () => {
+    it("moves focus to the New Thread button after a confirmed unpin from the sidebar, since the pinned row leaves its group", async () => {
         settings.value = { confirmBeforeUnpinChat: true };
         render(
             <>
                 <div data-slot="sidebar">
                     <button type="button">Unpin row</button>
-                    <button data-search-toggle="" type="button">
-                        Search threads
+                    <button data-new-thread="" type="button">
+                        New Thread
                     </button>
                 </div>
                 <Confirmable />
@@ -379,7 +379,7 @@ describe("chat action confirmations", () => {
         fireEvent.click(screen.getByRole("button", { name: "Unpin" }));
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement (document.activeElement) is what this test asserts
-        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Search threads" })));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "New Thread" })));
     });
 
     it("restores without asking even when the archive setting is on", async () => {
