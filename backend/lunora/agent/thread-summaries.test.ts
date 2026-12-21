@@ -229,6 +229,37 @@ describe("making a summary", () => {
         expect(generateText.mock.calls[0]?.[0].prompt).not.toContain("turn 120");
     });
 
+    it("sends the model each user turn's typed marker, made from the stored typed text", async () => {
+        await seedThread(ROWS);
+        // The stored typed text marks a quotable turn: all of row 0, a part of row 2. Row 4 (a collaborator's), row 6 (marked not typed) and row 8 (a goal's continuation) are refused whatever they hold.
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("messages", rowIds[0], { typedText: "turn 0" });
+            await ctx.db.patch("messages", rowIds[1], { typedText: "turn 1" });
+            await ctx.db.patch("messages", rowIds[2], { typedText: "turn" });
+            // Typed words, but another person's prompt: never quotable as the owner's.
+            await ctx.db.patch("messages", rowIds[4], { typedText: "turn 4", userId: "collaborator" });
+            // Typed words, but a goal's continuation prompt: nobody typed it.
+            await ctx.db.patch("messages", rowIds[8], { agentName: "neore:goal", typedText: "turn 8" });
+            // Typed words, but the prompt came through an extension: never quotable either.
+            await ctx.db.patch("messages", rowIds[6], {
+                message: { content: [{ providerOptions: { neore: { notTyped: { draft: "extension" } } }, text: "turn 6", type: "text" }], role: "user" },
+                typedText: "turn 6",
+            });
+        });
+
+        await runJob(rowIds.at(-1)!);
+
+        const prompt: string = generateText.mock.calls[0]?.[0].prompt;
+
+        expect(prompt).toContain('{"role":"user","text":"turn 0","typed":true}');
+        expect(prompt).toContain('{"role":"user","text":"turn 2","typed":"turn"}');
+        expect(prompt).toContain('{"role":"user","text":"turn 4"}');
+        expect(prompt).toContain('{"role":"user","text":"turn 6"}');
+        expect(prompt).toContain('{"role":"user","text":"turn 8"}');
+        // An assistant turn is never marked typed, whatever its row holds.
+        expect(prompt).toContain('{"role":"assistant","text":"turn 1"}');
+    });
+
     it("gives the model call a deadline, so a stalled gateway cannot hold the scheduler lane", async () => {
         expect.assertions(1);
 

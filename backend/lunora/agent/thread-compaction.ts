@@ -60,7 +60,7 @@ import {
     summariesOptedIn,
     summariseTranscript,
 } from "./thread-summaries";
-import { renderTranscript, SUMMARY_MAX_PATH_ROWS, SUMMARY_READ_REACH_ROWS, SUMMARY_RECENT_ROWS } from "./thread-summary-logic";
+import { quotableTypedText, renderTranscript, SUMMARY_MAX_PATH_ROWS, SUMMARY_READ_REACH_ROWS, SUMMARY_RECENT_ROWS } from "./thread-summary-logic";
 import { mergeTaint } from "../devices/lib/taint";
 
 type Reader = Pick<QueryCtx, "db">;
@@ -286,7 +286,7 @@ export const prepareThreadCompaction = internalMutation
 
         const slice = after.slice(0, fold);
         const transcriptRows = slice.map((row) => {
-            return { role: rowRole(row), text: transcriptTextOf(row) };
+            return { role: rowRole(row), text: transcriptTextOf(row), typedText: quotableTypedText(row, thread.userId) };
         });
         let { consumed, text } = renderTranscript(transcriptRows);
 
