@@ -267,6 +267,9 @@ const makeCore = () => {
         acpSign: vi.fn((_envelope: string, _signature: string, outcome: string) =>
             JSON.stringify({ payload: JSON.stringify({ outcome }), signature: "signed" }),
         ),
+        acpSignList: vi.fn((_envelope: string, _signature: string, body: string) =>
+            JSON.stringify({ payload: JSON.stringify({ list: body, outcome: "accepted" }), signature: "signed" }),
+        ),
         acpSpawnPlanAsync: vi.fn(async (): Promise<string> => {
             throw new Error("that folder is not allowed");
         }),
@@ -415,6 +418,45 @@ describe("relay channels (the site window)", () => {
         // The core would not allow it: nothing is acted on, and the refusal is what gets signed.
         expect(core.acpSign).toHaveBeenCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "not approved on this computer");
         expect(result).toEqual({ payload: JSON.stringify({ outcome: "not approved on this computer" }), signature: "signed" });
+    });
+
+    describe("a restore of a computer's files", () => {
+        const restoreCommand = { checkpointId: `ckpt_${"e".repeat(40)}`, dryRun: true, folderId: "f1", folderLabel: "neore", folderPath: "/work", kind: "restore", selected: [] };
+        const prepared = (callId: string, extra: Record<string, unknown> = {}) =>
+            JSON.stringify({ callId, command: restoreCommand, expiresAt: Date.now() + 60_000, refusal: null, ...extra });
+        const withSwitch = (on: boolean) =>
+            core.acpView.mockReturnValue(
+                JSON.stringify({ agents: [], consents: [], envNames: [], ...(on && { folderFeatures: { f1: { checkpoints: true, worktrees: false } } }) }),
+            );
+
+        it("is refused with a fixed word while the folder's switch is off, and never reaches a store", async () => {
+            withSwitch(false);
+            core.acpPrepare.mockReturnValue(prepared("r1"));
+
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+
+            expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "not_enabled");
+            expect(core.acpSignList).not.toHaveBeenCalled();
+        });
+
+        it("is refused with a fixed word for a checkpoint this computer does not have, with the switch on", async () => {
+            withSwitch(true);
+            core.acpPrepare.mockReturnValue(prepared("r2"));
+
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+
+            expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "checkpoint_gone");
+        });
+
+        it("is not carried out under a pairing that has changed since the call was prepared", async () => {
+            withSwitch(true);
+            core.guidanceEpoch.mockReturnValue(2);
+            core.acpPrepare.mockReturnValue(prepared("r3", { guidanceEpoch: 1 }));
+
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+
+            expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "not_enabled");
+        });
     });
 
     it("answer a coding-agent request from the web through the core, and report a request that is gone", async () => {
@@ -2379,6 +2421,113 @@ describe("the copies kept for file checkpoints", () => {
         await Promise.all(bad.map(async (id) => await expect(invoke(LOCAL_CHANNEL.checkpointsDelete, localEvent(), id) as Promise<unknown>).rejects.toThrow("folder is invalid")));
 
         expect(left()).toStrictEqual(["0123456789abcdef"]);
+    });
+});
+
+const INVALID = /invalid/u;
+
+describe("a restore the app stopped in", () => {
+    const FOLDER = "0123456789abcdef";
+    const RESTORE = "aaaaaaaaaaaaaaaa";
+    const stopped = (): void => {
+        const store = path.join(fake.userData, "checkpoints", FOLDER);
+
+        mkdirSync(store, { recursive: true });
+        writeFileSync(
+            path.join(store, `restore-${RESTORE}.json`),
+            JSON.stringify({ checkpointId: `ckpt_${"a".repeat(40)}`, id: RESTORE, ops: [], preRestore: "", startedAt: 1, state: "applying" }),
+        );
+    };
+    const approved = (switchOn: boolean): void => {
+        core.acpView.mockReturnValue(
+            JSON.stringify({
+                agents: [],
+                consents: [{ agentKey: "alpha", folderId: FOLDER, folderLabel: "neore", folderPath: "/work" }],
+                envNames: [],
+                ...(switchOn && { folderFeatures: { [FOLDER]: { checkpoints: true, worktrees: false } } }),
+            }),
+        );
+    };
+
+    it("is listed, by folder id, only to the device window, and not at all when nothing stopped", async () => {
+        approved(true);
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        expect(() => invoke(LOCAL_CHANNEL.checkpointsInterrupted, siteEvent())).toThrow("not the device window");
+        expect(await invoke(LOCAL_CHANNEL.checkpointsInterrupted, localEvent())).toEqual({});
+
+        stopped();
+
+        expect(await invoke(LOCAL_CHANNEL.checkpointsInterrupted, localEvent())).toEqual({ [FOLDER]: [{ restoreId: RESTORE, undoable: true }] });
+    });
+
+    it("is finished or undone only from the device window, on ids and one of two words, never a path", async () => {
+        approved(true);
+        stopped();
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        vi.mocked(dialog.showMessageBox).mockClear();
+
+        expect(() => invoke(LOCAL_CHANNEL.checkpointsResume, siteEvent(), { action: "finish", folderId: FOLDER, restoreId: RESTORE })).toThrow("not the device window");
+
+        const bad = [
+            undefined,
+            "finish",
+            { action: "delete", folderId: FOLDER, restoreId: RESTORE },
+            { action: "finish", folderId: "/home/me/repo", restoreId: RESTORE },
+            { action: "finish", folderId: FOLDER, restoreId: "../../etc" },
+            { action: "finish", folderId: FOLDER, restoreId: RESTORE, worktreeId: "../x" },
+        ];
+
+        await Promise.all(bad.map(async (request) => await expect(invoke(LOCAL_CHANNEL.checkpointsResume, localEvent(), request) as Promise<unknown>).rejects.toThrow(INVALID)));
+        expect(dialog.showMessageBox).not.toHaveBeenCalled();
+    });
+
+    it("asks in a native dialog with Cancel the default, and does nothing when it is cancelled", async () => {
+        approved(true);
+        stopped();
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ checkboxChecked: false, response: 0 });
+
+        await expect(invoke(LOCAL_CHANNEL.checkpointsResume, localEvent(), { action: "undo", folderId: FOLDER, restoreId: RESTORE })).resolves.toEqual({
+            message: "Cancelled.",
+            status: "refused",
+        });
+
+        const [shown] = vi.mocked(dialog.showMessageBox).mock.calls.at(-1)?.slice(-1) as [{ buttons: string[]; cancelId: number; defaultId: number; detail: string; message: string }];
+
+        expect(shown.buttons).toEqual(["Cancel", "Undo restore"]);
+        expect(shown.buttons[shown.defaultId]).toBe("Cancel");
+        expect(shown.cancelId).toBe(0);
+        expect(shown.message).toContain("neore");
+        expect(shown.detail).toContain("cannot be stopped or taken back half-way");
+        // Still listed: the row stays as it was.
+        expect(await invoke(LOCAL_CHANNEL.checkpointsInterrupted, localEvent())).toEqual({ [FOLDER]: [{ restoreId: RESTORE, undoable: true }] });
+    });
+
+    it("finishes it after Finish restore is chosen, answers with a fixed sentence and no path, and the folder is no longer listed", async () => {
+        approved(true);
+        stopped();
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ checkboxChecked: false, response: 1 });
+
+        const outcome = (await invoke(LOCAL_CHANNEL.checkpointsResume, localEvent(), { action: "finish", folderId: FOLDER, restoreId: RESTORE })) as { message: string; status: string };
+
+        expect(outcome).toEqual({ message: "Restore finished: 0 files put back, 0 files left as they are.", status: "done" });
+        expect(JSON.stringify(outcome)).not.toContain(fake.userData);
+        expect(await invoke(LOCAL_CHANNEL.checkpointsInterrupted, localEvent())).toEqual({});
+    });
+
+    it("is refused, without a question, while the folder's checkpoints are off", async () => {
+        approved(false);
+        stopped();
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        vi.mocked(dialog.showMessageBox).mockClear();
+
+        await expect(invoke(LOCAL_CHANNEL.checkpointsResume, localEvent(), { action: "finish", folderId: FOLDER, restoreId: RESTORE })).resolves.toEqual({
+            message: "Turn on checkpoints for this folder first.",
+            status: "refused",
+        });
+        expect(dialog.showMessageBox).not.toHaveBeenCalled();
     });
 });
 

@@ -16,13 +16,15 @@ import { pathToFileURL } from "node:url";
 import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, WebContents } from "electron";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker, shell } from "electron";
 
-import { CHECKPOINTS_NOT_DELETED, removeFolderStores, removeUnapprovedStores, RESTORE_UNAVAILABLE } from "../acp/checkpoints";
+import type { CheckpointRoot } from "../acp/checkpoints";
+import { Checkpoints, CHECKPOINTS_NOT_DELETED, coreWriter, removeFolderStores, removeUnapprovedStores, runRestore } from "../acp/checkpoints";
 import { cloneRepo, CloneRuns } from "../acp/clone";
-import type { AcpCommand, AppliedCall } from "../acp/commands";
+import type { AcpCommand, Answered, AppliedCall } from "../acp/commands";
 import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
 import { commitAndPush, detailOf, FOLDER_NOT_APPROVED, PAIRING_CHANGED } from "../acp/commit";
 import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED } from "../acp/early-sends";
 import { HookApprovals } from "../acp/hooks/approvals";
+import { CHECKPOINT_POSTING } from "../acp/host-events";
 import { AcpImporter } from "../acp/import";
 import { HostPoster } from "../acp/ingest";
 import { AgentInstaller } from "../acp/install";
@@ -51,6 +53,7 @@ import type { LocalFolders } from "../open-folder";
 import { backendOrigin } from "../site";
 import type { TerminalOpener } from "../terminal/index";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
+import { interruptedRestores, resumeRestore } from "./checkpoint-resume";
 import { deviceDiagnostics, serverDiagnostics } from "./diagnostics";
 import { createAddProjectMachines } from "./machines";
 import { McpCommands } from "./mcp-commands";
@@ -65,6 +68,7 @@ import {
     readAfter,
     readAgentKey,
     readAgentVersion,
+    readCheckpointResume,
     readCleanupClock,
     readDeviceId,
     readFolder,
@@ -128,6 +132,7 @@ const hostBundleDirectory = (): string | undefined => (app.isPackaged ? path.joi
 export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const state: {
         acp?: AcpManager;
+        checkpoints?: Checkpoints;
         commands?: HostCommands;
         core?: DeviceCore;
         coreError?: unknown;
@@ -461,6 +466,36 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         (message) => console.error(message),
     );
 
+    /** Switches a folder's checkpoints off after its first capture was too large (the plan's fixed outcome): switching off needs no pairing epoch. Never throws. */
+    const switchCheckpointsOff = (folderId: string): void => {
+        try {
+            requireTransport().settingsUpdate(JSON.stringify({ folderFeatures: { checkpoints: false, folderId } }));
+        } catch (error) {
+            console.error(`[checkpoints] the folder's switch could not be turned off: ${error instanceof Error ? error.message : "unknown"}`);
+        }
+    };
+
+    /** The one recorder of this computer's folders: every session and every restore of a root go through its lock. */
+    const requireCheckpoints = (): Checkpoints => {
+        const core = requireCore();
+        const view = (): AcpView => JSON.parse(core.acpView()) as AcpView;
+
+        state.checkpoints ??= new Checkpoints({
+            dataDirectory: app.getPath("userData"),
+            enabled: (folderId) => view().folderFeatures?.[folderId]?.checkpoints === true,
+            hold: (root) => state.acp?.holdHooks(root) ?? (() => {}),
+            locks: worktreeLocks,
+            log: (line) => console.error(line),
+            onTooLarge: switchCheckpointsOff,
+            // A commit of the root is under way (it stages and reads the same files) as well as a session's turn.
+            rootBusy: (root) => state.acp?.rootBusy(root) === true || cloneRuns.isRunningIn(root.path),
+            shared: () => view().consents.map((consent) => consent.folderPath),
+            writerFor: (root) => coreWriter(core, root),
+        });
+
+        return state.checkpoints;
+    };
+
     const requireAcp = (): AcpManager => {
         const core = requireCore();
 
@@ -471,6 +506,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // The core decides what may start: it refuses an unregistered agent and a folder that is not allowed.
         state.acp ??= new AcpManager({
             appVersion: app.getVersion(),
+            checkpoints: requireCheckpoints(),
             gate: coreGate(core),
             hooks: { approvals: new HookApprovals(hookApprovalsFile) },
             hostInfo: (agentKey, folder) => approvedFolder(core, agentKey, folder),
@@ -741,8 +777,31 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         throw new Error(CHECKPOINTS_NOT_DELETED);
     };
 
+    /**
+     * A signed `acp_restore`: the files of this computer's folder, planned or put back by the engine, answered with its closed document. The core resolved
+     * the folder and found its switch on when it prepared the call; the engine judges both again under the root's lock, and the writer once more for each file.
+     */
+    const restoreCall = async (command: Extract<AcpCommand, { kind: "restore" }>, call: AppliedCall, forServer: boolean): Promise<Answered> => {
+        // Files are on this computer only: the core refuses a server's restore at prepare, and a call that got here for one is refused the same way.
+        // Prepared under a pairing that has changed since its receipt was written: every pairing turns the folder's switch off, so it is not carried out.
+        if (forServer || !CHECKPOINT_POSTING || (call.guidanceEpoch !== undefined && requireCore().guidanceEpoch(call.deviceId) !== call.guidanceEpoch)) {
+            throw new Error("not_enabled");
+        }
+
+        const root: CheckpointRoot = {
+            folderId: command.folderId,
+            path: command.worktree?.path ?? command.folderPath,
+            ...(command.worktree !== undefined && { worktreeId: command.worktree.id }),
+        };
+
+        const list = await runRestore(requireCheckpoints(), root, command);
+
+        // A plan's list holds relative paths and stays in memory until signed; an apply's phrase and counts are kept so a redelivery signs them again.
+        return command.dryRun ? { list } : { keep: true, list };
+    };
+
     /** Carries out one command the backend sent, after its receipt is written (`acp/commands.ts`). */
-    const applyCommand = (command: AcpCommand, call: AppliedCall): string | Promise<string> | typeof HELD => {
+    const applyCommand = (command: AcpCommand, call: AppliedCall): Answered | Promise<Answered | string> | string | typeof HELD => {
         // The core judged the switch when it prepared the call, and the receipt was written since: a switch turned off in between, or an
         // unpair that began, must stop guidance that no sweep of the held sends has seen yet. Before anything is acquired for the send:
         // a server's runtime is not made for a message that is refused.
@@ -844,8 +903,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 return "accepted";
             }
             case "restore": {
-                // The backend has no such call yet and the engine is not wired into turns: refused with a fixed phrase, never carried out.
-                throw new Error(RESTORE_UNAVAILABLE);
+                return restoreCall(command, call, server !== undefined);
             }
             case "send": {
                 // Sent now, or held until the session opens (`acp/early-sends.ts`).
@@ -1133,6 +1191,21 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     // "Delete checkpoints" of a folder: its stores in the app's data go (the folder itself is not touched). The id is read as an id, never a path.
     local(LOCAL_CHANNEL.checkpointsDelete, async (folderId) => await removeFolderStores(app.getPath("userData"), readFolderId(folderId)));
+
+    // The restores the app stopped in, by folder id, and the two ways out of one. Both are this window's alone: the page never reaches them. The person
+    // is asked in a native dialog with Cancel as the default; what comes back is a fixed sentence with counts (`checkpoint-resume.ts`).
+    local(LOCAL_CHANNEL.checkpointsInterrupted, async () => await interruptedRestores(requireCheckpoints(), JSON.parse(requireCore().acpView()) as AcpView));
+    local(LOCAL_CHANNEL.checkpointsResume, async (request) => {
+        const outcome = await resumeRestore(
+            { checkpoints: requireCheckpoints(), confirm: askNative, view: () => JSON.parse(requireCore().acpView()) as AcpView },
+            readCheckpointResume(request),
+        );
+
+        // The window reads the interrupted restores again, as after any other change.
+        send(state.local?.webContents, LOCAL_EVENT.acp);
+
+        return outcome;
+    });
 
     local(LOCAL_CHANNEL.mcpImportCurrent, () => mcpImports.current());
     local(LOCAL_CHANNEL.mcpImportSend, (reviewId, ids) => {

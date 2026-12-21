@@ -10,8 +10,8 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AcpCommand, AppliedCall, Held } from "./commands";
-import { acceptedWith, COMMIT_INTERRUPTED, HELD, HostCommands, isAcpEnvelope } from "./commands";
+import type { AcpCommand, Answered, AppliedCall, Held } from "./commands";
+import { acceptedWith, COMMIT_INTERRUPTED, HELD, HostCommands, isAcpEnvelope, RESTORE_INTERRUPTED } from "./commands";
 
 const SEND: AcpCommand = { kind: "send", sessionId: "s1", text: "fix it", turnId: "u1" };
 
@@ -31,6 +31,12 @@ const fakeCore = (prepared: Record<string, unknown>) => {
                 payload: JSON.stringify({ callId: (JSON.parse(envelope) as { callId: string }).callId, detail, outcome: "accepted" }),
                 signature: "signed",
             }),
+        // A carried-out restore is signed with its closed document, recorded as `list` beside an `accepted` outcome.
+        acpSignList: (envelope: string, _signature: string, body: string): string =>
+            JSON.stringify({
+                payload: JSON.stringify({ callId: (JSON.parse(envelope) as { callId: string }).callId, list: body, outcome: "accepted" }),
+                signature: "signed",
+            }),
     };
 };
 
@@ -45,7 +51,7 @@ const deliver = async (target: HostCommands, callId: string): Promise<string> =>
 const make = (
     applied: AcpCommand[],
     overrides: {
-        apply?: (command: AcpCommand, call: AppliedCall) => Held | Promise<Held | string> | string;
+        apply?: (command: AcpCommand, call: AppliedCall) => Answered | Held | Promise<Answered | Held | string> | string;
         file?: string;
         interrupted?: (send: { sessionId: string; threadId: string; turnId: string }) => void;
         lapsed?: (send: { sessionId: string; threadId: string; turnId: string }) => void;
@@ -438,6 +444,7 @@ describe("a command held until its session opens", () => {
                 },
                 acpSign: fakeCore({}).acpSign,
                 acpSignDetail: fakeCore({}).acpSignDetail,
+                acpSignList: fakeCore({}).acpSignList,
             },
             log: (message) => {
                 logs.push(message);
@@ -518,6 +525,7 @@ describe("a command held until its session opens", () => {
                 },
                 acpSign: fakeCore({}).acpSign,
                 acpSignDetail: fakeCore({}).acpSignDetail,
+                acpSignList: fakeCore({}).acpSignList,
             },
             log: () => undefined,
             receiptFile,
@@ -835,6 +843,7 @@ describe("a send with account guidance", () => {
                 },
                 acpSign: fakeCore({}).acpSign,
                 acpSignDetail: fakeCore({}).acpSignDetail,
+                acpSignList: fakeCore({}).acpSignList,
             },
             log: () => undefined,
             receiptFile,
@@ -864,6 +873,7 @@ describe("a send with account guidance", () => {
                 },
                 acpSign: fakeCore({}).acpSign,
                 acpSignDetail: fakeCore({}).acpSignDetail,
+                acpSignList: fakeCore({}).acpSignList,
             },
             log: () => undefined,
             receiptFile,
@@ -904,6 +914,7 @@ describe("a send with account guidance", () => {
                 },
                 acpSign: fakeCore({}).acpSign,
                 acpSignDetail: fakeCore({}).acpSignDetail,
+                acpSignList: fakeCore({}).acpSignList,
             },
             log: () => undefined,
             receiptFile,
@@ -1114,6 +1125,129 @@ describe("a commit", () => {
 
         expect(outcomeOf(again)).toBe(COMMIT_INTERRUPTED);
         expect(applied).toEqual([]);
+    });
+});
+
+describe("a restore", () => {
+    const RESTORE: AcpCommand = {
+        checkpointId: `ckpt_${"c".repeat(40)}`,
+        dryRun: true,
+        folderId: "f1",
+        folderLabel: "neore",
+        folderPath: "/work",
+        kind: "restore",
+        selected: [],
+    };
+    const restore = (callId: string, command: AcpCommand = RESTORE): string => JSON.stringify({ callId, command, refusal: null, tool: "acp_restore" });
+    const listOf = (signed: { payload: string }): string | undefined => (JSON.parse(signed.payload) as { list?: string }).list;
+    const PLAN = JSON.stringify({ paths: [{ conflict: false, edited: false, op: "restore", path: "secret-name/plan.txt" }], phrase: "planned", token: "a".repeat(64) });
+
+    it("is signed with the closed document it made, and the document is in no receipt", async () => {
+        const commands = make([], {
+            apply: () => {
+                return { list: PLAN };
+            },
+        });
+        const signed = await commands.execute(restore("r1"), "sig");
+
+        expect(outcomeOf(signed)).toBe("accepted");
+        expect(listOf(signed)).toBe(PLAN);
+        // The relative paths in the document are held in memory until it is signed: the receipt log never has them.
+        expect(open()).not.toContain("secret-name");
+    });
+
+    it("signs a redelivery of a plan after a lost answer without the list, and does not act again", async () => {
+        let attempts = 0;
+        const commands = make([], {
+            apply: () => {
+                attempts += 1;
+
+                return { list: PLAN };
+            },
+        });
+
+        await commands.execute(restore("r2"), "sig");
+
+        const again = await commands.execute(restore("r2"), "sig");
+
+        expect(listOf(again)).toBeUndefined();
+        expect(attempts).toBe(1);
+    });
+
+    it("keeps an apply's phrase and counts in the receipt, and signs them again on a redelivery after a lost answer", async () => {
+        const APPLIED = JSON.stringify({ counts: { restored: 3, skipped: 1 }, phrase: "restored" });
+        let attempts = 0;
+        const command = { ...RESTORE, dryRun: false, planToken: "a".repeat(64) };
+        const commands = make([], {
+            apply: () => {
+                attempts += 1;
+
+                return { keep: true, list: APPLIED };
+            },
+        });
+
+        const first = await commands.execute(restore("r6", command), "sig");
+        // A restart in between: the receipt log is all that is left.
+        const again = await make([]).execute(restore("r6", command), "sig");
+
+        expect(listOf(first)).toBe(APPLIED);
+        expect(listOf(again)).toBe(APPLIED);
+        expect(attempts).toBe(1);
+        // The phrase and counts are in the receipt log, the way a commit's detail is.
+        expect(open()).toContain("restored");
+    });
+
+    it("is refused with a fixed phrase, the same way on a redelivery", async () => {
+        const commands = make([], {
+            apply: () => {
+                throw new Error("session_running");
+            },
+        });
+
+        const first = await commands.execute(restore("r3"), "sig");
+        const again = await commands.execute(restore("r3"), "sig");
+
+        expect(outcomeOf(first)).toBe("session_running");
+        expect(outcomeOf(again)).toBe("session_running");
+    });
+
+    it.each([true, false])("comes back refused as interrupted, not acknowledged, after the app went down inside it (dry run %s)", async (dryRun) => {
+        const command = { ...RESTORE, dryRun };
+        const first = make([], { apply: killedInside });
+
+        first.execute(restore("r4", command), "sig");
+        await vi.waitFor(() => expect(open()).toContain("r4"), { timeout: 20_000 });
+
+        const applied: AcpCommand[] = [];
+        const restarted = make(applied);
+
+        await restarted.recover();
+
+        const again = await restarted.execute(restore("r4", command), "sig");
+
+        expect(outcomeOf(again)).toBe(RESTORE_INTERRUPTED);
+        expect(applied).toEqual([]);
+    });
+
+    it("is refused with a word the backend reads as a failure when the core will not sign the document", async () => {
+        const failing = {
+            ...fakeCore({}),
+            acpSignList: () => {
+                throw new Error("that restore result is not one the computer signs");
+            },
+        };
+        const commands = new HostCommands({
+            apply: () => {
+                return { list: PLAN };
+            },
+            core: failing,
+            log: () => undefined,
+            receiptFile,
+        });
+
+        const signed = await commands.execute(restore("r5"), "sig");
+
+        expect(outcomeOf(signed)).toBe("failed");
     });
 });
 

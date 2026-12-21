@@ -1,8 +1,8 @@
 /**
  * File checkpoints: a recorded state of a session root's files before and after each turn of a coding agent, and a way back to one of them.
  *
- * This is the engine only. Nothing here talks to the backend, and nothing calls it from a turn yet: it is reached from tests and from the
- * local window ("Delete checkpoints"). A later slice wires `beforeTurn` and `afterTurn` into `AgentSession` and answers `acp_restore`.
+ * Nothing here talks to the backend. `AgentSession` calls `beforeTurn` before a prompt reaches the agent and `afterTurn` when the turn ends
+ * (the manager binds it to the session's root), and the device layer answers a signed `acp_restore` with `plan` and `apply` (`answer.ts`).
  *
  * - A private store per root under the app's data (`store.ts`), refused when it would be inside a shared folder.
  * - A capture lists the folder itself, never `git add` (`capture.ts`); the ignore rules come from the tree the state follows.
@@ -28,16 +28,15 @@ import type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, NotRec
 import { rootIdOf } from "./types";
 import type { RootWriter } from "./writer";
 
+export { runRestore } from "./answer";
 export type { ApplyResult, Plan } from "./restore";
 export { removeFolderStores, removeUnapprovedStores } from "./store";
 export type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, PlanRow, RestorePhrase } from "./types";
-export { rootIdOf } from "./types";
 
 /** Said when the copies of a folder that is no longer approved could not all be deleted. Fixed text: it is shown in the local window. */
 export const CHECKPOINTS_NOT_DELETED = "The copies kept for a folder could not all be deleted. Use \"Delete checkpoints\" on the folder to try again.";
 
-/** What a restore call is answered with until the engine is wired into turns. Fixed text, never carried out. */
-export const RESTORE_UNAVAILABLE = "restoring files is not available in this version of the app";
+export { rootIdOf } from "./types";
 export { coreWriter } from "./writer";
 
 export interface CheckpointsDependencies {
@@ -46,6 +45,8 @@ export interface CheckpointsDependencies {
     /** Whether the folder's checkpoints switch is on (the core's `folderFeatures`), read at every step. */
     enabled: (folderId: string) => boolean;
     env?: NodeJS.ProcessEnv;
+    /** Held while the files of a root are being put back (an apply, a finish, an undo) and released after: the root's file-event hooks stay quiet meanwhile. */
+    hold?: (root: CheckpointRoot) => () => void;
     isSecret?: SecretTest;
     /** The root's lock, shared with whatever else works in a root. Captures and restores take it one at a time. */
     locks?: WorktreeLocks;
@@ -100,6 +101,9 @@ const reasonOf = (error: unknown): NotRecordedReason => {
 export class Checkpoints {
     private readonly caches = new Map<string, Map<string, CacheEntry>>();
 
+    /** The shared secret-name list, loaded from the addon on the first capture: a manager that never records a turn never loads it. */
+    private secretTest: SecretTest | undefined;
+
     private readonly deps: CheckpointsDependencies & Required<Pick<CheckpointsDependencies, "clock" | "env" | "isSecret" | "locks" | "platform">>;
 
     public constructor(dependencies: CheckpointsDependencies) {
@@ -107,7 +111,7 @@ export class Checkpoints {
             ...dependencies,
             clock: dependencies.clock ?? Date.now,
             env: dependencies.env ?? process.env,
-            isSecret: dependencies.isSecret ?? loadSecretPath(),
+            isSecret: dependencies.isSecret ?? ((relativePath) => this.secretList()(relativePath)),
             locks: dependencies.locks ?? new WorktreeLocks(),
             platform: dependencies.platform ?? process.platform,
         };
@@ -246,36 +250,39 @@ export class Checkpoints {
                 return { phrase: "folder_changed", status: "refused" };
             }
 
-            const restoreId = randomBytes(8).toString("hex");
+            // Refused above without a file touched, so the root's hooks were not held for it: from here files change.
+            return await this.holding(root, async () => {
+                const restoreId = randomBytes(8).toString("hex");
 
-            await pin(plain, `pre-${restoreId}`, current.tree);
+                await pin(plain, `pre-${restoreId}`, current.tree);
 
-            // A token is spent before the first file changes, so a restore the app stops in, finished or undone, cannot be applied again with it.
-            index.used = [...index.used, token].slice(-500);
-            await store.writeIndex(index);
-
-            const result = await applyPlan(this.environment(root, store, plain), {
-                checkpointId,
-                current,
-                plan: outcome.plan,
-                restoreId,
-                selected,
-                target: outcome.target,
-            });
-
-            if (typeof result === "string") {
-                // Refused before any file changed: the token and the safety copy go back.
-                await unpin(plain, `pre-${restoreId}`);
-                index.used = index.used.filter((spent) => spent !== token);
+                // A token is spent before the first file changes, so a restore the app stops in, finished or undone, cannot be applied again with it.
+                index.used = [...index.used, token].slice(-500);
                 await store.writeIndex(index);
 
-                return { phrase: result, status: "refused" };
-            }
+                const result = await applyPlan(this.environment(root, store, plain), {
+                    checkpointId,
+                    current,
+                    plan: outcome.plan,
+                    restoreId,
+                    selected,
+                    target: outcome.target,
+                });
 
-            checkpoint.state = "restored";
-            await store.writeIndex(index);
+                if (typeof result === "string") {
+                    // Refused before any file changed: the token and the safety copy go back.
+                    await unpin(plain, `pre-${restoreId}`);
+                    index.used = index.used.filter((spent) => spent !== token);
+                    await store.writeIndex(index);
 
-            return { result, status: "done" };
+                    return { phrase: result, status: "refused" };
+                }
+
+                checkpoint.state = "restored";
+                await store.writeIndex(index);
+
+                return { result, status: "done" };
+            });
         });
     }
 
@@ -294,7 +301,9 @@ export class Checkpoints {
 
             const found = await this.journalOf(root, restoreId, ["applying"]);
 
-            return found === undefined ? undefined : await finishJournalOps(this.environment(root, found.store, found.store.gitFor(undefined)), found.journal);
+            return found === undefined
+                ? undefined
+                : await this.holding(root, async () => await finishJournalOps(this.environment(root, found.store, found.store.gitFor(undefined)), found.journal));
         });
     }
 
@@ -308,11 +317,50 @@ export class Checkpoints {
             const found = await this.journalOf(root, restoreId, ["applying", "done", "partly"]);
 
             // The journal of an undo is finished, not undone in turn.
-            return found === undefined || found.journal.undoOf !== undefined ? undefined : await undoJournal(this.environment(root, found.store, found.store.gitFor(undefined)), found.journal);
+            return found === undefined || found.journal.undoOf !== undefined
+                ? undefined
+                : await this.holding(root, async () => await undoJournal(this.environment(root, found.store, found.store.gitFor(undefined)), found.journal));
         });
     }
 
+    /** Why a restore, or the finishing or undoing of one, may not start in this root now: its switch is off, or a session or a commit of it runs. */
+    public blockedNow(root: CheckpointRoot): "not_enabled" | "session_running" | undefined {
+        return this.blockedFor(root);
+    }
+
+    /**
+     * Finishes or undoes a restore the app stopped in (answered like an apply, with the same refusals), held to what an apply is held to: refused while a session or a commit of the root runs or the
+     * switch is off, run under the root's lock with its hooks quiet. A restore that is not interrupted any more (or never was) is `checkpoint_gone`.
+     */
+    public async resume(root: CheckpointRoot, restoreId: string, action: "finish" | "undo"): Promise<ApplyOutcome> {
+        const result = action === "finish" ? await this.finish(root, restoreId) : await this.undo(root, restoreId);
+
+        if (result !== undefined) {
+            return { result, status: "done" };
+        }
+
+        // Refused inside the lock: say why. A switch or a session that changed since the first look is the reason; otherwise there was nothing to resume.
+        return { phrase: this.blockedFor(root) ?? "checkpoint_gone", status: "refused" };
+    }
+
     // ── internals ─────────────────────────────────────────────────────────────────────────────
+
+    private secretList(): SecretTest {
+        this.secretTest ??= loadSecretPath();
+
+        return this.secretTest;
+    }
+
+    /** Runs a step that changes the folder's files with the root's hooks held quiet (`hold`), released when it ends however it ends. */
+    private async holding<Result>(root: CheckpointRoot, work: () => Promise<Result>): Promise<Result> {
+        const release = this.deps.hold?.(root);
+
+        try {
+            return await work();
+        } finally {
+            release?.();
+        }
+    }
 
     private unavailable(root: CheckpointRoot): NotRecordedReason | undefined {
         if (this.deps.platform === "win32") {

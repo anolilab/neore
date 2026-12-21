@@ -99,13 +99,13 @@ describe("files protocol floor", () => {
 });
 
 describe("checkpoint protocol floor", () => {
-    it("stays strictly above the protocol of every released desktop until the release that answers a restore bumps it to this number", () => {
+    it("is the protocol of the desktop release that records turns and answers a restore, and not above what that desktop reports", () => {
         const envelope = readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src/envelope.rs"), "utf8");
         const reported = Number(REPORTED.exec(envelope)?.[1]);
 
-        // The engine release validates `acp_restore` but never answers it: a call sent to it would run to its deadline. The release that wires
-        // checkpoints into turns raises `BACKEND_PROTOCOL_VERSION` to this number, and only then may this equal it (and the test says `toBeLessThanOrEqual`).
-        expect(MIN_CHECKPOINT_PROTOCOL).toBeGreaterThan(reported);
+        // The release that wires checkpoints into turns raised `BACKEND_PROTOCOL_VERSION` to this number: a desktop below it has no `checkpoint` event and
+        // never answers `acp_restore`, so a call sent to it would run to its deadline. It stays strictly above the files-view release.
+        expect(MIN_CHECKPOINT_PROTOCOL).toBeLessThanOrEqual(reported);
         expect(MIN_CHECKPOINT_PROTOCOL).toBeGreaterThan(MIN_FILES_PROTOCOL);
     });
 

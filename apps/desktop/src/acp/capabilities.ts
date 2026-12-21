@@ -82,3 +82,21 @@ export const withOptionCapabilities = (report: CapabilityReport, options: Sessio
         },
     };
 };
+
+/**
+ * What a session on this computer's own folder offers when its turns are recorded (`checkpoints/`): the files can be put back to before an earlier
+ * prompt, but the agent keeps its memory of the later turns (`divergent`, decided by the owner), and nothing rewinds the agent itself. Reported for any
+ * session whose turns can be recorded; the folder's switch is the computer's own gate and the backend adds its own (a ready checkpoint, the protocol).
+ */
+export const withCheckpointCapabilities = (report: CapabilityReport): CapabilityReport => {
+    return {
+        ...report,
+        groups: {
+            ...report.groups,
+            checkpoints: {
+                fileRollback: { degradation: "divergent", note: "The files go back to before the prompt; the agent still remembers the later turns.", supported: true },
+                memoryRollback: NOT_OFFERED,
+            },
+        },
+    };
+};

@@ -141,10 +141,10 @@ export const MIN_WORKTREE_COMMIT_PROTOCOL = 7;
 export const MIN_FILES_PROTOCOL = 8;
 
 /**
- * The first protocol whose desktop answers `acp_restore` and posts `checkpoint` events. The desktop that ships the engine alone (protocol 8) validates
- * the call but never answers it, so a restore sent to it would run to its deadline: this stays STRICTLY ABOVE the protocol of every released desktop
- * until the release that wires checkpoints into turns bumps `BACKEND_PROTOCOL_VERSION` to it. A manifest that reports none is NOT capable. It is also
- * the only switch the backend has: a file checkpoint control stays off for a computer below it. `constants.test.ts` pins it above the Rust number now.
+ * The first protocol whose desktop answers `acp_restore` and posts `checkpoint` events: the `BACKEND_PROTOCOL_VERSION` of the desktop release that wires
+ * file checkpoints into turns. An older build validates the call but never answers it (or does not know it), so a restore sent to it would run to its
+ * deadline: a manifest below this, or one that reports none, is NOT capable, and it is the only switch the backend has for a file checkpoint control.
+ * `constants.test.ts` pins it at or below the Rust constant, and above the files-view protocol.
  */
 export const MIN_CHECKPOINT_PROTOCOL = 9;
 

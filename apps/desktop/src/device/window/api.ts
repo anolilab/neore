@@ -10,6 +10,7 @@ import type { AcpUpdate, AcpView, ImportSummary, NativeSessionView, PermissionVi
 import type { RemovalOutcome } from "../../acp/worktree-registry";
 import type { CleanupView } from "../../acp/worktree-sweep";
 import type { Availability } from "../../terminal/shell";
+import type { InterruptedRestore, ResumeRequest, ResumeResult } from "../checkpoint-resume";
 import type { CommandsResult, CommandsView } from "../mcp-commands";
 import type { ReviewView } from "../mcp-import";
 import type { Download, FileRead, FilesPage, HostProbe, HostUpgrade, Prompt, SettingsView } from "../types";
@@ -80,6 +81,10 @@ export interface DeviceWindowApi {
     auditTail: () => Promise<string[]>;
     /** Deletes the file checkpoints kept for a folder (and its worktrees); how many stores went. */
     checkpointsDelete: (folderId: string) => Promise<number>;
+    /** The restores the app stopped in, by folder id; a folder with none is absent. */
+    checkpointsInterrupted: () => Promise<Record<string, InterruptedRestore[]>>;
+    /** Finishes or undoes one of them after a native confirmation (Cancel by default); a fixed sentence with counts comes back. */
+    checkpointsResume: (request: ResumeRequest) => Promise<ResumeResult>;
     confirm: (message: string) => Promise<boolean>;
     /** Puts the diagnostics of this computer (no id) or of one server on the clipboard. The text holds no secret. */
     copyDiagnostics: (deviceId?: string) => Promise<void>;

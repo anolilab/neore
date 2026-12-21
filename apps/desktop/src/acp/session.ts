@@ -18,8 +18,9 @@ import { capabilityOf, isAvailable } from "@neore/ai/capabilities";
 import type { RawOptions } from "./agent-options";
 import { configOptionsOf, idOf, isOffered, optionsOf, resolveOptions, withCurrentMode, withOptionValue } from "./agent-options";
 import { availableCommandsOf, usageOf } from "./agent-state";
-import { reportFromHandshake, withOptionCapabilities } from "./capabilities";
+import { reportFromHandshake, withCheckpointCapabilities, withOptionCapabilities } from "./capabilities";
 import { TurnChanges } from "./changes";
+import type { CheckpointEvent } from "./checkpoints/types";
 import { childEventOf, childParentOf, completionText, contentText, isRecord, text, toolIdOf } from "./child-updates";
 import type { ChildEvent } from "./children";
 import { ChildLedger } from "./children";
@@ -164,6 +165,15 @@ const startupReadOf = (update: Record<string, unknown>, scrub: (text: string) =>
     return undefined;
 };
 
+/** What a session needs of the file checkpoints of its root: a state before the prompt reaches the agent and one when the turn ended. Neither throws. */
+export interface SessionCheckpoints {
+    afterTurn: (turnId: string) => Promise<CheckpointEvent | undefined>;
+    beforeTurn: (turn: { sessionId: string; turnId: string }) => Promise<CheckpointEvent>;
+}
+
+/** A state the toggle or the platform leaves unrecorded has nothing to say: no event is posted for it, and the turn has no `after`. */
+const isSilent = (event: CheckpointEvent): boolean => event.reason === "disabled" || event.reason === "unsupported_platform";
+
 export interface SessionOptions {
     agentKey: string;
     agentLabel: string;
@@ -173,6 +183,8 @@ export interface SessionOptions {
 
     /** Says what this agent reports it can do. Defaults to the handshake's own (`capabilities.ts`); tests stand in for an agent that reports more. */
     capabilityReport?: (handshake: Handshake) => CapabilityReport;
+    /** Records the folder's files around each turn (`checkpoints/`), bound to this session's root. Absent: no turn is recorded. */
+    checkpoints?: SessionCheckpoints;
     folder: string;
     /** The folder is on another machine: this computer's own files say nothing about what the agent changed there, so none are read. */
     folderIsRemote?: boolean;
@@ -313,6 +325,12 @@ export class AgentSession {
     /** What each turn's tool calls wrote (`changes.ts`); kept only for a session whose turns are saved. */
     private readonly changes = new WeakMap<Turn, TurnChanges>();
 
+    /** The turns whose `before` state was recorded and posted: only these get an `after` (`recordAfter`). */
+    private readonly checkpointed = new WeakSet<Turn>();
+
+    /** The turn whose folder is being recorded: the agent has not been given its prompt, so a Stop has nothing to cancel in the agent yet. */
+    private unsent: Turn | undefined;
+
     /** How much of each turn's text has been handed to the observer, in characters of the scrubbed text. */
     private readonly sent = new WeakMap<Turn, { text: number; thought: number }>();
 
@@ -413,7 +431,9 @@ export class AgentSession {
     public async start(): Promise<void> {
         try {
             this.agent = await initialize(this.connection, this.options.appVersion, this.options.startupTimeoutMs, { terminal: this.terminals !== undefined });
-            this.report = this.options.capabilityReport?.(this.agent) ?? reportFromHandshake(this.agent.capabilities, Date.now());
+            const reported = this.options.capabilityReport?.(this.agent) ?? reportFromHandshake(this.agent.capabilities, Date.now());
+
+            this.report = this.recordsTurns() ? withCheckpointCapabilities(reported) : reported;
             this.agentSessionId = await this.openAgentSession();
 
             // A usage report the agent sent before its session answered reaches the meter now. Its session id is checked like any
@@ -677,7 +697,15 @@ export class AgentSession {
         }
 
         this.cancelRequested = true;
-        this.connection.notify(METHOD.cancel, { sessionId: this.agentSessionId });
+
+        // A prompt the agent was never given is not cancelled in the agent, and the agent's grace period does not run: the turn ends when its
+        // folder has been recorded (`recordBefore`), however long that takes.
+        const unsent = this.unsent === this.current;
+
+        if (!unsent) {
+            this.connection.notify(METHOD.cancel, { sessionId: this.agentSessionId });
+        }
+
         // What the turn started in a terminal stops with it, and nothing an earlier turn started.
         const cancelledTurn = this.current?.id;
 
@@ -699,13 +727,16 @@ export class AgentSession {
 
         this.children.endAll("cancelled");
 
-        this.cancelTimer ??= setTimeout(() => {
-            if (this.status !== "busy") {
-                return;
-            }
+        if (!unsent) {
+            this.cancelTimer ??= setTimeout(() => {
+                if (this.status !== "busy") {
+                    return;
+                }
 
-            this.end("the agent did not stop after you cancelled, so it was ended");
-        }, this.options.cancelGraceMs ?? DEFAULT_CANCEL_GRACE_MS);
+                this.end("the agent did not stop after you cancelled, so it was ended");
+            }, this.options.cancelGraceMs ?? DEFAULT_CANCEL_GRACE_MS);
+        }
+
         this.options.onChange();
     }
 
@@ -736,6 +767,11 @@ export class AgentSession {
      */
     public get submissionEpoch(): number {
         return this.queueDrops;
+    }
+
+    /** Whether a turn runs or waits in this session (a restore of its root is refused meanwhile). */
+    public takingTurn(): boolean {
+        return this.status === "busy" || this.queue.length > 0;
     }
 
     /** The agent this session runs. */
@@ -1094,6 +1130,16 @@ export class AgentSession {
 
     /** `session/prompt`: its response is the end of the turn. The guidance is only in the request, never in `turn`. */
     private async prompt(turn: Turn, context?: string): Promise<void> {
+        // The turn is already started (the backend has its `turn_start`) and the session is busy: the folder is recorded before the agent hears the prompt.
+        // A session that records nothing hands the prompt over in the same tick, as it always did.
+        if (this.recordsTurns()) {
+            this.unsent = turn;
+
+            if (!(await this.recordBefore(turn))) {
+                return;
+            }
+        }
+
         try {
             const response = await this.connection.request(
                 METHOD.prompt,
@@ -1126,6 +1172,65 @@ export class AgentSession {
                 await this.exitStatus();
                 this.end(failure);
             }
+        }
+    }
+
+    /** Whether this session's turns are recorded: it has a recorder, the backend hears about it, and its folder is on this computer. */
+    private recordsTurns(): boolean {
+        return this.options.checkpoints !== undefined && this.options.observer !== undefined && this.options.folderIsRemote !== true;
+    }
+
+    /**
+     * The state of the folder just before the prompt goes to the agent, posted right after the turn's start. Resolves false when the turn is over
+     * before the prompt may go (a Stop or the end of the session during the capture): the prompt is then never sent. Never throws.
+     */
+    private async recordBefore(turn: Turn): Promise<boolean> {
+        let event: CheckpointEvent | undefined;
+
+        try {
+            event = await this.options.checkpoints?.beforeTurn({ sessionId: this.id, turnId: turn.id });
+        } catch {
+            // A state that cannot be recorded is not a reason to hold the prompt back.
+            event = undefined;
+        }
+
+        if (event !== undefined && !isSilent(event)) {
+            this.checkpointed.add(turn);
+            this.observe((observer) => observer.checkpoint?.(this.id, turn.id, event));
+        }
+
+        this.unsent = undefined;
+
+        if (this.status === "ended" || this.current !== turn) {
+            return false;
+        }
+
+        if (this.cancelRequested) {
+            // A Stop came while the folder was being recorded: the agent was never given the prompt, so the turn ends here.
+            this.finishTurn(turn, "cancelled");
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /** The state of the folder when the turn ended, posted before the turn's own end. Never throws. */
+    private async recordAfter(turn: Turn): Promise<void> {
+        if (!this.checkpointed.has(turn)) {
+            return;
+        }
+
+        let event: CheckpointEvent | undefined;
+
+        try {
+            event = await this.options.checkpoints?.afterTurn(turn.id);
+        } catch {
+            event = undefined;
+        }
+
+        if (event !== undefined) {
+            this.observe((observer) => observer.checkpoint?.(this.id, turn.id, event));
         }
     }
 
@@ -1178,7 +1283,7 @@ export class AgentSession {
 
         // A turn that changed files ends once the reads for them have; the next queued prompt waits for that, so its
         // turn does not start before this one's end is queued.
-        const delivered = this.observeEnd(turn);
+        const delivered = this.observeEnd(turn, undefined, true);
 
         // A request the agent made during this turn and left unanswered must not stay answerable: an Allow now
         // would authorize something for a turn that is over. A queued turn asks for its own once it starts.
@@ -1438,8 +1543,12 @@ export class AgentSession {
         }
     }
 
-    /** Tells the observer the turn ended. Undefined when that is done; otherwise a promise that never rejects and settles once it is. */
-    private observeEnd(turn: Turn, error?: string): Promise<void> | undefined {
+    /**
+     * Tells the observer the turn ended. Undefined when that is done; otherwise a promise that never rejects and settles once it is.
+     * `recording` is for a turn that ended by its own answer: its `after` state is recorded and posted first. A session that is ending
+     * records none (a turn it cut short keeps its `before` alone).
+     */
+    private observeEnd(turn: Turn, error?: string, recording = false): Promise<void> | undefined {
         this.observeDelta(turn, "text", true);
         this.observeDelta(turn, "thought", true);
 
@@ -1450,21 +1559,27 @@ export class AgentSession {
         // The turn stays in `turns` for the transcript; what its calls wrote is not kept with it.
         this.changes.delete(turn);
 
-        if (changes?.active !== true) {
+        const recorded = recording && this.checkpointed.has(turn);
+
+        if (!recorded && changes?.active !== true) {
             this.observe((observer) => observer.turnEnded(this.id, turn.id, reason, said));
 
             return undefined;
         }
 
-        // Reads for the files the turn named may still be running; the turn ends once they have.
-        return this.observeEndWithChanges(turn, changes, reason, said);
+        // Reads for the files the turn named may still be running, and the folder's state is still being recorded; the turn ends once they have.
+        return this.observeEndLater(turn, changes?.active === true ? changes : undefined, recorded, reason, said);
     }
 
-    private async observeEndWithChanges(turn: Turn, changes: TurnChanges, reason: StopReason | "failed", error: string | undefined): Promise<void> {
-        let summary: Awaited<ReturnType<TurnChanges["summary"]>>;
+    private async observeEndLater(turn: Turn, changes: TurnChanges | undefined, recorded: boolean, reason: StopReason | "failed", error: string | undefined): Promise<void> {
+        if (recorded) {
+            await this.recordAfter(turn);
+        }
+
+        let summary: Awaited<ReturnType<TurnChanges["summary"]>> | undefined;
 
         try {
-            summary = await changes.summary();
+            summary = await changes?.summary();
         } catch {
             // What the turn changed is a courtesy; the turn's end is not.
             summary = undefined;

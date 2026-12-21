@@ -1,6 +1,7 @@
 /** What an agent session reports about its turns, and what the backend is told of them (`ingest.ts`). */
 import type { CapabilityReport } from "@neore/ai/capabilities";
 
+import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
 import type { PlanEntry } from "./plan";
 import type { StopReason } from "./types";
@@ -136,7 +137,15 @@ export const wirePost = (events: HostEvent[]): { carriesHandoff?: true; events: 
     return { carriesHandoff: true, events: events.map((event) => (event.kind === "turn_start" ? { kind: event.kind, text: event.text } : event)) };
 };
 
+/**
+ * Whether file checkpoints are recorded for coding turns and their states posted (`checkpoint` events). The one switch: turn it off BEFORE any
+ * rollback of the backend's ingest receivers, because a receiver that predates the event refuses a whole post that carries one. Off, no turn is
+ * recorded and no event is posted, and a restore is refused `not_enabled`: files nothing records around would be put back beside live turns.
+ */
+export const CHECKPOINT_POSTING = true;
+
 export type HostEvent =
+    | CheckpointEvent
     | MediaEvent
     | PlanEvent
     | PermissionRequestEvent
@@ -204,6 +213,8 @@ export type ForkRenewal = "refused" | "renewed" | "unreachable";
 
 /** What an `AgentSession` tells whoever persists its turns. Every method returns at once and never throws. */
 export interface SessionObserver {
+    /** The folder's files were recorded before a turn's prompt went to the agent, or after the turn ended. Posted apart from the turn's output (`turn-channel.ts`). */
+    checkpoint?: (sessionId: string, turnId: string, event: CheckpointEvent) => void;
     /** One of the agent's own children said or did something (`children.ts`): `spawnId` is the tool call that started it. */
     child?: (sessionId: string, turnId: string, spawnId: string, event: ChildEvent) => void;
     /** Asks whether a prompt typed on this computer may go to the session now (`HostPoster.forkHold`). Absent: nothing to ask, so it may. */

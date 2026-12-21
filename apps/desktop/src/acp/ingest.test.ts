@@ -9,6 +9,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { CheckpointEvent } from "./checkpoints/types";
 import type { HostEvent, PosterOptions } from "./ingest";
 import { HostPoster, KEEPALIVE_MS, MAX_STATE_ATTEMPTS, newerPending, POST_INTERVAL_MS } from "./ingest";
 
@@ -338,6 +339,55 @@ describe("a turn's files", () => {
         await settle(POST_INTERVAL_MS);
 
         expect(backend.chunks.get("t1")?.at(-1)).toEqual({ kind: "turn_end", reason: "finished" });
+    });
+});
+
+describe("a turn's file checkpoints", () => {
+    const ID = `ckpt_${"b".repeat(40)}`;
+    const checkpoint = (state: "after" | "before"): CheckpointEvent => {
+        return { fileCount: 4, id: ID, kind: "checkpoint", state, status: "recorded" };
+    };
+    const checkpointPosts = (): Post[] => backend.posts.map(({ post }) => post).filter((post) => post.events.some((event) => event.kind === "checkpoint"));
+
+    it("posts the before state after the turn's start and the after state before its end, each in a post of its own", async () => {
+        const host = poster();
+
+        await open(host);
+        host.turnStarted("s1", "t1", "fix it");
+        await settle(POST_INTERVAL_MS);
+        host.checkpoint("s1", "t1", checkpoint("before"));
+        host.text("s1", "t1", "done");
+        host.checkpoint("s1", "t1", checkpoint("after"));
+        host.turnEnded("s1", "t1", "end_turn");
+        await settle(POST_INTERVAL_MS * 4);
+
+        expect((backend.chunks.get("t1") ?? []).map((event) => (event.kind === "checkpoint" ? `checkpoint:${event.state}` : event.kind))).toEqual([
+            "turn_start",
+            "checkpoint:before",
+            "text",
+            "checkpoint:after",
+            "turn_end",
+        ]);
+        expect(checkpointPosts().every((post) => post.events.length === 1)).toBe(true);
+    });
+
+    it("keeps a turn's output and end when a receiver that predates the event refuses the post that carries one", async () => {
+        // The older receiver's validator knows no `checkpoint` kind and refuses the whole post with a 400.
+        backend.respond = (post) => (post.events.some((event) => event.kind === "checkpoint") ? Response.json({ error: "invalid" }, { status: 400 }) : undefined);
+
+        const host = poster();
+
+        await open(host);
+        host.turnStarted("s1", "t1", "fix it");
+        await settle(POST_INTERVAL_MS);
+        host.checkpoint("s1", "t1", checkpoint("before"));
+        host.text("s1", "t1", "the reply");
+        host.checkpoint("s1", "t1", checkpoint("after"));
+        host.turnEnded("s1", "t1", "end_turn");
+        await settle(POST_INTERVAL_MS * 6);
+
+        expect((backend.chunks.get("t1") ?? []).map((event) => event.kind)).toEqual(["turn_start", "text", "turn_end"]);
+        expect(checkpointPosts()).toHaveLength(1);
     });
 });
 

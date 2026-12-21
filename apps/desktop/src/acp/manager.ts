@@ -10,6 +10,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { CapabilityReport } from "@neore/ai/capabilities";
 
 import { reportFromHandshake } from "./capabilities";
+import type { CheckpointRoot, Checkpoints } from "./checkpoints";
+import { rootIdOf } from "./checkpoints";
 import { ForkHeldError } from "./fork-held";
 import type { HookApprovals } from "./hooks/approvals";
 import type { HookFs } from "./hooks/fs";
@@ -17,6 +19,7 @@ import { nodeHookFs } from "./hooks/fs";
 import { FORK_HOLD_DEADLINE_MS, HookRunner } from "./hooks/runner";
 import type { HooksView } from "./hooks/types";
 import type { ForkRenewal } from "./host-events";
+import { CHECKPOINT_POSTING } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { JsonRpcConnection } from "./jsonrpc";
 import type { SleepLock } from "./keep-awake";
@@ -34,7 +37,7 @@ import { acpSupported } from "./process";
 import { PromptNotSentError } from "./prompt-not-sent";
 import type { Handshake } from "./protocol";
 import { initialize } from "./protocol";
-import type { SendResult } from "./session";
+import type { SendResult, SessionCheckpoints } from "./session";
 import { AgentSession } from "./session";
 import { coveredFolders, coveringFor } from "./session-root";
 import { AgentSignedOutError } from "./signed-out";
@@ -182,6 +185,8 @@ interface HandedOver {
 export interface ManagerOptions {
     appVersion: string;
     cancelGraceMs?: number;
+    /** Records the files of this computer's folders around each coding turn (`checkpoints/`). Absent (a server's manager): no turn is recorded. */
+    checkpoints?: Pick<Checkpoints, "afterTurn" | "beforeTurn">;
     /** The agents run on another machine (a server): their folder is not one of this computer's, so none of its files are read for them. */
     folderIsRemote?: boolean;
     /** How long a hook's prompt may take to build once the backend has answered (default 10 s, well inside the backend's 30 s reservation). */
@@ -236,6 +241,14 @@ const savedSessionFields = (remote: {
 
 /** What the person is told when a prompt typed here is refused for a chat whose fork is still being copied (or that could not be checked). */
 export { FORK_HELD_MESSAGE } from "./fork-held";
+
+/** What a session of `root` records its turns with: the one `Checkpoints` of the computer, bound to the root. */
+const checkpointsOf = (checkpoints: Pick<Checkpoints, "afterTurn" | "beforeTurn">, root: CheckpointRoot): SessionCheckpoints => {
+    return {
+        afterTurn: async (turnId) => await checkpoints.afterTurn(root, turnId),
+        beforeTurn: async (turn) => await checkpoints.beforeTurn(root, turn),
+    };
+};
 
 /** Whether a session still holds its folder: not ended, or ended with the agent's process not yet gone. */
 const holdsFolder = (session: AgentSession): boolean => session.summary().status !== "ended" || session.holdsProcess();
@@ -294,6 +307,9 @@ export class AcpManager {
     private refusalCount = 0;
 
     private readonly sessions = new Map<string, AgentSession>();
+
+    /** The root (folder and worktree) each host session works in, for the checkpoints of its turns and for judging whether a restore of a root may start. */
+    private readonly roots = new WeakMap<AgentSession, CheckpointRoot>();
 
     private readonly portsService = new PortsService(realPortsSystem);
 
@@ -469,6 +485,14 @@ export class AcpManager {
                 const resumeFields = remote === undefined ? {} : savedSessionFields(remote);
                 const { observer } = this.options;
                 const hostFields = folderInfo === undefined || observer === undefined ? {} : { hostInfo: { agentKey, agentLabel, ...folderInfo }, observer };
+                // A session the backend sees, on this computer's own folders has a root: a restore of it waits for the session, whatever records its turns.
+                const { checkpoints, folderIsRemote } = this.options;
+                const root: CheckpointRoot | undefined =
+                    folderIsRemote === true || folderInfo === undefined || observer === undefined
+                        ? undefined
+                        : { folderId: folderInfo.folderId, path: plan.cwd, ...(folderInfo.worktreeId !== undefined && { worktreeId: folderInfo.worktreeId }) };
+                // Its turns are recorded when posting is on, the platform has checkpoints and this manager has a recorder.
+                const recorded = root !== undefined && checkpoints !== undefined && CHECKPOINT_POSTING;
                 let created: AgentSession;
 
                 try {
@@ -477,6 +501,7 @@ export class AcpManager {
                         agentLabel,
                         appVersion: this.options.appVersion,
                         cancelGraceMs: this.options.cancelGraceMs,
+                        ...(recorded && { checkpoints: checkpointsOf(checkpoints, root) }),
                         folder: plan.cwd,
                         folderIsRemote: this.options.folderIsRemote,
                         forkSourceBusy: (source) => this.sourceTakingTurn(agentKey, source),
@@ -511,6 +536,10 @@ export class AcpManager {
                 }
 
                 this.sessions.set(created.id, created);
+
+                if (root !== undefined) {
+                    this.roots.set(created, root);
+                }
 
                 if (hooks !== undefined) {
                     runner = new HookRunner({
@@ -629,6 +658,49 @@ export class AcpManager {
 
     public cancel(sessionId: string): void {
         this.require(sessionId).cancel();
+    }
+
+    /**
+     * Whether any session of this root runs a turn, has one waiting, or is handing a typed prompt over: a restore of the root is refused then.
+     * The root's lock (`Checkpoints`) serialises everything else, so a prompt that arrives later waits for the restore to end.
+     */
+    public rootBusy(root: Pick<CheckpointRoot, "folderId" | "worktreeId">): boolean {
+        for (const [id, session] of this.sessions) {
+            const mine = this.roots.get(session);
+
+            if (mine === undefined || rootIdOf(mine) !== rootIdOf(root)) {
+                continue;
+            }
+
+            if (session.takingTurn() || (this.sendReservations.get(id) ?? 0) > 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Keeps the file-event hooks of every session of `root` quiet while a restore puts files back; the returned function ends it. */
+    public holdHooks(root: Pick<CheckpointRoot, "folderId" | "worktreeId">): () => void {
+        const releases: (() => void)[] = [];
+
+        for (const [id, session] of this.sessions) {
+            const mine = this.roots.get(session);
+
+            if (mine !== undefined && rootIdOf(mine) === rootIdOf(root)) {
+                const release = this.runners.get(id)?.holdForRestore();
+
+                if (release !== undefined) {
+                    releases.push(release);
+                }
+            }
+        }
+
+        return () => {
+            for (const release of releases) {
+                release();
+            }
+        };
     }
 
     /** Stops the turn the backend named, if that session still runs it. A turn that already ended is not an error. */

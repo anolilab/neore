@@ -76,6 +76,9 @@ export class TurnChannel {
     /** Set once `turn_end` is queued; nothing is accepted after it. */
     private sealed = false;
 
+    /** Set once the backend refused a post that held only a checkpoint (a receiver that predates the event): no more are queued, and the turn's output goes on. */
+    private checkpointsRefused = false;
+
     private sending = false;
 
     /** Set once the backend acknowledged the post that carried `turn_start`, or the channel ended without one: {@link whenStartPosted} resolves. */
@@ -120,7 +123,7 @@ export class TurnChannel {
 
     /** Whether the event was taken: a sealed or stopped channel, or one over its cap, takes nothing. */
     public enqueue(event: HostEvent): boolean {
-        if (this.sealed || this.stopped) {
+        if (this.sealed || this.stopped || (event.kind === "checkpoint" && this.checkpointsRefused)) {
             return false;
         }
 
@@ -299,6 +302,16 @@ export class TurnChannel {
             const [next] = this.pending;
             const length = next === undefined ? 0 : wireBytes(next);
 
+            // A checkpoint is posted apart from the turn's output: a receiver that predates it refuses a whole post that carries one.
+            if (next?.kind === "checkpoint") {
+                if (batch.length === 0) {
+                    batch.push(next);
+                    this.pending.shift();
+                }
+
+                break;
+            }
+
             if (next === undefined || (batch.length > 0 && size + length > MAX_BATCH_BYTES)) {
                 break;
             }
@@ -364,6 +377,10 @@ export class TurnChannel {
                 break;
             }
             case "refused": {
+                if (this.dropRefusedCheckpoints(inflight)) {
+                    break;
+                }
+
                 const plain = withoutSummary(inflight.events);
 
                 // The summary is a courtesy and the end of the turn is not: one the backend will not take is sent
@@ -388,6 +405,26 @@ export class TurnChannel {
                 this.schedule(jitteredBackoff(this.attempts, this.host.random));
             }
         }
+    }
+
+    /**
+     * A post that held only checkpoints was refused (a receiver that predates the event): it is dropped, never the turn, and no more are queued.
+     * False for anything else, including a keepalive with nothing in it, which is the channel's own to give up on.
+     */
+    private dropRefusedCheckpoints(inflight: Inflight): boolean {
+        if (inflight.events.length === 0 || inflight.events.some((event) => event.kind !== "checkpoint")) {
+            return false;
+        }
+
+        this.host.log("[acp-host] the backend refused a file checkpoint; no more are posted for this turn");
+        this.checkpointsRefused = true;
+        this.inflight = undefined;
+        this.attempts = 0;
+        this.pending = this.pending.filter((event) => event.kind !== "checkpoint");
+        this.pendingJson = this.pending.reduce((sum, event) => sum + jsonLength(event), 0);
+        this.afterAck();
+
+        return true;
     }
 
     /** The backend said where it is. A probe learns its position this way; anything else resends from there. */

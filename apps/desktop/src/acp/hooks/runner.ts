@@ -159,6 +159,9 @@ const viewOf = (hook: Hook): HookView => {
 export class HookRunner {
     private busy = false;
 
+    /** Files of the folder are being put back (a restore): like a running turn, nothing fires, and it stays quiet for a while after. */
+    private restoring = 0;
+
     private root: string | undefined;
 
     /** The folder's real path, once resolved: the window may ask before `start` has finished looking at the folder. */
@@ -244,26 +247,38 @@ export class HookRunner {
 
     public turnStarted(): void {
         this.busy = true;
-        // A trigger that is being handed over right now is not in `held` for `release` to find: it finds the new generation when it is judged.
-        this.turnGeneration += 1;
-        // What was waiting for the fork hold is older than this turn, like what was waiting out its debounce: dropped, as the agent's own writes are.
-        // What arrived while that trigger waited is older than this turn too, and the turn's writes cannot be told from it.
-        this.deferred.clear();
-        this.release("a turn started first");
-        // What was waiting out its debounce was this turn's own, or older than it: drop it.
-        clearTimeout(this.debounce);
-        this.debounce = undefined;
-
-        for (const relative of this.pending.keys()) {
-            this.touch(relative);
-        }
-
-        this.pending.clear();
+        this.dropWaiting("a turn started first");
     }
 
     public turnEnded(): void {
         this.busy = false;
         this.quietUntil = Date.now() + QUIET_MS;
+    }
+
+    /**
+     * Holds the runner as busy while a restore puts files back, as a turn does, so the writes it makes are not read as the person's edits and fire
+     * no hook. The returned function ends the hold; the runner then stays quiet for {@link QUIET_MS}, as after a turn. Ending it twice does nothing.
+     */
+    public holdForRestore(): () => void {
+        this.restoring += 1;
+        this.dropWaiting("a restore started first");
+
+        let released = false;
+
+        return () => {
+            if (released) {
+                return;
+            }
+
+            released = true;
+            this.restoring -= 1;
+            this.quietUntil = Date.now() + QUIET_MS;
+        };
+    }
+
+    /** A turn runs, or a restore is putting files back. */
+    private get paused(): boolean {
+        return this.busy || this.restoring > 0;
     }
 
     /** Stops watching. Safe to call again. */
@@ -339,7 +354,7 @@ export class HookRunner {
         }
 
         // A trigger waiting for the fork hold, or being handed over, counts: its prompt is the one the idle session is about to get.
-        if (this.busy || this.manualSending || this.triggerSending || this.held !== undefined || !this.options.isIdle()) {
+        if (this.paused || this.manualSending || this.triggerSending || this.held !== undefined || !this.options.isIdle()) {
             throw new Error("the agent is busy; try again when it is ready");
         }
 
@@ -412,9 +427,28 @@ export class HookRunner {
         return file.hooks;
     }
 
+    /**
+     * Drops what is older than a turn or a restore that begins now, as the agent's own writes are dropped: a trigger being handed over right now
+     * is not in `held` for `release` to find, so it finds the new generation when it is judged; what waited for the fork hold, what arrived
+     * while that trigger waited and what waited out its debounce cannot be told from the writes that follow.
+     */
+    private dropWaiting(reason: string): void {
+        this.turnGeneration += 1;
+        this.deferred.clear();
+        this.release(reason);
+        clearTimeout(this.debounce);
+        this.debounce = undefined;
+
+        for (const relative of this.pending.keys()) {
+            this.touch(relative);
+        }
+
+        this.pending.clear();
+    }
+
     /** Events are dropped (only remembered as touched): a turn is running or just ended, or the session is over. */
     private dropping(): boolean {
-        return this.stopped || this.busy || this.manualSending || Date.now() < this.quietUntil;
+        return this.stopped || this.paused || this.manualSending || Date.now() < this.quietUntil;
     }
 
     /** A file-event trigger is waiting for the fork hold or being handed over: no other one fires, but events are kept for it. */
@@ -765,7 +799,7 @@ export class HookRunner {
 
     /** The fork hold refused the trigger: kept and asked again, unless a turn started (now or since it fired) or the session ended while it was being asked. */
     private keepOrForget(trigger: HeldTrigger): void {
-        if (this.stopped || this.busy || trigger.generation !== this.turnGeneration) {
+        if (this.stopped || this.paused || trigger.generation !== this.turnGeneration) {
             this.forget(trigger, this.stopped ? "the session ended" : "a turn started first");
 
             return;
@@ -845,7 +879,7 @@ export class HookRunner {
             return;
         }
 
-        if (this.busy || Date.now() < this.quietUntil || !this.options.isIdle()) {
+        if (this.paused || Date.now() < this.quietUntil || !this.options.isIdle()) {
             this.release("the agent was no longer idle");
 
             return;
