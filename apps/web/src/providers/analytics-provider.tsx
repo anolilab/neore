@@ -180,14 +180,27 @@ const restoreBearerTable = (posthog: PostHogInterface): void => {
 };
 
 /**
+ * Stops a running web-vitals observer, for good. `set_config` does not reach it: the extension reads `capture_performance` only when it
+ * starts (`startIfEnabled`), never while it runs, so a metric already observed keeps being buffered and sent. The extension's own
+ * `dispose()` (a public method of `WebVitalsAutocapture`, which posthog-js's `shutdown` calls too) clears the buffer and its flush timer,
+ * removes its `visibilitychange` and `pagehide` listeners and makes later metrics no-ops. It cannot be undone, and starting a fresh
+ * observer after the bearer page would be no better: the `web-vitals` observers are `buffered`, so a new one reports the layout shifts and
+ * interactions (with their target selectors) recorded on the bearer page. Web vitals therefore stay off for the rest of the document;
+ * a page load starts them again.
+ */
+const stopWebVitals = (posthog: PostHogInterface): void => {
+    (posthog as { webVitalsAutocapture?: { dispose?: () => void } }).webVitalsAutocapture?.dispose?.();
+};
+
+/**
  * A move inside the app onto a bearer page, or off one. PostHog is running with the page's normal options when the router moves to a
  * bearer page, so the table is applied to the live client at once. `set_config` re-reads the options of the recorder, dead-click,
  * heatmap, exception and survey extensions, so a running recording stops and none starts; it does not reach an observer already
- * running for web vitals (start-up options keep that one off on a page load that begins on the link). Only a key that differs is
- * replaced, and only what the guard replaced is put back when the location leaves bearer pages, so it never turns on anything it did not
- * turn off: a page load that STARTED on a bearer page already holds the table from `posthogOptionsForPath` and stays as start-up made it.
- * The address is read by `isBearerPage`, as everywhere. Putting the options back re-reads them too, and a recorder that starts takes a
- * snapshot of the page as it is: callers lift only once the new page is rendered (`PostHogBearerPageGuard`).
+ * running for web vitals, which `stopWebVitals` stops and which stays stopped when the location leaves bearer pages. Only a key that
+ * differs is replaced, and only what the guard replaced is put back when the location leaves bearer pages, so it never turns on anything it
+ * did not turn off: a page load that STARTED on a bearer page already holds the table from `posthogOptionsForPath` and stays as start-up
+ * made it. The address is read by `isBearerPage`, as everywhere. Putting the options back re-reads them too, and a recorder that starts
+ * takes a snapshot of the page as it is: callers lift only once the new page is rendered (`PostHogBearerPageGuard`).
  */
 export const guardBearerPage = (posthog: PostHogInterface | undefined, pathname: string, search: string): void => {
     if (!posthog?.__loaded) {
@@ -196,6 +209,7 @@ export const guardBearerPage = (posthog: PostHogInterface | undefined, pathname:
 
     if (isBearerPage(pathname, search)) {
         applyBearerTable(posthog);
+        stopWebVitals(posthog);
     } else if (heldByBearerGuard.size > 0) {
         restoreBearerTable(posthog);
     }
