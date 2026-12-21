@@ -154,8 +154,9 @@ export const quotableTypedText = (row: { agentName?: string; message?: unknown; 
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
 
 /**
- * Marks which words of a user turn the person typed, for the summariser's quotations: `true` when the whole clipped `text` is
- * typed, the typed part when only some is, nothing when none is. It comes from the stored `typedText`, never from the model.
+ * Marks which words of a user turn the person typed, for the summariser's quotations: `true` when the whole `text` is typed,
+ * the typed part when only some is, nothing when none is. It comes from the stored `typedText`, never from the model. The typed
+ * part is cut to the row's limit without `clip`'s ellipsis, which nobody typed, so a clipped row never reads as wholly typed.
  */
 const typedMark = (text: string, typedText: string | undefined): string | true | undefined => {
     const typed = typedText?.trim();
@@ -164,9 +165,9 @@ const typedMark = (text: string, typedText: string | undefined): string | true |
         return undefined;
     }
 
-    const clipped = clip(typed, SUMMARY_ROW_CHARS);
+    const cut = typed.slice(0, SUMMARY_ROW_CHARS);
 
-    return clipped === text ? true : clipped;
+    return cut === text ? true : cut;
 };
 
 /**
