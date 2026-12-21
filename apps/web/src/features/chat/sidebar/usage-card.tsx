@@ -108,9 +108,9 @@ const UsageCard: FC<{ className?: string }> = ({ className }) => {
                     className,
                 )}
             >
-                <div className="z-1 flex w-full flex-col items-center gap-2.5 rounded-xl px-1.5 py-3 transition-colors">
+                <div className="z-1 flex w-full flex-col items-center gap-2.5 rounded-xl px-1.5 py-3 transition-colors [@media(max-height:700px)]:py-2">
                     <span className="text-foreground text-[11px] tracking-tight tabular-nums">{overallPercentage}%</span>
-                    <div className="relative h-12 w-1.5 overflow-hidden rounded-full">
+                    <div className="relative h-12 w-1.5 overflow-hidden rounded-full [@media(max-height:700px)]:hidden">
                         <div
                             className={clsx("absolute bottom-0 w-full rounded-full transition-all duration-700 ease-out", getOverallColor(overallPercentage))}
                             style={{
@@ -119,7 +119,7 @@ const UsageCard: FC<{ className?: string }> = ({ className }) => {
                             }}
                         />
                     </div>
-                    <span className="text-foreground text-[7px] leading-none font-medium tracking-widest uppercase">{t`Usage`}</span>
+                    <span className="text-foreground text-[7px] leading-none font-medium tracking-widest uppercase [@media(max-height:700px)]:hidden">{t`Usage`}</span>
                 </div>
                 <div
                     className={clsx(

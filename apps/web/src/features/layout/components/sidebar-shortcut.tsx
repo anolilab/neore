@@ -26,7 +26,7 @@ import {
     Zap,
 } from "lucide-react";
 import type { ComponentType, FC, ReactNode } from "react";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import Neore from "@/assets/logo/neore.svg?react";
 import { preloadSettingsTabs } from "@/components/settings/settings-modal";
@@ -184,12 +184,80 @@ const RAIL_ITEM_CURRENT = "bg-surface-row-active surface-hairline [--hairline-co
 
 /**
  * The rail's one spacing system, all on the 4px grid: every control is a `size-10` square in one centred column, 4px (`gap-1`) apart
- * inside a cluster, and the clusters are 16px (`h-4`) apart with a hairline centred in the gap.
+ * inside a cluster, and the clusters are 16px (`h-4`) apart with a hairline centred in the gap (8px on a window under 700px high).
  */
 const CLUSTER = "flex flex-col items-center gap-1";
 
+/**
+ * The rail's middle cluster. On a window too short for every link it scrolls, and says so: a thin scrollbar sits in the rail's own
+ * edge (it bleeds into the rail's side padding, and the links stay centred in the column), and the edge that has more behind it fades. The fade and the scrollbar are there only
+ * while something is clipped.
+ */
+const RailScroller: FC<{ children: ReactNode }> = ({ children }) => {
+    const reference = useRef<HTMLDivElement>(null);
+    const [edges, setEdges] = useState({ above: false, below: false });
+
+    useEffect(() => {
+        const element = reference.current;
+
+        if (!element) {
+            return undefined;
+        }
+
+        // The observer reports once as it starts, and again whenever the box or what it holds changes size.
+        const measure = () => {
+            const above = element.scrollTop > 1;
+            const below = element.scrollTop + element.clientHeight < element.scrollHeight - 1;
+
+            setEdges((previous) => (previous.above === above && previous.below === below ? previous : { above, below }));
+        };
+        const observer = new ResizeObserver(measure);
+
+        observer.observe(element);
+
+        for (const child of element.children) {
+            observer.observe(child);
+        }
+
+        element.addEventListener("scroll", measure, { passive: true });
+
+        return () => {
+            observer.disconnect();
+            element.removeEventListener("scroll", measure);
+        };
+    }, []);
+
+    const isScrolling = edges.above || edges.below;
+    let fade = "";
+
+    if (edges.above && edges.below) {
+        fade = "[mask-image:linear-gradient(to_bottom,transparent,#000_1.25rem,#000_calc(100%-1.25rem),transparent)]";
+    } else if (edges.below) {
+        fade = "[mask-image:linear-gradient(to_bottom,#000_calc(100%-1.25rem),transparent)]";
+    } else if (edges.above) {
+        fade = "[mask-image:linear-gradient(to_bottom,transparent,#000_1.25rem)]";
+    }
+
+    return (
+        <div
+            className={cn(
+                CLUSTER,
+                "-mx-2 min-h-0 w-[calc(100%+1rem)] overflow-y-auto overscroll-y-contain",
+                // Scrolling: a thin bar with a gutter on both edges, so the 40px links stay on the rail's centre line whatever width the
+                // platform draws the bar at. Not scrolling: no bar at all.
+                isScrolling ? "[scrollbar-gutter:stable_both-edges] [scrollbar-width:thin]" : "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+                fade,
+            )}
+            data-rail-scroller=""
+            ref={reference}
+        >
+            {children}
+        </div>
+    );
+};
+
 const ClusterDivider: FC = () => (
-    <div aria-hidden="true" className="flex h-4 w-full shrink-0 items-center justify-center">
+    <div aria-hidden="true" className="flex h-4 w-full shrink-0 items-center justify-center [@media(max-height:700px)]:h-2">
         <div className="bg-border h-px w-6" />
     </div>
 );
@@ -280,7 +348,7 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
                 <ClusterDivider />
 
                 {/* The middle cluster scrolls on a short window, so the bottom one never lands on it. */}
-                <div className={cn(CLUSTER, "min-h-0 w-full overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}>
+                <RailScroller>
                     <UsageCard className="mb-1" />
 
                     {navLinks.map(({ icon: Icon, labelKey, matcher, to }) => {
@@ -298,7 +366,7 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
                             </Link>
                         );
                     })}
-                </div>
+                </RailScroller>
 
                 <div className="min-h-0 flex-1" />
 

@@ -3,7 +3,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { isLunoraId } from "@neore/client-runtime";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@neore/ui/components/resizable";
-import cn from "@neore/ui/utils/cn";
 import { useNavigate } from "@tanstack/react-router";
 import type { FC } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -30,8 +29,8 @@ import { ActiveTabSync, LockedTabSync, TabInfoSync, TabThreadReaders } from "./t
 import { createPendingRoute, usePaneCloseFocus, useRegisterTabRoute } from "./tab-strip-focus";
 import { useTabShortcuts } from "./use-tab-shortcuts";
 
-/** The space between two panes: the resize handle itself, so there is no line between them. */
-const GAP_PX = 8;
+/** The width between two panes: the resize handle itself, one hairline. */
+const GAP_PX = 1;
 
 /**
  * Makes the focused pane's chat the one the global model state describes. Every pane's provider loads its chat's model into
@@ -169,10 +168,7 @@ const Pane: FC<PaneProps> = ({
     return (
         <section
             aria-label={tabLabel}
-            className={cn(
-                "border-border bg-card flex h-full min-w-0 flex-col overflow-hidden rounded-[14px] border outline-2 -outline-offset-2",
-                isFocused ? "outline-ring/40" : "outline-transparent",
-            )}
+            className="flex h-full min-w-0 flex-col overflow-hidden"
             data-focused={isFocused ? "" : undefined}
             data-pane-thread-id={threadId}
             ref={paneRef}
@@ -192,8 +188,8 @@ const Pane: FC<PaneProps> = ({
                 panelId={panelId}
             />
             <div aria-labelledby={`${headingId}-tab-${threadId}`} className="relative flex min-h-0 flex-1 flex-col" id={panelId} role="tabpanel">
-                {/* The row keeps its height in a pane without focus, so the chat does not move when focus does. */}
-                <div className="min-h-(--header-height) shrink-0" ref={setTitleSlot} />
+                {/* The row (the title row's height, with its 8px below) keeps its height in a pane without focus, so the chat does not move when focus does. */}
+                <div className="min-h-[calc(var(--header-height)+0.5rem)] shrink-0" ref={setTitleSlot} />
                 {paneReadFailed && (
                     <p className="bg-card text-destructive absolute inset-x-0 top-0 z-10 px-3 py-2 text-sm" role="alert">
                         {t`Could not load this chat's details.`}
@@ -237,13 +233,13 @@ const Pane: FC<PaneProps> = ({
     );
 };
 
-/** A panel with the keyboard-operable divider to its left. The divider is the gap: it has no line. */
+/** A panel with the keyboard-operable divider to its left. The divider is the one hairline between two panes of the chat panel. */
 const PaneSlot: FC<{ children: React.ReactNode; index: number; label: string; threadId: string }> = ({ children, index, label, threadId }) => (
     <>
         {index > 0 && (
             <ResizableHandle
                 aria-label={label}
-                className="hover:bg-border/60 focus-visible:bg-border/60 focus-visible:ring-ring bg-transparent focus-visible:ring-2 focus-visible:ring-offset-0 aria-[orientation=vertical]:w-2"
+                className="hover:bg-ring/50 focus-visible:bg-ring/50 focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-0 after:aria-[orientation=vertical]:top-0! after:aria-[orientation=vertical]:left-1/2! after:aria-[orientation=vertical]:h-full! after:aria-[orientation=vertical]:w-3! after:aria-[orientation=vertical]:-translate-x-1/2! after:aria-[orientation=vertical]:translate-y-0!"
             />
         )}
         <ResizablePanel id={threadId} minSize={MIN_PANE_PX}>
@@ -502,7 +498,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ initialMessage, initialThread, 
     const minWidth = layout.panes.length * MIN_PANE_PX + (layout.panes.length - 1) * GAP_PX;
 
     return (
-        <div className="h-full min-h-0 overflow-x-auto p-2 pt-0" data-split-view="" ref={containerRef}>
+        <div className="h-full min-h-0 overflow-x-auto" data-split-view="" ref={containerRef}>
             <ResizablePanelGroup
                 className="h-full"
                 defaultLayout={hasSizes ? layout.sizes : undefined}

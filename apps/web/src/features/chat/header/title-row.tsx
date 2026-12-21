@@ -7,7 +7,7 @@ import type { FC, ReactNode } from "react";
  * chat's header does.
  */
 const TitleRow: FC<{ children: ReactNode }> = ({ children }) => (
-    <div className="flex min-h-(--header-height) min-w-0 items-center gap-2 px-4">
+    <div className="flex min-h-(--header-height) min-w-0 items-center gap-2 px-4 pb-2">
         <SidebarTrigger className="-ms-2 shrink-0 md:hidden" name="left" />
         {children}
     </div>

@@ -77,7 +77,8 @@ const Tab: FC<TabProps> = ({ canClose, count, id, info, isActive, isFocused, onA
     return (
         <div
             className={cn(
-                "group/tab relative flex h-8 min-w-[120px] max-w-[220px] shrink-0 items-center rounded-t-lg pointer-coarse:h-10",
+                "group/tab relative flex h-7 min-w-24 max-w-[220px] shrink-0 snap-start items-center rounded-lg pointer-coarse:h-10",
+                // The active tab is a filled pill, as the single chat's tabs and the rail's current item are: one indicator, no underline.
                 isActive ? "bg-card text-foreground" : "text-muted-foreground hover:bg-muted/80 hover:text-foreground",
                 isActive && !isFocused && "text-muted-foreground",
             )}
@@ -95,7 +96,7 @@ const Tab: FC<TabProps> = ({ canClose, count, id, info, isActive, isFocused, onA
                 aria-describedby={[info.status !== undefined && `${id}-status`, hasDraft && `${id}-draft`].filter(Boolean).join(" ") || undefined}
                 aria-label={info.suffix ? `${info.title} ${info.suffix}` : info.title}
                 aria-selected={isActive}
-                className="focus-visible:ring-ring flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-t-lg ps-3 pe-1 text-start text-sm font-medium focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+                className="focus-visible:ring-ring flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-lg ps-3 pe-1 text-start text-sm font-medium focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
                 data-tab-thread-id={threadId}
                 id={id}
                 // `detail` is 0 for a click made by Enter or Space.
@@ -226,12 +227,16 @@ const PaneTabStrip: FC<PaneTabStripProps> = ({
 
     return (
         <div
-            className={cn("bg-muted/60 flex h-(--header-height) shrink-0 items-end gap-0.5 ps-1 pe-2 pointer-coarse:h-11", isFocused && "bg-muted")}
+            className={cn("bg-muted/60 flex h-(--header-height) shrink-0 items-center gap-0.5 py-1 ps-1 pe-2 pointer-coarse:h-11", isFocused && "bg-muted")}
             data-chrome=""
             data-pane-strip=""
         >
             {/* The scrollbar of a strip that overflows would sit on the tabs: the strip scrolls without drawing one. */}
-            <div className="flex min-w-0 [scrollbar-width:none] items-end overflow-x-auto [&::-webkit-scrollbar]:hidden" ref={listRef}>
+            <div
+                className="flex min-w-0 snap-x snap-proximity [scrollbar-width:none] items-center overflow-x-auto overscroll-x-contain [&::-webkit-scrollbar]:hidden"
+                data-tab-list=""
+                ref={listRef}
+            >
                 {/* Owns the tabs by id, so the close buttons can sit beside them and still be reachable by name. */}
                 <div aria-label={t`Open chats`} aria-owns={pane.tabs.map((threadId) => `${paneKey}-tab-${threadId}`).join(" ")} role="tablist" />
                 {pane.tabs.map((threadId, index) => (
@@ -252,7 +257,7 @@ const PaneTabStrip: FC<PaneTabStripProps> = ({
                     />
                 ))}
             </div>
-            <div className="flex h-8 shrink-0 items-center pointer-coarse:h-10">
+            <div className="flex h-7 shrink-0 items-center pointer-coarse:h-10">
                 <TooltipIconButton
                     className="transition-none pointer-coarse:size-11"
                     onClick={onNewChat}
@@ -284,8 +289,8 @@ const PaneTabStrip: FC<PaneTabStripProps> = ({
             </div>
             <div className="flex-1" />
             {/* The focused pane's chat actions (share, details, more) are drawn here, so the strip is the pane's header. */}
-            <div className="flex h-8 shrink-0 items-center pointer-coarse:h-10" ref={actionsSlotRef} />
-            <div className="flex h-8 shrink-0 items-center pointer-coarse:h-10">
+            <div className="flex h-7 shrink-0 items-center pointer-coarse:h-10" ref={actionsSlotRef} />
+            <div className="flex h-7 shrink-0 items-center pointer-coarse:h-10">
                 <TooltipIconButton
                     aria-pressed={isFocused}
                     className="transition-none pointer-coarse:size-11"
