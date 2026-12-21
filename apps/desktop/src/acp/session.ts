@@ -433,7 +433,7 @@ export class AgentSession {
             this.agent = await initialize(this.connection, this.options.appVersion, this.options.startupTimeoutMs, { terminal: this.terminals !== undefined });
             const reported = this.options.capabilityReport?.(this.agent) ?? reportFromHandshake(this.agent.capabilities, Date.now());
 
-            this.report = this.options.checkpoints === undefined ? reported : withCheckpointCapabilities(reported);
+            this.report = this.recordsTurns() ? withCheckpointCapabilities(reported) : reported;
             this.agentSessionId = await this.openAgentSession();
 
             // A usage report the agent sent before its session answered reaches the meter now. Its session id is checked like any

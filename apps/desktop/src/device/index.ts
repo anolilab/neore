@@ -24,6 +24,7 @@ import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "..
 import { commitAndPush, detailOf, FOLDER_NOT_APPROVED, PAIRING_CHANGED } from "../acp/commit";
 import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED } from "../acp/early-sends";
 import { HookApprovals } from "../acp/hooks/approvals";
+import { CHECKPOINT_POSTING } from "../acp/host-events";
 import { AcpImporter } from "../acp/import";
 import { HostPoster } from "../acp/ingest";
 import { AgentInstaller } from "../acp/install";
@@ -484,7 +485,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             locks: worktreeLocks,
             log: (line) => console.error(line),
             onTooLarge: switchCheckpointsOff,
-            rootBusy: (root) => state.acp?.rootBusy(root) ?? false,
+            // A commit of the root is under way (it stages and reads the same files) as well as a session's turn.
+            rootBusy: (root) => state.acp?.rootBusy(root) === true || cloneRuns.isRunningIn(root.path),
             shared: () => view().consents.map((consent) => consent.folderPath),
             writerFor: (root) => coreWriter(core, root),
         });
@@ -780,7 +782,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const restoreCall = async (command: Extract<AcpCommand, { kind: "restore" }>, call: AppliedCall, forServer: boolean): Promise<Answered> => {
         // Files are on this computer only: the core refuses a server's restore at prepare, and a call that got here for one is refused the same way.
         // Prepared under a pairing that has changed since its receipt was written: every pairing turns the folder's switch off, so it is not carried out.
-        if (forServer || (call.guidanceEpoch !== undefined && requireCore().guidanceEpoch(call.deviceId) !== call.guidanceEpoch)) {
+        if (forServer || !CHECKPOINT_POSTING || (call.guidanceEpoch !== undefined && requireCore().guidanceEpoch(call.deviceId) !== call.guidanceEpoch)) {
             throw new Error("not_enabled");
         }
 

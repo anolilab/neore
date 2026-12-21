@@ -28,7 +28,7 @@ import type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, NotRec
 import { rootIdOf } from "./types";
 import type { RootWriter } from "./writer";
 
-export { answerOf, RESTORE_LIST_MAX_BYTES, RestoreRefused, runRestore } from "./answer";
+export { runRestore } from "./answer";
 export type { ApplyResult, Plan } from "./restore";
 export { removeFolderStores, removeUnapprovedStores } from "./store";
 export type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, PlanRow, RestorePhrase } from "./types";
@@ -232,7 +232,7 @@ export class Checkpoints {
      * capture is kept as the state "Undo restore" goes back to. Refused while a session of the root runs, or while a restore is unfinished.
      */
     public async apply(root: CheckpointRoot, checkpointId: string, token: string, selected: ReadonlyArray<number>): Promise<ApplyOutcome> {
-        return await this.deps.locks.run(lockKeyOf(root), async () => await this.holding(root, async () => {
+        return await this.deps.locks.run(lockKeyOf(root), async () => {
             const prepared = await this.prepare(root, checkpointId);
 
             if (prepared.phrase !== undefined) {
@@ -250,37 +250,40 @@ export class Checkpoints {
                 return { phrase: "folder_changed", status: "refused" };
             }
 
-            const restoreId = randomBytes(8).toString("hex");
+            // Refused above without a file touched, so the root's hooks were not held for it: from here files change.
+            return await this.holding(root, async () => {
+                const restoreId = randomBytes(8).toString("hex");
 
-            await pin(plain, `pre-${restoreId}`, current.tree);
+                await pin(plain, `pre-${restoreId}`, current.tree);
 
-            // A token is spent before the first file changes, so a restore the app stops in, finished or undone, cannot be applied again with it.
-            index.used = [...index.used, token].slice(-500);
-            await store.writeIndex(index);
-
-            const result = await applyPlan(this.environment(root, store, plain), {
-                checkpointId,
-                current,
-                plan: outcome.plan,
-                restoreId,
-                selected,
-                target: outcome.target,
-            });
-
-            if (typeof result === "string") {
-                // Refused before any file changed: the token and the safety copy go back.
-                await unpin(plain, `pre-${restoreId}`);
-                index.used = index.used.filter((spent) => spent !== token);
+                // A token is spent before the first file changes, so a restore the app stops in, finished or undone, cannot be applied again with it.
+                index.used = [...index.used, token].slice(-500);
                 await store.writeIndex(index);
 
-                return { phrase: result, status: "refused" };
-            }
+                const result = await applyPlan(this.environment(root, store, plain), {
+                    checkpointId,
+                    current,
+                    plan: outcome.plan,
+                    restoreId,
+                    selected,
+                    target: outcome.target,
+                });
 
-            checkpoint.state = "restored";
-            await store.writeIndex(index);
+                if (typeof result === "string") {
+                    // Refused before any file changed: the token and the safety copy go back.
+                    await unpin(plain, `pre-${restoreId}`);
+                    index.used = index.used.filter((spent) => spent !== token);
+                    await store.writeIndex(index);
 
-            return { result, status: "done" };
-        }));
+                    return { phrase: result, status: "refused" };
+                }
+
+                checkpoint.state = "restored";
+                await store.writeIndex(index);
+
+                return { result, status: "done" };
+            });
+        });
     }
 
     /** Restores that did not finish: the app stopped while they ran. */

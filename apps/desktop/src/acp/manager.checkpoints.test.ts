@@ -6,11 +6,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Checkpoints } from "./checkpoints";
 import type { CheckpointEvent, CheckpointRoot } from "./checkpoints/types";
 import { HookApprovals } from "./hooks/approvals";
+import { HookRunner } from "./hooks/runner";
 import type { SessionObserver } from "./ingest";
 import { AcpManager } from "./manager";
 import { spawnAgent } from "./process";
@@ -28,7 +29,7 @@ const event = (state: "after" | "before"): CheckpointEvent => {
 };
 
 /** A recorder that can be held in the middle of `before`, as a capture of a large folder is. */
-const recorder = (options: { hold?: boolean } = {}): Checkpoints => {
+const recorder = (options: { hold?: boolean } = {}): Pick<Checkpoints, "afterTurn" | "beforeTurn"> => {
     let gate: Promise<void> = Promise.resolve();
 
     if (options.hold === true) {
@@ -52,7 +53,7 @@ const recorder = (options: { hold?: boolean } = {}): Checkpoints => {
 
             return event("before");
         },
-    } as unknown as Checkpoints;
+    };
 };
 
 const observed = (): SessionObserver => {
@@ -72,7 +73,7 @@ const observed = (): SessionObserver => {
     };
 };
 
-const make = (options: { checkpoints?: Checkpoints; folderIsRemote?: boolean; worktreeId?: string } = {}): AcpManager =>
+const make = (options: { checkpoints?: Pick<Checkpoints, "afterTurn" | "beforeTurn">; folderIsRemote?: boolean; worktreeId?: string } = {}): AcpManager =>
     new AcpManager({
         appVersion: "9.9.9",
         cancelGraceMs: 400,
@@ -161,15 +162,20 @@ describe("a manager that records turns", () => {
         manager.killAll();
     });
 
-    it("holds the hooks of the root's sessions quiet and lets go, for a root with no session too", async () => {
+    it("holds the hooks of the root's sessions quiet, and only theirs, until the hold is let go", async () => {
+        const hold = vi.spyOn(HookRunner.prototype, "holdForRestore");
         const manager = make({ checkpoints: recorder() });
 
         await manager.startSession("fake", "Fake", scratch.work);
 
-        expect(() => {
-            manager.holdHooks({ folderId: "folder-1" })();
-            manager.holdHooks({ folderId: "elsewhere" })();
-        }).not.toThrow();
+        manager.holdHooks({ folderId: "elsewhere" })();
+        expect(hold).not.toHaveBeenCalled();
+
+        const release = manager.holdHooks({ folderId: "folder-1" });
+
+        expect(hold).toHaveBeenCalledTimes(1);
+        release();
         manager.killAll();
+        hold.mockRestore();
     });
 });

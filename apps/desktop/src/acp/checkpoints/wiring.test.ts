@@ -214,4 +214,32 @@ describe("three prompts in a folder whose checkpoints are on", () => {
         await restoring;
         await expect.poll(promptsSent).toBe(1);
     });
+
+    it("holds the root's hooks quiet only while files are put back, and lets go when the restore ends", async () => {
+        const held: string[] = [];
+        const made = world({
+            hold: () => {
+                held.push("held");
+
+                return () => {
+                    held.push("released");
+                };
+            },
+        });
+        const { agent, posted, session } = await openSession(made);
+
+        await prompt(agent, session, "one", () => made.write("a.txt", "a v1\n"));
+        await prompt(agent, session, "two", () => made.write("a.txt", "a v2\n"));
+
+        const second = posted.states.filter((state) => state.state === "before")[1]?.id as string;
+        const dry = JSON.parse(await runRestore(made.checkpoints, made.root, { checkpointId: second, dryRun: true, selected: [] })) as { token: string };
+
+        // A plan, and an apply refused for a stale token, write nothing: the hooks are not held for them.
+        await thrownBy(async () => await runRestore(made.checkpoints, made.root, { checkpointId: second, dryRun: false, planToken: "b".repeat(64), selected: [0] }));
+        expect(held).toEqual([]);
+
+        await runRestore(made.checkpoints, made.root, { checkpointId: second, dryRun: false, planToken: dry.token, selected: [0] });
+
+        expect(held).toEqual(["held", "released"]);
+    });
 });

@@ -247,21 +247,7 @@ export class HookRunner {
 
     public turnStarted(): void {
         this.busy = true;
-        // A trigger that is being handed over right now is not in `held` for `release` to find: it finds the new generation when it is judged.
-        this.turnGeneration += 1;
-        // What was waiting for the fork hold is older than this turn, like what was waiting out its debounce: dropped, as the agent's own writes are.
-        // What arrived while that trigger waited is older than this turn too, and the turn's writes cannot be told from it.
-        this.deferred.clear();
-        this.release("a turn started first");
-        // What was waiting out its debounce was this turn's own, or older than it: drop it.
-        clearTimeout(this.debounce);
-        this.debounce = undefined;
-
-        for (const relative of this.pending.keys()) {
-            this.touch(relative);
-        }
-
-        this.pending.clear();
+        this.dropWaiting("a turn started first");
     }
 
     public turnEnded(): void {
@@ -275,11 +261,7 @@ export class HookRunner {
      */
     public holdForRestore(): () => void {
         this.restoring += 1;
-        // What was waiting for its debounce or the fork hold is older than the restore: dropped, as at the start of a turn.
-        const running = this.busy;
-
-        this.turnStarted();
-        this.busy = running;
+        this.dropWaiting("a restore started first");
 
         let released = false;
 
@@ -443,6 +425,25 @@ export class HookRunner {
         }
 
         return file.hooks;
+    }
+
+    /**
+     * Drops what is older than a turn or a restore that begins now, as the agent's own writes are dropped: a trigger being handed over right now
+     * is not in `held` for `release` to find, so it finds the new generation when it is judged; what waited for the fork hold, what arrived
+     * while that trigger waited and what waited out its debounce cannot be told from the writes that follow.
+     */
+    private dropWaiting(reason: string): void {
+        this.turnGeneration += 1;
+        this.deferred.clear();
+        this.release(reason);
+        clearTimeout(this.debounce);
+        this.debounce = undefined;
+
+        for (const relative of this.pending.keys()) {
+            this.touch(relative);
+        }
+
+        this.pending.clear();
     }
 
     /** Events are dropped (only remembered as touched): a turn is running or just ended, or the session is over. */

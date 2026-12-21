@@ -140,7 +140,7 @@ export const wirePost = (events: HostEvent[]): { carriesHandoff?: true; events: 
 /**
  * Whether file checkpoints are recorded for coding turns and their states posted (`checkpoint` events). The one switch: turn it off BEFORE any
  * rollback of the backend's ingest receivers, because a receiver that predates the event refuses a whole post that carries one. Off, no turn is
- * recorded and no event is posted; a call to restore still answers.
+ * recorded and no event is posted, and a restore is refused `not_enabled`: files nothing records around would be put back beside live turns.
  */
 export const CHECKPOINT_POSTING = true;
 

@@ -186,7 +186,7 @@ export interface ManagerOptions {
     appVersion: string;
     cancelGraceMs?: number;
     /** Records the files of this computer's folders around each coding turn (`checkpoints/`). Absent (a server's manager): no turn is recorded. */
-    checkpoints?: Checkpoints;
+    checkpoints?: Pick<Checkpoints, "afterTurn" | "beforeTurn">;
     /** The agents run on another machine (a server): their folder is not one of this computer's, so none of its files are read for them. */
     folderIsRemote?: boolean;
     /** How long a hook's prompt may take to build once the backend has answered (default 10 s, well inside the backend's 30 s reservation). */
@@ -243,7 +243,7 @@ const savedSessionFields = (remote: {
 export { FORK_HELD_MESSAGE } from "./fork-held";
 
 /** What a session of `root` records its turns with: the one `Checkpoints` of the computer, bound to the root. */
-const checkpointsOf = (checkpoints: Checkpoints, root: CheckpointRoot): SessionCheckpoints => {
+const checkpointsOf = (checkpoints: Pick<Checkpoints, "afterTurn" | "beforeTurn">, root: CheckpointRoot): SessionCheckpoints => {
     return {
         afterTurn: async (turnId) => await checkpoints.afterTurn(root, turnId),
         beforeTurn: async (turn) => await checkpoints.beforeTurn(root, turn),
@@ -492,7 +492,7 @@ export class AcpManager {
                         ? undefined
                         : { folderId: folderInfo.folderId, path: plan.cwd, ...(folderInfo.worktreeId !== undefined && { worktreeId: folderInfo.worktreeId }) };
                 // Its turns are recorded when posting is on, the platform has checkpoints and this manager has a recorder.
-                const recorded = root !== undefined && checkpoints !== undefined && CHECKPOINT_POSTING && process.platform !== "win32";
+                const recorded = root !== undefined && checkpoints !== undefined && CHECKPOINT_POSTING;
                 let created: AgentSession;
 
                 try {

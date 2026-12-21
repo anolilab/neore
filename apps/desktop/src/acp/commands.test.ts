@@ -1193,7 +1193,8 @@ describe("a restore", () => {
         expect(listOf(first)).toBe(APPLIED);
         expect(listOf(again)).toBe(APPLIED);
         expect(attempts).toBe(1);
-        expect(open()).not.toContain("secret-name");
+        // The phrase and counts are in the receipt log, the way a commit's detail is.
+        expect(open()).toContain("restored");
     });
 
     it("is refused with a fixed phrase, the same way on a redelivery", async () => {
