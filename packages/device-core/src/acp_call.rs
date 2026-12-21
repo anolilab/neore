@@ -39,11 +39,12 @@ pub const CONTEXT_OFF: &str = "context_off";
 /// `acp_start` offers at most this many pairs in the manifest.
 pub const MAX_OFFERS: usize = 50;
 
-const TOOLS: [&str; 7] = [
+const TOOLS: [&str; 8] = [
     "acp_cancel",
     "acp_clone",
     "acp_commit",
     "acp_permission_answer",
+    "acp_restore",
     "acp_send",
     "acp_set_config",
     "acp_start",
@@ -112,6 +113,22 @@ pub enum AcpCommand {
     PermissionDecline {
         request_id: String,
         session_id: String,
+    },
+    /// Puts the files of one folder back to a recorded state. Everything comes from the approval and from ids:
+    /// `folder_path` (and the worktree) from the person's approval of a folder whose checkpoints switch is on,
+    /// `checkpoint_id` of the shape the desktop mints, `plan_token` and `selected` (indexes of the plan's rows, never
+    /// paths) only for an apply. The files to change are the computer's own, found by diffing recorded states.
+    Restore {
+        checkpoint_id: String,
+        dry_run: bool,
+        folder_id: String,
+        folder_label: String,
+        folder_path: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        plan_token: Option<String>,
+        selected: Vec<u32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        worktree: Option<CommitWorktree>,
     },
     Send {
         /// Account guidance the backend sends beside the person's prompt, validated here and framed by the desktop.
@@ -353,6 +370,21 @@ impl DeviceState {
         self.acp_sign_result(signed, "accepted", Some(&detail))
     }
 
+    /// Like [`Self::acp_sign`] for an accepted `acp_restore`: the one document a restore answers with (a plan's list of
+    /// rows, or a result phrase with counts), checked and re-serialised by [`crate::acp_checkpoint::output`]. Only that
+    /// call carries one. It rides in the result's `output` and is never written to the audit log.
+    pub fn acp_sign_list(&self, signed: &Signed, body: &str) -> Result<Signed, String> {
+        let (call, _) = self.verified_acp_call(signed)?;
+
+        if call.tool != "acp_restore" {
+            return Err("only a restore carries a list".to_owned());
+        }
+
+        let document = crate::acp_checkpoint::output(body)?;
+
+        self.acp_sign_result(signed, "accepted", Some(&document))
+    }
+
     fn acp_sign_result(
         &self,
         signed: &Signed,
@@ -414,6 +446,7 @@ impl DeviceState {
             },
             "acp_clone" => self.acp_clone_command(input, host),
             "acp_commit" => self.acp_commit_command(input, host),
+            "acp_restore" => self.acp_restore_command(input, host),
             "acp_permission_answer" => {
                 let decline = input.get("decline").and_then(Value::as_bool) == Some(true);
 
@@ -1279,6 +1312,260 @@ mod tests {
                 "x"
             )
             .is_err());
+    }
+
+    fn restore_input(dry_run: bool) -> Value {
+        let id = format!("ckpt_{}", "0a".repeat(20));
+
+        if dry_run {
+            json!({ "checkpointId": id, "dryRun": true, "folderId": "f1" })
+        } else {
+            json!({
+                "checkpointId": id, "dryRun": false, "folderId": "f1",
+                "planToken": "b".repeat(64), "selected": [3, 0, 7]
+            })
+        }
+    }
+
+    fn checkpoints_on_for_f1(settings: &mut Settings) {
+        settings.folder_features.insert(
+            "f1".into(),
+            crate::acp_worktree::FolderFeatures {
+                checkpoints: true,
+                ..Default::default()
+            },
+        );
+    }
+
+    #[test]
+    fn a_restore_takes_its_folder_from_the_approval_and_only_while_the_switch_is_on() {
+        let (on, _dir, _) = state_with("restore-ok", checkpoints_on_for_f1);
+
+        for dry_run in [true, false] {
+            let prepared = on
+                .acp_prepare(&call("acp_restore", restore_input(dry_run)))
+                .unwrap();
+
+            assert_eq!(
+                prepared.command,
+                Some(AcpCommand::Restore {
+                    checkpoint_id: format!("ckpt_{}", "0a".repeat(20)),
+                    dry_run,
+                    folder_id: "f1".into(),
+                    folder_label: "neore".into(),
+                    folder_path: "/home/me/neore".into(),
+                    plan_token: (!dry_run).then(|| "b".repeat(64)),
+                    selected: if dry_run { vec![] } else { vec![0, 3, 7] },
+                    worktree: None,
+                })
+            );
+        }
+
+        let (off, _dir, _) = state("restore-off");
+        let refused = off
+            .acp_prepare(&call("acp_restore", restore_input(true)))
+            .unwrap();
+
+        assert!(refused.command.is_none());
+        assert_eq!(refused.refusal.as_deref(), Some("not_enabled"));
+    }
+
+    #[test]
+    fn a_restore_is_refused_for_anything_but_ids_and_ticked_rows() {
+        let (state, _dir, _) = state_with("restore-refused", checkpoints_on_for_f1);
+        let with = |change: &dyn Fn(&mut Value), dry_run: bool| {
+            let mut input = restore_input(dry_run);
+
+            change(&mut input);
+            input
+        };
+        let cases: Vec<(Value, &str)> = vec![
+            (
+                with(&|input| input["path"] = json!("src/a.ts"), true),
+                "a restore names ids and ticked rows, never a path",
+            ),
+            (
+                with(&|input| input["paths"] = json!(["a"]), true),
+                "a restore names ids and ticked rows, never a path",
+            ),
+            (
+                with(&|input| input["folderId"] = json!("elsewhere"), true),
+                "not approved on this computer",
+            ),
+            (
+                with(
+                    &|input| input["checkpointId"] = json!("ckpt_../../etc"),
+                    true,
+                ),
+                "a restore names a checkpoint",
+            ),
+            (
+                with(&|input| input["dryRun"] = json!("yes"), true),
+                "a restore is a dry run or an apply",
+            ),
+            (
+                with(&|input| input["worktreeId"] = json!("../x"), true),
+                "not approved on this computer",
+            ),
+            (
+                with(&|input| input["planToken"] = json!("c".repeat(64)), true),
+                "a dry run carries no plan",
+            ),
+            (
+                with(&|input| input["selected"] = json!([0]), true),
+                "a dry run carries no plan",
+            ),
+            (
+                with(
+                    &|input| {
+                        input.as_object_mut().unwrap().remove("planToken");
+                    },
+                    false,
+                ),
+                "an apply names its plan",
+            ),
+            (
+                with(&|input| input["planToken"] = json!("short"), false),
+                "an apply names its plan",
+            ),
+            (
+                with(
+                    &|input| {
+                        input.as_object_mut().unwrap().remove("selected");
+                    },
+                    false,
+                ),
+                "an apply names the rows that were ticked",
+            ),
+            (
+                with(&|input| input["selected"] = json!(["a/b"]), false),
+                "an apply names rows of its plan",
+            ),
+            (
+                with(&|input| input["selected"] = json!([200]), false),
+                "an apply names rows of its plan",
+            ),
+            (
+                with(&|input| input["selected"] = json!([-1]), false),
+                "an apply names rows of its plan",
+            ),
+            (
+                with(&|input| input["selected"] = json!([1, 1]), false),
+                "an apply names each row once",
+            ),
+            (json!("folder"), "a restore names a folder and a checkpoint"),
+        ];
+
+        for (input, reason) in cases {
+            let prepared = state
+                .acp_prepare(&call("acp_restore", input.clone()))
+                .unwrap();
+
+            assert!(prepared.command.is_none(), "{input}");
+            assert_eq!(prepared.refusal.as_deref(), Some(reason), "{input}");
+        }
+    }
+
+    #[test]
+    fn only_a_restore_signs_a_list_and_a_list_that_is_not_the_closed_shape_signs_nothing() {
+        let (state, _dir, _) = state_with("restore-list", checkpoints_on_for_f1);
+        let restore = call("acp_restore", restore_input(true));
+        let plan = json!({
+            "paths": [{ "conflict": false, "edited": true, "op": "restore", "path": "src/a.ts" }],
+            "phrase": "planned", "token": "d".repeat(64)
+        })
+        .to_string();
+        let signed = result_of(&state.acp_sign_list(&restore, &plan).unwrap());
+
+        assert_eq!(signed["status"], "completed");
+
+        let carried: Value = serde_json::from_str(signed["output"].as_str().unwrap()).unwrap();
+
+        assert_eq!(carried["paths"][0]["path"], "src/a.ts");
+        assert!(state
+            .acp_sign_list(&restore, r#"{"phrase":"planned","token":"x"}"#)
+            .is_err());
+        assert!(state
+            .acp_sign_list(&call("acp_commit", commit_input("f1", "fix: x")), &plan)
+            .is_err());
+        // A plan never reaches the audit log: only a refusal writes its (fixed) reason there.
+        assert!(!state.audit_tail().join("\n").contains("src/a.ts"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_checkpoint_writer_takes_its_folder_from_the_approval_and_only_while_the_switch_is_on() {
+        let folder = TestDir::new("acp-call-writer-folder").canonical();
+        let outside = TestDir::new("acp-call-writer-outside").canonical();
+        let path = folder.to_string_lossy().into_owned();
+        let on = |settings: &mut Settings| {
+            settings.acp_consents[0].folder_path = path.clone();
+            checkpoints_on_for_f1(settings);
+        };
+        let (state, _dir, _) = state_with("writer-on", on);
+        let off_path = path.clone();
+        let (off, _dir_off, _) = state_with("writer-off", move |settings| {
+            settings.acp_consents[0].folder_path = off_path;
+        });
+
+        std::fs::write(outside.join("keep.txt"), "untouched").unwrap();
+
+        state
+            .checkpoint_write_file("f1", None, "a/b.txt", b"hi", false, "absent")
+            .unwrap();
+        assert_eq!(std::fs::read(folder.join("a/b.txt")).unwrap(), b"hi");
+        assert!(state
+            .checkpoint_stat("f1", None, "a/b.txt")
+            .unwrap()
+            .is_some());
+        assert!(state
+            .checkpoint_stat("f1", None, "a/none.txt")
+            .unwrap()
+            .is_none());
+
+        // The switch is the folder's own, read at every write; a folder the person did not approve, or a malformed worktree id, is outside.
+        assert_eq!(
+            off.checkpoint_write_file("f1", None, "c.txt", b"x", false, "any"),
+            Err("not_enabled".into())
+        );
+        assert_eq!(
+            state.checkpoint_write_file("nope", None, "c.txt", b"x", false, "any"),
+            Err("outside_folder".into())
+        );
+        assert_eq!(
+            state.checkpoint_write_file("f1", Some("../x"), "c.txt", b"x", false, "any"),
+            Err("outside_folder".into())
+        );
+        assert!(!folder.join("c.txt").exists());
+
+        // A link in the folder that leads out is refused, whatever a plan says.
+        std::os::unix::fs::symlink(&*outside, folder.join("out")).unwrap();
+        assert_eq!(
+            state.checkpoint_write_file("f1", None, "out/x.txt", b"x", false, "any"),
+            Err("outside_folder".into())
+        );
+        assert_eq!(
+            state.checkpoint_remove("f1", None, "out/keep.txt", "any"),
+            Err("outside_folder".into())
+        );
+        assert_eq!(
+            std::fs::read_to_string(outside.join("keep.txt")).unwrap(),
+            "untouched"
+        );
+
+        // A stale stamp, a secret name and a bad stamp text are refused with their phrases.
+        assert_eq!(
+            state.checkpoint_write_file("f1", None, "a/b.txt", b"x", false, "absent"),
+            Err("changed".into())
+        );
+        assert_eq!(
+            state.checkpoint_write_file("f1", None, ".env", b"x", false, "any"),
+            Err("secret".into())
+        );
+        assert_eq!(
+            state.checkpoint_write_file("f1", None, "d.txt", b"x", false, "{not json"),
+            Err("path".into())
+        );
     }
 
     #[test]

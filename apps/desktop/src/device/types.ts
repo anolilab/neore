@@ -267,6 +267,8 @@ export interface DeviceCore {
     acpSessionRoot: (agentKey: string, folderId: string, worktreeId?: string) => string;
     acpSign: (envelope: string, signature: string, outcome: string) => string;
     acpSignDetail: (envelope: string, signature: string, detail: string) => string;
+    /** The signed result of an `acp_restore`: one closed JSON document (a plan's rows, or a phrase with counts). Throws for anything else. */
+    acpSignList: (envelope: string, signature: string, body: string) => string;
     acpSpawnPlanAsync: (agentKey: string, folder: string | null) => Promise<string>;
     /** A coding agent's terminals (`acp/terminals.ts`), run by Rust in the shell sandbox; JSON strings. */
     acpTerminalAvailable: (folder: string) => boolean;
@@ -282,6 +284,12 @@ export interface DeviceCore {
     /** Forgets a worktree once its folder is gone; `false` when none was registered under that folder and id. */
     acpWorktreeUnregister: (folderId: string, id: string) => boolean;
     auditTail: () => string[];
+    /** The confined writer of file checkpoints (`checkpoint*`): the folder comes from the approval, never from the caller, and only while its switch is on. Each throws a fixed phrase. */
+    checkpointRemove: (folderId: string, worktreeId: string | undefined, relativePath: string, expect: string) => void;
+    checkpointRemoveEmptyDir: (folderId: string, worktreeId: string | undefined, relativePath: string) => void;
+    checkpointStat: (folderId: string, worktreeId: string | undefined, relativePath: string) => string | null;
+    checkpointWriteFile: (folderId: string, worktreeId: string | undefined, relativePath: string, bytes: Buffer, executable: boolean, expect: string) => void;
+    checkpointWriteLink: (folderId: string, worktreeId: string | undefined, relativePath: string, target: string, expect: string) => void;
     denyPrompts: () => void;
     execute: (envelope: string, signature: string) => Promise<string>;
     /** One list, read or search of an open session's folder, judged by the core against a signed files ticket; `bytes` is set for text, an image or a PDF. */

@@ -8,8 +8,9 @@ import type { CapabilityReport } from "@neore/ai/capabilities";
 import type { HooksView } from "../../acp/hooks/types";
 import type { RegistryListing } from "../../acp/registry";
 import type { SignInStatus } from "../../acp/sign-in";
-import type { AcpView, AcpWorktree, ImportSummary, NativeSessionView, PermissionView, SessionSnapshot, SessionSummary, ToolStatus } from "../../acp/types";
+import type { AcpConsent, AcpView, AcpWorktree, ImportSummary, NativeSessionView, PermissionView, SessionSnapshot, SessionSummary, ToolStatus } from "../../acp/types";
 import type { CleanupWindow } from "./api";
+import { checkpointsConfirmation, checkpointsLabel as checkpointsText } from "./checkpoints-text";
 import type { CardAction } from "./cleanup-card";
 import { CLEANUP_EMPTY, cleanupActionKey, cleanupRows, cleanupSignature, parseCleanupDate } from "./cleanup-card";
 import { HooksPanelModel } from "./hooks-panel";
@@ -443,7 +444,7 @@ const worktreesConfirmation = (folderLabel: string): string =>
  * Turns one of a folder's switches on or off. Turning it on is a confirmation, and names the pairing epoch the window read before it asked:
  * the core refuses the switch if the pairing changed while the dialog was open.
  */
-const setFolderFeature = (feature: "files" | "worktrees", folderId: string, confirmation: string, on: boolean): void => {
+const setFolderFeature = (feature: "checkpoints" | "files" | "worktrees", folderId: string, confirmation: string, on: boolean): void => {
     guarded(async () => {
         try {
             if (!on) {
@@ -471,6 +472,19 @@ const filesConfirmation = (folderLabel: string): string =>
     `Let the Neore app on this computer show the files of “${folderLabel}” to you while a coding thread works there? You can browse the folder and open a file, read-only. `
     + "The files stay on this computer and are never sent to Neore's servers. Files that look like keys or passwords are listed but never opened. "
     + "The first time in each run of the app you are asked once more; if you decline then, it stays off until you restart Neore. Turn it off again at any time.";
+
+/** Deletes a folder's copies after the person confirms. The folder's own files are never touched. */
+const deleteCheckpoints = (folder: Pick<AcpConsent, "folderId" | "folderLabel">): void => {
+    guarded(async () => {
+        if (!await globalThis.neoreDevice.confirm(`Delete the copies kept for “${folder.folderLabel}”? The folder itself is not changed. Turns can no longer be rolled back to those copies.`)) {
+            return;
+        }
+
+        const removed = await globalThis.neoreDevice.checkpointsDelete(folder.folderId);
+
+        $("acp-notice").textContent = removed === 0 ? "There were no copies to delete." : "Deleted.";
+    });
+};
 
 /** The note after the files switch, such as "Last viewed from the app: 14:32", or nothing when the page has not looked at the folder in this run. */
 const lastViewed = (folderId: string): string => {
@@ -525,9 +539,23 @@ const renderFolders = (): void => {
                 filesLabel.append(filesBox, ` Files view${filesOn ? lastViewed(folder.folderId) : ""}`);
                 filesLabel.setAttribute("aria-label", `Files view for ${folder.folderPath}${filesOn ? lastViewed(folder.folderId) : ""}`);
 
+                const checkpointsBox = document.createElement("input");
+                const checkpointsLabel = document.createElement("label");
+
+                checkpointsBox.type = "checkbox";
+                checkpointsBox.checked = view.folderFeatures?.[folder.folderId]?.checkpoints === true;
+                checkpointsBox.addEventListener("change", () => setFolderFeature("checkpoints", folder.folderId, checkpointsConfirmation(folder.folderLabel), checkpointsBox.checked));
+                checkpointsLabel.append(checkpointsBox, checkpointsText(checkpointsBox.checked));
+                checkpointsLabel.setAttribute("aria-label", `Checkpoints for ${folder.folderPath}, not recording turns yet`);
+
                 const row = item(folder.folderPath);
 
-                row.append(label, filesLabel);
+                row.append(
+                    label,
+                    filesLabel,
+                    checkpointsLabel,
+                    button("Delete checkpoints", `Delete the checkpoints kept for ${folder.folderPath}`, () => deleteCheckpoints(folder)),
+                );
 
                 return [
                     row,

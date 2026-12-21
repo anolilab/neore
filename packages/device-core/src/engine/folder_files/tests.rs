@@ -418,6 +418,7 @@ fn a_worktree_session_is_read_from_its_worktree_and_not_from_the_folder() {
             FolderFeatures {
                 files: true,
                 worktrees: true,
+                ..Default::default()
             },
         );
         settings.acp_worktrees.push(AcpWorktree {
@@ -585,6 +586,7 @@ fn a_worktree_session_is_refused_when_its_worktree_is_not_registered_or_its_swit
             FolderFeatures {
                 files: true,
                 worktrees: true,
+                ..Default::default()
             },
         );
     });

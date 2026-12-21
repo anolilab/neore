@@ -16,6 +16,7 @@ import { pathToFileURL } from "node:url";
 import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, WebContents } from "electron";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker, shell } from "electron";
 
+import { CHECKPOINTS_NOT_DELETED, removeFolderStores, removeUnapprovedStores, RESTORE_UNAVAILABLE } from "../acp/checkpoints";
 import { cloneRepo, CloneRuns } from "../acp/clone";
 import type { AcpCommand, AppliedCall } from "../acp/commands";
 import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
@@ -713,6 +714,28 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const guidanceStillAllowed = (call: AppliedCall): boolean =>
         contextAllowed(call.deviceId) && (call.guidanceEpoch === undefined || requireCore().guidanceEpoch(call.deviceId) === call.guidanceEpoch);
 
+    let checkpointCleanupFailed = false;
+
+    /** Deletes the file checkpoints of every folder that is not in `approved`: an unshared folder, a removed agent, an unpair. */
+    const dropCheckpointStores = async (approved: ReadonlySet<string>): Promise<void> => {
+        try {
+            await removeUnapprovedStores(app.getPath("userData"), approved);
+        } catch {
+            checkpointCleanupFailed = true;
+        }
+    };
+
+    /** Said once the update that caused a failed cleanup is done: the copies are still on the computer, and "Delete checkpoints" tries again. */
+    const raiseCheckpointCleanupFailure = (): void => {
+        if (!checkpointCleanupFailed) {
+            return;
+        }
+
+        checkpointCleanupFailed = false;
+
+        throw new Error(CHECKPOINTS_NOT_DELETED);
+    };
+
     /** Carries out one command the backend sent, after its receipt is written (`acp/commands.ts`). */
     const applyCommand = (command: AcpCommand, call: AppliedCall): string | Promise<string> | typeof HELD => {
         // The core judged the switch when it prepared the call, and the receipt was written since: a switch turned off in between, or an
@@ -814,6 +837,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 core.acpPermissionDeclineRemote(command.sessionId, command.requestId);
 
                 return "accepted";
+            }
+            case "restore": {
+                // The backend has no such call yet and the engine is not wired into turns: refused with a fixed phrase, never carried out.
+                throw new Error(RESTORE_UNAVAILABLE);
             }
             case "send": {
                 // Sent now, or held until the session opens (`acp/early-sends.ts`).
@@ -1099,6 +1126,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     // When the page last looked at each folder this run, for the switch's row in this window.
     local(LOCAL_CHANNEL.hostFilesLast, () => hostFiles.last());
 
+    // "Delete checkpoints" of a folder: its stores in the app's data go (the folder itself is not touched). The id is read as an id, never a path.
+    local(LOCAL_CHANNEL.checkpointsDelete, async (folderId) => await removeFolderStores(app.getPath("userData"), readFolderId(folderId)));
+
     local(LOCAL_CHANNEL.mcpImportCurrent, () => mcpImports.current());
     local(LOCAL_CHANNEL.mcpImportSend, (reviewId, ids) => {
         const ticks = readMcpImportTicks(reviewId, ids);
@@ -1245,6 +1275,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                         // A commit under way in such a worktree stops with them: its later git steps do not start.
                         stopUnapprovedCommits(covered);
                         await state.acp?.closeUnapproved(covered);
+                        // Copies kept for a folder that is no longer approved are deleted with it, and an unpair keeps the consents but ends the account's: all of them go.
+                        await dropCheckpointStores(unpair === true ? new Set() : new Set(covered.consents.map((consent) => consent.folderId)));
                     }
 
                     // A server's shared folders may have shrunk, and the core dropped the approvals outside them: the agents that were started
@@ -1254,7 +1286,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
                 // The answer is read again: the one the update returned is from before the cleanup above, which can have taken long
                 // enough for a pairing or another update to change a switch, and the window draws what this says.
-                return requireTransport().settingsGet();
+                const current = requireTransport().settingsGet();
+
+                raiseCheckpointCleanupFailure();
+
+                return current;
             } finally {
                 if (unpair === true) {
                     unpairing = false;
@@ -1340,8 +1376,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         // A running agent was started under an approval this update may have taken away.
         await state.acp?.closeUnapproved(view);
+        await dropCheckpointStores(new Set(view.consents.map((consent) => consent.folderId)));
         // The variables for every agent reach a server's agents as well, and the core drops their approvals the same way.
         await state.servers?.reviewApprovals();
+        raiseCheckpointCleanupFailure();
 
         return view;
     };

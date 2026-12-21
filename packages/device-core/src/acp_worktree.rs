@@ -44,6 +44,9 @@ pub(crate) const START_OTHER_THREAD: &str = "that worktree belongs to another th
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderFeatures {
+    /// File checkpoints of a coding thread's turns may be recorded and restored for this folder (the desktop's `checkpoints/`).
+    #[serde(default)]
+    pub checkpoints: bool,
     /// This computer's own window may show the files of an open thread of this folder (`folder_view.rs`, read-only).
     #[serde(default)]
     pub files: bool,
@@ -86,6 +89,7 @@ pub struct WorktreeRegistration {
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FolderFeaturesUpdate {
+    pub checkpoints: Option<bool>,
     pub files: Option<bool>,
     pub folder_id: String,
     pub worktrees: Option<bool>,
@@ -94,7 +98,7 @@ pub struct FolderFeaturesUpdate {
 impl FolderFeaturesUpdate {
     /// Whether this update turns something on, which is what the epoch rule guards.
     pub(crate) fn enables(&self) -> bool {
-        self.worktrees == Some(true) || self.files == Some(true)
+        self.worktrees == Some(true) || self.files == Some(true) || self.checkpoints == Some(true)
     }
 }
 
@@ -139,6 +143,14 @@ pub(crate) fn files_on(settings: &Settings, folder_id: &str) -> bool {
         .folder_features
         .get(folder_id)
         .is_some_and(|features| features.files)
+}
+
+/// Whether the person switched file checkpoints on for this folder.
+pub(crate) fn checkpoints_on(settings: &Settings, folder_id: &str) -> bool {
+    settings
+        .folder_features
+        .get(folder_id)
+        .is_some_and(|features| features.checkpoints)
 }
 
 /// Whether the person switched worktrees on for this folder.
@@ -426,7 +438,7 @@ pub(crate) fn apply_features(
         return Err("that folder is not approved for any agent".into());
     }
 
-    if update.worktrees.is_some() || update.files.is_some() {
+    if update.worktrees.is_some() || update.files.is_some() || update.checkpoints.is_some() {
         let features = settings
             .folder_features
             .entry(update.folder_id.clone())
@@ -438,6 +450,10 @@ pub(crate) fn apply_features(
 
         if let Some(on) = update.files {
             features.files = on;
+        }
+
+        if let Some(on) = update.checkpoints {
+            features.checkpoints = on;
         }
 
         if *features == FolderFeatures::default() {

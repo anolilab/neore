@@ -2,6 +2,7 @@ import type { DeviceCoreConstructor } from "./types";
 
 interface Addon {
     DeviceCore: DeviceCoreConstructor;
+    isSecretPath: (path: string) => boolean;
     toolIdentity: (path: string) => string | null;
 }
 
@@ -21,3 +22,6 @@ export const loadDeviceCore = (): DeviceCoreConstructor => loadAddon().DeviceCor
 
 /** The core's `toolIdentity`: what a tool file is now, for the npm install to check it is still that file. */
 export const loadToolIdentity = (): Addon["toolIdentity"] => loadAddon().toolIdentity;
+
+/** The core's `isSecretPath`: whether a relative path holds a credential name on the shared list (`secret_names.rs`). */
+export const loadSecretPath = (): Addon["isSecretPath"] => loadAddon().isSecretPath;

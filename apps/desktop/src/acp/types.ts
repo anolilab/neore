@@ -72,6 +72,8 @@ export interface AcpWorktree {
 
 /** What the person switched on for one approved folder. */
 export interface FolderFeatures {
+    /** Files of a coding thread's turns may be recorded and restored for this folder (`checkpoints/`). */
+    checkpoints?: boolean;
     /** This computer's own window may show the files of an open thread of the folder. */
     files?: boolean;
     worktrees: boolean;
