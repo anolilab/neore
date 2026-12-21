@@ -2424,6 +2424,113 @@ describe("the copies kept for file checkpoints", () => {
     });
 });
 
+const INVALID = /invalid/u;
+
+describe("a restore the app stopped in", () => {
+    const FOLDER = "0123456789abcdef";
+    const RESTORE = "aaaaaaaaaaaaaaaa";
+    const stopped = (): void => {
+        const store = path.join(fake.userData, "checkpoints", FOLDER);
+
+        mkdirSync(store, { recursive: true });
+        writeFileSync(
+            path.join(store, `restore-${RESTORE}.json`),
+            JSON.stringify({ checkpointId: `ckpt_${"a".repeat(40)}`, id: RESTORE, ops: [], preRestore: "", startedAt: 1, state: "applying" }),
+        );
+    };
+    const approved = (switchOn: boolean): void => {
+        core.acpView.mockReturnValue(
+            JSON.stringify({
+                agents: [],
+                consents: [{ agentKey: "alpha", folderId: FOLDER, folderLabel: "neore", folderPath: "/work" }],
+                envNames: [],
+                ...(switchOn && { folderFeatures: { [FOLDER]: { checkpoints: true, worktrees: false } } }),
+            }),
+        );
+    };
+
+    it("is listed, by folder id, only to the device window, and not at all when nothing stopped", async () => {
+        approved(true);
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        expect(() => invoke(LOCAL_CHANNEL.checkpointsInterrupted, siteEvent())).toThrow("not the device window");
+        expect(await invoke(LOCAL_CHANNEL.checkpointsInterrupted, localEvent())).toEqual({});
+
+        stopped();
+
+        expect(await invoke(LOCAL_CHANNEL.checkpointsInterrupted, localEvent())).toEqual({ [FOLDER]: [{ restoreId: RESTORE, undoable: true }] });
+    });
+
+    it("is finished or undone only from the device window, on ids and one of two words, never a path", async () => {
+        approved(true);
+        stopped();
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        vi.mocked(dialog.showMessageBox).mockClear();
+
+        expect(() => invoke(LOCAL_CHANNEL.checkpointsResume, siteEvent(), { action: "finish", folderId: FOLDER, restoreId: RESTORE })).toThrow("not the device window");
+
+        const bad = [
+            undefined,
+            "finish",
+            { action: "delete", folderId: FOLDER, restoreId: RESTORE },
+            { action: "finish", folderId: "/home/me/repo", restoreId: RESTORE },
+            { action: "finish", folderId: FOLDER, restoreId: "../../etc" },
+            { action: "finish", folderId: FOLDER, restoreId: RESTORE, worktreeId: "../x" },
+        ];
+
+        await Promise.all(bad.map(async (request) => await expect(invoke(LOCAL_CHANNEL.checkpointsResume, localEvent(), request) as Promise<unknown>).rejects.toThrow(INVALID)));
+        expect(dialog.showMessageBox).not.toHaveBeenCalled();
+    });
+
+    it("asks in a native dialog with Cancel the default, and does nothing when it is cancelled", async () => {
+        approved(true);
+        stopped();
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ checkboxChecked: false, response: 0 });
+
+        await expect(invoke(LOCAL_CHANNEL.checkpointsResume, localEvent(), { action: "undo", folderId: FOLDER, restoreId: RESTORE })).resolves.toEqual({
+            message: "Cancelled.",
+            status: "refused",
+        });
+
+        const [shown] = vi.mocked(dialog.showMessageBox).mock.calls.at(-1)?.slice(-1) as [{ buttons: string[]; cancelId: number; defaultId: number; detail: string; message: string }];
+
+        expect(shown.buttons).toEqual(["Cancel", "Undo restore"]);
+        expect(shown.buttons[shown.defaultId]).toBe("Cancel");
+        expect(shown.cancelId).toBe(0);
+        expect(shown.message).toContain("neore");
+        expect(shown.detail).toContain("cannot be stopped or taken back half-way");
+        // Still listed: the row stays as it was.
+        expect(await invoke(LOCAL_CHANNEL.checkpointsInterrupted, localEvent())).toEqual({ [FOLDER]: [{ restoreId: RESTORE, undoable: true }] });
+    });
+
+    it("finishes it after Finish restore is chosen, answers with a fixed sentence and no path, and the folder is no longer listed", async () => {
+        approved(true);
+        stopped();
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ checkboxChecked: false, response: 1 });
+
+        const outcome = (await invoke(LOCAL_CHANNEL.checkpointsResume, localEvent(), { action: "finish", folderId: FOLDER, restoreId: RESTORE })) as { message: string; status: string };
+
+        expect(outcome).toEqual({ message: "Restore finished: 0 files put back, 0 files left as they are.", status: "done" });
+        expect(JSON.stringify(outcome)).not.toContain(fake.userData);
+        expect(await invoke(LOCAL_CHANNEL.checkpointsInterrupted, localEvent())).toEqual({});
+    });
+
+    it("is refused, without a question, while the folder's checkpoints are off", async () => {
+        approved(false);
+        stopped();
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        vi.mocked(dialog.showMessageBox).mockClear();
+
+        await expect(invoke(LOCAL_CHANNEL.checkpointsResume, localEvent(), { action: "finish", folderId: FOLDER, restoreId: RESTORE })).resolves.toEqual({
+            message: "Turn on checkpoints for this folder first.",
+            status: "refused",
+        });
+        expect(dialog.showMessageBox).not.toHaveBeenCalled();
+    });
+});
+
 describe("the page's question about other agents' MCP servers", () => {
     const ask = (event: IpcEvent): Promise<unknown> => invoke(DEVICE_CHANNEL.mcpImport, event, { scope: "user", tools: ["cursor"] }) as Promise<unknown>;
     const reviewOpen = async (): Promise<{ files: { rows: { id: string }[] }[]; reviewId: string }> => {

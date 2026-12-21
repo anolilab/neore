@@ -8,6 +8,7 @@
 import path from "node:path";
 
 import { isWorktreeId } from "../acp/worktree";
+import type { ResumeRequest } from "./checkpoint-resume";
 import type { HostSpec } from "./types";
 
 /** Matches the backend's per-call input cap with room for the envelope. */
@@ -247,6 +248,23 @@ export const readFolderId = (value: unknown): string => {
     }
 
     return value;
+};
+
+const RESTORE_ID = /^[0-9a-f]{16}$/u;
+
+/** The window's request to finish or undo an interrupted restore: ids and one of two words, never a path. */
+export const readCheckpointResume = (value: unknown): ResumeRequest => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+        throw new Error("device: restore is invalid");
+    }
+
+    const { action, folderId, restoreId, worktreeId } = value as Record<string, unknown>;
+
+    if (typeof restoreId !== "string" || !RESTORE_ID.test(restoreId) || (action !== "finish" && action !== "undo")) {
+        throw new Error("device: restore is invalid");
+    }
+
+    return { action, folderId: readFolderId(folderId), restoreId, ...(worktreeId !== undefined && { worktreeId: readWorktreeId(worktreeId) }) };
 };
 
 /** A worktree's id: 8 lower-case hex digits. */

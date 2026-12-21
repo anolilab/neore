@@ -9,7 +9,9 @@ import type { HooksView } from "../../acp/hooks/types";
 import type { RegistryListing } from "../../acp/registry";
 import type { SignInStatus } from "../../acp/sign-in";
 import type { AcpConsent, AcpView, AcpWorktree, ImportSummary, NativeSessionView, PermissionView, SessionSnapshot, SessionSummary, ToolStatus } from "../../acp/types";
+import type { InterruptedRestore, ResumeAction } from "../checkpoint-resume";
 import type { CleanupWindow } from "./api";
+import { restoreRows } from "./checkpoint-restores";
 import { checkpointsConfirmation, checkpointsLabel as checkpointsText } from "./checkpoints-text";
 import type { CardAction } from "./cleanup-card";
 import { CLEANUP_EMPTY, cleanupActionKey, cleanupRows, cleanupSignature, parseCleanupDate } from "./cleanup-card";
@@ -54,6 +56,8 @@ const state: {
     guard?: ReturnType<typeof setTimeout>;
     /** The saved sessions being offered for import, and where they are from. */
     importing?: { agentKey: string; folder: string; sessions: NativeSessionView[] };
+    /** The restores the app stopped in (`checkpointsInterrupted`), by folder id: the rows that offer to finish or undo them. */
+    interrupted: Record<string, InterruptedRestore[]>;
     listings: RegistryListing[];
     /** What each agent reported at its last start, by key. */
     reports: Record<string, CapabilityReport>;
@@ -72,7 +76,7 @@ const state: {
     /** The sign-in request running for an agent, by key: one at a time (`askSignIn`). */
     signInPending: Map<string, SignInRequest>;
     view: AcpView;
-} = { filesLast: {}, listings: [], reports: {}, requests: [], searchSerial: 0, sessions: [], signature: "", signIn: {}, signInPending: new Map(), view: { agents: [], consents: [], envNames: [] } };
+} = { filesLast: {}, interrupted: {}, listings: [], reports: {}, requests: [], searchSerial: 0, sessions: [], signature: "", signIn: {}, signInPending: new Map(), view: { agents: [], consents: [], envNames: [] } };
 
 const showError = (error: unknown): void => {
     $("acp-error").textContent = String(error instanceof Error ? error.message : error).replace(IPC_PREFIX, "");
@@ -486,6 +490,29 @@ const deleteCheckpoints = (folder: Pick<AcpConsent, "folderId" | "folderLabel">)
     });
 };
 
+/** Reads the restores the app stopped in, and draws the folders again when they changed. Not through `guarded`: it must not clear a message the person has not read. */
+const refreshInterrupted = async (): Promise<void> => {
+    const found = await globalThis.neoreDevice.checkpointsInterrupted();
+
+    if (JSON.stringify(found) !== JSON.stringify(state.interrupted)) {
+        state.interrupted = found;
+        renderFolders();
+    }
+};
+
+/**
+ * Finishes or undoes a restore the app stopped in. The main process asks the person (a native question, Cancel by default) and answers with one
+ * fixed sentence, shown as it is; a refusal leaves the row as it was.
+ */
+const resumeRestore = (folder: Pick<AcpConsent, "folderId">, restoreId: string, action: ResumeAction, worktreeId: string | undefined): void => {
+    guarded(async () => {
+        const outcome = await globalThis.neoreDevice.checkpointsResume({ action, folderId: folder.folderId, restoreId, ...(worktreeId !== undefined && { worktreeId }) });
+
+        $("acp-notice").textContent = outcome.message;
+        await refreshInterrupted();
+    });
+};
+
 /** The note after the files switch, such as "Last viewed from the app: 14:32", or nothing when the page has not looked at the folder in this run. */
 const lastViewed = (folderId: string): string => {
     const at = state.filesLast[folderId];
@@ -557,8 +584,18 @@ const renderFolders = (): void => {
                     button("Delete checkpoints", `Delete the checkpoints kept for ${folder.folderPath}`, () => deleteCheckpoints(folder)),
                 );
 
+                const stopped = restoreRows(state.interrupted[folder.folderId], (worktreeId) => (view.worktrees ?? []).find((worktree) => worktree.id === worktreeId)?.branch).map((stoppedRow) =>
+                    item(
+                        stoppedRow.label,
+                        ...stoppedRow.actions.map((offered) =>
+                            button(offered.text, offered.ariaLabel, () => resumeRestore(folder, stoppedRow.restoreId, offered.action, stoppedRow.worktreeId)),
+                        ),
+                    ),
+                );
+
                 return [
                     row,
+                    ...stopped,
                     ...(view.worktrees ?? [])
                         .filter((worktree) => worktree.folderId === folder.folderId)
                         .map((worktree) =>
@@ -1675,7 +1712,7 @@ export const initAcp = async (): Promise<void> => {
 
     globalThis.neoreDevice.onAcpChanged(async () => {
         try {
-            await Promise.all([refreshRequests(), refreshSessions(), refreshReports(), refreshCleanup()]);
+            await Promise.all([refreshRequests(), refreshSessions(), refreshReports(), refreshCleanup(), refreshInterrupted()]);
         } catch (error) {
             showError(error);
         }
@@ -1685,7 +1722,7 @@ export const initAcp = async (): Promise<void> => {
         state.view = await globalThis.neoreDevice.acpView();
         state.filesLast = await globalThis.neoreDevice.hostFilesLast();
         renderAgents();
-        await Promise.all([refreshRequests(), refreshSessions(), refreshReports(), refreshCleanup()]);
+        await Promise.all([refreshRequests(), refreshSessions(), refreshReports(), refreshCleanup(), refreshInterrupted()]);
     });
 
     // The window comes back to the front: "Last viewed from the app" may have moved while it was behind. Not through `guarded`, which

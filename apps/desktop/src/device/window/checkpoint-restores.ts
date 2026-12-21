@@ -1,0 +1,30 @@
+/**
+ * The rows under a folder's checkpoints for a restore the app stopped in: what each says and which buttons it offers, as plain data, so the words and
+ * the choices are tested without a page. A row names a restore by its id and a worktree by its branch; nothing here is a path.
+ */
+import type { InterruptedRestore, ResumeAction } from "../checkpoint-resume";
+
+export interface RestoreRow {
+    actions: { action: ResumeAction; ariaLabel: string; text: string }[];
+    label: string;
+    restoreId: string;
+    worktreeId?: string;
+}
+
+/** The rows for one folder's interrupted restores: none when nothing is interrupted, so the buttons are there only while there is something to finish or undo. */
+export const restoreRows = (entries: ReadonlyArray<InterruptedRestore> | undefined, branchOf: (worktreeId: string) => string | undefined): RestoreRow[] =>
+    (entries ?? []).map((entry) => {
+        const branch = entry.worktreeId === undefined ? undefined : branchOf(entry.worktreeId);
+        const where = branch === undefined ? "" : ` on ${branch}`;
+
+        return {
+            actions: [
+                { action: "finish", ariaLabel: `Finish the restore${where} that the app stopped in`, text: "Finish restore" },
+                // The restore an undo was cut short in is finished, never undone in turn.
+                ...(entry.undoable ? [{ action: "undo" as const, ariaLabel: `Undo the restore${where} that the app stopped in`, text: "Undo restore" }] : []),
+            ],
+            label: `↳ A restore${where} was stopped half-way. New restores wait until it is finished or undone.`,
+            restoreId: entry.restoreId,
+            ...(entry.worktreeId !== undefined && { worktreeId: entry.worktreeId }),
+        };
+    });

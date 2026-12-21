@@ -53,6 +53,7 @@ import type { LocalFolders } from "../open-folder";
 import { backendOrigin } from "../site";
 import type { TerminalOpener } from "../terminal/index";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
+import { interruptedRestores, resumeRestore } from "./checkpoint-resume";
 import { deviceDiagnostics, serverDiagnostics } from "./diagnostics";
 import { createAddProjectMachines } from "./machines";
 import { McpCommands } from "./mcp-commands";
@@ -67,6 +68,7 @@ import {
     readAfter,
     readAgentKey,
     readAgentVersion,
+    readCheckpointResume,
     readCleanupClock,
     readDeviceId,
     readFolder,
@@ -1189,6 +1191,21 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     // "Delete checkpoints" of a folder: its stores in the app's data go (the folder itself is not touched). The id is read as an id, never a path.
     local(LOCAL_CHANNEL.checkpointsDelete, async (folderId) => await removeFolderStores(app.getPath("userData"), readFolderId(folderId)));
+
+    // The restores the app stopped in, by folder id, and the two ways out of one. Both are this window's alone: the page never reaches them. The person
+    // is asked in a native dialog with Cancel as the default; what comes back is a fixed sentence with counts (`checkpoint-resume.ts`).
+    local(LOCAL_CHANNEL.checkpointsInterrupted, async () => await interruptedRestores(requireCheckpoints(), JSON.parse(requireCore().acpView()) as AcpView));
+    local(LOCAL_CHANNEL.checkpointsResume, async (request) => {
+        const outcome = await resumeRestore(
+            { checkpoints: requireCheckpoints(), confirm: askNative, view: () => JSON.parse(requireCore().acpView()) as AcpView },
+            readCheckpointResume(request),
+        );
+
+        // The window reads the interrupted restores again, as after any other change.
+        send(state.local?.webContents, LOCAL_EVENT.acp);
+
+        return outcome;
+    });
 
     local(LOCAL_CHANNEL.mcpImportCurrent, () => mcpImports.current());
     local(LOCAL_CHANNEL.mcpImportSend, (reviewId, ids) => {

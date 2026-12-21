@@ -323,6 +323,26 @@ export class Checkpoints {
         });
     }
 
+    /** Why a restore, or the finishing or undoing of one, may not start in this root now: its switch is off, or a session or a commit of it runs. */
+    public blockedNow(root: CheckpointRoot): "not_enabled" | "session_running" | undefined {
+        return this.blockedFor(root);
+    }
+
+    /**
+     * Finishes or undoes a restore the app stopped in (answered like an apply, with the same refusals), held to what an apply is held to: refused while a session or a commit of the root runs or the
+     * switch is off, run under the root's lock with its hooks quiet. A restore that is not interrupted any more (or never was) is `checkpoint_gone`.
+     */
+    public async resume(root: CheckpointRoot, restoreId: string, action: "finish" | "undo"): Promise<ApplyOutcome> {
+        const result = action === "finish" ? await this.finish(root, restoreId) : await this.undo(root, restoreId);
+
+        if (result !== undefined) {
+            return { result, status: "done" };
+        }
+
+        // Refused inside the lock: say why. A switch or a session that changed since the first look is the reason; otherwise there was nothing to resume.
+        return { phrase: this.blockedFor(root) ?? "checkpoint_gone", status: "refused" };
+    }
+
     // ── internals ─────────────────────────────────────────────────────────────────────────────
 
     private secretList(): SecretTest {
