@@ -44,7 +44,7 @@ export interface BranchNode {
     projectId?: string; // Project ID if thread belongs to a project
     relevantMessages?: any[]; // Messages that matched the search query
     runner?: "host"; // Present on a chat that runs on a paired computer (its title is not generated in the cloud)
-    /** A recurring task is bound to this thread, so it is not idle. The list row does not carry it yet. */
+    /** Something will write to this thread again (a recurring task that keeps it, or a running pull request watch), so it is not idle. Absent while that is not known. */
     scheduled?: boolean;
     snoozedUntil?: number; // Hidden from the main sections until then (owned threads only)
     source?: string; // "telegram" | "slack" | "discord" | undefined (web)

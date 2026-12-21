@@ -9,7 +9,9 @@ const state: {
     isPlaceholderData: boolean;
     projects: { _id: string; createdAt: number; title: string }[];
     projectsAnswered: boolean;
-} = { isPlaceholderData: true, projects: [], projectsAnswered: false };
+    /** What `getResumableThreadIds` answers; undefined is a read not answered yet. */
+    resumable: { complete: boolean; threadIds: string[] } | undefined;
+} = { isPlaceholderData: true, projects: [], projectsAnswered: false, resumable: { complete: true, threadIds: [] } };
 
 const NOW = Date.now();
 const composite = {
@@ -64,7 +66,11 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
         // The node sharing uses the real one.
         replaceEqualDeep,
         skipToken: Symbol("skip"),
-        useQuery: () => {
+        useQuery: (options: { resumable?: boolean }) => {
+            if (options.resumable) {
+                return { data: state.resumable };
+            }
+
             return { data: composite, isPlaceholderData: state.isPlaceholderData };
         },
     };
@@ -75,6 +81,11 @@ vi.mock("@/lib/lunora/crpc", () => {
             return {
                 chat: {
                     composite: {
+                        getResumableThreadIds: {
+                            queryOptions: () => {
+                                return { resumable: true };
+                            },
+                        },
                         getThreadListData: {
                             queryOptions: () => {
                                 return {};
@@ -336,7 +347,6 @@ describe("derived sections", () => {
                     _creationTime: NOW,
                     createdAt: NOW,
                     lastReplyAt: NOW - 10,
-                    scheduled: false,
                     snoozedUntil: NOW + 60_000,
                     statelessMode: true,
                     status: "active",
@@ -356,6 +366,46 @@ describe("derived sections", () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    describe("idle chats", () => {
+        const finished = (id: string) => {
+            return { _id: id, _creationTime: NOW, createdAt: NOW, lastReplyAt: NOW - 10, status: "active", title: `Chat ${id}` };
+        };
+        const idleOf = (id: string) => {
+            const nodes = groupsFor().flatMap((group) => group.threads);
+
+            return nodes.find((node) => node.threadId === id)?.isIdle;
+        };
+
+        beforeEach(() => {
+            composite.threads.page = [finished("a"), finished("b")] as never;
+        });
+
+        afterEach(() => {
+            state.resumable = { complete: true, threadIds: [] };
+        });
+
+        it("marks a finished chat idle once the read says nothing will resume it", () => {
+            expect(idleOf("a")).toBe(true);
+        });
+
+        it("keeps a chat that a recurring task or a running pull request watch will write to out of idle", () => {
+            state.resumable = { complete: true, threadIds: ["b"] };
+
+            expect(idleOf("a")).toBe(true);
+            expect(idleOf("b")).toBe(false);
+        });
+
+        it("marks nothing idle before the read answers, or when it was cut short", () => {
+            state.resumable = undefined;
+
+            expect(idleOf("a")).toBe(false);
+
+            state.resumable = { complete: false, threadIds: ["b"] };
+
+            expect(idleOf("a")).toBe(false);
+        });
     });
 });
 

@@ -20,6 +20,7 @@ import { indexRelationships, nodeBranchType } from "../lib/thread-relationships"
 import { selectSelectedTagIds, useThreadListUIStore } from "../stores/thread-list-ui-store";
 import type { BranchNode, GroupType, MinimalThreadRelationship, ThreadGroup } from "../types";
 import { collectionCollapseKey } from "../utilities";
+import { useResumableThreadIds } from "./use-resumable-thread-ids";
 import { usePersistThreadList, useThreadListPlaceholder } from "./use-thread-list-cache";
 
 /**
@@ -109,6 +110,9 @@ const useThreadGroups = (
     });
 
     usePersistThreadList(compositeData, isPlaceholderData);
+
+    // The chats something will write to again; undefined until known, and then no chat is idle.
+    const resumableIds = useResumableThreadIds(useCompositeQuery);
 
     // Derive data from composite query
     const threadsData = compositeData?.threads;
@@ -266,7 +270,7 @@ const useThreadGroups = (
             const optimisticPin = optimisticPins.get(threadId);
             const optimisticStatus = optimisticStatuses.get(threadId);
             const status = optimisticStatus === undefined ? thread.status || "active" : optimisticStatus;
-            const { scheduled } = thread;
+            const scheduled = resumableIds === undefined ? undefined : resumableIds.has(threadId);
 
             return {
                 activeAgent: thread.activeAgent,
@@ -326,7 +330,18 @@ const useThreadGroups = (
             .filter((node: BranchNode | null): node is BranchNode => node !== null && node.expiresAt !== undefined);
 
         return [threads, temporaryNodes];
-    }, [lookupMaps, optimisticPins, optimisticStatuses, optimisticDeletions, compositeData?.tags, compositeData?.participants, titleRevision, now, t]);
+    }, [
+        lookupMaps,
+        optimisticPins,
+        optimisticStatuses,
+        optimisticDeletions,
+        compositeData?.tags,
+        compositeData?.participants,
+        resumableIds,
+        titleRevision,
+        now,
+        t,
+    ]);
 
     // --- Sharing: an unchanged thread gets the node it had, so only the rows whose thread changed re-render ---
     // Kept in state and adjusted during render, not in a ref: an update made during a render is thrown away with that render, so the

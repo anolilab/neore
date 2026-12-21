@@ -58,6 +58,7 @@ import { useThreadManager } from "@/features/chat/core/hooks/use-thread-manager"
 import { useCurrentThreadId, useThreadMetadata } from "@/features/chat/core/stores/thread-store-hooks";
 import { errorCode } from "@/features/chat/guest-links/error-code";
 import { scrollToMessage } from "@/features/chat/thread/message-list";
+import { useResumableThreadIds } from "@/features/chat/thread-list/hooks/use-resumable-thread-ids";
 import useThreadHandlers from "@/features/chat/thread-list/hooks/use-thread-handlers";
 import type { ThreadState } from "@/features/chat/thread-list/lib/derived-sections";
 import { nextSnoozeWake, threadStateOf } from "@/features/chat/thread-list/lib/derived-sections";
@@ -256,6 +257,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
     const allThreadsData = useAllThreadsData(shouldQuery);
     const { deleteBranch, switchToBranch } = useThreadManager(shouldQuery);
     const { data: pinnedThreads } = useQuery(crpc.chat.functions.getPinnedThreads.queryOptions(shouldQuery ? {} : skipToken));
+    const resumableThreadIds = useResumableThreadIds(shouldQuery);
 
     // The palette's input text: message search follows it, and picking a project clears it.
     const [searchInput, setSearchInput] = useState("");
@@ -437,7 +439,6 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                     awaitingInput?: "approval" | "question";
                     lastReplyAt?: number;
                     lastUserMessageAt?: number;
-                    scheduled?: boolean;
                     snoozedUntil?: number;
                     status?: string;
                 };
@@ -452,7 +453,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                             awaitingInput: row.awaitingInput,
                             lastReplyAt: row.lastReplyAt,
                             lastUserMessageAt: row.lastUserMessageAt,
-                            scheduled: row.scheduled,
+                            scheduled: resumableThreadIds === undefined ? undefined : resumableThreadIds.has(threadId),
                             snoozedUntil: row.snoozedUntil,
                             // An archived thread counts as archived when its metadata says so, even if the row does not yet.
                             status: metadata?.status === "archived" || row.status === "archived" ? "archived" : (row.status ?? "active"),

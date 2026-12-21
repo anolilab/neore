@@ -94,6 +94,11 @@ vi.mock("@/lib/lunora/crpc", () => {
             return {
                 chat: {
                     composite: {
+                        getResumableThreadIds: {
+                            queryOptions: () => {
+                                return { queryFn: skipToken, queryKey: ["resumable"] };
+                            },
+                        },
                         getThreadListData: {
                             queryOptions: () => {
                                 return { queryFn: skipToken, queryKey: ["threadList"] };

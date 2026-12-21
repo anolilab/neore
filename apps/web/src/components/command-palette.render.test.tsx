@@ -139,7 +139,19 @@ vi.mock("@/lib/lunora/crpc", () => {
             return harness.meaning;
         },
         useCRPC: () => {
-            return { chat: { functions: { getPinnedThreads: pinned, searchMessages } }, source_control: { pr_threads: { findThreadsByReference } } };
+            return {
+                chat: {
+                    composite: {
+                        getResumableThreadIds: {
+                            queryOptions: () => {
+                                return { queryFn: skipToken, queryKey: ["resumable"] };
+                            },
+                        },
+                    },
+                    functions: { getPinnedThreads: pinned, searchMessages },
+                },
+                source_control: { pr_threads: { findThreadsByReference } },
+            };
         },
         useLunoraAuth: () => {
             return { isAuthenticated: true, isLoading: false };
