@@ -299,6 +299,13 @@
                   "optional": false,
                   "unique": false,
                   "literal": "\"unsupported_platform\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"worktree_unsupported\""
                 }
               ]
             },
@@ -386,6 +393,13 @@
                   "optional": false,
                   "unique": false,
                   "literal": "\"unsupported_platform\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"worktree_unsupported\""
                 }
               ]
             },
@@ -23461,54 +23475,11 @@
                   "literal": "\"checkpoint\""
                 },
                 "reason": {
-                  "kind": "union",
+                  "kind": "string",
                   "nullable": false,
                   "optional": true,
                   "unique": false,
-                  "members": [
-                    {
-                      "kind": "literal",
-                      "nullable": false,
-                      "optional": false,
-                      "unique": false,
-                      "literal": "\"disabled\""
-                    },
-                    {
-                      "kind": "literal",
-                      "nullable": false,
-                      "optional": false,
-                      "unique": false,
-                      "literal": "\"git_missing\""
-                    },
-                    {
-                      "kind": "literal",
-                      "nullable": false,
-                      "optional": false,
-                      "unique": false,
-                      "literal": "\"too_large\""
-                    },
-                    {
-                      "kind": "literal",
-                      "nullable": false,
-                      "optional": false,
-                      "unique": false,
-                      "literal": "\"too_slow\""
-                    },
-                    {
-                      "kind": "literal",
-                      "nullable": false,
-                      "optional": false,
-                      "unique": false,
-                      "literal": "\"unreadable\""
-                    },
-                    {
-                      "kind": "literal",
-                      "nullable": false,
-                      "optional": false,
-                      "unique": false,
-                      "literal": "\"unsupported_platform\""
-                    }
-                  ]
+                  "refined": true
                 },
                 "state": {
                   "kind": "union",

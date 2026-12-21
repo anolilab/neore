@@ -146,6 +146,7 @@ export const vCheckpointStateRecord = v.object({
             v.literal("too_slow"),
             v.literal("unreadable"),
             v.literal("unsupported_platform"),
+            v.literal("worktree_unsupported"),
         ),
     ),
     status: v.union(v.literal("not_recorded"), v.literal("recorded")),
@@ -280,16 +281,9 @@ export const vHostEvent = v.union(
         fileCount: v.optional(v.number().check((count) => Number.isSafeInteger(count) && count >= 0, { message: "Counts are non-negative integers" })),
         id: v.string().check(isCheckpointId, { message: "A checkpoint id is ckpt_ and 40 hex digits" }),
         kind: v.literal("checkpoint"),
-        reason: v.optional(
-            v.union(
-                v.literal("disabled"),
-                v.literal("git_missing"),
-                v.literal("too_large"),
-                v.literal("too_slow"),
-                v.literal("unreadable"),
-                v.literal("unsupported_platform"),
-            ),
-        ),
+        // A bounded string, not a union: a reason this backend does not know yet must not fail the whole turn post (`recordCheckpointEvent` keeps only the
+        // fixed ones and reads any other as `unreadable`).
+        reason: v.optional(v.string().max(64)),
         state: v.union(v.literal("after"), v.literal("before")),
         status: v.union(v.literal("not_recorded"), v.literal("recorded")),
     }),

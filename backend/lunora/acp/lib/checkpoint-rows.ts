@@ -21,11 +21,24 @@ type CheckpointEvent = Extract<Event, { kind: "checkpoint" }>;
 /** Rows read or removed in one go by the sweeps below. */
 const BATCH = 200;
 
-/** What a state holds, from the event: a status, the fixed reason, a count. */
+/** The reasons a state may carry (`vCheckpointStateRecord`): the computer's fixed tokens. */
+const NOT_RECORDED_REASONS: ReadonlySet<string> = new Set([
+    "disabled",
+    "git_missing",
+    "too_large",
+    "too_slow",
+    "unreadable",
+    "unsupported_platform",
+    "worktree_unsupported",
+]);
+
+/** What a state holds, from the event: a status, the fixed reason (any other word is `unreadable`), a count. */
 const stateOf = (event: CheckpointEvent): NonNullable<Doc<"acpCheckpoints">["after"]> => {
     return {
         status: event.status,
-        ...(event.reason !== undefined && { reason: event.reason }),
+        ...(event.reason !== undefined && {
+            reason: (NOT_RECORDED_REASONS.has(event.reason) ? event.reason : "unreadable") as NonNullable<Doc<"acpCheckpoints">["after"]>["reason"],
+        }),
         ...(event.fileCount !== undefined && { fileCount: event.fileCount }),
     };
 };
@@ -44,7 +57,8 @@ export const recordCheckpointEvent = async (
     const existing = await ctx.db.acpCheckpoints.findFirst({ where: { checkpointId: event.id } });
 
     if (event.state === "before") {
-        if (existing) {
+        // One row per turn: a replay of the id, or a second id for the same prompt, writes nothing, so a prompt never names two checkpoints.
+        if (existing || (await ctx.db.acpCheckpoints.findFirst({ where: { messageId, threadId: session.threadId } }))) {
             return;
         }
 

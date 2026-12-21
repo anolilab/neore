@@ -61,6 +61,7 @@ const gdpr = await import("./gdpr");
 const { RESTORE_NOTICE } = await import("./lib/restore-notice");
 const { editTargetOf } = await import("./lib/edit-target");
 const { deleteSessionsOfThread } = await import("./functions");
+const { resolveLeafRow, walkPath } = await import("../agent/branch-rows");
 
 registerModule(registry, "acp_calls", calls);
 registerModule(registry, "acp_checkpoints", checkpoints);
@@ -282,6 +283,26 @@ describe("the checkpoint event", () => {
         await expect(post(other, threadId, "turn-3", 0, [{ kind: "turn_start", text: "r" }, before(3)], other.deviceId)).resolves.toMatchObject({
             outcome: "refused",
         });
+        expect((await rows("acpCheckpoints")).map((row) => row.checkpointId)).toEqual([idOf(1)]);
+    });
+
+    it("keeps a reason it does not know as unreadable, and does not fail the turn's post for it", async () => {
+        const { device, threadId } = await readySession();
+
+        await post(device, threadId, "turn-1", 0, [
+            { kind: "turn_start", text: "p" },
+            before(1, { fileCount: undefined, reason: "a_reason_from_a_newer_desktop", status: "not_recorded" }),
+        ]);
+
+        expect((await rows("acpCheckpoints"))[0]?.before).toEqual({ reason: "unreadable", status: "not_recorded" });
+        expect((await rows("persistentStreams", { hostTurnId: "turn-1" }))[0]?.status).toBe("pending");
+    });
+
+    it("names one checkpoint for a prompt: a second id for the same turn writes no row", async () => {
+        const { device, threadId } = await readySession();
+
+        await post(device, threadId, "turn-1", 0, [{ kind: "turn_start", text: "p" }, before(1), before(2)]);
+
         expect((await rows("acpCheckpoints")).map((row) => row.checkpointId)).toEqual([idOf(1)]);
     });
 
@@ -863,6 +884,34 @@ describe("an edit or a resend of an earlier prompt", () => {
         expect(original?.text).toBe("prompt 2");
         expect((await rows("threads", { _id: threadId }))[0]?.activeLeafMessageId).toBe(edited?._id);
         expect(first.messageId).not.toBe(edited?._id);
+    });
+
+    it("puts the reply to an edited prompt on the active path and leaves the original prompt's reply off it", async () => {
+        const { device, threadId } = await readySession();
+
+        await recordedTurn(device, threadId, 1);
+
+        const second = await recordedTurn(device, threadId, 2);
+
+        expect(await sendFrom(threadId, second.messageId)).toMatchObject({ outcome: "sent" });
+
+        const [stream] = await rows("persistentStreams", { status: "pending", threadId });
+
+        await post(device, threadId, stream?.hostTurnId as string, 0, [
+            { kind: "turn_start", text: "edited" },
+            { kind: "text", text: "new reply" },
+            { kind: "turn_end", reason: "finished" },
+        ]);
+
+        const path = await run(async (ctx) => {
+            const [thread] = (await ctx.db.threads.findMany({ where: { _id: threadId } })).page;
+            const leaf = await resolveLeafRow(ctx, threadId as never, thread.activeLeafMessageId);
+            const walked = await walkPath(ctx, threadId as never, leaf as never, { limit: 50 });
+
+            return walked.rows.map((message: Row) => message.text as string);
+        });
+
+        expect(path).toEqual(["new reply", "edited", "done", "prompt 1"]);
     });
 
     it("refuses a message that is no prompt of this thread's, one sent to an earlier session, and a fork being copied, and writes nothing", async () => {

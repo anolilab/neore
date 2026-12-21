@@ -846,7 +846,8 @@ export const completeDeviceCall = authMutation
         callId: v.id("deviceCalls"),
         claimId: v.optional(v.string().max(MAX_LENGTH.id)),
         deviceId: v.id("devices"),
-        payload: vResultPayload,
+        // A restore's dry run answers with the person's relative paths: the payload stays out of request logs, as a commit's paths do.
+        payload: v.sensitive(vResultPayload),
         signature: vSignature,
         viaDeviceId: vViaDeviceId,
     })
