@@ -5,7 +5,7 @@ import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const thread = vi.hoisted(() => {
-    return { model: "text-model" };
+    return { filesShown: false, model: "text-model" };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -79,6 +79,14 @@ vi.mock("./thread-context", () => {
     return { default: () => null };
 });
 
+vi.mock("@/features/chat/files/use-files-tab-shown", () => {
+    return { useFilesTabShown: () => thread.filesShown };
+});
+
+vi.mock("@/features/chat/files/files-tab", () => {
+    return { default: () => <p>files tab</p> };
+});
+
 vi.mock("@/features/chat/pins/pins-sidebar-tab", () => {
     return { default: () => <p>pins tab</p> };
 });
@@ -125,6 +133,7 @@ describe("ThreadSidebar tabs", () => {
     beforeEach(() => {
         vi.stubGlobal("ResizeObserver", ResizeObserverStub);
         thread.model = "text-model";
+        thread.filesShown = false;
         useChatUIStore.getState().setActiveRightSidebarTab("summary");
     });
 
@@ -143,5 +152,28 @@ describe("ThreadSidebar tabs", () => {
         expect(screen.getByRole("tab", { name: "Pins" }).getAttribute("aria-selected")).toBe("true");
         expect(screen.queryByRole("tab", { name: "Ask" })).toBeNull();
         expect(screen.getByText("pins tab")).toBeTruthy();
+    });
+
+    it("offers no Files tab for a thread that does not run on a computer, and falls back from it", () => {
+        useChatUIStore.getState().setActiveRightSidebarTab("files");
+        render(<ThreadSidebar threadId="t1" />);
+
+        expect(screen.queryByRole("tab", { name: "Files" })).toBeNull();
+        expect(screen.getByRole("tab", { name: "Thread" }).getAttribute("aria-selected")).toBe("true");
+        expect(screen.queryByText("files tab")).toBeNull();
+    });
+
+    it("mounts the Files tab only once it is chosen, so a hidden tab asks the computer for nothing", async () => {
+        thread.filesShown = true;
+
+        const view = render(<ThreadSidebar threadId="t1" />);
+
+        expect(screen.getByRole("tab", { name: "Files" })).toBeTruthy();
+        expect(screen.queryByText("files tab")).toBeNull();
+
+        useChatUIStore.getState().setActiveRightSidebarTab("files");
+        view.rerender(<ThreadSidebar threadId="t1" />);
+
+        expect(await screen.findByText("files tab")).toBeTruthy();
     });
 });

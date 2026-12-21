@@ -20,7 +20,7 @@ import { pdfSaveHref } from "@ui/utils/pdf-save-href";
 import { saveOnClick } from "@ui/utils/save-from-url";
 import { ChevronLeft, ChevronRight, Download, Minus, Plus, ZoomIn } from "lucide-react";
 import type { FC, SyntheticEvent } from "react";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Document, Page } from "react-pdf";
 
 import { PDF_LOAD_TIMEOUT_MS } from "./pdf-limits";
@@ -28,19 +28,28 @@ import { useSharedPdfOptions } from "./pdf-worker";
 
 export interface PdfViewerProps {
     className?: string;
+
+    /**
+     * The document's own bytes, for a host that holds them in memory (a file read from the person's computer). pdf.js reads them
+     * directly: no request is made, so the page's `connect-src` is not involved, and no save link is offered. Replaces `url`.
+     */
+    data?: Uint8Array;
     filename?: string;
     /** Takes the height its parent gives it, instead of a 600px document area. */
     fill?: boolean;
     /** Leaves out the save link, for a host that has its own download action (the side panel). */
     hideSave?: boolean;
-    url: string;
+    /** Ignored when `data` is given. */
+    url?: string;
 }
 
 const DATA_URL = /^data:/iu;
 
-const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSave, url: rawUrl }) => {
+const PdfViewer: FC<PdfViewerProps> = memo(({ className, data, filename, fill, hideSave, url: rawUrl = "" }) => {
     // Every use below takes the trimmed address, so the preview, the origin check and the save link agree on one URL.
     const url = rawUrl.trim();
+    // pdf.js takes ownership of the buffer it is given and detaches it, so it gets a copy and the caller's bytes stay usable.
+    const file = useMemo(() => (data === undefined ? url : { data: Uint8Array.from(data) }), [data, url]);
     const { t } = useLingui();
     const [numberPages, setNumberPages] = useState<number>(0);
     const [loadState, setLoadState] = useState<"failed" | "loaded" | "loading">("loading");
@@ -50,7 +59,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
     const containerRef = useRef<HTMLDivElement>(null);
     // A URL the page may not fetch is refused before any request, as the thumbnail refuses it.
     const origins = useFetchableOrigins();
-    const refused = !isFetchableUrl(url, origins);
+    const refused = data === undefined && !isFetchableUrl(url, origins);
     // Like the panel's own links, the save link is offered only for a URL the page may fetch. The check runs on the
     // trimmed href the link actually navigates to, not the raw prop: whitespace the URL parser keeps can make the raw
     // string look same-origin while the link goes elsewhere.
@@ -63,7 +72,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
         // A data URL is its own file: the remembered-URL key drops everything after a `?`, which can be part of its payload.
         const href = pdfSaveHref(DATA_URL.test(url) ? url : latestPdfUrl(url));
 
-        return !hideSave && !refused && href !== undefined && isFetchableUrl(href, origins) ? href : undefined;
+        return data === undefined && !hideSave && !refused && href !== undefined && isFetchableUrl(href, origins) ? href : undefined;
     };
     const saveTarget = saveTargetNow();
     const refreshSaveHref = (event: SyntheticEvent<HTMLAnchorElement>): void => {
@@ -103,7 +112,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
         armLoadDeadline();
 
         return () => clearTimeout(loadDeadlineRef.current);
-    }, [armLoadDeadline, url]);
+    }, [armLoadDeadline, data, url]);
 
     useEffect(() => {
         if (!containerRef.current) {
@@ -137,7 +146,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
     );
     const documentOrLoading = pdfOptions ? (
         <Document
-            file={url}
+            file={file}
             loading={loadingPreview}
             onLoadError={onDocumentLoadError}
             onLoadProgress={armLoadDeadline}

@@ -9,14 +9,16 @@ import { Switch } from "@neore/ui/components/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
 import { Textarea } from "@neore/ui/components/textarea";
 import { useMutation } from "@tanstack/react-query";
-import { Braces, FileText, Loader2, MessageCircleQuestionIcon, MessageSquare, PinIcon, Sparkles } from "lucide-react";
+import { Braces, FileText, FolderTree, Loader2, MessageCircleQuestionIcon, MessageSquare, PinIcon, Sparkles } from "lucide-react";
 import type { FC, MouseEvent as ReactMouseEvent } from "react";
-import { Activity, useEffect, useRef, useState } from "react";
+import { Activity, lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import AsidePanel from "@/features/chat/aside/aside-panel";
 import { ASIDE_TAB } from "@/features/chat/aside/open-aside";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
+import { FILES_TAB } from "@/features/chat/files/files-tab-id";
+import { useFilesTabShown } from "@/features/chat/files/use-files-tab-shown";
 import useModelCombobox from "@/features/chat/model-settings/use-model-combobox";
 import PinsSidebarTab from "@/features/chat/pins/pins-sidebar-tab";
 import ApplyPresetMenu from "@/features/chat/prompt-improvement/components/apply-preset-menu";
@@ -30,6 +32,9 @@ import { useCRPC } from "@/lib/lunora/crpc";
 import type { ThreadContextRecord } from "./thread-context";
 import ThreadContext from "./thread-context";
 import { effectiveRightSidebarTab, isTextModelId } from "./use-thread-context-shown";
+
+// The Files tab reads the person's computer, in the desktop app only: its code stays out of the first load.
+const FilesTab = lazy(() => import("@/features/chat/files/files-tab"));
 
 interface ThreadSidebarProps {
     threadId?: string;
@@ -326,7 +331,15 @@ const ThreadSidebar: FC<ThreadSidebarProps> = ({ threadId }) => {
     const isTextModel = isTextModelId(thread?.model, flaggedModels);
     // The Ask tab exists for text models only: a thread switched to another model falls back to the summary tab. Pins stay,
     // since an image chat's replies are what people pin there. The header reads the same rule (`useThreadContextShown`).
-    const activeRightSidebarTab = effectiveRightSidebarTab(storedRightSidebarTab, isTextModel);
+    const isFilesShown = useFilesTabShown(threadId);
+    const activeRightSidebarTab = effectiveRightSidebarTab(storedRightSidebarTab, isTextModel, isFilesShown);
+    // The Files tab is mounted the first time it is chosen: a tab never opened must not ask the computer for anything, and the
+    // first request of an app run shows the person a question.
+    const [hasOpenedFiles, setHasOpenedFiles] = useState(false);
+
+    if (activeRightSidebarTab === FILES_TAB && !hasOpenedFiles) {
+        setHasOpenedFiles(true);
+    }
 
     return (
         <Sidebar
@@ -366,6 +379,12 @@ const ThreadSidebar: FC<ThreadSidebarProps> = ({ threadId }) => {
                                 <PinIcon aria-hidden="true" className="size-3.5 @min-[22rem]:mr-1.5" />
                                 <span className="@max-[22rem]:sr-only">{t`Pins`}</span>
                             </TabsTrigger>
+                            {isFilesShown && (
+                                <TabsTrigger value={FILES_TAB}>
+                                    <FolderTree aria-hidden="true" className="size-3.5 @min-[22rem]:mr-1.5" />
+                                    <span className="@max-[22rem]:sr-only">{t`Files`}</span>
+                                </TabsTrigger>
+                            )}
                         </TabsList>
                     </div>
                     {/* Relative wrapper gives all tabs the same absolute bounds */}
@@ -403,6 +422,16 @@ const ThreadSidebar: FC<ThreadSidebarProps> = ({ threadId }) => {
                                 <PinsSidebarTab threadId={threadId} />
                             </TabsContent>
                         </Activity>
+                        {isFilesShown && hasOpenedFiles && threadId !== undefined && (
+                            <Activity mode={activeRightSidebarTab === FILES_TAB ? "visible" : "hidden"}>
+                                <TabsContent className="absolute inset-0 overflow-hidden" value={FILES_TAB}>
+                                    <Suspense fallback={null}>
+                                        {/* Keyed by thread: a thread switch never shows the previous thread's tree. */}
+                                        <FilesTab key={threadId} threadId={threadId} />
+                                    </Suspense>
+                                </TabsContent>
+                            </Activity>
+                        )}
                     </div>
                 </Tabs>
             </SidebarContent>

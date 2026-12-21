@@ -7,7 +7,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import type { PreviewFile } from "@/features/chat/core/stores/chat-ui-store";
+import type { PdfPreviewFile } from "@/features/chat/core/stores/chat-ui-store";
 import { showError } from "@/lib/toast";
 
 vi.mock("@lingui/react/macro", () => {
@@ -70,7 +70,7 @@ const createObjectUrl = vi.fn(() => "blob:saved");
 
 Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createObjectUrl, writable: true });
 
-const panelFor = (file: PreviewFile) => <PdfPreviewPanel file={file} />;
+const panelFor = (file: PdfPreviewFile) => <PdfPreviewPanel file={file} />;
 
 const clickDownload = () => {
     fireEvent.click(screen.getByRole("button", { name: "Download PDF" }));

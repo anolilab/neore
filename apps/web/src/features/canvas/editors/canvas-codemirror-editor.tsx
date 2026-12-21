@@ -8,7 +8,7 @@
 import { oneDark } from "@codemirror/theme-one-dark";
 import cn from "@neore/ui/utils/cn";
 import type { Extension } from "@uiw/react-codemirror";
-import CodeMirror from "@uiw/react-codemirror";
+import CodeMirror, { EditorView } from "@uiw/react-codemirror";
 import { useTheme } from "next-themes";
 import type { FC } from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
@@ -18,6 +18,8 @@ import loadLanguageExtension from "../lib/codemirror-languages";
 interface CanvasCodemirrorEditorProps {
     className?: string;
     content: string;
+    /** The accessible name of a read-only editor's text area. With it, the text area is also made focusable, so it can be scrolled and read by keyboard. */
+    label?: string;
     language: string;
     onSave?: (content: string) => void;
     readOnly?: boolean;
@@ -25,7 +27,7 @@ interface CanvasCodemirrorEditorProps {
 
 const AUTOSAVE_DEBOUNCE_MS = 1500;
 
-const CanvasCodemirrorEditor: FC<CanvasCodemirrorEditorProps> = memo(({ className, content, language, onSave, readOnly = false }) => {
+const CanvasCodemirrorEditor: FC<CanvasCodemirrorEditorProps> = memo(({ className, content, label, language, onSave, readOnly = false }) => {
     const { resolvedTheme } = useTheme();
     const isDark = resolvedTheme === "dark";
     const [langExtension, setLangExtension] = useState<Extension | null>(null);
@@ -98,6 +100,12 @@ const CanvasCodemirrorEditor: FC<CanvasCodemirrorEditorProps> = memo(({ classNam
 
     if (isDark) {
         extensions.push(oneDark);
+    }
+
+    // A read-only editor is not editable, so its text would not take focus: a named one is given a place in the tab order, so it can be
+    // scrolled and read by keyboard.
+    if (readOnly && label !== undefined) {
+        extensions.push(EditorView.contentAttributes.of({ "aria-label": label, "aria-readonly": "true", tabindex: "0" }));
     }
 
     return (
