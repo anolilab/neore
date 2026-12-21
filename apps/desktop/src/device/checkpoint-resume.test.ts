@@ -116,6 +116,7 @@ describe("finishing and undoing a restore the app stopped in", () => {
         expect(asked.detail).toContain("cannot be stopped or taken back half-way");
         expect(outcome).toEqual({ message: "Restore finished: 3 files put back, 0 files left as they are.", status: "done" });
         expect(made.readAll()).toEqual({ "a.txt": "a v1\n", "unrelated.txt": "mine\n" });
+
         const replanned = await made.checkpoints.plan(made.root, checkpoint);
 
         expect(replanned.status).toBe("planned");
@@ -124,9 +125,8 @@ describe("finishing and undoing a restore the app stopped in", () => {
 
     it("asks what Undo will do, puts back what the restore changed byte for byte, and unblocks the folder", async () => {
         const made = world();
-        const before = (): Record<string, string> => made.readAll();
         const { checkpoint, restoreId } = await interrupted(made);
-        const stopped = before();
+        const stopped = made.readAll();
         const dependencies = dependenciesOf(made);
         const outcome = await resumeRestore(dependencies, { action: "undo", folderId: made.root.folderId, restoreId });
         const [asked] = dependencies.confirm.mock.calls[0] as unknown as [{ accept: string; detail: string }];
@@ -137,8 +137,9 @@ describe("finishing and undoing a restore the app stopped in", () => {
         expect(outcome.status).toBe("done");
         expect(outcome.message).toMatch(UNDONE);
         // The folder holds what it held before the restore began, not what the half restore left.
-        expect(before()).toEqual({ "a.txt": "a v2\n", "b.txt": "b\n", "c.txt": "c\n", "unrelated.txt": "mine\n" });
-        expect(before()).not.toEqual(stopped);
+        expect(made.readAll()).toEqual({ "a.txt": "a v2\n", "b.txt": "b\n", "c.txt": "c\n", "unrelated.txt": "mine\n" });
+        expect(made.readAll()).not.toEqual(stopped);
+
         const replanned = await made.checkpoints.plan(made.root, checkpoint);
 
         expect(replanned.status).toBe("planned");
