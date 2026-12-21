@@ -7684,6 +7684,7 @@ msgstr "你的电脑正在克隆，可能需要一分钟。"
 #: src/features/admin/components/user-sessions-dialog.tsx
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/canvas/pdf-preview-panel.tsx
+#: src/features/chat/files/host-file-panel.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-clone.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
@@ -7760,6 +7761,10 @@ msgstr "关闭第 {position} 个标签页（共 {count} 个）：{0}"
 #: src/features/chat/pins/document-pin-body.tsx
 msgid "Close the document open in another chat to view this one."
 msgstr "请关闭在其他聊天中打开的文档，以查看此文档。"
+
+#: src/features/chat/files/files-tab.tsx
+msgid "Close the open document to view this file in the panel."
+msgstr "请先关闭已打开的文档，再在面板中查看此文件。"
 
 #: src/features/chat/use-canvas-panel.tsx
 msgid "Close the open document to view this PDF in the panel."
@@ -9068,6 +9073,10 @@ msgstr "内容安全"
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Content Slide"
 msgstr "内容页"
+
+#: src/features/chat/files/host-file-panel.tsx
+msgid "Contents of {name}"
+msgstr "{name} 的内容"
 
 #: src/features/chat/host/host-context-row.tsx
 #: src/features/chat/sidebar/thread-context.tsx
@@ -13364,6 +13373,10 @@ msgstr "浮雕"
 msgid "Emoji suggestions"
 msgstr "表情建议"
 
+#: src/features/chat/files/files-tree.tsx
+msgid "Empty folder"
+msgstr "空文件夹"
+
 #. placeholder {0}: provider.name
 #. placeholder {0}: skill.name
 #: src/features/settings/components/chat/custom-providers-settings.tsx
@@ -15984,6 +15997,10 @@ msgstr "文件管理器"
 msgid "File patterns, one per line"
 msgstr "文件模式（每行一个）"
 
+#: src/features/chat/use-canvas-panel.tsx
+msgid "File preview"
+msgstr "文件预览"
+
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "File removed from knowledge base"
 msgstr "已从知识库中移除文件"
@@ -16034,6 +16051,8 @@ msgstr "未归入任何项目：你已无法向该任务的项目添加对话"
 msgid "Filename cannot be empty"
 msgstr "文件名不能为空"
 
+#: src/features/chat/files/files-tree.tsx
+#: src/features/chat/sidebar/thread-sidebar.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Files"
 msgstr "文件"
@@ -16067,6 +16086,10 @@ msgstr "找到的文件"
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Files not imported"
 msgstr "未导入的文件"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "Files that often hold keys or passwords are listed but never opened."
+msgstr "常包含密钥或密码的文件会显示在列表中，但绝不会被打开。"
 
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Files:"
@@ -19678,6 +19701,28 @@ msgstr "它不存在，或你的 {hostLabel} 账号看不到它。"
 msgid "It does not exist, or your {label} account cannot see it."
 msgstr "它不存在，或你的 {label} 账号看不到它。"
 
+#: src/features/chat/files/files-notice.tsx
+msgid "It has another name elsewhere on the computer, so it is not opened here."
+msgstr "它在这台电脑的其他位置还有另一个名称，因此不会在此处打开。"
+
+#. placeholder {0}: formatBytes(view.size)
+#: src/features/chat/files/host-file-panel.tsx
+msgid "It is {0} and is not text, an image or a PDF, so the files view cannot show it."
+msgstr "大小为 {0}，且不是文本、图片或 PDF，因此文件视图无法显示。"
+
+#. placeholder {0}: formatBytes(size)
+#: src/features/chat/files/files-notice.tsx
+msgid "It is {0}, more than the files view opens."
+msgstr "大小为 {0}，超出了文件视图可打开的上限。"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "It is a link, a device or a file the computer could not read."
+msgstr "它是链接、设备，或电脑无法读取的文件。"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "It is more than the files view opens."
+msgstr "超出了文件视图可打开的上限。"
+
 #: src/features/develop/components/review-panel.tsx
 msgid "It is on {hostLabel} now."
 msgstr "现已在 {hostLabel} 上。"
@@ -19685,6 +19730,10 @@ msgstr "现已在 {hostLabel} 上。"
 #: src/features/pages/components/page-view.tsx
 msgid "It may have been deleted, or you no longer have access."
 msgstr "它可能已被删除，或者你已无权访问。"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "It may have been moved or removed. Reload the folder."
+msgstr "它可能已被移动或删除。请重新加载文件夹。"
 
 #: src/features/pages/components/page-invite-accept.tsx
 msgid "It may have expired, been revoked, or already been used. Ask for a new link."
@@ -19759,6 +19808,10 @@ msgstr "分支仍然存在。下一条消息会根据该分支重新创建文件
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "此流程已由其所有者编辑，因此在你以其身份操作时无法编辑或删除。"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "Its path is not one the files view can read."
+msgstr "文件视图无法读取它的路径。"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Japan"
@@ -19942,6 +19995,10 @@ msgstr "肯尼亚"
 #: src/features/admin/components/changed-by-admin-mark.tsx
 msgid "Kept as yours"
 msgstr "已保留为你的"
+
+#: src/features/chat/files/files-tree.tsx
+msgid "Kept private, not opened"
+msgstr "已保持私密，不会打开"
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "Kept: unsaved work"
@@ -20796,6 +20853,10 @@ msgstr "关联拉取请求"
 msgid "Link pull requests"
 msgstr "关联拉取请求"
 
+#: src/features/chat/files/files-tree.tsx
+msgid "Link, not opened"
+msgstr "链接，不会打开"
+
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "Linked by hand"
 msgstr "手动关联"
@@ -21145,6 +21206,7 @@ msgstr "正在加载预览..."
 #: ../../packages/ui/src/components/file-renderers/epub-preview.tsx
 #: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: src/features/canvas/pdf-preview-panel.tsx
+#: src/features/chat/files/host-file-panel.tsx
 #: src/features/chat/thread/sandbox-files.tsx
 msgid "Loading preview…"
 msgstr "正在加载预览…"
@@ -21313,6 +21375,8 @@ msgstr "正在加载..."
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/admin/components/admin-provider-cache-row.tsx
 #: src/features/auth/components/device-approval.tsx
+#: src/features/chat/files/files-tab.tsx
+#: src/features/chat/files/files-tree.tsx
 #: src/features/chat/thread/memory-usage-action.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/code/components/code-workspace.tsx
@@ -23035,6 +23099,10 @@ msgstr "更多复制选项"
 msgid "More creative variation"
 msgstr "更多创意变化"
 
+#: src/features/chat/files/files-tab.tsx
+msgid "More files match. Type more of the name to narrow the list."
+msgstr "还有更多文件匹配。请输入更多名称以缩小范围。"
+
 #: src/features/auth/components/settings/security/session-cell.tsx
 msgid "More options"
 msgstr "更多选项"
@@ -24352,6 +24420,10 @@ msgstr "暂无反馈"
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
 msgid "No fields found."
 msgstr "未找到字段。"
+
+#: src/features/chat/files/files-tab.tsx
+msgid "No file matches"
+msgstr "没有匹配的文件"
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "No file was changed in this chat."
@@ -26125,6 +26197,10 @@ msgstr "打开子代理的对话"
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the thread list search and focus it ({0})"
 msgstr "打开对话列表搜索并聚焦（{0}）"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "Open this chat in the desktop app"
+msgstr "请在桌面应用中打开此聊天"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Open this model's chat on its own to take control of its browser."
@@ -29834,6 +29910,10 @@ msgstr "重新加载"
 msgid "Reload Application"
 msgstr "重新加载应用"
 
+#: src/features/chat/files/files-notice.tsx
+msgid "Reload in a moment."
+msgstr "请稍后重新加载。"
+
 #: src/components/sw-update-prompt.tsx
 msgid "Reload now"
 msgstr "立即重新加载"
@@ -29846,6 +29926,10 @@ msgstr "重新加载页面"
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Reload preview"
 msgstr "重新加载预览"
+
+#: src/features/chat/files/files-tab.tsx
+msgid "Reload the files"
+msgstr "重新加载文件"
 
 #: src/components/settings/settings-tab-error.tsx
 msgid "Reload the page"
@@ -31785,6 +31869,10 @@ msgstr "搜索字段..."
 msgid "Search files and chats..."
 msgstr "搜索文件和聊天..."
 
+#: src/features/chat/files/files-tab.tsx
+msgid "Search files by name"
+msgstr "按名称搜索文件"
+
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
 msgid "Search filters"
@@ -31897,6 +31985,7 @@ msgid "Search Reddit posts"
 msgstr "搜索 Reddit 帖子"
 
 #: src/components/settings/settings-search.tsx
+#: src/features/chat/files/files-tab.tsx
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Search results"
 msgstr "搜索结果"
@@ -32042,6 +32131,7 @@ msgstr "正在搜索"
 msgid "Searching..."
 msgstr "正在搜索..."
 
+#: src/features/chat/files/files-tab.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Searching…"
@@ -32409,6 +32499,10 @@ msgstr "请先发送一条消息，目前还没有可压缩的内容。"
 #: ../../packages/chat-ui/src/chat/message-list.tsx
 msgid "Send a message to begin"
 msgstr "发送一条消息开始"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "Send a message to start the agent again, then reload."
+msgstr "发送一条消息以重新启动智能体，然后重新加载。"
 
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 msgid "Send a new verification link"
@@ -33100,6 +33194,7 @@ msgstr "收起"
 msgid "Show less of the instructions for \"{title}\""
 msgstr "收起“{title}”的说明"
 
+#: src/features/chat/files/files-tree.tsx
 #: src/features/chat/pins/pin-item.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/personalization/retired-memories.tsx
@@ -33144,6 +33239,10 @@ msgstr "显示运行历史"
 #: ../../packages/ui/src/components/file-renderers/mermaid-preview.tsx
 msgid "Show source"
 msgstr "显示源码"
+
+#: src/features/chat/files/host-file-panel.tsx
+msgid "Show the new version"
+msgstr "显示新版本"
 
 #: src/features/tasks/components/goal-list.tsx
 msgid "Show this goal's tasks"
@@ -33191,6 +33290,15 @@ msgstr "显示第 {0}-{1} 个提示词，共 {2} 个"
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "Showing {firstShown} to {lastShown} of {totalRows} rows"
 msgstr "显示第 {firstShown} 至 {lastShown} 行，共 {totalRows} 行"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "Showing files was declined"
+msgstr "已拒绝显示文件"
+
+#. placeholder {0}: formatBytes(view.size)
+#: src/features/chat/files/host-file-panel.tsx
+msgid "Showing the first part of this file. The whole file is {0}."
+msgstr "正在显示此文件的开头部分。完整文件大小为 {0}。"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Shown to the assistant so it knows when the skill applies."
@@ -36509,6 +36617,10 @@ msgstr "智能体已结束，但未给出指南。请重新撰写。"
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "智能体正在完成一项浏览器操作，可能需要一分钟以上。请稍后再试。"
 
+#: src/features/chat/files/files-notice.tsx
+msgid "The agent is starting"
+msgstr "智能体正在启动"
+
 #: src/features/chat/host/host-fork.tsx
 msgid "The agent is starting. You can fork once it is up."
 msgstr "智能体正在启动。启动完成后即可分叉。"
@@ -36844,6 +36956,10 @@ msgstr "电脑没有响应。"
 msgid "The computer did not answer. Check the repository there before trying again."
 msgstr "电脑没有响应。请先在那台电脑上检查仓库，再重试。"
 
+#: src/features/chat/files/files-notice.tsx
+msgid "The computer did not show the files"
+msgstr "电脑没有显示这些文件"
+
 #: src/features/chat/host/host-worktree.tsx
 msgid "The computer is making a folder of its own for this thread. The agent starts when it is ready."
 msgstr "电脑正在为此对话创建独立的文件夹。准备好后智能体就会启动。"
@@ -36907,6 +37023,10 @@ msgstr "\"{name}\" 的描述必须为一行，最多 {limit} 个字符。"
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "The description was not saved: {hostLabel} shortened it, so it cannot be sent from here. Copy your text if you need it, then select Cancel to close."
 msgstr "描述未保存：{hostLabel} 已将其截短，因此无法从这里发送。如需保留，请先复制你的文本，然后选择“取消”关闭。"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "The desktop app is too old"
+msgstr "桌面应用版本过旧"
 
 #: src/features/download/components/download-page.tsx
 msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."
@@ -37014,6 +37134,22 @@ msgstr "无法读取这些文件。"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "The files of a folder you shared"
 msgstr "你共享的文件夹中的文件"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "The files of this folder cannot be shown right now."
+msgstr "目前无法显示此文件夹中的文件。"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "The files show again once the computer is back online."
+msgstr "电脑重新上线后，文件将再次显示。"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "The files stay on your computer, so only the Neore desktop app can show them."
+msgstr "文件保留在你的电脑上，因此只有 Neore 桌面应用才能显示它们。"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "The files view is off for this folder"
+msgstr "此文件夹的文件视图已关闭"
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "The filters and the signature come from the event. Only the provider's own deliveries for it run."
@@ -38219,6 +38355,10 @@ msgstr "这台电脑已不再配对。请在 设置 → 设备 中重新配对�
 msgid "This computer is not paired yet."
 msgstr "此计算机尚未配对。"
 
+#: src/features/chat/files/files-notice.tsx
+msgid "This computer is offline"
+msgstr "这台电脑已离线"
+
 #. placeholder {0}: pairedHere.name
 #: src/features/devices/components/devices-settings.tsx
 msgid "This computer is paired as “{0}”."
@@ -38308,6 +38448,14 @@ msgstr "此下载已不可用。"
 msgid "This endpoint is not Ollama. Model management is available for Ollama only — in LM Studio, download models in the app."
 msgstr "此端点不是 Ollama。模型管理仅适用于 Ollama——在 LM Studio 中请在应用内下载模型。"
 
+#: src/features/chat/files/host-file-panel.tsx
+msgid "This file cannot be shown"
+msgstr "无法显示此文件"
+
+#: src/features/chat/files/host-file-panel.tsx
+msgid "This file changed since you opened it."
+msgstr "此文件在你打开后已更改。"
+
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "This file could not be read as a bundle."
 msgstr "无法将此文件作为捆绑包读取。"
@@ -38319,6 +38467,14 @@ msgstr "无法读取此文件。"
 #: src/features/workflow/components/nodes/file-node.tsx
 msgid "This file could not be uploaded. Check its type and size, then try again."
 msgstr "无法上传此文件。请检查其类型和大小，然后重试。"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "This file is gone"
+msgstr "此文件已不存在"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "This file is kept private"
+msgstr "此文件已保持私密"
 
 #. placeholder {0}: formatNumber(stats.estimatedTokens, i18n.locale)
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
@@ -38332,6 +38488,14 @@ msgstr "此文件不是可读取的 ZIP 压缩包。"
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "This file is not a workflow export."
 msgstr "此文件不是工作流导出文件。"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "This file is not shown"
+msgstr "不显示此文件"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "This file is too large"
+msgstr "此文件太大"
 
 #. placeholder {0}: (file.size / 1024).toFixed(0)
 #. placeholder {1}: (CONTEXT_ERROR_THRESHOLD / 1024).toFixed(0)
@@ -38351,6 +38515,10 @@ msgstr "此文件夹已有此应用可保留的最大数量的工作树。"
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This folder cannot be read."
 msgstr "无法读取此文件夹。"
+
+#: src/features/chat/files/files-tree.tsx
+msgid "This folder could not be read"
+msgstr "无法读取此文件夹"
 
 #: src/features/chat/host/host-fork.tsx
 #~ msgid "This fork is still being made. Try again in a moment."
@@ -38609,6 +38777,7 @@ msgstr "此预设将被永久删除。"
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 #: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: src/features/canvas/pdf-preview-panel.tsx
+#: src/features/chat/files/host-file-panel.tsx
 #: src/features/chat/thread/sandbox-files.tsx
 msgid "This preview could not be loaded."
 msgstr "无法加载此预览。"
@@ -38705,6 +38874,10 @@ msgstr "此服务器的地址已更改。请检查下方地址并重新保存。
 #: src/features/settings/components/chat/mcp/server-form.tsx
 msgid "This server's registry entry asks for the values below. They fill in the URL and headers."
 msgstr "此服务器的注册表条目要求填写以下值，它们将填入 URL 和请求头。"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "This session has ended"
+msgstr "此会话已结束"
 
 #: src/features/chat/host/host-options.tsx
 msgid "This session has ended."
@@ -39350,6 +39523,10 @@ msgstr "开启此功能的项目太多了。请先在其中一个项目中关闭
 msgid "Too many pull requests were opened lately. The branch is pushed; try again in a while."
 msgstr "最近打开的拉取请求太多。分支已推送；请稍后再试。"
 
+#: src/features/chat/files/files-notice.tsx
+msgid "Too many requests"
+msgstr "请求过多"
+
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Too many requests right now. Try again in a moment."
 msgstr "当前请求过多。请稍后重试。"
@@ -39362,6 +39539,10 @@ msgstr "请求过多。请稍后再试。"
 #: src/features/develop/components/guide-tab.tsx
 msgid "Too many requests. Try again in a few minutes."
 msgstr "请求过多。请几分钟后重试。"
+
+#: src/features/chat/files/files-tab.tsx
+msgid "Too many requests. Wait a moment, then reload."
+msgstr "请求过多。请稍等片刻，然后重新加载。"
 
 #: ../../packages/ui/src/components/file-renderers/delimited-text-preview.tsx
 msgid "Too many rows to preview · Click to download"
@@ -39761,6 +39942,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/browser-live-view/browser-live-view.tsx
+#: src/features/chat/files/files-tab.tsx
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
@@ -39822,6 +40004,10 @@ msgstr "立即试用"
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "Try Neore"
 msgstr "试用 Neore"
+
+#: src/features/chat/files/files-tab.tsx
+msgid "Try part of the name, in order."
+msgstr "请按顺序输入名称的一部分。"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Try searching for a different term."
@@ -39894,6 +40080,10 @@ msgstr "开启记忆"
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "Turn on memory to import a file."
 msgstr "请先开启记忆，再导入文件。"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "Turn on the files view for this folder in the Neore app's computer window, under Folder features."
+msgstr "请在 Neore 应用的电脑窗口中，于“文件夹功能”下为此文件夹开启文件视图。"
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "Turn on Worktrees for this folder under Folder features, in the Neore desktop app on that computer. Until then, new threads in a project that asks for worktrees cannot start there."
@@ -40472,6 +40662,10 @@ msgstr "请先更新这台电脑上的桌面应用。"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Update the instructions and settings for this skill."
 msgstr "更新此技能的指令和设置。"
+
+#: src/features/chat/files/files-notice.tsx
+msgid "Update the Neore desktop app on this computer to see its files here."
+msgstr "请更新这台电脑上的 Neore 桌面应用，以便在此查看其文件。"
 
 #: src/features/auth/components/organization/update-member-role-dialog.tsx
 msgid "Update the role for this member"
@@ -41743,6 +41937,10 @@ msgctxt "width abbreviation"
 msgid "W"
 msgstr "宽"
 
+#: src/features/chat/files/files-notice.tsx
+msgid "Wait a moment, then try again."
+msgstr "请稍等片刻，然后重试。"
+
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Wait after it fires (minutes)"
 msgstr "触发后的等待时间（分钟）"
@@ -43007,6 +43205,10 @@ msgstr "你已不再控制此浏览器。"
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
 msgid "You pay for the Team plan of these organizations. Deleting your account cancels it immediately, and their members lose Team features:"
 msgstr "这些组织的 Team 套餐由你付费。删除账户会立即取消该套餐，其成员将失去 Team 功能："
+
+#: src/features/chat/files/files-notice.tsx
+msgid "You said no when Neore asked. Restart the Neore app to be asked again."
+msgstr "Neore 询问时你选择了拒绝。重启 Neore 应用后会再次询问。"
 
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "You signed in with"

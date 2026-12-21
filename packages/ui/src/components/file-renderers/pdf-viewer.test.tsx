@@ -13,6 +13,8 @@ import PdfViewer from "./pdf-viewer";
 const ORIGIN = "https://files.example";
 const PDF_URL = `${ORIGIN}/report.pdf?sig=1`;
 
+const documentFiles = vi.hoisted(() => [] as unknown[]);
+
 // eslint-disable-next-line no-restricted-syntax -- the unit-test transform does not emit the worker asset
 vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => {
     return { default: "/pdf.worker.min.mjs" };
@@ -21,7 +23,11 @@ vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => {
 // eslint-disable-next-line no-restricted-syntax -- a stand-in for react-pdf: the toolbar is under test, not a rendered page
 vi.mock("react-pdf", () => {
     return {
-        Document: () => null,
+        Document: ({ file }: { file: unknown }) => {
+            documentFiles.push(file);
+
+            return null;
+        },
         Page: () => null,
         pdfjs: {
             GlobalWorkerOptions: { workerSrc: "" },
@@ -265,5 +271,23 @@ describe("pdf viewer save link", () => {
         render(<PdfViewer filename="report.pdf" url={pdfData} />);
 
         expect(saveLink()?.getAttribute("href")).toBe(pdfData);
+    });
+});
+
+describe("PdfViewer with its own bytes", () => {
+    it("hands pdf.js a copy of the bytes, makes no request and offers no save link, whatever origins are allowed", () => {
+        const bytes = Uint8Array.from([37, 80, 68, 70]);
+        const fetchSpy = vi.fn();
+
+        vi.stubGlobal("fetch", fetchSpy);
+        documentFiles.length = 0;
+        render(<PdfViewer data={bytes} filename="a.pdf" />);
+
+        const file = documentFiles.at(-1) as { data: Uint8Array };
+
+        expect(file.data).toEqual(bytes);
+        expect(file.data).not.toBe(bytes);
+        expect(fetchSpy).not.toHaveBeenCalled();
+        expect(saveLink()).toBeNull();
     });
 });

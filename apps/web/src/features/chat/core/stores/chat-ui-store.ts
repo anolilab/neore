@@ -67,13 +67,29 @@ const hoveredMessageBatcher = createBatcher<string | null>();
 const isAtBottomBatcher = createBatcher<boolean>();
 
 /** A chat PDF the side panel shows. `url` is the attachment's own (signed) URL; the panel shows it only in `threadId`. */
-export interface PreviewFile {
+export interface PdfPreviewFile {
     filename?: string;
     /** The thumbnail that opened it: focus returns there when the panel closes. */
     opener?: HTMLElement;
     threadId?: string;
     url: string;
 }
+
+/**
+ * A file of a coding thread's folder the side panel shows (the Files tab). Only the path, relative to the folder, is kept here: the
+ * bytes are read by the panel itself, held in its own state and dropped when it closes. Never persisted (this store has no storage).
+ */
+export interface HostPreviewFile {
+    /** The row that opened it: focus returns there when the panel closes. */
+    opener?: HTMLElement;
+    /** The path relative to the thread's folder, as the folder listing gave it. */
+    rel: string;
+    threadId: string;
+}
+
+export type PreviewFile = HostPreviewFile | PdfPreviewFile;
+
+export const isHostPreviewFile = (file: PreviewFile): file is HostPreviewFile => "rel" in file;
 
 /**
  * Pending attachment before upload completes

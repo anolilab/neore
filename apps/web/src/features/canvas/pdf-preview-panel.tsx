@@ -8,7 +8,7 @@ import type { FC, SyntheticEvent } from "react";
 import { lazy, Suspense, useEffect, useRef } from "react";
 
 import { ErrorBoundary } from "@/components/error-boundary";
-import type { PreviewFile } from "@/features/chat/core/stores/chat-ui-store";
+import type { PdfPreviewFile } from "@/features/chat/core/stores/chat-ui-store";
 import { useCanvasState } from "@/features/chat/core/stores/chat-ui-store";
 
 import usePdfDownload from "./use-pdf-download";
@@ -23,7 +23,7 @@ const ICON_LINK = "hover:bg-accent inline-flex items-center justify-center round
 
 interface PdfPreviewPanelProps {
     className?: string;
-    file: PreviewFile;
+    file: PdfPreviewFile;
 }
 
 /**

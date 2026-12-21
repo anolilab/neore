@@ -69,7 +69,13 @@ const setTab = useChatUIStore(selectSetActiveRightSidebarTab);
 setTab("pins");
 ```
 
-Tabs: `"summary"` | `"prompts"` | `"variables"` | `"pins"` (and any future tabs added to thread-sidebar.tsx).
+Tabs: `"summary"` | `"prompts"` | `"variables"` | `"pins"` | `"files"` (and any future tabs added to thread-sidebar.tsx).
+
+**Files tab** (`files/`; a host thread, flag `host-files-viewer`, desktop app only): the tree, search and viewer read the person's
+computer through `requestHostFiles` after a ticket from `acp.files.issueTicket`; the backend never sees a path or a byte. A path, a
+name, a search and a file's bytes live in component state only: never a query or mutation, `history`, storage, a URL or analytics
+(`files-tab.render.test.tsx` checks it). The open file is `PreviewFile` with a `rel`; its panel reads its own bytes, and an image is
+a `blob:` URL revoked on cleanup. Both are `lazy()`: keep them out of the entry chunk.
 
 ## ANTI-PATTERNS
 

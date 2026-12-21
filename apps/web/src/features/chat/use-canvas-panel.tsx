@@ -8,15 +8,18 @@ import { onUnlockExpired } from "@neore/client-runtime";
 import type { OpenPdfPreviewDetail } from "@neore/ui/utils/pdf-preview-event";
 import { OPEN_PDF_PREVIEW_EVENT } from "@neore/ui/utils/pdf-preview-event";
 import type { FC, ReactNode } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
 import CanvasPanel from "@/features/canvas/canvas-panel";
 import PdfPreviewPanel from "@/features/canvas/pdf-preview-panel";
-import { isDocumentOpen, useCanvasState, useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import { isDocumentOpen, isHostPreviewFile, useCanvasState, useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { showWarning } from "@/lib/toast";
 
 import useBlockedPdfNoticeLifetime, { BLOCKED_PDF_NOTICE_ID } from "./use-blocked-pdf-notice";
+
+// The files viewer is read from the person's computer only in the desktop app: it stays out of the first load.
+const HostFilePanel = lazy(() => import("./files/host-file-panel"));
 
 interface CanvasPanelState {
     /** Whether the panel is open for this chat. */
@@ -134,8 +137,22 @@ const useCanvasPanel = (threadId: string | undefined, { resolveOpenThreadId }: C
 
     // A document open in another pane is parked, not closed: its editor may hold edits that are not saved yet.
     const isParked = isCanvasOpen && openedPreview === null && !isDocumentHere;
-    const content = previewFile ? <PdfPreviewPanel file={previewFile} /> : <CanvasPanel />;
-    const label = previewFile ? t`PDF preview` : t`Canvas`;
+    const hostFile = previewFile !== null && isHostPreviewFile(previewFile) ? previewFile : null;
+    const pdfFile = previewFile !== null && !isHostPreviewFile(previewFile) ? previewFile : null;
+    let content = <CanvasPanel />;
+    let label = t`Canvas`;
+
+    if (hostFile) {
+        content = (
+            <Suspense fallback={null}>
+                <HostFilePanel file={hostFile} />
+            </Suspense>
+        );
+        label = t`File preview`;
+    } else if (pdfFile) {
+        content = <PdfPreviewPanel file={pdfFile} />;
+        label = t`PDF preview`;
+    }
 
     if (!host) {
         return { isParked: false, isPanelOpen, keepAlive: null, label, panel: content };
