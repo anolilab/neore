@@ -545,7 +545,7 @@ catalogs:
     my-ua-parser: ^2.0.4
     nanoid: 6.0.2
     # Held at 8.1.0: 8.1.1 drops `activeFormattingElements.entries`, which `services/browser-renderer/src/served-form.ts` reads (TS2339).
-    parse5: 8.1.0
+    parse5: 8.1.1
     pptxgenjs: 4.0.1
     react-hotkeys-hook: 5.4.0
     react-qr-code: 2.2.0
