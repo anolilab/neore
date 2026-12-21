@@ -85,7 +85,7 @@ const vExportCheckpoint = v.object({
     turnId: v.string(),
 });
 
-/** Checkpoints exported per session: the computer keeps 100 per folder, and the rows are dropped after 29 days. */
+/** Checkpoints exported per session: the computer keeps 100 per folder, and the rows are dropped after 30 days. */
 const EXPORT_CHECKPOINTS_PER_SESSION = 200;
 
 const vExportSession = v.object({

@@ -51,11 +51,11 @@ export const RESTORE_PLAN_KEEP_MS = 10 * 60_000;
 export const CHECKPOINTS_PER_THREAD = 100;
 
 /**
- * How long a checkpoint row is kept and offered for a restore: 29 days, a day short of the computer's own 30, so the daily housekeeping of a shard still
- * visits it before expiry. A shard is visited daily for 30 days after its owner's last activity (`HOUSEKEEPING_HORIZON_MS`) and not after, so a row that expired
- * only at 30 days could outlive its owner's last visit for good. `checkpoints.test.ts` pins the margin.
+ * How long a checkpoint row is kept and offered for a restore: the computer's own 30 days, whose copies it prunes at the same age. A shard past the
+ * housekeeping horizon gets no daily visit, so the rows are not left to it: writing one arms the shard for its expiry, and the shard tick removes the rows
+ * past it and arms the shard again for the next one (`sweepCheckpoints`, `runShardTick`).
  */
-export const CHECKPOINT_KEEP_MS = 29 * 24 * 60 * 60 * 1000;
+export const CHECKPOINT_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** An imported transcript (S6) takes at most this many turns; the host keeps the first ones and says it cut the rest. */
 export const MAX_IMPORT_TURNS = 1000;

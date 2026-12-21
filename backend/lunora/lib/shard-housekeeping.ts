@@ -673,6 +673,14 @@ export const runShardTick = internalMutation
             ));
         });
 
+        // Checkpoint rows past their retention (`acp/checkpoints.ts`): housekeeping no longer visits a dormant shard, so the tick removes them here and
+        // wakes the shard when the earliest one left expires. A page that did not finish, or a failed sweep, is armed for now.
+        let checkpointsMore = false;
+        let checkpointsNextWakeAt: number | undefined;
+        const checkpointsSwept = await bestEffort("sweepCheckpointsOnTick", async () => {
+            ({ hasMore: checkpointsMore, nextWakeAt: checkpointsNextWakeAt } = await ctx.runMutation(internal.acp.checkpoints.sweepCheckpoints, {}));
+        });
+
         // Queued Events webhook sends and matches (`public-api/event-webhook-deliveries.ts`): the append and a retry arm this tick, so the
         // send happens on the wake rather than on the daily sweep. Its own transaction, so its reads do not count against this tick's.
         // A dispatch that could not be sent is retried by the re-arm below: the shard is armed for now, as a failed reap is.
@@ -749,6 +757,7 @@ export const runShardTick = internalMutation
             mergeCheckAt,
             memoryCleanupAt,
             subscriptionsNextWakeAt,
+            checkpointsNextWakeAt,
             retentionLater,
             ...stuckChecks.map((row) => row?.stuckCheckAt),
             nextRetryRead?.nextAttemptAt,
@@ -762,6 +771,8 @@ export const runShardTick = internalMutation
             !cleanupsChecked ||
             !subscriptionsChecked ||
             subscriptionsMore ||
+            !checkpointsSwept ||
+            checkpointsMore ||
             !pruned ||
             !triggersChecked ||
             exportRunRead === undefined ||

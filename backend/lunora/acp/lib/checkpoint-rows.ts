@@ -12,6 +12,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { patchDeviceCall } from "../../devices/lib/call-writes";
 import { patchRow } from "../../lib/patch";
+import { noteShardDue } from "../../lib/shard-housekeeping";
 import type { vHostEvent } from "../validators";
 import { CHECKPOINT_KEEP_MS, CHECKPOINTS_PER_THREAD } from "./constants";
 
@@ -80,6 +81,10 @@ export const recordCheckpointEvent = async (
             userId: session.userId,
             ...(session.worktreeId !== undefined && { worktreeId: session.worktreeId }),
         });
+
+        // The shard is woken when this row expires (the earliest due time stays armed), so a shard its owner stops using still removes it: the daily
+        // housekeeping visit ends 30 days after the last activity, which is when the last row expires.
+        await noteShardDue(ctx, now + CHECKPOINT_KEEP_MS + 1);
 
         // The newest `CHECKPOINTS_PER_THREAD` stay: one row is added at a time, so at most one goes.
         const { page: oldest } = await ctx.db.acpCheckpoints.findMany({
@@ -159,9 +164,10 @@ export const eraseCheckpointsOfThread = async (ctx: Pick<MutationCtx, "db">, thr
 
 /**
  * The retention of the rows: a checkpoint older than `CHECKPOINT_KEEP_MS` is the computer's own to prune and no restore is offered from it, so the row goes
- * with it. A pass removes at most `BATCH` and answers whether more are left, so a shard sweep calls it until it is done.
+ * with it. A pass removes at most `BATCH` and answers whether more are left, and otherwise when the earliest row still held expires (the shard is woken
+ * then), so the shard tick and the daily sweep both call it as they are.
  */
-export const sweepOldCheckpoints = async (ctx: Pick<MutationCtx, "db">, now: number): Promise<boolean> => {
+export const sweepOldCheckpoints = async (ctx: Pick<MutationCtx, "db">, now: number): Promise<{ hasMore: boolean; nextWakeAt?: number }> => {
     const { page } = await ctx.db.acpCheckpoints.findMany({
         limit: BATCH,
         orderBy: [{ capturedAt: "asc" }],
@@ -174,7 +180,15 @@ export const sweepOldCheckpoints = async (ctx: Pick<MutationCtx, "db">, now: num
         await ctx.db.delete("acpCheckpoints", row._id);
     }
 
-    return page.length >= BATCH;
+    if (page.length >= BATCH) {
+        return { hasMore: true };
+    }
+
+    const { page: remaining } = await ctx.db.acpCheckpoints.findMany({ limit: 1, orderBy: [{ capturedAt: "asc" }] });
+    const [earliest] = remaining;
+
+    // A row goes once it is older than the keep, which is a millisecond past `capturedAt + keep`.
+    return earliest === undefined ? { hasMore: false } : { hasMore: false, nextWakeAt: earliest.capturedAt + CHECKPOINT_KEEP_MS + 1 };
 };
 
 /** What a finished restore changes on its row: the state moves to `restored` once files were put back, wholly or in part. */
