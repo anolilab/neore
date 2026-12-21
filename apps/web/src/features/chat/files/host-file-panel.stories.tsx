@@ -13,6 +13,12 @@ import HostFilePanel from "./host-file-panel";
 
 const THREAD = "thread_files";
 
+/**
+ * The editor is a lazy chunk (CodeMirror and its grammar): the first story to need it on a loaded runner can take longer than
+ * testing-library's 1 s default to show its text area.
+ */
+const EDITOR_WAIT = { timeout: 15_000 } as const;
+
 /** A one-pixel PNG: what the computer sends for an image. */
 const PNG = Uint8Array.from(
     atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="),
@@ -94,7 +100,7 @@ export const Text: Story = {
     play: async ({ canvas }) => {
         await expect(await canvas.findByRole("heading", { name: "release-notes.txt" })).toBeVisible();
 
-        const area = await canvas.findByRole("textbox", { name: "Contents of release-notes.txt" });
+        const area = await canvas.findByRole("textbox", { name: "Contents of release-notes.txt" }, EDITOR_WAIT);
 
         await expect(area).toHaveAttribute("aria-readonly", "true");
         await expect(area).toHaveTextContent("Orders are totalled from the line prices.");
@@ -160,7 +166,7 @@ export const KeptPrivate: Story = {
 /** The folder changed while the file was open: the reader's copy stays, a banner offers the new one. */
 export const ChangedSinceOpened: Story = {
     play: async ({ canvas }) => {
-        const area = await canvas.findByRole("textbox", { name: "Contents of release-notes.txt" });
+        const area = await canvas.findByRole("textbox", { name: "Contents of release-notes.txt" }, EDITOR_WAIT);
 
         await expect(area).toHaveTextContent("Refunds are listed apart.");
 
@@ -184,7 +190,7 @@ export const ChangedSinceOpened: Story = {
  */
 export const QuoteLines: Story = {
     play: async ({ canvas }) => {
-        const area = await canvas.findByRole("textbox", { name: "Contents of release-notes.txt" });
+        const area = await canvas.findByRole("textbox", { name: "Contents of release-notes.txt" }, EDITOR_WAIT);
 
         await expect(area).toHaveTextContent("Orders are totalled from the line prices.");
 
@@ -227,7 +233,7 @@ export const QuoteTooLarge: Story = {
         answer.mockResolvedValue({ bytes: text(many), meta: { kind: "text", size: many.length, truncated: false } });
     },
     play: async ({ canvas }) => {
-        const area = await canvas.findByRole("textbox", { name: "Contents of release-notes.txt" });
+        const area = await canvas.findByRole("textbox", { name: "Contents of release-notes.txt" }, EDITOR_WAIT);
 
         await expect(area).toHaveTextContent("line 1");
         await userEvent.click(area);
