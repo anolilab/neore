@@ -17424,6 +17424,7 @@ msgstr "Go to previous page"
 msgid "Go to Prompts"
 msgstr "Go to Prompts"
 
+#: src/features/chat/host/host-quote-chips.tsx
 #: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 msgid "Go to reply"
 msgstr "Go to reply"
@@ -29146,6 +29147,10 @@ msgstr "Quoted diff lines will be shortened to fit; your comments are sent in fu
 msgid "Quoted in composer"
 msgstr "Quoted in composer"
 
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "Quotes in your message"
+msgstr "Quotes in your message"
+
 #: src/lib/model-descriptions.ts
 msgid "Qwen's advanced instruct LLM"
 msgstr "Qwen's advanced instruct LLM"
@@ -30163,6 +30168,10 @@ msgstr "Remove queued message {0}"
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Remove queued message {position}"
 msgstr "Remove queued message {position}"
+
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "Remove quote"
+msgstr "Remove quote"
 
 #: src/features/workflow/components/nodes/character-ref-node.tsx
 msgid "Remove reference image"

@@ -17421,6 +17421,7 @@ msgstr "上一页"
 msgid "Go to Prompts"
 msgstr "前往提示词"
 
+#: src/features/chat/host/host-quote-chips.tsx
 #: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 msgid "Go to reply"
 msgstr "转到回复"
@@ -29143,6 +29144,10 @@ msgstr "被引用的差异行将缩短以适应；你的评论会完整发送。
 msgid "Quoted in composer"
 msgstr "已引用到输入框"
 
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "Quotes in your message"
+msgstr "你的消息中的引用"
+
 #: src/lib/model-descriptions.ts
 msgid "Qwen's advanced instruct LLM"
 msgstr "Qwen 的高级指令 LLM"
@@ -30160,6 +30165,10 @@ msgstr "移除排队的消息 {0}"
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Remove queued message {position}"
 msgstr "移除排队消息 {position}"
+
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "Remove quote"
+msgstr "移除引用"
 
 #: src/features/workflow/components/nodes/character-ref-node.tsx
 msgid "Remove reference image"

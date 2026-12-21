@@ -13,12 +13,10 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Fragment } from "@tiptap/pm/model";
 
 import { textAfterRestore } from "@/features/chat/core/utils/composer-restore";
-import { formatQuote } from "@/features/chat/core/utils/quote-selection";
+import { formatQuote, quoteExcerpt } from "@/features/chat/core/utils/quote-selection";
 import { scrollToMessage } from "@/features/chat/core/utils/scroll-to-message";
 
 import { plainTextToHtml } from "../plain-text";
-
-const EXCERPT_CHARS = 120;
 
 /** A pasted quote past the composer's long-paste limits is not made a chip, whose excerpt would hide most of it. */
 const MAX_PASTED_QUOTE_CHARS = 500;
@@ -103,12 +101,6 @@ const visibleQuote = (element: HTMLElement): string =>
  */
 const chipText = (node: ProseMirrorNode): string => `${formatQuote(String(node.attrs.text ?? "")).trimEnd()}\n`;
 
-const excerptOf = (text: string): string => {
-    const flat = text.replaceAll(/\s+/gu, " ").trim();
-
-    return flat.length > EXCERPT_CHARS ? `${flat.slice(0, EXCERPT_CHARS)}…` : flat;
-};
-
 export interface QuoteChipLabels {
     goToReply: string;
 }
@@ -172,7 +164,7 @@ const QuoteChip = Node.create<QuoteChipOptions>({
             dom.contentEditable = "false";
             dom.className = "bg-muted text-muted-foreground my-1 flex items-center gap-2 rounded-md border px-2 py-1 text-xs";
             excerpt.className = "min-w-0 truncate";
-            excerpt.textContent = excerptOf(String(node.attrs.text ?? ""));
+            excerpt.textContent = quoteExcerpt(String(node.attrs.text ?? ""));
             // The excerpt is for the eye; a screen reader reads the whole quote instead.
             excerpt.setAttribute("aria-hidden", "true");
             fullText.className = "sr-only";

@@ -4,3 +4,12 @@ export const formatQuote = (text: string): string => {
 
     return `${lines.map((line) => (line.trim() === "" ? ">" : `> ${line}`)).join("\n")}\n\n`;
 };
+
+const EXCERPT_CHARS = 120;
+
+/** A quote on one line for a chip: its whitespace folded, cut with an ellipsis past a short length. The chip also holds the whole quote for a screen reader. */
+export const quoteExcerpt = (text: string): string => {
+    const flat = text.replaceAll(/\s+/gu, " ").trim();
+
+    return flat.length > EXCERPT_CHARS ? `${flat.slice(0, EXCERPT_CHARS)}…` : flat;
+};
