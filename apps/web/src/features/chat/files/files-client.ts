@@ -43,7 +43,7 @@ interface Held {
 const held = new Map<string, Held>();
 const issuing = new Map<string, Promise<Held>>();
 
-/** Forgets every ticket: on sign-out, and between tests. */
+/** Forgets every ticket held, so a test or a story starts with none. */
 export const forgetFilesTickets = (): void => {
     held.clear();
     issuing.clear();

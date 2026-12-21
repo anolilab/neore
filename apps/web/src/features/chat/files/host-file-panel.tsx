@@ -13,6 +13,7 @@ import { useFilesEpoch } from "./files-epoch";
 import type { FilesBlock, FileView } from "./files-model";
 import { baseName, languageOf } from "./files-model";
 import { FileRefusedCard, FilesBlockedCard, FilesCard, useByteFormatter } from "./files-notice";
+import { useFilesTurnEnd } from "./use-files-turn-end";
 
 const CanvasCodemirrorEditor = lazy(() => import("@/features/canvas/editors/canvas-codemirror-editor"));
 const PdfViewer = lazy(() => import("@neore/ui/components/file-renderers/pdf-viewer"));
@@ -206,6 +207,9 @@ const HostFileBody: FC<{ file: HostPreviewFile }> = ({ file }) => {
 const HostFilePanel: FC<{ className?: string; file: HostPreviewFile }> = ({ className, file }) => {
     const { t } = useLingui();
     const { closeCanvas } = useCanvasState();
+
+    useFilesTurnEnd(file.threadId);
+
     const headingReference = useRef<HTMLHeadingElement>(null);
     const rootReference = useRef<HTMLDivElement>(null);
     const openerReference = useRef<HTMLElement | undefined>(undefined);
@@ -232,7 +236,7 @@ const HostFilePanel: FC<{ className?: string; file: HostPreviewFile }> = ({ clas
     }, []);
 
     return (
-        <div className={cn("flex h-full min-h-0 flex-col", className)} ref={rootReference}>
+        <div className={cn("ph-no-capture flex h-full min-h-0 flex-col", className)} ref={rootReference}>
             <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
                 <div className="min-w-0">
                     <h2 className="truncate text-sm font-medium" ref={headingReference} tabIndex={-1}>

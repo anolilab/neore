@@ -4,7 +4,7 @@ import { Input } from "@neore/ui/components/input";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import type { FC } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { isDocumentOpen, isHostPreviewFile, useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { BLOCKED_PDF_NOTICE_ID } from "@/features/chat/use-blocked-pdf-notice";
@@ -19,6 +19,7 @@ import type { FilesBlock } from "./files-model";
 import { baseName } from "./files-model";
 import { FilesBlockedCard, FilesCard } from "./files-notice";
 import FilesTree from "./files-tree";
+import { useFilesTurnEnd } from "./use-files-turn-end";
 
 /** Letters typed before a search starts, and the pause after the last one: the core serves one search at a time. */
 const MIN_QUERY_LENGTH = 2;
@@ -55,7 +56,7 @@ const FilesTab: FC<{ threadId: string }> = ({ threadId }) => {
     const client = useFilesClient(threadId);
     const epoch = useFilesEpoch(threadId);
     const now = useNow();
-    const { data: hostSession, isSuccess: hasHostAnswer } = useQuery(crpc.acp.functions.getHostSession.queryOptions({ threadId }));
+    const { data: hostSession, isPending: isHostPending, isSuccess: hasHostAnswer } = useQuery(crpc.acp.functions.getHostSession.queryOptions({ threadId }));
     const devices = useQuery(crpc.devices.functions.listDevices.queryOptions(hostSession ? {} : skipToken));
     const [block, setBlock] = useState<FilesBlock | undefined>(undefined);
     const [query, setQuery] = useState("");
@@ -63,18 +64,9 @@ const FilesTab: FC<{ threadId: string }> = ({ threadId }) => {
     const openRel = useChatUIStore((state) =>
         state.previewFile !== null && isHostPreviewFile(state.previewFile) && state.previewFile.threadId === threadId ? state.previewFile.rel : undefined,
     );
-    const liveStream = hostSession?.liveStreamId;
-    const lastLiveStream = useRef<string | undefined>(undefined);
     const trimmed = query.trim();
 
-    // A turn's end reads the folder again: the agent has just written to it.
-    useEffect(() => {
-        if (lastLiveStream.current !== undefined && liveStream === undefined) {
-            bumpFilesEpoch(threadId);
-        }
-
-        lastLiveStream.current = liveStream;
-    }, [liveStream, threadId]);
+    useFilesTurnEnd(threadId);
 
     // The search waits for a pause in typing; an answer to an older query is dropped.
     useEffect(() => {
@@ -131,7 +123,7 @@ const FilesTab: FC<{ threadId: string }> = ({ threadId }) => {
 
     // Nothing asks the computer until the session and the computer are known: a tab for an offline computer or an ended session shows that,
     // and the first-read question never appears for it.
-    if (supportsHostFiles() && (!hasHostAnswer || (hostSession && devices.isPending))) {
+    if (supportsHostFiles() && (isHostPending || (hostSession && devices.isPending))) {
         return <p className="text-muted-foreground p-3 text-xs">{t`Loading…`}</p>;
     }
 
@@ -140,7 +132,7 @@ const FilesTab: FC<{ threadId: string }> = ({ threadId }) => {
 
     if (blocking !== undefined) {
         return (
-            <div className="flex flex-col gap-2 p-1">
+            <div className="ph-no-capture flex flex-col gap-2 p-1">
                 <FilesBlockedCard block={blocking} />
                 {blocking !== "not_desktop" && (
                     <Button
@@ -161,7 +153,7 @@ const FilesTab: FC<{ threadId: string }> = ({ threadId }) => {
     const current = hits?.query === trimmed && trimmed.length >= MIN_QUERY_LENGTH ? hits : undefined;
 
     return (
-        <div className="flex h-full min-h-0 flex-col gap-2 p-1">
+        <div className="ph-no-capture flex h-full min-h-0 flex-col gap-2 p-1">
             <div className="flex items-center gap-1.5">
                 <Input
                     aria-label={t`Search files by name`}

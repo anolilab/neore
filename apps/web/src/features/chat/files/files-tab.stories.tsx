@@ -4,7 +4,7 @@ import { expect, fn, userEvent, waitFor } from "storybook/test";
 
 import { ago, DAY, MINUTE, STORY_NOW } from "@/storybook/clock";
 import { userFixtures } from "@/storybook/fixtures/user";
-import { lunora, lunoraAnswered, lunoraHandlers } from "@/storybook/lunora";
+import { lunora, lunoraAnswered, lunoraError, lunoraHandlers } from "@/storybook/lunora";
 
 import { forgetFilesTickets } from "./files-client";
 import FilesTab from "./files-tab";
@@ -175,10 +175,19 @@ export const Offline: Story = {
     },
 };
 
-/** The backend does not give a ticket (an older server): a refusal, never a crash. */
+/** The backend does not know the ticket procedure yet (not deployed): a refusal, never a crash. */
 export const Refused: Story = {
-    beforeEach: () => {
-        hostFiles.mockRejectedValue(new Error("not served"));
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    lunora(api.acp.functions.getHostSession, SESSION as never),
+                    lunora(api.devices.functions.listDevices, [DEVICE] as never),
+                    lunoraError(api.acp.files.issueTicket, "NOT_FOUND", "Procedure not found", 404),
+                ),
+            },
+        },
     },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText("The computer did not show the files")).toBeVisible();

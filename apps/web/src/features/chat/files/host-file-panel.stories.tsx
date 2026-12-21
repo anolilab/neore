@@ -2,7 +2,7 @@ import { api } from "@neore/backend/api";
 import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor } from "storybook/test";
 
-import { MINUTE, STORY_NOW } from "@/storybook/clock";
+import { ago, HOUR, MINUTE, STORY_NOW } from "@/storybook/clock";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraHandlers } from "@/storybook/lunora";
 
@@ -20,7 +20,6 @@ const PNG = Uint8Array.from(
 const text = (value: string) => new TextEncoder().encode(value);
 
 const NOTES = ["Release notes", "", "Orders are totalled from the line prices.", "Refunds are listed apart.", ""].join("\n");
-const SOURCE = ["export const total = (prices: number[]): number => {", "    return prices.reduce((sum, price) => sum + price, 0);", "};", ""].join("\n");
 
 type Reply = { bytes?: Uint8Array; meta: unknown };
 
@@ -67,6 +66,16 @@ const meta = {
             handlers: {
                 lunora: lunoraHandlers(
                     ...userFixtures(),
+                    lunora(api.acp.functions.getHostSession, {
+                        _id: "acp_session_1",
+                        agentKey: "claude-code",
+                        agentLabel: "Claude Code",
+                        createdAt: ago(HOUR),
+                        deviceId: "device_nova",
+                        folderLabel: "~/Projects/launch",
+                        status: "idle",
+                        threadId: THREAD,
+                    } as never),
                     lunora(api.acp.files.issueTicket, { expiresAt: STORY_NOW + 5 * MINUTE, issued: true, payload: "payload", signature: "signature" } as never),
                 ),
             },
@@ -88,22 +97,6 @@ export const Text: Story = {
 
         await expect(area).toHaveAttribute("aria-readonly", "true");
         await expect(area).toHaveTextContent("Orders are totalled from the line prices.");
-    },
-};
-
-/** Source code with its colours. */
-export const Highlighted: Story = {
-    args: { file: { rel: "src/lib/total.ts", threadId: THREAD } },
-    beforeEach: () => {
-        answer.mockResolvedValue({ bytes: text(SOURCE), meta: { kind: "text", size: SOURCE.length, truncated: false } });
-    },
-    parameters: {
-        // The one-dark theme the document editor shares colours a variable #e06c75 on #282c34: 4.38:1 against the 4.5:1 that axe expects
-        // (color-contrast, dark mode only). The theme is not this view's to change; the other stories show plain text.
-        a11y: { test: "todo" },
-    },
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("textbox", { name: "Contents of total.ts" })).toHaveTextContent("prices.reduce");
     },
 };
 

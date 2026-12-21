@@ -28,6 +28,7 @@ import { useSharedPdfOptions } from "./pdf-worker";
 
 export interface PdfViewerProps {
     className?: string;
+
     /**
      * The document's own bytes, for a host that holds them in memory (a file read from the person's computer). pdf.js reads them
      * directly: no request is made, so the page's `connect-src` is not involved, and no save link is offered. Replaces `url`.
@@ -48,7 +49,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, data, filename, fill, h
     // Every use below takes the trimmed address, so the preview, the origin check and the save link agree on one URL.
     const url = rawUrl.trim();
     // pdf.js takes ownership of the buffer it is given and detaches it, so it gets a copy and the caller's bytes stay usable.
-    const file = useMemo(() => (data === undefined ? url : { data: data.slice() }), [data, url]);
+    const file = useMemo(() => (data === undefined ? url : { data: Uint8Array.from(data) }), [data, url]);
     const { t } = useLingui();
     const [numberPages, setNumberPages] = useState<number>(0);
     const [loadState, setLoadState] = useState<"failed" | "loaded" | "loading">("loading");

@@ -323,6 +323,48 @@ describe("the Files tab", () => {
         expect(answers.issueTicket.mock.calls.every(([args]) => JSON.stringify(args) === JSON.stringify({ threadId: "t1" }))).toBe(true);
     });
 
+    it("keeps the tree and the open file out of PostHog's autocapture and recordings", async () => {
+        const view = mount(
+            <>
+                <FilesTab threadId="t1" />
+                <HostFilePanel file={{ rel: `file-${SENTINEL}.txt`, threadId: "t1" }} />
+            </>,
+        );
+
+        await screen.findByRole("treeitem", { name: new RegExp(`dir-${SENTINEL}`) });
+        await screen.findByTestId("editor");
+
+        // eslint-disable-next-line testing-library/no-node-access -- the class is the contract, and no role carries it
+        expect([screen.getByRole("tree").closest(".ph-no-capture"), screen.getByRole("heading").closest(".ph-no-capture")].every(Boolean)).toBe(true);
+        view.unmount();
+    });
+
+    it("reads the folder and the open file once when a turn ends, however many places watch for it", async () => {
+        answers.hostSession = { deviceId: "d1", liveStreamId: "stream-1" };
+
+        const view = mount(
+            <>
+                <FilesTab threadId="t1" />
+                <HostFilePanel file={{ rel: `file-${SENTINEL}.txt`, threadId: "t1" }} />
+            </>,
+        );
+
+        await screen.findByTestId("editor");
+        await screen.findByRole("treeitem", { name: new RegExp(`dir-${SENTINEL}`) });
+
+        const reads = () => hostFiles.mock.calls.filter(([request]) => request.op === "read").length;
+        const lists = () => hostFiles.mock.calls.filter(([request]) => request.op === "list" && request.rel === "").length;
+        const before = { lists: lists(), reads: reads() };
+
+        answers.hostSession = { deviceId: "d1" };
+        await act(async () => {
+            await view.queryClient.invalidateQueries();
+        });
+
+        await waitFor(() => expect(reads()).toBe(before.reads + 1));
+        expect(lists()).toBe(before.lists + 1);
+    });
+
     it("lets go of an image's address when the panel closes", async () => {
         const view = mount(<HostFilePanel file={{ rel: `dir-${SENTINEL}/inner-${SENTINEL}.png`, threadId: "t1" }} />);
 

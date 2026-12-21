@@ -18,9 +18,9 @@ import loadLanguageExtension from "../lib/codemirror-languages";
 interface CanvasCodemirrorEditorProps {
     className?: string;
     content: string;
-    language: string;
     /** The accessible name of a read-only editor's text area, which is also made focusable so it can be scrolled and read by keyboard. */
     label?: string;
+    language: string;
     onSave?: (content: string) => void;
     readOnly?: boolean;
 }
