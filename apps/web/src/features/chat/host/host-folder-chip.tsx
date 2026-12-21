@@ -25,9 +25,10 @@ interface HostFolderChipProps {
 }
 
 /**
- * The folder of a host thread. Plain text, as ever, in a browser, on a phone, in an older shell, for a computer that is not the one
- * running this shell and for a folder the shell cannot offer; in the desktop shell, for this computer's own session, a small menu
- * that opens the folder in the file manager or an installed editor. The page sends ids only (`openFolder`): it never holds a path.
+ * The folder of a host thread. Plain text, as ever, in a browser, on a phone, in an older shell, and for a folder the shell cannot offer;
+ * in the desktop shell, a small menu of what the shell lists for that computer: the file manager and the installed editors for this
+ * computer's own session, and only the editors with a remote mode for a paired server. The page sends ids only (`openFolder`): it
+ * never holds a path.
  */
 const HostFolderChip: FC<HostFolderChipProps> = ({ deviceId, folderId, folderLabel }) => {
     const { t } = useLingui();
@@ -36,7 +37,7 @@ const HostFolderChip: FC<HostFolderChipProps> = ({ deviceId, folderId, folderLab
     const [loaded, setLoaded] = useState<{ deviceId: string; list: NativeOpenTarget[] } | undefined>(undefined);
     const targets = loaded !== undefined && loaded.deviceId === deviceId ? loaded.list : [];
 
-    // The shell answers `[]` for a computer that is not this one, which keeps the plain chip for a session elsewhere.
+    // The shell answers `[]` for a computer it cannot open a folder on (not this one, and not a paired server), which keeps the plain chip.
     useEffect(() => {
         if (!capable || deviceId === undefined || folderId === undefined) {
             return undefined;

@@ -141,8 +141,10 @@ vi.mock("./addon", () => {
     };
 });
 
-vi.mock("./ssh-config", () => {
+// Only the config reader is replaced; `sshHostStandsFor` stays real, since the add-project machines and the open-folder branch both match through it.
+vi.mock("./ssh-config", async (importOriginal) => {
     return {
+        ...(await importOriginal<typeof import("./ssh-config")>()),
         readSshConfig: () => [{ alias: "build", disabledReason: null, hostName: "build.example.com", identityFile: null, port: null, user: "deploy" }],
     };
 });
@@ -613,6 +615,23 @@ describe("relay channels (the site window)", () => {
             expect(asked[0]).toMatchObject({ deviceId: "dev1", ids: ["0a1b2c3d"], kind: "worktree_state", v: 1 });
             expect(Object.keys(asked[0] ?? {}).toSorted((a, b) => a.localeCompare(b))).toEqual(["deviceId", "ids", "issuedAt", "kind", "v"]);
             expect(core.signWorktreeState).toHaveBeenCalled();
+        });
+
+        it("hands the open-folder feature the paired servers and the ssh config, read when it asks", () => {
+            let folders: Parameters<NonNullable<typeof options.onFolders>>[0] | undefined;
+            const host = { acpConsents: [{ folderId: "a1".repeat(8), folderPath: "/srv/app" }], address: "build.example.com", deviceId: "k57server", identityFile: null, port: 22, user: "deploy" };
+
+            core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [host], paired: true, roots: [] }));
+            registerDeviceIpc({
+                ...options,
+                onFolders: (given) => {
+                    folders = given;
+                },
+            });
+
+            expect(folders?.servers?.hosts()).toStrictEqual([host]);
+            expect(folders?.servers?.sshHosts().map((entry) => entry.alias)).toStrictEqual(["build"]);
+            expect(typeof folders?.servers?.username()).toBe("string");
         });
 
         it("shows the window what is held back, and that it is a development build", async () => {

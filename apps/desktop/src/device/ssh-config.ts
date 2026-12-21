@@ -11,6 +11,11 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
+import type { HostView } from "./types";
+
+/** The fields of a paired server that say which machine it is. */
+export type PairedServerKey = Pick<HostView, "address" | "identityFile" | "port" | "user">;
+
 export interface SshHost {
     alias: string;
     /** Why the host cannot be used; null when it can. */
@@ -370,3 +375,10 @@ export const readSshConfig = (home: string = homedir(), read: (file: string) => 
         return [];
     }
 };
+
+/** Whether an ssh host stands for a paired server: the same address, port, user and key file the transport would use. `username` is asked only when the host sets no `User`. */
+export const sshHostStandsFor = (entry: SshHost, host: PairedServerKey, username: () => string): boolean =>
+    host.address.toLowerCase() === (entry.hostName ?? entry.alias).toLowerCase() &&
+    host.port === (entry.port ?? 22) &&
+    host.user === (entry.user ?? username()) &&
+    (host.identityFile ?? null) === entry.identityFile;

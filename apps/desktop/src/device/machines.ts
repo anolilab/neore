@@ -10,6 +10,7 @@ import path from "node:path";
 
 import type { AddProjectMachine, CreatedMachineFolder, MachineFolderPage, MachineServerSpec, SharedMachineFolder } from "../add-project-machines.types";
 import type { SshHost } from "./ssh-config";
+import { sshHostStandsFor } from "./ssh-config";
 import type { BrowsePage, CreatedFolder, DeviceStatus, HostView, SettingsView } from "./types";
 import { readMachinePath, readSshAlias } from "./validate";
 
@@ -254,16 +255,7 @@ export const createAddProjectMachines = (dependencies: MachineDependencies): Add
     };
 
     /** The paired server an ssh host stands for: the same address, port, user and key file the transport would use. */
-    const pairedFor = (entry: SshHost): HostView | undefined =>
-        dependencies
-            .settings()
-            .hosts.find(
-                (host) =>
-                    host.address.toLowerCase() === (entry.hostName ?? entry.alias).toLowerCase() &&
-                    host.port === (entry.port ?? 22) &&
-                    host.user === (entry.user ?? dependencies.username()) &&
-                    (host.identityFile ?? null) === entry.identityFile,
-            );
+    const pairedFor = (entry: SshHost): HostView | undefined => dependencies.settings().hosts.find((host) => sshHostStandsFor(entry, host, dependencies.username));
 
     const machineFor = (machineId: string): Machine => {
         if (dependencies.status().deviceId === machineId) {
