@@ -33,8 +33,8 @@ describe("parseStateQuery", () => {
         expect(parseStateQuery("#snoozed")).toEqual({ state: "snoozed", text: "" });
     });
 
-    it("does not offer #idle while no thread can be idle, so it searches titles instead", () => {
-        expect(parseStateQuery("#idle")).toEqual({ state: undefined, text: "#idle" });
+    it("reads #idle as a state tag", () => {
+        expect(parseStateQuery("#idle")).toEqual({ state: "idle", text: "" });
     });
 
     it("treats an unknown tag as ordinary text, so a title that starts with # still matches", () => {

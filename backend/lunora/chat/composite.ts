@@ -45,6 +45,9 @@ import { vGoalStatus, vGoalStopReason, vGoalVerdict } from "./goals/validators";
 import type { ThreadTagColor } from "./tags/logic";
 import { MAX_THREAD_TAGS_PER_USER } from "./tags/logic";
 import { MAX_LENGTH } from "../lib/validators";
+import { MAX_ACTIVE_PULL_REQUEST_WATCHES } from "../source-control/pr-watch";
+import { MAX_RECURRING_TASKS_PER_USER } from "../tasks/logic";
+import { collectResumableThreadIds } from "./lib/resumable-threads";
 
 // Type definitions for composite query results
 interface ThreadUsage {
@@ -402,4 +405,30 @@ export const getThreadListData = liteAuthQuery
                 return { _id: tag._id as string, color: tag.color, name: tag.name, order: tag.order };
             }),
         } as unknown as ThreadListDataResult;
+    });
+
+/**
+ * The caller's chats that something will write to again: a recurring task that keeps one chat, or a running pull request watch
+ * (`lib/resumable-threads.ts`). The sidebar marks a finished chat idle only when it is not in `threadIds`, and only while `complete`.
+ * A query of its own: a watch's poll rewrites its row every few minutes, which would otherwise re-run the whole list read.
+ */
+export const getResumableThreadIds = liteAuthQuery
+    .input({})
+    .output(v.object({ complete: v.boolean(), threadIds: v.array(v.string()) }))
+    .query(async ({ ctx: context }) => {
+        const { userId } = context.user;
+        // One row past each cap: reaching it says the read was cut short.
+        const [tasks, links] = await Promise.all([
+            context.db.tasks.findMany({ limit: MAX_RECURRING_TASKS_PER_USER + 1, where: { recurring: true, userId } }),
+            context.db.pullRequestThreads.findMany({ limit: MAX_ACTIVE_PULL_REQUEST_WATCHES + 1, where: { userId, watchActive: true } }),
+        ]);
+
+        return collectResumableThreadIds({
+            links: links.page.map((link) => {
+                return { threadId: link.threadId as string, watchActive: link.watchActive };
+            }),
+            taskCap: MAX_RECURRING_TASKS_PER_USER,
+            tasks: tasks.page,
+            watchCap: MAX_ACTIVE_PULL_REQUEST_WATCHES,
+        });
     });
