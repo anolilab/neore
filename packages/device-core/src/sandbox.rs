@@ -17,8 +17,10 @@
 //!   that says its network is not blocked.
 //! - **macOS:** `sandbox-exec` with a generated SBPL profile. Every path reaches
 //!   the profile as a `-D` parameter, never spliced into its text.
-//! - **Windows:** no sandbox. Commands run in a kill-on-close Job Object
-//!   (`shell.rs`) and are reported as unsandboxed.
+//! - **Windows:** a sandbox for the first-party agent's tools only (`winconfine/`: the operating system's process
+//!   container where the machine has it, else an AppContainer with the approved folders granted by a journalled
+//!   walk). Everything else (the chat-side tools, local MCP servers) has none: commands run in a kill-on-close
+//!   Job Object (`shell.rs`) and are reported as unsandboxed.
 //!
 //! Network access has three tiers ([`NetworkTier`]). `Off` (the default for shell
 //! commands) blocks it on macOS and Linux; on Linux that means no sockets except
@@ -31,9 +33,9 @@
 //! by port, not by address, so a rule for the proxy's port would also admit that
 //! port on every other host, and seccomp cannot read the address. The tier is
 //! therefore refused there ([`dependencies_support`]), never downgraded to `On`.
-//! Windows has no sandbox. The user's "Require sandbox for shell commands and
-//! local MCP servers" setting (default on) refuses `shell_run` and local MCP
-//! servers where [`support`] says unavailable.
+//! The user's "Require sandbox for shell commands and local MCP servers" setting (default on) refuses `shell_run` and local MCP
+//! servers where [`support`] says unavailable (on Windows, for every caller but the first-party agent's tools, which ask
+//! `winconfine::support`).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -46,7 +48,7 @@ use crate::protect::{Protect, PROTECTED_GIT_ENTRIES, PROTECTED_RC_FILES};
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "lowercase")]
 pub enum NetworkTier {
-    /// No network (macOS and Linux; Windows has no sandbox to enforce it).
+    /// No network (macOS, Linux and the first-party agent's Windows confinement).
     #[default]
     Off,
     /// Only the package registries and source hosts of [`crate::egress::DEPENDENCY_HOSTS`].
@@ -77,7 +79,8 @@ pub struct Policy {
     pub home: Option<PathBuf>,
     /// How far the command may reach into the network. `Off` is denied on macOS
     /// and, on Linux, by refusing every socket family but Unix and netlink
-    /// (seccomp); `Dependencies` only on macOS. Windows does not enforce it.
+    /// (seccomp); `Dependencies` only on macOS. Windows enforces `Off` and `On` for the first-party agent's tools, and
+    /// refuses `Dependencies`.
     pub network: NetworkTier,
     /// The loopback port of the filtering proxy a `Dependencies` program may
     /// connect to. Not part of the planned policy: the caller starts the proxy
@@ -796,10 +799,11 @@ fn linux_support(abi: i64, procfs: bool) -> Support {
     }
 }
 
-/// Why there is no sandbox where there is none. Windows says so in its own words: it has none yet (S1w-b of the plan
-/// builds one). The phrase before the bracket is the one the desktop's diagnostics recognise.
+/// Why there is no sandbox where there is none. Windows says so in its own words: only the first-party agent's tools have
+/// one (`winconfine/`), and not on every machine. The phrase before the bracket is the one the desktop's diagnostics
+/// recognise.
 pub const NO_SANDBOX: &str = if cfg!(windows) {
-    "there is no shell sandbox on this operating system (Windows has no sandbox yet)"
+    "there is no shell sandbox on this operating system (on Windows only Neore's own agent has one, and it is not available here)"
 } else {
     "there is no shell sandbox on this operating system"
 };
@@ -864,7 +868,12 @@ pub fn dependencies_support() -> Result<(), String> {
         Err(DEPENDENCIES_UNSUPPORTED_LINUX.to_owned())
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(windows)]
+    {
+        Err("the Windows confinement has no filter for single hosts, so the network is either off or on".to_owned())
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     {
         Err("there is no sandbox on this operating system".to_owned())
     }
@@ -993,6 +1002,21 @@ fn plan_call(
     }
 }
 
+/// The refusal of a command that was planned for a sandbox and whose sandbox cannot be set up when it starts (Windows: the
+/// confinement), where the person has not allowed commands without one.
+pub(crate) fn confinement_refusal(reason: &str) -> String {
+    format!(
+        "this command must run sandboxed, and the sandbox could not be set up: {reason}. To run commands without a sandbox, turn off \"{REQUIRE_SANDBOX_SETTING}\" in this computer's device settings."
+    )
+}
+
+/// What a command says first when it ran without the sandbox it was planned for, because the person turned the requirement off.
+pub(crate) fn confinement_fallback_note(reason: &str) -> String {
+    format!(
+        "[This command ran WITHOUT a sandbox: the sandbox could not be set up ({reason}), and \"{REQUIRE_SANDBOX_SETTING}\" is off.]"
+    )
+}
+
 /// What a sandboxed command can and cannot do, as the prompt says it. Each
 /// platform states only what its mechanism enforces (see the module docs).
 #[cfg(target_os = "macos")]
@@ -1008,7 +1032,15 @@ const SANDBOX_LIMITS: &str =
      and toolchain folders besides them. Local IPC (D-Bus, SSH and GPG agents, other sockets) is \
      NOT isolated.";
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(windows)]
+const SANDBOX_LIMITS: &str =
+    "it can change files only in the shared folders and its own private temp folder, cannot read your home \
+     folder or anything else of yours outside the shared folders, and cannot open your other programs. The \
+     system's own files stay readable. Files in the shared folders that have several names (hard links) or are \
+     links to another place cannot be used by it. Local services that every sandboxed program may use (named \
+     pipes and COM servers that allow app containers) are NOT isolated.";
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 const SANDBOX_LIMITS: &str =
     "it can change files only in the shared folders and reads only system \
      and toolchain folders besides them. Local IPC (D-Bus, SSH and GPG agents, other sockets) and \
@@ -1041,14 +1073,29 @@ fn network_sentence(policy: &Policy, subject: Subject) -> String {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(windows)]
+fn network_sentence(policy: &Policy, subject: Subject) -> String {
+    match policy.network {
+        NetworkTier::On => {
+            " Network access is allowed by this computer's device settings.".to_owned()
+        }
+        // Unreachable from a planned policy (`dependencies_support` refuses it); worded in case one is described anyway.
+        NetworkTier::Dependencies => DEPENDENCIES_SENTENCE.to_owned(),
+        NetworkTier::Off => format!(
+            " Network access is blocked. Allow everything in {} to change that.",
+            subject.network_setting()
+        ),
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 fn network_sentence(_policy: &Policy, _subject: Subject) -> String {
     String::new()
 }
 
 /// The prompt's words for the "common dependencies only" tier.
 #[cfg_attr(
-    not(any(target_os = "macos", target_os = "linux", test)),
+    not(any(target_os = "macos", target_os = "linux", windows, test)),
     allow(dead_code)
 )]
 const DEPENDENCIES_SENTENCE: &str = " Network access is limited to common package registries and source hosts \
@@ -1177,7 +1224,7 @@ mod tests {
         // The desktop's diagnostics recognise this phrase; it must stay in the text.
         assert!(super::NO_SANDBOX.starts_with("there is no shell sandbox on this operating system"));
         assert_eq!(
-            super::NO_SANDBOX.contains("Windows has no sandbox yet"),
+            super::NO_SANDBOX.contains("on Windows only Neore's own agent has one"),
             cfg!(windows)
         );
     }

@@ -276,6 +276,7 @@ impl Toolkit {
     /// Ends every shell run and removes the scratch folder.
     pub fn shutdown(&self) {
         self.group.kill_all();
+        crate::winconfine::end_session();
 
         if let Ok(active) = &self.state {
             let _ = std::fs::remove_dir_all(active.scratch.path());
@@ -305,7 +306,7 @@ impl Toolkit {
         Ok(joined.to_string_lossy().into_owned())
     }
 
-    /// Windows has no sandbox yet, and the file tools are one of the two ways the agent changes the person's computer (the
+    /// Where Windows has no sandbox (neither tier of `winconfine` is available), the file tools are one of the two ways the agent changes the person's computer (the
     /// other is its command tool): they refuse unless the person turned "Require sandbox" off, as the command tool does.
     /// Elsewhere a file tool needs no sandbox: its confinement is the path check.
     fn refuse_writes_without_a_sandbox(&self) -> Result<(), String> {

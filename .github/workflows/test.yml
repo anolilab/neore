@@ -733,7 +733,8 @@ jobs:
             # directly, over ACP, and the built binary's hardening, whose Unix-only files are empty on Windows, where
             # the `agent_windows_*` files run in the steps below: paths, PowerShell, the process's own security descriptor and its job). The
             # rest of the suite runs without the feature in the step below, so only what the feature adds runs here.
-            # NEORE_REQUIRE_SANDBOX stays unset on Windows: it has no sandbox until the confinement slice.
+            # NEORE_REQUIRE_SANDBOX stays unset on Windows: the chat-side tools have no sandbox there; the agent's confinement has
+            # its own job (`device-core-windows-confinement`).
             - name: "Run the agent feature's tests"
               timeout-minutes: 20
               shell: "bash"
@@ -881,6 +882,75 @@ jobs:
                   # The shipped binary carries the agent: it starts and ends with its input.
                   "$binary" agent < /dev/null
                   NEORE_HOST_BIN="$binary" cargo test --manifest-path "$manifest" --no-default-features --test host_stdio
+
+    # The confinement of the first-party agent's PowerShell (S1w-b), on the two hosted Windows images that differ. `windows-latest` is
+    # Windows Server 2025: no process container, so the runner decides on Tier B (an AppContainer with the approved folders granted by
+    # a journalled walk) and the test asserts it. `windows-11-arm` is the only hosted Windows 11 client, so the only place the
+    # operating system's process container (Tier A) exists: `NEORE_EXPECT_TIER` makes a runner image that loses it fail here instead
+    # of passing on the fallback (and makes the container's tests a failure, not a skip). An x64 Windows 11 client has no hosted runner and is not measured.
+    # Its own job, so its minutes do not count against `device-core`'s; one test thread, since the tests share the process-wide session.
+    device-core-windows-confinement:
+        name: "Windows confinement (${{ matrix.name }})"
+        if: "needs.files-changed.outputs.packages == 'true'"
+        needs: "files-changed"
+        runs-on: "${{ matrix.os }}"
+        timeout-minutes: 60
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - name: "windows-latest"
+                      os: "windows-latest"
+                      expect: "appcontainer"
+                    - name: "windows-11-arm"
+                      os: "windows-11-arm"
+                      expect: "container"
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
+              with:
+                  egress-policy: "audit"
+
+            - name: "Git checkout"
+              uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: "Install Rust (stable)"
+              timeout-minutes: 10
+              uses: "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31" # v1
+              with:
+                  toolchain: "stable"
+
+            - name: "Cache Rust build"
+              timeout-minutes: 10
+              uses: "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0" # v2.9.3
+              with:
+                  workspaces: "packages/device-core -> target"
+
+            # `device-core` already runs these on `windows-latest`; here they run where the process container is probed for real.
+            - name: "Run the confinement's unit tests"
+              if: "matrix.os == 'windows-11-arm'"
+              timeout-minutes: 20
+              shell: "bash"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --lib --no-fail-fast -- winconfine:: --nocapture"
+
+            # The test files are empty off Windows and a `cfg` mistake would empty them here too, with the step below still green.
+            - name: "Require the confinement tests to be built"
+              timeout-minutes: 20
+              shell: "bash"
+              run: |
+                  listed=$(cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features windows-confinement-tests --test winconfine_windows -- --list 2>&1 | grep -c ': test' || true)
+                  written=$(grep -rh '^\s*#\[test\]' packages/device-core/tests/winconfine_windows | wc -l)
+                  echo "$listed confinement tests are built, $written are written"
+                  if [ "$written" -eq 0 ] || [ "$listed" -ne "$written" ]; then exit 1; fi
+
+            - name: "Run the confinement tests"
+              timeout-minutes: 40
+              shell: "bash"
+              env:
+                  NEORE_EXPECT_TIER: "${{ matrix.expect }}"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features windows-confinement-tests --test winconfine_windows --no-fail-fast -- --test-threads=1 --nocapture"
 
     # Packages the desktop shell without signing, so a packager break (the xmldom override,
     # a missing addon in the asar) shows on the PR instead of at the next `desktop-v*` tag.
@@ -1105,7 +1175,19 @@ jobs:
               run: "pnpm --filter @neore/desktop exec playwright test --grep terminal"
 
     test-required-check:
-        needs: ["files-changed", "test", "storybook", "rust-worker", "e2e", "device-core", "desktop-package", "desktop-macos-check", "desktop-windows-check"]
+        needs:
+            [
+                "files-changed",
+                "test",
+                "storybook",
+                "rust-worker",
+                "e2e",
+                "device-core",
+                "device-core-windows-confinement",
+                "desktop-package",
+                "desktop-macos-check",
+                "desktop-windows-check",
+            ]
         name: "Check Test Run"
         # `always()` and nothing else: a job skipped by its own `if:` reports
         # success to a ruleset, so gating this one on its needs' results made the

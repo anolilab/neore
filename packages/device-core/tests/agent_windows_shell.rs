@@ -16,6 +16,8 @@ mod model_mock;
 mod toolkit;
 #[path = "common/windows.rs"]
 mod windows_common;
+#[path = "common/windows_process.rs"]
+mod windows_process;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -43,7 +45,8 @@ fn without_a_sandbox_the_file_tools_and_the_shell_refuse_and_say_why_unless_the_
         let refusal = call(&required, &proj, name, input.clone()).unwrap_err();
 
         assert!(
-            refusal.contains("Windows has no sandbox yet") && refusal.contains("Require sandbox"),
+            refusal.contains("on Windows only Neore's own agent has one")
+                && refusal.contains("Require sandbox"),
             "{name} with the setting on: {refusal}"
         );
         assert!(

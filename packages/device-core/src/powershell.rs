@@ -26,6 +26,26 @@ pub const NOT_STARTED_EXIT: i32 = 20051;
 /// start: Windows PowerShell 5.1 takes seconds to start on a busy machine, and a command must not time out in them.
 pub const START_EVENT_VARIABLE: &str = "NEORE_SHELL_STARTED";
 
+/// The same signal for a run inside the confinement, where a named event of the agent is out of the shell's reach (named
+/// objects of another security context cannot be opened there: measured): the name of a file in the run's private folder, which
+/// the shell creates when it is up. Written out in [`SIGNAL`]; a test holds the two together.
+pub const START_FILE_VARIABLE: &str = "NEORE_SHELL_STARTED_FILE";
+
+/// The exit code of a shell that could not enter the folder it was told to work in ([`CWD_VARIABLE`]): a line on standard error,
+/// `neore: could not enter the working folder (...)`, says which step failed and why, and the host reports it as "not run" when the
+/// start was never signalled (as for [`NOT_STARTED_EXIT`], which says something else: the shell could not signal its start).
+/// Written out in [`LOCATION`], where the script cannot name a Rust constant; a test holds the two together.
+pub const NOT_ENTERED_EXIT: i32 = 20052;
+
+/// The line the shell writes when it cannot enter its folder; the host quotes what follows it.
+pub const NOT_ENTERED_MARK: &str = "neore: could not enter the working folder";
+
+/// The name of the variable that carries the folder a run in the confinement is to work in. The system starts a process in the
+/// folder it is given, but inside the confinement a shell was seen to answer a relative path as if it were somewhere else (the
+/// AppContainer tier: a file of the folder "does not exist"), so the wrapper goes to the folder itself, by its own full path, and
+/// a shell that cannot is a shell that did not run the command ([`NOT_ENTERED_EXIT`]). Only confined runs set it.
+pub const CWD_VARIABLE: &str = "NEORE_SHELL_CWD";
+
 /// Set first: output as UTF-8 without a byte order mark, the way the agent reads it; no progress records (5.1 would write
 /// them to the error stream as XML). The encoding is best effort: with no console to set it on, PowerShell throws, and the
 /// command still runs. **No cmdlet is called here or in [`PRELOAD`] before the core modules are in**: in Windows PowerShell 5.1
@@ -48,12 +68,20 @@ const PRELOAD: &str = "if ($PSVersionTable.PSVersion.Major -lt 6) { try { foreac
 /// no event has no variable, and its command runs unsignalled (a caller that starts the shell by hand); one whose variable
 /// is set and whose event cannot be opened or signalled (`ConstrainedLanguage` blocks the static calls, a policy, an
 /// event someone else has taken) **does not run the command**: it exits with [`NOT_STARTED_EXIT`] and the host says so.
-const SIGNAL: &str = "try { if ($env:NEORE_SHELL_STARTED) { [void][System.Threading.EventWaitHandle]::OpenExisting($env:NEORE_SHELL_STARTED).Set() } } catch { exit 20051 }\n";
+const SIGNAL: &str = "try { if ($env:NEORE_SHELL_STARTED) { [void][System.Threading.EventWaitHandle]::OpenExisting($env:NEORE_SHELL_STARTED).Set() } elseif ($env:NEORE_SHELL_STARTED_FILE) { [System.IO.File]::WriteAllBytes($env:NEORE_SHELL_STARTED_FILE, [byte[]]::new(0)) } } catch { exit 20051 }\n";
+
+/// After the modules are in (it calls a cmdlet): the run's own folder, where it has been told one (see [`CWD_VARIABLE`]).
+///
+/// A shell the system already started in the folder (its location is the folder) is left where it is: nothing to enter, and its
+/// relative paths resolve there. Otherwise two steps, so a failure says which: the process's own folder (`SetCurrentDirectory`, which a program the command starts inherits),
+/// then PowerShell's location (`Set-Location`, which its cmdlets resolve a relative path against). A failure writes the step, the
+/// folder, whether the folder and its parent are visible to this shell at all, and the error, and exits with [`NOT_ENTERED_EXIT`].
+const LOCATION: &str = "try { if ($env:NEORE_SHELL_CWD -and ((Get-Location).Path -ne $env:NEORE_SHELL_CWD)) { $neoreStep = 'SetCurrentDirectory'; [System.IO.Directory]::SetCurrentDirectory($env:NEORE_SHELL_CWD); $neoreStep = 'Set-Location'; Set-Location -LiteralPath $env:NEORE_SHELL_CWD -ErrorAction Stop } } catch { try { $neoreSeen = 'folder visible: ' + [System.IO.Directory]::Exists($env:NEORE_SHELL_CWD) + ', parent visible: ' + [System.IO.Directory]::Exists([System.IO.Path]::GetDirectoryName($env:NEORE_SHELL_CWD)) } catch { $neoreSeen = 'not checked' }; [Console]::Error.WriteLine('neore: could not enter the working folder (' + $neoreStep + ', ' + $env:NEORE_SHELL_CWD + ', ' + $neoreSeen + '): ' + $_.Exception.Message); exit 20052 }\n";
 
 /// The script PowerShell runs for `line`: the preamble, the command on lines of its own (so a trailing comment cannot
 /// swallow what follows), and the exit code.
 pub fn script(line: &str) -> String {
-    format!("{ENCODING}{PRELOAD}{SIGNAL}{line}\n{TRAILER}")
+    format!("{ENCODING}{PRELOAD}{LOCATION}{SIGNAL}{line}\n{TRAILER}")
 }
 
 /// What `-EncodedCommand` takes: base64 of the script as UTF-16LE.
@@ -119,9 +147,43 @@ pub struct Launch {
     /// For a cleared environment only.
     pub env: Vec<(std::ffi::OsString, std::ffi::OsString)>,
     pub start_variable: &'static str,
-    pub not_started_exit: i32,
+    /// The variable that names the file a confined shell creates when it is up (see [`START_FILE_VARIABLE`]).
+    pub start_file_variable: &'static str,
+    /// The variable that names the folder a confined shell enters (see [`CWD_VARIABLE`]).
+    pub cwd_variable: &'static str,
     /// Takes what the shell wrote (standard output and error together) back to what the command printed.
     pub clean: fn(&str) -> String,
+    /// Why the shell did not run the command, from how it exited and what it wrote (cleaned): [`why_not_run`]. The host asks it
+    /// only for a run whose shell never signalled that it was up, so a command's own `exit 20051` after the signal stays its own.
+    pub why_not_run: fn(Option<i32>, &str) -> Option<String>,
+}
+
+/// Why a shell that exited with `exit` and wrote `written` did not run the command: it could not signal its start
+/// ([`NOT_STARTED_EXIT`]) or could not enter its folder ([`NOT_ENTERED_EXIT`]), in words that keep the two apart. `None` for every
+/// other exit.
+pub fn why_not_run(exit: Option<i32>, written: &str) -> Option<String> {
+    match exit {
+        Some(NOT_STARTED_EXIT) => Some(
+            "the shell could not signal its start (ConstrainedLanguage mode or a policy?), so the command was not run".into(),
+        ),
+        Some(NOT_ENTERED_EXIT) => Some(format!(
+            "the shell could not enter the working folder, so the command was not run{}",
+            entering_failure(written)
+        )),
+        _ => None,
+    }
+}
+
+/// What the shell said about a folder it could not enter: the text after its mark on the line that has it, `" (step, folder, …): why"`,
+/// or nothing when it said none.
+fn entering_failure(written: &str) -> String {
+    written
+        .lines()
+        .find_map(|line| {
+            line.split_once(NOT_ENTERED_MARK)
+                .map(|(_, rest)| rest.trim_end().to_owned())
+        })
+        .unwrap_or_default()
 }
 
 /// The launch of `line`: the PowerShell to run (see [`program`]; `classic_only` is for the tests), its arguments, and, when
@@ -148,7 +210,9 @@ pub fn launch(line: &str, classic_only: bool, cleared: bool) -> Result<Launch, S
             .collect(),
         program,
         start_variable: START_EVENT_VARIABLE,
-        not_started_exit: NOT_STARTED_EXIT,
+        start_file_variable: START_FILE_VARIABLE,
+        cwd_variable: CWD_VARIABLE,
+        why_not_run,
         clean: strip_clixml,
     })
 }
@@ -389,6 +453,16 @@ mod tests {
         assert!(text.starts_with("if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { exit 20051 }\n$ProgressPreference = 'SilentlyContinue'\n"));
         // The start is signalled by the name this module says, and before the command.
         assert!(SIGNAL.contains(START_EVENT_VARIABLE));
+        assert!(SIGNAL.contains(START_FILE_VARIABLE));
+        // The run's folder is entered after the core modules are in (it calls a cmdlet) and before the start is signalled, so a
+        // shell that cannot go there is reported as not started and the command's clock never ran.
+        assert!(LOCATION.contains(CWD_VARIABLE));
+        assert!(LOCATION.contains(&format!("exit {NOT_ENTERED_EXIT}")));
+        assert!(LOCATION.contains(NOT_ENTERED_MARK));
+        // The two codes say different things and are never the same number.
+        assert_ne!(NOT_ENTERED_EXIT, NOT_STARTED_EXIT);
+        assert!(text.find("Import-Module").unwrap() < text.find("Set-Location").unwrap());
+        assert!(text.find("Set-Location").unwrap() < text.find("OpenExisting").unwrap());
         assert!(text.find("OpenExisting").unwrap() < text.find("Get-Date").unwrap());
         assert!(text.contains("\nGet-Date # a comment with no newline\n$neoreOk = $?\n"));
         assert!(text.ends_with("else { exit 1 }\n"));
@@ -637,5 +711,41 @@ mod tests {
         }
 
         assert!(!DESCRIPTION.contains("bash"));
+    }
+
+    #[test]
+    fn the_reason_a_shell_could_not_enter_its_folder_is_quoted_from_its_own_line() {
+        let written = "noise\r\nneore: could not enter the working folder (Set-Location, C:\\w, folder visible: False, parent visible: True): Cannot find path\r\n";
+
+        assert_eq!(
+            entering_failure(written),
+            " (Set-Location, C:\\w, folder visible: False, parent visible: True): Cannot find path"
+        );
+        assert_eq!(entering_failure("nothing of the kind"), "");
+        assert_eq!(entering_failure(""), "");
+    }
+
+    #[test]
+    fn the_two_ways_a_shell_does_not_run_the_command_are_told_apart_and_every_other_exit_is_not_one(
+    ) {
+        let signal = why_not_run(Some(NOT_STARTED_EXIT), "").unwrap();
+        let folder = why_not_run(
+            Some(NOT_ENTERED_EXIT),
+            "neore: could not enter the working folder (Set-Location, C:\\w): x",
+        )
+        .unwrap();
+
+        assert!(
+            signal.contains("could not signal its start") && !signal.contains("working folder")
+        );
+        assert!(
+            folder.contains("could not enter the working folder")
+                && folder.contains("(Set-Location, C:\\w): x")
+        );
+        assert!(!folder.contains("signal"));
+
+        for exit in [Some(0), Some(1), Some(-1), None, Some(20050), Some(20053)] {
+            assert_eq!(why_not_run(exit, ""), None, "{exit:?}");
+        }
     }
 }

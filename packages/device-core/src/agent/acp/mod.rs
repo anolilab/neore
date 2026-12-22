@@ -67,6 +67,9 @@ pub struct Config {
     /// What a session is told besides the agent's own prompt, from the folder it was opened in (project instructions);
     /// called once, when the session opens.
     pub context: Option<ContextFn>,
+    /// Whether the agent's tools are confined and by what (Windows: the tier [`crate::winconfine`] chose and why), said in the
+    /// handshake so the desktop can show it; `None` where there is nothing to say.
+    pub confinement: Option<String>,
 }
 
 impl Config {
@@ -91,6 +94,7 @@ impl Config {
             price: None,
             scrub: Scrubber::default(),
             context: None,
+            confinement: None,
         }
     }
 }

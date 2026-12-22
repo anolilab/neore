@@ -192,6 +192,10 @@ pub enum Action {
         require_job: bool,
         /// `None` = unsandboxed, which the user allowed.
         sandbox: Option<sandbox::Policy>,
+        /// The person turned "Require sandbox" off: where a sandbox that was there at planning cannot be set up when the command
+        /// starts (Windows: a folder too large to check for links, a second agent holding the confinement), it runs without one and
+        /// says so, instead of being refused with advice that changes nothing. Never set where the setting is on.
+        allow_unsandboxed: bool,
         /// The prompt's line about the sandbox.
         sandbox_note: String,
         timeout: Duration,
@@ -385,6 +389,13 @@ pub(crate) fn support_for(confinement: &Confinement) -> sandbox::Support {
         return sandbox::Support::Unavailable("tests pose a computer with no sandbox".into());
     }
 
+    // On Windows the first-party agent's tools (the ones that ask for PowerShell) have a sandbox of their own, chosen at start
+    // (`winconfine/`); every other caller there has none, as before.
+    #[cfg(windows)]
+    if confinement.dialect.has_windows_sandbox() {
+        return crate::winconfine::support();
+    }
+
     let _ = confinement;
 
     sandbox::support()
@@ -446,6 +457,7 @@ fn plan_shell(
         require_job: confinement.require_job,
         sandbox_note,
         sandbox: policy,
+        allow_unsandboxed: shell.allow_unsandboxed,
         timeout,
     })
 }
@@ -571,6 +583,7 @@ pub fn run_as(
             dialect,
             require_job,
             sandbox,
+            allow_unsandboxed,
             timeout,
             ..
         } => match shell::run_with(
@@ -583,6 +596,7 @@ pub fn run_as(
                 clear_env,
                 dialect,
                 require_job,
+                fallback_unsandboxed: allow_unsandboxed,
                 owner: run_as.owner,
             },
         ) {
@@ -821,6 +835,7 @@ mod tests {
             dialect: shell::Dialect::Native,
             require_job: false,
             sandbox: None,
+            allow_unsandboxed: false,
             sandbox_note: String::new(),
             timeout: Duration::from_secs(10),
         };

@@ -225,6 +225,10 @@ pub fn main() -> ExitCode {
         .as_ref()
         .ok()
         .and_then(|policy| policy.login_path.clone());
+    let data_dir = policy
+        .as_ref()
+        .ok()
+        .and_then(|policy| policy.data_dir.clone());
     let resolved = policy.and_then(|policy| policy.resolve());
 
     // The login shell's PATH the starter found (else the one this process has), without a relative entry or one inside an
@@ -244,6 +248,8 @@ pub fn main() -> ExitCode {
         eprintln!("neore-host agent: the tools are off: {reason}");
     }
 
+    // Windows: where the tools are confined and by what, and what a crashed session left undone, before any tool can run.
+    let confinement = windows_confinement(data_dir.as_deref());
     let scrubber = Scrubber::new(vars.secret_values());
     let kit = Toolkit::new(resolved, scrubber.clone());
     let mut config = match config_from(&vars) {
@@ -257,6 +263,7 @@ pub fn main() -> ExitCode {
 
     config.tools = kit.tools();
     config.scrub = scrubber.clone();
+    config.confinement = confinement;
 
     config.context = Some(kit.session_context_fn());
 
@@ -276,7 +283,39 @@ pub fn main() -> ExitCode {
         }
     }
 
+    // `run` ends the tools when it returns (`Toolkit::shutdown`), which also ends the Windows session: its changes to the
+    // person's folders are undone before the process ends, and a crash is undone at the next start.
     run(input, io::stdout(), config);
 
     ExitCode::SUCCESS
+}
+
+/// Sets the Windows confinement up (its launcher is this program, its journal lives in the app's data folder), undoes what a
+/// session that crashed left, and says on standard error and in the handshake whether the tools are confined. Nothing on
+/// other platforms.
+fn windows_confinement(data_dir: Option<&str>) -> Option<String> {
+    if !cfg!(windows) {
+        return None;
+    }
+
+    if let (Ok(launcher), Some(data_dir)) = (std::env::current_exe(), data_dir) {
+        crate::winconfine::configure(crate::winconfine::Config {
+            launcher,
+            data_dir: data_dir.into(),
+        });
+    }
+
+    let recovery = crate::winconfine::recover();
+
+    for line in &recovery.lines {
+        eprintln!("neore-host agent: confinement recovery: {line}");
+    }
+
+    let notice = crate::winconfine::notice(&recovery);
+
+    if let Some(notice) = &notice {
+        eprintln!("neore-host agent: {notice}");
+    }
+
+    notice
 }

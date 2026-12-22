@@ -7,6 +7,16 @@ manager asks twice: from the registered command and arguments before any plan is
 closed (`refuseUnsupported`), and from the plan the core makes (`requireSupported(plan)`), which names the command it
 resolved. `acpSupported` is still the registry's gate for third-party installs.
 
+## Whether the agent's tools are confined (S1w-b)
+
+On Windows the agent's commands run inside a confinement chosen when the agent starts (`packages/device-core/src/winconfine/`: the
+operating system's process container where the machine has it, else an AppContainer, else the tools refuse). The agent says
+which in its stderr start line and in its `initialize` answer (`_meta["neore/confinement"]`); `protocol.ts#confinementOf` reads it
+into the handshake, `ProbeResult.confinement` carries it, and **"Check version" prints it** after the version, so a person can see
+whether Windows confinement is on without starting a session. Nothing else on the desktop changes: the plan, the stop path
+below and the settings are as before, and a person who turned "Require sandbox" off still gets unconfined commands, which the
+window says where that setting is turned off.
+
 ## Process control (`acp/process.ts`, `TreeControl`)
 
 `unixGroup` and `windowsTree` are the only code that differs by platform; `createSpawner(tree)` is the same spawn for both.
