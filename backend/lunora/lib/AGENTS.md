@@ -79,6 +79,6 @@
   for good, keeping the guest.
 
 - **Secret detection** — `packages/ai/src/utils/secret-redaction.ts` (`redactSecrets`, `containsSecret`;
-  `@neore/ai/utils`, re-exported at `lib/secret-redaction.ts`) is the one detector, shared with the web composer, for provider keys, JWTs, `Bearer` values, private key blocks,
+  `@neore/ai/utils/secret-redaction`, re-exported at `lib/secret-redaction.ts`) is the one detector, shared with the web composer, for provider keys, JWTs, `Bearer` values, private key blocks,
   `password:`-style values and long random strings. Reuse it for any text the backend
   keeps or forwards; add a shape there (with a keep-case test), never a local copy.

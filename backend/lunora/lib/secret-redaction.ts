@@ -7,4 +7,4 @@ export {
     REDACTED,
     redactMultilineSecrets,
     redactSecrets,
-} from "@neore/ai/utils";
+} from "@neore/ai/utils/secret-redaction";
