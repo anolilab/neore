@@ -16,6 +16,11 @@ const registry = vi.hoisted(() => new Map<string, unknown>());
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
+// The answer the reset schedules is no concern of this test: what the model is sent afterwards is.
+vi.mock("../lib/shard-scheduler", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../lib/shard-scheduler")>()), runAfterOnShard: async () => "job" };
+});
+
 type Harness = ReturnType<typeof lunoraTest>;
 
 const OWNER = "owner-user";
@@ -23,6 +28,22 @@ const CHAT = "telegram:77";
 
 let harness: Harness;
 let threadId: string;
+let connectionId: string;
+
+/** `/new` from the paired contact. */
+const reset = async (): Promise<unknown> =>
+    await run(
+        async (ctx) =>
+            await ctx.runMutation(resetMessengerChat, {
+                answer: { platform: "telegram", platformChatId: "77" },
+                clientId: "m1",
+                connectionId,
+                externalThreadId: CHAT,
+                platformUserId: "4242",
+                receivedAt: Date.now(),
+                userId: OWNER,
+            }),
+    );
 
 beforeAll(async () => {
     registerModule(registry, "agent_agent_switch", await import("../agent/agent-switch"));
@@ -83,7 +104,7 @@ const sentToTheModel = async (): Promise<string[]> =>
 beforeEach(async () => {
     harness = lunoraTest(schema as never);
 
-    const connectionId = await run(
+    connectionId = await run(
         async (ctx) =>
             await ctx.db.insert("messengerConnections", {
                 connectedAt: 1,
@@ -120,7 +141,7 @@ describe("what a messenger reply's model reads after /new", () => {
     });
 
     it("reads nothing from before the reset, only the message that came after it", async () => {
-        expect(await run(async (ctx) => await ctx.runMutation(resetMessengerChat, { clientId: "m1", externalThreadId: CHAT, userId: OWNER }))).toBe("reset");
+        expect(await reset()).toBe("reset");
 
         await userSays("second question");
 
@@ -128,7 +149,7 @@ describe("what a messenger reply's model reads after /new", () => {
     });
 
     it("reads the turns after a reset again as the chat goes on, and still none from before it", async () => {
-        await run(async (ctx) => await ctx.runMutation(resetMessengerChat, { clientId: "m1", externalThreadId: CHAT, userId: OWNER }));
+        await reset();
         await userSays("second question");
         await botSays(3, "second answer");
         await userSays("third question");

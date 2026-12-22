@@ -144,6 +144,36 @@ describe("threadRecentMedia", () => {
         // After a reset the file is no longer sent, so the reply needs no model that reads it.
         expect(await media()).toBe("none");
     });
+
+    it("counts only the rows the context builder reads: failed and pending rows take no place in the hundred", async () => {
+        const threadId = await thread();
+        const media = async () => await harness.run(async (ctx: any) => await ctx.runQuery(threadRecentMedia, { threadId }));
+        const insert = async (order: number, status: string, message: unknown) =>
+            await harness.run(
+                async (ctx: any) => await ctx.db.insert("messages", { message, order, status, stepOrder: 0, threadId, tool: false, userId: OWNER }),
+            );
+
+        await insert(0, "success", { content: [{ data: `storage:agent-files/${HASH}`, mediaType: "application/pdf", type: "file" }], role: "user" });
+
+        for (let order = 1; order <= 90; order += 1) {
+            await insert(order, "success", { content: "chat", role: "user" });
+        }
+
+        // Thirty rows that never finished sit on top: a scan of the newest hundred of every status would stop short of the file.
+        for (let order = 91; order <= 120; order += 1) {
+            await insert(order, order % 2 === 0 ? "failed" : "pending", { content: [], role: "assistant" });
+        }
+
+        // Ninety-one success rows are within the hundred the builder reads, so the file is sent.
+        expect(await media()).toBe("files");
+
+        for (let order = 121; order <= 130; order += 1) {
+            await insert(order, "success", { content: "more chat", role: "user" });
+        }
+
+        // Ten more success rows push it out of the hundred.
+        expect(await media()).toBe("none");
+    });
 });
 
 describe("listReplyMedia", () => {

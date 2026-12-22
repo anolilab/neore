@@ -68,6 +68,7 @@ export const statusNotice = (chat: { direct?: boolean; directUnknown?: boolean }
 export const vMessengerResetOutcome = v.union(
     v.literal("busy"),
     v.literal("nothing"),
+    v.literal("overtaken"),
     v.literal("repeat"),
     v.literal("reset"),
     v.literal("silent"),
@@ -83,6 +84,7 @@ export const NEW_COMMAND_FAILED_NOTICE = "Couldn't do that right now. Please try
 const NEW_COMMAND_REPLIES: Record<Exclude<MessengerResetOutcome | "failed", "nothing">, string | undefined> = {
     busy: "/new works once the last message has been answered. Wait for the reply, or send a message and try again.",
     failed: NEW_COMMAND_FAILED_NOTICE,
+    overtaken: "A message arrived after /new, so it did not apply. Send /new again to start fresh from there.",
     repeat: undefined,
     reset: "Started a new conversation.",
     silent: undefined,
@@ -91,7 +93,7 @@ const NEW_COMMAND_REPLIES: Record<Exclude<MessengerResetOutcome | "failed", "not
 };
 
 /** The reply to `/new`. `"failed"` is a reset that threw, which the owner is told about without its cause. */
-export const newCommandReply = (outcome: MessengerResetOutcome | "failed", platform: MessengerPlatform): string | undefined => {
+export const newCommandReply = (outcome: MessengerResetOutcome | "failed", platform: string): string | undefined => {
     if (outcome !== "nothing") {
         return NEW_COMMAND_REPLIES[outcome];
     }

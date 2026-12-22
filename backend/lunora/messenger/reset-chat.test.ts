@@ -10,8 +10,9 @@ import { contextResetOf } from "../agent/context-reset-read";
 import { isContextResetRow } from "../agent/context-reset-shape";
 import { THREAD_FOLD_CLAIM_SCOPE } from "../agent/thread-compaction-logic";
 import { claimOnce } from "../lib/claim-once";
+import { patchRow } from "../lib/patch";
 import schema from "../schema";
-import { findOrCreateMessengerThread, resetMessengerChat, saveMessengerMessage } from "./functions";
+import { findOrCreateMessengerThread, resetMessengerChat, saveMessengerMessage, threadRecentMedia } from "./functions";
 
 // A refusal `/clear` is not known to make, thrown from inside the handler, to see what the reset does with it.
 const handler = vi.hoisted(() => {
@@ -29,6 +30,22 @@ vi.mock("../chat/context-reset", async (importOriginal) => {
             }
 
             return await original.clearContextRowHandler(...args);
+        },
+    };
+});
+
+// The answer `resetMessengerChat` schedules in its own transaction, as the mutation hands it over.
+const scheduledAnswers = vi.hoisted(() => {
+    return { jobs: [] as { args: Record<string, unknown>; retry: unknown; shardKey: string }[] };
+});
+
+vi.mock("../lib/shard-scheduler", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/shard-scheduler")>()),
+        runAfterOnShard: async (_scheduler: unknown, _delay: number, _target: unknown, args: Record<string, unknown>, shardKey: string, retry?: unknown) => {
+            scheduledAnswers.jobs.push({ args, retry, shardKey });
+
+            return "job";
         },
     };
 });
@@ -68,8 +85,30 @@ const botSays = async (order: number, text: string, status: "pending" | "success
     );
 };
 
-const reset = async (clientId = crypto.randomUUID(), externalThreadId = CHAT, userId = OWNER) =>
-    await run(async (ctx) => await ctx.runMutation(resetMessengerChat, { clientId, externalThreadId, userId }));
+const ANSWER = { inboundAt: 1, platform: "telegram", platformChatId: "77" };
+
+/** `/new` from the paired contact (`4242`), received `receivedAt` (default: now, after every row the test saved). */
+const reset = async (
+    clientId = crypto.randomUUID(),
+    externalThreadId = CHAT,
+    userId = OWNER,
+    { platform = "telegram", platformUserId = "4242", receivedAt = Date.now() }: { platform?: string; platformUserId?: string; receivedAt?: number } = {},
+) =>
+    await run(
+        async (ctx) =>
+            await ctx.runMutation(resetMessengerChat, {
+                answer: { ...ANSWER, platform },
+                clientId,
+                connectionId,
+                externalThreadId,
+                platformUserId,
+                receivedAt,
+                userId,
+            }),
+    );
+
+/** What the reset scheduled as its answer: the text, for each job. */
+const answers = (): unknown[] => scheduledAnswers.jobs.map((job) => job.args.text);
 
 const rows = async (): Promise<any[]> => await run(async (ctx) => await ctx.db.query("messages").collect());
 const resetRows = async (): Promise<any[]> => {
@@ -117,6 +156,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+    scheduledAnswers.jobs.length = 0;
     handler.failure = undefined;
     harness.close();
 });
@@ -186,8 +226,8 @@ describe("/new on a messenger chat", () => {
         expect(await threadCount()).toBe(before);
     });
 
-    it("has nothing to clear in a chat that is another person's", async () => {
-        expect(await reset(crypto.randomUUID(), CHAT, OTHER)).toBe("nothing");
+    it("never resets a chat that is another person's: the connection is not theirs, and their own has no such chat", async () => {
+        expect(await reset(crypto.randomUUID(), CHAT, OTHER)).toBe("silent");
         expect(await resetRows()).toStrictEqual([]);
     });
 
@@ -222,6 +262,182 @@ describe("/new on a messenger chat", () => {
 
         expect(await reset()).toBe("unavailable");
         expect(await resetRows()).toStrictEqual([]);
+    });
+
+    it("schedules its answer in the same transaction, on the owner's shard, with a retry for a failed send", async () => {
+        expect(await reset()).toBe("reset");
+
+        expect(scheduledAnswers.jobs).toStrictEqual([
+            {
+                args: { ...ANSWER, command: "new", connectionId, platformUserId: "4242", text: "Started a new conversation.", userId: OWNER },
+                retry: { backoff: "exponential", baseMs: 2000, maxAttempts: 4 },
+                shardKey: OWNER,
+            },
+        ]);
+    });
+
+    it("schedules nothing for a repeated delivery or a chat that is not answered", async () => {
+        await reset("message-1");
+        scheduledAnswers.jobs.length = 0;
+
+        expect(await reset("message-1")).toBe("repeat");
+        expect(answers()).toStrictEqual([]);
+
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: Date.now() }));
+
+        expect(await reset()).toBe("silent");
+        expect(answers()).toStrictEqual([]);
+    });
+
+    it("tells a chat that its /new came too late when a message of it was saved after the command arrived", async () => {
+        const receivedAt = Date.now();
+
+        await new Promise((resolve) => {
+            setTimeout(resolve, 5);
+        });
+        await userSays("sent right after /new");
+        await botSays(1, "its answer");
+
+        expect(await reset(crypto.randomUUID(), CHAT, OWNER, { receivedAt })).toBe("overtaken");
+        expect(answers()).toStrictEqual([expect.stringContaining("Send /new again")]);
+        expect(await resetRows()).toStrictEqual([]);
+    });
+
+    it("still sees a message that came after the command when a long tool reply has been written since", async () => {
+        const receivedAt = Date.now();
+
+        await new Promise((resolve) => {
+            setTimeout(resolve, 5);
+        });
+        await userSays("sent right after /new");
+
+        // A reply with tools writes a row for each step and each tool result.
+        for (let order = 1; order <= 25; order += 1) {
+            await botSays(order, `step ${order}`);
+        }
+
+        expect(await reset(crypto.randomUUID(), CHAT, OWNER, { receivedAt })).toBe("overtaken");
+        expect(await resetRows()).toStrictEqual([]);
+    });
+
+    it("cuts what a reply reads for media at the reset a real /new wrote", async () => {
+        const fileRow = await run(
+            async (ctx) =>
+                await ctx.db.insert("messages", {
+                    message: { content: [{ data: "storage:agent-files/abc", mediaType: "application/pdf", type: "file" }], role: "user" },
+                    order: 1,
+                    status: "success",
+                    stepOrder: 0,
+                    threadId,
+                    tool: false,
+                    userId: OWNER,
+                }),
+        );
+
+        await botSays(1, "got it");
+
+        const media = async () => await run(async (ctx) => await ctx.runQuery(threadRecentMedia, { threadId }));
+
+        expect(fileRow).toBeDefined();
+        expect(await media()).toBe("files");
+        expect(await reset()).toBe("reset");
+        expect(await media()).toBe("none");
+    });
+
+    it("does not take a reply to an earlier message for a later one, even when it is saved after the command arrived", async () => {
+        const receivedAt = Date.now();
+
+        await new Promise((resolve) => {
+            setTimeout(resolve, 5);
+        });
+        // The reply finished after /new arrived, but its prompt came before: no message the reset would leave behind.
+        await botSays(1, "an answer that finished late");
+
+        expect(await reset(crypto.randomUUID(), CHAT, OWNER, { receivedAt })).toBe("reset");
+    });
+
+    it("does nothing when the pairing changed since the webhook looked: another contact, no contact, or no connection", async () => {
+        expect(await reset(crypto.randomUUID(), CHAT, OWNER, { platformUserId: "someone-who-is-not-paired" })).toBe("silent");
+
+        await run(
+            async (ctx) =>
+                await patchRow(ctx.db, "messengerConnections", await ctx.db.get("messengerConnections", connectionId), { platformUserId: undefined }),
+        );
+
+        expect(await reset()).toBe("silent");
+
+        await run(async (ctx) => await ctx.db.delete("messengerConnections", connectionId));
+
+        expect(await reset()).toBe("silent");
+        expect(await resetRows()).toStrictEqual([]);
+        expect(answers()).toStrictEqual([]);
+    });
+
+    it("does not reset for a connection that is another owner's", async () => {
+        const theirs = await run(
+            async (ctx) =>
+                await ctx.db.insert("messengerConnections", { connectedAt: 1, platform: "telegram", platformUserId: "4242", status: "active", userId: OTHER }),
+        );
+
+        expect(
+            await run(
+                async (ctx) =>
+                    await ctx.runMutation(resetMessengerChat, {
+                        answer: ANSWER,
+                        clientId: crypto.randomUUID(),
+                        connectionId: theirs,
+                        externalThreadId: CHAT,
+                        platformUserId: "4242",
+                        receivedAt: Date.now(),
+                        userId: OWNER,
+                    }),
+            ),
+        ).toBe("silent");
+        expect(await resetRows()).toStrictEqual([]);
+    });
+
+    it("answers a locked chat with nothing even while a reply to it is running, and never with a wait notice", async () => {
+        await userSays("second question");
+        await botSays(1, "", "pending");
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: Date.now() }));
+
+        expect(await reset()).toBe("silent");
+        expect(answers()).toStrictEqual([]);
+    });
+
+    it("finds a restored chat however many newer ones were deleted under the same id", async () => {
+        const restored = threadId;
+
+        await run(async (ctx) => await ctx.db.patch("threads", restored, { deleted: true }));
+
+        for (let index = 0; index < 25; index += 1) {
+            await run(
+                async (ctx) =>
+                    await ctx.db.insert("threads", {
+                        deleted: true,
+                        externalThreadId: CHAT,
+                        messengerConnectionId: connectionId,
+                        source: "telegram",
+                        status: "active",
+                        tags: ["telegram"],
+                        title: `Deleted ${index}`,
+                        updatedAt: Date.now(),
+                        userId: OWNER,
+                    }),
+            );
+        }
+
+        await run(async (ctx) => await ctx.db.patch("threads", restored, { deleted: false }));
+
+        const before = await threadCount();
+
+        expect(await openChat()).toBe(restored);
+        expect(await threadCount()).toBe(before);
+        expect(await reset()).toBe("reset");
+
+        const written = await resetRows();
+
+        expect(written.map((row) => row.threadId)).toStrictEqual([restored]);
     });
 
     it("throws a refusal it does not know, so the webhook can tell the owner it failed, instead of answering nothing", async () => {

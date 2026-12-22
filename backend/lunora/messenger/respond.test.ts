@@ -621,6 +621,23 @@ describe("/help and /status answers", () => {
         expect(state.settingArgs).toStrictEqual([]);
     });
 
+    it("lets a failed send of /new's answer reach the scheduler, which tries it again, and swallows one of /help", async () => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        state.telegram = "throw";
+
+        await expect(answerCommand("new", { text: "Started a new conversation." })).rejects.toThrow("network");
+        await expect(answerCommand("help")).resolves.toBeUndefined();
+
+        // A refusal the platform answers with (not a throw) is retried the same way.
+        state.telegram = false;
+
+        await expect(answerCommand("new", { text: "Started a new conversation." })).rejects.toThrow("did not take the message");
+        await expect(answerCommand("help")).resolves.toBeUndefined();
+
+        logged.mockRestore();
+    });
+
     it("sends Slack the note that the slash is optional, and Telegram not", async () => {
         state.memoryConnection = { ...state.memoryConnection, platform: "slack" };
         await answerCommand("help", { platform: "slack" });

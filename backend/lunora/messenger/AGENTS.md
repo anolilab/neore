@@ -47,11 +47,14 @@
   the connection its message arrived on, since a reply reads its tool setting from the thread's connection. A Discord application
   command is answered with an ephemeral "Working on it." (type 4), the reply being a separate bot message.
   `/new` is the web `/clear` (`resetMessengerChat` over `chat/context-reset.ts#clearContextRowHandler`: same gates, one reset row, claimed by the inbound
-  message so a repeat writes none) for the chat's thread, from any chat. It runs in the WEBHOOK, in arrival order with the messages after it; the action only sends
-  the answer. It never creates a thread ("Nothing to clear."); on Slack the thread is the unit (`slack:<channel>:<threadTs>`). A locked chat gets no answer; a
-  reply still running (its pending row is saved before the model is called, which `/clear`'s own check cannot see) or a prompt with no reply, even a failed one, is told to wait;
+  message so a repeat writes none) for the chat's thread, from any chat. It runs in the WEBHOOK; the mutation reads the pairing again AT the write (a pairing reset since
+  the webhook looked answers nothing), and schedules the answer in the same transaction (`runAfterOnShard`, retried; the action rethrows a failed or refused `/new` send, not a `/help` one, so a timeout can send the answer twice).
+  A message of the chat saved after the command arrived (`receivedAt`) refuses it (`overtaken`): a reset then would leave that turn behind the divider.
+  It never creates a thread ("Nothing to clear."), and finds the live one past any number of deleted ones; on Slack the thread is the unit (`slack:<channel>:<threadTs>`). A locked chat gets no answer, a running
+  reply never turns that into a wait notice; a reply still running (its pending row is saved before the model is called, which `/clear`'s own check cannot see) or a prompt with no reply, even a failed one, is told to wait;
   a refusal `/clear` is not known to make is thrown, and the owner told it failed; the reply's context builder reads the reset like a web turn's (`reset-context.test.ts` runs it with a messenger reply's arguments).
   A finished messenger row is saved `success`: the builder reads only `success` rows, and `completed` made every user message invisible to the model.
+  `threadRecentMedia` reads the newest 100 `success` rows (both `tool` values), as the builder does, and stops at the reset.
 - **Delivery of a finished run** (`outbound.ts`, `delivery-target.ts`, `notifications/messenger-delivery.ts`; reasoning and
   the platform table in `docs/agents/messenger-delivery.md`): a routine or task names one of the owner's own connections
   (`deliverTo`) and gets ONE generic text and a link per finished run, to that connection's paired chat only, only while

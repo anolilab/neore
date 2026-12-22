@@ -27,6 +27,36 @@ const rateLimit = vi.hoisted(() => {
     return { ok: true, operations: [] as string[], refuse: [] as string[] };
 });
 
+/** Where `resetMessengerChat`'s own scheduling of the `/new` answer is recorded: the running test's list of scheduled jobs. */
+const jobs = vi.hoisted(() => {
+    return { retry: [] as unknown[], sink: undefined as { args: Record<string, unknown>; path: string }[] | undefined };
+});
+
+vi.mock("../lib/shard-scheduler", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../lib/shard-scheduler")>();
+
+    return {
+        ...original,
+        runAfterOnShard: async (
+            scheduler: unknown,
+            delay: number,
+            target: { __lunoraRef: string },
+            args: Record<string, unknown>,
+            shardKey: string,
+            retry?: unknown,
+        ) => {
+            if (target.__lunoraRef !== "messenger_respond:sendChatCommandReply" || jobs.sink === undefined) {
+                return await original.runAfterOnShard(scheduler, delay, target, args, shardKey, retry as never);
+            }
+
+            jobs.sink.push({ args, path: target.__lunoraRef });
+            jobs.retry.push(retry);
+
+            return "job";
+        },
+    };
+});
+
 vi.mock("../lib/rate-limiter", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../lib/rate-limiter")>()),
@@ -62,6 +92,9 @@ const pathOf = (reference: unknown): string => (reference as { __lunoraRef: stri
 /** An `HttpActionCtx` stand-in running the real internal functions against the harness. */
 const httpContext = (keys: Record<string, string>) => {
     const scheduled: { args: Record<string, unknown>; path: string }[] = [];
+
+    jobs.sink = scheduled;
+
     const context = {
         runMutation: async (reference: unknown, args: unknown) => {
             const registered = MUTATIONS[pathOf(reference)];
@@ -164,6 +197,8 @@ beforeEach(() => {
 
 afterEach(() => {
     harness.close();
+    jobs.retry.length = 0;
+    jobs.sink = undefined;
     vi.useRealTimers();
 });
 
@@ -360,6 +395,11 @@ describe("Telegram through acceptInbound", () => {
             "Started a new conversation.",
         ]);
         expect(await resetRows()).toHaveLength(2);
+        // The answer is scheduled by the reset's own transaction, and a failed send of it is tried again.
+        expect(jobs.retry).toStrictEqual([
+            { backoff: "exponential", baseMs: 2000, maxAttempts: 4 },
+            { backoff: "exponential", baseMs: 2000, maxAttempts: 4 },
+        ]);
     });
 
     it("tells the owner to try again when the reset throws, and logs its cause without its text", async () => {
@@ -808,8 +848,8 @@ describe("Discord through acceptInbound", () => {
             ["messenger_respond:sendChatCommandReply", "status", false, undefined, undefined],
             ["messenger_respond:sendChatCommandReply", "help", false, true, undefined],
             ["messenger_respond:sendChatCommandReply", "status", false, true, undefined],
-            ["messenger_respond:sendChatCommandReply", "new", false, undefined, "Nothing to clear."],
-            ["messenger_respond:sendChatCommandReply", "new", false, true, "Nothing to clear."],
+            ["messenger_respond:sendChatCommandReply", "new", undefined, undefined, "Nothing to clear."],
+            ["messenger_respond:sendChatCommandReply", "new", undefined, undefined, "Nothing to clear."],
         ]);
         // Discord shows a command as failed unless the invocation is answered; a typed message needs no answer.
         const acknowledged = { data: { content: "Working on it.", flags: 64 }, type: 4 };

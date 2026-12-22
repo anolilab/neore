@@ -177,7 +177,7 @@ const answerMemoryCommand = async (
  * A chat command from the paired contact (`lib/chat-commands.ts`): answered with a fixed text, never by the model. The action
  * decides what the chat gets, from the connection as it reads it just before the send, so a pairing that changed in between
  * sends nothing. What the platform said about the chat travels with the command. `/new` is the one that writes, so it runs
- * here, in arrival order with the messages that follow it, and only its answer is sent by the action.
+ * here, in arrival order with the messages that follow it, and its mutation schedules the answer.
  */
 const answerChatCommand = async (
     context: HttpActionCtx,
@@ -186,15 +186,12 @@ const answerChatCommand = async (
     notice: CommandNotice,
     command: ChatCommand,
     externalThreadId: string,
+    receivedAt: number,
 ): Promise<void> => {
-    let text: string | undefined;
-
     if (command === "new") {
-        text = await resetChat(context, connection, message, notice.platform, externalThreadId);
+        await resetChat(context, connection, message, notice, externalThreadId, receivedAt);
 
-        if (text === undefined) {
-            return;
-        }
+        return;
     }
 
     await httpScheduler(context).runAfter(0, internal.messenger.respond.sendChatCommandReply, {
@@ -204,31 +201,44 @@ const answerChatCommand = async (
         direct: message.direct,
         directUnknown: message.directUnknown,
         platformUserId: message.senderId,
-        ...(text !== undefined && { text }),
         userId: connection.userId,
     });
 };
 
-/** `/new`: the web's `/clear` for the chat, claimed by the inbound message so a repeat resets once. A reset that throws is logged by its name and code and answered with a notice. */
+/**
+ * `/new`: the web's `/clear` for the chat, claimed by the inbound message so a repeat resets once. The mutation reads the
+ * pairing again at the write and schedules the answer in the same transaction. A reset that throws wrote nothing: it is
+ * logged by its name and code and answered with a notice.
+ */
 const resetChat = async (
     context: HttpActionCtx,
     connection: Doc<"messengerConnections">,
     message: InboundMessage,
-    platform: MessengerPlatform,
+    notice: CommandNotice,
     externalThreadId: string,
-): Promise<string | undefined> => {
+    receivedAt: number,
+): Promise<void> => {
     try {
-        const outcome = await context.runMutation(internal.messenger.functions.resetMessengerChat, {
+        await context.runMutation(internal.messenger.functions.resetMessengerChat, {
+            answer: notice,
             clientId: message.eventId,
+            connectionId: connection._id,
             externalThreadId,
+            platformUserId: message.senderId,
+            receivedAt,
             userId: connection.userId,
         });
-
-        return newCommandReply(outcome, platform);
     } catch (error) {
         console.error("[Messenger] /new failed", failureCause(error));
 
-        return newCommandReply("failed", platform);
+        await httpScheduler(context).runAfter(0, internal.messenger.respond.sendChatCommandReply, {
+            ...notice,
+            command: "new",
+            connectionId: connection._id,
+            platformUserId: message.senderId,
+            text: newCommandReply("failed", notice.platform),
+            userId: connection.userId,
+        });
     }
 };
 
@@ -245,6 +255,9 @@ export const acceptInbound = async (
     if (!isFreshInbound(inbound, maxAgeMs)) {
         return "stale";
     }
+
+    // When the message reached us: a command is refused if a message of its chat was saved after this (`resetMessengerChat`).
+    const receivedAt = Date.now();
 
     // The text is saved into the thread the model continues, so hidden characters (tag block, bidi controls) leave it
     // here, once, for every platform. A text that was nothing else is dropped like a duplicate: nothing to save or answer.
@@ -326,6 +339,7 @@ export const acceptInbound = async (
             { ...delivery, inboundAt: message.timestampMs, platform, platformChatId: message.chatId },
             command,
             chatThreadId,
+            receivedAt,
         );
 
         return "chat_command";

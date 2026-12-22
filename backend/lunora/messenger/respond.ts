@@ -380,13 +380,17 @@ export const sendNotice = internalAction
         return null;
     });
 
-/** Send a fixed text while the reply window is open; a failed send is logged and swallowed, as for a notice. */
+/**
+ * Send a fixed text while the reply window is open; a failed send is logged and swallowed, as for a notice, unless
+ * `rethrow` asks for it to reach the scheduler, which tries the job again (`/new`, whose reset is already written).
+ */
 const sendFixedText = async (
     ctx: Pick<ActionCtx, "runQuery">,
     delivery: Delivery,
     userId: string,
     text: string,
     stillValid?: () => Promise<boolean>,
+    rethrow = false,
 ): Promise<void> => {
     if (!isReplyWindowOpen(delivery)) {
         return;
@@ -400,9 +404,18 @@ const sendFixedText = async (
             return;
         }
 
-        await sendPlatformMessage(delivery, text, messengerKeys);
+        const sent = await sendPlatformMessage(delivery, text, messengerKeys);
+
+        // A refusal (a rate limit, a 5xx) is returned, not thrown: for a send that must be retried it is thrown here.
+        if (rethrow && sent === "not_sent") {
+            throw new Error("The platform did not take the message");
+        }
     } catch (error) {
         console.error(`[Messenger] Failed to send notice on ${delivery.platform}:`, error);
+
+        if (rethrow) {
+            throw error;
+        }
     }
 };
 
@@ -554,7 +567,8 @@ export const answerChatCommand = async (ctx: Pick<ActionCtx, "runQuery">, args: 
     const text = COMMAND_TEXT[args.command](args, connection);
 
     if (text !== undefined) {
-        await sendFixedText(ctx, args, args.userId, text, stillBuiltFrom);
+        // `/new`'s reset is already written when this runs: a send that fails is tried again by the scheduler.
+        await sendFixedText(ctx, args, args.userId, text, stillBuiltFrom, args.command === "new");
     }
 };
 
