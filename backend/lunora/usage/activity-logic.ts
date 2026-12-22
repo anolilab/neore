@@ -114,8 +114,27 @@ export const repliesByOrder = <R extends SavedRowLike>(rows: ReadonlyArray<R>): 
 
 export interface ReplyUsage {
     costMicrodollars: number;
+    /** The thinking part of the output tokens; unset when no step of the reply reported it (unknown, not zero). */
+    reasoningTokens?: number;
     tokens: number;
 }
+
+/**
+ * The thinking part of a model call's output tokens, as the record carries it: absent when the provider reported no breakdown,
+ * so a call with none stays unknown. For a run that bypasses the saved rows (a side question, the daily brief).
+ */
+export const reasoningOfUsage = (usage: { outputTokenDetails?: { reasoningTokens?: number } } | undefined): { reasoningTokens?: number } => {
+    const reasoningTokens = usage?.outputTokenDetails?.reasoningTokens;
+
+    return reasoningTokens === undefined ? {} : { reasoningTokens };
+};
+
+/** Adds `extra` to a row's thinking count, which stays unset while neither is known. */
+const addReasoning = (row: { reasoningTokens?: number }, extra: number | undefined): void => {
+    if (extra !== undefined) {
+        row.reasoningTokens = (row.reasoningTokens ?? 0) + extra;
+    }
+};
 
 /**
  * What one finished run adds: the gateway cost and tokens summed over every
@@ -135,6 +154,7 @@ export const summariseReply = (savedMessages: ReadonlyArray<SavedRowLike>): Repl
     return {
         costMicrodollars: Math.round(cost?.microdollars ?? 0),
         tokens: usage?.totalTokens ?? 0,
+        ...(usage?.reasoningTokens !== undefined && { reasoningTokens: usage.reasoningTokens }),
     };
 };
 
@@ -146,6 +166,7 @@ export interface ReplyUsageArgs {
     at: number;
     costMicrodollars: number;
     date: string;
+    reasoningTokens?: number;
     /** What makes the record idempotent: the reply's first row id, or a key of the run's own. */
     replyKey: string;
     skillKey: string;
@@ -181,6 +202,7 @@ export const replyUsageArgs = (
         skillKey: skillKeyOf(options.skill),
         tokens: usage.tokens,
         userId: options.userId,
+        ...(usage.reasoningTokens !== undefined && { reasoningTokens: usage.reasoningTokens }),
         ...(options.skill && { skillName: options.skill.name }),
         ...(first?.threadId !== undefined && { threadId: first.threadId }),
     };
@@ -222,6 +244,7 @@ export interface AttributionIncrement {
     costMicrodollars: number;
     date: string;
     projectKey: string;
+    reasoningTokens?: number;
     replies: number;
     tokens: number;
 }
@@ -231,6 +254,7 @@ export interface AttributionRow {
     costMicrodollars: number;
     date: string;
     projectKey: string;
+    reasoningTokens?: number;
     replies: number;
     skillKey: typeof PROJECT_SKILL_KEY;
     tokens: number;
@@ -240,7 +264,7 @@ export interface AttributionRow {
 export const attributionRows = (increments: ReadonlyArray<AttributionIncrement>): AttributionRow[] => {
     const rows = new Map<string, AttributionRow>();
 
-    for (const { costMicrodollars, date, projectKey, replies, tokens } of increments) {
+    for (const { costMicrodollars, date, projectKey, reasoningTokens, replies, tokens } of increments) {
         const key = `${date}\u{0}${projectKey}`;
         const current = rows.get(key);
 
@@ -248,8 +272,17 @@ export const attributionRows = (increments: ReadonlyArray<AttributionIncrement>)
             current.costMicrodollars += costMicrodollars;
             current.replies += replies;
             current.tokens += tokens;
+            addReasoning(current, reasoningTokens);
         } else {
-            rows.set(key, { costMicrodollars, date, projectKey, replies, skillKey: PROJECT_SKILL_KEY, tokens });
+            rows.set(key, {
+                costMicrodollars,
+                date,
+                projectKey,
+                replies,
+                skillKey: PROJECT_SKILL_KEY,
+                tokens,
+                ...(reasoningTokens !== undefined && { reasoningTokens }),
+            });
         }
     }
 
@@ -260,6 +293,7 @@ export const attributionRows = (increments: ReadonlyArray<AttributionIncrement>)
 export interface RollupIncrement {
     costMicrodollars: number;
     date: string;
+    reasoningTokens?: number;
     replies: number;
     skillKey: string;
     skillName?: string;
@@ -280,6 +314,7 @@ export const withDayTotals = (increments: ReadonlyArray<RollupIncrement>): Rollu
             current.costMicrodollars += increment.costMicrodollars;
             current.replies += increment.replies;
             current.tokens += increment.tokens;
+            addReasoning(current, increment.reasoningTokens);
 
             if (current.skillName === undefined && increment.skillName !== undefined) {
                 current.skillName = increment.skillName;
@@ -301,6 +336,7 @@ export const withDayTotals = (increments: ReadonlyArray<RollupIncrement>): Rollu
             replies: increment.replies,
             skillKey: TOTAL_SKILL_KEY,
             tokens: increment.tokens,
+            ...(increment.reasoningTokens !== undefined && { reasoningTokens: increment.reasoningTokens }),
         });
     }
 
@@ -449,6 +485,8 @@ export interface ExportedUsageRow {
     project?: string;
     /** The project's title, only where the user can open the project. */
     projectTitle?: string;
+    /** The thinking part of `tokens`, where any reply of the day reported it. */
+    reasoningTokens?: number;
     replies: number;
     skill?: string;
     tokens: number;
@@ -458,16 +496,18 @@ export const exportedUsageRow = (row: {
     costMicrodollars: number;
     date: string;
     projectKey?: string;
+    reasoningTokens?: number;
     replies: number;
     skillKey: string;
     skillName?: string;
     tokens: number;
 }): ExportedUsageRow => {
-    const { costMicrodollars, date, replies, tokens } = row;
+    const { costMicrodollars, date, reasoningTokens, replies, tokens } = row;
+    const thinking = reasoningTokens === undefined ? {} : { reasoningTokens };
 
     return row.projectKey === undefined
-        ? { costMicrodollars, date, replies, skill: row.skillName ?? row.skillKey, tokens }
-        : { costMicrodollars, date, project: row.projectKey, replies, tokens };
+        ? { costMicrodollars, date, ...thinking, replies, skill: row.skillName ?? row.skillKey, tokens }
+        : { costMicrodollars, date, project: row.projectKey, ...thinking, replies, tokens };
 };
 
 /**

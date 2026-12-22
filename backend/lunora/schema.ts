@@ -5145,6 +5145,8 @@ export const schema = defineSchema({
         date: v.string(),
         // The project the reply's thread was in when it was recorded; set only on `__project__` rows.
         projectKey: v.optional(v.string()),
+        // The thinking part of `tokens`, summed over the replies of the day that reported it; unset when none did (unknown, not zero).
+        reasoningTokens: v.optional(v.number()),
         replies: v.number(),
         // `__total__`, `__project__`, `__assistant__`, a skill id, or `draft:<slug>`. See `usage/activity-logic.ts`.
         skillKey: v.string(),

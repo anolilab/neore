@@ -256,7 +256,7 @@ const bookContributor = async (ctx: MutationCtx, reply: { at: number; organizati
 
 /** Adds `increments` to the user's per-day project rows. */
 const addToAttributionRollup = async (ctx: DbCtx, userId: string, increments: ReadonlyArray<AttributionIncrement>, at: number): Promise<void> => {
-    for (const { costMicrodollars, date, projectKey, replies, skillKey, tokens } of attributionRows(increments)) {
+    for (const { costMicrodollars, date, projectKey, reasoningTokens, replies, skillKey, tokens } of attributionRows(increments)) {
         const existing = await ctx.db.usageDaily.findFirst({ where: { date, projectKey, skillKey, userId } });
 
         if (existing) {
@@ -265,9 +265,20 @@ const addToAttributionRollup = async (ctx: DbCtx, userId: string, increments: Re
                 replies: existing.replies + replies,
                 tokens: existing.tokens + tokens,
                 updatedAt: at,
+                ...(reasoningTokens !== undefined && { reasoningTokens: (existing.reasoningTokens ?? 0) + reasoningTokens }),
             });
         } else {
-            await ctx.db.insert("usageDaily", { costMicrodollars, date, projectKey, replies, skillKey, tokens, updatedAt: at, userId });
+            await ctx.db.insert("usageDaily", {
+                costMicrodollars,
+                date,
+                projectKey,
+                replies,
+                skillKey,
+                tokens,
+                updatedAt: at,
+                userId,
+                ...(reasoningTokens !== undefined && { reasoningTokens }),
+            });
         }
     }
 };
@@ -280,7 +291,7 @@ const addToAttributionRollup = async (ctx: DbCtx, userId: string, increments: Re
  */
 export const addToRollup = async (ctx: DbCtx, userId: string, increments: ReadonlyArray<RollupIncrement>, at: number, renames: boolean): Promise<void> => {
     for (const increment of withDayTotals(increments)) {
-        const { costMicrodollars, date, replies, skillKey, skillName, tokens } = increment;
+        const { costMicrodollars, date, reasoningTokens, replies, skillKey, skillName, tokens } = increment;
         const existing = await ctx.db.usageDaily.findFirst({ where: { date, skillKey, userId } });
 
         if (existing) {
@@ -289,6 +300,7 @@ export const addToRollup = async (ctx: DbCtx, userId: string, increments: Readon
                 replies: existing.replies + replies,
                 tokens: existing.tokens + tokens,
                 updatedAt: at,
+                ...(reasoningTokens !== undefined && { reasoningTokens: (existing.reasoningTokens ?? 0) + reasoningTokens }),
                 ...(renames && skillName !== undefined && { skillName }),
             });
         } else {
@@ -300,6 +312,7 @@ export const addToRollup = async (ctx: DbCtx, userId: string, increments: Readon
                 tokens,
                 updatedAt: at,
                 userId,
+                ...(reasoningTokens !== undefined && { reasoningTokens }),
                 ...(skillName !== undefined && { skillName }),
             });
         }
@@ -318,6 +331,7 @@ export const recordReplyUsage = internalMutation
         date: v.string(),
         /** The project could not be read where the record was sent from: count the total now, and file no project. */
         projectUnread: v.optional(v.boolean()),
+        reasoningTokens: v.optional(v.number()),
         replyKey: v.string(),
         /** A record sent by a retry: with the reply's key missing it counts the reply only while the reply is recent. */
         retry: v.optional(v.boolean()),
@@ -342,6 +356,7 @@ export const recordReplyUsage = internalMutation
 
         const costMicrodollars = Math.max(0, Math.round(args.costMicrodollars));
         const tokens = Math.max(0, Math.round(args.tokens));
+        const reasoning = args.reasoningTokens === undefined ? {} : { reasoningTokens: Math.max(0, Math.round(args.reasoningTokens)) };
 
         // A project read by the caller is checked again here: access revoked since that read files none.
         const attributionNow = async (): Promise<Attribution> =>
@@ -359,7 +374,7 @@ export const recordReplyUsage = internalMutation
             await addToAttributionRollup(
                 ctx,
                 args.userId,
-                [{ costMicrodollars, date: args.date, projectKey: attribution.projectKey, replies: 1, tokens }],
+                [{ costMicrodollars, date: args.date, projectKey: attribution.projectKey, replies: 1, tokens, ...reasoning }],
                 args.at,
             );
             await recordOrganizationReply(ctx, {
@@ -383,6 +398,7 @@ export const recordReplyUsage = internalMutation
                         replies: 1,
                         skillKey: args.skillKey,
                         tokens,
+                        ...reasoning,
                         ...(args.skillName !== undefined && { skillName: args.skillName }),
                     },
                 ],
@@ -517,6 +533,7 @@ export const forwardReplyUsage = internalMutation
         date: v.string(),
         /** A retry for the project alone: the reply's total has been sent already. */
         projectRetry: v.optional(v.boolean()),
+        reasoningTokens: v.optional(v.number()),
         replyKey: v.string(),
         skillKey: v.string(),
         skillName: v.optional(v.string()),

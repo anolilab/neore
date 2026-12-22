@@ -37676,6 +37676,12 @@
           "optional": true,
           "unique": false
         },
+        "reasoningTokens": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "replies": {
           "kind": "number",
           "nullable": false,
