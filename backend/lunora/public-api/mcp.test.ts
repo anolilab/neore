@@ -48,6 +48,8 @@ const READ_SCOPES: ApiScopes = { knowledge: ["read"], tasks: ["read"], threads: 
 
 const openThread = { _creationTime: 1, _id: "t1", status: "active", title: "Plan", userId: "user1" };
 
+const storedMemory = { createdAt: 1, memory: "likes tea", pinned: false, type: "preference" };
+
 interface Fixture {
     /** What `getChunksAfter` answers on every read. Default: a finished stream with one chunk. */
     chunks?: { chunks: { text: string }[]; locked?: boolean; pendingRequest?: object; status: string };
@@ -55,6 +57,8 @@ interface Fixture {
     chunksFail?: unknown;
     identity?: object | null;
     limit?: { ok: boolean; retryAfter?: number };
+    /** What `getMemoriesForKey` answers. Default: memory on, the rows whose id is asked. */
+    memory?: { enabled: boolean };
     routes?: ReadonlyArray<RouteDefinition>;
     scopes?: ApiScopes;
     /** What `stopRun` answers, or the error it throws. Default: it stopped the run. */
@@ -135,6 +139,24 @@ const setup = (fixture: Fixture = {}) => {
             case "lib_rate_limiter_mutations:applyRateLimit": {
                 return fixture.limit ?? { ok: true };
             }
+            case "memory_key_reads:getMemoriesForKey": {
+                const enabled = fixture.memory?.enabled ?? true;
+                const { ids } = args as { ids: string[] };
+
+                return {
+                    enabled,
+                    memories: enabled
+                        ? ids
+                              .filter((id) => id !== "gone")
+                              .map((id) => {
+                                  return { ...storedMemory, id };
+                              })
+                        : [],
+                };
+            }
+            case "memory_retrieve:retrieveRelevantMemories": {
+                return [{ memoryId: "m1" }, { memoryId: "m2" }];
+            }
             default: {
                 return null;
             }
@@ -142,7 +164,7 @@ const setup = (fixture: Fixture = {}) => {
     };
     const identity =
         fixture.identity === undefined ? { apiKeyId: "key1", apiKeyScopes: fixture.scopes ?? READ_SCOPES, authMethod: "api_key" } : fixture.identity;
-    const ctx = { auth: { getIdentity: async () => identity, userId: identity ? "user1" : undefined }, runMutation: run, runQuery: run };
+    const ctx = { auth: { getIdentity: async () => identity, userId: identity ? "user1" : undefined }, runAction: run, runMutation: run, runQuery: run };
     const app = new Hono<LunoraHttpEnv>();
 
     app.use("*", async (c, next) => {
@@ -883,5 +905,51 @@ describe("MCP with a real client", () => {
         } finally {
             await client.close();
         }
+    });
+});
+
+describe("memory tools", () => {
+    const MEMORY_SCOPES: ApiScopes = { memories: ["read"] };
+
+    it("are offered to a memories:read key only", async () => {
+        const listed = async (scopes: ApiScopes) => {
+            const body = (await jsonOf(setup({ scopes }).post(rpc("tools/list")))) as { result: { tools: { name: string }[] } };
+
+            return body.result.tools.map((tool) => tool.name);
+        };
+
+        expect(await listed(MEMORY_SCOPES)).toEqual(["search_memories", "get_memory"]);
+        expect(await listed(READ_SCOPES)).not.toContain("search_memories");
+
+        const { calls, result } = await callTool({ scopes: READ_SCOPES }, "search_memories", { q: "tea" });
+
+        expect(result?.isError).toBe(true);
+        expect(result?.structuredContent?.["error"]).toMatchObject({ code: "insufficient_scope" });
+        expect(calls.map((call) => call.name)).not.toContain("memory_retrieve:retrieveRelevantMemories");
+    });
+
+    it("searches the key owner's own memories, with no bot's, cut to the limit", async () => {
+        const { calls, result } = await callTool({ scopes: MEMORY_SCOPES }, "search_memories", { limit: 1, q: "tea" });
+
+        expect(result?.structuredContent?.["data"]).toEqual([{ ...storedMemory, confidence: null, id: "m1", importance: null, updatedAt: null }]);
+        expect(calls.find((call) => call.name === "memory_retrieve:retrieveRelevantMemories")?.args).toEqual({
+            limit: 10,
+            search: true,
+            searchText: "tea",
+            userId: "user1",
+        });
+    });
+
+    it("makes no search while memory is off, and says why", async () => {
+        const { calls, result } = await callTool({ memory: { enabled: false }, scopes: MEMORY_SCOPES }, "search_memories", { q: "tea" });
+
+        expect(result?.structuredContent?.["error"]).toMatchObject({ code: "forbidden" });
+        expect(calls.map((call) => call.name)).not.toContain("memory_retrieve:retrieveRelevantMemories");
+    });
+
+    it("answers not_found for a memory the key may not read", async () => {
+        const { result } = await callTool({ scopes: MEMORY_SCOPES }, "get_memory", { memoryId: "gone" });
+
+        expect(result?.structuredContent?.["error"]).toMatchObject({ code: "not_found" });
     });
 });
