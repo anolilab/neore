@@ -114,7 +114,7 @@ describe("obtainAccessToken", () => {
         const { ctx } = fakeCtx({ current: grant.encryptedTokens });
         const fetch = vi.fn<OAuthFetch>();
 
-        await expect(obtainAccessToken(ctx, grant, fetch)).resolves.toStrictEqual({ accessToken: "at" });
+        await expect(obtainAccessToken(ctx, grant, fetch)).resolves.toStrictEqual({ accessToken: "at", encryptedTokens: expect.any(String) });
         expect(fetch).not.toHaveBeenCalled();
     });
 
@@ -125,6 +125,7 @@ describe("obtainAccessToken", () => {
 
         await expect(obtainAccessToken(ctx, grant, tokenFetch({ access_token: "new", expires_in: 3600, refresh_token: "rt2" }))).resolves.toStrictEqual({
             accessToken: "new",
+            encryptedTokens: expect.any(String),
         });
         await expect(decryptConnectorTokens(stored.current)).resolves.toStrictEqual({ accessToken: "new", refreshToken: "rt2" });
     });
@@ -147,6 +148,7 @@ describe("obtainAccessToken", () => {
             obtainAccessToken(fakeCtx(stored).ctx, grant, tokenFetch({ access_token: "loser", expires_in: 3600, refresh_token: "rt-loser" })),
         ).resolves.toStrictEqual({
             accessToken: "winner",
+            encryptedTokens: expect.any(String),
         });
         expect(stored.current).toBe(winner);
     });
@@ -157,6 +159,7 @@ describe("obtainAccessToken", () => {
 
         await expect(obtainAccessToken(fakeCtx({ current: rotated }).ctx, grant, tokenFetch({ error: "invalid_grant" }, 400))).resolves.toStrictEqual({
             accessToken: "rotated",
+            encryptedTokens: expect.any(String),
         });
     });
 
@@ -184,6 +187,7 @@ describe("obtainAccessToken", () => {
 
         await expect(obtainAccessToken(fakeCtx({ current: grant.encryptedTokens }).ctx, grant, failing)).resolves.toStrictEqual({
             accessToken: "old",
+            encryptedTokens: expect.any(String),
             stale: true,
         });
     });
@@ -204,6 +208,7 @@ describe("forced refresh (the server just answered 401)", () => {
             obtainAccessToken(fakeCtx(stored).ctx, grant, tokenFetch({ access_token: "new", expires_in: 3600 }), { force: true }),
         ).resolves.toStrictEqual({
             accessToken: "new",
+            encryptedTokens: expect.any(String),
         });
     });
 

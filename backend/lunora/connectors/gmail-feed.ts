@@ -752,6 +752,8 @@ const readGmailInboxUnbounded = async (
         throw new Error(NOT_SIGNED_IN);
     }
 
+    hooks.pairUsed(outcome.encryptedTokens);
+
     const server = withBearer(
         { connectorSlug: grant.slug, enabled: true, name: grant.name, oauth, protocol: grant.mcpProtocol, url: grant.mcpUrl },
         outcome.accessToken,

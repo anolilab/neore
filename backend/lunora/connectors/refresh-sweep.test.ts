@@ -258,7 +258,7 @@ describe("a run and the sweep refreshing one grant at once", () => {
 
         // The sweep finds a run mid-exchange and the grant's own token still alive: it changes nothing.
         await expect(sweep).resolves.toBe("transient");
-        await expect(run).resolves.toStrictEqual({ accessToken: "a1" });
+        await expect(run).resolves.toStrictEqual({ accessToken: "a1", encryptedTokens: expect.any(String) });
         expect(reached).toStrictEqual(["run"]);
         expect(world.provider.exchanges).toBe(1);
         expect(world.provider.rejected).toBe(0);
@@ -283,7 +283,7 @@ describe("a run and the sweep refreshing one grant at once", () => {
         gates.sweep.resolve();
 
         // The run takes the token it holds, which still lives, instead of sending the refresh token a second time.
-        await expect(run).resolves.toStrictEqual({ accessToken: "a0", stale: true });
+        await expect(run).resolves.toStrictEqual({ accessToken: "a0", encryptedTokens: expect.any(String), stale: true });
         await expect(sweep).resolves.toBe("refreshed");
         expect(reached).toStrictEqual(["sweep"]);
         expect(world.provider.exchanges).toBe(1);
@@ -310,7 +310,7 @@ describe("a run and the sweep refreshing one grant at once", () => {
             },
         });
 
-        expect(run).toStrictEqual({ accessToken: "a1" });
+        expect(run).toStrictEqual({ accessToken: "a1", encryptedTokens: expect.any(String) });
         expect(world.provider.exchanges).toBe(1);
         expect(world.row.signedOut).toBe(0);
     });
@@ -721,7 +721,13 @@ describe("markConnectorStatus with the ciphertext that failed", () => {
 
 describe("the refusal handler of a grant's oauth hooks", () => {
     // The hooks run in an action, which reaches storage only through these two procedures.
-    const procedures: Record<string, unknown> = { getCurrentEncryptedTokens, markConnectorStatus };
+    const procedures: Record<string, unknown> = {
+        claimRefreshLease,
+        getCurrentEncryptedTokens,
+        markConnectorStatus,
+        releaseRefreshLease,
+        storeRefreshedTokens,
+    };
     const ctx = {
         runMutation: async (reference: { __lunoraRef: string }, args: unknown) => await mutate(procedures[procedureName(reference)], args),
         runQuery: async (reference: { __lunoraRef: string }, args: unknown) =>
@@ -751,6 +757,66 @@ describe("the refusal handler of a grant's oauth hooks", () => {
             serverUrl: "https://mcp.example.com/mcp",
             userId: "alice",
         });
+        await hooks.markExpired();
+
+        expect(await fieldOf("mcpServerGrants", id, "status")).toBe("connected");
+        expect(await fieldOf("mcpServerGrants", id, "encryptedTokens")).toBe("c1:signed-in-again");
+    });
+});
+
+describe("a refusal after a forced refresh", () => {
+    it("is about the pair that produced the token, even when a sign-in lands before the row is read again", async () => {
+        const first = await encryptConnectorTokens({ accessToken: "a0", refreshToken: "r0" });
+        const id = await insertServerGrant({ encryptedTokens: first, serverName: "Linear" });
+        let signedIn = false;
+        let reads = 0;
+
+        const signIn = async () => {
+            if (signedIn) {
+                return;
+            }
+
+            signedIn = true;
+            await mutate(saveMcpServerGrant, {
+                encryptedTokens: "c1:signed-in-again",
+                hasRefreshToken: true,
+                oauthClient,
+                scopes: [],
+                serverName: "Linear",
+                serverUrl: "https://mcp.example.com/mcp",
+                userId: "alice",
+            });
+        };
+        const procedures: Record<string, unknown> = {
+            claimRefreshLease,
+            getCurrentEncryptedTokens,
+            markConnectorStatus,
+            releaseRefreshLease,
+            storeRefreshedTokens,
+        };
+        // The sign-in lands at the second read of the row: where a read after the refresh would have taken it for the refreshed pair.
+        const ctx = {
+            runMutation: async (reference: { __lunoraRef: string }, args: unknown) => await mutate(procedures[procedureName(reference)], args),
+            runQuery: async (reference: { __lunoraRef: string }, args: unknown) => {
+                reads += 1;
+
+                if (reads === 2) {
+                    await signIn();
+                }
+
+                return await harness.run(async (context: any) => await context.runQuery(procedures[procedureName(reference)], args));
+            },
+        } as unknown as Parameters<typeof oauthHooksFor>[0];
+        const provider = async () => Response.json({ access_token: "a1", expires_in: 3600, refresh_token: "r1", token_type: "Bearer" });
+        const hooks = oauthHooksFor(
+            ctx,
+            { encryptedTokens: first, oauthClient, ref: { id, table: "mcpServerGrants" } as never },
+            "Sign in to Linear again",
+            provider,
+        );
+
+        await expect(hooks.refresh()).resolves.toBe("a1");
+        await signIn();
         await hooks.markExpired();
 
         expect(await fieldOf("mcpServerGrants", id, "status")).toBe("connected");

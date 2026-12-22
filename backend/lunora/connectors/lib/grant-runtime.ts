@@ -62,8 +62,12 @@ export interface ConnectorGrant extends GrantRecord {
     slug: string;
 }
 
-/** `stale` marks the token of a grant whose refresh failed for a transient reason: usable while it lives, but not renewed. */
-export type RefreshOutcome = { accessToken: string; stale?: true } | { error: string; expired: boolean; revoked?: true };
+/**
+ * A token comes with the ciphertext of the pair that produced it (`encryptedTokens`): what a later refusal of that token is a
+ * verdict about, so a status write for it applies only while the row still holds exactly that pair. `stale` marks the token of a
+ * grant whose refresh failed for a transient reason: usable while it lives, but not renewed.
+ */
+export type RefreshOutcome = { accessToken: string; encryptedTokens: string; stale?: true } | { error: string; expired: boolean; revoked?: true };
 
 export interface ObtainOptions {
     force?: boolean;
@@ -137,13 +141,13 @@ const refreshOrReuse = async (
     const now = Date.now();
 
     if (!force && !needsRefresh(grant.tokenExpiresAt, now, options.skewMs)) {
-        return { accessToken: tokens.accessToken };
+        return { accessToken: tokens.accessToken, encryptedTokens: grant.encryptedTokens };
     }
 
     if (!tokens.refreshToken) {
         return force || (grant.tokenExpiresAt !== undefined && grant.tokenExpiresAt <= now)
             ? { error: "Access expired; reconnect this connector", expired: true }
-            : { accessToken: tokens.accessToken };
+            : { accessToken: tokens.accessToken, encryptedTokens: grant.encryptedTokens };
     }
 
     // Only an explicit refusal means another caller holds the exchange; anything else is the claim.
@@ -173,13 +177,13 @@ const refreshOrReuse = async (
         });
 
         if (result.applied || !result.current) {
-            return { accessToken: refreshed.accessToken };
+            return { accessToken: refreshed.accessToken, encryptedTokens };
         }
 
         // Someone else refreshed first; theirs is the pair the provider now honours.
         const winner = await decryptConnectorTokens(result.current);
 
-        return { accessToken: winner.accessToken };
+        return { accessToken: winner.accessToken, encryptedTokens: result.current };
     } catch (error) {
         await releaseLease(ctx, grant.ref);
 
@@ -189,7 +193,7 @@ const refreshOrReuse = async (
             if (current && current !== grant.encryptedTokens) {
                 const rotated = await decryptConnectorTokens(current);
 
-                return { accessToken: rotated.accessToken };
+                return { accessToken: rotated.accessToken, encryptedTokens: current };
             }
 
             // `revoked` is the provider's own refusal, as against credentials this deploy cannot read.
@@ -200,7 +204,7 @@ const refreshOrReuse = async (
 
         // Transient: keep the grant, and use the old token while it still lives.
         return !force && grant.tokenExpiresAt !== undefined && grant.tokenExpiresAt > now
-            ? { accessToken: tokens.accessToken, stale: true }
+            ? { accessToken: tokens.accessToken, encryptedTokens: grant.encryptedTokens, stale: true }
             : { error: message, expired: false };
     }
 };
@@ -240,14 +244,14 @@ const takeWhoeverIsRefreshing = async (
             try {
                 const rotated = await decryptConnectorTokens(current);
 
-                return { accessToken: rotated.accessToken };
+                return { accessToken: rotated.accessToken, encryptedTokens: current };
             } catch {
                 return { error: "Stored credentials could not be decrypted; reconnect this connector", expired: true };
             }
         }
 
         if (!state.force && grant.tokenExpiresAt !== undefined && grant.tokenExpiresAt > state.now) {
-            return { accessToken: state.tokens.accessToken, stale: true };
+            return { accessToken: state.tokens.accessToken, encryptedTokens: grant.encryptedTokens, stale: true };
         }
 
         if (attempt >= LEASE_POLLS) {
@@ -282,7 +286,7 @@ export const oauthHooksFor = (
     grant: GrantRecord,
     reconnectHint: string,
     fetchImpl: OAuthFetch = defaultOAuthFetch,
-): MCPServerOAuth => {
+): MCPServerOAuth & { pairUsed: (encryptedTokens: string) => void } => {
     // The ciphertext the grant held when this hook last used it: what a refusal is a verdict about. A person who signs in
     // again between the refusal and this write replaces it, and their new credentials must not be marked.
     let tried = grant.encryptedTokens;
@@ -293,6 +297,10 @@ export const oauthHooksFor = (
 
     return {
         markExpired,
+        // For a caller that obtained the bearer token before building the hooks: the pair that produced it.
+        pairUsed: (encryptedTokens) => {
+            tried = encryptedTokens;
+        },
         reconnectHint,
         refresh: async () => {
             const current = await ctx.runQuery(internal.connectors.store.getCurrentEncryptedTokens, { grant: grant.ref });
@@ -311,8 +319,8 @@ export const oauthHooksFor = (
                 return null;
             }
 
-            // The token handed back is the one a later refusal is about, and it is the one now stored.
-            tried = (await ctx.runQuery(internal.connectors.store.getCurrentEncryptedTokens, { grant: grant.ref })) ?? tried;
+            // The pair that produced this token, never a later read of the row: a sign-in in between would be mistaken for it.
+            tried = outcome.encryptedTokens;
 
             return outcome.accessToken;
         },
@@ -349,7 +357,7 @@ export const getConnectorMcpServers = async (
                     enabled: true,
                     headers: [{ key: "Authorization", value: `Bearer ${outcome.accessToken}` }],
                     name: grant.name,
-                    oauth: oauthHooksFor(ctx, grant, `Reconnect ${grant.name} in Settings → Connectors`),
+                    oauth: oauthHooksFor(ctx, { ...grant, encryptedTokens: outcome.encryptedTokens }, `Reconnect ${grant.name} in Settings → Connectors`),
                     protocol: grant.mcpProtocol,
                     url: grant.mcpUrl,
                 };
@@ -464,7 +472,7 @@ export const withMcpServerGrants = async (
                     ...(server.headers ?? []).filter((header) => header.key.toLowerCase() !== "authorization"),
                     { key: "Authorization", value: `Bearer ${outcome.accessToken}` },
                 ],
-                oauth: oauthHooksFor(ctx, record, reconnectHint, fetchImpl),
+                oauth: oauthHooksFor(ctx, { ...record, encryptedTokens: outcome.encryptedTokens }, reconnectHint, fetchImpl),
             };
         }),
     );
