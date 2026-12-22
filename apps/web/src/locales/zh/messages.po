@@ -789,7 +789,7 @@ msgstr "已完成 {0}/{1} 个任务"
 msgid "{0} of {MAX_PARALLEL} selected"
 msgstr "已选择 {0}/{MAX_PARALLEL} 个"
 
-#. placeholder {0}: referenceImageIds.length
+#. placeholder {0}: attachedReferences.length
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "{0} of {MAX_REFERENCE_IMAGES} references selected"
 msgstr "已选择 {0}/{MAX_REFERENCE_IMAGES} 张参考图"
@@ -5275,6 +5275,7 @@ msgstr "自动"
 #: src/features/chat/thread/composer-model-selector.tsx
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 #: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
@@ -6884,6 +6885,10 @@ msgstr "修改密码"
 msgid "Change the pinned goal: {0}"
 msgstr "更改置顶目标：{0}"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Change the prompt and settings, then use them in the composer"
+msgstr "修改提示词和设置，然后在输入框中使用"
+
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Change tone"
 msgstr "更改语气"
@@ -7421,14 +7426,13 @@ msgstr "影院工作室"
 msgid "cinematic"
 msgstr "电影感"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Cinematic"
 msgstr "电影感"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Cinematic (ultra-wide)"
 msgstr "电影感（超宽）"
 
@@ -10935,8 +10939,8 @@ msgid "Customize"
 msgstr "自定义"
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "Customize and regenerate"
-msgstr "自定义并重新生成"
+#~ msgid "Customize and regenerate"
+#~ msgstr "自定义并重新生成"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Customize keyboard shortcuts for common actions. Click \"Record\" and press your desired key combination."
@@ -17152,7 +17156,6 @@ msgstr "为创意写作故事构思点子"
 msgid "Generate image"
 msgstr "生成图像"
 
-#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/workflow/templates/index.ts
 msgid "Generate Image"
 msgstr "生成图像"
@@ -17181,7 +17184,6 @@ msgstr "为 2025 年构思独特的商业点子"
 msgid "Generate video"
 msgstr "生成视频"
 
-#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/workflow/templates/index.ts
 msgid "Generate Video"
 msgstr "生成视频"
@@ -18709,6 +18711,7 @@ msgstr "插画"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/image-gallery/thread-image-gallery.tsx
 #: src/features/chat/pins/document-pin-body.tsx
+#: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
 #: src/features/marketing/components/landing-footer.tsx
@@ -19127,7 +19130,7 @@ msgstr "优化"
 msgid "Improve layout"
 msgstr "改进布局"
 
-#. placeholder {0}: styleLabels.user[style].label
+#. placeholder {0}: styleLabels.user[styleOverride ?? style].label
 #: src/features/chat/prompt-improvement/components/composer-prompt-improvement-button.tsx
 msgid "Improve prompt with AI ({0})"
 msgstr "用 AI 优化提示词（{0}）"
@@ -20290,23 +20293,22 @@ msgstr "已降落"
 msgid "Landscape"
 msgstr "横向"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (2x wide)"
 msgstr "横向（2 倍宽）"
 
-#: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (photo)"
 msgstr "横向（照片）"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Landscape (standard)"
 msgstr "横向（标准）"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (ultra-wide)"
 msgstr "横向（超宽）"
 
@@ -20315,7 +20317,7 @@ msgstr "横向（超宽）"
 msgid "Landscape (wide)"
 msgstr "横向（宽）"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (widescreen)"
 msgstr "横向（宽屏）"
 
@@ -22151,8 +22153,8 @@ msgstr "超大规模"
 msgid "Massive 235B MoE model from Alibaba"
 msgstr "Alibaba 的超大 235B MoE 模型"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Match input"
 msgstr "与输入一致"
 
@@ -28019,33 +28021,32 @@ msgstr "端口"
 msgid "Portrait"
 msgstr "纵向"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (2x tall)"
 msgstr "纵向（2 倍高）"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (mobile)"
 msgstr "纵向（手机）"
 
-#: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (photo)"
 msgstr "纵向（照片）"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Portrait (standard)"
 msgstr "纵向（标准）"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Portrait (tall)"
 msgstr "纵向（高）"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (ultra-tall)"
 msgstr "纵向（超高）"
 
@@ -31190,6 +31191,10 @@ msgstr "撤销链接会删除仍在等待的 {waitingCount, plural, other {# 条
 #: src/features/auth/components/settings/security/session-cell.tsx
 msgid "Revoking..."
 msgstr "正在撤销..."
+
+#: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
+msgid "Rewrites the prompt for an image model: subject, setting, light, camera, mood and style."
+msgstr "为图像模型改写提示词：主体、场景、光线、镜头、氛围和风格。"
 
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
 msgid "Rewrites your system prompt using a structured template (role, rules, workflows). The model treats your input as evidence to optimize, not as a task to execute."
@@ -34534,8 +34539,8 @@ msgid "sql"
 msgstr "sql"
 
 #: src/features/canvas/components/design-preset-selector.tsx
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Square"
 msgstr "方形"
@@ -41385,6 +41390,10 @@ msgstr "使用五个 cron 字段，例如“0 9 * * 1”表示每周一 09:00 UT
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Chat"
 msgstr "在聊天中使用"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Use in composer"
+msgstr "在输入框中使用"
 
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Temp Chat"

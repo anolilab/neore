@@ -1,3 +1,4 @@
+import { REFERENCE_MEDIA_CAPS } from "@neore/ai/models";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 
@@ -271,5 +272,76 @@ describe("chatInputValidationMiddleware — shapes the cases above do not reach"
         const res = await post(app, "/v1/chat", { model: "gpt-4o-mini", referenceImages: [42] });
 
         expect(res.status).toBe(400);
+    });
+});
+
+describe("chatInputValidationMiddleware — referenceIds", () => {
+    const chatApp = buildApp("/v1/chat");
+    const mediaApp = buildApp("/v1/chat/media");
+    const validMessageId = "k57abcd1234efgh5678ijklmn90";
+    const withIds = (referenceIds: unknown) => {
+        return { model: "gpt-4o-mini", referenceIds };
+    };
+
+    it("accepts a vault row's id and an image of the chat's own messages, in any mix", async () => {
+        for (const referenceIds of [["file:abc"], ["doc:a-b_c"], ["msg:k57abc:0"], ["msg:k57abc:12", "file:abc", "msg:k57abc:123"]]) {
+            const res = await post(chatApp, "/v1/chat", withIds(referenceIds));
+
+            expect(res.status).toBe(200);
+        }
+    });
+
+    it("accepts the same ids in a media request's streamingConfig", async () => {
+        const res = await post(mediaApp, "/v1/chat/media", {
+            messageId: validMessageId,
+            streamingConfig: {
+                contentType: "image",
+                model: "gpt-image-1",
+                referenceIds: ["msg:k57abc:1"],
+                referenceImages: ["https://files.example.com/a.png"],
+            },
+        });
+
+        expect(res.status).toBe(200);
+    });
+
+    it.each([
+        "msg:x",
+        "msg:x:-1",
+        "msg:x:1234",
+        "msg::1",
+        "msg:x:1:2",
+        "MSG:x:1",
+        "msg:x:1.5",
+        "msg:x:",
+        "msg:x y:1",
+        "msg:x:+1",
+        "msg:x:１",
+        "file:",
+        "other:x",
+        "x",
+    ])("refuses %s", async (id) => {
+        const res = await post(chatApp, "/v1/chat", withIds([id]));
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({ error: "Invalid referenceIds format" });
+    });
+
+    it("refuses an id longer than the backend takes, a non-string and a non-array", async () => {
+        for (const referenceIds of [[`msg:${"a".repeat(130)}:0`], [42], "msg:x:1", { 0: "msg:x:1" }]) {
+            const res = await post(chatApp, "/v1/chat", withIds(referenceIds));
+
+            expect(res.status).toBe(400);
+        }
+    });
+
+    it("still caps the list: the most any model takes passes, one more does not", async () => {
+        const ids = (count: number) => Array.from({ length: count }, (_, position) => `msg:k57abc:${position}`);
+
+        const atCap = await post(chatApp, "/v1/chat", withIds(ids(REFERENCE_MEDIA_CAPS.images)));
+        const overCap = await post(chatApp, "/v1/chat", withIds(ids(REFERENCE_MEDIA_CAPS.images + 1)));
+
+        expect(atCap.status).toBe(200);
+        expect(overCap.status).toBe(400);
     });
 });

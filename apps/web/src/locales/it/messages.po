@@ -789,7 +789,7 @@ msgstr "{0} di {1} attività completate"
 msgid "{0} of {MAX_PARALLEL} selected"
 msgstr "{0} di {MAX_PARALLEL} selezionati"
 
-#. placeholder {0}: referenceImageIds.length
+#. placeholder {0}: attachedReferences.length
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "{0} of {MAX_REFERENCE_IMAGES} references selected"
 msgstr "{0} di {MAX_REFERENCE_IMAGES} riferimenti selezionati"
@@ -5275,6 +5275,7 @@ msgstr "auto"
 #: src/features/chat/thread/composer-model-selector.tsx
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 #: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
@@ -6884,6 +6885,10 @@ msgstr "Cambia password"
 msgid "Change the pinned goal: {0}"
 msgstr "Modifica l’obiettivo fissato: {0}"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Change the prompt and settings, then use them in the composer"
+msgstr "Modifica il prompt e le impostazioni, poi usali nel campo di input"
+
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Change tone"
 msgstr "Cambia tono"
@@ -7421,14 +7426,13 @@ msgstr "Cinema Studio"
 msgid "cinematic"
 msgstr "cinematografico"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Cinematic"
 msgstr "Cinematografico"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Cinematic (ultra-wide)"
 msgstr "Cinematografico (ultra-wide)"
 
@@ -10935,8 +10939,8 @@ msgid "Customize"
 msgstr "Personalizza"
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "Customize and regenerate"
-msgstr "Personalizza e rigenera"
+#~ msgid "Customize and regenerate"
+#~ msgstr "Personalizza e rigenera"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Customize keyboard shortcuts for common actions. Click \"Record\" and press your desired key combination."
@@ -17152,7 +17156,6 @@ msgstr "Trova idee per un racconto di scrittura creativa"
 msgid "Generate image"
 msgstr "Genera immagine"
 
-#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/workflow/templates/index.ts
 msgid "Generate Image"
 msgstr "Genera immagine"
@@ -17181,7 +17184,6 @@ msgstr "Trova idee di business originali per il 2025"
 msgid "Generate video"
 msgstr "Genera video"
 
-#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/workflow/templates/index.ts
 msgid "Generate Video"
 msgstr "Genera video"
@@ -18709,6 +18711,7 @@ msgstr "illustrazione"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/image-gallery/thread-image-gallery.tsx
 #: src/features/chat/pins/document-pin-body.tsx
+#: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
 #: src/features/marketing/components/landing-footer.tsx
@@ -19127,7 +19130,7 @@ msgstr "Migliora"
 msgid "Improve layout"
 msgstr "Migliora il layout"
 
-#. placeholder {0}: styleLabels.user[style].label
+#. placeholder {0}: styleLabels.user[styleOverride ?? style].label
 #: src/features/chat/prompt-improvement/components/composer-prompt-improvement-button.tsx
 msgid "Improve prompt with AI ({0})"
 msgstr "Migliora il prompt con l'IA ({0})"
@@ -20290,23 +20293,22 @@ msgstr "Atterrato"
 msgid "Landscape"
 msgstr "Orizzontale"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (2x wide)"
 msgstr "Orizzontale (2x largo)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (photo)"
 msgstr "Orizzontale (foto)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Landscape (standard)"
 msgstr "Orizzontale (standard)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (ultra-wide)"
 msgstr "Orizzontale (ultra-wide)"
 
@@ -20315,7 +20317,7 @@ msgstr "Orizzontale (ultra-wide)"
 msgid "Landscape (wide)"
 msgstr "Orizzontale (largo)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (widescreen)"
 msgstr "Orizzontale (widescreen)"
 
@@ -22151,8 +22153,8 @@ msgstr "enorme"
 msgid "Massive 235B MoE model from Alibaba"
 msgstr "Enorme modello MoE da 235B di Alibaba"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Match input"
 msgstr "Come l’input"
 
@@ -28019,33 +28021,32 @@ msgstr "Porta"
 msgid "Portrait"
 msgstr "Verticale"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (2x tall)"
 msgstr "Verticale (2x alto)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (mobile)"
 msgstr "Verticale (mobile)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (photo)"
 msgstr "Verticale (foto)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Portrait (standard)"
 msgstr "Verticale (standard)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Portrait (tall)"
 msgstr "Verticale (alto)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (ultra-tall)"
 msgstr "Verticale (ultra-alto)"
 
@@ -31190,6 +31191,10 @@ msgstr "Revocando il link {waitingCount, plural, one {viene eliminato il # messa
 #: src/features/auth/components/settings/security/session-cell.tsx
 msgid "Revoking..."
 msgstr "Revoca in corso..."
+
+#: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
+msgid "Rewrites the prompt for an image model: subject, setting, light, camera, mood and style."
+msgstr "Riscrive il prompt per un modello di immagini: soggetto, ambientazione, luce, camera, atmosfera e stile."
 
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
 msgid "Rewrites your system prompt using a structured template (role, rules, workflows). The model treats your input as evidence to optimize, not as a task to execute."
@@ -34534,8 +34539,8 @@ msgid "sql"
 msgstr "sql"
 
 #: src/features/canvas/components/design-preset-selector.tsx
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Square"
 msgstr "Quadrato"
@@ -41385,6 +41390,10 @@ msgstr "Usa cinque campi cron, ad es. \"0 9 * * 1\" per il lunedì alle 09:00 UT
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Chat"
 msgstr "Usa in chat"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Use in composer"
+msgstr "Usa nel campo di input"
 
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Temp Chat"

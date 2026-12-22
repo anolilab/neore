@@ -63,6 +63,7 @@ import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { composerDraftFrom, draftFromField, markComposerDraft } from "@/features/chat/core/utils/draft-origin";
 import { isSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import ComposerPromptImprovementButton from "@/features/chat/prompt-improvement/components/composer-prompt-improvement-button";
+import type { UserOptimizerStyle } from "@/features/chat/prompt-improvement/lib/optimizer-client";
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
 import { COMPOSER_ONLY, focusComposerWhenMounted } from "@/features/chat/split/focus-composer";
 import { paneFocusEpoch, restoreLiveComposerFor } from "@/features/chat/split/pane-state";
@@ -239,6 +240,10 @@ interface ComposerInputProps {
     /** Compact mode - hides attachment button */
     compact?: boolean;
     disabled?: boolean;
+    /** Whether the improve-prompt button may show here: text and image mode (its panel exists nowhere else). */
+    improvePrompt?: boolean;
+    /** The style the button improves with, in place of the person's chosen one: the image style in image mode. */
+    improveStyle?: UserOptimizerStyle;
     maxRows?: number;
     /** Called when the draw button is clicked — caller controls the draw panel visibility */
     onOpenDraw?: () => void;
@@ -775,6 +780,8 @@ const ComposerInput = ({
     compact = false,
     suggestPrompt = true,
     disabled = false,
+    improvePrompt = true,
+    improveStyle,
     maxRows = 5,
     onOpenDraw,
     onSubmit: onSubmitProp,
@@ -2506,7 +2513,7 @@ const ComposerInput = ({
                     compact ? undefined : (
                         <>
                             {!onSubmitOverride && <VoiceModeButton disabled={disabled} />}
-                            <ComposerPromptImprovementButton threadId={threadId} />
+                            <ComposerPromptImprovementButton enabled={improvePrompt} styleOverride={improveStyle} threadId={threadId} />
                         </>
                     )
                 }

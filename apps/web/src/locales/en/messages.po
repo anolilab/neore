@@ -788,7 +788,7 @@ msgstr "{0} of {1} tasks done"
 msgid "{0} of {MAX_PARALLEL} selected"
 msgstr "{0} of {MAX_PARALLEL} selected"
 
-#. placeholder {0}: referenceImageIds.length
+#. placeholder {0}: attachedReferences.length
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "{0} of {MAX_REFERENCE_IMAGES} references selected"
 msgstr "{0} of {MAX_REFERENCE_IMAGES} references selected"
@@ -5274,6 +5274,7 @@ msgstr "auto"
 #: src/features/chat/thread/composer-model-selector.tsx
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 #: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
@@ -6883,6 +6884,10 @@ msgstr "Change Password"
 msgid "Change the pinned goal: {0}"
 msgstr "Change the pinned goal: {0}"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Change the prompt and settings, then use them in the composer"
+msgstr "Change the prompt and settings, then use them in the composer"
+
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Change tone"
 msgstr "Change tone"
@@ -7420,14 +7425,13 @@ msgstr "Cinema Studio"
 msgid "cinematic"
 msgstr "cinematic"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Cinematic"
 msgstr "Cinematic"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Cinematic (ultra-wide)"
 msgstr "Cinematic (ultra-wide)"
 
@@ -10938,8 +10942,8 @@ msgid "Customize"
 msgstr "Customize"
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "Customize and regenerate"
-msgstr "Customize and regenerate"
+#~ msgid "Customize and regenerate"
+#~ msgstr "Customize and regenerate"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Customize keyboard shortcuts for common actions. Click \"Record\" and press your desired key combination."
@@ -17155,7 +17159,6 @@ msgstr "Generate ideas for a creative writing story"
 msgid "Generate image"
 msgstr "Generate image"
 
-#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/workflow/templates/index.ts
 msgid "Generate Image"
 msgstr "Generate Image"
@@ -17184,7 +17187,6 @@ msgstr "Generate unique business ideas for 2025"
 msgid "Generate video"
 msgstr "Generate video"
 
-#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/workflow/templates/index.ts
 msgid "Generate Video"
 msgstr "Generate Video"
@@ -18712,6 +18714,7 @@ msgstr "illustration"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/image-gallery/thread-image-gallery.tsx
 #: src/features/chat/pins/document-pin-body.tsx
+#: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
 #: src/features/marketing/components/landing-footer.tsx
@@ -19130,7 +19133,7 @@ msgstr "Improve"
 msgid "Improve layout"
 msgstr "Improve layout"
 
-#. placeholder {0}: styleLabels.user[style].label
+#. placeholder {0}: styleLabels.user[styleOverride ?? style].label
 #: src/features/chat/prompt-improvement/components/composer-prompt-improvement-button.tsx
 msgid "Improve prompt with AI ({0})"
 msgstr "Improve prompt with AI ({0})"
@@ -20293,23 +20296,22 @@ msgstr "Landed"
 msgid "Landscape"
 msgstr "Landscape"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (2x wide)"
 msgstr "Landscape (2x wide)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (photo)"
 msgstr "Landscape (photo)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Landscape (standard)"
 msgstr "Landscape (standard)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (ultra-wide)"
 msgstr "Landscape (ultra-wide)"
 
@@ -20318,7 +20320,7 @@ msgstr "Landscape (ultra-wide)"
 msgid "Landscape (wide)"
 msgstr "Landscape (wide)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (widescreen)"
 msgstr "Landscape (widescreen)"
 
@@ -22154,8 +22156,8 @@ msgstr "massive"
 msgid "Massive 235B MoE model from Alibaba"
 msgstr "Massive 235B MoE model from Alibaba"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Match input"
 msgstr "Match input"
 
@@ -28022,33 +28024,32 @@ msgstr "Port"
 msgid "Portrait"
 msgstr "Portrait"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (2x tall)"
 msgstr "Portrait (2x tall)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (mobile)"
 msgstr "Portrait (mobile)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (photo)"
 msgstr "Portrait (photo)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Portrait (standard)"
 msgstr "Portrait (standard)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Portrait (tall)"
 msgstr "Portrait (tall)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (ultra-tall)"
 msgstr "Portrait (ultra-tall)"
 
@@ -31193,6 +31194,10 @@ msgstr "Revoking the link deletes {waitingCount, plural, one {the # guest messag
 #: src/features/auth/components/settings/security/session-cell.tsx
 msgid "Revoking..."
 msgstr "Revoking..."
+
+#: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
+msgid "Rewrites the prompt for an image model: subject, setting, light, camera, mood and style."
+msgstr "Rewrites the prompt for an image model: subject, setting, light, camera, mood and style."
 
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
 msgid "Rewrites your system prompt using a structured template (role, rules, workflows). The model treats your input as evidence to optimize, not as a task to execute."
@@ -34537,8 +34542,8 @@ msgid "sql"
 msgstr "sql"
 
 #: src/features/canvas/components/design-preset-selector.tsx
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Square"
 msgstr "Square"
@@ -41388,6 +41393,10 @@ msgstr "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Chat"
 msgstr "Use in Chat"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Use in composer"
+msgstr "Use in composer"
 
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Temp Chat"

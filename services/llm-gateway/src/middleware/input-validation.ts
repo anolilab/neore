@@ -9,7 +9,7 @@
  *
  * Applied before route-specific Zod validation to reject obviously bad requests early.
  */
-import { REFERENCE_MEDIA_CAPS } from "@neore/ai/models";
+import { isReferenceId, REFERENCE_MEDIA_CAPS } from "@neore/ai/models";
 import { createMiddleware } from "hono/factory";
 
 import type { HonoEnv } from "../env.js";
@@ -56,9 +56,6 @@ interface InternalRequestBody {
     modelId?: unknown;
     system?: unknown;
 }
-
-/** The picker's id for a reference image: `file:<id>` or `doc:<id>` (`backend/lunora/chat/reference-gate.ts`). */
-const REFERENCE_ID_PATTERN = /^(?:file|doc):[\w-]+$/u;
 
 interface ChatRequestBody {
     cinemaSettings?: unknown;
@@ -241,14 +238,13 @@ export const chatInputValidationMiddleware = createMiddleware<HonoEnv>(async (c,
         return c.json({ error: referenceError }, 400);
     }
 
-    // The picker's id for each reference image (`file:<id>` or `doc:<id>`), which the backend checks against its own rows.
+    // The id for each reference image: `file:<id>` or `doc:<id>` (the picker's, a vault row) or `msg:<messageId>:<partIndex>` (an image of
+    // the chat's own messages), which the backend resolves against its own rows. Only the shape is checked here (`@neore/ai/models`).
     const { referenceIds } = payload;
 
     if (
         referenceIds !== undefined &&
-        (!Array.isArray(referenceIds) ||
-            referenceIds.length > REFERENCE_MEDIA_CAPS.images ||
-            referenceIds.some((id) => typeof id !== "string" || !REFERENCE_ID_PATTERN.test(id)))
+        (!Array.isArray(referenceIds) || referenceIds.length > REFERENCE_MEDIA_CAPS.images || referenceIds.some((id) => !isReferenceId(id)))
     ) {
         return c.json({ error: "Invalid referenceIds format" }, 400);
     }

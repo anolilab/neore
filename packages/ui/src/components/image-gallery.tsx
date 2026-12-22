@@ -27,6 +27,8 @@ export interface GalleryItem {
     prompt?: string;
     /** `false`: the tile offers no save. A picker holds items whose screening status it does not carry. */
     saveable?: boolean;
+    /** `false`: the tile offers no selection circle (an image a send would refuse as a reference). Unset: it does, whatever `nsfwStatus` says. */
+    selectable?: boolean;
     src: string;
     thumbnail?: string;
     type: "image" | "video";
@@ -36,7 +38,15 @@ export interface GalleryItem {
  * Whether a tile offers to save its file. A file the classifier has not cleared is not saved: `pending`, `checking`,
  * `failed` and `blocked` are withheld. An absent status is cleared, as the backend treats it (`fork-copy.ts`).
  */
-const canSaveItem = (item: GalleryItem): boolean => item.saveable !== false && (item.nsfwStatus === undefined || item.nsfwStatus === "safe");
+const isScreenedClear = (item: GalleryItem): boolean => item.nsfwStatus === undefined || item.nsfwStatus === "safe";
+
+const canSaveItem = (item: GalleryItem): boolean => item.saveable !== false && isScreenedClear(item);
+
+/**
+ * Whether a tile offers a selection circle: any not marked `selectable: false`. The screening status is no part of it: whoever lists
+ * the items decides what may be selected (the chat's gallery by the id the server stamps only on an image it would take).
+ */
+const canSelectItem = (item: GalleryItem): boolean => item.selectable !== false;
 
 // Root component
 interface ImageGalleryProps {
@@ -181,7 +191,7 @@ const ImageGalleryItem = ({ className, item }: ImageGalleryItemProps) => {
     const handleCheckboxClick = (e: MouseEvent) => {
         e.stopPropagation(); // Prevent opening the preview dialog
 
-        if (selectionEnabled && canSelect) {
+        if (selectionEnabled && canSelect && canSelectItem(item)) {
             onToggleSelection(item);
         }
     };
@@ -257,7 +267,7 @@ const ImageGalleryItem = ({ className, item }: ImageGalleryItemProps) => {
             )}
 
             {/* Selection checkbox - always visible when selection is enabled */}
-            {selectionEnabled && (
+            {selectionEnabled && canSelectItem(item) && (
                 <button
                     aria-checked={isSelected}
                     aria-label={isSelected ? t`Deselect image` : t`Select image as reference`}
@@ -370,7 +380,7 @@ const KreaImageItem = ({ className, item }: ImageGalleryItemProps) => {
             )}
 
             {/* Selection circle */}
-            {selectionEnabled && (
+            {selectionEnabled && canSelectItem(item) && (
                 <button
                     aria-checked={isSelected}
                     aria-label={isSelected ? t`Deselect` : t`Select as reference`}
@@ -384,7 +394,7 @@ const KreaImageItem = ({ className, item }: ImageGalleryItemProps) => {
                     onClick={(e: MouseEvent) => {
                         e.stopPropagation();
 
-                        if (canSelect) {
+                        if (canSelect && canSelectItem(item)) {
                             onToggleSelection(item);
                         }
                     }}

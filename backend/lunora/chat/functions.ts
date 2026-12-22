@@ -117,7 +117,9 @@ import getAgent from "./lib/get-agent";
 import { claimFence, claimRow, holdTtlFrom, recordClaimResult } from "../lib/claim-once";
 import { sha256Hex } from "../lib/crypto";
 import { capTitlePrompt } from "./lib/first-user-prompt";
-import { getMessageFileIds, loadNsfwStatuses, redactUIMessagesForPublicViewer } from "./lib/public-thread";
+import { getMessageFileIds, redactUIMessagesForPublicViewer } from "./lib/public-thread";
+import type { ReferenceRow } from "./lib/message-reference-ids";
+import { loadChatFiles, referenceFileIds, stampReferenceIds } from "./lib/message-reference-ids";
 import { toolResultRowIds, trimToolOutputs } from "./tool-output-trim";
 import { buildReasoningProviderOptions } from "./lib/reasoning-options";
 import {
@@ -1127,7 +1129,11 @@ export const getThreadUIMessages = liteAuthQuery
         const uiMessages =
             access.kind === "full" && !fullToolOutputs ? trimToolOutputs(branchedMessages, threadId, toolResultRowIds(rawMessages.page)) : branchedMessages;
 
-        const fileMap = await loadNsfwStatuses(context, uiMessages);
+        // One read of the chat files of the page: the merged messages' own (their metadata names the first row's files only) and every
+        // stored row's, which the reference ids are decided by.
+        const referenceRows = sourceRows as unknown as ReferenceRow[];
+        const chatFiles = await loadChatFiles(context, [...uiMessages.flatMap((message) => getMessageFileIds(message)), ...referenceFileIds(referenceRows)]);
+        const fileMap = new Map(Array.from(chatFiles, ([fileId, file]) => [fileId, file.nsfwStatus ?? undefined] as const));
 
         if (access.kind === "redacted") {
             return { ...rawMessages, page: redactUIMessagesForPublicViewer(uiMessages, fileMap) };
@@ -1164,6 +1170,9 @@ export const getThreadUIMessages = liteAuthQuery
                 }
             }
         }
+
+        // Full access only (the redacted view returned above): each image gets the id a media request names it by.
+        stampReferenceIds(uiMessages, referenceRows, chatFiles);
 
         return {
             ...rawMessages,
@@ -6235,6 +6244,7 @@ export const generateImage = internalAction
                                   referenceImages,
                                   requestedAt: referenceCheckedAt,
                                   requestId: referenceRequestId,
+                                  threadId,
                                   userId,
                               })
                             : null;

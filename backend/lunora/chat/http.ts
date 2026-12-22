@@ -1,5 +1,5 @@
 import { ANONYMOUS_FREE_MODEL } from "@neore/ai/constants";
-import { enabledModelOf, MODEL_LOOKUP, resolveRetiredModelId } from "@neore/ai/models";
+import { enabledModelOf, MODEL_LOOKUP, REFERENCE_MEDIA_CAPS, resolveRetiredModelId } from "@neore/ai/models";
 import type { CinemaSettings } from "@neore/ai/types/cinema";
 import { stripHiddenText } from "@neore/ai/utils";
 import type { HttpActionCtx } from "lunorash/server";
@@ -14,9 +14,11 @@ import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in
 import { getCurrentUserInternal } from "../auth/lib/helper";
 import type { BetterAuthUser } from "../auth/lib/types";
 import { assertPaidModel } from "./lib/enabled-model";
+import { mergeReferences, splitReferences } from "./reference-message";
 import { OWNER_REQUEST_OPEN_CODE } from "./lib/owner-guard-codes";
 import { readSessionOrganization, sessionOrganizationArgs } from "./lib/session-organization";
 import { hmacSha256Hex, sha256Hex, timingSafeEqual } from "../lib/crypto";
+import { signedReadUrl } from "../lib/storage-read";
 import type { Signer } from "../lib/storage-sign";
 import { httpScheduler } from "../lib/http-scheduler";
 import { enqueueJob } from "../lib/job-queue";
@@ -2473,6 +2475,72 @@ const referenceChatsRefused = async (
     return false;
 };
 
+/**
+ * The URLs a media job receives for the request's references, or `null` when any reference is refused. A `msg:` reference
+ * (`chat/reference-message.ts`) gets a URL the server signs from the stored key of the image it names, whatever the client sent; the
+ * others keep their URL, which `chat/reference-gate.ts` has checked against the caller's row. The total is capped before any read.
+ */
+export const resolveMediaReferences = async (
+    context: HttpActionCtx,
+    {
+        referenceIds,
+        references,
+        threadId,
+        unlockProof,
+        userId,
+    }: { referenceIds: string[]; references: string[]; threadId: string; unlockProof: string | undefined; userId: string },
+): Promise<string[] | null> => {
+    if (
+        referenceIds.length !== references.length ||
+        referenceIds.length > REFERENCE_MEDIA_CAPS.images ||
+        referenceIds.some((id) => typeof id !== "string") ||
+        references.some((url) => typeof url !== "string")
+    ) {
+        return null;
+    }
+
+    const split = splitReferences(referenceIds, references);
+
+    if (split === null) {
+        return null;
+    }
+
+    let signed: string[] = [];
+
+    if (split.messages.length > 0) {
+        const { keys, refused } = await context.runQuery(internal.chat.reference_message.messageReferenceKeys, {
+            references: split.messages.map(({ reference }) => reference),
+            threadId,
+        });
+
+        if (refused) {
+            return null;
+        }
+
+        signed = await Promise.all(keys.map(async (key) => await signedReadUrl((context as HttpActionCtx & { storage: Signer }).storage, key)));
+    }
+
+    if (split.others.length > 0) {
+        const rows = await context.forShard(userId).runQuery(internal.chat.reference_gate.gateReferenceRowsOnCallerShard, {
+            referenceIds: split.others.map(({ id }) => id),
+            referenceImages: split.others.map(({ url }) => url),
+            userId,
+        });
+
+        if (rows.refused || (await referenceChatsRefused(context, { chatIds: rows.chatIds, threadId, unlockProof, userId }))) {
+            return null;
+        }
+    }
+
+    // A `msg:` reference carries the URL the server signed; the others keep the one the vault check matched to their row.
+    return mergeReferences(
+        split,
+        signed,
+        split.others.map(({ url }) => url),
+        "",
+    );
+};
+
 export const mediaGenerationHttpAction = async (context: HttpActionCtx, request: Request) => {
     const traceId = request.headers.get("x-request-id") || crypto.randomUUID();
 
@@ -2595,31 +2663,28 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
         return hostRunThreadResponse();
     }
 
-    // Every reference must be the caller's own row, under its own URL, in a chat the caller may read here, checked on the caller's
-    // shard (`chat/reference-gate.ts`). A reference without its id, or with a count that differs, is refused the same way.
+    // Every reference is one of two kinds, each checked before any job is queued. A `msg:` id names an image of THIS chat's own
+    // messages and is resolved by the server (`chat/reference-message.ts`); any other must be the caller's own row, under its own URL,
+    // in a chat the caller may read here, checked on the caller's shard (`chat/reference-gate.ts`). A reference without its id, or with
+    // a count that differs, is refused the same way.
     const references = streamingConfig.referenceImages ?? [];
     const referenceIds = streamingConfig.referenceIds ?? [];
     // Taken before the check: a lock applied after this instant refuses the job's own recheck.
     const referenceCheckedAt = Date.now();
+    let referenceUrls = references;
 
     if (references.length > 0) {
-        const rows =
-            referenceIds.length === references.length
-                ? await context.forShard(authenticatedUserId).runQuery(internal.chat.reference_gate.gateReferenceRowsOnCallerShard, {
-                      referenceIds,
-                      referenceImages: references,
-                      userId: authenticatedUserId,
-                  })
-                : { chatIds: [], refused: true };
-        const refused = rows.refused || (await referenceChatsRefused(context, { chatIds: rows.chatIds, threadId, unlockProof, userId: authenticatedUserId }));
+        const resolved = await resolveMediaReferences(context, { referenceIds, references, threadId, unlockProof, userId: authenticatedUserId });
 
-        if (refused) {
+        if (resolved === null) {
             return Response.json({ error: "File not found" }, { headers: { "Content-Type": "application/json" }, status: 404 });
         }
+
+        referenceUrls = resolved;
     }
 
     // Extract config from request body (already validated above)
-    const { cinemaSettings, contentType, duration, imageSize, model, negativePrompt, referenceImages, seed } = streamingConfig;
+    const { cinemaSettings, contentType, duration, imageSize, model, negativePrompt, seed } = streamingConfig;
 
     // Every call here is a paid provider generation, and the route takes the model
     // and count from the body — so it carries its own gates rather than trusting
@@ -2679,7 +2744,8 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
                 // Checked again when the job runs (`chat/reference-recheck.ts`): the ids pair with the URLs by position.
                 referenceCheckedAt: references.length > 0 ? referenceCheckedAt : undefined,
                 referenceIds: references.length > 0 ? referenceIds : undefined,
-                referenceImages,
+                // A `msg:` reference carries the URL the server signed, never the client's.
+                referenceImages: streamingConfig.referenceImages === undefined ? undefined : referenceUrls,
                 seed,
                 threadId,
                 userId: authenticatedUserId,

@@ -19,16 +19,24 @@ import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
 import { useChatIsStreaming } from "@/features/chat/core/context/chat-context";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import useOptimizerStyleLabels from "@/features/chat/prompt-improvement/hooks/use-optimizer-style-labels";
-import type { UserOptimizerStyle } from "@/features/chat/prompt-improvement/lib/optimizer-client";
+import type { TextOptimizerStyle, UserOptimizerStyle } from "@/features/chat/prompt-improvement/lib/optimizer-client";
 import usePromptImprovementStore from "@/features/chat/prompt-improvement/stores/prompt-improvement-store";
 
 interface ComposerPromptImprovementButtonProps {
+    /**
+     * Whether the composer's mode takes an improved prompt: text (the person's chosen style) and image (the image style).
+     * The improver has no video or audio style and its panel is mounted for those two modes only, so elsewhere the
+     * button would open nothing.
+     */
+    enabled?: boolean;
+    /** The style to improve with, in place of the person's chosen one (the image style in Image mode). It has no style menu. */
+    styleOverride?: UserOptimizerStyle;
     threadId?: string;
 }
 
-const STYLE_OPTIONS: UserOptimizerStyle[] = ["basic", "professional", "planning"];
+const STYLE_OPTIONS: TextOptimizerStyle[] = ["basic", "professional", "planning"];
 
-const ComposerPromptImprovementButton: FC<ComposerPromptImprovementButtonProps> = ({ threadId }) => {
+const ComposerPromptImprovementButton: FC<ComposerPromptImprovementButtonProps> = ({ enabled = true, styleOverride, threadId }) => {
     const { t } = useLingui();
     const styleLabels = useOptimizerStyleLabels();
 
@@ -51,7 +59,7 @@ const ComposerPromptImprovementButton: FC<ComposerPromptImprovementButtonProps> 
         }),
     );
 
-    if (!hasComposerText || isSSEStreaming) {
+    if (!enabled || !hasComposerText || isSSEStreaming) {
         return null;
     }
 
@@ -83,7 +91,7 @@ const ComposerPromptImprovementButton: FC<ComposerPromptImprovementButtonProps> 
             return t`Close prompt improvement`;
         }
 
-        return t`Improve prompt with AI (${styleLabels.user[style].label})`;
+        return t`Improve prompt with AI (${styleLabels.user[styleOverride ?? style].label})`;
     };
 
     return (
@@ -102,36 +110,38 @@ const ComposerPromptImprovementButton: FC<ComposerPromptImprovementButtonProps> 
                 >
                     <Sparkles className={cn("h-4 w-4", isImproving && "animate-pulse")} />
                 </TooltipIconButton>
-                <DropdownMenu>
-                    <DropdownMenuTrigger
-                        aria-label={t`Choose prompt improvement style`}
-                        className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring my-4 -ml-1 flex items-center rounded p-1 text-[10px] focus-visible:ring-1 focus-visible:outline-none"
-                        disabled={isImproving}
-                        type="button"
-                    >
-                        <ChevronDown aria-hidden="true" className="h-3 w-3" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-72">
-                        <DropdownMenuLabel>{t`Optimization style`}</DropdownMenuLabel>
-                        <DropdownMenuSeparator />
-                        {STYLE_OPTIONS.map((option) => (
-                            <DropdownMenuCheckboxItem
-                                checked={style === option}
-                                key={option}
-                                onCheckedChange={(checked) => {
-                                    if (checked) {
-                                        setStyle(option);
-                                    }
-                                }}
-                            >
-                                <div className="flex flex-col">
-                                    <span>{styleLabels.user[option].label}</span>
-                                    <span className="text-muted-foreground text-xs">{styleLabels.user[option].description}</span>
-                                </div>
-                            </DropdownMenuCheckboxItem>
-                        ))}
-                    </DropdownMenuContent>
-                </DropdownMenu>
+                {styleOverride === undefined && (
+                    <DropdownMenu>
+                        <DropdownMenuTrigger
+                            aria-label={t`Choose prompt improvement style`}
+                            className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring my-4 -ml-1 flex items-center rounded p-1 text-[10px] focus-visible:ring-1 focus-visible:outline-none"
+                            disabled={isImproving}
+                            type="button"
+                        >
+                            <ChevronDown aria-hidden="true" className="h-3 w-3" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-72">
+                            <DropdownMenuLabel>{t`Optimization style`}</DropdownMenuLabel>
+                            <DropdownMenuSeparator />
+                            {STYLE_OPTIONS.map((option) => (
+                                <DropdownMenuCheckboxItem
+                                    checked={style === option}
+                                    key={option}
+                                    onCheckedChange={(checked) => {
+                                        if (checked) {
+                                            setStyle(option);
+                                        }
+                                    }}
+                                >
+                                    <div className="flex flex-col">
+                                        <span>{styleLabels.user[option].label}</span>
+                                        <span className="text-muted-foreground text-xs">{styleLabels.user[option].description}</span>
+                                    </div>
+                                </DropdownMenuCheckboxItem>
+                            ))}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                )}
             </div>
             <div className="mr-1 flex py-2">
                 <Separator className="h-6" orientation="vertical" />
