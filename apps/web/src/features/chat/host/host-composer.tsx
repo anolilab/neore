@@ -941,8 +941,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     });
 
     // A quote chosen in a message of this thread (the selection menu's "Quote in reply"): a chip beside the box, not text in it. Only
-    // quotes are taken here; a restore of a message's text stays pending for the cloud composer, as before. A session that has ended
-    // takes none, and says so rather than letting the request wait for a composer of another chat.
+    // quotes are taken here; a restore of a message's text stays pending for the cloud composer, as before. A box that is shut (a session
+    // that has ended, an agent that is signed out, a chat that is not the person's) takes none, and says why, rather than letting the request
+    // wait for a composer of another chat.
     const takeQuote = useEffectEvent((incoming: Parameters<typeof addHostQuote>[1], onQuoted?: (added: boolean) => void) => {
         if (blocked) {
             toast.error(blockedText);

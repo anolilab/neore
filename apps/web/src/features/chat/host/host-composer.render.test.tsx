@@ -3583,6 +3583,50 @@ describe("quotes in the coding-agent composer", () => {
         expect(screen.queryByRole("list", QUOTES)).toBeNull();
     });
 
+    describe("a quote for a box that is shut for another reason than an ended session", () => {
+        const DEVICES = [{ _id: "device-1", name: "Studio Mac", updateRequired: false }];
+        const askedAnswers = (): boolean[] => {
+            const answers: boolean[] = [];
+
+            act(() => {
+                requestComposerRestore({
+                    append: true,
+                    files: [],
+                    onQuoted: (added) => {
+                        answers.push(added);
+                    },
+                    quote: { messageId: "msg-1", text: "Too late" },
+                    text: "",
+                });
+            });
+
+            return answers;
+        };
+
+        it.each([
+            [
+                "an agent that is signed out on its computer",
+                session({ agentLabel: "Claude Code", deviceId: "device-1", signedOut: "sign_in", status: "ended" }),
+                "Claude Code is signed out on Studio Mac. Open Neore on that computer and sign in under Devices.",
+            ],
+            [
+                "a locked chat whose agent is signed out",
+                session({ agentLabel: "Claude Code", deviceId: "device-1", signedOut: "locked", status: "ended" }),
+                "The agent is signed out. Open the device settings to sign it in.",
+            ],
+            ["a chat that is not this person's", { "acp.functions.getHostSession": null }, "The agent is not available."],
+        ])("says why for %s, answers no, and adds no chip", async (_label, data, message) => {
+            mount({ ...data, "devices.functions.listDevices": DEVICES });
+            await screen.findByText(message);
+            vi.mocked(toast.error).mockClear();
+
+            expect(askedAnswers()).toEqual([false]);
+            await waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalledWith(message));
+            expect(screen.queryByRole("list", QUOTES)).toBeNull();
+            expect(vi.mocked(toast.error)).not.toHaveBeenCalledWith("This session has ended. Start a new one from the desktop app.");
+        });
+    });
+
     it("takes no quote into an ended session, and says so instead of holding it for another chat's composer", async () => {
         mount(session({ status: "ended" }));
         await screen.findByText("This session has ended. Start a new one from the desktop app.");
