@@ -23,7 +23,7 @@ import { defaultHostBundle, hostBundleFrom, loadAddonCore } from "./first-party"
 import type { AgentFacts } from "./runner";
 import { runEval } from "./runner";
 import type { ListedModel, ScriptedModel } from "./scripted-model";
-import { COMPLETION_TOKENS, FIND_TOOL, OUTLINE_TOOL, PATCH_TOOL, PLAN_TOOL, PROMPT_TOKENS_BASE, PROMPT_TOKENS_STEP, scriptOf, SEARCH_TOOL } from "./scripted-model";
+import { COMPLETION_TOKENS, FIND_TOOL, OUTLINE_TOOL, PATCH_TOOL, PLAN_TOOL, PROCESS_TOOL, PROMPT_TOKENS_BASE, PROMPT_TOKENS_STEP, scriptOf, SEARCH_TOOL } from "./scripted-model";
 import { loadTasks, tasksOfSet } from "./tasks";
 import { required } from "./test-support";
 import { toolProblem } from "./workspace";
@@ -277,6 +277,8 @@ const MATCHES_FOUND = /^[1-9]\d* match\(es\) in \d+ file\(s\)\n/u;
 /** What `outline` and `plan` answer when they worked (`outline.rs`, `plan.rs`). */
 const OUTLINE_FOUND = /^\S+: \d+ lines, [A-Za-z/]+, [1-9]\d* declaration\(s\)/u;
 const PLAN_SHOWN = /^plan updated: \d+ of [1-9]\d* done, \d+ in progress, \d+ pending$/u;
+/** What a read of the first process answers when it worked (`process.rs`). */
+const PROCESS_READ = /^process p1 is running: bytes \d+\.\.\d+ of \d+\n/u;
 const ARM_TOOLS = [PATCH_TOOL, SEARCH_TOOL, FIND_TOOL, OUTLINE_TOOL, PLAN_TOOL];
 
 describe("the s4a arm against the real agent", () => {
@@ -347,4 +349,44 @@ describe("the s4a arm against the real agent", () => {
         expect(file.comparisons.some((entry) => entry.baseline === "first-party" && entry.feature === "first-party-s4a" && entry.set === "s4a")).toBe(true);
         expect(file.comparisons.some((entry) => entry.set === "all")).toBe(true);
     });
+});
+
+describe("the s4b arm against the real agent", () => {
+    const runnable = tasksOfSet(loadTasks(), "s4b").filter((entry) => entry.tags.includes("long-running") && toolProblem(entry) === undefined);
+
+    it.skipIf(why !== undefined)(
+        `offers process only with the arm on, and the scripted run starts, reads and stops a real background process and passes the checks${skipped}`,
+        async () => {
+            const seen: Record<"off" | "on", ScriptedModel[]> = { off: [], on: [] };
+            const options = { allowUnconfined: unconfinedOk, key: PLANTED };
+            const off = dryFirstPartyArm({ ...options, onModel: (model) => {
+                    seen.off.push(model);
+                },
+            });
+            const on = dryFirstPartyArm({ ...options, arms: ["s4b"], id: armIdOf("s4b"), onModel: (model) => {
+                    seen.on.push(model);
+                },
+            });
+            const records = await runEval({ arms: [off, on], budget: { maxRuns: 20 }, requireCost: true, runs: 1, tasks: runnable });
+
+            await off.close?.();
+            await on.close?.();
+
+            expect(runnable.length).toBeGreaterThan(0);
+            expect(records.filter((record) => !record.success).map((record) => `${record.arm} ${record.taskId}: ${record.detail ?? record.error ?? ""}`)).toEqual([]);
+
+            const toolsOf = (models: ScriptedModel[]) => models.flatMap((model) => model.requests().map((request) => request.tools));
+
+            // Off: the five tools, exactly. On: the same five and `process`.
+            expect(toolsOf(seen.off).every((tools) => tools.length === 5 && !tools.includes(PROCESS_TOOL))).toBe(true);
+            expect(toolsOf(seen.on).every((tools) => tools.length === 6 && tools.includes(PROCESS_TOOL))).toBe(true);
+
+            // The process ran for real, not a refusal: started, read, stopped.
+            const results = seen.on.flatMap((model) => model.requests()).flatMap((request) => request.toolResults);
+
+            expect(results.some((result) => result.startsWith("started process p1 "))).toBe(true);
+            expect(results.some((result) => PROCESS_READ.test(result))).toBe(true);
+            expect(results.some((result) => result.startsWith("stopped p1: it was ended by "))).toBe(true);
+        },
+    );
 });

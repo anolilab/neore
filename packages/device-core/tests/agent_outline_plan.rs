@@ -509,7 +509,10 @@ fn with_no_usable_policy_the_plan_tool_refuses() {
     let kit = device_core::agent::Toolkit::with_arms(
         Err("no policy".into()),
         Scrubber::default(),
-        device_core::agent::Arms { s4a: true },
+        device_core::agent::Arms {
+            s4a: true,
+            ..device_core::agent::Arms::default()
+        },
     );
     let error = refused(call(
         &kit,

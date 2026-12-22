@@ -52,8 +52,9 @@ effort, not a stray `exit(0)`; closing them needs the agent's code to run in a p
 
 The two long-running tasks (`s4b-ts-slow-generate`, `s4b-rs-background-test`) run their slow process (about 20 seconds) inside the
 check, on the agent's finished tree, so no marker file or hand-written output can stand in for it. The price: a check cannot tell
-whether the agent ran the slow process itself, so an agent that never does can still pass. What S4b compares is the turns and wall
-time of the run, not that the agent backgrounded anything.
+whether the agent ran the slow process itself, so an agent that never does can still pass. S4b is judged like every arm, on `turns` and
+`tokens` (`arms.ts`, decided by `baseline.ts`): `turns` counts tool calls plus one answer per prompt, so starting, reading and stopping a
+process adds calls, and the model calls that a parallel pair would save are not what it counts. Wall time is not in the statistic.
 
 ## Tags
 
@@ -173,11 +174,14 @@ arms of each first-party agent (`firstParty.arms`).
 | Arm   | Adds                                                                                                                                                                                                                           | Judged on (turns, tokens) | Bar |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | --- |
 | `s4a` | `apply_patch` (several files in one call, all or none, with a diff), `search` and `find_files` (bounded, `.gitignore`-aware), `outline` (the declarations of one file) and `plan` (the model's checklist, shown to the person) | the four `s4a-*` tasks    | 10% |
+| `s4b` | `process` (a command started in the background in the confinement of the command tool, read in parts, stopped, owned by the session and ended with a cancel) | the four `s4b-*` tasks    | 10% |
 
 `EVAL_ACP_AGENT_KIND=first-party EVAL_ACP_ARM=s4a pnpm --filter @neore/desktop eval:acp` is the dry run of the pair: the agent as it is
 (`first-party`) and with the arm on (`first-party-s4a`), each behind a scripted model, compared by rule 6. When the agent offers the arm's tools
 the scripted model finds files by name, sends a checklist on the task tagged `plan`, outlines the first file it changes on the task tagged `outline`,
 searches for a line of the first file it changes, and makes the whole reference answer in one patch (no read first), so the tools run for real and the task's own check decides; the numbers are the script's, not a measurement. A live comparison names two entries in the agents file and `EVAL_ACP_COMPARE`.
+
+With the `s4b` arm the scripted model offers the plain script, and on the two `long-running` tasks starts a background process after its command (a stand-in, `echo neore-eval-background; sleep 60`, not the task's own slow command), reads it and stops it at the end, so the tool runs for real and the task's own check decides; on the other `s4b` tasks it changes nothing.
 
 ## What a run records
 

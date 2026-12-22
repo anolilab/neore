@@ -306,10 +306,12 @@ pub fn options<'a>(dialect: Dialect, timeout: Duration) -> RunOptions<'a> {
     RunOptions {
         timeout,
         cap: 64 * 1024,
-        sandbox: None,
-        clear_env: true,
-        dialect,
-        require_job: true,
+        spawn: device_core::shell::SpawnSpec {
+            sandbox: None,
+            clear_env: true,
+            dialect,
+            require_job: true,
+        },
         owner: None,
     }
 }

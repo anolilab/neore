@@ -133,6 +133,9 @@ pub trait Tool: Send + Sync {
     /// Ends everything this tool started (its process tree), called first on a cancel, before anything else is done.
     fn cancel_all(&self) {}
 
+    /// A `session/cancel` came while no turn of that session runs: whatever the tool keeps running for the session ends.
+    fn cancel_idle(&self, _session: &str) {}
+
     /// The agent's input ended and it is stopping: whatever the tool holds beyond a call (a scratch folder) is let go.
     /// A call still running was ended by `cancel_all` first.
     fn shutdown(&self) {}

@@ -302,13 +302,21 @@ impl Agent {
                 }
             }
             (Some("session/cancel"), None) => {
-                if let Some(turn) = turn {
-                    if params
-                        .get("sessionId")
-                        .and_then(Value::as_str)
-                        .is_none_or(|id| id == turn.session)
-                    {
-                        self.cancel(turn);
+                let named = params.get("sessionId").and_then(Value::as_str);
+
+                match turn {
+                    Some(turn) => {
+                        if named.is_none_or(|id| id == turn.session) {
+                            self.cancel(turn);
+                        }
+                    }
+                    // No turn runs: what a tool keeps running for the session (a background process) is what a cancel ends.
+                    None => {
+                        if let Some(session) = named.filter(|id| self.sessions.contains_key(*id)) {
+                            for tool in &self.cfg.tools {
+                                tool.cancel_idle(session);
+                            }
+                        }
                     }
                 }
             }

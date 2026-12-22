@@ -210,6 +210,32 @@ pub enum Action {
 }
 
 impl Action {
+    /// A shell action's command, folder and how it is started (`None` for any other action): the one place a plan's options
+    /// become a start, for a command run to its end and one kept running alike.
+    pub fn shell_start(&self) -> Option<(&str, &Path, shell::SpawnSpec<'_>)> {
+        match self {
+            Action::Shell {
+                command,
+                cwd,
+                clear_env,
+                dialect,
+                require_job,
+                sandbox,
+                ..
+            } => Some((
+                command,
+                cwd,
+                shell::SpawnSpec {
+                    sandbox: sandbox.as_ref(),
+                    clear_env: *clear_env,
+                    dialect: *dialect,
+                    require_job: *require_job,
+                },
+            )),
+            _ => None,
+        }
+    }
+
     pub fn read_only(&self) -> bool {
         match self {
             Action::GlobalInstructions(_) | Action::List(_) | Action::Read(_) => true,
@@ -564,43 +590,33 @@ pub fn run_as(
             rules,
         } => fs::write_with(roots, &path, &content, overwrite, &rules)
             .map_or_else(Outcome::failed, Outcome::completed),
-        Action::Shell {
-            command,
-            cwd,
-            clear_env,
-            dialect,
-            require_job,
-            sandbox,
-            timeout,
-            ..
-        } => match shell::run_with(
-            &command,
-            &cwd,
-            &shell::RunOptions {
-                timeout: timeout.min(remaining),
-                cap: run_as.output_cap.unwrap_or(MAX_OUTPUT_BYTES),
-                sandbox: sandbox.as_ref(),
-                clear_env,
-                dialect,
-                require_job,
-                owner: run_as.owner,
-            },
-        ) {
-            Ok(result) if result.timed_out => Outcome {
-                output: Some(result.output),
-                truncated: result.truncated,
-                ..Outcome::failed(format!(
-                    "stopped after {} s",
-                    timeout.min(remaining).as_secs()
-                ))
-            },
-            Ok(result) => Outcome {
-                exit_code: result.exit_code,
-                truncated: result.truncated,
-                ..Outcome::completed(result.output)
-            },
-            Err(error) => Outcome::failed(error),
-        },
+        Action::Shell { timeout, .. } => {
+            let (command, cwd, spawn) = action.shell_start().expect("a shell action");
+            let timeout = timeout.min(remaining);
+
+            match shell::run_with(
+                command,
+                cwd,
+                &shell::RunOptions {
+                    timeout,
+                    cap: run_as.output_cap.unwrap_or(MAX_OUTPUT_BYTES),
+                    spawn,
+                    owner: run_as.owner,
+                },
+            ) {
+                Ok(result) if result.timed_out => Outcome {
+                    output: Some(result.output),
+                    truncated: result.truncated,
+                    ..Outcome::failed(format!("stopped after {} s", timeout.as_secs()))
+                },
+                Ok(result) => Outcome {
+                    exit_code: result.exit_code,
+                    truncated: result.truncated,
+                    ..Outcome::completed(result.output)
+                },
+                Err(error) => Outcome::failed(error),
+            }
+        }
         Action::Job(_) => Outcome::failed("background commands are not available here"),
         Action::Mcp {
             arguments,

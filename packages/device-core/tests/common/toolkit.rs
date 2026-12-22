@@ -33,7 +33,14 @@ pub fn armed(root: &Path) -> Arc<Toolkit> {
 }
 
 pub fn armed_with(root: &Path, scrubber: Scrubber) -> Arc<Toolkit> {
-    Toolkit::with_arms(policy(root).resolve(), scrubber, Arms { s4a: true })
+    Toolkit::with_arms(
+        policy(root).resolve(),
+        scrubber,
+        Arms {
+            s4a: true,
+            ..Arms::default()
+        },
+    )
 }
 
 /// A file with `text` in it, its folders made.

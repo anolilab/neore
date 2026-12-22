@@ -119,8 +119,11 @@ pub fn read_preamble(input: &mut impl BufRead) -> Result<Vars, String> {
 #[derive(Clone, Default)]
 pub struct Scrubber(Vec<String>);
 
+/// The least of a held value's end that is taken for it at the front of a tail whose start was dropped.
+const MIN_FRAGMENT: usize = 4;
+
 /// What replaces a secret.
-const REMOVED: &str = "[secret removed]";
+pub(crate) const REMOVED: &str = "[secret removed]";
 
 impl Scrubber {
     pub fn new(values: impl IntoIterator<Item = String>) -> Scrubber {
@@ -144,6 +147,90 @@ impl Scrubber {
                 text
             }
         })
+    }
+
+    /// The length in bytes of the longest value held (0 when there is none): how much output beyond a cut decides whether a
+    /// secret straddles it.
+    pub(in crate::agent) fn reach(&self) -> usize {
+        self.0.first().map_or(0, String::len)
+    }
+
+    /// The largest `end` at or below the one asked for that no held value straddles: text cut there and scrubbed holds every
+    /// value whole or not at all, so two reads that meet at the cut cannot each show half of a key. `text` must reach
+    /// [`Scrubber::reach`] bytes past `end` where it has them.
+    pub(in crate::agent) fn safe_end(&self, text: &[u8], mut end: usize) -> usize {
+        loop {
+            let before = end;
+
+            for secret in &self.0 {
+                let secret = secret.as_bytes();
+                let from = end.saturating_sub(secret.len() - 1);
+                let to = text.len().min(end + secret.len() - 1);
+
+                if let Some(start) = text
+                    .get(from..to)
+                    .and_then(|window| window.windows(secret.len()).position(|part| part == secret))
+                    .map(|found| from + found)
+                    .filter(|start| *start < end)
+                {
+                    end = start;
+                }
+            }
+
+            if end == before {
+                return end;
+            }
+        }
+    }
+
+    /// How many leading bytes of `window` are the rest of a held value that began in `before`, the bytes just ahead of it: a
+    /// read that starts inside a key must not show what is left of it.
+    pub(in crate::agent) fn finish_len(&self, before: &[u8], window: &[u8]) -> usize {
+        let mut skip = 0;
+
+        for secret in self.0.iter().map(String::as_bytes) {
+            for held in 1..secret.len() {
+                let rest = &secret[held..];
+                let shown = rest.len().min(window.len());
+
+                if shown > 0
+                    && before.ends_with(&secret[..held])
+                    && window[..shown] == rest[..shown]
+                {
+                    skip = skip.max(shown);
+                }
+            }
+        }
+
+        skip
+    }
+
+    /// How many leading bytes of `window`, whose predecessors are not known, are the end of a held value: at least
+    /// [`MIN_FRAGMENT`] bytes of it (a shorter match is as likely ordinary text as a key).
+    pub(in crate::agent) fn leading_end(&self, window: &[u8]) -> usize {
+        self.0
+            .iter()
+            .map(String::as_bytes)
+            .flat_map(|secret| {
+                (MIN_FRAGMENT..secret.len()).map(move |len| &secret[secret.len() - len..])
+            })
+            .filter(|end| window.starts_with(end))
+            .map(<[u8]>::len)
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// How many trailing bytes of `window` could be the start of a held value that is still being written: output that is
+    /// not finished does not show them.
+    pub(in crate::agent) fn trailing_start(&self, window: &[u8]) -> usize {
+        self.0
+            .iter()
+            .map(String::as_bytes)
+            .flat_map(|secret| (1..secret.len()).map(move |len| &secret[..len]))
+            .filter(|start| window.ends_with(start))
+            .map(<[u8]>::len)
+            .max()
+            .unwrap_or(0)
     }
 
     /// Scrubs every string inside a JSON value.
@@ -349,6 +436,32 @@ mod tests {
             scrubber.scrub_json(&serde_json::json!({ "a": ["x sk-ant-123456"] })),
             serde_json::json!({ "a": ["x [secret removed]"] })
         );
+    }
+
+    #[test]
+    fn a_read_that_starts_or_stops_inside_a_key_shows_none_of_it() {
+        let scrub = Scrubber::new(["SECRETVALUE-abcdefghij".to_owned()]);
+        let key = b"SECRETVALUE-abcdefghij";
+
+        // Starting inside the key, with what is ahead known or not.
+        assert_eq!(scrub.finish_len(&key[..6], &key[6..]), 16);
+        assert_eq!(scrub.finish_len(&key[..6], b"VALUE-ab"), 8);
+        assert_eq!(scrub.finish_len(b"xxxxxx", &key[6..]), 0);
+        assert_eq!(scrub.leading_end(&key[6..]), 16);
+        assert_eq!(
+            scrub.leading_end(&key[19..]),
+            0,
+            "three bytes are not taken for a key"
+        );
+        assert_eq!(scrub.leading_end(b"plain text"), 0);
+
+        // Stopping inside it: the start of the key at the end of what is written so far.
+        assert_eq!(scrub.trailing_start(b"x SECRETVALUE-abc"), 15);
+        assert_eq!(scrub.trailing_start(b"ends with S"), 1);
+        assert_eq!(scrub.trailing_start(b"no start here"), 0);
+        // A whole key is not a start of one: it is scrubbed where it stands.
+        assert_eq!(scrub.trailing_start(b"x SECRETVALUE-abcdefghij"), 0);
+        assert_eq!(Scrubber::default().trailing_start(b"anything"), 0);
     }
 
     #[test]

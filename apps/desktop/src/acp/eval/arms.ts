@@ -12,7 +12,7 @@ import type { SetName } from "./tasks";
 /** The variable the agent reads the arms from (`device-core/src/agent/toolkit/mod.rs#Arms`). */
 export const ARMS_VARIABLE = "NEORE_AGENT_ARMS";
 
-export const ARM_NAMES = ["s4a"] as const;
+export const ARM_NAMES = ["s4a", "s4b"] as const;
 
 export type ArmName = (typeof ARM_NAMES)[number];
 
@@ -25,6 +25,7 @@ export interface ArmDeclaration {
 
 export const ARMS: Record<ArmName, ArmDeclaration> = {
     s4a: { metrics: ["turns", "tokens"], set: "s4a" },
+    s4b: { metrics: ["turns", "tokens"], set: "s4b" },
 };
 
 /** What a run of the arm is judged on, as one line for the log: its set, its metrics and the bar of that set. */

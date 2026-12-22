@@ -18,7 +18,7 @@ import type { CoreSeam, FirstPartyOptions } from "./first-party";
 import { firstPartyArm, hostBundleFrom } from "./first-party";
 import { armOf, parseLiveAgents } from "./live";
 import type { AgentFacts, RunRecord } from "./runner";
-import { FIND_TOOL, OUTLINE_TOOL, PATCH_TOOL, patchScriptOf, PLAN_TOOL, scriptOf, SEARCH_TOOL } from "./scripted-model";
+import { FIND_TOOL, OUTLINE_TOOL, PATCH_TOOL, patchScriptOf, PLAN_TOOL, PROCESS_TOOL, SCRIPTED_BACKGROUND, scriptOf, SEARCH_TOOL, withProcess } from "./scripted-model";
 import { loadTasks, tasksOfSet } from "./tasks";
 import { failureOf, required } from "./test-support";
 import { prepareWorkdir, removeWorkdir } from "./workspace";
@@ -759,6 +759,47 @@ describe("the scripted model's patch script", () => {
             } finally {
                 removeWorkdir(work);
             }
+        }
+    });
+});
+
+// ---- the s4b arm ------------------------------------------------------------------------------------------------------------
+
+describe("the s4b arm", () => {
+    const s4bTasks = tasksOfSet(tasks, "s4b");
+    const slow = s4bTasks.filter((entry) => entry.tags.includes("long-running"));
+
+    it("names its set, its metrics and its bar from the plan: the tagged s4b tasks, turns and tokens, 10%", () => {
+        expect(ARMS.s4b).toEqual({ metrics: ["turns", "tokens"], set: "s4b" });
+        expect(describeArm("s4b")).toContain("judged on the s4b tasks against a bar of 10%");
+        expect(s4bTasks.length).toBeGreaterThanOrEqual(4);
+        expect(s4bTasks.every((entry) => entry.id.startsWith("s4b-"))).toBe(true);
+        expect(slow).toHaveLength(2);
+        expect(parseArms(["s4a", "s4b"], "x")).toEqual(["s4a", "s4b"]);
+        expect(armEnvironment(["s4b"])).toEqual({ [ARMS_VARIABLE]: "s4b" });
+    });
+
+    it("starts a background process after the command on a long-running task, reads and stops it last, and leaves every other task as it was", () => {
+        for (const entry of s4bTasks) {
+            const script = withProcess(entry, scriptOf(entry));
+
+            if (!slow.includes(entry)) {
+                expect(script, entry.id).toEqual(scriptOf(entry));
+
+                continue;
+            }
+
+            const tools = script.map((step) => step.tool);
+            const start = tools.indexOf(PROCESS_TOOL);
+
+            expect(tools[start - 1], entry.id).toBe("shell");
+            expect(script[start].arguments, entry.id).toEqual({ action: "start", command: SCRIPTED_BACKGROUND });
+            expect(script.slice(-2).map((step) => step.arguments), entry.id).toEqual([
+                { action: "read", id: "p1" },
+                { action: "stop", id: "p1" },
+            ]);
+            // The work between is the plain script's: the same files are written.
+            expect(script.filter((step) => step.tool !== PROCESS_TOOL), entry.id).toEqual(scriptOf(entry));
         }
     });
 });

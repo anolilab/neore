@@ -13,6 +13,9 @@
  * changes, else the first file with such a line), then ONE patch that changes every file of the reference answer (a file of the working copy as a whole-text replacement, a new
  * file as its content), with no read first. So the arm's tools are run for real, and the same check decides.
  *
+ * When the agent offers `process` (the `s4b` arm) the plain script is used with a background process around the work on a task tagged
+ * `long-running`: the process is started after the command, read and stopped at the end (`withProcess`).
+ *
  * Each run has its own address (`/run/<n>/v1`), which is how one server serves a task per run. The script is stateless: the step is how many
  * tool results the conversation holds, so a retried request is answered the same way.
  */
@@ -35,7 +38,7 @@ export const SCRIPTED_COMMAND = "echo neore-eval-scripted";
 export interface ScriptedStep {
     arguments: Record<string, unknown>;
     /** The tool to call; `shell` is whichever command tool the request offers (`bash`, or `powershell` on Windows). */
-    tool: "apply_patch" | "find_files" | "list" | "outline" | "plan" | "read_file" | "search" | "shell" | "write_file";
+    tool: "apply_patch" | "find_files" | "list" | "outline" | "plan" | "process" | "read_file" | "search" | "shell" | "write_file";
 }
 
 /** What the server saw of one request, for a test to check. */
@@ -82,6 +85,33 @@ export const scriptOf = (task: EvalTask): ScriptedStep[] => {
             { arguments: { path: file }, tool: "read_file" },
             { arguments: { content: readFileSync(path.join(solution, file), "utf8"), path: file }, tool: "write_file" },
         ]),
+    ];
+};
+
+/** The tool and the command of the background step: it prints a line and then waits, so the stop at the end is what ends it. */
+export const PROCESS_TOOL = "process";
+export const SCRIPTED_BACKGROUND = "echo neore-eval-background; sleep 60";
+
+/** The id the agent gives the first process of a session. */
+const FIRST_PROCESS = "p1";
+
+/**
+ * The plain script of a task for an agent that offers the `s4b` arm's tool. A task tagged `long-running` starts a process after the
+ * command and works while it runs, then reads its output and stops it; any other task is the plain script, as the arm changes nothing there.
+ */
+export const withProcess = (task: EvalTask, plain: ScriptedStep[]): ScriptedStep[] => {
+    if (!task.tags.includes("long-running")) {
+        return plain;
+    }
+
+    const afterCommand = plain.findIndex((step) => step.tool === "shell") + 1;
+
+    return [
+        ...plain.slice(0, afterCommand),
+        { arguments: { action: "start", command: SCRIPTED_BACKGROUND }, tool: PROCESS_TOOL },
+        ...plain.slice(afterCommand),
+        { arguments: { action: "read", id: FIRST_PROCESS }, tool: PROCESS_TOOL },
+        { arguments: { action: "stop", id: FIRST_PROCESS }, tool: PROCESS_TOOL },
     ];
 };
 
@@ -194,6 +224,15 @@ const answerFrames = (step: ScriptedStep | undefined, index: number, shellTool: 
 
 const SHELL_TOOLS = new Set(["bash", "powershell"]);
 
+/** The script of a run for the tools its agent offers: the patch script when it offers `apply_patch`, the plain one around a background process when it offers `process`. */
+const scriptFor = (offered: string[], scripted: { patch: ScriptedStep[] | undefined; plain: ScriptedStep[]; task: EvalTask }): ScriptedStep[] => {
+    if (offered.includes(PATCH_TOOL) && scripted.patch !== undefined) {
+        return scripted.patch;
+    }
+
+    return offered.includes(PROCESS_TOOL) ? withProcess(scripted.task, scripted.plain) : scripted.plain;
+};
+
 const ROUTE = /^\/run\/(\d+)\/v1\/(models|chat\/completions)$/u;
 
 /** One model of the list `GET /models` answers; `pricing` is US dollars per token, as an OpenAI-compatible gateway lists it. */
@@ -211,7 +250,7 @@ export interface ScriptedModelOptions {
 
 /** Starts the server on a free loopback port. */
 export const startScriptedModel = async (options: ScriptedModelOptions = {}): Promise<ScriptedModel> => {
-    const scripts = new Map<string, { patch: ScriptedStep[] | undefined; plain: ScriptedStep[] }>();
+    const scripts = new Map<string, { patch: ScriptedStep[] | undefined; plain: ScriptedStep[]; task: EvalTask }>();
     const seen: SeenRequest[] = [];
     let runs = 0;
 
@@ -238,7 +277,7 @@ export const startScriptedModel = async (options: ScriptedModelOptions = {}): Pr
         const offered = body.tools?.map((tool) => tool.function?.name ?? "") ?? [];
         const shellTool = offered.find((name) => SHELL_TOOLS.has(name));
         // The tools are fixed for the life of an agent, so one run is answered from one script throughout.
-        const script = offered.includes(PATCH_TOOL) && scripted.patch !== undefined ? scripted.patch : scripted.plain;
+        const script = scriptFor(offered, scripted);
 
         seen.push({ authorization: request.headers.authorization ?? "", model: body.model ?? "", path: pathname, step: index, toolResults, tools: offered });
         sendStream(response, answerFrames(script[index], index, shellTool));
@@ -272,7 +311,7 @@ export const startScriptedModel = async (options: ScriptedModelOptions = {}): Pr
 
             const id = String(runs);
 
-            scripts.set(id, { patch: workdir === undefined ? undefined : patchScriptOf(task, workdir), plain: scriptOf(task) });
+            scripts.set(id, { patch: workdir === undefined ? undefined : patchScriptOf(task, workdir), plain: scriptOf(task), task });
 
             return {
                 baseUrl: `http://127.0.0.1:${String(port)}/run/${id}/v1`,

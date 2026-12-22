@@ -144,7 +144,14 @@ fn drain_with(
 
 /// What a run's output is kept in: the bytes, whether some were left out, and how many were dropped from the front (so a
 /// byte's place in the whole output is that count plus its index).
-type Capture = (Vec<u8>, bool, u64);
+#[derive(Clone, Default)]
+struct Capture {
+    bytes: Vec<u8>,
+    /// Some of the output did not fit.
+    truncated: bool,
+    /// How many bytes were dropped from the front of the tail.
+    dropped: u64,
+}
 
 /// How a reader keeps what it read in its capped buffer.
 type Keep = fn(&Mutex<Capture>, &[u8], usize);
@@ -152,28 +159,28 @@ type Keep = fn(&Mutex<Capture>, &[u8], usize);
 /// Appends a chunk to the capped buffer, and records when some of it did not fit.
 fn store(buffer: &Mutex<Capture>, chunk: &[u8], cap: usize) {
     let mut guard = buffer.lock().unwrap();
-    let room = cap.saturating_sub(guard.0.len());
+    let room = cap.saturating_sub(guard.bytes.len());
 
     if chunk.len() > room {
-        guard.1 = true;
+        guard.truncated = true;
     }
 
     let keep = chunk.len().min(room);
-    guard.0.extend_from_slice(&chunk[..keep]);
+    guard.bytes.extend_from_slice(&chunk[..keep]);
 }
 
 /// Appends a chunk and keeps only the last `cap` bytes, recording when some were dropped from the front.
 fn store_tail(buffer: &Mutex<Capture>, chunk: &[u8], cap: usize) {
     let mut guard = buffer.lock().unwrap();
 
-    guard.0.extend_from_slice(chunk);
+    guard.bytes.extend_from_slice(chunk);
 
-    if guard.0.len() > cap {
-        let cut = guard.0.len() - cap;
+    if guard.bytes.len() > cap {
+        let cut = guard.bytes.len() - cap;
 
-        guard.0.drain(..cut);
-        guard.1 = true;
-        guard.2 += cut as u64;
+        guard.bytes.drain(..cut);
+        guard.truncated = true;
+        guard.dropped += cut as u64;
     }
 }
 
@@ -472,6 +479,34 @@ struct Post {
 /// with the code that says so, and the signal never came. (A command's own `exit` of that number, after a signal, is its own.)
 fn never_started(exit: Option<i32>, code: i32, signalled: bool) -> bool {
     exit == Some(code) && !signalled
+}
+
+fn not_up_note() -> String {
+    format!(
+        "the shell did not start within {} s, so the command was not run",
+        SHELL_START_LIMIT.as_secs()
+    )
+}
+
+/// Why a command was never run, when it was not: its shell did not come up in time (`not_up`), or came up and exited with the
+/// code that says it could not signal its start (the signal is the proof the command ran).
+fn not_run_note(
+    spawned: &Spawned,
+    not_up: bool,
+    status: Option<std::process::ExitStatus>,
+) -> Option<String> {
+    if not_up {
+        return Some(not_up_note());
+    }
+
+    let post = spawned.post.as_ref()?;
+
+    never_started(
+        status.and_then(|status| status.code()),
+        post.not_started_exit,
+        !spawned.awaiting_start(),
+    )
+    .then(|| "the shell could not signal its start (ConstrainedLanguage mode or a policy?), so the command was not run".into())
 }
 
 /// The runs in flight (their process groups), so a host that is told to stop can end them: only the thread that
@@ -857,6 +892,9 @@ struct Spawned {
     start: Option<crate::winsys::StartEvent>,
     /// What the shell's module asks to be done with the result.
     post: Option<Post>,
+    /// The write end of the lifeline (see [`lifeline_for`]): held until the run is over, closed by whatever ends this process.
+    #[cfg(unix)]
+    _lifeline: Option<std::io::PipeWriter>,
     // Dropped last (fields drop in order): the Landlock ruleset and the temp folder the command may still use.
     _guard: Guard,
     _temp: Option<TempDir>,
@@ -891,6 +929,47 @@ impl Spawned {
     }
 }
 
+/// What a shell run in the background starts with, so that the agent's end, however it comes (a kill that no handler sees), ends
+/// the command too: a subshell in the command's own process group reads descriptor 3 until the agent's end of the pipe is
+/// gone and then kills the group (`kill -s KILL 0` signals the sender's own group).
+#[cfg(unix)]
+const LIFELINE_WATCHDOG: &str = "( cat <&3 >/dev/null 2>&1; kill -s KILL 0 ) &";
+
+/// The line with the watchdog in front, and the pipe it reads: its write end stays with the run (close-on-exec, so no
+/// command inherits it), its read end becomes descriptor 3 of the shell.
+#[cfg(unix)]
+fn lifeline_for(
+    line: &str,
+    wanted: bool,
+) -> Result<(String, Option<(std::io::PipeReader, std::io::PipeWriter)>), String> {
+    if !wanted {
+        return Ok((line.to_owned(), None));
+    }
+
+    let pipe = std::io::pipe().map_err(|error| format!("could not make the lifeline: {error}"))?;
+
+    Ok((format!("{LIFELINE_WATCHDOG}\n{line}"), Some(pipe)))
+}
+
+/// In the child, before `exec`: the read end of the lifeline as descriptor 3, open across `exec`.
+#[cfg(unix)]
+fn give_lifeline(fd: std::os::fd::RawFd) -> std::io::Result<()> {
+    // SAFETY: plain system calls on descriptors this process owns.
+    let done = unsafe {
+        if fd == 3 {
+            libc::fcntl(3, libc::F_SETFD, 0)
+        } else {
+            libc::dup2(fd, 3)
+        }
+    };
+
+    if done < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+
+    Ok(())
+}
+
 /// The variables a cleared run keeps, with the values this process has: [`SANDBOX_ENV`], and on Windows [`WINDOWS_ENV`].
 fn cleared_environment() -> Vec<(&'static str, std::ffi::OsString)> {
     SANDBOX_ENV
@@ -905,12 +984,16 @@ fn cleared_environment() -> Vec<(&'static str, std::ffi::OsString)> {
 fn spawn(
     line: &str,
     cwd: &Path,
-    sandbox: Option<&Policy>,
-    clear_env: bool,
-    dialect: Dialect,
-    require_job: bool,
+    spec: &SpawnSpec,
     env: &[(String, String)],
+    lifeline: bool,
 ) -> Result<Spawned, String> {
+    let SpawnSpec {
+        sandbox,
+        clear_env,
+        dialect,
+        require_job,
+    } = *spec;
     let temp = sandbox.map(|_| TempDir::new("neore-shell")).transpose()?;
     // Lives until the run ends. Only a sandboxed `Dependencies` run has one: it is the single place such a
     // program may connect to.
@@ -930,7 +1013,27 @@ fn spawn(
     });
     // Holds the Landlock ruleset open until the child has it; closed with the run.
     let cleared = sandbox.is_some() || clear_env;
+    #[cfg(unix)]
+    let (line, lifeline) = lifeline_for(line, lifeline)?;
+    #[cfg(unix)]
+    let line = line.as_str();
+    #[cfg(not(unix))]
+    let _ = lifeline;
     let (mut command, guard, launch) = command(line, policy.as_ref(), dialect, cleared)?;
+
+    #[cfg(unix)]
+    if let Some((reader, _)) = &lifeline {
+        use std::os::fd::AsRawFd;
+        use std::os::unix::process::CommandExt;
+
+        let fd = reader.as_raw_fd();
+
+        // SAFETY: only `fcntl` and `dup2`, which are safe between `fork` and `exec`. Registered after the sandbox's own step,
+        // so a ruleset descriptor that is number 3 has done its work before it is replaced.
+        unsafe {
+            command.pre_exec(move || give_lifeline(fd));
+        }
+    }
 
     if cleared {
         // An allowlist, not the user's environment: no D-Bus, ssh-agent, GPG or runtime-dir variables that point at
@@ -1014,6 +1117,8 @@ fn spawn(
     Ok(Spawned {
         child,
         proxy,
+        #[cfg(unix)]
+        _lifeline: lifeline.map(|(_, writer)| writer),
         #[cfg(unix)]
         tracked,
         job,
@@ -1112,20 +1217,16 @@ pub fn run(
         &RunOptions {
             timeout,
             cap,
-            sandbox,
-            clear_env: false,
-            dialect: Dialect::Native,
-            require_job: false,
+            spawn: SpawnSpec::plain(sandbox),
             owner: None,
         },
     )
 }
 
-/// What a run is told besides the command and the folder.
-pub struct RunOptions<'a> {
-    pub timeout: Duration,
-    /// The most output kept; the rest is read and dropped.
-    pub cap: usize,
+/// How a command is started, whether it is run to its end or kept running: one value for both, so a confinement option added
+/// here reaches the foreground run and the background process alike.
+#[derive(Clone, Copy)]
+pub struct SpawnSpec<'a> {
     pub sandbox: Option<&'a Policy>,
     /// Clear the environment of an unsandboxed command: only the names in [`SANDBOX_ENV`] stay, and on Windows those of
     /// [`WINDOWS_ENV`]. A sandboxed command is cleared either way.
@@ -1135,6 +1236,26 @@ pub struct RunOptions<'a> {
     /// Refuse to run a command that cannot be put in a job of its own, so it ends with its whole tree (Windows; where there
     /// are no jobs a process group does that and this has no effect).
     pub require_job: bool,
+}
+
+impl<'a> SpawnSpec<'a> {
+    /// The chat-side start: the shell as ever, the environment as the person's, no job required.
+    pub fn plain(sandbox: Option<&'a Policy>) -> SpawnSpec<'a> {
+        SpawnSpec {
+            sandbox,
+            clear_env: false,
+            dialect: Dialect::Native,
+            require_job: false,
+        }
+    }
+}
+
+/// What a run is told besides the command and the folder.
+pub struct RunOptions<'a> {
+    pub timeout: Duration,
+    /// The most output kept; the rest is read and dropped.
+    pub cap: usize,
+    pub spawn: SpawnSpec<'a>,
     /// The group that may end this run from outside.
     pub owner: Option<Owner<'a>>,
 }
@@ -1193,7 +1314,8 @@ pub struct Owner<'a> {
 }
 
 impl Owner<'_> {
-    fn ended(&self) -> bool {
+    /// Whether the group was killed since this owner was taken.
+    pub fn ended(&self) -> bool {
         self.group.state.lock().unwrap().epoch != self.epoch
     }
 }
@@ -1237,15 +1359,7 @@ impl Drop for Member<'_> {
 
 /// [`run`] with every option. A run its [`Owner`] ended returns `Err("cancelled")`.
 pub fn run_with(line: &str, cwd: &Path, options: &RunOptions) -> Result<ShellOutput, String> {
-    let mut spawned = spawn(
-        line,
-        cwd,
-        options.sandbox,
-        options.clear_env,
-        options.dialect,
-        options.require_job,
-        &[],
-    )?;
+    let mut spawned = spawn(line, cwd, &options.spawn, &[], false)?;
     let buffer = Arc::new(Mutex::new(Capture::default()));
     let stop = Arc::new(AtomicBool::new(false));
     let readers = read_output(&mut spawned, &buffer, options.cap, &stop, store)?;
@@ -1271,10 +1385,7 @@ pub fn run_with(line: &str, cwd: &Path, options: &RunOptions) -> Result<ShellOut
                     break;
                 }
                 Some(Expired::NotStarted) => {
-                    failure = Some(format!(
-                        "the shell did not start within {} s, so the command was not run",
-                        SHELL_START_LIMIT.as_secs()
-                    ));
+                    failure = Some(not_up_note());
                     break;
                 }
                 None => thread::sleep(Duration::from_millis(25)),
@@ -1307,17 +1418,8 @@ pub fn run_with(line: &str, cwd: &Path, options: &RunOptions) -> Result<ShellOut
     finish_readers(readers, &stop);
 
     // A shell that said it could not signal its start (the signal is the proof the command ran) never ran the command.
-    if let Some(post) = &spawned.post {
-        if failure.is_none()
-            && !cancelled
-            && never_started(
-                status.and_then(|status| status.code()),
-                post.not_started_exit,
-                !spawned.awaiting_start(),
-            )
-        {
-            failure = Some("the shell could not signal its start (ConstrainedLanguage mode or a policy?), so the command was not run".into());
-        }
+    if failure.is_none() && !cancelled {
+        failure = not_run_note(&spawned, false, status);
     }
 
     if let Some(error) = failure {
@@ -1328,7 +1430,9 @@ pub fn run_with(line: &str, cwd: &Path, options: &RunOptions) -> Result<ShellOut
         return Err("cancelled".into());
     }
 
-    let (bytes, truncated, _) = std::mem::take(&mut *buffer.lock().unwrap());
+    let Capture {
+        bytes, truncated, ..
+    } = std::mem::take(&mut *buffer.lock().unwrap());
     let exit_code = status.and_then(|status| status.code());
     let mut output = String::from_utf8_lossy(&bytes).into_owned();
 
@@ -1369,8 +1473,11 @@ pub struct TerminalOutput {
 
 /// How a terminal's command is started; see [`Terminal::start_with`].
 pub struct TerminalSpec<'a> {
-    pub sandbox: Option<&'a Policy>,
+    pub spawn: SpawnSpec<'a>,
     pub env: &'a [(String, String)],
+    /// Unix: end the command's process group when this process is gone, however it went (see [`LIFELINE_WATCHDOG`]). Windows
+    /// has the job the agent joined, which is closed with it.
+    pub lifeline: bool,
 }
 
 /// A range of a terminal's output, from [`Terminal::read_from`].
@@ -1386,6 +1493,8 @@ pub struct TerminalRead {
 struct TerminalState {
     exit: Option<TerminalExit>,
     kill: bool,
+    /// The watcher ended the command because it passed its timeout (not because it was killed or ended by itself).
+    timed_out: bool,
     /// The shell's pid, which is also its process group id.
     #[cfg_attr(not(unix), allow(dead_code))]
     pid: u32,
@@ -1400,9 +1509,10 @@ struct TerminalShared {
     state: Mutex<TerminalState>,
 }
 
-/// A command that returns at once and is read while it runs: a coding agent's `terminal/create` (`acp_terminal.rs`,
-/// through [`Terminal::start`], which always runs in the sandbox) or a `shell_run` job (`jobs.rs`, through
-/// [`Terminal::start_with`], unsandboxed only where the person allowed that). It keeps the tail of its
+/// A command that is started, returns at once and is read while it runs: a coding agent's `terminal/create`
+/// (`acp_terminal.rs`, through [`Terminal::start`], which always runs in the sandbox), a `shell_run` job (`jobs.rs`) and the
+/// first-party agent's background processes (both through [`Terminal::start_with`], unsandboxed only where the person
+/// allowed that, exactly as the foreground command is). It keeps the tail of its
 /// output, and is killed with its whole process group when killed, dropped, past `timeout`, or once its shell ended
 /// (background children die with it, as for `shell_run`). On Linux a descendant that started its own session or group
 /// (`setsid`, or a double fork) is killed with it too while the shell lives. On macOS it is too while the shell and every
@@ -1467,7 +1577,7 @@ fn exit_of(status: Option<std::process::ExitStatus>) -> TerminalExit {
 
 impl Terminal {
     /// Starts `line` in `cwd` inside `sandbox`, keeping the last `cap` bytes of its output. Fails when the sandbox cannot
-    /// be set up: a terminal never runs outside it.
+    /// be set up: a terminal started here never runs outside it.
     pub fn start(
         line: &str,
         cwd: &Path,
@@ -1477,15 +1587,19 @@ impl Terminal {
         timeout: Duration,
     ) -> Result<Terminal, String> {
         let spec = TerminalSpec {
-            sandbox: Some(sandbox),
+            spawn: SpawnSpec::plain(Some(sandbox)),
             env,
+            lifeline: false,
         };
 
         Self::start_with(line, cwd, &spec, cap, timeout)
     }
 
-    /// [`Terminal::start`] for a background job of `shell_run` (`jobs.rs`), which runs from the plan the foreground run
-    /// has: the sandbox is optional here because the person may have allowed unsandboxed shells.
+    /// [`Terminal::start`] with the options of a foreground run, for a background job of `shell_run` (`jobs.rs`) and the
+    /// first-party agent's background processes, which start from the plan the foreground run has: the sandbox is optional here
+    /// because the person may have allowed unsandboxed shells, and the environment can be cleared, the shell chosen and a job
+    /// required, exactly as for [`run_with`]. A kill of this process that no handler sees ends the command too when
+    /// `spec.lifeline` is set.
     pub fn start_with(
         line: &str,
         cwd: &Path,
@@ -1493,15 +1607,7 @@ impl Terminal {
         cap: usize,
         timeout: Duration,
     ) -> Result<Terminal, String> {
-        let mut spawned = spawn(
-            line,
-            cwd,
-            spec.sandbox,
-            false,
-            Dialect::Native,
-            false,
-            spec.env,
-        )?;
+        let mut spawned = spawn(line, cwd, &spec.spawn, spec.env, spec.lifeline)?;
         let buffer = Arc::new(Mutex::new(Capture::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let readers = read_output(&mut spawned, &buffer, cap, &stop, store_tail)?;
@@ -1511,6 +1617,7 @@ impl Terminal {
             state: Mutex::new(TerminalState {
                 exit: None,
                 kill: false,
+                timed_out: false,
                 pid: spawned.child.id(),
                 reaped: false,
             }),
@@ -1527,7 +1634,9 @@ impl Terminal {
             let Ok((mut spawned, readers, stop)) = handed.recv() else {
                 return;
             };
-            let started = Instant::now();
+            // As a foreground run's: the timeout counts from the moment a shell that says when it is up has said so.
+            let mut clock = RunClock::new(Instant::now(), timeout, spawned.awaiting_start());
+            let mut not_up = false;
             // The leader is observed, not reaped, until its group has been signalled: an unreaped leader keeps its process group id
             // reserved, so the group signal cannot reach a process that took that id after the leader was gone.
             loop {
@@ -1535,10 +1644,25 @@ impl Terminal {
 
                 match has_exited(&mut spawned.child) {
                     Ok(true) | Err(_) => break,
-                    Ok(false) if kill || started.elapsed() >= timeout => break,
-                    Ok(false) => thread::sleep(Duration::from_millis(25)),
+                    Ok(false) if kill => break,
+                    Ok(false) => match clock.poll(Instant::now(), spawned.awaiting_start()) {
+                        Some(Expired::Timeout) => {
+                            watched.state.lock().unwrap().timed_out = true;
+
+                            break;
+                        }
+                        Some(Expired::NotStarted) => {
+                            not_up = true;
+
+                            break;
+                        }
+                        None => thread::sleep(Duration::from_millis(25)),
+                    },
                 }
             }
+
+            // A shell that said it was up and exited before the loop's next look is still a shell that started.
+            let _ = clock.poll(Instant::now(), spawned.awaiting_start());
 
             spawned.kill();
             // Reaping returns the group id to the system: from here no signal from `signal_now` or `kill_running` may reach it.
@@ -1550,8 +1674,21 @@ impl Terminal {
 
             let exit = exit_of(status);
 
+            // A command the shell never ran says so in its output, as a foreground run's failure does.
+            if let Some(note) = not_run_note(&spawned, not_up, status) {
+                store_tail(&watched.buffer, note.as_bytes(), cap);
+            }
+
             if let Some(proxy) = spawned.proxy.as_ref().filter(|_| exit.exit_code != Some(0)) {
                 store_tail(&watched.buffer, proxy.refused_note().as_bytes(), cap);
+            }
+
+            // A shell's own wrapper (PowerShell's exit-code trailer) is taken off the whole output, once it is complete.
+            if let Some(post) = &spawned.post {
+                let mut kept = watched.buffer.lock().unwrap();
+                let cleaned = (post.clean)(&String::from_utf8_lossy(&kept.bytes)).into_bytes();
+
+                kept.bytes = cleaned;
             }
 
             // The temp folder, the filter and the guard go only now, after the group is gone.
@@ -1579,7 +1716,9 @@ impl Terminal {
     pub fn output(&self) -> TerminalOutput {
         // Read before the exit, so an ended terminal's output is whole: the watcher sets the exit after its readers.
         let exit_status = self.shared.state.lock().unwrap().exit.clone();
-        let (bytes, truncated, _) = self.shared.buffer.lock().unwrap().clone();
+        let Capture {
+            bytes, truncated, ..
+        } = self.shared.buffer.lock().unwrap().clone();
         let (output, cut) = tail_text(&bytes, truncated, self.cap);
 
         TerminalOutput {
@@ -1596,7 +1735,7 @@ impl Terminal {
         // The exit first, as in `output`: the watcher sets it after its readers, so an ended terminal's output is whole.
         let exit = self.shared.state.lock().unwrap().exit.clone();
         let kept = self.shared.buffer.lock().unwrap();
-        let (bytes, _, dropped) = (&kept.0, kept.1, kept.2);
+        let (bytes, dropped) = (&kept.bytes, kept.dropped);
         let total = dropped + bytes.len() as u64;
         let from = offset.clamp(dropped, total);
         let start = (from - dropped) as usize;
@@ -1638,6 +1777,11 @@ impl Terminal {
         if !state.reaped {
             kill_group(state.pid);
         }
+    }
+
+    /// Whether the command was ended for passing its timeout.
+    pub fn timed_out(&self) -> bool {
+        self.shared.state.lock().unwrap().timed_out
     }
 
     pub fn exited(&self) -> bool {
@@ -2205,10 +2349,10 @@ mod tests {
             &RunOptions {
                 timeout,
                 cap: 4096,
-                sandbox: None,
-                clear_env: true,
-                dialect: Dialect::Native,
-                require_job: false,
+                spawn: SpawnSpec {
+                    clear_env: true,
+                    ..SpawnSpec::plain(None)
+                },
                 owner: Some(owner),
             },
         )
@@ -2353,10 +2497,10 @@ mod tests {
                 &RunOptions {
                     timeout: Duration::from_secs(10),
                     cap: 4096,
-                    sandbox: None,
-                    clear_env,
-                    dialect: Dialect::Native,
-                    require_job: false,
+                    spawn: SpawnSpec {
+                        clear_env,
+                        ..SpawnSpec::plain(None)
+                    },
                     owner: None,
                 },
             )
@@ -2880,7 +3024,9 @@ mod tests {
         store_tail(&buffer, "abé".as_bytes(), 3);
         store_tail(&buffer, b"xy", 3);
 
-        let (bytes, truncated, _) = buffer.lock().unwrap().clone();
+        let Capture {
+            bytes, truncated, ..
+        } = buffer.lock().unwrap().clone();
 
         assert!(truncated);
         // "é" is two bytes; the cut left only its second, which is not shown.

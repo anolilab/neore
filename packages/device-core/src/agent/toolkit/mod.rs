@@ -14,6 +14,7 @@ mod hunks;
 mod outline;
 mod patch;
 mod plan;
+mod process;
 mod search;
 
 use std::collections::HashMap;
@@ -113,6 +114,8 @@ pub struct Arms {
     /// bounded, `.gitignore`-aware), `outline` (the declarations of a file) and `plan` (the model's checklist, shown to the
     /// person as ACP `plan` updates). One arm: the eval judges them together.
     pub s4a: bool,
+    /// `process`: a command started in the background, read in parts and stopped.
+    pub s4b: bool,
 }
 
 impl Arms {
@@ -133,6 +136,7 @@ impl Arms {
         {
             match name {
                 "s4a" => arms.s4a = true,
+                "s4b" => arms.s4b = true,
                 other => return Err(format!("{}: no arm named {other}", Self::VARIABLE)),
             }
         }
@@ -148,6 +152,7 @@ pub struct Toolkit {
     /// `(session, canonical path)` to what the session has read of the file.
     reads: Mutex<HashMap<(String, PathBuf), Reading>>,
     pub(super) group: Group,
+    processes: process::Processes,
     pub(super) scrubber: Scrubber,
     pub(super) spills: AtomicU64,
 }
@@ -165,6 +170,8 @@ enum Kind {
     Find,
     Outline,
     Plan,
+    /// Behind [`Arms::s4b`].
+    Process,
 }
 
 struct Builtin {
@@ -224,6 +231,7 @@ impl Toolkit {
             state,
             reads: Mutex::new(HashMap::new()),
             group: Group::default(),
+            processes: process::Processes::default(),
             scrubber,
             spills: AtomicU64::new(0),
         })
@@ -241,6 +249,7 @@ impl Toolkit {
         [Kind::Read, Kind::Write, Kind::Edit, Kind::List, Kind::Bash]
             .into_iter()
             .chain(s4a.into_iter().filter(|_| self.arms.s4a))
+            .chain([Kind::Process].into_iter().filter(|_| self.arms.s4b))
             .map(|kind| {
                 Arc::new(Builtin {
                     kit: Arc::clone(self),
@@ -342,9 +351,10 @@ impl Toolkit {
             .is_some_and(|reading| reading.digest == digest(text) && reading.whole())
     }
 
-    /// Ends every shell run and removes the scratch folder.
+    /// Ends every shell run and every process and removes the scratch folder.
     pub fn shutdown(&self) {
         self.group.kill_all();
+        self.processes.shutdown();
 
         if let Ok(active) = &self.state {
             let _ = std::fs::remove_dir_all(active.scratch.path());
@@ -676,6 +686,30 @@ impl Toolkit {
     }
 }
 
+/// The first line of a command, cut to `width` characters with a `…` where it was cut.
+fn first_line(command: &str, width: usize) -> String {
+    let first = command.lines().next().unwrap_or("");
+
+    if first.chars().count() > width {
+        format!("{}…", first.chars().take(width).collect::<String>())
+    } else {
+        first.to_owned()
+    }
+}
+
+/// What the person is shown of a command: its first line, and how many it has when that is more than one. The whole command is
+/// in the request's `rawInput`; a title that shows only the first line says so.
+fn command_title(prefix: &str, command: &str) -> String {
+    let lines = command.lines().count();
+    let first = first_line(command, 100);
+
+    if lines > 1 {
+        format!("{prefix}: {first} ({lines} lines)")
+    } else {
+        format!("{prefix}: {first}")
+    }
+}
+
 /// How many lines `read_file` numbers in `text`: a final newline ends the last line, it does not start another.
 fn line_count(text: &str) -> usize {
     if text.is_empty() {
@@ -741,6 +775,7 @@ impl Tool for Builtin {
             Kind::Find => search::spec(true),
             Kind::Outline => outline::spec(),
             Kind::Plan => plan::spec(),
+            Kind::Process => process::spec(),
         };
 
         ToolSpec {
@@ -756,7 +791,7 @@ impl Tool for Builtin {
             Kind::Search | Kind::Find => "search",
             Kind::Plan => "think",
             Kind::Write | Kind::Edit | Kind::Patch => "edit",
-            Kind::Bash => "execute",
+            Kind::Bash | Kind::Process => "execute",
         }
     }
 
@@ -772,23 +807,11 @@ impl Tool for Builtin {
             Kind::Search | Kind::Find => search::title(self.kind == Kind::Find, input),
             Kind::Outline => outline::title(input),
             Kind::Plan => plan::title(),
-            Kind::Bash => {
-                let command = input.get("command").and_then(Value::as_str).unwrap_or("");
-                let lines = command.lines().count();
-                let first = command.lines().next().unwrap_or("");
-                let first = if first.chars().count() > 100 {
-                    format!("{}…", first.chars().take(100).collect::<String>())
-                } else {
-                    first.to_owned()
-                };
-
-                // The whole command is in the request's `rawInput`; a title that shows only the first line says so.
-                if lines > 1 {
-                    format!("Run: {first} ({lines} lines)")
-                } else {
-                    format!("Run: {first}")
-                }
-            }
+            Kind::Process => process::title(input),
+            Kind::Bash => command_title(
+                "Run",
+                input.get("command").and_then(Value::as_str).unwrap_or(""),
+            ),
         }
     }
 
@@ -818,6 +841,9 @@ impl Tool for Builtin {
             Kind::Search | Kind::Find | Kind::Outline => self
                 .kit
                 .asks_above_root(ctx, input.get("path").and_then(Value::as_str).unwrap_or("")),
+            // Starting one runs a command, asked about as `bash` is; reading, stopping and listing only touch what the agent
+            // itself started.
+            Kind::Process => process::needs_permission(input),
             // A read is silent, except of a file that usually holds secrets: asked before any read, judged on the name
             // as written and on the real file a link leads to.
             Kind::Read => {
@@ -853,6 +879,30 @@ impl Tool for Builtin {
     }
 
     fn run(&self, ctx: &Ctx, input: Value, cancel: &AtomicBool) -> Result<String, String> {
+        let result = self.run_kind(ctx, input, cancel);
+
+        // What ended while the model was busy is told on the result it reads next.
+        self.kit.with_process_notes(ctx, result)
+    }
+
+    fn cancel_all(&self) {
+        self.kit.group.kill_all();
+        self.kit.processes.kill_all();
+    }
+
+    fn cancel_idle(&self, session: &str) {
+        if self.kind == Kind::Process {
+            self.kit.processes.kill_session(session);
+        }
+    }
+
+    fn shutdown(&self) {
+        self.kit.shutdown();
+    }
+}
+
+impl Builtin {
+    fn run_kind(&self, ctx: &Ctx, input: Value, cancel: &AtomicBool) -> Result<String, String> {
         match self.kind {
             Kind::Plan => {
                 self.kit.active()?;
@@ -868,15 +918,8 @@ impl Tool for Builtin {
             Kind::Edit => self.kit.edit_file(ctx, &input),
             Kind::List => self.kit.list(ctx, &input),
             Kind::Bash => self.kit.bash(ctx, &input, cancel),
+            Kind::Process => self.kit.process(ctx, &input, cancel),
         }
-    }
-
-    fn cancel_all(&self) {
-        self.kit.group.kill_all();
-    }
-
-    fn shutdown(&self) {
-        self.kit.shutdown();
     }
 }
 
@@ -918,14 +961,45 @@ mod tests {
                 .len(),
             5
         );
-        assert_eq!(names(Arms { s4a: true }), with_arm);
+        assert_eq!(
+            names(Arms {
+                s4a: true,
+                ..Arms::default()
+            }),
+            with_arm
+        );
+
+        let mut with_process = five.to_vec();
+
+        with_process.push("process");
+
+        assert_eq!(
+            names(Arms {
+                s4b: true,
+                ..Arms::default()
+            }),
+            with_process
+        );
     }
 
     #[test]
     fn an_arm_list_is_read_strictly() {
         assert_eq!(Arms::parse(None), Ok(Arms::default()));
         assert_eq!(Arms::parse(Some("")), Ok(Arms::default()));
-        assert_eq!(Arms::parse(Some(" s4a , ")), Ok(Arms { s4a: true }));
+        assert_eq!(
+            Arms::parse(Some(" s4a , ")),
+            Ok(Arms {
+                s4a: true,
+                ..Arms::default()
+            })
+        );
+        assert_eq!(
+            Arms::parse(Some("s4b,s4a")),
+            Ok(Arms {
+                s4a: true,
+                s4b: true
+            })
+        );
         assert!(Arms::parse(Some("s4a,s9z")).unwrap_err().contains("s9z"));
     }
 }
