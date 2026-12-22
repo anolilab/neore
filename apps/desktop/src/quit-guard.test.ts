@@ -12,7 +12,7 @@ const setup = (overrides: Partial<QuitGuardOptions> = {}) => {
         running: vi.fn<QuitGuardOptions["running"]>(() => ["agent"]),
         ...overrides,
     };
-    const guard = createQuitGuard({ ...options, ...overrides });
+    const guard = createQuitGuard(options);
     const attempt = (): boolean => guard.holds({ preventDefault: () => {} });
     const settle = async (): Promise<void> => {
         await vi.waitFor(() => {
