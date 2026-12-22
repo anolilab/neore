@@ -72,7 +72,7 @@ impl Agent {
                 )
             }
         };
-        let request = Request {
+        let mut request = Request {
             model,
             system: system_prompt(&session.cwd, &session.mode) + &session.context,
             messages,
@@ -87,6 +87,11 @@ impl Agent {
             .find(|provider| provider.name() == name)
             .cloned()
             .ok_or_else(|| End::failed("setup", "the model's provider is not set up"))?;
+
+        // The option is not offered to a provider that ignores it, so the field is not sent to it either.
+        if !provider.has_effort() {
+            request.effort = Effort::Default;
+        }
 
         Ok((provider, request))
     }
@@ -170,10 +175,13 @@ impl Agent {
                     let code = match &error {
                         ProviderError::Transient(_) => "busy",
                         ProviderError::ContextTooLong(_) => "context_too_long",
-                        ProviderError::Fatal(_) => "rejected",
+                        ProviderError::Blocked(_) => "blocked",
+                        ProviderError::Fatal(_) | ProviderError::Refused { .. } => "rejected",
                     };
                     let (ProviderError::Transient(message)
                     | ProviderError::ContextTooLong(message)
+                    | ProviderError::Blocked(message)
+                    | ProviderError::Refused { message, .. }
                     | ProviderError::Fatal(message)) = error;
 
                     return Err(End::failed(

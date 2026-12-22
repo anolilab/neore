@@ -589,3 +589,217 @@ fn the_plan_the_desktop_receives_carries_the_flag_the_keys_and_the_first_line() 
     assert_eq!(wire["firstParty"], false);
     assert!(wire.get("secrets").is_none() && wire.get("secretsLine").is_none());
 }
+
+// ─── The gateway route (S5b) ───────────────────────────────────────────────────────────────────────────────────────────
+
+/// A fake token, as a mint would give it, and the address a desktop build has for the gateway (a loopback one, which is
+/// the only plain-http address the policy accepts).
+const MINTED: &str = "gk_test_planted";
+const GATEWAY_URL: &str = "http://127.0.0.1:8787";
+
+fn minted() -> GatewayStart {
+    GatewayStart::checked(MINTED, GATEWAY_URL).unwrap()
+}
+
+fn set_var(state: &DeviceState, name: &str, value: &str) {
+    state
+        .acp_update(AcpUpdate::SetEnv {
+            agent_key: None,
+            name: name.into(),
+            value: value.into(),
+        })
+        .unwrap();
+}
+
+/// The plan as the desktop receives it, without the two places a key may be (`secrets` and the first line made of them): the
+/// rest of it, a field of any name, must hold no trace of `value`.
+fn assert_not_outside_the_line(plan: &SpawnPlan, value: &str) {
+    let mut wire = serde_json::to_value(plan).unwrap();
+    let fields = wire.as_object_mut().unwrap();
+
+    fields.remove("secrets");
+    fields.remove("secretsLine");
+
+    assert!(!wire.to_string().contains(value), "{wire}");
+}
+
+#[test]
+fn the_route_is_reported_and_a_minted_token_goes_on_the_line_never_into_the_environment() {
+    let (state, _dir, _data, work) = with_agent("gateway", "neore");
+
+    set_var(&state, "NEORE_MODEL_ROUTE", "gateway");
+
+    // The first plan, with no token: it only says the person chose the route, so the desktop knows to ask for one.
+    let first = state.acp_spawn_plan("neore", work.to_str()).unwrap();
+
+    assert!(first.gateway_route);
+    assert!(!first
+        .secrets
+        .as_ref()
+        .unwrap()
+        .0
+        .contains_key("NEORE_GATEWAY_TOKEN"));
+    assert_eq!(policy_of(&first).gateway_url, None);
+    // The route variable is a setting: it stays in the environment.
+    assert_eq!(
+        first.env.0.get("NEORE_MODEL_ROUTE").map(String::as_str),
+        Some("gateway")
+    );
+
+    let plan = state
+        .acp_spawn_plan_with("neore", work.to_str(), Some(&minted()))
+        .unwrap();
+    let secrets = plan.secrets.as_ref().unwrap();
+
+    assert_eq!(
+        secrets.0.get("NEORE_GATEWAY_TOKEN").map(String::as_str),
+        Some(MINTED)
+    );
+    assert!(plan.secrets_line.is_some());
+
+    // On the first line, which the desktop writes before any other byte, and nowhere else.
+    let wire = serde_json::to_value(&plan).unwrap();
+
+    assert!(wire["secretsLine"].as_str().unwrap().contains(MINTED));
+    assert_not_outside_the_line(&plan, MINTED);
+    // The address is the policy's, which holds no secret; the token is not in it.
+    assert_eq!(policy_of(&plan).gateway_url.as_deref(), Some(GATEWAY_URL));
+    assert!(
+        !format!("{plan:?}").contains(MINTED),
+        "Debug printed the token"
+    );
+}
+
+#[test]
+fn a_token_is_refused_unless_it_is_neores_own_agent_in_a_folder_on_the_gateway_route() {
+    let (state, _dir, _data, work) = with_agent("gateway-refused", "neore");
+
+    state
+        .acp_update(update(
+            r#"{"op":"saveAgent","key":"plain","label":"Plain","command":"/bin/plain","args":[]}"#,
+        ))
+        .unwrap();
+    state
+        .acp_update(AcpUpdate::Grant {
+            agent_key: "plain".into(),
+            folder: work.to_string_lossy().into_owned(),
+        })
+        .unwrap();
+
+    // The person did not choose the route.
+    let error = state
+        .acp_spawn_plan_with("neore", work.to_str(), Some(&minted()))
+        .unwrap_err();
+
+    assert!(!error.contains(MINTED), "{error}");
+
+    set_var(&state, "NEORE_MODEL_ROUTE", "gateway");
+
+    // Another agent, with the route variable set for it too (a global variable reaches every agent).
+    let error = state
+        .acp_spawn_plan_with("plain", work.to_str(), Some(&minted()))
+        .unwrap_err();
+
+    assert!(!error.contains(MINTED), "{error}");
+    // A version probe opens no session and has no folder to run in.
+    assert!(state
+        .acp_spawn_plan_with("neore", None, Some(&minted()))
+        .is_err());
+    // The control: the same call is a plan once all three hold, so each refusal above is for its own reason.
+    assert!(state
+        .acp_spawn_plan_with("neore", work.to_str(), Some(&minted()))
+        .is_ok());
+    // Another agent's plan says nothing of a route.
+    assert!(
+        !state
+            .acp_spawn_plan("plain", work.to_str())
+            .unwrap()
+            .gateway_route
+    );
+}
+
+#[test]
+fn no_variable_of_a_persons_can_hold_the_token_and_the_route_request_is_the_one_neore_name_they_can_set(
+) {
+    let (state, _dir, _data, work) = with_agent("gateway-own", "neore");
+
+    // The token's own name is reserved, in any letter case: a mint is the only way to have one.
+    for name in ["NEORE_GATEWAY_TOKEN", "neore_gateway_token"] {
+        let error = state
+            .acp_update(AcpUpdate::SetEnv {
+                agent_key: None,
+                name: name.into(),
+                value: "gk_test_person_set".into(),
+            })
+            .unwrap_err();
+
+        assert!(error.contains("reserved"), "{error}");
+        assert!(!error.contains("gk_test_person_set"), "{error}");
+    }
+
+    // Only as written: another spelling of it is a name the agent never reads, and it keeps the reserved-name error.
+    for name in ["neore_model_route", "Neore_Model_Route"] {
+        let error = state
+            .acp_update(AcpUpdate::SetEnv {
+                agent_key: None,
+                name: name.into(),
+                value: "gateway".into(),
+            })
+            .unwrap_err();
+
+        assert_eq!(error, format!("{name} is reserved by Neore"));
+    }
+
+    // The request is the one `NEORE_` name that is allowed, the value in any letter case; others stay reserved.
+    set_var(&state, "NEORE_MODEL_ROUTE", "Gateway");
+
+    assert!(state
+        .acp_update(AcpUpdate::SetEnv {
+            agent_key: None,
+            name: "NEORE_AGENT_MODEL".into(),
+            value: "x".into(),
+        })
+        .is_err());
+    assert!(
+        state
+            .acp_spawn_plan("neore", work.to_str())
+            .unwrap()
+            .gateway_route
+    );
+
+    // Any other value is no request.
+    set_var(&state, "NEORE_MODEL_ROUTE", "direct");
+
+    assert!(
+        !state
+            .acp_spawn_plan("neore", work.to_str())
+            .unwrap()
+            .gateway_route
+    );
+}
+
+#[test]
+fn the_route_request_reaches_neores_own_agent_and_no_other() {
+    let (state, _dir, _data, work) = with_agent("gateway-others", "neore");
+
+    state
+        .acp_update(update(
+            r#"{"op":"saveAgent","key":"plain","label":"Plain","command":"/bin/plain","args":[]}"#,
+        ))
+        .unwrap();
+    state
+        .acp_update(AcpUpdate::Grant {
+            agent_key: "plain".into(),
+            folder: work.to_string_lossy().into_owned(),
+        })
+        .unwrap();
+    // A variable of every agent's.
+    set_var(&state, "NEORE_MODEL_ROUTE", "gateway");
+
+    let own = state.acp_spawn_plan("neore", work.to_str()).unwrap();
+    let other = state.acp_spawn_plan("plain", work.to_str()).unwrap();
+
+    assert!(own.env.0.contains_key("NEORE_MODEL_ROUTE"));
+    assert!(!other.env.0.contains_key("NEORE_MODEL_ROUTE"));
+    assert!(!other.gateway_route);
+}

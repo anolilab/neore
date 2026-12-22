@@ -45,6 +45,7 @@ export class Scratch {
             cwd: folder ?? this.dir,
             env: { FAKE_AGENT_LOG: this.logFile, PATH: process.env.PATH ?? "", ...env },
             firstParty: false,
+            gatewayRoute: false,
             scratch: false,
             secretNames: Object.keys(env),
         };

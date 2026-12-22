@@ -81,6 +81,11 @@ required-features = ["agent"]
 name = "agent_start"
 required-features = ["agent"]
 
+# The gateway as the agent's model route: the minted token on the first line, the gateway's address in the policy.
+[[test]]
+name = "agent_gateway"
+required-features = ["agent"]
+
 [[test]]
 name = "agent_host_stdio"
 required-features = ["agent"]

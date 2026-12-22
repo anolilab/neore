@@ -17,7 +17,7 @@ import type { SpawnPlan } from "./types";
 
 /** What the main process needs of the core to run an agent on a server. */
 export interface RemoteAgentCore {
-    hostAgentStart: (deviceId: string, handle: number, agentKey: string, folder: string) => string;
+    hostAgentStart: (deviceId: string, handle: number, agentKey: string, folder: string, gatewayToken?: string | null, gatewayUrl?: string | null) => string;
     hostAgentStop: (handle: number) => void;
     hostAgentWrite: (handle: number, bytes: Buffer) => void;
 }

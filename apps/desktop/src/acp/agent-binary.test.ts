@@ -151,6 +151,7 @@ const firstPartyPlan = (cwd: string): SpawnPlan => {
         // The home folder is in a plan's environment (the core builds it from the app's own): the agent keeps its scratch folder there.
         env: { ANTHROPIC_BASE_URL: modelUrl, PATH: process.env.PATH ?? "", ...homeEnvironment, ...systemRoot },
         firstParty: true,
+        gatewayRoute: false,
         scratch: false,
         secretNames: ["ANTHROPIC_API_KEY"],
         secrets: { ANTHROPIC_API_KEY: "sk-test-planted" },
@@ -185,6 +186,7 @@ const plan = (cwd: string): SpawnPlan => ({
     env: { ANTHROPIC_API_KEY: "sk-test-key", ANTHROPIC_BASE_URL: modelUrl, PATH: process.env.PATH ?? "", ...systemRoot },
     // The core flags Neore's own agent on the saved `["agent"]`; Windows runs only an agent that is flagged.
     firstParty: true,
+    gatewayRoute: false,
     scratch: false,
     secretNames: ["ANTHROPIC_API_KEY"],
 });

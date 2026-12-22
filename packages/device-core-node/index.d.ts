@@ -220,8 +220,12 @@ export declare class DeviceCore {
   /**
    * `acpSpawnPlan` on a worker thread: an installed npm agent's files are hashed first, which can take long
    * on a big dependency tree, so the app's main thread must not do it.
+   *
+   * `gatewayToken` and `gatewayUrl` are the token a mint gave this session and the gateway's address (the desktop's
+   * build-time constant), both or neither, for Neore's own agent in a folder on the gateway route: the core refuses
+   * them anywhere else. The token comes back only in the plan's `secrets` and `secretsLine`.
    */
-  acpSpawnPlanAsync(agentKey: string, folder?: string | undefined | null): Promise<string>
+  acpSpawnPlanAsync(agentKey: string, folder?: string | undefined | null, gatewayToken?: string | undefined | null, gatewayUrl?: string | undefined | null): Promise<string>
   /**
    * Registers, changes or removes a coding agent of a server, or approves it for a folder shared with the server
    * (an `acpUpdate` operation, JSON; JSON back: `{ agents, consents }` of that server). Local window only.
@@ -241,8 +245,11 @@ export declare class DeviceCore {
   /**
    * Starts an approved agent on a connected server under `handle`, a number the caller chose and has not used. Its
    * output and end arrive as `hostAgent` and `hostAgentEnded` events. Returns the plan (JSON).
+   *
+   * `gatewayToken` and `gatewayUrl`: as for `acpSpawnPlanAsync`; they go to the server in fields of the start request of
+   * their own and are refused for any agent but Neore's own on the gateway route.
    */
-  hostAgentStart(deviceId: string, handle: number, agentKey: string, folder: string): string
+  hostAgentStart(deviceId: string, handle: number, agentKey: string, folder: string, gatewayToken?: string | undefined | null, gatewayUrl?: string | undefined | null): string
   /** Bytes for the agent's stdin; an empty buffer closes it. */
   hostAgentWrite(handle: number, bytes: Buffer): void
   /** Stops the agent's whole process group on its server. Its end arrives as an event. */

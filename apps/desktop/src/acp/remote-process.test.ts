@@ -9,7 +9,7 @@ import { RemoteAgents } from "./remote-process";
 import type { SpawnPlan } from "./types";
 
 const plan = (overrides: Partial<SpawnPlan> = {}): SpawnPlan => {
-    return { args: ["--acp"], command: "/opt/agent", cwd: "/srv/app", env: { TOKEN: "s3cret-value" }, firstParty: false, scratch: false, secretNames: ["TOKEN"], ...overrides };
+    return { args: ["--acp"], command: "/opt/agent", cwd: "/srv/app", env: { TOKEN: "s3cret-value" }, firstParty: false, gatewayRoute: false, scratch: false, secretNames: ["TOKEN"], ...overrides };
 };
 
 const b64 = (text: string): string => Buffer.from(text).toString("base64");

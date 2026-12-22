@@ -25,8 +25,10 @@ pub use crate::agent_env::validate_env_var;
 #[cfg(test)]
 use crate::agent_env::MAX_ENV_VALUE_BYTES;
 use crate::agent_env::{app_vars, built_env};
+use crate::agent_policy::{
+    check_gateway_start, prepare, AgentPolicy, GatewayStart, Secrets, ShellPolicy, MODEL_ROUTE_NAME,
+};
 pub use crate::agent_policy::{first_party, is_secret_name, SENTINEL_COMMAND};
-use crate::agent_policy::{prepare, AgentPolicy, Secrets, ShellPolicy};
 use crate::engine::{now_ms, validate_roots, DeviceState, Event};
 use crate::fs::{self as confined_fs, MediaRead};
 use crate::hmac::to_hex;
@@ -174,6 +176,10 @@ pub struct SpawnPlan {
     /// host binary this computer checked, and `args` end with `--policy <json>`. The desktop reads this flag and never
     /// compares strings.
     pub first_party: bool,
+    /// Neore's own agent, and the person chose the gateway as its model route (`NEORE_MODEL_ROUTE=gateway`, read from the
+    /// variables it starts with). Only a start that is asked for by the web and has a mint can give it a token; the desktop
+    /// reads this flag to know whether to ask for one, and never reads the variable itself (the view holds names only).
+    pub gateway_route: bool,
     /// The first-party agent's keys and tokens (the variables [`is_secret_name`] picks), taken out of `env`, for the
     /// desktop to mask. `None` for every other agent. `EnvVars` prints names only.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -739,6 +745,19 @@ impl DeviceState {
         agent_key: &str,
         folder: Option<&str>,
     ) -> Result<SpawnPlan, String> {
+        self.acp_spawn_plan_with(agent_key, folder, None)
+    }
+
+    /// [`Self::acp_spawn_plan`] with the gateway token a mint gave this session. A token is for Neore's own agent in a
+    /// folder, when the person chose the gateway route: anything else is refused, never ignored, so a token cannot end up
+    /// in the environment of an agent that was not meant to have it. The token travels in the plan's `secrets` and its
+    /// first-line `secretsLine` like a key, and the gateway's address in the policy.
+    pub fn acp_spawn_plan_with(
+        &self,
+        agent_key: &str,
+        folder: Option<&str>,
+        gateway: Option<&GatewayStart>,
+    ) -> Result<SpawnPlan, String> {
         let before = self.settings();
         let hashed = before
             .acp_agents
@@ -825,9 +844,18 @@ impl DeviceState {
             .chain(agent.env.0.keys())
             .cloned()
             .collect();
+        let gateway_route = check_gateway_start(own, folder.is_some(), &env.0, gateway)?;
+
+        // The request is for Neore's own agent: a variable set for every agent must not reach the others (a server's older
+        // host refuses the name outright).
+        if !own {
+            env.0.remove(MODEL_ROUTE_NAME);
+        }
+
         let (command, args, secrets, secrets_line) = match binary {
             Some(binary) => {
-                let launch = self.first_party_launch(&settings, &cwd, &agent.args, &mut env.0)?;
+                let launch =
+                    self.first_party_launch(&settings, &cwd, &agent.args, &mut env.0, gateway)?;
 
                 (
                     binary.to_string_lossy().into_owned(),
@@ -854,6 +882,7 @@ impl DeviceState {
             cwd: cwd.to_string_lossy().into_owned(),
             env,
             first_party: own,
+            gateway_route,
             scratch: folder.is_none(),
             secret_names: secret_names.into_iter().collect(),
             secrets,
@@ -871,6 +900,7 @@ impl DeviceState {
         cwd: &Path,
         saved_args: &[String],
         env: &mut BTreeMap<String, String>,
+        gateway: Option<&GatewayStart>,
     ) -> Result<crate::agent_policy::Prepared, String> {
         let policy = AgentPolicy {
             roots: vec![cwd.to_string_lossy().into_owned()],
@@ -883,9 +913,10 @@ impl DeviceState {
             login_path: crate::login_path::login_path(),
             secrets: Some(Secrets::Stdin),
             data_dir: Some(self.data_dir().to_string_lossy().into_owned()),
+            gateway_url: None,
         };
 
-        prepare(saved_args, env, &policy)
+        prepare(saved_args, env, policy, gateway)
     }
 }
 
@@ -1267,6 +1298,7 @@ mod tests {
             cwd: cwd.to_string_lossy().into_owned(),
             env: EnvVars::default(),
             first_party: false,
+            gateway_route: false,
             scratch,
             secret_names: Vec::new(),
             secrets: None,

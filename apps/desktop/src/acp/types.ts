@@ -13,6 +13,12 @@ export interface SpawnPlan {
     /** Neore's own agent, as the core judged it on the saved command and arguments (`first_party`). The one definition: nothing here compares a command. */
     firstParty: boolean;
 
+    /**
+     * Neore's own agent, and the person asked for the gateway as its model route (`NEORE_MODEL_ROUTE=gateway`). The only thing the desktop can learn of that
+     * variable (the view holds names only): it asks the backend for a token only when this is set and the session was started from the web.
+     */
+    gatewayRoute: boolean;
+
     /** `cwd` is a folder the core made for a version probe: removed once the probe is over. */
     scratch: boolean;
     /** Names of the variables the user set; their values in `env` are scrubbed from what the window shows (as are the values of `secrets`). */

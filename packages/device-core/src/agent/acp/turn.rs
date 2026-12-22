@@ -60,16 +60,31 @@ impl Agent {
             open: Vec::new(),
         };
 
-        self.sessions
+        let history = &mut self
+            .sessions
             .get_mut(session_id)
             .expect("the session was just found")
-            .history
-            .push(Message {
-                role: Role::User,
-                blocks: vec![Block::Text(text.join("\n"))],
-            });
+            .history;
+        let before = history.len();
+
+        history.push(Message {
+            role: Role::User,
+            blocks: vec![Block::Text(text.join("\n"))],
+        });
 
         let end = self.run_turn(&mut turn);
+
+        // A provider that refused the text of a request refuses it every time it is sent, so the turn that held it (the
+        // prompt, or what a tool brought back) leaves the conversation, or every later prompt would be refused too.
+        if matches!(
+            &end,
+            End::Failed {
+                code: "blocked",
+                ..
+            }
+        ) {
+            self.session(&turn).history.truncate(before);
+        }
 
         if matches!(end, End::Closed) {
             self.close_turn(&mut turn);
