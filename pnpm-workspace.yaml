@@ -581,7 +581,10 @@ overrides:
   # Scoped to traverse@7: lingui's `@babel/types` peer is untouched, so the
   # single-lingui-instance guarantee below still holds. Check a component in the
   # served dev module: compiled code starts with `const $ = _c(n)`.
-  "@babel/traverse@7>@babel/types": 7.29.18
+  "@babel/traverse@7>@babel/types": 7.29.20
+  # Babel 7 plugins read the node types from `@babel/core`. With the 8.x copy, block-scoping 7.29.20 hands
+  # traverse@7 a visitor for `StructDeclaration`, which only Babel 8 knows, and Metro fails on every file.
+  "@babel/core@7>@babel/types": 7.29.20
   # `@babel/types` is a peer of `@lingui/react`, and two copies of it split
   # lingui into two peer-hashed instances — which means TWO React contexts.
   # `apps/web` mounts `I18nProvider` on one and `packages/ui` calls `useLingui()`
@@ -631,7 +634,7 @@ overrides:
   # see the `@babel/traverse@7>@babel/types` entry. Build-time only, outside the
   # lingui context graph above, so its own 7.x copy cannot reintroduce the
   # two-instance crash.
-  "babel-plugin-react-compiler>@babel/types": 7.29.18
+  "babel-plugin-react-compiler>@babel/types": 7.29.20
   # GHSA-ghv9-86vm-4v8m (Windows batch-file command injection). Same major; eslint, expo's
   # spawn-async and @ai-sdk/mcp ask for ^7.
   cross-spawn@>=7.0.0 <7.1.0: "^7.1.2"

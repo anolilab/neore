@@ -548,24 +548,6 @@ jobs:
                   NODE_OPTIONS: "--max-old-space-size=4096"
               run: "pnpm --filter @neore/backend run codegen"
 
-            # `apps/web/.source` holds the `fumadocs-mdx:collections/*` virtual
-            # modules and is gitignored, so a fresh checkout has none. `vite build`
-            # is fine — the mdx plugin generates them during the build — but
-            # `vite dev` is not: the dependency SCAN runs before the plugin, so it
-            # reports
-            #
-            #   Failed to run dependency scan. Skipping dependency pre-bundling.
-            #   fumadocs-mdx:collections/browser (imported by src/routes/docs/$.tsx)
-            #
-            # and that "Skipping" is the part that matters — without pre-bundling
-            # React is no longer deduped to one instance, SSR dies on
-            # "Invalid hook call", the dev server goes down, and all 26 e2e tests
-            # fail with ERR_CONNECTION_REFUSED at localhost:5173. Generating up
-            # front costs ~3ms and is deterministic.
-            - name: "Generate fumadocs sources"
-              shell: "bash"
-              run: "pnpm --filter @neore/web exec fumadocs-mdx"
-
             - name: "Resolve the Playwright version"
               id: "playwright"
               shell: "bash"

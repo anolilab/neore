@@ -1328,7 +1328,8 @@ catalogs:
       version: 4.6.7
 
 overrides:
-  '@babel/traverse@7>@babel/types': 7.29.18
+  '@babel/traverse@7>@babel/types': 7.29.20
+  '@babel/core@7>@babel/types': 7.29.20
   '@babel/types': 8.1.6
   '@hono/node-server@<1.19.10': '>=1.19.10'
   '@hono/node-server@<2.1.6': '>=2.1.6'
@@ -1339,7 +1340,7 @@ overrides:
   parse5@>=7.0.0 <8.1.1: 8.1.1
   plist@<5.0.1: 5.0.1
   '@visulima/error>ai': 7.0.139
-  babel-plugin-react-compiler>@babel/types: 7.29.18
+  babel-plugin-react-compiler>@babel/types: 7.29.20
   cross-spawn@>=7.0.0 <7.1.0: ^7.1.2
   css-what@<8.1.0: ^8.1.0
   '@effect/platform-node>@effect/platform-node-shared': 4.0.5
@@ -4746,8 +4747,8 @@ packages:
     resolution: {integrity: sha512-vQWYv4POkUnxVKHzKnpuBdwGkDRo6e1mIwoXEVJFknD1j9cHQ6IMkELzKdwvLAVQwbthDemHYe+HeIGxlHUaFA==}
     engines: {node: ^22.18.0 || >=24.11.0}
 
-  '@babel/types@7.29.18':
-    resolution: {integrity: sha512-mE7CnaDw8d6YZeACu9N6OVAI/XJ0G4QmWGBfQ0jC+1UOvZheAwPeygLhDZ1sCce9lR4q/NuCfa4r6Jqs86Mgcg==}
+  '@babel/types@7.29.20':
+    resolution: {integrity: sha512-Ba/6lOf3owPUZdMZL2e28M8VRCJ9MTC8Kni0sIdTAneihvp+frPRIuVDBMktmpx2Wpk74ZH7OYQ+SZq+KN58Kg==}
     engines: {node: '>=6.9.0'}
 
   '@babel/types@8.1.6':
@@ -25866,7 +25867,7 @@ snapshots:
       '@babel/parser': 7.29.21
       '@babel/template': 7.29.17
       '@babel/traverse': 7.29.20(supports-color@10.2.2)
-      '@babel/types': 8.1.6
+      '@babel/types': 7.29.20
       '@jridgewell/remapping': 2.3.5
       convert-source-map: 2.0.0
       debug: 4.4.3(supports-color@10.2.2)
@@ -26715,7 +26716,7 @@ snapshots:
       '@babel/helper-globals': 7.29.17
       '@babel/parser': 7.29.21
       '@babel/template': 7.29.17
-      '@babel/types': 7.29.18
+      '@babel/types': 7.29.20
       debug: 4.4.3(supports-color@10.2.2)
     transitivePeerDependencies:
       - supports-color
@@ -26730,7 +26731,7 @@ snapshots:
       '@babel/types': 8.1.6
       obug: 3.0.0
 
-  '@babel/types@7.29.18':
+  '@babel/types@7.29.20':
     dependencies:
       '@babel/helper-string-parser': 7.29.20
       '@babel/helper-validator-identifier': 7.29.20
@@ -38676,7 +38677,7 @@ snapshots:
 
   babel-plugin-react-compiler@1.0.0:
     dependencies:
-      '@babel/types': 7.29.18
+      '@babel/types': 7.29.20
 
   babel-plugin-react-native-web@0.21.4: {}
 
