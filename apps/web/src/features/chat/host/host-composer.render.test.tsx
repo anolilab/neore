@@ -1064,18 +1064,30 @@ describe("the coding-agent composer", () => {
         expect(screen.queryByText(SIGNED_OUT_ON)).toBeNull();
     });
 
-    it("does not say the agent is not available while the session read is still loading", async () => {
-        let release!: () => void;
+    it("does not say the agent is not available from a null session cached before this mount, until the read is made again", async () => {
+        const { promise, release } = gate();
 
-        harness.gate = new Promise<void>((resolve) => {
-            release = resolve;
-        });
+        harness.gate = promise;
         harness.hold = ["acp.functions.getHostSession"];
-        mount({ "acp.functions.getHostSession": null });
+        harness.data = session({ _id: "session-1", status: "idle" });
+
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+
+        harness.client = client;
+        // Read before this mount, when the thread was not the person's yet.
+        client.setQueryData(["acp.functions.getHostSession", { threadId: "thread-1" }], null);
+        render(
+            <QueryClientProvider client={client}>
+                <HostComposer threadId="thread-1" />
+            </QueryClientProvider>,
+        );
 
         expect(await screen.findByLabelText("Message to the coding agent")).toBeTruthy();
         expect(screen.queryByText("The agent is not available.")).toBeNull();
+
         release();
+
+        await waitFor(() => expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(false));
     });
 
     it("tells a person who is not the owner only that the agent is not available", async () => {

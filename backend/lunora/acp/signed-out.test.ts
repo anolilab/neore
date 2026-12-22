@@ -60,7 +60,6 @@ let harness: ReturnType<typeof lunoraTest>;
 let ownerId: string;
 
 const OFFER = { agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "neore" };
-const OTHER_OFFER = { agentKey: "claude", agentLabel: "Claude Code", folderId: "f2", folderLabel: "docs" };
 
 const as = (userId: string) => harness.withIdentity({ userId } as never);
 const run = async <T>(read: (ctx: any) => Promise<T>): Promise<T> => (await harness.run(read)) as T;
@@ -83,15 +82,15 @@ interface Device {
     secret: string;
 }
 
-/** A paired computer that offers two folders and reports `protocol` (none when null); `extra` patches the device row afterwards. */
-const pairedDevice = async (protocol: number | null = MIN_WORKTREE_PROTOCOL, extra: Row = {}): Promise<Device> => {
+/** A paired computer that offers one folder and reports the worktree protocol. */
+const pairedDevice = async (): Promise<Device> => {
     const { deviceId, secret } = (await as(ownerId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
     const payload = JSON.stringify({
-        acpOffers: [OFFER, OTHER_OFFER],
+        acpOffers: [OFFER],
         deviceId,
         issuedAt: Date.now() + 1,
         kind: "manifest",
-        ...(protocol !== null && { protocol }),
+        protocol: MIN_WORKTREE_PROTOCOL,
         tools: [],
         v: 1,
     });
@@ -101,25 +100,8 @@ const pairedDevice = async (protocol: number | null = MIN_WORKTREE_PROTOCOL, ext
         { deviceId, payload, signature: await signDevicePayload(secret, "manifest", payload) } as never,
     );
 
-    if (Object.keys(extra).length > 0) {
-        await run(async (ctx) => await ctx.db.patch("devices", deviceId as never, extra));
-    }
-
     return { deviceId, secret };
 };
-
-/** A start made as the project would make it (a test hook until the option exists), or as a plain client does when `worktree` is false. */
-const startFor = async (device: Device, options: { clientId?: string; folderId?: string; worktree?: boolean } = {}) =>
-    await run(
-        async (ctx) =>
-            await remote.startHostSessionFor(ctx, ownerId, {
-                agentKey: "claude",
-                clientId: options.clientId ?? "tap-1",
-                deviceId: device.deviceId as never,
-                folderId: options.folderId ?? "f1",
-                ...(options.worktree !== false && { worktree: true }),
-            }),
-    );
 
 /** The computer takes three open calls at a time: a test that starts many makes room between them. */
 const clearCalls = async () =>
@@ -132,12 +114,12 @@ const clearCalls = async () =>
     });
 
 /** The computer's `session_open` for the session the backend queued. */
-const open = async (device: Device, hostSessionId: string, extra: Row = {}) =>
+const open = async (device: Device, hostSessionId: string) =>
     await run(
         async (ctx) =>
             await ctx.runMutation(applyHostEvents, {
                 deviceId: device.deviceId,
-                events: [{ ...OFFER, kind: "session_open", ...extra }],
+                events: [{ ...OFFER, kind: "session_open" }],
                 sessionId: hostSessionId,
             }),
     );
@@ -165,7 +147,9 @@ const failure = async (device: Device, hostSessionId: string, extra: Row = {}) =
     );
 
 const startedSession = async (device: Device, clientId = "tap-1") => {
-    const started = (await startFor(device, { clientId, worktree: false })) as { threadId: string };
+    const started = (await run(
+        async (ctx) => await remote.startHostSessionFor(ctx, ownerId, { agentKey: "claude", clientId, deviceId: device.deviceId as never, folderId: "f1" }),
+    )) as { threadId: string };
     const [session] = await sessionsOf(started.threadId);
 
     return { hostSessionId: session?.hostSessionId as string, threadId: started.threadId };
@@ -227,11 +211,19 @@ describe("an agent that is signed out on the computer", () => {
         expect(detail?.signedOut).toBeUndefined();
     });
 
-    it("still records the code for a session whose start grace ran out before the computer reported", async () => {
+    it("still records the code for a session whose start grace ran out before the computer reported, also with a message held for it", async () => {
         const device = await pairedDevice();
         const { hostSessionId, threadId } = await startedSession(device);
+        const [row] = await sessionsOf(threadId);
 
-        await run(async (ctx) => await ctx.runMutation(applyHostEvents, { close: true, deviceId: device.deviceId, events: [], sessionId: hostSessionId }));
+        // A message sent while the agent starts moves `lastEventAt` although the session stays `starting` (`touchSession`).
+        await run(async (ctx) => await ctx.db.patch("acpSessions", row?._id as never, { lastEventAt: Date.now() }));
+        await run(async (ctx) => await ctx.runMutation(calls.endUnopenedSession, { deviceId: device.deviceId as never, hostSessionId }));
+
+        const [ended] = await sessionsOf(threadId);
+
+        expect(ended).toMatchObject({ status: "ended" });
+
         expect(await failure(device, hostSessionId)).toMatchObject({ outcome: "applied" });
         expect(await readSession(ownerId, threadId)).toMatchObject({ signedOut: "sign_in" });
     });

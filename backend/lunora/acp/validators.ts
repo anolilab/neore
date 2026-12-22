@@ -124,10 +124,10 @@ export const vAcpOptionResult = v.object({
     valueId: v.string().max(128),
 });
 
-/** Where a session's worktree stands. Unset on a session that never asked for one, and until the computer reports. */
 /** Why a session never opened, when the computer says so with a code instead of words: the agent is not signed in on that computer. */
 export const vStartFailure = v.literal("agent_signed_out");
 
+/** Where a session's worktree stands. Unset on a session that never asked for one, and until the computer reports. */
 export const vWorktreeState = v.union(v.literal("active"), v.literal("removed"), v.literal("kept"), v.literal("failed"));
 
 const CHECKPOINT_ID = /^ckpt_[0-9a-f]{40}$/u;
