@@ -68,7 +68,7 @@ export interface BeginOAuthFlowOptions {
 export type BeginOAuthFlowResult = { authorizationServerHosts: string[]; kind: "confirm"; mcpServerHost: string } | { kind: "redirect"; url: string };
 
 export const beginOAuthFlow = async (
-    ctx: Pick<ActionCtx, "runMutation"> & { user: { userId: string } },
+    ctx: Pick<ActionCtx, "log" | "runMutation"> & { user: { userId: string } },
     options: BeginOAuthFlowOptions,
 ): Promise<BeginOAuthFlowResult> => {
     const redirectUri = requireRedirectUri();
@@ -82,6 +82,12 @@ export const beginOAuthFlow = async (
     }
 
     const { authorizationServer } = discovery;
+
+    // Counted so the `resource` we send can be tightened later on evidence; nothing changes for the flow.
+    if (discovery.resourceMismatch) {
+        ctx.log.event("connectors.prm_resource_mismatch", { kind: discovery.resourceMismatch });
+    }
+
     let { target } = options;
 
     if (target.kind === "mcp") {

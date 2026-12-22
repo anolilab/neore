@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => {
         registerClient: vi.fn(async () => {
             return { clientId: "dyn", tokenEndpointAuthMethod: "none" as const };
         }),
+        resourceMismatch: undefined as string | undefined,
     };
 });
 
@@ -27,7 +28,11 @@ vi.mock("./mcp-oauth", async (importOriginal) => {
     return {
         ...actual,
         discoverOAuth: async (mcpUrl: string) => {
-            return { authorizationServer: mocks.authorizationServer, resource: mcpUrl };
+            return {
+                authorizationServer: mocks.authorizationServer,
+                resource: mcpUrl,
+                ...(mocks.resourceMismatch && { resourceMismatch: mocks.resourceMismatch }),
+            };
         },
         registerClient: mocks.registerClient,
     };
@@ -46,8 +51,9 @@ const NOTION = {
 
 const context = () => {
     const runMutation = vi.fn(async () => null);
+    const event = vi.fn();
 
-    return { ctx: { runMutation, user: { userId: "alice" } } as never, runMutation };
+    return { ctx: { log: { event }, runMutation, user: { userId: "alice" } } as never, event, runMutation };
 };
 
 const start = async (ctx: never, options: { kind: "connector" | "mcp"; trusted?: string[] }) =>
@@ -111,6 +117,27 @@ describe("beginOAuthFlow for a user's own server", () => {
         mocks.authorizationServer = NOTION;
 
         await expect(start(context().ctx, { kind: "connector" })).resolves.toMatchObject({ kind: "redirect" });
+    });
+
+    it("logs a `resource` mismatch from the protected-resource document and still signs in", async () => {
+        mocks.authorizationServer = NOTION;
+        mocks.resourceMismatch = "query";
+
+        const { ctx, event } = context();
+
+        try {
+            await expect(start(ctx, { kind: "connector" })).resolves.toMatchObject({ kind: "redirect" });
+        } finally {
+            mocks.resourceMismatch = undefined;
+        }
+
+        expect(event).toHaveBeenCalledExactlyOnceWith("connectors.prm_resource_mismatch", { kind: "query" });
+
+        const quiet = context();
+
+        await start(quiet.ctx, { kind: "connector" });
+
+        expect(quiet.event).not.toHaveBeenCalled();
     });
 });
 

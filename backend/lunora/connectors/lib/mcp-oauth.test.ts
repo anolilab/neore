@@ -15,6 +15,7 @@ import {
     buildAuthorizationUrl,
     checkAuthorizationResponseIssuer,
     chooseTokenEndpointAuthMethod,
+    describeResourceMismatch,
     discoverOAuth,
     exchangeAuthorizationCode,
     OAUTH_ISSUER_MISMATCH,
@@ -67,6 +68,22 @@ describe("well-known URL construction", () => {
             "https://drivemcp.googleapis.com/.well-known/oauth-protected-resource/mcp/v1",
             "https://drivemcp.googleapis.com/.well-known/oauth-protected-resource",
         ]);
+    });
+
+    it.each([
+        [
+            "https://h.example/mcp?x=1",
+            [
+                "https://h.example/.well-known/oauth-protected-resource/mcp?x=1",
+                "https://h.example/.well-known/oauth-protected-resource/mcp",
+                "https://h.example/.well-known/oauth-protected-resource",
+            ],
+        ],
+        ["https://h.example/?x=1", ["https://h.example/.well-known/oauth-protected-resource?x=1", "https://h.example/.well-known/oauth-protected-resource"]],
+        ["https://h.example/mcp/", ["https://h.example/.well-known/oauth-protected-resource/mcp/", "https://h.example/.well-known/oauth-protected-resource"]],
+        ["https://h.example", ["https://h.example/.well-known/oauth-protected-resource"]],
+    ])("keeps the server URL's query in the protected-resource URI (RFC 9728 §3.1): %s", (serverUrl, expected) => {
+        expect(protectedResourceMetadataUrls(serverUrl)).toStrictEqual(expected);
     });
 
     it("inserts an issuer's path (RFC 8414) and falls back to OpenID discovery", () => {
@@ -148,6 +165,56 @@ describe("discoverOAuth", () => {
             tokenEndpoint: "https://oauth2.googleapis.com/token",
         });
         expect(discovery.authorizationServer.registrationEndpoint).toBeUndefined();
+    });
+
+    it("reads the document published for a server URL with a query and keeps the query in `resource`", async () => {
+        const fetch = fakeFetch({
+            "GET https://auth.tenant.example/.well-known/oauth-authorization-server": json({
+                authorization_endpoint: "https://auth.tenant.example/authorize",
+                issuer: "https://auth.tenant.example",
+                token_endpoint: "https://auth.tenant.example/token",
+            }),
+            "GET https://tenant.example/.well-known/oauth-protected-resource/mcp?tenant=1": json({
+                authorization_servers: ["https://auth.tenant.example"],
+                resource: "https://tenant.example/mcp?tenant=1",
+            }),
+        });
+
+        const discovery = await discoverOAuth("https://tenant.example/mcp?tenant=1", fetch);
+
+        expect(discovery.authorizationServer.issuer).toBe("https://auth.tenant.example");
+        expect(discovery.resource).toBe("https://tenant.example/mcp?tenant=1");
+        expect(discovery.resourceMismatch).toBeUndefined();
+    });
+
+    it("still reads a document served only at the path-only URI, and records that its `resource` dropped the query", async () => {
+        const fetch = fakeFetch({
+            "GET https://tenant.example/.well-known/oauth-authorization-server": json({
+                authorization_endpoint: "https://tenant.example/authorize",
+                issuer: "https://tenant.example",
+                token_endpoint: "https://tenant.example/token",
+            }),
+            "GET https://tenant.example/.well-known/oauth-protected-resource/mcp": json({
+                authorization_servers: ["https://tenant.example"],
+                resource: "https://tenant.example/mcp",
+            }),
+        });
+
+        const discovery = await discoverOAuth("https://tenant.example/mcp?tenant=1", fetch);
+
+        expect(discovery.resource).toBe("https://tenant.example/mcp");
+        expect(discovery.resourceMismatch).toBe("query");
+    });
+
+    it.each([
+        ["https://h.example/mcp?x=1", "https://h.example/mcp?x=1", undefined],
+        ["https://h.example/mcp", "https://h.example/mcp/", "path"],
+        ["https://h.example/mcp", "https://h.example/MCP", "case"],
+        ["https://h.example/mcp?x=1", "https://h.example/mcp", "query"],
+        ["https://h.example/mcp?x=1", "https://h.example/v2?x=2", "path_and_query"],
+        ["https://h.example", "https://h.example/", undefined],
+    ])("classifies a `resource` mismatch: %s vs %s", (serverUrl, documentResource, expected) => {
+        expect(describeResourceMismatch(serverUrl, documentResource)).toBe(expected);
     });
 
     it("resolves a path-bearing issuer (GitHub) with no registration endpoint", async () => {
