@@ -4,7 +4,7 @@
  * ComposerDrawPanel - a drawing canvas with pen, arrow, text, eraser, colour, stroke width, undo and clear.
  *
  * Without a `background` it draws a new picture on white, inline in the composer. With one it draws on that image, at the
- * image's own size. Either way the result is handed back as a PNG File.
+ * image's size (a large one scaled down, see `fitAnnotatedSize`). Either way the result is handed back as a PNG File.
  */
 
 import type { MessageDescriptor } from "@lingui/core";
