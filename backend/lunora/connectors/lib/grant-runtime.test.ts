@@ -44,8 +44,19 @@ const fakeCtx = (stored: { current: string }) => {
 
     return {
         ctx: {
-            runMutation: vi.fn(async (_reference: unknown, args: Record<string, unknown>) => {
+            runMutation: vi.fn(async (reference: unknown, args: Record<string, unknown>) => {
+                const { __lunoraRef: name } = reference as { __lunoraRef: string };
+
                 writes.push(args);
+
+                // The lease: this store has no other caller, so the claim is always granted.
+                if (name.endsWith(":claimRefreshLease")) {
+                    return { claimed: true, current: stored.current };
+                }
+
+                if (name.endsWith(":releaseRefreshLease") || name.endsWith(":markConnectorStatus")) {
+                    return null;
+                }
 
                 if (args["expectedEncryptedTokens"] !== stored.current) {
                     return { applied: false, current: stored.current };
@@ -103,7 +114,7 @@ describe("obtainAccessToken", () => {
         const { ctx } = fakeCtx({ current: grant.encryptedTokens });
         const fetch = vi.fn<OAuthFetch>();
 
-        await expect(obtainAccessToken(ctx, grant, fetch)).resolves.toStrictEqual({ accessToken: "at" });
+        await expect(obtainAccessToken(ctx, grant, fetch)).resolves.toStrictEqual({ accessToken: "at", encryptedTokens: expect.any(String) });
         expect(fetch).not.toHaveBeenCalled();
     });
 
@@ -114,6 +125,7 @@ describe("obtainAccessToken", () => {
 
         await expect(obtainAccessToken(ctx, grant, tokenFetch({ access_token: "new", expires_in: 3600, refresh_token: "rt2" }))).resolves.toStrictEqual({
             accessToken: "new",
+            encryptedTokens: expect.any(String),
         });
         await expect(decryptConnectorTokens(stored.current)).resolves.toStrictEqual({ accessToken: "new", refreshToken: "rt2" });
     });
@@ -136,6 +148,7 @@ describe("obtainAccessToken", () => {
             obtainAccessToken(fakeCtx(stored).ctx, grant, tokenFetch({ access_token: "loser", expires_in: 3600, refresh_token: "rt-loser" })),
         ).resolves.toStrictEqual({
             accessToken: "winner",
+            encryptedTokens: expect.any(String),
         });
         expect(stored.current).toBe(winner);
     });
@@ -146,6 +159,7 @@ describe("obtainAccessToken", () => {
 
         await expect(obtainAccessToken(fakeCtx({ current: rotated }).ctx, grant, tokenFetch({ error: "invalid_grant" }, 400))).resolves.toStrictEqual({
             accessToken: "rotated",
+            encryptedTokens: expect.any(String),
         });
     });
 
@@ -171,7 +185,11 @@ describe("obtainAccessToken", () => {
             throw new Error("network down");
         };
 
-        await expect(obtainAccessToken(fakeCtx({ current: grant.encryptedTokens }).ctx, grant, failing)).resolves.toStrictEqual({ accessToken: "old" });
+        await expect(obtainAccessToken(fakeCtx({ current: grant.encryptedTokens }).ctx, grant, failing)).resolves.toStrictEqual({
+            accessToken: "old",
+            encryptedTokens: expect.any(String),
+            stale: true,
+        });
     });
 
     it("reports undecryptable credentials as expired", async () => {
@@ -190,6 +208,7 @@ describe("forced refresh (the server just answered 401)", () => {
             obtainAccessToken(fakeCtx(stored).ctx, grant, tokenFetch({ access_token: "new", expires_in: 3600 }), { force: true }),
         ).resolves.toStrictEqual({
             accessToken: "new",
+            encryptedTokens: expect.any(String),
         });
     });
 
@@ -217,6 +236,8 @@ describe("forced refresh (the server just answered 401)", () => {
 
         await expect(hooks.refresh()).resolves.toBeNull();
         expect(writes).toContainEqual({
+            // Only while the row still holds the pair the refresh failed from.
+            expectedEncryptedTokens: grant.encryptedTokens,
             grant: { id: "c1", table: "userConnectors" },
             lastError: "Reconnect Google Drive in Settings → Connectors",
             status: "expired",

@@ -13,6 +13,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { checkOAuthState } from "./lib/oauth-state";
+import { LAST_USED_WRITE_INTERVAL_MS, REFRESH_LEASE_MS } from "./lib/refresh-timing";
 import type { GrantRef, OAuthTarget } from "./lib/validators";
 import { vConnectorStatus, vGrantRef, vOAuthClientRecord, vOAuthFlow, vOAuthTarget } from "./lib/validators";
 
@@ -196,6 +197,9 @@ export const saveConnectorGrant = internalMutation
             hasRefreshToken: args.hasRefreshToken,
             lastError: undefined,
             oauthClient: args.oauthClient,
+            // A new sign-in starts the background refresh's bookkeeping over.
+            refreshAttemptedAt: undefined,
+            refreshLeaseUntil: undefined,
             scopes: args.scopes,
             status: "connected" as const,
             tokenExpiresAt: args.tokenExpiresAt,
@@ -226,6 +230,7 @@ export const saveConnectorGrant = internalMutation
 const vRuntimeConnector = v.object({
     encryptedTokens: v.string(),
     hasRefreshToken: v.boolean(),
+    lastUsedAt: v.optional(v.number()),
     mcpProtocol: v.union(v.literal("sse"), v.literal("http")),
     mcpUrl: v.string(),
     name: v.string(),
@@ -269,6 +274,7 @@ export const listConnectorGrants = internalQuery
                 return {
                     encryptedTokens: row.encryptedTokens as string,
                     hasRefreshToken: row.hasRefreshToken === true,
+                    ...(row.lastUsedAt !== undefined && { lastUsedAt: row.lastUsedAt }),
                     mcpProtocol: definition.mcpProtocol,
                     mcpUrl: definition.mcpWorkerUrl,
                     name: definition.name,
@@ -375,6 +381,9 @@ export const saveMcpServerGrant = internalMutation
             hasRefreshToken: args.hasRefreshToken,
             lastError: undefined,
             oauthClient: args.oauthClient,
+            // A new sign-in starts the background refresh's bookkeeping over.
+            refreshAttemptedAt: undefined,
+            refreshLeaseUntil: undefined,
             scopes: args.scopes,
             serverUrl: args.serverUrl,
             status: "connected" as const,
@@ -416,6 +425,7 @@ const vMcpServerGrant = v.object({
     grantId: v.id("mcpServerGrants"),
     hasRefreshToken: v.boolean(),
     lastError: v.optional(v.string()),
+    lastUsedAt: v.optional(v.number()),
     oauthClient: vOAuthClientRecord,
     scopes: v.array(v.string()),
     serverName: v.string(),
@@ -441,6 +451,7 @@ export const listMcpServerGrants = internalQuery
                 grantId: row._id,
                 hasRefreshToken: row.hasRefreshToken,
                 ...(row.lastError && { lastError: row.lastError }),
+                ...(row.lastUsedAt !== undefined && { lastUsedAt: row.lastUsedAt }),
                 oauthClient: row.oauthClient,
                 scopes: row.scopes,
                 serverName: row.serverName,
@@ -520,6 +531,7 @@ export const storeRefreshedTokens = internalMutation
             encryptedTokens: args.encryptedTokens,
             hasRefreshToken: args.hasRefreshToken,
             lastError: undefined,
+            refreshLeaseUntil: undefined,
             status: "connected",
             tokenExpiresAt: args.tokenExpiresAt,
         });
@@ -527,14 +539,78 @@ export const storeRefreshedTokens = internalMutation
         return { applied: true, current: args.encryptedTokens };
     });
 
-export const markConnectorStatus = internalMutation
-    .input({ grant: vGrantRef, lastError: v.optional(v.string()), status: vConnectorStatus })
-    .output(v.null())
-    .mutation(async ({ args: { grant, lastError, status }, ctx }) => {
+/**
+ * The right to exchange this grant's refresh token. A rotating provider may refuse a token it has already honoured, or revoke the
+ * whole grant for the reuse, so a run and the background refresh must not both send it. One caller claims; the rest take the pair it
+ * stores (or, while their own token lives, wait for it). The claim lapses on its own, so a holder that died frees the grant.
+ */
+export const claimRefreshLease = internalMutation
+    .input({ expectedEncryptedTokens: v.string(), grant: vGrantRef })
+    .output(v.object({ claimed: v.boolean(), current: v.union(v.string(), v.null()), leaseUntil: v.optional(v.number()) }))
+    .mutation(async ({ args: { expectedEncryptedTokens, grant }, ctx }) => {
         const row = await getGrantRow(ctx, grant);
 
-        if (row) {
+        if (!row) {
+            return { claimed: false, current: null };
+        }
+
+        const current = row.encryptedTokens ?? null;
+
+        if (current !== expectedEncryptedTokens || (row.refreshLeaseUntil !== undefined && row.refreshLeaseUntil > ctx.now)) {
+            return { claimed: false, current };
+        }
+
+        // The lease's end doubles as its owner's token: a later claim ends later, so one caller's release never matches another's.
+        const leaseUntil = ctx.now + REFRESH_LEASE_MS;
+
+        await patchRow(ctx.db, grant.table, row, { refreshLeaseUntil: leaseUntil });
+
+        return { claimed: true, current, leaseUntil };
+    });
+
+/**
+ * The exchange failed: give the grant back at once instead of at the lease's end. Only the lease this caller claimed, on the pair
+ * it claimed it for: a sign-in that replaced the pair, or a later claim after this one lapsed, is left alone.
+ */
+export const releaseRefreshLease = internalMutation
+    .input({ expectedEncryptedTokens: v.string(), grant: vGrantRef, leaseUntil: v.optional(v.number()) })
+    .output(v.null())
+    .mutation(async ({ args: { expectedEncryptedTokens, grant, leaseUntil }, ctx }) => {
+        const row = await getGrantRow(ctx, grant);
+
+        if (row?.refreshLeaseUntil !== undefined && row.refreshLeaseUntil === leaseUntil && row.encryptedTokens === expectedEncryptedTokens) {
+            await patchRow(ctx.db, grant.table, row, { refreshLeaseUntil: undefined });
+        }
+
+        return null;
+    });
+
+/**
+ * Written by the callers that learned a grant is unusable. With `expectedEncryptedTokens`, only while the row still holds the
+ * ciphertext that failed: a pair renewed in the meantime is never marked expired by a verdict about the old one.
+ */
+export const markConnectorStatus = internalMutation
+    .input({ expectedEncryptedTokens: v.optional(v.string()), grant: vGrantRef, lastError: v.optional(v.string()), status: vConnectorStatus })
+    .output(v.null())
+    .mutation(async ({ args: { expectedEncryptedTokens, grant, lastError, status }, ctx }) => {
+        const row = await getGrantRow(ctx, grant);
+
+        if (row && (expectedEncryptedTokens === undefined || row.encryptedTokens === expectedEncryptedTokens)) {
             await patchRow(ctx.db, grant.table, row, { lastError: lastError?.slice(0, 500), status });
+        }
+
+        return null;
+    });
+
+/** A run took this grant's token: stamp `lastUsedAt`, at most once an hour whatever the caller believes. */
+export const touchGrantUsed = internalMutation
+    .input({ grant: vGrantRef })
+    .output(v.null())
+    .mutation(async ({ args: { grant }, ctx }) => {
+        const row = await getGrantRow(ctx, grant);
+
+        if (row && row.status !== "disconnected" && (row.lastUsedAt === undefined || ctx.now - row.lastUsedAt >= LAST_USED_WRITE_INTERVAL_MS)) {
+            await patchRow(ctx.db, grant.table, row, { lastUsedAt: ctx.now });
         }
 
         return null;

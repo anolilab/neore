@@ -2194,6 +2194,10 @@ msgstr "Un commit s'exécute sur cet ordinateur, pas sur un serveur."
 msgid "A commit stages plain paths inside the repository."
 msgstr "Un commit indexe des chemins simples à l'intérieur du dépôt."
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A connector needs you to sign in again"
+msgstr "Un connecteur vous demande de vous reconnecter"
+
 #: src/routes/(public)/snapshot/$token.tsx
 #: src/routes/(public)/thread/$token.tsx
 msgid "A conversation shared from Neore Chat."

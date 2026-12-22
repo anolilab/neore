@@ -2194,6 +2194,10 @@ msgstr "Un commit viene eseguito su questo computer, non su un server."
 msgid "A commit stages plain paths inside the repository."
 msgstr "Un commit mette in stage percorsi semplici all'interno del repository."
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A connector needs you to sign in again"
+msgstr "Un connettore richiede di accedere di nuovo"
+
 #: src/routes/(public)/snapshot/$token.tsx
 #: src/routes/(public)/thread/$token.tsx
 msgid "A conversation shared from Neore Chat."

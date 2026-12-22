@@ -2099,7 +2099,13 @@ export const schema = defineSchema({
         encryptedTokens: v.string(),
         hasRefreshToken: v.boolean(),
         lastError: v.optional(v.string()),
+        // Last time a run took a token from this grant, stamped at most once an hour (`connectors/lib/grant-runtime.ts`); the background refresh skips a grant nobody has used lately.
+        lastUsedAt: v.optional(v.number()),
         oauthClient: vOAuthClientRecord,
+        // When the background refresh last picked this grant up, so a failed attempt waits (`connectors/refresh-sweep.ts`).
+        refreshAttemptedAt: v.optional(v.number()),
+        // Until when one caller holds the right to exchange this grant's refresh token, so a run and the background refresh never both spend it (`connectors/store.ts#claimRefreshLease`).
+        refreshLeaseUntil: v.optional(v.number()),
         scopes: v.array(v.string()),
         serverName: v.string(),
         serverUrl: v.string(),
@@ -5358,6 +5364,10 @@ export const schema = defineSchema({
         metadata: v.optional(v.any()),
         oauthClient: v.optional(vOAuthClientRecord),
         organizationId: v.optional(v.string()),
+        // When the background refresh last picked this grant up, so a failed attempt waits (`connectors/refresh-sweep.ts`).
+        refreshAttemptedAt: v.optional(v.number()),
+        // Until when one caller holds the right to exchange this grant's refresh token, so a run and the background refresh never both spend it (`connectors/store.ts#claimRefreshLease`).
+        refreshLeaseUntil: v.optional(v.number()),
         scopes: v.array(v.string()),
         status: v.union(v.literal("connected"), v.literal("disconnected"), v.literal("expired"), v.literal("error")),
         tokenExpiresAt: v.optional(v.number()),

@@ -2194,6 +2194,10 @@ msgstr "提交在这台电脑上进行，而不是在服务器上。"
 msgid "A commit stages plain paths inside the repository."
 msgstr "提交只会暂存仓库内的普通路径。"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A connector needs you to sign in again"
+msgstr "某个连接器需要你重新登录"
+
 #: src/routes/(public)/snapshot/$token.tsx
 #: src/routes/(public)/thread/$token.tsx
 msgid "A conversation shared from Neore Chat."
