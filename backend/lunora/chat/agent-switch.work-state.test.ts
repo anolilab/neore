@@ -134,20 +134,20 @@ const read = async (options?: Parameters<typeof workStateOfPath>[3]) =>
 
 const HELD_AT = /held it at (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) UTC/u;
 
-const FRONTIER = [
-    ["a", "open", "Add the table"],
-    ["b", "open", "Write the migration"],
-    ["c", "open", "Wire the query"],
-    ["d", "open", "Add the page"],
-] as const;
+const PLANNED = [
+    { id: "a", title: "Add the table" },
+    { id: "b", title: "Write the migration" },
+    { id: "c", title: "Wire the query" },
+    { id: "d", title: "Add the page" },
+];
 
 /** Four tasks made, two finished, one begun, as the tool echoes them. */
 const keepTaskList = async () => {
     await addRow("user", "build the feature");
     await addRow("assistant", "I will keep a task list.");
     await addTaskResult(
-        FRONTIER.map(([id, status, title]) => {
-            return { id, status: "pending", title: title ?? status };
+        PLANNED.map((task) => {
+            return { ...task, status: "pending" };
         }),
     );
     await addRow("assistant", "working on it");
