@@ -1,13 +1,10 @@
 "use client";
 
 /**
- * ComposerDrawPanel - Freehand drawing canvas for creating image attachments
+ * ComposerDrawPanel - a drawing canvas with pen, arrow, text, eraser, colour, stroke width, undo and clear.
  *
- * Provides a full-featured drawing canvas with pen, eraser, color picker,
- * configurable stroke width, undo, and clear. Exports the drawing as a PNG File
- * that can be attached to a message.
- *
- * Rendered inline in the composer (not as a modal dialog).
+ * Without a `background` it draws a new picture on white, inline in the composer. With one it draws on that image, at the
+ * image's own size. Either way the result is handed back as a PNG File.
  */
 
 import type { MessageDescriptor } from "@lingui/core";
@@ -17,15 +14,17 @@ import { Button } from "@neore/ui/components/button";
 import { ColorPicker } from "@neore/ui/components/color-picker";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import { clsx } from "clsx";
-import { Eraser, Pencil, RotateCcw, Trash2 } from "lucide-react";
-import type { FC } from "react";
+import { Eraser, MoveUpRight, Pencil, RotateCcw, Trash2, Type } from "lucide-react";
+import type { FC, KeyboardEvent, PointerEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const DATA_URL_MIME_RE = /^[^:]*:([^;]*);/;
+import type { DrawOp, Point } from "./composer-draw-ops";
+import { fitAnnotatedSize, paintOps } from "./composer-draw-ops";
 
-const CANVAS_WIDTH = 800;
-const CANVAS_HEIGHT = 600;
-const MAX_HISTORY = 20;
+const DATA_URL_MIME_RE = /^[^:]*:([^;]*);/;
+const EXTENSION_RE = /\.[^.]*$/;
+
+const BLANK_SIZE = { height: 600, width: 800 };
 
 const COLOR_SWATCHES = ["#000000", "#ffffff", "#ef4444", "#f97316", "#eab308", "#22c55e", "#3b82f6", "#8b5cf6", "#ec4899", "#6b7280", "#92400e", "#0ea5e9"];
 
@@ -35,192 +34,209 @@ const STROKE_SIZES: { label: string; tooltip: MessageDescriptor; value: number }
     { label: "L", tooltip: msg`Thick`, value: 14 },
 ];
 
+type Tool = "arrow" | "eraser" | "pen" | "text";
+
+const TOOLS: { icon: typeof Pencil; label: MessageDescriptor; value: Tool }[] = [
+    { icon: Pencil, label: msg`Pen`, value: "pen" },
+    { icon: MoveUpRight, label: msg`Arrow`, value: "arrow" },
+    { icon: Type, label: msg`Text`, value: "text" },
+    { icon: Eraser, label: msg`Eraser`, value: "eraser" },
+];
+
+/** Text is this many times the stroke width tall. */
+const TEXT_SIZE_FACTOR = 5;
+
 interface ComposerDrawPanelProps {
+    /** The image to draw on. Without one the panel draws on a white sheet. */
+    background?: File;
     onClose: () => void;
     onDraw: (file: File) => void;
 }
 
-const ComposerDrawPanel: FC<ComposerDrawPanelProps> = ({ onClose, onDraw }) => {
+const toPngFile = (canvas: HTMLCanvasElement, name: string): File => {
+    // toDataURL is synchronous — no timing issues with canvas being unmounted
+    const [header, b64] = canvas.toDataURL("image/png").split(",") as [string, string];
+    const type = (header.match(DATA_URL_MIME_RE) ?? [])[1] ?? "image/png";
+    const bytes = Uint8Array.from(atob(b64), (character) => character.codePointAt(0) ?? 0);
+
+    return new File([bytes], name, { type });
+};
+
+const ComposerDrawPanel: FC<ComposerDrawPanelProps> = ({ background, onClose, onDraw }) => {
     const { i18n, t } = useLingui();
 
-    // Canvas & drawing refs
     const canvasRef = useRef<HTMLCanvasElement>(null);
-    const isDrawingRef = useRef(false);
-    const lastPointRef = useRef<{ x: number; y: number } | null>(null);
-    const historyRef = useRef<ImageData[]>([]);
+    const imageRef = useRef<HTMLImageElement>(null);
+    const opsRef = useRef<DrawOp[]>([]);
+    /** The stroke or arrow the pointer is making. */
+    const activeRef = useRef<DrawOp | null>(null);
 
-    // Tool settings (mirrored to refs so pointer handlers always see the latest value)
-    const [tool, setTool] = useState<"eraser" | "pen">("pen");
-    const [color, setColor] = useState("#000000");
+    const [tool, setTool] = useState<Tool>(background ? "arrow" : "pen");
+    const [color, setColor] = useState(background ? "#ef4444" : "#000000");
     const [strokeWidth, setStrokeWidth] = useState(6);
-    const [canUndo, setCanUndo] = useState(false);
-
-    const toolRef = useRef(tool);
-    const colorRef = useRef(color);
-    const strokeWidthRef = useRef(strokeWidth);
+    const [opCount, setOpCount] = useState(0);
+    const [size, setSize] = useState<{ height: number; width: number } | undefined>(background ? undefined : BLANK_SIZE);
+    const [imageUrl, setImageUrl] = useState<string>();
+    const [imageFailed, setImageFailed] = useState(false);
+    /** The text being typed, at its place on the canvas. */
+    const [textDraft, setTextDraft] = useState<{ at: Point; value: string }>();
+    const textDraftRef = useRef(textDraft);
 
     useEffect(() => {
-        toolRef.current = tool;
-    }, [tool]);
-    useEffect(() => {
-        colorRef.current = color;
-    }, [color]);
-    useEffect(() => {
-        strokeWidthRef.current = strokeWidth;
-    }, [strokeWidth]);
-
-    // Fill canvas with white background
-    const fillWhite = useCallback(() => {
-        const context = canvasRef.current?.getContext("2d");
-
-        if (!context) {
-            return;
+        if (!background) {
+            return undefined;
         }
 
-        context.fillStyle = "#ffffff";
-        context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-    }, []);
+        const url = URL.createObjectURL(background);
 
-    // Push current canvas state onto the undo history stack
-    const pushHistory = () => {
-        const context = canvasRef.current?.getContext("2d");
+        setImageUrl(url);
 
-        if (!context) {
-            return;
+        return () => {
+            URL.revokeObjectURL(url);
+        };
+    }, [background]);
+
+    // Widths are chosen for the blank sheet; on a larger image they grow with it, so they look the same on screen.
+    const scale = background && size ? Math.max(size.width, size.height) / BLANK_SIZE.width : 1;
+
+    const paint = () => {
+        const canvas = canvasRef.current;
+        const context = canvas?.getContext("2d");
+
+        if (canvas && context) {
+            paintOps(context, activeRef.current ? [...opsRef.current, activeRef.current] : opsRef.current, canvas.width, canvas.height);
         }
-
-        const snapshot = context.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-
-        if (historyRef.current.length >= MAX_HISTORY) {
-            historyRef.current.shift();
-        }
-
-        historyRef.current.push(snapshot);
-        setCanUndo(true);
     };
 
-    // Initialise canvas on mount
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            historyRef.current = [];
-            setCanUndo(false);
-            fillWhite();
-        }, 50);
+    const commit = (op: DrawOp) => {
+        opsRef.current = [...opsRef.current, op];
+        setOpCount(opsRef.current.length);
+        paint();
+    };
 
-        return () => clearTimeout(timer);
-    }, [fillWhite]);
+    const changeTextDraft = (draft: { at: Point; value: string } | undefined) => {
+        textDraftRef.current = draft;
+        setTextDraft(draft);
+    };
 
-    // --- Pointer position helpers ---
-    const getPos = (e: React.PointerEvent<HTMLCanvasElement>) => {
-        const canvas = canvasRef.current;
+    const commitText = () => {
+        const draft = textDraftRef.current;
 
-        if (!canvas) {
-            return { x: 0, y: 0 };
+        if (!draft) {
+            return;
         }
 
+        changeTextDraft(undefined);
+
+        if (draft.value.trim() !== "") {
+            commit({ at: draft.at, color, size: strokeWidth * TEXT_SIZE_FACTOR * scale, text: draft.value, type: "text" });
+        }
+    };
+
+    const focusOnMount = useCallback((node: HTMLInputElement | null) => {
+        node?.focus();
+    }, []);
+
+    const getPos = (event: PointerEvent<HTMLCanvasElement>): Point => {
+        const canvas = event.currentTarget;
         const rect = canvas.getBoundingClientRect();
 
         return {
-            x: (e.clientX - rect.left) * (CANVAS_WIDTH / rect.width),
-            y: (e.clientY - rect.top) * (CANVAS_HEIGHT / rect.height),
+            x: (event.clientX - rect.left) * (canvas.width / rect.width),
+            y: (event.clientY - rect.top) * (canvas.height / rect.height),
         };
     };
 
-    // --- Pointer event handlers ---
-    const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-        e.currentTarget.setPointerCapture(e.pointerId);
-        pushHistory(); // save state before stroke so it can be undone
+    const handlePointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
+        const at = getPos(event);
 
-        const pos = getPos(e);
+        if (tool === "text") {
+            // Without this the press moves the focus away from the input it is about to open.
+            event.preventDefault();
+            commitText();
+            changeTextDraft({ at, value: "" });
 
-        isDrawingRef.current = true;
-        lastPointRef.current = pos;
-
-        // Paint a dot on click (for tap / click without move)
-        const context = canvasRef.current?.getContext("2d");
-
-        if (!context) {
             return;
         }
 
-        context.beginPath();
-        context.arc(pos.x, pos.y, strokeWidthRef.current / 2, 0, Math.PI * 2);
-        context.fillStyle = toolRef.current === "eraser" ? "#ffffff" : colorRef.current;
-        context.fill();
+        event.currentTarget.setPointerCapture(event.pointerId);
+
+        const width = strokeWidth * scale;
+
+        activeRef.current = tool === "arrow" ? { color, from: at, to: at, type: "arrow", width } : { color, points: [at], type: tool, width };
+        paint();
     };
 
-    const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-        if (!isDrawingRef.current) {
+    const handlePointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
+        const active = activeRef.current;
+
+        if (!active) {
             return;
         }
 
-        const context = canvasRef.current?.getContext("2d");
-
-        if (!context) {
-            return;
+        if (active.type === "arrow") {
+            activeRef.current = { ...active, to: getPos(event) };
+        } else if (active.type === "pen" || active.type === "eraser") {
+            active.points.push(getPos(event));
         }
 
-        const pos = getPos(e);
-        const from = lastPointRef.current ?? pos;
-
-        context.beginPath();
-        context.moveTo(from.x, from.y);
-        context.lineTo(pos.x, pos.y);
-        context.strokeStyle = toolRef.current === "eraser" ? "#ffffff" : colorRef.current;
-        context.lineWidth = strokeWidthRef.current;
-        context.lineCap = "round";
-        context.lineJoin = "round";
-        context.stroke();
-
-        lastPointRef.current = pos;
+        paint();
     };
 
     const handlePointerUp = () => {
-        isDrawingRef.current = false;
-        lastPointRef.current = null;
+        const active = activeRef.current;
+
+        if (!active) {
+            return;
+        }
+
+        activeRef.current = null;
+
+        // A click with the arrow tool points at nothing.
+        if (active.type === "arrow" && active.from.x === active.to.x && active.from.y === active.to.y) {
+            paint();
+
+            return;
+        }
+
+        commit(active);
     };
 
-    // --- Toolbar actions ---
+    const handleTextKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key !== "Enter" && event.key !== "Escape") {
+            return;
+        }
+
+        // Escape drops the text only: a dialog around the panel stays open.
+        event.preventDefault();
+        event.stopPropagation();
+
+        if (event.key === "Escape") {
+            changeTextDraft(undefined);
+        } else if (!event.nativeEvent.isComposing) {
+            commitText();
+        }
+    };
+
     const handleUndo = () => {
-        if (historyRef.current.length === 0) {
-            return;
-        }
-
-        const context = canvasRef.current?.getContext("2d");
-
-        if (!context) {
-            return;
-        }
-
-        const state = historyRef.current.pop();
-
-        if (!state) {
-            return;
-        }
-
-        context.putImageData(state, 0, 0);
-        setCanUndo(historyRef.current.length > 0);
-    };
-
-    const handleClear = () => {
-        pushHistory(); // allow undoing the clear
-        fillWhite();
+        opsRef.current = opsRef.current.slice(0, -1);
+        setOpCount(opsRef.current.length);
+        paint();
     };
 
     const handleUseDraw = () => {
-        const source = canvasRef.current;
+        const layer = canvasRef.current;
 
-        if (!source) {
+        if (!layer || !size) {
             return;
         }
 
-        // Composite the drawing onto a fresh white-background canvas before exporting.
-        // This ensures the PNG always has an opaque white background regardless of
-        // whether fillWhite() was called, and avoids async blob-timing issues.
+        commitText();
+
         const out = document.createElement("canvas");
 
-        out.width = CANVAS_WIDTH;
-        out.height = CANVAS_HEIGHT;
+        out.width = size.width;
+        out.height = size.height;
 
         const context = out.getContext("2d");
 
@@ -228,20 +244,22 @@ const ComposerDrawPanel: FC<ComposerDrawPanelProps> = ({ onClose, onDraw }) => {
             return;
         }
 
-        context.fillStyle = "#ffffff";
-        context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-        context.drawImage(source, 0, 0);
+        if (background) {
+            if (!imageRef.current) {
+                return;
+            }
 
-        // toDataURL is synchronous — no timing issues with canvas being unmounted
-        const dataUrl = out.toDataURL("image/png");
-        const [header, b64] = dataUrl.split(",") as [string, string];
-        const mime = (header.match(DATA_URL_MIME_RE) ?? [])[1] ?? "image/png";
-        const binary = atob(b64);
-        const bytes = Uint8Array.from(binary, (character) => character.codePointAt(0) ?? 0);
+            context.drawImage(imageRef.current, 0, 0, size.width, size.height);
+        } else {
+            context.fillStyle = "#ffffff";
+            context.fillRect(0, 0, size.width, size.height);
+        }
 
-        const file = new File([bytes], `drawing-${Date.now()}.png`, { type: mime });
+        context.drawImage(layer, 0, 0);
 
-        onDraw(file);
+        const name = background ? `${background.name.replace(EXTENSION_RE, "")}.png` : `drawing-${Date.now()}.png`;
+
+        onDraw(toPngFile(out, name));
         onClose();
     };
 
@@ -256,33 +274,33 @@ const ComposerDrawPanel: FC<ComposerDrawPanelProps> = ({ onClose, onDraw }) => {
         <div className="border-border bg-background flex flex-col overflow-hidden rounded-lg border shadow-sm">
             {/* ── Toolbar ── */}
             <div className="border-border flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3">
-                <span className="text-foreground mr-1 text-sm font-medium">{t`Draw an image`}</span>
+                <span className="text-foreground mr-1 text-sm font-medium">{background ? t`Draw on image` : t`Draw an image`}</span>
 
                 <div className="grow" />
 
                 {/* Tool selector */}
                 <div className="flex items-center gap-1">
-                    <Tooltip>
-                        <TooltipTrigger
-                            render={
-                                <button className={toolButtonClass(tool === "pen")} onClick={() => setTool("pen")} type="button">
-                                    <Pencil className="size-4" />
-                                </button>
-                            }
-                        />
-                        <TooltipContent side="bottom">{t`Pen`}</TooltipContent>
-                    </Tooltip>
-
-                    <Tooltip>
-                        <TooltipTrigger
-                            render={
-                                <button className={toolButtonClass(tool === "eraser")} onClick={() => setTool("eraser")} type="button">
-                                    <Eraser className="size-4" />
-                                </button>
-                            }
-                        />
-                        <TooltipContent side="bottom">{t`Eraser`}</TooltipContent>
-                    </Tooltip>
+                    {TOOLS.map(({ icon: Icon, label, value }) => (
+                        <Tooltip key={value}>
+                            <TooltipTrigger
+                                render={
+                                    <button
+                                        aria-label={i18n._(label)}
+                                        aria-pressed={tool === value}
+                                        className={toolButtonClass(tool === value)}
+                                        onClick={() => {
+                                            commitText();
+                                            setTool(value);
+                                        }}
+                                        type="button"
+                                    >
+                                        <Icon aria-hidden="true" className="size-4" />
+                                    </button>
+                                }
+                            />
+                            <TooltipContent side="bottom">{i18n._(label)}</TooltipContent>
+                        </Tooltip>
+                    ))}
                 </div>
 
                 <div className="bg-border h-6 w-px" />
@@ -292,7 +310,10 @@ const ComposerDrawPanel: FC<ComposerDrawPanelProps> = ({ onClose, onDraw }) => {
                     hideContrastRatio
                     onValueChange={(value) => {
                         setColor(value.hex);
-                        setTool("pen");
+
+                        if (tool === "eraser") {
+                            setTool("pen");
+                        }
                     }}
                     swatches={COLOR_SWATCHES as `#${string}`[]}
                     type="hex"
@@ -302,7 +323,7 @@ const ComposerDrawPanel: FC<ComposerDrawPanelProps> = ({ onClose, onDraw }) => {
                         aria-label={t`Pick color`}
                         className={clsx(
                             "size-7.5 rounded-md border transition-all hover:scale-105",
-                            tool === "pen" ? "border-border scale-105 shadow-sm" : "border-border",
+                            tool === "eraser" ? "border-border" : "border-border scale-105 shadow-sm",
                             color === "#ffffff" && "shadow-[inset_0_0_0_1px_hsl(var(--border))]",
                         )}
                         style={{ backgroundColor: color }}
@@ -341,7 +362,13 @@ const ComposerDrawPanel: FC<ComposerDrawPanelProps> = ({ onClose, onDraw }) => {
                     <Tooltip>
                         <TooltipTrigger
                             render={
-                                <button className={clsx(toolButtonClass(false), "disabled:opacity-40")} disabled={!canUndo} onClick={handleUndo} type="button">
+                                <button
+                                    aria-label={t`Undo`}
+                                    className={clsx(toolButtonClass(false), "disabled:opacity-40")}
+                                    disabled={opCount === 0}
+                                    onClick={handleUndo}
+                                    type="button"
+                                >
                                     <RotateCcw className="size-4" />
                                 </button>
                             }
@@ -352,7 +379,15 @@ const ComposerDrawPanel: FC<ComposerDrawPanelProps> = ({ onClose, onDraw }) => {
                     <Tooltip>
                         <TooltipTrigger
                             render={
-                                <button className={toolButtonClass(false)} onClick={handleClear} type="button">
+                                <button
+                                    aria-label={t`Clear canvas`}
+                                    className={toolButtonClass(false)}
+                                    onClick={() => {
+                                        changeTextDraft(undefined);
+                                        commit({ type: "clear" });
+                                    }}
+                                    type="button"
+                                >
                                     <Trash2 className="size-4" />
                                 </button>
                             }
@@ -363,19 +398,53 @@ const ComposerDrawPanel: FC<ComposerDrawPanelProps> = ({ onClose, onDraw }) => {
             </div>
 
             {/* ── Canvas ── */}
-            <div className="bg-muted/40 flex flex-1 items-center justify-center overflow-hidden p-4">
-                <canvas
-                    className="block max-h-full max-w-full cursor-crosshair touch-none rounded border shadow-sm"
-                    height={CANVAS_HEIGHT}
-                    onPointerCancel={handlePointerUp}
-                    onPointerDown={handlePointerDown}
-                    onPointerLeave={handlePointerUp}
-                    onPointerMove={handlePointerMove}
-                    onPointerUp={handlePointerUp}
-                    ref={canvasRef}
-                    style={{ aspectRatio: `${CANVAS_WIDTH} / ${CANVAS_HEIGHT}`, background: "#ffffff" }}
-                    width={CANVAS_WIDTH}
-                />
+            <div className="bg-muted/40 flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
+                {imageFailed && (
+                    <p className="text-destructive text-sm" role="alert">
+                        {t`This image could not be opened`}
+                    </p>
+                )}
+                <div className={clsx("relative max-w-full", imageFailed && "hidden")}>
+                    {imageUrl && (
+                        <img
+                            alt={background?.name}
+                            className="absolute inset-0 size-full rounded"
+                            onError={() => setImageFailed(true)}
+                            onLoad={(event) => setSize(fitAnnotatedSize(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight))}
+                            ref={imageRef}
+                            src={imageUrl}
+                        />
+                    )}
+                    <canvas
+                        aria-label={t`Drawing area`}
+                        className={clsx(
+                            "relative block h-auto max-h-[60vh] w-auto max-w-full touch-none rounded border shadow-sm",
+                            tool === "text" ? "cursor-text" : "cursor-crosshair",
+                            !background && "bg-white",
+                        )}
+                        height={size?.height ?? BLANK_SIZE.height}
+                        onPointerCancel={handlePointerUp}
+                        onPointerDown={handlePointerDown}
+                        onPointerLeave={handlePointerUp}
+                        onPointerMove={handlePointerMove}
+                        onPointerUp={handlePointerUp}
+                        ref={canvasRef}
+                        width={size?.width ?? BLANK_SIZE.width}
+                    />
+                    {textDraft && size && (
+                        <input
+                            aria-label={t`Text to add, then press Enter`}
+                            className="border-primary bg-background/90 text-foreground absolute w-40 -translate-y-1/2 rounded border px-1 text-sm"
+                            onBlur={commitText}
+                            onChange={(event) => changeTextDraft({ at: textDraft.at, value: event.target.value })}
+                            onKeyDown={handleTextKeyDown}
+                            ref={focusOnMount}
+                            style={{ left: `${(textDraft.at.x / size.width) * 100}%`, top: `${(textDraft.at.y / size.height) * 100}%` }}
+                            type="text"
+                            value={textDraft.value}
+                        />
+                    )}
+                </div>
             </div>
 
             {/* ── Bottom action bar ── */}
@@ -384,7 +453,7 @@ const ComposerDrawPanel: FC<ComposerDrawPanelProps> = ({ onClose, onDraw }) => {
                     {t`Cancel`}
                 </Button>
 
-                <Button onClick={handleUseDraw} size="sm">
+                <Button disabled={!size || imageFailed} onClick={handleUseDraw} size="sm">
                     {t`Use Drawing`}
                 </Button>
             </div>
