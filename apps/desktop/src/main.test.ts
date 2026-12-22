@@ -260,6 +260,7 @@ vi.mock("electron", () => {
 
     return {
         app: {
+            focus: () => {},
             getPath: () => fakeElectron.userData,
             getVersion: () => "0.0.0-test",
             isPackaged: false,
@@ -319,6 +320,7 @@ vi.mock("electron", () => {
             },
         },
         Notification: FakeNotification,
+        powerMonitor: { on: () => {} },
         screen: {
             getAllDisplays: () => [{ workArea: { height: 1080, width: 1920, x: 0, y: 0 } }],
         },

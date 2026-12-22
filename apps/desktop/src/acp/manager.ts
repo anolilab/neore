@@ -946,6 +946,17 @@ export class AcpManager {
         return count;
     }
 
+    /** Whether quitting now would stop work of these sessions (see `AgentSession.working`), or lose a typed prompt not yet handed over. */
+    public isWorking(): boolean {
+        for (const session of this.sessions.values()) {
+            if (session.working()) {
+                return true;
+            }
+        }
+
+        return this.sendReservations.size > 0;
+    }
+
     public summaries(): SessionSummary[] {
         return Array.from(this.sessions.values(), (session) => session.summary());
     }
