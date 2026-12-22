@@ -604,8 +604,9 @@ export const PullRequestsInHeaderWhilePanelClosed: Story = {
         await setDetailsPanel(canvasElement, false);
 
         // The closed panel keeps its box in the page, so the header is looked at on its own: it is where the pull requests show now.
+        // The window's top bar is a `<header>` too and comes first in the page; the chat panel's own row is the one without `data-shell-bar`.
         const header = await waitFor(() => {
-            const element = canvasElement.querySelector<HTMLElement>(":scope header");
+            const element = canvasElement.querySelector<HTMLElement>("header:not([data-shell-bar])");
 
             expect(element).not.toBeNull();
 

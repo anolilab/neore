@@ -266,16 +266,25 @@ export const TwoPanes: Story = {
             await expect(await canvas.findByRole("button", { name: "Continue in this chat" })).toBeInTheDocument();
             await expect(canvas.getByRole("separator", { name: "Resize chats 1 and 2" })).toBeInTheDocument();
 
-            // Cards 8px apart with no line between, and a 36px tab strip (mirrored panes in RTL: sort by position).
+            // Flat panes (no card border or radius) with one 1px hairline divider between them, and a 40px tab strip with 28px tabs
+            // (mirrored panes in RTL: sort by position).
             const [left, right] = [
                 canvas.getByRole("region", { name: "Plan the Q1 product launch" }),
                 canvas.getByRole("region", { name: "Weekly team update draft" }),
-            ].toSorted((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+            ].toSorted((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left) as [HTMLElement, HTMLElement];
 
-            await expect(Math.abs((right as HTMLElement).getBoundingClientRect().left - (left as HTMLElement).getBoundingClientRect().right - 8)).toBeLessThan(
-                1,
-            );
-            await expect((left as HTMLElement).querySelector("[data-pane-strip]")?.getBoundingClientRect().height).toBe(36);
+            await expect(Math.abs(right.getBoundingClientRect().left - left.getBoundingClientRect().right - 1)).toBeLessThan(1);
+            await expect(canvas.getAllByRole("separator", { name: /^Resize chats/ })).toHaveLength(1);
+
+            for (const pane of [left, right]) {
+                const style = getComputedStyle(pane);
+
+                await expect(style.borderTopWidth).toBe("0px");
+                await expect(style.borderTopLeftRadius).toBe("0px");
+            }
+
+            await expect(left.querySelector("[data-pane-strip]")?.getBoundingClientRect().height).toBe(40);
+            await expect(left.querySelector("[role=tab]")?.parentElement?.getBoundingClientRect().height).toBe(28);
         } else {
             // A phone shows the focused chat alone.
             await expect(canvas.queryByRole("button", { name: "Continue in this chat" })).not.toBeInTheDocument();
@@ -352,7 +361,9 @@ export const SeveralTabsInOnePane: Story = {
         const panelId = CSS.escape(active.getAttribute("aria-controls") as string);
 
         await expect(document.querySelector(`#${panelId}`)).toHaveAttribute("role", "tabpanel");
-        await expect(canvas.getByRole("tablist", { name: "Open chats" }).closest("[data-pane-strip]")?.getBoundingClientRect().height).toBe(36);
+        // The strip is the 40px row (`--header-height`) with 28px tabs centred in it.
+        await expect(canvas.getByRole("tablist", { name: "Open chats" }).closest("[data-pane-strip]")?.getBoundingClientRect().height).toBe(40);
+        await expect(active.parentElement?.getBoundingClientRect().height).toBe(28);
     },
 };
 
@@ -394,9 +405,9 @@ export const TabsOverflowAtNarrowWidth: Story = {
         await expect(within(tablist).getAllByRole("tab")).toHaveLength(12);
         await expect(tablist.scrollWidth).toBeGreaterThan(tablist.clientWidth);
 
-        // No tab is squeezed below a readable width.
+        // No tab is squeezed below a readable width (`min-w-24`, 96px, since the flat strip).
         for (const tab of within(tablist).getAllByRole("tab")) {
-            await expect(tab.parentElement?.getBoundingClientRect().width).toBeGreaterThanOrEqual(120);
+            await expect(tab.parentElement?.getBoundingClientRect().width).toBeGreaterThanOrEqual(96);
         }
 
         // The tab in use is scrolled into view inside the strip.
