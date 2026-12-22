@@ -16,6 +16,7 @@ const RUN_ID = "run-1" as Request["runId"];
 const CHILD_ID = "thread-child" as Request["childThreadId"];
 
 const REQUEST: Request = {
+    alwaysRefused: false,
     approvalId: "approval-1",
     childThreadId: CHILD_ID,
     input: JSON.stringify({ path: "/projects/old.txt" }, null, 2),

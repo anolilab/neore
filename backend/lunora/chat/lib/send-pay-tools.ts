@@ -1,0 +1,120 @@
+/**
+ * Which MCP and connector tools send something out or pay. Such a tool is never allowed for good: see
+ * `isAlwaysAllowRefused` (`tool-permissions.ts`). Judged by the tool's name alone, never by what its server says
+ * about it, and not by whether it writes: most write tools stay allowable.
+ *
+ * No imports: the web app reads it too.
+ */
+
+/** Name words that send something out or pay. Compared whole: `payments` and `sent` are not on the list. */
+const SEND_PAY_WORDS: ReadonlySet<string> = new Set([
+    "broadcast",
+    "buy",
+    "charge",
+    "checkout",
+    "comment",
+    "donate",
+    "forward",
+    "invite",
+    "notify",
+    "order",
+    "pay",
+    "payout",
+    "post",
+    "publish",
+    "purchase",
+    "refund",
+    "reply",
+    "respond",
+    "send",
+    "sendemail",
+    "sendmail",
+    "sendmessage",
+    "share",
+    "subscribe",
+    "transfer",
+    "tweet",
+    "withdraw",
+]);
+
+/** Words that are verbs only at the start of a name (`email_report`), and nouns anywhere else (`create_email_filter`). */
+const LEADING_SEND_WORDS: ReadonlySet<string> = new Set(["dm", "email", "sms"]);
+
+/** A name that reaches one of these before any word above reads, drafts or removes: `get_post`, `create_draft_reply`. */
+const HARMLESS_VERBS: ReadonlySet<string> = new Set([
+    "check",
+    "count",
+    "delete",
+    "describe",
+    "draft",
+    "fetch",
+    "find",
+    "get",
+    "list",
+    "lookup",
+    "query",
+    "read",
+    "remove",
+    "search",
+    "show",
+    "view",
+]);
+
+/** Tools of our catalogued connectors (`connectors/seed.ts`) that send, though their name has none of the words. */
+const CATALOGUE_SEND_TOOLS: ReadonlySet<string> = new Set([
+    // GitHub: each submits a review on a pull request.
+    "create_pull_request_review",
+    "pull_request_review_write",
+    "submit_pending_pull_request_review",
+    // Slack: sends the message later.
+    "slack_schedule_message",
+]);
+
+const CAMEL_BOUNDARY_RE = /(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/g;
+const NON_LETTER_RE = /[^a-z]+/i;
+
+/** `getPost`, `get-post` and `get.post` alike give `["get", "post"]`; `check_out` is one word, `checkout`. */
+const wordsOf = (name: string): string[] =>
+    name
+        .replaceAll(CAMEL_BOUNDARY_RE, " ")
+        .split(NON_LETTER_RE)
+        .filter(Boolean)
+        .map((word) => word.toLowerCase())
+        .join(" ")
+        .replace(/\bcheck out\b/, "checkout")
+        .split(" ");
+
+export const isSendOrPayTool = (toolName: string): boolean => {
+    if (CATALOGUE_SEND_TOOLS.has(toolName)) {
+        return true;
+    }
+
+    const words = wordsOf(toolName);
+
+    if (LEADING_SEND_WORDS.has(words[0] as string)) {
+        return true;
+    }
+
+    const first = words.find((word) => SEND_PAY_WORDS.has(word) || HARMLESS_VERBS.has(word));
+
+    if (first === undefined) {
+        return false;
+    }
+
+    // `get_and_send_report` still sends.
+    return SEND_PAY_WORDS.has(first) || words.some((word, index) => (word === "and" || word === "then") && SEND_PAY_WORDS.has(words[index + 1] ?? ""));
+};
+
+/**
+ * {@link isSendOrPayTool} for a stored permission key, `mcp:<server>:<tool>` or `connector:<slug>:<tool>`. A server name
+ * may hold a colon, so both readings of where the tool name starts are tried. Any other key is `false`.
+ */
+export const isSendOrPayKey = (key: string): boolean => {
+    const [source, , ...rest] = key.split(":");
+
+    if ((source !== "mcp" && source !== "connector") || rest.length === 0) {
+        return false;
+    }
+
+    return isSendOrPayTool(rest.join(":")) || isSendOrPayTool(rest.at(-1) as string);
+};
