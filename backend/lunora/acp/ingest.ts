@@ -358,7 +358,7 @@ const applyWorktreeFailure = async (
 
 /**
  * `start_failed`: the computer could not start the agent and says why with a code (the agent is signed out there). The session row keeps the
- * code and ends as a start that never opened, so a message held for it fails now. Only for a session still `starting`; a repeat of a report
+ * code and ends as a start that never opened, so a message held for it fails now. Only for a session still `starting` or ended without ever opening; a repeat of a report
  * already applied is answered as applied. Never starts anything, and never changes a session that opened.
  */
 const applyStartFailure = async (
@@ -378,7 +378,10 @@ const applyStartFailure = async (
         return { ended: session.status === "ended", next: 0, outcome: "applied", threadId: session.threadId as string };
     }
 
-    if (session.status !== "starting") {
+    // A session that never opened (no `lastEventAt`) and was ended meanwhile (its start grace ran out, or the person removed it) still records why.
+    const neverOpened = session.status === "ended" && session.lastEventAt === undefined;
+
+    if (session.status !== "starting" && !neverOpened) {
         return REFUSED;
     }
 

@@ -218,6 +218,15 @@ describe("an agent that is signed out on the computer", () => {
         expect(detail?.signedOut).toBeUndefined();
     });
 
+    it("still records the code for a session whose start grace ran out before the computer reported", async () => {
+        const device = await pairedDevice();
+        const { hostSessionId, threadId } = await startedSession(device);
+
+        await run(async (ctx) => await ctx.runMutation(applyHostEvents, { close: true, deviceId: device.deviceId, events: [], sessionId: hostSessionId }));
+        expect(await failure(device, hostSessionId)).toMatchObject({ outcome: "applied" });
+        expect(await readSession(ownerId, threadId)).toMatchObject({ signedOut: "sign_in" });
+    });
+
     it("is answered as applied when repeated, and refused for a session that is open, another computer's or posted inside a turn", async () => {
         const device = await pairedDevice();
         const { hostSessionId } = await startedSession(device);

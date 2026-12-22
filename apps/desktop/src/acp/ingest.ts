@@ -357,7 +357,7 @@ export class HostPoster implements SessionObserver {
 
     /**
      * Tells the backend the agent could not start because it is signed out on this computer, so the chat says that instead of "this session has ended".
-     * Only the fixed code leaves: never the agent's own words. A turn-less post like {@link worktreeFailed}, tried a few times and then left (a backend
+     * Only the fixed code leaves: never the agent's own words. A turn-less post like {@link worktreeFailed}, tried again after a failed post and then left (a backend
      * that does not know the event refuses it whole, and the start already ends there by itself). Never throws.
      */
     public async agentSignedOut(sessionId: string): Promise<void> {
