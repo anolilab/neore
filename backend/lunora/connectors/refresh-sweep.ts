@@ -15,8 +15,9 @@
  * - **`invalid_grant`** marks the grant `expired` and writes one inbox notice (`connector_sign_in`; the title is the connector's
  *   own name, never a chat title; the dedupe key holds the grant and its connection time, so a grant signed in again can be
  *   told about again). A transient failure changes nothing: the old token is used while it lives.
- * - Behind the PostHog flag `connector-refresh-sweep` (off unless it is on for the person). No token, URL or provider error
- *   text is logged, stored or sent; logs carry counts.
+ * - Behind the PostHog flag `connector-refresh-sweep` (off unless it is on for the person). A mutation cannot read the flag, so
+ *   the job does: with the flag off it defers the grants it was handed for six hours (`deferGrants`), which is all an off flag
+ *   costs a person with a due grant. No token, URL or provider error text is logged, stored or sent; logs carry counts.
  */
 import { v } from "lunorash/server";
 
@@ -33,7 +34,7 @@ import type { GrantRecord } from "./lib/grant-runtime";
 import { needsRefresh, obtainAccessToken } from "./lib/grant-runtime";
 import type { OAuthFetch } from "./lib/mcp-oauth";
 import { defaultOAuthFetch } from "./lib/mcp-oauth";
-import { isDueForBackgroundRefresh, REFRESH_AHEAD_MS, REFRESH_BATCH } from "./lib/refresh-timing";
+import { deferredAttemptAt, isDueForBackgroundRefresh, REFRESH_AHEAD_MS, REFRESH_BATCH } from "./lib/refresh-timing";
 import type { GrantRef } from "./lib/validators";
 import { vConnectorStatus, vGrantRef, vOAuthClientRecord } from "./lib/validators";
 
@@ -258,43 +259,70 @@ export const refreshGrantInBackground = async (ctx: RefreshCtx, grant: GrantRef,
         : "skipped";
 };
 
-/** The queued job: renews each picked-up grant, a few at a time. Safe to deliver twice: every grant is re-read first. */
-export const refreshDueGrants = internalAction
-    .input({ grants: v.array(vGrantRef), userId: v.string() })
-    .output(v.object({ refreshed: v.number(), signedOut: v.number(), skipped: v.number(), transient: v.number() }))
-    .action(async ({ args: { grants, userId }, ctx }) => {
-        const counts = { refreshed: 0, signedOut: 0, skipped: 0, transient: 0 };
+/** The flag is off: keep these grants out of the sweep for a while. Only a grant that still waits on the sweep is touched. */
+export const deferGrants = internalMutation
+    .input({ grants: v.array(vGrantRef) })
+    .output(v.null())
+    .mutation(async ({ args: { grants }, ctx }) => {
+        for (const grant of grants) {
+            const row = await ctx.db.get(grant.table, grant.id as Id<typeof grant.table>);
 
-        if (!(await isFeatureFlagEnabled(CONNECTOR_REFRESH_FLAG, userId))) {
-            counts.skipped = grants.length;
-
-            return counts;
-        }
-
-        for (let index = 0; index < grants.length; index += JOB_CONCURRENCY) {
-            const results = await Promise.all(
-                grants.slice(index, index + JOB_CONCURRENCY).map(async (grant): Promise<BackgroundRefreshResult> => {
-                    try {
-                        return await refreshGrantInBackground(ctx, grant);
-                    } catch {
-                        // A failure here is one grant's: the stamp already holds it back, and the others go on.
-                        return "transient";
-                    }
-                }),
-            );
-
-            for (const result of results) {
-                if (result === "signed_out") {
-                    counts.signedOut += 1;
+            if (row?.status === "connected") {
+                if (grant.table === "userConnectors") {
+                    await patchRow(ctx.db, "userConnectors", row as Doc<"userConnectors">, { refreshAttemptedAt: deferredAttemptAt(ctx.now) });
                 } else {
-                    counts[result] += 1;
+                    await patchRow(ctx.db, "mcpServerGrants", row as Doc<"mcpServerGrants">, { refreshAttemptedAt: deferredAttemptAt(ctx.now) });
                 }
             }
         }
 
-        toolsLogger.info(
-            `[connectors] background refresh: ${counts.refreshed} renewed, ${counts.signedOut} signed out, ${counts.transient} failed, ${counts.skipped} skipped`,
-        );
+        return null;
+    });
+
+/** One delivery of the queued job: the flag first, then each grant, a few at a time. Safe to deliver twice: every grant is re-read first. */
+export const runRefreshJob = async (
+    ctx: RefreshCtx,
+    { grants, userId }: { grants: GrantRef[]; userId: string },
+    options: { flagEnabled?: (flag: string, userId: string) => Promise<boolean> } & BackgroundRefreshOptions = {},
+): Promise<{ refreshed: number; signedOut: number; skipped: number; transient: number }> => {
+    const counts = { refreshed: 0, signedOut: 0, skipped: 0, transient: 0 };
+
+    if (!(await (options.flagEnabled ?? isFeatureFlagEnabled)(CONNECTOR_REFRESH_FLAG, userId))) {
+        await ctx.runMutation(internal.connectors.refresh_sweep.deferGrants, { grants });
+        counts.skipped = grants.length;
 
         return counts;
-    });
+    }
+
+    for (let index = 0; index < grants.length; index += JOB_CONCURRENCY) {
+        const results = await Promise.all(
+            grants.slice(index, index + JOB_CONCURRENCY).map(async (grant): Promise<BackgroundRefreshResult> => {
+                try {
+                    return await refreshGrantInBackground(ctx, grant, options);
+                } catch {
+                    // A failure here is one grant's: the stamp already holds it back, and the others go on.
+                    return "transient";
+                }
+            }),
+        );
+
+        for (const result of results) {
+            if (result === "signed_out") {
+                counts.signedOut += 1;
+            } else {
+                counts[result] += 1;
+            }
+        }
+    }
+
+    toolsLogger.info(
+        `[connectors] background refresh: ${counts.refreshed} renewed, ${counts.signedOut} signed out, ${counts.transient} failed, ${counts.skipped} skipped`,
+    );
+
+    return counts;
+};
+
+export const refreshDueGrants = internalAction
+    .input({ grants: v.array(vGrantRef), userId: v.string() })
+    .output(v.object({ refreshed: v.number(), signedOut: v.number(), skipped: v.number(), transient: v.number() }))
+    .action(async ({ args, ctx }) => await runRefreshJob(ctx, args));

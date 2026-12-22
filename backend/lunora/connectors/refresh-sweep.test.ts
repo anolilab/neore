@@ -25,9 +25,9 @@ vi.mock("../lib/shard-context", async (importOriginal) => {
 
 const { default: schema } = await import("../schema");
 const { obtainAccessToken } = await import("./lib/grant-runtime");
-const { isDueForBackgroundRefresh } = await import("./lib/refresh-timing");
+const { deferredAttemptAt, isDueForBackgroundRefresh } = await import("./lib/refresh-timing");
 const { decryptConnectorTokens, encryptConnectorTokens } = await import("./lib/token-crypto");
-const { markGrantSignedOut, refreshGrantInBackground, sweepConnectorRefresh } = await import("./refresh-sweep");
+const { deferGrants, markGrantSignedOut, refreshGrantInBackground, runRefreshJob, sweepConnectorRefresh } = await import("./refresh-sweep");
 const { touchGrantUsed } = await import("./store");
 
 beforeAll(() => {
@@ -170,6 +170,10 @@ const makeWorld = async (expiresInMs = 4 * MINUTE): Promise<World> => {
                 row.status = "expired";
 
                 return true;
+            }
+
+            if (name === "deferGrants") {
+                return null;
             }
 
             if (name === "touchGrantUsed") {
@@ -340,6 +344,30 @@ describe("recording that a run used a grant", () => {
     });
 });
 
+describe("the queued job", () => {
+    it("refreshes the grants it was handed when the flag is on", async () => {
+        const world = await makeWorld(20 * MINUTE);
+        const counts = await runRefreshJob(
+            world.ctx,
+            { grants: [world.ref], userId: "alice" },
+            { fetchImpl: world.fetchImpl, flagEnabled: async () => true, settle: settleNothing },
+        );
+
+        expect(counts).toStrictEqual({ refreshed: 1, signedOut: 0, skipped: 0, transient: 0 });
+        expect(world.provider.exchanges).toBe(1);
+    });
+
+    it("defers the grants and spends no refresh token when the flag is off", async () => {
+        const world = await makeWorld(20 * MINUTE);
+        const counts = await runRefreshJob(world.ctx, { grants: [world.ref], userId: "alice" }, { fetchImpl: world.fetchImpl, flagEnabled: async () => false });
+
+        expect(counts).toStrictEqual({ refreshed: 0, signedOut: 0, skipped: 1, transient: 0 });
+        expect(world.provider.exchanges).toBe(0);
+        expect(world.ctx.runMutation).toHaveBeenCalledTimes(1);
+        expect(procedureName((vi.mocked(world.ctx.runMutation).mock.calls[0] as unknown as [{ __lunoraRef: string }])[0])).toBe("deferGrants");
+    });
+});
+
 // ---------------------------------------------------------------------------
 // The storage side, against the in-memory harness
 // ---------------------------------------------------------------------------
@@ -469,6 +497,25 @@ describe("sweepConnectorRefresh", () => {
         const [, second] = enqueueJob.mock.calls[1] as unknown as [unknown, { grants: { id: string }[] }];
 
         expect(second.grants.map((grant) => grant.id)).toStrictEqual(ids.slice(REFRESH_BATCH));
+    });
+});
+
+describe("deferGrants", () => {
+    it("keeps a connected grant out of the sweep for hours, and leaves an expired one alone", async () => {
+        const connected = await insertServerGrant();
+        const expired = await insertServerGrant({ status: "expired" });
+
+        await mutate(deferGrants, {
+            grants: [
+                { id: connected, table: "mcpServerGrants" },
+                { id: expired, table: "mcpServerGrants" },
+            ],
+        });
+        await mutate(sweepConnectorRefresh, {});
+
+        expect(enqueueJob).not.toHaveBeenCalled();
+        expect(await fieldOf("mcpServerGrants", connected, "refreshAttemptedAt")).toBeGreaterThanOrEqual(deferredAttemptAt(Date.now() - 5000));
+        expect(await fieldOf("mcpServerGrants", expired, "refreshAttemptedAt")).toBeUndefined();
     });
 });
 
