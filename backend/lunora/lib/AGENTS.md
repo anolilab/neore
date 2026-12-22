@@ -78,7 +78,7 @@
   read before any lease or record. A row the new shard keeps (`kept`) is read past, and the `guest` step then stops
   for good, keeping the guest.
 
-- **Secret detection** — `lib/secret-redaction.ts` (`redactSecrets`, `containsSecret`)
-  is the one detector for provider keys, JWTs, `Bearer` values, private key blocks,
+- **Secret detection** — `packages/ai/src/utils/secret-redaction.ts` (`redactSecrets`, `containsSecret`;
+  `@neore/ai/utils`, re-exported at `lib/secret-redaction.ts`) is the one detector, shared with the web composer, for provider keys, JWTs, `Bearer` values, private key blocks,
   `password:`-style values and long random strings. Reuse it for any text the backend
   keeps or forwards; add a shape there (with a keep-case test), never a local copy.
