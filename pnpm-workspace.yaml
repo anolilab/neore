@@ -641,6 +641,12 @@ overrides:
   # GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff (selector parser: delimiter re-emit, stack overflow on nested
   # selectors). svgo and node-html-parser (through css-select 5/6) ask for 6.x/7.x; their selectors parse the same on 8.1.
   css-what@<8.1.0: ^8.1.0
+  # css-select 5 and 6 call `domutils.isTag`, which domutils 4 moved to domhandler; css-select 7 is the first release on domutils 4.
+  # svgo and node-html-parser (build-time) use its `select`/`selectAll` the same way on 7.
+  css-select@<7.0.0: ^7.0.0
+  # GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr, GHSA-qx47-vpjg-465w, GHSA-f3vc-4w2g-4762, GHSA-5pwf-qwq7-cwxj, GHSA-pvqx-4ghw-x6gp
+  # (denial of service on deeply nested or wide documents), fixed in 4.1.0. htmlparser2 10 asks for ^3 and uses it only in `parseFeed`.
+  domutils@<4.1.0: ">=4.1.0"
   # Moves with the `iac` catalog's effect/platform-node: platform-node 4.0.5 asks for
   # `^4.0.5`, which reuses a 4.1.x shared package that peers on `effect ^4.1`.
   "@effect/platform-node>@effect/platform-node-shared": 4.0.5
@@ -664,8 +670,8 @@ overrides:
   nanoid@>=4.0.0 <5.0.9: ">=5.0.9"
   nanoid@>=4.0.0 <5.1.16: ">=5.1.16"
   # GHSA-rj75-hqrm-r3gf has no 6.x fix, and `@tailwindcss/typography` exact-pins
-  # 6.0.10; its `parse`/`walk` use is the same on 7.x.
-  postcss-selector-parser@<7.1.6: 7.1.6
+  # 6.0.10; its `parse`/`walk` use is the same on 7.x. GHSA-67xj-gfww-g738 (quadratic selector parsing) is fixed in 7.1.8.
+  postcss-selector-parser@<7.1.8: 7.1.8
   # GHSA-wx4j-mvgx-mqwp (SVG escaping). `@vercel/og` 1.0.1 pins satori 0.29.0 exactly;
   # 0.33.5 is the lowest patched release, so the jump stays as small as possible.
   satori@<0.33.5: 0.33.5
