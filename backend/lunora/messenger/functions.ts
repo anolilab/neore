@@ -560,10 +560,10 @@ export const findOrCreateMessengerThread = internalMutation
 const NEW_ANSWER_RETRY: RetryPolicy = { backoff: "exponential", baseMs: 2000, maxAttempts: 4 };
 
 /**
- * The newest rows of a chat's thread that `/new` looks at: its last message, and whether a user message came in after `receivedAt`.
- * A reply with tools writes a row for each step and each tool result, so this reaches well past one reply (as `REPLY_SCAN` does).
+ * Messages scanned for the sender's newest and any still-pending one. `/new` looks at as many for a message that came in after
+ * it: a reply with tools writes a row for each step and each tool result, so this reaches well past one reply.
  */
-const RESET_LOOK_BACK = 40;
+const REPLY_SCAN = 40;
 
 const resetOutcome = async (
     ctx: MutationCtx,
@@ -584,7 +584,7 @@ const resetOutcome = async (
         .query("messages")
         .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", thread._id))
         .order("desc")
-        .take(RESET_LOOK_BACK);
+        .take(REPLY_SCAN);
 
     if (newest.some((row) => row._creationTime > receivedAt && (row.message as { role?: string } | undefined)?.role === "user")) {
         return "overtaken";
@@ -647,7 +647,7 @@ export const resetMessengerChat = internalMutation
     .input({
         answer: v.object({
             inboundAt: v.optional(v.number()),
-            platform: v.string(),
+            platform: messengerPlatformSchema,
             platformChatId: v.string(),
             platformThreadTs: v.optional(v.string()),
             replyToId: v.optional(v.string()),
@@ -815,9 +815,6 @@ export const completeMessengerMessage = internalMutation
 
         return true;
     });
-
-/** Messages scanned for the sender's newest and any still-pending one. */
-const REPLY_SCAN = 40;
 
 /**
  * A media message still `pending` after this long is taken as abandoned (its

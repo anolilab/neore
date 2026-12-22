@@ -92,12 +92,12 @@ const reset = async (
     clientId = crypto.randomUUID(),
     externalThreadId = CHAT,
     userId = OWNER,
-    { platform = "telegram", platformUserId = "4242", receivedAt = Date.now() }: { platform?: string; platformUserId?: string; receivedAt?: number } = {},
+    { platformUserId = "4242", receivedAt = Date.now() }: { platformUserId?: string; receivedAt?: number } = {},
 ) =>
     await run(
         async (ctx) =>
             await ctx.runMutation(resetMessengerChat, {
-                answer: { ...ANSWER, platform },
+                answer: ANSWER,
                 clientId,
                 connectionId,
                 externalThreadId,
@@ -106,6 +106,17 @@ const reset = async (
                 userId,
             }),
     );
+
+/** When a command arrived, with the clock moved on so that every row saved after it is newer. */
+const commandArrives = async (): Promise<number> => {
+    const at = Date.now();
+
+    await new Promise((resolve) => {
+        setTimeout(resolve, 5);
+    });
+
+    return at;
+};
 
 /** What the reset scheduled as its answer: the text, for each job. */
 const answers = (): unknown[] => scheduledAnswers.jobs.map((job) => job.args.text);
@@ -290,11 +301,8 @@ describe("/new on a messenger chat", () => {
     });
 
     it("tells a chat that its /new came too late when a message of it was saved after the command arrived", async () => {
-        const receivedAt = Date.now();
+        const receivedAt = await commandArrives();
 
-        await new Promise((resolve) => {
-            setTimeout(resolve, 5);
-        });
         await userSays("sent right after /new");
         await botSays(1, "its answer");
 
@@ -304,11 +312,8 @@ describe("/new on a messenger chat", () => {
     });
 
     it("still sees a message that came after the command when a long tool reply has been written since", async () => {
-        const receivedAt = Date.now();
+        const receivedAt = await commandArrives();
 
-        await new Promise((resolve) => {
-            setTimeout(resolve, 5);
-        });
         await userSays("sent right after /new");
 
         // A reply with tools writes a row for each step and each tool result.
@@ -321,7 +326,7 @@ describe("/new on a messenger chat", () => {
     });
 
     it("cuts what a reply reads for media at the reset a real /new wrote", async () => {
-        const fileRow = await run(
+        await run(
             async (ctx) =>
                 await ctx.db.insert("messages", {
                     message: { content: [{ data: "storage:agent-files/abc", mediaType: "application/pdf", type: "file" }], role: "user" },
@@ -338,18 +343,14 @@ describe("/new on a messenger chat", () => {
 
         const media = async () => await run(async (ctx) => await ctx.runQuery(threadRecentMedia, { threadId }));
 
-        expect(fileRow).toBeDefined();
         expect(await media()).toBe("files");
         expect(await reset()).toBe("reset");
         expect(await media()).toBe("none");
     });
 
     it("does not take a reply to an earlier message for a later one, even when it is saved after the command arrived", async () => {
-        const receivedAt = Date.now();
+        const receivedAt = await commandArrives();
 
-        await new Promise((resolve) => {
-            setTimeout(resolve, 5);
-        });
         // The reply finished after /new arrived, but its prompt came before: no message the reset would leave behind.
         await botSays(1, "an answer that finished late");
 

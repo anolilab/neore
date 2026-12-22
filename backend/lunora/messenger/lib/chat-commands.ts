@@ -93,7 +93,7 @@ const NEW_COMMAND_REPLIES: Record<Exclude<MessengerResetOutcome | "failed", "not
 };
 
 /** The reply to `/new`. `"failed"` is a reset that threw, which the owner is told about without its cause. */
-export const newCommandReply = (outcome: MessengerResetOutcome | "failed", platform: string): string | undefined => {
+export const newCommandReply = (outcome: MessengerResetOutcome | "failed", platform: MessengerPlatform): string | undefined => {
     if (outcome !== "nothing") {
         return NEW_COMMAND_REPLIES[outcome];
     }

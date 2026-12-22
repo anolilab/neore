@@ -626,13 +626,13 @@ describe("/help and /status answers", () => {
 
         state.telegram = "throw";
 
-        await expect(answerCommand("new", { text: "Started a new conversation." })).rejects.toThrow("network");
+        await expect(answerCommand("new", { text: "Started a new conversation." })).rejects.toThrow("was not sent");
         await expect(answerCommand("help")).resolves.toBeUndefined();
 
         // A refusal the platform answers with (not a throw) is retried the same way.
         state.telegram = false;
 
-        await expect(answerCommand("new", { text: "Started a new conversation." })).rejects.toThrow("did not take the message");
+        await expect(answerCommand("new", { text: "Started a new conversation." })).rejects.toThrow("was not sent");
         await expect(answerCommand("help")).resolves.toBeUndefined();
 
         logged.mockRestore();

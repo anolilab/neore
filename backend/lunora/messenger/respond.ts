@@ -380,20 +380,16 @@ export const sendNotice = internalAction
         return null;
     });
 
-/**
- * Send a fixed text while the reply window is open; a failed send is logged and swallowed, as for a notice, unless
- * `rethrow` asks for it to reach the scheduler, which tries the job again (`/new`, whose reset is already written).
- */
+/** Send a fixed text while the reply window is open; a failed send is logged and swallowed, as for a notice, and reported as `failed`. */
 const sendFixedText = async (
     ctx: Pick<ActionCtx, "runQuery">,
     delivery: Delivery,
     userId: string,
     text: string,
     stillValid?: () => Promise<boolean>,
-    rethrow = false,
-): Promise<void> => {
+): Promise<"failed" | "sent" | "skipped"> => {
     if (!isReplyWindowOpen(delivery)) {
-        return;
+        return "skipped";
     }
 
     try {
@@ -401,21 +397,15 @@ const sendFixedText = async (
 
         // A pairing reset can land while the keys are read, so a command that must not reach a former chat checks again here.
         if (stillValid && !(await stillValid())) {
-            return;
+            return "skipped";
         }
 
-        const sent = await sendPlatformMessage(delivery, text, messengerKeys);
-
-        // A refusal (a rate limit, a 5xx) is returned, not thrown: for a send that must be retried it is thrown here.
-        if (rethrow && sent === "not_sent") {
-            throw new Error("The platform did not take the message");
-        }
+        // A refusal (a rate limit, a 5xx) is returned, not thrown, and counts as a failed send.
+        return (await sendPlatformMessage(delivery, text, messengerKeys)) === "not_sent" ? "failed" : "sent";
     } catch (error) {
         console.error(`[Messenger] Failed to send notice on ${delivery.platform}:`, error);
 
-        if (rethrow) {
-            throw error;
-        }
+        return "failed";
     }
 };
 
@@ -567,8 +557,12 @@ export const answerChatCommand = async (ctx: Pick<ActionCtx, "runQuery">, args: 
     const text = COMMAND_TEXT[args.command](args, connection);
 
     if (text !== undefined) {
-        // `/new`'s reset is already written when this runs: a send that fails is tried again by the scheduler.
-        await sendFixedText(ctx, args, args.userId, text, stillBuiltFrom, args.command === "new");
+        const sent = await sendFixedText(ctx, args, args.userId, text, stillBuiltFrom);
+
+        // `/new`'s reset is already written: a send that failed reaches the scheduler, which tries the job again.
+        if (sent === "failed" && args.command === "new") {
+            throw new Error("The answer to /new was not sent");
+        }
     }
 };
 
