@@ -70,7 +70,9 @@ beforeEach(() => {
     Object.defineProperties(globalThis, {
         IntersectionObserver: {
             configurable: true,
-            value: vi.fn().mockImplementation(() => {
+            // A constructor mock must be a `function`, not an arrow.
+            // eslint-disable-next-line prefer-arrow-callback
+            value: vi.fn(function IntersectionObserverStub() {
                 return {
                     disconnect: vi.fn(),
                     observe: vi.fn(),
@@ -97,7 +99,9 @@ beforeEach(() => {
         },
         ResizeObserver: {
             configurable: true,
-            value: vi.fn().mockImplementation(() => {
+            // A constructor mock must be a `function`, not an arrow.
+            // eslint-disable-next-line prefer-arrow-callback
+            value: vi.fn(function ResizeObserverStub() {
                 return {
                     disconnect: vi.fn(),
                     observe: vi.fn(),

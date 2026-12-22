@@ -27,7 +27,6 @@ apps/web/public/og.png
 .alchemy/
 
 # Fumadocs MDX generated types
-apps/web/.source/
 apps/web/source.generated.ts
 
 .playwright-mcp

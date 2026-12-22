@@ -1,6 +1,6 @@
 # Document parser
 
-A Cloudflare Worker written in **Rust** (workers-rs 0.8.7 and the xberg crate,
+A Cloudflare Worker written in **Rust** (workers-rs 0.9.0 and the xberg crate,
 pinned exactly) that extracts text, tables and metadata from PDF, Office,
 spreadsheet, HTML, XML and archive files. Design, measured limits and the layout
 rules xberg applies are in `document-parser.md` (document-parser.md);
@@ -43,7 +43,7 @@ Building needs the Rust toolchain:
 
 ```bash
 rustup target add wasm32-unknown-unknown
-cargo install worker-build --version 0.8.7 --locked
+cargo install worker-build --version 0.9.0 --locked
 ```
 
 `worker-build` downloads wasm-bindgen, wasm-opt and esbuild itself. Where a

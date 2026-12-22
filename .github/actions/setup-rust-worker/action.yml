@@ -35,10 +35,10 @@ runs:
               cache-bin: "true"
 
         # Pinned: `scripts/build.mjs`, Cargo.toml's `worker` crate and the
-        # docs name 0.8.7. A no-op when the cache restored this exact version.
+        # docs name 0.9.0. A no-op when the cache restored this exact version.
         - name: "Install worker-build"
           shell: "bash"
-          run: "cargo install worker-build --version 0.8.7 --locked"
+          run: "cargo install worker-build --version 0.9.0 --locked"
 
         - name: "Restore the built Worker"
           id: "worker-cache"

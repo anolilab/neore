@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@neore/ui/components/separator";
 import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import type { FC } from "react";
 
 import { CinemaToggleButton } from "@/features/chat/components/cinema-studio";

@@ -23,7 +23,7 @@ import type { EditorState } from "@tiptap/pm/state";
 import { Selection } from "@tiptap/pm/state";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKitExtension from "@tiptap/starter-kit";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";

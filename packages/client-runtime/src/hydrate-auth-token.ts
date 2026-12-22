@@ -1,6 +1,8 @@
+import { installBearer } from "./live-queries";
+
 interface TokenClient {
     getAuthToken: () => string | null;
-    setAuthToken: (token: string | null) => void;
+    setAuthToken: (token: string | null, subject: string | null) => void;
 }
 
 /** Clients already handed their SSR token — seeding is a once-per-client event. */
@@ -41,6 +43,6 @@ export const seedHydratedAuthToken = (client: TokenClient, token: string | null 
 
     if (token && client.getAuthToken() === null) {
         seededTokens.set(client, token);
-        client.setAuthToken(token);
+        installBearer(client, token);
     }
 };

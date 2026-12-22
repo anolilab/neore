@@ -2,7 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import { ArrowRight } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useState } from "react";

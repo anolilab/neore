@@ -35,7 +35,7 @@ describe("docs headings", () => {
     });
 
     it("hold no link, in any page or folder", () => {
-        // Every `.mdx` under docs/, subfolders too: the site publishes `**/*.mdx` (`source.config.ts`).
+        // Every `.mdx` under docs/, subfolders too: the site publishes `**/*.mdx` (`docs-collection.ts`).
         const linked = readdirSync(DOCS, { encoding: "utf8", recursive: true })
             .filter((file) => file.endsWith(".mdx") && !file.includes("node_modules"))
             .flatMap((file) => linkedHeadings(readFileSync(join(DOCS, file), "utf8")).map((heading) => `${file}: ${heading}`));
