@@ -72,9 +72,13 @@ describe("isDueForBackgroundRefresh", () => {
         expect(isDueForBackgroundRefresh({ ...due, hasRefreshToken: undefined }, now)).toBe(false);
         expect(isDueForBackgroundRefresh({ ...due, tokenExpiresAt: undefined }, now)).toBe(false);
 
-        for (const status of ["expired", "error", "disconnected"]) {
+        for (const status of ["expired", "disconnected"]) {
             expect(isDueForBackgroundRefresh({ ...due, status }, now)).toBe(false);
         }
+    });
+
+    it("picks up a grant whose last refresh failed transiently, as a run would retry it", () => {
+        expect(isDueForBackgroundRefresh({ ...due, status: "error" }, now)).toBe(true);
     });
 
     it("waits after an attempt, whatever its outcome", () => {
@@ -221,23 +225,37 @@ const makeWorld = async (expiresInMs = 4 * MINUTE): Promise<World> => {
 const settleNothing = async (): Promise<void> => {};
 
 describe("a run and the sweep refreshing one grant at once", () => {
-    it.each(["run first", "sweep first"])("spends the refresh token once and both end on the winner's pair (%s)", async (order) => {
+    it.each(["run", "sweep"] as const)("spends the refresh token once and both end on the winner's pair, the %s exchanging first", async (winner) => {
         const world = await makeWorld();
-        const run = async () => await obtainAccessToken(world.ctx, world.record, world.fetchImpl);
-        const sweep = async () => await refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: world.fetchImpl, settle: settleNothing });
+        const gates = { run: Promise.withResolvers<void>(), sweep: Promise.withResolvers<void>() };
+        const exchangedBy: string[] = [];
 
-        let first: Awaited<ReturnType<typeof run>>;
-        let second: Awaited<ReturnType<typeof sweep>>;
+        // Each caller's request waits at its own gate, so the test chooses who reaches the provider first.
+        const through = (caller: "run" | "sweep") => async (url: string, init: RequestInit) => {
+            await gates[caller].promise;
 
-        if (order === "run first") {
-            [first, second] = await Promise.all([run(), sweep()]);
-        } else {
-            [second, first] = await Promise.all([sweep(), run()]);
-        }
+            const before = world.provider.exchanges;
+            const answer = world.fetchImpl(url, init);
 
-        // `first` is the run's outcome, `second` the sweep's.
-        expect(first).toStrictEqual({ accessToken: "a1" });
-        expect(second).toBe("refreshed");
+            if (world.provider.exchanges > before) {
+                exchangedBy.push(caller);
+            }
+
+            return await answer;
+        };
+
+        const run = obtainAccessToken(world.ctx, world.record, through("run"));
+        const sweep = refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: through("sweep"), settle: settleNothing });
+
+        await macrotask();
+        gates[winner].resolve();
+        await macrotask();
+        await macrotask();
+        gates[winner === "run" ? "sweep" : "run"].resolve();
+
+        await expect(run).resolves.toStrictEqual({ accessToken: "a1" });
+        await expect(sweep).resolves.toBe("refreshed");
+        expect(exchangedBy).toStrictEqual([winner]);
         expect(world.provider.exchanges).toBe(1);
         expect(world.provider.rejected).toBe(1);
         expect(world.row.signedOut).toBe(0);

@@ -21,6 +21,9 @@ export const deferredAttemptAt = (now: number): number => now + FLAG_OFF_DEFER_M
 /** Grants one pass of one shard picks up. */
 export const REFRESH_BATCH = 50;
 
+/** `error` is a failed refresh a later one may mend, which runs retry too; `expired` and `disconnected` need the person. */
+export const isRefreshableStatus = (status: string): boolean => status === "connected" || status === "error";
+
 /** Pure: whether the background refresh should pick this grant up now. Pinned by `refresh-sweep.test.ts`. */
 export const isDueForBackgroundRefresh = (
     row: {
@@ -33,7 +36,7 @@ export const isDueForBackgroundRefresh = (
     },
     now: number,
 ): boolean => {
-    if (row.status !== "connected" || row.hasRefreshToken !== true || row.tokenExpiresAt === undefined) {
+    if (!isRefreshableStatus(row.status) || row.hasRefreshToken !== true || row.tokenExpiresAt === undefined) {
         return false;
     }
 

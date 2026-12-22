@@ -7,6 +7,7 @@
  */
 import { env } from "cloudflare:workers";
 
+import type { FetchWithDeadlineInit } from "./fetch-timeout";
 import { FETCH_TIMEOUT_SHORT_MS, fetchWithDeadline } from "./fetch-timeout";
 
 interface FlagEnv {
@@ -20,7 +21,7 @@ const TRAILING_SLASH = /\/$/u;
 export const isFeatureFlagEnabled = async (
     flag: string,
     distinctId: string,
-    options: { env?: FlagEnv; fetchImpl?: (input: string, init: RequestInit) => Promise<Response> } = {},
+    options: { env?: FlagEnv; fetchImpl?: FetchWithDeadlineInit["via"] } = {},
 ): Promise<boolean> => {
     const config = options.env ?? (env as FlagEnv);
     const apiKey = config.POSTHOG_API_KEY?.trim();
@@ -34,9 +35,11 @@ export const isFeatureFlagEnabled = async (
     try {
         const body = JSON.stringify({ api_key: apiKey, distinct_id: distinctId, flag_keys_to_evaluate: [flag] });
         const init = { body, headers: { "Content-Type": "application/json" }, method: "POST" };
-        const response = options.fetchImpl
-            ? await options.fetchImpl(`${host}/flags?v=2`, init)
-            : await fetchWithDeadline(`${host}/flags?v=2`, { ...init, timeoutMs: FETCH_TIMEOUT_SHORT_MS });
+        const response = await fetchWithDeadline(`${host}/flags?v=2`, {
+            ...init,
+            timeoutMs: FETCH_TIMEOUT_SHORT_MS,
+            ...(options.fetchImpl && { via: options.fetchImpl }),
+        });
 
         if (!response.ok) {
             await response.body?.cancel();

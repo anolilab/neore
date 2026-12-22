@@ -23,6 +23,7 @@ import { v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
+import type { MutationCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { notify } from "../notifications/notify";
 import { isFeatureFlagEnabled } from "../lib/feature-flag";
@@ -34,7 +35,7 @@ import type { GrantRecord } from "./lib/grant-runtime";
 import { needsRefresh, obtainAccessToken } from "./lib/grant-runtime";
 import type { OAuthFetch } from "./lib/mcp-oauth";
 import { defaultOAuthFetch } from "./lib/mcp-oauth";
-import { deferredAttemptAt, isDueForBackgroundRefresh, REFRESH_AHEAD_MS, REFRESH_BATCH } from "./lib/refresh-timing";
+import { deferredAttemptAt, isDueForBackgroundRefresh, isRefreshableStatus, REFRESH_AHEAD_MS, REFRESH_BATCH } from "./lib/refresh-timing";
 import type { GrantRef } from "./lib/validators";
 import { vConnectorStatus, vGrantRef, vOAuthClientRecord } from "./lib/validators";
 
@@ -56,10 +57,7 @@ const JOB_CONCURRENCY = 5;
 const CONNECTOR_SETTINGS_LINK = "/dashboard/settings/connectors";
 const MCP_SETTINGS_LINK = "/dashboard/settings/chat/mcp";
 
-type Pickup = { ref: GrantRef; sortKey: number } & (
-    | { row: Doc<"userConnectors">; table: "userConnectors" }
-    | { row: Doc<"mcpServerGrants">; table: "mcpServerGrants" }
-);
+type Pickup = { ref: GrantRef; row: Doc<"mcpServerGrants"> | Doc<"userConnectors"> };
 
 /**
  * Housekeeping sweep (`shardSweeps()`): stamps and queues the grants of this shard's user that are due. Reads this user's own
@@ -89,15 +87,15 @@ export const sweepConnectorRefresh = internalMutation
             ...connectors
                 .filter((row) => isDueForBackgroundRefresh(row, ctx.now))
                 .map((row): Pickup => {
-                    return { ref: { id: row._id, table: "userConnectors" }, row, sortKey: row.tokenExpiresAt ?? 0, table: "userConnectors" };
+                    return { ref: { id: row._id, table: "userConnectors" }, row };
                 }),
             ...servers
                 .filter((row) => isDueForBackgroundRefresh(row, ctx.now))
                 .map((row): Pickup => {
-                    return { ref: { id: row._id, table: "mcpServerGrants" }, row, sortKey: row.tokenExpiresAt ?? 0, table: "mcpServerGrants" };
+                    return { ref: { id: row._id, table: "mcpServerGrants" }, row };
                 }),
         ]
-            .toSorted((a, b) => a.sortKey - b.sortKey)
+            .toSorted((a, b) => (a.row.tokenExpiresAt ?? 0) - (b.row.tokenExpiresAt ?? 0))
             .slice(0, REFRESH_BATCH);
 
         if (due.length === 0) {
@@ -105,11 +103,7 @@ export const sweepConnectorRefresh = internalMutation
         }
 
         for (const pickup of due) {
-            if (pickup.table === "userConnectors") {
-                await patchRow(ctx.db, "userConnectors", pickup.row, { refreshAttemptedAt: ctx.now });
-            } else {
-                await patchRow(ctx.db, "mcpServerGrants", pickup.row, { refreshAttemptedAt: ctx.now });
-            }
+            await patchRow(ctx.db, pickup.ref.table, pickup.row, { refreshAttemptedAt: ctx.now });
         }
 
         try {
@@ -129,7 +123,6 @@ export const sweepConnectorRefresh = internalMutation
 const vRefreshRecord = v.object({
     encryptedTokens: v.string(),
     hasRefreshToken: v.boolean(),
-    lastUsedAt: v.optional(v.number()),
     oauthClient: vOAuthClientRecord,
     ref: vGrantRef,
     status: vConnectorStatus,
@@ -150,13 +143,23 @@ export const getGrantForRefresh = internalQuery
         return {
             encryptedTokens: row.encryptedTokens,
             hasRefreshToken: row.hasRefreshToken === true,
-            ...(row.lastUsedAt !== undefined && { lastUsedAt: row.lastUsedAt }),
             oauthClient: row.oauthClient,
             ref: grant,
             status: row.status,
             ...(row.tokenExpiresAt !== undefined && { tokenExpiresAt: row.tokenExpiresAt }),
         };
     });
+
+/** The connector's catalog name for its notice. The catalog is global storage: a failed read costs the notice its name, never the sign-out. */
+const connectorName = async (ctx: { db: MutationCtx["db"] }, row: Doc<"userConnectors">): Promise<string> => {
+    try {
+        const definition = await ctx.db.connectorDefinitions.findFirst({ where: { _id: row.connectorDefinitionId } });
+
+        return definition?.name ?? "A connector";
+    } catch {
+        return "A connector";
+    }
+};
 
 /**
  * The provider refused the refresh token: mark the grant expired and tell the person once. Only while the row still holds the
@@ -168,30 +171,13 @@ export const markGrantSignedOut = internalMutation
     .mutation(async ({ args: { expectedEncryptedTokens, grant }, ctx }) => {
         const row = await ctx.db.get(grant.table, grant.id as Id<typeof grant.table>);
 
-        if (!row || row.status !== "connected" || row.encryptedTokens !== expectedEncryptedTokens) {
+        if (!row || !isRefreshableStatus(row.status) || row.encryptedTokens !== expectedEncryptedTokens) {
             return false;
         }
 
-        let name: string;
+        await patchRow(ctx.db, grant.table, row, { lastError: SIGNED_OUT_ERROR, status: "expired" });
 
-        if (grant.table === "userConnectors") {
-            const connector = row as Doc<"userConnectors">;
-            let definition: { name: string } | null = null;
-
-            try {
-                definition = await ctx.db.connectorDefinitions.findFirst({ where: { _id: connector.connectorDefinitionId } });
-            } catch {
-                // The catalog is global storage; a failed read costs the notice its name, never the sign-out.
-            }
-
-            name = definition?.name ?? "A connector";
-            await patchRow(ctx.db, "userConnectors", connector, { lastError: SIGNED_OUT_ERROR, status: "expired" });
-        } else {
-            const server = row as Doc<"mcpServerGrants">;
-
-            name = server.serverName;
-            await patchRow(ctx.db, "mcpServerGrants", server, { lastError: SIGNED_OUT_ERROR, status: "expired" });
-        }
+        const name = "serverName" in row ? row.serverName : await connectorName(ctx, row);
 
         await notify(ctx, {
             dedupeKey: `connector-sign-in:${grant.table}:${grant.id}:${row.connectedAt}`,
@@ -228,13 +214,12 @@ export const refreshGrantInBackground = async (ctx: RefreshCtx, grant: GrantRef,
     const fetchImpl = options.fetchImpl ?? defaultOAuthFetch;
     const stored = await ctx.runQuery(internal.connectors.refresh_sweep.getGrantForRefresh, { grant });
 
-    if (!stored || stored.status !== "connected" || !stored.hasRefreshToken || !needsRefresh(stored.tokenExpiresAt, Date.now(), REFRESH_AHEAD_MS)) {
+    if (!stored || !isRefreshableStatus(stored.status) || !stored.hasRefreshToken || !needsRefresh(stored.tokenExpiresAt, Date.now(), REFRESH_AHEAD_MS)) {
         return "skipped";
     }
 
     const record: GrantRecord = {
         encryptedTokens: stored.encryptedTokens,
-        ...(stored.lastUsedAt !== undefined && { lastUsedAt: stored.lastUsedAt }),
         oauthClient: stored.oauthClient,
         ref: stored.ref,
         ...(stored.tokenExpiresAt !== undefined && { tokenExpiresAt: stored.tokenExpiresAt }),
@@ -246,7 +231,7 @@ export const refreshGrantInBackground = async (ctx: RefreshCtx, grant: GrantRef,
     }
 
     // Only the provider's refusal signs a person out; credentials we cannot read (a bad key on this deploy) are not theirs to fix.
-    if (!outcome.expired || !outcome.revoked) {
+    if (!outcome.revoked) {
         return "transient";
     }
 
@@ -267,12 +252,8 @@ export const deferGrants = internalMutation
         for (const grant of grants) {
             const row = await ctx.db.get(grant.table, grant.id as Id<typeof grant.table>);
 
-            if (row?.status === "connected") {
-                if (grant.table === "userConnectors") {
-                    await patchRow(ctx.db, "userConnectors", row as Doc<"userConnectors">, { refreshAttemptedAt: deferredAttemptAt(ctx.now) });
-                } else {
-                    await patchRow(ctx.db, "mcpServerGrants", row as Doc<"mcpServerGrants">, { refreshAttemptedAt: deferredAttemptAt(ctx.now) });
-                }
+            if (row && isRefreshableStatus(row.status)) {
+                await patchRow(ctx.db, grant.table, row, { refreshAttemptedAt: deferredAttemptAt(ctx.now) });
             }
         }
 
