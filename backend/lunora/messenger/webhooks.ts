@@ -44,7 +44,8 @@ import {
     MEMORY_COMMAND_RATE_LIMITED_NOTICE,
 } from "./lib/memory-command";
 import type { ChatCommand } from "./lib/chat-commands";
-import { isPairedDirectChat, parseChatCommand } from "./lib/chat-commands";
+import { isPairedDirectChat, newCommandReply, parseChatCommand } from "./lib/chat-commands";
+import { failureCause } from "./lib/failure-cause";
 import type { InboundMessage } from "./lib/types";
 import { isFreshInbound, UNSUPPORTED_CONTENT_NOTICE } from "./lib/types";
 import {
@@ -173,9 +174,10 @@ const answerMemoryCommand = async (
 };
 
 /**
- * `/help` or `/status` from the paired contact (`lib/chat-commands.ts`): answered with a fixed text, never by the model.
- * The action decides what the chat gets, from the connection as it reads it just before the send, so a pairing that
- * changed in between sends nothing. What the platform said about the chat travels with the command.
+ * A chat command from the paired contact (`lib/chat-commands.ts`): answered with a fixed text, never by the model. The action
+ * decides what the chat gets, from the connection as it reads it just before the send, so a pairing that changed in between
+ * sends nothing. What the platform said about the chat travels with the command. `/new` is the one that writes, so it runs
+ * here, in arrival order with the messages that follow it, and only its answer is sent by the action.
  */
 const answerChatCommand = async (
     context: HttpActionCtx,
@@ -183,7 +185,18 @@ const answerChatCommand = async (
     message: InboundMessage,
     notice: CommandNotice,
     command: ChatCommand,
+    externalThreadId: string,
 ): Promise<void> => {
+    let text: string | undefined;
+
+    if (command === "new") {
+        text = await resetChat(context, connection, message, notice.platform, externalThreadId);
+
+        if (text === undefined) {
+            return;
+        }
+    }
+
     await httpScheduler(context).runAfter(0, internal.messenger.respond.sendChatCommandReply, {
         ...notice,
         command,
@@ -191,8 +204,32 @@ const answerChatCommand = async (
         direct: message.direct,
         directUnknown: message.directUnknown,
         platformUserId: message.senderId,
+        ...(text !== undefined && { text }),
         userId: connection.userId,
     });
+};
+
+/** `/new`: the web's `/clear` for the chat, claimed by the inbound message so a repeat resets once. A reset that throws is logged by its name and code and answered with a notice. */
+const resetChat = async (
+    context: HttpActionCtx,
+    connection: Doc<"messengerConnections">,
+    message: InboundMessage,
+    platform: MessengerPlatform,
+    externalThreadId: string,
+): Promise<string | undefined> => {
+    try {
+        const outcome = await context.runMutation(internal.messenger.functions.resetMessengerChat, {
+            clientId: message.eventId,
+            externalThreadId,
+            userId: connection.userId,
+        });
+
+        return newCommandReply(outcome, platform);
+    } catch (error) {
+        console.error("[Messenger] /new failed", failureCause(error));
+
+        return newCommandReply("failed", platform);
+    }
 };
 
 /**
@@ -278,6 +315,7 @@ export const acceptInbound = async (
         return "memory_command";
     }
 
+    const chatThreadId = externalThreadId ?? `${platform}:${message.chatId}`;
     const command = message.kind === "text" ? parseChatCommand(message.text, platform) : undefined;
 
     if (command !== undefined) {
@@ -287,13 +325,14 @@ export const acceptInbound = async (
             message,
             { ...delivery, inboundAt: message.timestampMs, platform, platformChatId: message.chatId },
             command,
+            chatThreadId,
         );
 
         return "chat_command";
     }
 
     const { threadId } = await context.runMutation(internal.messenger.functions.findOrCreateMessengerThread, {
-        externalThreadId: externalThreadId ?? `${platform}:${message.chatId}`,
+        externalThreadId: chatThreadId,
         messengerConnectionId: connection._id,
         source: platform,
         userId: connection.userId,

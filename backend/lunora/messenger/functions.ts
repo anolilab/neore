@@ -7,9 +7,13 @@
 import { LunoraError } from "lunorash/server";
 import { v } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
+import type { MutationCtx } from "../_generated/server";
+import { CONTEXT_CLEAR_CONFLICT, isContextResetRow } from "../agent/context-reset-shape";
 import { changeMessageFiles } from "../agent/files";
+import { DEFAULT_RECENT_MESSAGES } from "../agent/shared";
+import { clearContextRowHandler } from "../chat/context-reset";
 import { messengerTextPart } from "../chat/lib/attached-text";
 import { maskRowsOnThisShard } from "../chat/sensitive-terms-store";
 import { insertMessageRow, insertThread, patchMessage, patchThread } from "../agent/table-writes";
@@ -19,6 +23,8 @@ import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { getUserTier } from "../lib/rate-limiter";
 import { chargeRound, loadTaskAccount, taskAccessProblem } from "../tasks/account";
 import { patchRow, withoutUndefined } from "../lib/patch";
+import type { MessengerResetOutcome } from "./lib/chat-commands";
+import { vMessengerResetOutcome } from "./lib/chat-commands";
 import { generatePairingCode, hashPairingCode, PAIRING_CODE_TTL_MS } from "./lib/pairing";
 import { deleteShardRoute, setShardRoute } from "../lib/shard-routes";
 import { ownedStorageKeys } from "../lib/storage-ownership";
@@ -28,7 +34,7 @@ import { MESSENGER_REPLY_TOOL_GROUPS, normalizeReplyToolGroups } from "./lib/rep
 import { MAX_LENGTH } from "../lib/validators";
 import { clearDeliveryBatch, isClearingChainAlive, recordDeletedConnectionClearing, startDeliveryClearing } from "./delivery-clearing";
 import { isDeliverable } from "./delivery-target";
-import { isThreadLocked } from "../lib/thread-lock";
+import { isThreadLocked, THREAD_LOCKED_CODE } from "../lib/thread-lock";
 
 const messengerPlatformSchema = v.union(
     v.literal("telegram"),
@@ -487,6 +493,20 @@ export const markConnectionDirect = internalMutation
         return null;
     });
 
+/**
+ * The chat's thread that is not deleted. A deleted thread keeps its `externalThreadId` and a later message starts a new one
+ * under the same id, so the newest rows come first and the first live one wins.
+ */
+const liveMessengerThread = async (ctx: Pick<MutationCtx, "db">, userId: string, externalThreadId: string): Promise<Doc<"threads"> | undefined> => {
+    const candidates = await ctx.db
+        .query("threads")
+        .withIndex("by_userId_externalThreadId", (q) => q.eq("userId", userId).eq("externalThreadId", externalThreadId))
+        .order("desc")
+        .take(10);
+
+    return candidates.find((thread) => !thread.deleted);
+};
+
 export const findOrCreateMessengerThread = internalMutation
     .input({
         externalThreadId: v.string(),
@@ -496,13 +516,9 @@ export const findOrCreateMessengerThread = internalMutation
         userId: v.string(),
     })
     .mutation(async ({ args: { externalThreadId, messengerConnectionId, source, title, userId }, ctx }) => {
-        // Look for existing thread with this external ID using the compound index
-        const existing = await ctx.db
-            .query("threads")
-            .withIndex("by_userId_externalThreadId", (q) => q.eq("userId", userId).eq("externalThreadId", externalThreadId))
-            .first();
+        const existing = await liveMessengerThread(ctx, userId, externalThreadId);
 
-        if (existing && !existing.deleted) {
+        if (existing) {
             // A reply reads its tool setting from the thread's connection, so a chat that was paired again (a deleted
             // connection's id is never reused) must follow the connection its messages now arrive on.
             if (existing.messengerConnectionId !== messengerConnectionId) {
@@ -525,6 +541,69 @@ export const findOrCreateMessengerThread = internalMutation
         });
 
         return { isNew: true, threadId };
+    });
+
+/**
+ * `/new` (`lib/chat-commands.ts`): the web's `/clear` for the chat `externalThreadId` names, with the same gates and the
+ * same reset row (`chat/context-reset.ts`). A chat with no thread has nothing to clear, and this never creates one.
+ * `clientId` is the inbound message, so a repeated delivery is refused by its own claim and writes no second row.
+ */
+export const resetMessengerChat = internalMutation
+    .input({ clientId: v.string(), externalThreadId: v.string(), userId: v.string() })
+    .output(vMessengerResetOutcome)
+    .mutation(async ({ args: { clientId, externalThreadId, userId }, ctx }): Promise<MessengerResetOutcome> => {
+        const thread = await liveMessengerThread(ctx, userId, externalThreadId);
+
+        if (!thread) {
+            return "nothing";
+        }
+
+        // A headless reply saves its own pending row before the model is called, and `clearContextRowHandler` sees only a streamed
+        // reply (a stream row) and a prompt with no reply row: for this one, the pending row is the sign a reply is being written.
+        const [newest] = await ctx.db
+            .query("messages")
+            .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", thread._id))
+            .order("desc")
+            .take(1);
+
+        if (newest?.status === "pending" && ctx.now - newest._creationTime < MESSENGER_PENDING_STALE_MS) {
+            return "busy";
+        }
+
+        try {
+            await clearContextRowHandler(ctx, { clientId, threadId: thread._id, userId });
+
+            return "reset";
+        } catch (error) {
+            // Only the refusals `/clear` names are answered; anything else is not this command's to explain, and is thrown on.
+            if (!(error instanceof LunoraError)) {
+                throw error;
+            }
+
+            const code = (error.data as { code?: unknown } | undefined)?.code;
+
+            if (error.code === "CONFLICT" && code === CONTEXT_CLEAR_CONFLICT.alreadyMade) {
+                return "repeat";
+            }
+
+            if (error.code === "CONFLICT" && code === CONTEXT_CLEAR_CONFLICT.summarising) {
+                return "summarising";
+            }
+
+            if (error.code === "CONFLICT" && code === CONTEXT_CLEAR_CONFLICT.replyRunning) {
+                return "busy";
+            }
+
+            if (error.code === "BAD_REQUEST") {
+                return "unavailable";
+            }
+
+            if (error.code === "FORBIDDEN" && code === THREAD_LOCKED_CODE) {
+                return "silent";
+            }
+
+            throw error;
+        }
     });
 
 /** A stored attachment as a message part: a `storage:` reference, signed when the message is read. */
@@ -598,7 +677,7 @@ export const saveMessengerMessage = internalMutation
                     role: "user" as const,
                 },
                 order,
-                status: pending ? ("pending" as const) : ("completed" as const),
+                status: pending ? ("pending" as const) : ("success" as const),
                 stepOrder: 0,
                 text,
                 threadId,
@@ -645,7 +724,7 @@ export const completeMessengerMessage = internalMutation
             await maskedForThread(ctx, row.threadId, row.userId ?? "", {
                 ...(attached && { fileIds: attached }),
                 message: { content: [...(text ? [messengerTextPart(text)] : []), ...(parts ?? [])], role: "user" as const },
-                status: "completed" as const,
+                status: "success" as const,
                 text,
             }),
         );
@@ -768,7 +847,7 @@ export const saveMessengerNotice = internalMutation
                     role: "assistant" as const,
                 },
                 order: lastMessage ? (lastMessage.order ?? 0) + 1 : 0,
-                status: "completed" as const,
+                status: "success" as const,
                 stepOrder: 0,
                 text,
                 threadId,
@@ -794,11 +873,15 @@ export const threadRecentMedia = internalQuery
     .input({ threadId: v.id("threads") })
     .output(v.union(v.literal("files"), v.literal("images"), v.literal("none")))
     .query(async ({ args: { threadId }, ctx }) => {
-        const recent = await ctx.db
+        // The window the context builder sends the model, cut where a reset (`/new`) starts it again: a file from before the reset
+        // is no longer sent, and one inside the window must move the reply to a model that reads it.
+        const window = await ctx.db
             .query("messages")
             .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", threadId))
             .order("desc")
-            .take(RECENT_MEDIA_SCAN);
+            .take(DEFAULT_RECENT_MESSAGES);
+        const resetAt = window.findIndex((row) => isContextResetRow(row));
+        const recent = resetAt === -1 ? window : window.slice(0, resetAt);
 
         const types = new Set(recent.flatMap((row) => partTypesOf((row.message as { content?: unknown } | undefined)?.content)));
 

@@ -553,8 +553,8 @@ describe("/memory answer", () => {
 
 describe("/help and /status answers", () => {
     const answerCommand = async (
-        command: "help" | "status",
-        fields: { direct?: boolean; directUnknown?: boolean; inboundAt?: number; platform?: string; platformChatId?: string } = {},
+        command: "help" | "new" | "status",
+        fields: { direct?: boolean; directUnknown?: boolean; inboundAt?: number; platform?: string; platformChatId?: string; text?: string } = {},
     ) => {
         if (fields.platform !== undefined) {
             state.memoryConnection = { ...state.memoryConnection, platform: fields.platform };
@@ -565,6 +565,7 @@ describe("/help and /status answers", () => {
             connectionId: "connection-1" as never,
             direct: fields.direct ?? true,
             ...(fields.directUnknown !== undefined && { directUnknown: fields.directUnknown }),
+            ...(fields.text !== undefined && { text: fields.text }),
             inboundAt: fields.inboundAt ?? NOW - 1000,
             platform: fields.platform ?? "telegram",
             platformChatId: fields.platformChatId ?? "chat-1",
@@ -666,6 +667,39 @@ describe("/help and /status answers", () => {
             platformUserId: "contact-1",
             userId: "owner",
         });
+
+        expect(state.sentText).toStrictEqual([]);
+    });
+
+    it("sends the answer the webhook decided for /new, in any chat, and runs no reset itself", async () => {
+        await answerCommand("new", { direct: false, platformChatId: "group-1", text: "Started a new conversation." });
+
+        expect(state.sentText).toStrictEqual([{ chatId: "group-1", platform: "telegram", text: "Started a new conversation." }]);
+        expect(state.mutations).toStrictEqual([]);
+    });
+
+    it("sends nothing for a /new that has no answer to give", async () => {
+        await answerCommand("new");
+
+        expect(state.sentText).toStrictEqual([]);
+    });
+
+    it.each([
+        ["unpaired", { platformUserId: undefined }],
+        ["paired to another contact", { platformUserId: "contact-2" }],
+        ["paused", { status: "paused" }],
+    ])("sends the /new answer nowhere once the connection is %s", async (_case, change) => {
+        state.memoryConnection = { ...state.memoryConnection, ...change };
+
+        await answerCommand("new", { text: "Started a new conversation." });
+
+        expect(state.sentText).toStrictEqual([]);
+    });
+
+    it("sends the /new answer nowhere once the pairing moved while the keys were read", async () => {
+        state.onKeyRead = pairedElsewhere;
+
+        await answerCommand("new", { text: "Started a new conversation." });
 
         expect(state.sentText).toStrictEqual([]);
     });

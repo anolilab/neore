@@ -11,7 +11,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import schema from "../schema";
 import { claimKey } from "../lib/claim-once";
 import { bytesToHex, hmacSha256, hmacSha256Hex } from "../lib/crypto";
-import { findOrCreateMessengerThread, getConnectionById, markConnectionDirect, pairConnection, saveMessengerMessage, touchConnection } from "./functions";
+import {
+    findOrCreateMessengerThread,
+    getConnectionById,
+    markConnectionDirect,
+    pairConnection,
+    resetMessengerChat,
+    saveMessengerMessage,
+    touchConnection,
+} from "./functions";
 import { handleDiscordWebhook, handleSlackWebhook, handleTelegramWebhook, handleWhatsAppWebhook } from "./webhooks";
 
 const rateLimit = vi.hoisted(() => {
@@ -44,6 +52,7 @@ const MUTATIONS: Record<string, unknown> = {
     "messenger_functions:findOrCreateMessengerThread": findOrCreateMessengerThread,
     "messenger_functions:markConnectionDirect": markConnectionDirect,
     "messenger_functions:pairConnection": pairConnection,
+    "messenger_functions:resetMessengerChat": resetMessengerChat,
     "messenger_functions:saveMessengerMessage": saveMessengerMessage,
     "messenger_functions:touchConnection": touchConnection,
 };
@@ -135,6 +144,13 @@ const savedTexts = async (): Promise<string[]> =>
 
         return rows.map((row: { text: string }) => row.text);
     });
+
+/** The only chat thread there is, for a test that adds the bot's answer to it. */
+const firstThreadId = async (ctx: any): Promise<string> => {
+    const first = await ctx.db.query("threads").first();
+
+    return first._id;
+};
 
 const post = (body: string, headers: Record<string, string>): Request => new Request("https://x/messenger/hook", { body, headers, method: "POST" });
 
@@ -296,6 +312,94 @@ describe("Telegram through acceptInbound", () => {
         expect(threads.map((thread: { messengerConnectionId: string }) => thread.messengerConnectionId)).toStrictEqual([second]);
     });
 
+    it("answers /new with nothing to clear for a chat with no thread, and creates none", async () => {
+        const connectionId = await connection("telegram", { platformChatId: "77", platformUserId: SENDER });
+        const { context, replies, scheduled } = httpContext(KEYS);
+
+        expect(await statusOf(send(context, connectionId, update(1, NOW_SECONDS, "/new")))).toBe(200);
+
+        expect(scheduled().map((entry) => [entry.path, entry.args.command, entry.args.text])).toStrictEqual([
+            ["messenger_respond:sendChatCommandReply", "new", "Nothing to clear."],
+        ]);
+        expect(replies()).toHaveLength(0);
+        expect(await harness.run(async (ctx: any) => await ctx.db.query("threads").collect())).toStrictEqual([]);
+    });
+
+    it("resets a chat that has been answered each time /new is sent, in arrival order with what follows it", async () => {
+        const connectionId = await connection("telegram", { platformChatId: "77", platformUserId: SENDER });
+        const { context, scheduled } = httpContext(KEYS);
+        const answerNewest = async (order: number) =>
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.insert("messages", {
+                        message: { content: [{ text: "answer", type: "text" }], role: "assistant" },
+                        order,
+                        status: "success",
+                        stepOrder: 1,
+                        threadId: await firstThreadId(ctx),
+                        tool: false,
+                        userId: OWNER,
+                    }),
+            );
+        const resetRows = async () => {
+            const all = await harness.run(async (ctx: any) => await ctx.db.query("messages").collect());
+
+            return all.filter((row: any) => row.providerMetadata !== undefined);
+        };
+
+        await send(context, connectionId, update(1, NOW_SECONDS, "hello"));
+        await answerNewest(0);
+        await send(context, connectionId, update(2, NOW_SECONDS, "/new"));
+        await send(context, connectionId, update(3, NOW_SECONDS, "and then"));
+        await answerNewest(2);
+        await send(context, connectionId, update(4, NOW_SECONDS, "/new"));
+
+        // Each /new is its own message: a second one is not mistaken for a repeat of the first.
+        expect(scheduled().flatMap((entry) => (entry.args.command === "new" ? [entry.args.text] : []))).toStrictEqual([
+            "Started a new conversation.",
+            "Started a new conversation.",
+        ]);
+        expect(await resetRows()).toHaveLength(2);
+    });
+
+    it("tells the owner to try again when the reset throws, and logs its cause without its text", async () => {
+        const connectionId = await connection("telegram", { platformChatId: "77", platformUserId: SENDER });
+        const { context: working, scheduled } = httpContext(KEYS);
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        const context = {
+            ...(working as any),
+            runMutation: async (reference: unknown, args: unknown) => {
+                if (pathOf(reference) === "messenger_functions:resetMessengerChat") {
+                    throw Object.assign(new Error("text of the chat"), { code: "TRANSACTION_LIMIT_EXCEEDED" });
+                }
+
+                return await (working as any).runMutation(reference, args);
+            },
+        } as never;
+
+        expect(await statusOf(send(context, connectionId, update(1, NOW_SECONDS, "/new")))).toBe(200);
+
+        expect(scheduled().flatMap((entry) => (entry.args.command === "new" ? [entry.args.text] : []))).toStrictEqual([
+            "Couldn't do that right now. Please try again in a moment.",
+        ]);
+        expect(JSON.stringify(logged.mock.calls)).not.toContain("text of the chat");
+        expect(JSON.stringify(logged.mock.calls)).toContain("TRANSACTION_LIMIT_EXCEEDED");
+
+        logged.mockRestore();
+    });
+
+    it("tells the owner to wait while the reply to the newest message is being written", async () => {
+        const connectionId = await connection("telegram", { platformChatId: "77", platformUserId: SENDER });
+        const { context, scheduled } = httpContext(KEYS);
+
+        await send(context, connectionId, update(1, NOW_SECONDS, "hello"));
+        await send(context, connectionId, update(2, NOW_SECONDS, "/new"));
+
+        expect(scheduled().flatMap((entry) => (entry.args.command === "new" ? [entry.args.text] : []))).toStrictEqual([
+            "/new works once the last message has been answered. Wait for the reply, or send a message and try again.",
+        ]);
+    });
+
     it("never answers /help or /status for another sender in the paired chat", async () => {
         const connectionId = await connection("telegram", { platformChatId: "77", platformUserId: SENDER });
         const { context, replies, scheduled } = httpContext(KEYS);
@@ -326,13 +430,13 @@ describe("Telegram through acceptInbound", () => {
     it("sends everything else to the model: a bare word on Telegram, an unknown /word, a command with trailing text", async () => {
         const connectionId = await connection("telegram", { platformChatId: "77", platformUserId: SENDER });
         const { context, replies, scheduledPaths } = httpContext(KEYS);
-        const texts = ["help", "status", "/foo", "/new hello", "/help me", "/new", "/stop"];
+        const texts = ["help", "status", "new", "/foo", "/new hello", "/help me", "/stop"];
 
         for (const [index, text] of texts.entries()) {
             await send(context, connectionId, update(index + 1, NOW_SECONDS, text));
         }
 
-        // `/new` and `/stop` are parsed but no shipped slice answers them yet, so they are ordinary messages.
+        // `/stop` is no command yet, so it is an ordinary message.
         expect(scheduledPaths()).toStrictEqual(texts.map(() => "messenger_respond:generateAndSendResponse"));
         expect(replies()).toHaveLength(texts.length);
         // Rows share a timestamp here, so compare as a set.
@@ -409,13 +513,13 @@ describe("Telegram through acceptInbound", () => {
         expect(scheduledPaths()).toStrictEqual(["messenger_respond:sendNotice"]);
     });
 
-    it("answers no /memory, /help or /status once the sender is over the rate limit", async () => {
+    it("answers no /memory, /help, /status or /new once the sender is over the rate limit", async () => {
         const connectionId = await connection("telegram", { platformChatId: "77", platformUserId: SENDER });
         const { context, scheduledPaths } = httpContext(KEYS);
 
         rateLimit.ok = false;
 
-        for (const [index, text] of ["/memory", "/help", "/status"].entries()) {
+        for (const [index, text] of ["/memory", "/help", "/status", "/new"].entries()) {
             expect(await statusOf(send(context, connectionId, update(index + 1, NOW_SECONDS, text)))).toBe(200);
         }
 
@@ -515,7 +619,7 @@ describe("Slack through acceptInbound", () => {
         expect(scheduledPaths()).toStrictEqual(["messenger_respond:sendMemoryDigest"]);
     });
 
-    it("takes `help` and `status` without the slash on Slack, and still sends bare `new` and `stop` to the model", async () => {
+    it("takes `help`, `status` and `new` without the slash on Slack, and still sends bare `stop` to the model", async () => {
         const connectionId = await connection("slack", { platformChatId: "D1", platformUserId: SENDER });
         const { context, replies, scheduledPaths } = httpContext(KEYS);
         const dm = (text: string, ts: number) =>
@@ -533,10 +637,49 @@ describe("Slack through acceptInbound", () => {
         expect(scheduledPaths()).toStrictEqual([
             "messenger_respond:sendChatCommandReply",
             "messenger_respond:sendChatCommandReply",
-            "messenger_respond:generateAndSendResponse",
+            "messenger_respond:sendChatCommandReply",
             "messenger_respond:generateAndSendResponse",
         ]);
-        expect(replies()).toHaveLength(2);
+        expect(replies()).toHaveLength(1);
+    });
+
+    it("resets the Slack thread /new is sent in, and tells a top-level or unknown thread there is nothing to clear", async () => {
+        const connectionId = await connection("slack", { platformChatId: "D1", platformUserId: SENDER });
+        const { context, scheduled } = httpContext(KEYS);
+        const dm = (ts: string, threadTs?: string) =>
+            JSON.stringify({
+                event: { channel: "D1", channel_type: "im", text: "new", thread_ts: threadTs, ts, type: "message", user: SENDER },
+                type: "event_callback",
+            });
+        const hello = JSON.stringify({
+            event: { channel: "D1", channel_type: "im", text: "hello", ts: "1799999000.000001", type: "message", user: SENDER },
+            type: "event_callback",
+        });
+        const inThread = dm(`${String(NOW_SECONDS)}.000300`, "1799999000.000001");
+        const topLevel = dm(`${String(NOW_SECONDS)}.000400`);
+
+        // The thread the bot answered in: "hello" made it, so a reply in it names the same thread.
+        await handleSlackWebhook(context, post(hello, await signed(hello)), connectionId);
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("messages", {
+                    message: { content: [{ text: "answer", type: "text" }], role: "assistant" },
+                    order: 1,
+                    status: "success",
+                    stepOrder: 1,
+                    threadId: await firstThreadId(ctx),
+                    tool: false,
+                    userId: OWNER,
+                }),
+        );
+
+        expect(await statusOf(handleSlackWebhook(context, post(inThread, await signed(inThread)), connectionId))).toBe(200);
+        expect(await statusOf(handleSlackWebhook(context, post(topLevel, await signed(topLevel)), connectionId))).toBe(200);
+
+        expect(scheduled().flatMap((entry) => (entry.args.command === "new" ? [entry.args.text] : []))).toStrictEqual([
+            "Started a new conversation.",
+            "Nothing to clear here. On Slack each thread is its own conversation: send new inside a thread to restart it.",
+        ]);
     });
 
     it("hands a mentioned `status` to the command action as a chat that is not known to be one-to-one", async () => {
@@ -642,7 +785,15 @@ describe("Discord through acceptInbound", () => {
             });
         const typed = (id: string, content: string) =>
             JSON.stringify({ d: { author: { id: SENDER, username: "ada" }, channel_id: "D1", content, id }, t: "MESSAGE_CREATE" });
-        const bodies = [command("i1", "help", 3), command("i2", "status", 1), command("i3", "status", 3), typed("m1", "/help"), typed("m2", "status")];
+        const bodies = [
+            command("i1", "help", 3),
+            command("i2", "status", 1),
+            command("i3", "status", 3),
+            typed("m1", "/help"),
+            typed("m2", "status"),
+            command("i4", "new", 3),
+            typed("m3", "new"),
+        ];
 
         const answers: unknown[] = [];
 
@@ -651,17 +802,19 @@ describe("Discord through acceptInbound", () => {
         }
 
         // A typed Discord message names no chat type (`directUnknown`), so the action never treats it as one-to-one.
-        expect(scheduled().map((entry) => [entry.path, entry.args.command, entry.args.direct, entry.args.directUnknown])).toStrictEqual([
-            ["messenger_respond:sendChatCommandReply", "help", false, undefined],
-            ["messenger_respond:sendChatCommandReply", "status", true, undefined],
-            ["messenger_respond:sendChatCommandReply", "status", false, undefined],
-            ["messenger_respond:sendChatCommandReply", "help", false, true],
-            ["messenger_respond:sendChatCommandReply", "status", false, true],
+        expect(scheduled().map((entry) => [entry.path, entry.args.command, entry.args.direct, entry.args.directUnknown, entry.args.text])).toStrictEqual([
+            ["messenger_respond:sendChatCommandReply", "help", false, undefined, undefined],
+            ["messenger_respond:sendChatCommandReply", "status", true, undefined, undefined],
+            ["messenger_respond:sendChatCommandReply", "status", false, undefined, undefined],
+            ["messenger_respond:sendChatCommandReply", "help", false, true, undefined],
+            ["messenger_respond:sendChatCommandReply", "status", false, true, undefined],
+            ["messenger_respond:sendChatCommandReply", "new", false, undefined, "Nothing to clear."],
+            ["messenger_respond:sendChatCommandReply", "new", false, true, "Nothing to clear."],
         ]);
         // Discord shows a command as failed unless the invocation is answered; a typed message needs no answer.
         const acknowledged = { data: { content: "Working on it.", flags: 64 }, type: 4 };
 
-        expect(answers).toStrictEqual([acknowledged, acknowledged, acknowledged, { ok: true }, { ok: true }]);
+        expect(answers).toStrictEqual([acknowledged, acknowledged, acknowledged, { ok: true }, { ok: true }, acknowledged, { ok: true }]);
     });
 
     it("answers a command interaction on a paused connection like any other request, not as working on it", async () => {
