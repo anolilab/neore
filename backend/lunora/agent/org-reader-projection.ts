@@ -10,17 +10,18 @@
  */
 import { omit } from "../lib/collections";
 
+import { withoutRunBy } from "../chat/lib/media-run-stamp";
 import { withholdPrivateToolPartFromReader } from "../chat/lib/private-tool-results";
 import { GATEWAY_COST_METADATA_KEY } from "./message-cost";
 import { anonymousSkillId } from "./org-reader-thread";
 
-/** Metadata without the gateway's cost entry; the rest as it was. */
+/** Metadata without the gateway's cost entry and without the account id of whoever started a media run (`neoreMedia.runBy`); the rest as it was. */
 const withoutGatewayCost = (metadata: unknown): unknown => {
     if (metadata === null || typeof metadata !== "object") {
         return metadata;
     }
 
-    const kept = omit(metadata as Record<string, unknown>, [GATEWAY_COST_METADATA_KEY]);
+    const kept = omit(withoutRunBy(metadata) as Record<string, unknown>, [GATEWAY_COST_METADATA_KEY]);
 
     // A provider's own entry may name the endpoint the owner ran it on (`fal.endpoint`); the rest of it, what renders the media, stays.
     return Object.fromEntries(

@@ -3,7 +3,7 @@
  * job is on the queue, or in the provider's call, and is told to stop by a mark it reads itself.
  *
  * `stopMediaGeneration` records the stop as a claim keyed `<threadId>:<userId>` (scope {@link MEDIA_STOP_SCOPE}), whose
- * `claimedAt` is the stop's time, and ends the caller's pending placeholders of the chat as a visible "Stopped" reply (a
+ * `claimedAt` is the stop's time, and ends the caller's pending placeholders of the chat that a job can still stop as a visible "Stopped" reply (a
  * finished row, not a failed one: no error, no failure toast). Only the caller's own runs: a person stops what they started,
  * so a collaborator's stop never reaches a run the owner started (`lib/owner-run-guard.ts` covers text streams; here no
  * run of another person can be named at all).
@@ -20,18 +20,14 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import { claimedAtOf, claimOnce, releaseClaim } from "../lib/claim-once";
 import { authMutation, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
-import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
-import { mediaRunBy, withStoppedMark } from "./lib/media-run-stamp";
-import { STOPPED_MEDIA_TEXT } from "./lib/media-stop-text";
+import { mediaRunBy, STOPPABLE_MEDIA_MARKERS, stoppedMediaReply } from "./lib/media-run-stamp";
 import { threadGateOutcome, throwUnlessGranted } from "./lib/thread-gate";
 
 export const MEDIA_STOP_SCOPE = "media-stop";
 
 /** Longer than any media job may wait on the queue and run; a stop older than that concerns no live job. */
 export const MEDIA_STOP_TTL_MS = 60 * 60 * 1000;
-
-const MEDIA_MARKERS = new Set(["__AUDIO_GENERATING__", "__IMAGE_GENERATING__", "__VIDEO_GENERATING__"]);
 
 export const mediaStopKey = (threadId: string, userId: string): string => `${threadId}:${userId}`;
 
@@ -49,13 +45,6 @@ export const recordMediaStop = internalMutation
         await releaseClaim(ctx, MEDIA_STOP_SCOPE, key);
         await claimOnce(ctx, MEDIA_STOP_SCOPE, key, MEDIA_STOP_TTL_MS, userId);
 
-        // A locked chat takes no placeholder text (as `failAbandonedMediaJob`): the mark alone still stops the job.
-        const thread = await ctx.db.get("threads", threadId);
-
-        if (thread && isThreadLocked(thread)) {
-            return { stopped: 0 };
-        }
-
         const pending = await ctx.db
             .query("messages")
             .withIndex("threadId_status_tool_order_stepOrder", (q) => q.eq("threadId", threadId).eq("status", "pending").eq("tool", false))
@@ -63,16 +52,13 @@ export const recordMediaStop = internalMutation
         let stopped = 0;
 
         for (const row of pending) {
-            if (!MEDIA_MARKERS.has(row.text ?? "") || mediaRunBy(row.providerMetadata) !== userId) {
+            // Only a run Stop can end names its author, and only while it is pending: a tool's or a workflow's run, which never asks whether it
+            // was stopped, carries none, so ending its row would only hide a result that is still coming.
+            if (!STOPPABLE_MEDIA_MARKERS.has(row.text ?? "") || mediaRunBy(row.providerMetadata) !== userId) {
                 continue;
             }
 
-            await patchRow(ctx.db, "messages", row, {
-                message: { content: [{ text: STOPPED_MEDIA_TEXT, type: "text" }], role: "assistant" },
-                providerMetadata: withStoppedMark(row.providerMetadata),
-                status: "success",
-                text: STOPPED_MEDIA_TEXT,
-            });
+            await patchRow(ctx.db, "messages", row, { ...stoppedMediaReply(row.providerMetadata), status: "success" });
             stopped += 1;
         }
 

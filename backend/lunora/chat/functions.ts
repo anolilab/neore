@@ -98,7 +98,9 @@ import { chatLogger, streamLogger } from "../lib/logger";
 import type { RateLimitContext } from "../lib/rate-limiter";
 import { checkRateLimit, createRatelimit, getRateLimitKey, getUserTier } from "../lib/rate-limiter";
 import { threadsLinkedToReference } from "../source-control/pr-threads";
-import { runStampFor, vMediaCharge, watchMediaStop } from "./lib/media-stop-job";
+import { vChargeReceipt } from "./lib/charge-receipt";
+import { runStampFor, withoutRunBy } from "./lib/media-run-stamp";
+import { watchMediaStop } from "./lib/media-stop-job";
 import { mediaJobStamp } from "./media-abandon";
 import { hasLiveStream } from "./streaming/persistent/library";
 import { readRunStopOutcome } from "./streaming/persistent/run-outcome";
@@ -595,7 +597,8 @@ export const createThread = authMutation
             const effectiveReasoningEffort = reasoningEffort ?? projectDefaults.defaultReasoningEffort;
             const effectiveEnabledFeatures = enabledFeatures || projectDefaults.defaultEnabledFeatures || [];
 
-            const agent = await getAgentForUser(context, userId, effectiveModel);
+            // Only creates the thread: a chat may start on an image or video model, which has no chat model to refuse it for.
+            const agent = await getAgentForUser(context, userId, effectiveModel, undefined, undefined, undefined, { media: true });
 
             const threadTitle = title || branchName || DEFAULT_THREAD_TITLE;
 
@@ -1013,7 +1016,8 @@ export const getThreadMessages = authQuery
 
         const thread = access?.kind === "full" ? access.thread : null;
         const threadLanguage = thread?.language;
-        const agent = await getAgentForUser(context, userId, model, threadLanguage);
+        // Only lists: an image or video chat's own model is no reason to refuse its messages.
+        const agent = await getAgentForUser(context, userId, model, threadLanguage, undefined, undefined, { media: true });
 
         // Fetch messages directly from the thread (branch messages are copied on branch creation)
         const messages = await agent.listMessages(context, {
@@ -1597,7 +1601,8 @@ export const updateThread = authAction
                     throw new LunoraError("BAD_REQUEST", "Auto is not available for this chat");
                 }
 
-                const agent = await getAgentForUser(context, userId, effectiveModel, threadLanguage);
+                // Only saves the thread's settings (a rename, an archive): the header sends the chat's own model, an image or video one in such a chat.
+                const agent = await getAgentForUser(context, userId, effectiveModel, threadLanguage, undefined, undefined, { media: true });
 
                 await agent.continueThread(context, {
                     threadId,
@@ -4099,7 +4104,7 @@ export const getFullThreadForExport = authQuery
         await requireOwnedThread(context, threadId, userId, unlockProof);
 
         // A query: the agent only reads the thread here, it never generates.
-        const agent = await getAgent(model as string, { gateway: NO_SERVICE_FETCH });
+        const agent = await getAgent(model as string, { gateway: NO_SERVICE_FETCH, media: true });
 
         const threadRelationship = await context.runQuery(internal.chat.functions.getThreadRelationship, {
             threadId,
@@ -6113,7 +6118,7 @@ const savePendingMediaMessage = async (
 export const generateImage = internalAction
     .input({
         /** What `/chat/media` charged for this run, so a Stop before the provider's call gives it back (`chat/lib/media-stop-job.ts`). */
-        charge: v.optional(vMediaCharge),
+        charge: v.optional(vChargeReceipt),
         cinemaSettings: v.optional(vCinemaSettings),
         imageSize: v.string(),
         /** Set by `lib/job-once.ts:runJobOnce` on the jobs queue; stamped on the pending row so a dead delivery's row can be failed (`chat/media-abandon.ts`). */
@@ -6195,17 +6200,17 @@ export const generateImage = internalAction
 
             await assertPaidModel(context, userId, modelDefinition);
 
-            const agent = await getAgentForUser(context, userId, model);
-            const { languageModel } = agent.options;
+            const agent = await getAgentForUser(context, userId, model, undefined, undefined, undefined, { media: true });
+            // An image model is called through its own client (`mediaModel`); a chat model that makes images (OpenRouter's) through the gateway.
+            const { languageModel, mediaModel } = agent.options;
 
-            if (!languageModel || typeof languageModel !== "object" || !("provider" in languageModel) || !("modelId" in languageModel)) {
-                throw new LunoraError("BAD_REQUEST", "Agent languageModel must have provider and modelId properties");
+            if (!mediaModel && (!languageModel || typeof languageModel !== "object")) {
+                throw new LunoraError("BAD_REQUEST", "The model has neither an image client nor a language model");
             }
 
             const normalizedImageSize = normalizeImageSize(imageSize, modelDefinition);
-            // The registry's provider, not `languageModel.provider`: an image model's own client reports `fal.image`, which no branch below matches.
-            const { modelId } = languageModel as { modelId: string };
-            const { provider } = modelDefinition;
+            // The registry's provider, not the client's own name, which reports `fal.image`: no branch below would match it.
+            const { id: modelId, provider } = modelDefinition;
             const { aspectRatio, size } = parseImageSizeParams(normalizedImageSize);
 
             // Enhance prompt with cinema settings if provided
@@ -6213,7 +6218,7 @@ export const generateImage = internalAction
             // Create pending message to show user that generation is in progress
             // Use special text marker that Streamdown can detect and render with a loading animation
             // The job's own mark, the count this run asked for (the thread draws one skeleton cell per requested image) and who started it.
-            const placeholderStamp = runStampFor(mediaJobStamp(jobId), { numImages: numberImages, userId });
+            const placeholderStamp = runStampFor(mediaJobStamp(jobId), { numImages: numberImages, requestedAt, userId });
             const { messageId: pendingMessageId } = await savePendingMediaMessage(agent, context, {
                 message: {
                     content: [{ text: "__IMAGE_GENERATING__", type: "text" }],
@@ -6221,12 +6226,14 @@ export const generateImage = internalAction
                 },
                 metadata: {
                     model,
-                    providerMetadata: placeholderStamp as never,
+                    providerMetadata: placeholderStamp,
                     status: "pending",
                 },
                 promptMessageId,
                 threadId,
             });
+            // Whether the provider has been called: a stop (or an error) before it gives the allowance unit back, after it nothing does.
+            let providerCalled = false;
             // Stop (`chat/media-stop.ts`): asked before the provider is called and again before its result is stored.
             const stop = watchMediaStop(context, { agent, charge, model, pendingMessageId, providerMetadata: placeholderStamp, requestedAt, threadId, userId });
             const stoppedResult = { assets: [], modelId: model, prompt };
@@ -6295,6 +6302,8 @@ export const generateImage = internalAction
                 // a no-op at best and a foot-gun at worst.
                 const referenceImageInput = buildFalReferenceImageInput(modelDefinition, providerReferences);
 
+                providerCalled = true;
+
                 if (provider === "openrouter") {
                     const baseProviderOptions = {};
                     const imageConfig = aspectRatio ? { aspect_ratio: aspectRatio } : {};
@@ -6355,7 +6364,8 @@ export const generateImage = internalAction
 
                     chatLogger.debug("[image_generation] Extracted", images.length, "image(s) total");
                 } else {
-                    const imageModel = languageModel as unknown as ImageModelV2;
+                    // The one cast of the client to the SDK's image model type (the registry's client is a newer spec version than `ai` takes).
+                    const imageModel = mediaModel as unknown as ImageModelV2;
                     const providerName = provider;
                     const providerOptions: { image_url?: string; image_urls?: string[]; negative_prompt?: string } = {};
 
@@ -6462,7 +6472,7 @@ export const generateImage = internalAction
                 // A run its person stopped ends as stopped, whatever stopped it from finishing: it was told to stop.
                 if (await stop.stopped().catch(() => false)) {
                     chatLogger.warn("[image_generation] A stopped run ended with an error:", error);
-                    await stop.settle({ providerCalled: true });
+                    await stop.settle({ providerCalled });
 
                     return stoppedResult;
                 }
@@ -6479,6 +6489,7 @@ export const generateImage = internalAction
                         metadata: {
                             error: errorMessage,
                             model,
+                            providerMetadata: withoutRunBy(placeholderStamp),
                             status: "failed",
                         },
                         pendingMessageId,
@@ -6497,7 +6508,7 @@ export const generateImage = internalAction
 export const generateAudio = internalAction
     .input({
         /** What `/chat/media` charged for this run, so a Stop before the provider's call gives it back (`chat/lib/media-stop-job.ts`). */
-        charge: v.optional(vMediaCharge),
+        charge: v.optional(vChargeReceipt),
         /** Set by `lib/job-once.ts:runJobOnce` on the jobs queue; stamped on the pending row so a dead delivery's row can be failed (`chat/media-abandon.ts`). */
         jobId: v.optional(v.string()),
         model: v.string(),
@@ -6525,15 +6536,15 @@ export const generateAudio = internalAction
     )
     .action(async ({ args: { charge, jobId, model, organizationId, prompt, promptMessageId, requestedAt, threadId, userId, voice }, ctx: context }) => {
         requireEnabledModel(model, WORKFLOW_KIND_ACCEPTS.tts, "text-to-speech");
-        const agent = await getAgentForUser(context, userId, model);
-        const { languageModel } = agent.options;
+        const agent = await getAgentForUser(context, userId, model, undefined, undefined, undefined, { media: true });
+        const { mediaModel } = agent.options;
 
-        if (!languageModel || typeof languageModel !== "object" || !("provider" in languageModel) || !("modelId" in languageModel)) {
-            throw new LunoraError("BAD_REQUEST", "Agent languageModel must have provider and modelId properties");
+        if (!mediaModel) {
+            throw new LunoraError("BAD_REQUEST", "The model has no speech client");
         }
 
         // Create pending message to show user that generation is in progress
-        const placeholderStamp = runStampFor(mediaJobStamp(jobId), { userId });
+        const placeholderStamp = runStampFor(mediaJobStamp(jobId), { requestedAt, userId });
         const { messageId: pendingMessageId } = await savePendingMediaMessage(agent, context, {
             message: {
                 content: [{ text: "__AUDIO_GENERATING__", type: "text" }],
@@ -6541,12 +6552,14 @@ export const generateAudio = internalAction
             },
             metadata: {
                 model,
-                providerMetadata: placeholderStamp as never,
+                providerMetadata: placeholderStamp,
                 status: "pending",
             },
             promptMessageId,
             threadId,
         });
+        // Whether the provider has been called: a stop (or an error) before it gives the allowance unit back, after it nothing does.
+        let providerCalled = false;
         // Stop (`chat/media-stop.ts`): asked before the provider is called and again before its result is stored.
         const stop = watchMediaStop(context, { agent, charge, model, pendingMessageId, providerMetadata: placeholderStamp, requestedAt, threadId, userId });
         const stoppedResult = { assets: [], modelId: model, prompt };
@@ -6561,7 +6574,11 @@ export const generateAudio = internalAction
             // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the voice reads placeholders for them.
             const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
 
-            const speechModel = languageModel as unknown as SpeechModel;
+            // The one cast of the client to the SDK's speech model type (the registry's client is a newer spec version than `ai` takes).
+            const speechModel = mediaModel as unknown as SpeechModel;
+
+            providerCalled = true;
+
             const result = await experimental_generateSpeech({
                 model: speechModel,
                 text: mediaMask?.mask(prompt) ?? prompt,
@@ -6627,7 +6644,7 @@ export const generateAudio = internalAction
             // A run its person stopped ends as stopped, whatever stopped it from finishing: it was told to stop.
             if (await stop.stopped().catch(() => false)) {
                 chatLogger.warn("[audio_generation] A stopped run ended with an error:", error);
-                await stop.settle({ providerCalled: true });
+                await stop.settle({ providerCalled });
 
                 return stoppedResult;
             }
@@ -6644,6 +6661,7 @@ export const generateAudio = internalAction
                     metadata: {
                         error: errorMessage,
                         model,
+                        providerMetadata: withoutRunBy(placeholderStamp),
                         status: "failed",
                     },
                     pendingMessageId,
@@ -6691,7 +6709,7 @@ export const generateVideo = internalAction
         ...videoOptionFields,
         aspectRatio: v.optional(v.string()),
         /** What `/chat/media` charged for this run, so a Stop before the provider's call gives it back (`chat/lib/media-stop-job.ts`). */
-        charge: v.optional(vMediaCharge),
+        charge: v.optional(vChargeReceipt),
         cinemaSettings: v.optional(vCinemaSettings),
         duration: v.optional(v.number()),
         /** Set by `lib/job-once.ts:runJobOnce` on the jobs queue; stamped on the pending row so a dead delivery's row can be failed (`chat/media-abandon.ts`). */
@@ -6759,10 +6777,10 @@ export const generateVideo = internalAction
             );
         }
 
-        const agent = await getAgentForUser(context, userId, model);
+        const agent = await getAgentForUser(context, userId, model, undefined, undefined, undefined, { media: true });
 
         // Create pending message to show user that generation is in progress
-        const placeholderStamp = runStampFor(mediaJobStamp(jobId), { userId });
+        const placeholderStamp = runStampFor(mediaJobStamp(jobId), { requestedAt, userId });
         const { messageId: pendingMessageId } = await savePendingMediaMessage(agent, context, {
             message: {
                 content: [{ text: "__VIDEO_GENERATING__", type: "text" }],
@@ -6770,12 +6788,14 @@ export const generateVideo = internalAction
             },
             metadata: {
                 model,
-                providerMetadata: placeholderStamp as never,
+                providerMetadata: placeholderStamp,
                 status: "pending",
             },
             promptMessageId,
             threadId,
         });
+        // Whether the provider has been called: a stop (or an error) before it gives the allowance unit back, after it nothing does.
+        let providerCalled = false;
         // Stop (`chat/media-stop.ts`): asked before the provider is called and again before its clip is stored.
         const stop = watchMediaStop(context, { agent, charge, model, pendingMessageId, providerMetadata: placeholderStamp, requestedAt, threadId, userId });
         const stoppedResult = { assets: [], modelId: model, prompt };
@@ -6830,6 +6850,8 @@ export const generateVideo = internalAction
                     falInput.duration = falDuration;
                 }
 
+                providerCalled = true;
+
                 const falResult = await callFalApi<Parameters<typeof resolveFalVideoUrl>[0]>(endpoint, falInput, falApiKey);
 
                 const resolvedVideo = resolveFalVideoUrl(falResult);
@@ -6856,8 +6878,8 @@ export const generateVideo = internalAction
             } else if (modelDefinition.provider === "openrouter") {
                 const { languageModel } = agent.options;
 
-                if (!languageModel || typeof languageModel !== "object" || !("provider" in languageModel) || !("modelId" in languageModel)) {
-                    throw new LunoraError("BAD_REQUEST", "Agent languageModel must have provider and modelId properties");
+                if (!languageModel || typeof languageModel !== "object") {
+                    throw new LunoraError("BAD_REQUEST", "The model has no language model");
                 }
 
                 const baseProviderOptions = {};
@@ -6870,6 +6892,8 @@ export const generateVideo = internalAction
                 if (duration !== undefined) {
                     videoConfig.duration = duration;
                 }
+
+                providerCalled = true;
 
                 const result = await generateText({
                     model: languageModel as LanguageModel,
@@ -6987,7 +7011,7 @@ export const generateVideo = internalAction
             // A run its person stopped ends as stopped, whatever stopped it from finishing: it was told to stop.
             if (await stop.stopped().catch(() => false)) {
                 chatLogger.warn("[video_generation] A stopped run ended with an error:", error);
-                await stop.settle({ providerCalled: true });
+                await stop.settle({ providerCalled });
 
                 return stoppedResult;
             }
@@ -7004,6 +7028,7 @@ export const generateVideo = internalAction
                     metadata: {
                         error: errorMessage,
                         model,
+                        providerMetadata: withoutRunBy(placeholderStamp),
                         status: "failed",
                     },
                     pendingMessageId,

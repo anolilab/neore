@@ -5,8 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import { toUIMessages } from "../../agent/ui-messages";
-import { isStoppedMedia, mediaRunStamp, requestedImageCount, withStoppedMark } from "./media-run-stamp";
-import { STOPPED_MEDIA_TEXT } from "./media-stop-text";
+import { isStoppedMedia, requestedImageCount, runStampFor, STOPPED_MEDIA_TEXT, withStoppedMark } from "./media-run-stamp";
 
 const row = (text: string, status: "pending" | "success", providerMetadata: unknown) =>
     ({
@@ -28,7 +27,7 @@ const textPartOf = (message: ReturnType<typeof toUIMessages>[number] | undefined
 
 describe("a media placeholder as the thread query shows it", () => {
     it("carries the requested image count on its text part", () => {
-        const stamp = { neoreJob: { jobId: "j1" }, ...mediaRunStamp({ numImages: 3, runBy: "u1" }) };
+        const stamp = { neoreJob: { jobId: "j1" }, ...runStampFor(undefined, { numImages: 3, requestedAt: 1, userId: "u1" }) };
         const [message] = toUIMessages([row("__IMAGE_GENERATING__", "pending", stamp)]);
 
         expect(textPartOf(message)?.text).toBe("__IMAGE_GENERATING__");
@@ -36,7 +35,9 @@ describe("a media placeholder as the thread query shows it", () => {
     });
 
     it("carries the Stopped mark of a stopped run", () => {
-        const [message] = toUIMessages([row(STOPPED_MEDIA_TEXT, "success", withStoppedMark(mediaRunStamp({ numImages: 2, runBy: "u1" })))]);
+        const [message] = toUIMessages([
+            row(STOPPED_MEDIA_TEXT, "success", withStoppedMark(runStampFor(undefined, { numImages: 2, requestedAt: 1, userId: "u1" }))),
+        ]);
 
         expect(isStoppedMedia(textPartOf(message)?.providerMetadata)).toBe(true);
         expect(message?.status).toBe("success");

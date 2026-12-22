@@ -35099,6 +35099,7 @@ msgstr "停止朗读"
 msgid "Stop watching {0}"
 msgstr "停止监视 {0}"
 
+#: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
@@ -39129,6 +39130,10 @@ msgstr "此项目属于其他组织：只有在那里开始的与此机器人的
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "This project's chats. Anything it does not set uses your default."
 msgstr "此项目的聊天。项目未设置的内容使用你的默认设置。"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "This prompt looks like it contains a secret. Remove it to run."
+msgstr "此提示词似乎包含机密信息。请删除后再运行。"
 
 #: src/features/chat/sidebar/thread-sidebar.tsx
 msgid "This prompt will be used for every message alongside the conversation history."

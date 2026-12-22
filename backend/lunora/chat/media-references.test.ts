@@ -168,6 +168,21 @@ describe("/chat/media: a message reference", () => {
         expect(harness.enqueue).not.toHaveBeenCalled();
     });
 
+    it("hands the job the receipt of what it charged, as the limiter gave it, so a Stop before the provider's call can return it", async () => {
+        const receipt = { count: 1, key: "chat/dailyImage:free", windowStart: 99 };
+
+        harness.charge.mockResolvedValueOnce({ ok: true, receipt, windowStart: 99 } as never);
+
+        const response = await send([`msg:${REFERENCED_ID}:0`], [CLIENT_URL]);
+
+        expect(response.status).toBe(200);
+
+        const [, job] = harness.enqueue.mock.calls[0] as [unknown, { charge?: unknown; requestedAt?: unknown }];
+
+        expect(job.charge).toEqual(receipt);
+        expect(job.requestedAt).toEqual(expect.any(Number));
+    });
+
     it("answers 404 for the same image named twice, before reading a row, charging or queueing", async () => {
         const id = `msg:${REFERENCED_ID}:0`;
         const response = await send([id, id], [CLIENT_URL, CLIENT_URL]);

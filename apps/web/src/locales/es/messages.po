@@ -35099,6 +35099,7 @@ msgstr "Dejar de leer"
 msgid "Stop watching {0}"
 msgstr "Dejar de vigilar {0}"
 
+#: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
@@ -39129,6 +39130,10 @@ msgstr "Este proyecto pertenece a otra organización: solo lo usan los chats con
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "This project's chats. Anything it does not set uses your default."
 msgstr "Los chats de este proyecto. Lo que no defina usa tu valor predeterminado."
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "This prompt looks like it contains a secret. Remove it to run."
+msgstr "Este prompt parece contener un secreto. Quítalo para ejecutarlo."
 
 #: src/features/chat/sidebar/thread-sidebar.tsx
 msgid "This prompt will be used for every message alongside the conversation history."

@@ -133,23 +133,10 @@ export interface SendMessageEnv extends ChatActionBase {
     turnRef: RefObject<number>;
 }
 
-/**
- * What a send carries besides its text: the draft's not-typed mark (`core/utils/draft-origin.ts`), and a held guest note's id,
- * set only by the Guests tab's Send.
- */
-export interface SendMessageOptions {
+interface SendMessageBase {
     /** The send's idempotency key (`/chat/start`): a second send under it saves and charges nothing. */
     clientMessageId?: string;
     draftFrom?: DraftOrigin;
-    guestMessageId?: string;
-
-    /**
-     * A media run started from somewhere other than the composer (the preview dialog's "Run again" and "Edit and run"): what it
-     * generates with, used for this send INSTEAD of what the stores hold, which stay as they are. Its presence also keeps the send away
-     * from the composer: the draft is neither cleared nor handed back on a failure (which is reported in the outcome, not the chat's
-     * error banner), and a guest held for sign-in is asked to sign in without the prompt landing in the composer.
-     */
-    media?: MediaRunOverrides;
     /** A queued message's own model (`QueuedPrompt.model`) for this send, in place of the chat's. A local model's turn ignores it. */
     model?: string;
     /** A queued message's own search mode for this send, in place of the composer's. */
@@ -162,12 +149,22 @@ export interface SendMessageOptions {
     standalone?: boolean;
 }
 
+/**
+ * What a send carries besides its text. A send is the composer's own, or ONE of the two that are not (never both): a held guest note,
+ * whose id only the Guests tab's Send sets, or a media run started from the preview dialog (`media`: what it generates with, used for
+ * this send INSTEAD of what the stores hold, which stay as they are). Neither of those clears the composer, hands a draft back on a
+ * failure (which is reported in the outcome, not the chat's error banner), or lets a sign-in hold put its prompt into the composer.
+ */
+export type SendMessageOptions = SendMessageBase & ({ guestMessageId?: string; media?: undefined } | { guestMessageId?: undefined; media?: MediaRunOverrides });
+
 /** What a media run carries when it does not come from the composer; the composer's own settings and references are not read for it. */
 export interface MediaRunOverrides {
-    imageSettings?: ImageGenerationSettings;
-    /** The reference images of this run, in order (`msg:` ids of this chat's images, or the picker's); none when absent. */
-    references?: ReadonlyArray<ReferenceSelection>;
-    videoSettings?: VideoGenerationSettings;
+    /** What an image run generates with; `undefined` for a video run. Never filled in from the composer's. */
+    imageSettings: ImageGenerationSettings | undefined;
+    /** The reference images of this run, in order (`msg:` ids of this chat's images, or the picker's); none for an empty list. */
+    references: ReadonlyArray<ReferenceSelection>;
+    /** What a video run generates with; `undefined` for an image run. Never filled in from the composer's. */
+    videoSettings: VideoGenerationSettings | undefined;
 }
 
 /**
@@ -202,6 +199,13 @@ class GuestNoteRefusal extends Error {}
  */
 const isComposerSend = ({ guestMessageId, media, standalone }: SendMessageOptions): boolean =>
     guestMessageId === undefined && media === undefined && standalone !== true;
+
+/** What a send that is not the composer's tells its caller when it did not start: a guest note's own wording, or a media run's. */
+const notSentText = (texts: SendMessageTexts, { media }: SendMessageOptions, reason: "local" | "session"): string => {
+    const guestNote = { local: texts.guestNoteNotLocal, session: texts.guestNoteSessionNotReady };
+
+    return media ? texts.mediaRunNotSent() : guestNote[reason]();
+};
 
 /** The reference images a send carries: a media run's own, a guest's or standalone note none, the composer's send the composer's list. */
 const referencesOf = (options: SendMessageOptions): ReferenceSelection[] => {
@@ -358,7 +362,7 @@ const runSendMessageBody = async (
             if (composerSend) {
                 handleError(new AppError(texts.sessionNotReady(), { code: "AUTH_NOT_READY", statusCode: 401 }));
             } else {
-                report.failed(guestMessageId === undefined ? texts.mediaRunNotSent() : texts.guestNoteSessionNotReady());
+                report.failed(notSentText(texts, options, "session"));
             }
 
             return;
@@ -390,7 +394,7 @@ const runSendMessageBody = async (
         // (no local model makes media) never starts here.
         if (!composerSend) {
             setOptimisticMessages(withoutMessage(optimisticId));
-            report.failed(guestMessageId === undefined ? texts.mediaRunNotSent() : texts.guestNoteNotLocal());
+            report.failed(notSentText(texts, options, "local"));
 
             return;
         }
@@ -551,8 +555,9 @@ const runSendMessageBody = async (
         // Build request body — always include model, mode, and language
         // so the backend can persist them on the thread
         // A media run from the preview dialog generates with what it carries, not with what the composer holds.
-        const imageSettings = currentMode === "image" ? (options.media?.imageSettings ?? modelAtStart.imageSettings) : undefined;
-        const videoSettings = currentMode === "video" ? (options.media?.videoSettings ?? modelAtStart.videoSettings) : undefined;
+        const runSettings = options.media ?? { imageSettings: modelAtStart.imageSettings, videoSettings: modelAtStart.videoSettings };
+        const imageSettings = currentMode === "image" ? runSettings.imageSettings : undefined;
+        const videoSettings = currentMode === "video" ? runSettings.videoSettings : undefined;
 
         // Get selected MCP server names (empty array = all enabled)
         const { mcpServerNames } = modelAtStart;

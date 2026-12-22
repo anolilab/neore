@@ -1,11 +1,15 @@
 /* eslint-disable unicorn/no-await-expression-member */
 /**
- * The `generateImage` job end to end, with ONLY the provider's call stubbed. The recheck is the real one: `referencesStillHeld`, the
- * chat's hold and its release, `messageReferenceKeys`, and the bytes read from a fake store. The agent is the real one `getAgent` builds
- * for a fal image model (it used to throw "is not a text model" for every such model), saving to the real rows.
+ * The media jobs (`generateImage`, and `generateVideo` for the video case) driven end to end against the in-memory shard. Real: the agent
+ * `getAgent` builds for a fal media model, the rows it saves, the reference recheck (`referencesStillHeld`, `holdReferenceChatOnShard`,
+ * `renewReferenceChatOnShard`, `endThreadAttach`, `messageReferenceKeys`), the byte read through `readStoredObject`, Stop
+ * (`recordMediaStop`, `stoppedMediaSince`), the refund (`refundDailyUnits` to the rate limiter's own counter), and the clock, pinned.
  *
- * Stop (`chat/media-stop.ts`) is checked here too: a run stopped while queued makes no provider call and gives its unit back; one
- * stopped during the call drops its result and keeps the unit charged.
+ * Stubbed, and only these: the provider's call (`ai`'s `generateImage`); `getAgentForUser` (it adds the user's preferences; here it builds the
+ * same agent with `getAgent` and can fail a save once, to test the refund); `mediaMaskFor`, `assertPaidModel` and the video plan read
+ * (`readRunPlan`), which read account tables the harness has no rows for, and each can run a hook (to stop a run at that step);
+ * `threadShardFor` and `callOnShard` (one harness stands for every shard); `storeFile` (writes a `chatFiles` row, no R2); the scheduler and the
+ * store's `download` (a map of objects). Refunds are counted by wrapping the context's `runMutation`.
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,7 +18,10 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
 import { NO_SERVICE_FETCH } from "../lib/services";
 import { endThreadAttach } from "../agent/file-attach-thread";
-import { MEDIA_STOP_SCOPE, mediaStopKey } from "./media-stop";
+import { createRatelimit } from "../lib/rate-limiter";
+import { applyRateLimit } from "../lib/rate-limiter-mutations";
+import { refundDailyCharge } from "./daily-charge";
+import { recordMediaStop } from "./media-stop";
 import { holdReferenceChatOnShard, renewReferenceChatOnShard } from "./reference-gate";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
@@ -25,12 +32,19 @@ const state = vi.hoisted(() => {
         calls: [] as Record<string, any>[],
         /** What the store was asked for. */
         downloads: [] as string[],
+        /** The next saves of a Stopped reply that throw. */
+        failStopSaves: 0,
         harness: undefined as any,
         objects: new Map<string, { bytes: Uint8Array; contentType: string }>(),
-        /** Runs inside the provider's call. */
+        /** Hooks: each runs inside the step it is named for. */
+        onDownload: undefined as undefined | (() => Promise<void>),
+        onMask: undefined as undefined | (() => Promise<void>),
+        onPlan: undefined as undefined | (() => Promise<void>),
         onProvider: undefined as undefined | (() => Promise<void>),
+        onStore: undefined as undefined | (() => Promise<void>),
         provider: undefined as undefined | (() => Promise<unknown>),
-        refunds: [] as Record<string, unknown>[],
+        /** How many times the daily-limit refund mutation ran. */
+        refunds: 0,
         stored: 0,
     };
 });
@@ -53,24 +67,53 @@ vi.mock("ai", async (importOriginal) => {
 vi.mock("./lib/thread-helpers", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("./lib/thread-helpers")>()),
-        getAgentForUser: async (_context: unknown, _userId: string, model: string) => {
+        getAgentForUser: async (
+            _context: unknown,
+            _userId: string,
+            model: string,
+            _language?: string,
+            _rules?: unknown,
+            _billed?: string,
+            { media }: { media?: boolean } = {},
+        ) => {
             const { default: getAgent } = await import("./lib/get-agent");
+            const agent = await getAgent(model, { gateway: NO_SERVICE_FETCH, media });
+            const save = agent.saveMessage.bind(agent);
 
-            return await getAgent(model, { gateway: NO_SERVICE_FETCH });
+            agent.saveMessage = (async (context: unknown, args: { message?: { content?: { text?: string }[] } }) => {
+                if (state.failStopSaves > 0 && args.message?.content?.[0]?.text === "Stopped") {
+                    state.failStopSaves -= 1;
+
+                    throw new Error("the save failed");
+                }
+
+                return await save(context as never, args as never);
+            }) as typeof agent.saveMessage;
+
+            return agent;
         },
     };
 });
 vi.mock("./lib/sensitive-terms-read", async (importOriginal) => {
-    return { ...(await importOriginal<typeof import("./lib/sensitive-terms-read")>()), mediaMaskFor: async () => undefined };
+    return {
+        ...(await importOriginal<typeof import("./lib/sensitive-terms-read")>()),
+        mediaMaskFor: async () => {
+            await state.onMask?.();
+
+            return undefined;
+        },
+    };
 });
 vi.mock("./lib/enabled-model", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("./lib/enabled-model")>()), assertPaidModel: async () => undefined };
 });
-vi.mock("./lib/daily-limit", async (importOriginal) => {
+vi.mock("./lib/agent-run", async (importOriginal) => {
     return {
-        ...(await importOriginal<typeof import("./lib/daily-limit")>()),
-        refundDailyUnits: async (_context: unknown, userId: string, charge: Record<string, unknown>) => {
-            state.refunds.push({ ...charge, userId });
+        ...(await importOriginal<typeof import("./lib/agent-run")>()),
+        readRunPlan: async () => {
+            await state.onPlan?.();
+
+            return { isAdmin: false, plan: "free" };
         },
     };
 });
@@ -82,6 +125,7 @@ vi.mock("../agent/client", async (importOriginal) => {
         ...(await importOriginal<typeof import("../agent/client")>()),
         storeFile: async () => {
             state.stored += 1;
+            await state.onStore?.();
 
             const fileId = (await state.harness.run(
                 async (ctx: any) =>
@@ -115,15 +159,22 @@ beforeAll(async () => {
     registerModule(registry, "agent_messages", await import("../agent/messages"));
     registerModule(registry, "agent_threads", await import("../agent/threads"));
     registerModule(registry, "chat_media_stop", await import("./media-stop"));
+    registerModule(registry, "chat_daily_charge", await import("./daily-charge"));
+    registerModule(registry, "lib_rate_limiter_mutations", await import("../lib/rate-limiter-mutations"));
     registerModule(registry, "chat_functions", await import("./functions"));
 }, 60_000);
 
 const OWNER = "image-owner";
+const NOW = 1_800_000_000_000;
 const KEY = "agent-files/aaaa/00000000-0000-4000-8000-000000000001";
 const STORED_BYTES = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
 const MODEL = "fal-ai/nano-banana";
+const VIDEO_MODEL = "fal-ai/bytedance/seedance/v1.5/pro/text-to-video";
 const CLIENT_URL = "https://attacker.example.test/not-ours.png";
-const CHARGE = { count: 2, key: "chat/dailyImage:free", windowStart: 1000 };
+const IMAGE_LIMIT = "chat/dailyImage:free";
+const VIDEO_LIMIT = "chat/dailyVideo:free";
+/** The job's request was taken a second ago: a stop now is a stop of this run. */
+const REQUESTED_AT = NOW - 1000;
 
 let threadId: string;
 let promptId: string;
@@ -135,6 +186,8 @@ const run = async <T>(body: (context: any) => Promise<T>): Promise<T> => await h
 const claimsOf = async (scope: string): Promise<number> =>
     await run(async (context) => (await context.db.idempotencyClaims.findMany({ where: { scope } })).page.length);
 
+const heldChats = async (): Promise<number> => await claimsOf("file-attach-thread");
+
 const messageRows = async (): Promise<any[]> =>
     await run(async (context) =>
         (await context.db.messages.findMany({ where: { threadId } })).page.filter(
@@ -142,24 +195,52 @@ const messageRows = async (): Promise<any[]> =>
         ),
     );
 
+/** Takes `count` units of the day's allowance the way `/chat/media` does, and returns what it hands the job as the receipt. */
+const charge = async (key: string, count: number) => {
+    const taken = (await run(async (context) => await context.runMutation(applyRateLimit as never, { count, identifier: OWNER, key }))) as {
+        ok: boolean;
+        windowStart: number;
+    };
+
+    expect(taken.ok).toBe(true);
+
+    return { count, key, windowStart: taken.windowStart };
+};
+
+/** What is left of the day's allowance, read from the limiter itself. */
+const unitsLeft = async (key: string): Promise<number> =>
+    ((await run(async (context) => await createRatelimit(key as never, context.db as never).getRemaining(OWNER))) as { remaining: number }).remaining;
+
+/** Stop as the mutation does it: the claim and the pending rows, in one transaction. */
+const stopNow = async (userId = OWNER): Promise<void> => {
+    await run(async (context) => await context.runMutation(recordMediaStop as never, { threadId, userId }));
+};
+
 const fakeContext = () => {
     return {
         log: { event: vi.fn() },
         runAction: async () => {
             throw new Error("no actions here");
         },
-        runMutation: async (reference: never, args: never) => await run(async (context) => await context.runMutation(reference, args)),
+        runMutation: async (reference: never, args: never) => {
+            if ((reference as unknown) === refundDailyCharge) {
+                state.refunds += 1;
+            }
+
+            return await run(async (context) => await context.runMutation(reference, args));
+        },
         runQuery: async (reference: never, args: never) => await run(async (context) => await context.runQuery(reference, args)),
         scheduler: { runAfter: vi.fn(async () => undefined) },
         storage: {
             download: async (key: string) => {
                 state.downloads.push(key);
+                await state.onDownload?.();
 
                 const object = state.objects.get(key);
 
                 return object
                     ? {
-                          body: new Blob([[...object.bytes].length > 0 ? (new Uint8Array(object.bytes).buffer as ArrayBuffer) : new ArrayBuffer(0)]).stream(),
+                          body: new Blob([new Uint8Array(object.bytes).buffer as ArrayBuffer]).stream(),
                           httpMetadata: { contentType: object.contentType },
                           size: object.bytes.length,
                       }
@@ -185,6 +266,20 @@ const generate = async (args: Record<string, unknown> = {}) => {
     });
 };
 
+const generateVideo = async (args: Record<string, unknown> = {}) => {
+    const { generateVideo: job } = await import("./functions");
+
+    return await (job as unknown as { handler: (context: unknown, args: unknown) => Promise<any> }).handler(fakeContext(), {
+        jobId: "job-v",
+        model: VIDEO_MODEL,
+        prompt: "a cat",
+        promptMessageId: promptId,
+        threadId,
+        userId: OWNER,
+        ...args,
+    });
+};
+
 const withReference = (extra: Record<string, unknown> = {}) => {
     return {
         referenceCheckedAt: 10,
@@ -195,14 +290,21 @@ const withReference = (extra: Record<string, unknown> = {}) => {
 };
 
 beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
     harness = lunoraTest(schema as never);
     state.harness = harness;
     state.calls = [];
     state.downloads = [];
+    state.failStopSaves = 0;
     state.objects = new Map([[KEY, { bytes: STORED_BYTES, contentType: "image/png" }]]);
+    state.onDownload = undefined;
+    state.onMask = undefined;
+    state.onPlan = undefined;
     state.onProvider = undefined;
+    state.onStore = undefined;
     state.provider = undefined;
-    state.refunds = [];
+    state.refunds = 0;
     state.stored = 0;
     threadId = await run(async (context) => await context.db.insert("threads", { model: MODEL, status: "active", title: "t", userId: OWNER }));
     promptId = await run(
@@ -243,6 +345,7 @@ beforeEach(async () => {
 
 afterEach(() => {
     harness.close();
+    vi.useRealTimers();
 });
 
 describe("generateImage with a fal image model", () => {
@@ -265,16 +368,23 @@ describe("generateImage with a fal image model", () => {
         expect(state.calls[0]?.providerOptions.fal).toHaveProperty("image_url");
     });
 
-    it("records on the pending row how many images the run asked for and who started it", async () => {
-        let pendingStamp: unknown;
+    it("records on the pending row how many images the run asked for, and who started a run Stop can end", async () => {
+        const stamps: unknown[] = [];
+        let running = "job-1";
 
         state.onProvider = async () => {
-            pendingStamp = (await messageRows())[0]?.providerMetadata;
+            stamps.push((await messageRows()).find((row) => row.providerMetadata?.neoreJob?.jobId === running)?.providerMetadata);
         };
 
-        await generate({ numImages: 3 });
+        await generate({ numImages: 3, requestedAt: REQUESTED_AT });
 
-        expect(pendingStamp).toMatchObject({ neoreJob: { jobId: "job-1" }, neoreMedia: { numImages: 3, runBy: OWNER } });
+        running = "job-2";
+        await generate({ jobId: "job-2", numImages: 2 });
+
+        expect(stamps[0]).toMatchObject({ neoreJob: { jobId: "job-1" }, neoreMedia: { numImages: 3, runBy: OWNER } });
+        // A tool's or a workflow's run carries no request time: no author, so Stop never matches its row.
+        expect(stamps[1]).toMatchObject({ neoreJob: { jobId: "job-2" }, neoreMedia: { numImages: 2 } });
+        expect((stamps[1] as { neoreMedia: Record<string, unknown> }).neoreMedia).not.toHaveProperty("runBy");
     });
 });
 
@@ -283,7 +393,7 @@ describe("the job-time recheck of a reference", () => {
         let heldDuringCall = 0;
 
         state.onProvider = async () => {
-            heldDuringCall = await claimsOf("file-attach-thread");
+            heldDuringCall = await heldChats();
         };
 
         await generate(withReference({ referenceImages: [CLIENT_URL] }));
@@ -295,47 +405,56 @@ describe("the job-time recheck of a reference", () => {
         expect(imageUrl).toBe(`data:image/png;base64,${base64}`);
         expect(JSON.stringify(state.calls)).not.toContain(CLIENT_URL);
         expect(heldDuringCall).toBe(1);
-        expect(await claimsOf("file-attach-thread")).toBe(0);
+        expect(await heldChats()).toBe(0);
     });
 
-    it("releases the hold when the provider fails, and the row ends failed", async () => {
+    it("releases the hold when the provider fails, and the row ends failed with no author on it", async () => {
         state.provider = async () => {
             throw new Error("provider down");
         };
 
-        await expect(generate(withReference())).rejects.toThrow("provider down");
+        await expect(generate(withReference({ requestedAt: REQUESTED_AT }))).rejects.toThrow("provider down");
 
-        expect(await claimsOf("file-attach-thread")).toBe(0);
-        expect((await messageRows())[0]?.status).toBe("failed");
+        const [row] = await messageRows();
+
+        expect(await heldChats()).toBe(0);
+        expect(row.status).toBe("failed");
+        expect(row.providerMetadata.neoreMedia).not.toHaveProperty("runBy");
     });
 
-    it("releases the hold when a step after it throws before the provider is called (a missing stored object)", async () => {
+    it("releases the hold, taken before the step that fails, when the stored object is missing: the provider is never called", async () => {
+        let heldWhenTheReadFailed = 0;
+
         state.objects.clear();
+        state.onDownload = async () => {
+            heldWhenTheReadFailed = await heldChats();
+        };
 
         await expect(generate(withReference())).rejects.toThrow();
 
+        expect(heldWhenTheReadFailed).toBe(1);
         expect(state.calls).toHaveLength(0);
-        expect(await claimsOf("file-attach-thread")).toBe(0);
+        expect(await heldChats()).toBe(0);
         expect((await messageRows())[0]?.status).toBe("failed");
     });
 
-    it("refuses a chat locked after the request: no provider call, nothing held, the row failed", async () => {
-        await run(async (context) => await context.db.patch("threads", threadId as never, { lockedAt: 50 }));
+    it("refuses a chat locked after the request at the hold: no byte read, no provider call, nothing left held, the row failed", async () => {
+        await run(async (context) => await context.db.patch("threads", threadId as never, { lockedAt: NOW + 50 }));
 
         await expect(generate(withReference({ referenceCheckedAt: 10 }))).rejects.toThrow("File not found");
 
         expect(state.calls).toHaveLength(0);
         expect(state.downloads).toHaveLength(0);
-        expect(await claimsOf("file-attach-thread")).toBe(0);
+        expect(await heldChats()).toBe(0);
         expect((await messageRows())[0]?.status).toBe("failed");
     });
 
-    it("refuses a caller whose grant to the chat is gone", async () => {
+    it("refuses a caller whose grant to the chat is gone at the hold, whom no claim is taken for", async () => {
         await expect(generate(withReference({ userId: "grantee-without-a-grant" }))).rejects.toThrow("File not found");
 
         expect(state.calls).toHaveLength(0);
         expect(state.downloads).toHaveLength(0);
-        expect(await claimsOf("file-attach-thread")).toBe(0);
+        expect(await heldChats()).toBe(0);
     });
 
     it("refuses a reference whose message was deleted after the request", async () => {
@@ -344,94 +463,182 @@ describe("the job-time recheck of a reference", () => {
         await expect(generate(withReference())).rejects.toThrow("File not found");
 
         expect(state.calls).toHaveLength(0);
+        expect(await heldChats()).toBe(0);
     });
 });
 
 describe("Stop", () => {
-    const stopAt = async (at: number, userId = OWNER) => {
-        await run(async (context) => {
-            await context.db.insert("idempotencyClaims", {
-                claimedAt: at,
-                expiresAt: Date.now() + 60_000,
-                key: mediaStopKey(threadId, userId),
-                scope: MEDIA_STOP_SCOPE,
-                userId,
-            });
-        });
-    };
+    it("makes no provider call for a run stopped while it waited, saves it as Stopped with no author, and gives the units back", async () => {
+        const receipt = await charge(IMAGE_LIMIT, 2);
 
-    it("makes no provider call for a run stopped while it waited, saves it as Stopped, and gives the unit back", async () => {
-        await stopAt(200);
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(3);
 
-        const result = await generate({ charge: CHARGE, requestedAt: 100 });
+        await stopNow();
+
+        const result = await generate({ charge: receipt, requestedAt: REQUESTED_AT });
 
         expect(state.calls).toHaveLength(0);
         expect(state.stored).toBe(0);
         expect(result.assets).toEqual([]);
-        expect(state.refunds).toEqual([{ ...CHARGE, userId: OWNER }]);
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(5);
+        expect(state.refunds).toBe(1);
 
         const [row] = await messageRows();
 
         expect(row.status).toBe("success");
-        expect(row.text).toBe("*Stopped*");
+        expect(row.text).toBe("Stopped");
         expect(row.providerMetadata).toMatchObject({ neoreMedia: { stopped: true } });
+        expect(row.providerMetadata.neoreMedia).not.toHaveProperty("runBy");
     });
 
-    it("drops the result of a run stopped during the provider's call: nothing stored, nothing shown, the unit stays charged", async () => {
-        state.onProvider = async () => {
-            await stopAt(Date.now() + 1000);
-        };
+    it("drops the result of a run stopped during the provider's call: nothing stored, nothing shown, the units stay charged", async () => {
+        const receipt = await charge(IMAGE_LIMIT, 2);
 
-        const result = await generate({ charge: CHARGE, requestedAt: 100 });
+        state.onProvider = stopNow;
+
+        const result = await generate({ charge: receipt, requestedAt: REQUESTED_AT });
 
         expect(state.calls).toHaveLength(1);
         expect(state.stored).toBe(0);
         expect(result.assets).toEqual([]);
-        expect(state.refunds).toEqual([]);
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(3);
+        expect(state.refunds).toBe(0);
 
         const [row] = await messageRows();
 
-        expect(row.text).toBe("*Stopped*");
+        expect(row.text).toBe("Stopped");
         expect(row.fileIds ?? []).toEqual([]);
     });
 
-    it("is not stopped by an older stop: a later request of the same prompt runs", async () => {
-        await stopAt(50);
+    it("leaves Stopped on a row whose stop landed between the check after the provider and the save: the result is never written over it", async () => {
+        const receipt = await charge(IMAGE_LIMIT, 2);
 
-        await generate({ charge: CHARGE, requestedAt: 100 });
+        // The check after the provider's call has passed; the stop is recorded while the result is being stored.
+        state.onStore = stopNow;
+
+        await generate({ charge: receipt, requestedAt: REQUESTED_AT });
+
+        const [row] = await messageRows();
+
+        expect(state.calls).toHaveLength(1);
+        expect(row.text).toBe("Stopped");
+        expect(row.providerMetadata).toMatchObject({ neoreMedia: { stopped: true } });
+        expect(row.fileIds ?? []).toEqual([]);
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(3);
+    });
+
+    it("does not mark a run that no Stop can end (a tool's call in a text chat, no request time) and lets its result land", async () => {
+        const receipt = await charge(IMAGE_LIMIT, 1);
+        let rowWhileRunning: any;
+
+        state.onProvider = async () => {
+            await stopNow();
+            [rowWhileRunning] = await messageRows();
+        };
+
+        const result = await generate({ charge: receipt });
+
+        expect(rowWhileRunning.status).toBe("pending");
+        expect(rowWhileRunning.providerMetadata.neoreMedia).not.toHaveProperty("stopped");
+        expect(result.assets).toHaveLength(1);
+
+        const [row] = await messageRows();
+
+        expect(row.status).toBe("success");
+        expect(row.fileIds).toHaveLength(1);
+        expect(row.providerMetadata?.neoreMedia?.stopped).toBeUndefined();
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(4);
+    });
+
+    it("is not stopped by an older stop: a later request of the same prompt runs", async () => {
+        await stopNow();
+        vi.setSystemTime(NOW + 60_000);
+
+        await generate({ requestedAt: NOW + 30_000 });
 
         expect(state.calls).toHaveLength(1);
         expect(state.stored).toBe(1);
-        expect(state.refunds).toEqual([]);
+        expect(state.refunds).toBe(0);
     });
 
     it("is not stopped by another person's stop of the chat", async () => {
-        await stopAt(200, "someone-else");
+        await stopNow("someone-else");
 
-        await generate({ charge: CHARGE, requestedAt: 100 });
-
-        expect(state.calls).toHaveLength(1);
-    });
-
-    it("cannot be stopped when the request carried no time (a tool's or a workflow's call)", async () => {
-        await stopAt(200);
-
-        await generate({});
+        await generate({ requestedAt: REQUESTED_AT });
 
         expect(state.calls).toHaveLength(1);
     });
 
     it("ends a stopped run that then failed as stopped, not as an error", async () => {
-        state.onProvider = async () => {
-            await stopAt(Date.now() + 1000);
-        };
+        state.onProvider = stopNow;
         state.provider = async () => {
             throw new Error("provider down");
         };
 
-        const result = await generate({ requestedAt: 100 });
+        const result = await generate({ requestedAt: REQUESTED_AT });
 
         expect(result.assets).toEqual([]);
-        expect((await messageRows())[0]?.text).toBe("*Stopped*");
+        expect((await messageRows())[0]?.text).toBe("Stopped");
+    });
+
+    it("gives the units back for a stop that landed during the reference recheck, when the run then failed before the provider was called", async () => {
+        const receipt = await charge(IMAGE_LIMIT, 2);
+
+        state.objects.clear();
+        state.onDownload = stopNow;
+
+        await generate(withReference({ charge: receipt, requestedAt: REQUESTED_AT }));
+
+        expect(state.calls).toHaveLength(0);
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(5);
+        expect(state.refunds).toBe(1);
+        expect(await heldChats()).toBe(0);
+        expect((await messageRows())[0]?.text).toBe("Stopped");
+    });
+
+    it("gives the units back for a stop that landed while the sensitive terms were read, when that read then threw", async () => {
+        const receipt = await charge(IMAGE_LIMIT, 2);
+
+        state.onMask = async () => {
+            await stopNow();
+
+            throw new Error("terms unavailable");
+        };
+
+        await generate({ charge: receipt, requestedAt: REQUESTED_AT });
+
+        expect(state.calls).toHaveLength(0);
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(5);
+        expect(state.refunds).toBe(1);
+    });
+
+    it("refunds once when the save of the Stopped reply throws, and the error path settles the run again", async () => {
+        const receipt = await charge(IMAGE_LIMIT, 2);
+
+        state.failStopSaves = 1;
+        await stopNow();
+
+        await generate({ charge: receipt, requestedAt: REQUESTED_AT });
+
+        expect(state.refunds).toBe(1);
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(5);
+        expect((await messageRows())[0]?.text).toBe("Stopped");
+    });
+
+    it("gives the units of a video run back when a stop landed while its plan was read and that read threw", async () => {
+        const receipt = await charge(VIDEO_LIMIT, 1);
+
+        state.onPlan = async () => {
+            await stopNow();
+
+            throw new Error("plan unavailable");
+        };
+
+        // The stop was recorded after the first check at the top of the job, so only the catch sees it.
+        await generateVideo({ charge: receipt, requestedAt: REQUESTED_AT });
+
+        expect(await unitsLeft(VIDEO_LIMIT)).toBe(5);
+        expect(state.refunds).toBe(1);
+        expect((await messageRows())[0]?.text).toBe("Stopped");
     });
 });

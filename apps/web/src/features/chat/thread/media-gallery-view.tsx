@@ -13,7 +13,8 @@ import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
 import type { ImageSize } from "@neore/ai/models";
-import { isStoppedMedia, requestedImageCount } from "@neore/backend/chat/media-run-stamp";
+import { secretSpans } from "@neore/ai/utils";
+import { IMAGE_GENERATING_MARKER, isStoppedMedia, requestedImageCount, VIDEO_GENERATING_MARKER } from "@neore/backend/chat/media-run-stamp";
 import { Button } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
 import type { GalleryItem } from "@neore/ui/components/image-gallery";
@@ -46,9 +47,11 @@ import { markComposerDraft } from "@/features/chat/core/utils/draft-origin";
 import { isSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
+import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 import { showError, showInfo } from "@/lib/toast";
 
 import { aspectRatiosFor, clampAspectRatio } from "./image-aspect-ratios";
+import { SECRET_GUARD_FLAG } from "./use-composer-secret-guard";
 
 /**
  * The composer's references once the gallery reports `ids` as its selection: the ones still ticked keep their place, a newly ticked
@@ -195,6 +198,10 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
 
     // A run started from the dialog is on its way: its buttons wait, so a double press never sends twice.
     const [runStarting, setRunStarting] = useState(false);
+    // The composer holds a draft that looks like a secret once (`use-composer-secret-guard.ts`, flag-gated); a run from the dialog is a send
+    // too, so it is not an unchecked path: such a prompt is not sent, and the dialog says so. No second press: the person removes the secret.
+    const secretGuardOn = useFeatureFlagEnabled(SECRET_GUARD_FLAG) === true;
+    const looksLikeSecret = (text: string): boolean => secretGuardOn && text.length <= MAX_PROMPT_CHARS && secretSpans(text).length > 0;
     const [selectedItem, setSelectedItem] = useState<MediaItem | null>(null);
     const [dialogOpen, setDialogOpen] = useState(false);
     const [newPrompt, setNewPrompt] = useState("");
@@ -212,10 +219,6 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
     // Named so the message keeps its catalog entry and translations.
     const MAX_REFERENCE_IMAGES = maxReferenceImages;
     const imageAspectRatios = aspectRatiosFor(supportedAspectRatios);
-
-    // Generation markers used by backend
-    const IMAGE_GENERATING_MARKER = "__IMAGE_GENERATING__";
-    const VIDEO_GENERATING_MARKER = "__VIDEO_GENERATING__";
 
     // The running generation, if any: the backend saves a pending message that holds a marker text. It carries the model;
     // the prompt is the user message before it. A run that is only streaming (no marker yet) shows the last prompt.
@@ -460,6 +463,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
         if (
             !prompt ||
             prompt.length > MAX_PROMPT_CHARS ||
+            looksLikeSecret(prompt) ||
             runStarting ||
             isGenerating ||
             isStreaming ||
@@ -514,6 +518,8 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
     };
 
     const runBusy = runStarting || isGenerating || isStreaming;
+    const editedPromptHasSecret = looksLikeSecret(newPrompt);
+    const originalPromptHasSecret = looksLikeSecret(selectedItem?.prompt ?? "");
     const pendingModelName = pendingModel ? (modelsMap.get(pendingModel)?.name ?? pendingModel) : undefined;
     // One cell per image the run asked for, one for a video. The run's own count comes from its placeholder; until that row
     // arrives, from the composer's count as the run began, so a later change of the setting never redraws a running run.
@@ -635,6 +641,11 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                                     placeholder={isImage ? t`Describe the image you want to create...` : t`Describe the video you want to create...`}
                                     value={newPrompt}
                                 />
+                                {editedPromptHasSecret && (
+                                    <p className="text-destructive text-sm" role="alert">
+                                        {t`This prompt looks like it contains a secret. Remove it to run.`}
+                                    </p>
+                                )}
                             </div>
 
                             {/* Settings based on mode */}
@@ -851,7 +862,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                         <>
                             {/* The original prompt, with the settings as the dialog shows them */}
                             <Button
-                                disabled={!selectedItem?.prompt || runBusy}
+                                disabled={!selectedItem?.prompt || originalPromptHasSecret || runBusy}
                                 onClick={() => {
                                     handleRun(selectedItem?.prompt ?? "");
                                 }}
@@ -862,7 +873,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                             </Button>
                             {/* The prompt as edited above */}
                             <Button
-                                disabled={!newPrompt.trim() || newPrompt.length > MAX_PROMPT_CHARS || runBusy}
+                                disabled={!newPrompt.trim() || newPrompt.length > MAX_PROMPT_CHARS || editedPromptHasSecret || runBusy}
                                 onClick={() => {
                                     handleRun(newPrompt);
                                 }}

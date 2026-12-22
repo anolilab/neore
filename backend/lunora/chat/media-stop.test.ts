@@ -103,8 +103,9 @@ describe("stopMediaGeneration", () => {
 
             expect(row.status).toBe("success");
             expect(row.error).toBeUndefined();
-            expect(row.text).toBe("*Stopped*");
-            expect(row.providerMetadata).toMatchObject({ neoreJob: { jobId: "j" }, neoreMedia: { numImages: 2, runBy: OWNER, stopped: true } });
+            expect(row.text).toBe("Stopped");
+            expect(row.providerMetadata).toMatchObject({ neoreJob: { jobId: "j" }, neoreMedia: { numImages: 2, stopped: true } });
+            expect(row.providerMetadata.neoreMedia).not.toHaveProperty("runBy");
         }
     });
 
@@ -154,37 +155,50 @@ describe("stopMediaGeneration", () => {
     });
 
     it("stamps the stop with its own time, which a later stop replaces, and a job reads against its request time", async () => {
-        await stopAs(OWNER);
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(1_000_000);
 
-        const first = await run(
-            async (context) =>
-                (await context.db.idempotencyClaims.findFirst({ where: { key: mediaStopKey(threadId, OWNER), scope: MEDIA_STOP_SCOPE } })).claimedAt,
-        );
+        try {
+            await stopAs(OWNER);
 
-        await expect(run(async (context) => await context.runQuery(stoppedMediaSince as never, { since: first, threadId, userId: OWNER }))).resolves.toBe(true);
-        await expect(run(async (context) => await context.runQuery(stoppedMediaSince as never, { since: first + 1, threadId, userId: OWNER }))).resolves.toBe(
-            false,
-        );
+            const first = await run(
+                async (context) =>
+                    (await context.db.idempotencyClaims.findFirst({ where: { key: mediaStopKey(threadId, OWNER), scope: MEDIA_STOP_SCOPE } })).claimedAt,
+            );
 
-        await new Promise((resolve) => {
-            setTimeout(resolve, 5);
-        });
-        await stopAs(OWNER);
+            expect(first).toBe(1_000_000);
+            await expect(run(async (context) => await context.runQuery(stoppedMediaSince as never, { since: first, threadId, userId: OWNER }))).resolves.toBe(
+                true,
+            );
+            await expect(
+                run(async (context) => await context.runQuery(stoppedMediaSince as never, { since: first + 1, threadId, userId: OWNER })),
+            ).resolves.toBe(false);
 
-        await expect(run(async (context) => await context.runQuery(stoppedMediaSince as never, { since: first + 1, threadId, userId: OWNER }))).resolves.toBe(
-            true,
-        );
+            vi.setSystemTime(1_005_000);
+            await stopAs(OWNER);
+
+            await expect(
+                run(async (context) => await context.runQuery(stoppedMediaSince as never, { since: first + 1, threadId, userId: OWNER })),
+            ).resolves.toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
-    it("does not touch the text of a locked chat, though the stop still stops its jobs", async () => {
-        const row = await pendingRow(OWNER);
+    it("leaves a pending row whose run names no author (a tool's or a workflow's, which never asks whether it was stopped)", async () => {
+        const unstoppable = await pendingRow(undefined);
 
-        await run(async (context) => await context.db.patch("threads", threadId as never, { lockedAt: 5 }));
-        await expect(
-            run(async (context) => await context.runMutation((await import("./media-stop")).recordMediaStop as never, { threadId, userId: OWNER })),
-        ).resolves.toStrictEqual({ stopped: 0 });
+        await expect(stopAs(OWNER)).resolves.toStrictEqual({ stopped: 0 });
 
-        expect((await rowOf(row)).status).toBe("pending");
-        await expect(run(async (context) => await context.runQuery(stoppedMediaSince as never, { since: 0, threadId, userId: OWNER }))).resolves.toBe(true);
+        expect((await rowOf(unstoppable)).status).toBe("pending");
+        expect((await rowOf(unstoppable)).text).toBe("__IMAGE_GENERATING__");
+    });
+
+    it("never ends a music row, whose job does not ask whether it was stopped", async () => {
+        const music = await pendingRow(OWNER, "__MUSIC_GENERATING__");
+
+        await expect(stopAs(OWNER)).resolves.toStrictEqual({ stopped: 0 });
+
+        expect((await rowOf(music)).status).toBe("pending");
     });
 });

@@ -74,6 +74,7 @@ const harness = vi.hoisted(() => {
         messages: [] as unknown[],
         models: [] as unknown[],
         offline: false,
+        secretGuard: false,
         sendMessage: vi.fn(
             async (..._arguments: unknown[]) =>
                 ({ refused: false, started: true }) as { failure?: string; refused: boolean; signIn?: boolean; started: boolean },
@@ -83,6 +84,9 @@ const harness = vi.hoisted(() => {
 
 vi.mock("@/features/connection/hooks/use-connection", () => {
     return { useConnectionView: () => (harness.offline ? "offline" : "online") };
+});
+vi.mock("@/lib/analytics/posthog-client", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("@/lib/analytics/posthog-client")>()), useFeatureFlagEnabled: () => harness.secretGuard };
 });
 vi.mock("@/lib/toast", () => {
     return { showError: vi.fn(), showInfo: vi.fn() };
@@ -205,6 +209,9 @@ const { default: MediaGalleryView } = await import("./media-gallery-view");
 const { default: ComposerReferencesButton } = await import("./composer-references-button");
 
 const REFERENCES_SELECTED = /references selected/;
+
+/** A random-looking key assembled at runtime, so no literal here reads as a real credential (as `composer-input.secret-guard.render.test.tsx`). */
+const SECRET = ["sk", "-", Array.from({ length: 40 }, (_, index) => "aZ3kQ9xLm2Pw7RtY5vB8nC1dF6gH4jUe0sXoI"[(index * 7) % 37]).join("")].join("");
 const scrollIntoView = vi.fn();
 
 beforeEach(() => {
@@ -214,6 +221,7 @@ beforeEach(() => {
     harness.galleryProps = undefined;
     harness.isStreaming = false;
     harness.offline = false;
+    harness.secretGuard = false;
     harness.sendMessage.mockClear();
     harness.sendMessage.mockResolvedValue({ refused: false, started: true });
     harness.messages = finished;
@@ -623,6 +631,43 @@ describe("MediaGalleryView", () => {
             fireEvent.click(editAndRun());
 
             expect(harness.sendMessage).not.toHaveBeenCalled();
+        });
+
+        it("does not send an edited prompt that looks like a secret, says so inline, and sends it once the secret is gone", async () => {
+            harness.secretGuard = true;
+            render(<MediaGalleryView />);
+            openFirstItem();
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: `draw it with ${SECRET}` } });
+
+            expect(screen.getByRole("alert").textContent).toBe("This prompt looks like it contains a secret. Remove it to run.");
+            expect((editAndRun() as HTMLButtonElement).disabled).toBe(true);
+
+            fireEvent.click(editAndRun());
+
+            expect(harness.sendMessage).not.toHaveBeenCalled();
+
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: "draw it by the sea" } });
+
+            expect(screen.queryByRole("alert")).toBeNull();
+
+            fireEvent.click(editAndRun());
+
+            await waitFor(() => {
+                expect(harness.sendMessage).toHaveBeenCalledOnce();
+            });
+
+            expect(harness.sendMessage.mock.calls[0]?.[0]).toBe("draw it by the sea");
+        });
+
+        it("does not hold a prompt for a secret when the composer's own guard is off", async () => {
+            render(<MediaGalleryView />);
+            openFirstItem();
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: `draw it with ${SECRET}` } });
+            fireEvent.click(editAndRun());
+
+            await waitFor(() => {
+                expect(harness.sendMessage).toHaveBeenCalledOnce();
+            });
         });
 
         it("refuses a prompt past the composer's own limit", () => {

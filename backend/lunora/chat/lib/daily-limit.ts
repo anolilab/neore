@@ -17,6 +17,7 @@ import { callOnShard } from "../../lib/cross-shard";
 import { chatLogger } from "../../lib/logger";
 import { getUserTier, type RateLimitKey } from "../../lib/rate-limiter";
 import { currentShard } from "../../lib/shard-context";
+import type { ChargeReceipt } from "./charge-receipt";
 
 export type DailyLimitKind = "Audio" | "Image" | "Suggestion" | "Text" | "Video";
 
@@ -59,8 +60,8 @@ export const dailyLimitTierOf = (user: LimitedUser): DailyLimitTier => {
 
 export const dailyLimitKeyOf = (kind: DailyLimitKind, tier: DailyLimitTier): RateLimitKey | undefined => DAILY_LIMIT_KEYS[kind][tier];
 
-/** `windowStart` is the fixed window the units were taken from; a refund gives them back only while that window is current. */
-export type DailyLimitResult = { ok: true; windowStart?: number } | { ok: false; retryAfter?: number };
+/** `receipt` is there when units were taken (not for a platform admin, nor a tier with no limit of the kind). */
+export type DailyLimitResult = { ok: true; receipt?: ChargeReceipt; windowStart?: number } | { ok: false; retryAfter?: number };
 
 type LimitArgs = { count: number; identifier: string; key: string };
 
@@ -134,7 +135,10 @@ export const chargeDailyLimit = async (
         return { ok: false, retryAfter: result.retryAfter };
     }
 
-    return { ok: true, ...(result.windowStart !== undefined && { windowStart: result.windowStart }) };
+    return {
+        ok: true,
+        ...(result.windowStart !== undefined && { receipt: { count, key, windowStart: result.windowStart }, windowStart: result.windowStart }),
+    };
 };
 
 /**

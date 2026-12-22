@@ -127,7 +127,7 @@ afterEach(() => {
 describe("a media run that is not the composer's send", () => {
     it("sends its own prompt, settings and references, and leaves the composer's draft, settings and ticked references as they were", async () => {
         const outcome = await runSendMessage(makeEnv(), "a red kite", undefined, {
-            media: { imageSettings: { ...DIALOG_IMAGE }, references: [DIALOG_REFERENCE] },
+            media: { imageSettings: { ...DIALOG_IMAGE }, references: [DIALOG_REFERENCE], videoSettings: undefined },
         });
 
         expect(outcome.started).toBe(true);
@@ -148,22 +148,24 @@ describe("a media run that is not the composer's send", () => {
     });
 
     it("sends no references when it carries none, even with some ticked in the composer", async () => {
-        await runSendMessage(makeEnv(), "a red kite", undefined, { media: { imageSettings: { ...DIALOG_IMAGE } } });
+        await runSendMessage(makeEnv(), "a red kite", undefined, { media: { imageSettings: { ...DIALOG_IMAGE }, references: [], videoSettings: undefined } });
 
         expect(sentBody()).not.toHaveProperty("referenceIds");
         expect(useChatUIStore.getState().attachedReferences).toEqual([COMPOSER_REFERENCE]);
     });
 
-    it("falls back to the composer's settings for what it does not carry", async () => {
-        await runSendMessage(makeEnv(), "a red kite", undefined, { media: {} });
+    it("never fills in what it does not carry from the composer: a run with no image settings sends none", async () => {
+        await runSendMessage(makeEnv(), "a red kite", undefined, { media: { imageSettings: undefined, references: [], videoSettings: undefined } });
 
-        expect(sentBody()).toMatchObject({ imageSize: "1:1", numImages: 3 });
+        expect(sentBody()).not.toHaveProperty("numImages");
+        expect(sentBody()).not.toHaveProperty("imageSize");
+        expect(sentBody()).not.toHaveProperty("referenceIds");
     });
 
     it("leaves the composer's submit guard to the composer: it neither sets nor clears it", async () => {
         useChatUIStore.getState().setIsSubmitting(true);
 
-        await runSendMessage(makeEnv(), "a red kite", undefined, { media: { imageSettings: { ...DIALOG_IMAGE } } });
+        await runSendMessage(makeEnv(), "a red kite", undefined, { media: { imageSettings: { ...DIALOG_IMAGE }, references: [], videoSettings: undefined } });
 
         expect(useChatUIStore.getState().isSubmitting).toBe(true);
     });
@@ -171,7 +173,9 @@ describe("a media run that is not the composer's send", () => {
     it("on a refusal keeps the draft where it is, hands nothing back, and reports the failure in the outcome, not the chat's banner", async () => {
         answer.status = 500;
 
-        const outcome = await runSendMessage(makeEnv(), "a red kite", undefined, { media: { imageSettings: { ...DIALOG_IMAGE } } });
+        const outcome = await runSendMessage(makeEnv(), "a red kite", undefined, {
+            media: { imageSettings: { ...DIALOG_IMAGE }, references: [], videoSettings: undefined },
+        });
 
         expect(outcome.started).toBe(false);
         expect(outcome.failure).toEqual(expect.any(String));
@@ -183,7 +187,7 @@ describe("a media run that is not the composer's send", () => {
     });
 
     it("never writes the prompt into the composer when the person must sign in first, and asks them to sign in", () => {
-        holdSendForSignIn("a red kite", { media: { imageSettings: { ...DIALOG_IMAGE } } });
+        holdSendForSignIn("a red kite", { media: { imageSettings: { ...DIALOG_IMAGE }, references: [], videoSettings: undefined } });
 
         expect(openLoginPrompt).toHaveBeenCalledOnce();
         expect(useChatUIStore.getState().composerText).toBe("a half-written thought");
