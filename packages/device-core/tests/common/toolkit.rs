@@ -33,6 +33,7 @@ pub fn ctx(root: &Path) -> Ctx {
         session: "s1".into(),
         cwd: root.to_string_lossy().into_owned(),
         read_only: false,
+        approved: None,
     }
 }
 

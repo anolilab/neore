@@ -49,6 +49,8 @@ export type ArmKind = "command" | "fake" | "first-party";
 export interface AgentFacts {
     /** Neore's own agent only. */
     firstParty?: {
+        /** The tool arms switched on for this run (`arms.ts`); empty is the agent's own default tools. */
+        arms?: string[];
         /** The host (and port) of the model's address when the route names one; never its path or a login. */
         endpointHost: string | null;
         /** `provider:model`. */

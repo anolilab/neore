@@ -7,10 +7,14 @@
  * reference answer read it (the agent's write tool refuses to replace a file it has not read) and write the answer over it, and
  * finally say it is done. The task's own check then decides whether the run succeeded, as for a live agent.
  *
+ * When the agent offers `apply_patch` (the `s4a` arm, `arms.ts`) the script uses it instead: after the look and the command, ONE patch that
+ * changes every file of the reference answer (a file of the working copy as a whole-text replacement, a new file as its content), with no
+ * read first. So the arm's tool is run for real, and the same check decides.
+ *
  * Each run has its own address (`/run/<n>/v1`), which is how one server serves a task per run. The script is stateless: the step is how many
  * tool results the conversation holds, so a retried request is answered the same way.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -29,7 +33,7 @@ export const SCRIPTED_COMMAND = "echo neore-eval-scripted";
 export interface ScriptedStep {
     arguments: Record<string, unknown>;
     /** The tool to call; `shell` is whichever command tool the request offers (`bash`, or `powershell` on Windows). */
-    tool: "list" | "read_file" | "shell" | "write_file";
+    tool: "apply_patch" | "list" | "read_file" | "shell" | "write_file";
 }
 
 /** What the server saw of one request, for a test to check. */
@@ -42,6 +46,8 @@ export interface SeenRequest {
     step: number;
     /** The content of every tool result in the conversation, in order. */
     toolResults: string[];
+    /** The names of the tools the request offered the model. */
+    tools: string[];
 }
 
 export interface ScriptedRoute {
@@ -53,8 +59,8 @@ export interface ScriptedRoute {
 export interface ScriptedModel {
     close: () => Promise<void>;
     requests: () => SeenRequest[];
-    /** The address for one run of `task`. */
-    route: (task: EvalTask) => ScriptedRoute;
+    /** The address for one run of `task`. `workdir` is the run's working copy: with it, a request that offers `apply_patch` is answered with a patch against what is there. */
+    route: (task: EvalTask, workdir?: string) => ScriptedRoute;
 }
 
 /** Every file under `folder`, relative with `/`, in a stable order. */
@@ -75,6 +81,33 @@ export const scriptOf = (task: EvalTask): ScriptedStep[] => {
             { arguments: { content: readFileSync(path.join(solution, file), "utf8"), path: file }, tool: "write_file" },
         ]),
     ];
+};
+
+type PatchChange = { content: string; path: string } | { edits: { new_string: string; old_string: string }[]; path: string };
+
+/** The patch tool's name, as the agent offers it. */
+export const PATCH_TOOL = "apply_patch";
+
+/**
+ * The script of a task for an agent that offers `apply_patch`: the look, the command, and one patch with a change for each file of the
+ * reference answer that differs from the working copy. A file the copy has is replaced by naming its whole text; one it lacks is created.
+ */
+export const patchScriptOf = (task: EvalTask, workdir: string): ScriptedStep[] => {
+    const solution = path.join(task.dir, "solution");
+    const changes = filesUnder(solution).flatMap((file): PatchChange[] => {
+        const wanted = readFileSync(path.join(solution, file), "utf8");
+        const present = path.join(workdir, file);
+
+        if (!existsSync(present)) {
+            return [{ content: wanted, path: file }];
+        }
+
+        const current = readFileSync(present, "utf8");
+
+        return current === wanted ? [] : [{ edits: [{ new_string: wanted, old_string: current }], path: file }];
+    });
+
+    return [{ arguments: {}, tool: "list" }, { arguments: { command: SCRIPTED_COMMAND }, tool: "shell" }, ...(changes.length === 0 ? [] : [{ arguments: { changes }, tool: PATCH_TOOL } as const])];
 };
 
 interface ChatMessage {
@@ -150,16 +183,16 @@ export interface ScriptedModelOptions {
 
 /** Starts the server on a free loopback port. */
 export const startScriptedModel = async (options: ScriptedModelOptions = {}): Promise<ScriptedModel> => {
-    const scripts = new Map<string, ScriptedStep[]>();
+    const scripts = new Map<string, { patch: ScriptedStep[] | undefined; plain: ScriptedStep[] }>();
     const seen: SeenRequest[] = [];
     let runs = 0;
 
     const handle = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
         const { pathname } = new URL(request.url ?? "/", "http://127.0.0.1");
         const match = ROUTE.exec(pathname);
-        const script = match === null ? undefined : scripts.get(match[1]);
+        const scripted = match === null ? undefined : scripts.get(match[1]);
 
-        if (match === null || script === undefined) {
+        if (match === null || scripted === undefined) {
             response.writeHead(404).end();
 
             return;
@@ -174,9 +207,12 @@ export const startScriptedModel = async (options: ScriptedModelOptions = {}): Pr
         const body = JSON.parse(await readBody(request)) as ChatRequest;
         const toolResults = (body.messages ?? []).filter((message) => message.role === "tool").map((message) => contentText(message.content));
         const index = toolResults.length;
-        const shellTool = body.tools?.map((tool) => tool.function?.name ?? "").find((name) => SHELL_TOOLS.has(name));
+        const offered = body.tools?.map((tool) => tool.function?.name ?? "") ?? [];
+        const shellTool = offered.find((name) => SHELL_TOOLS.has(name));
+        // The tools are fixed for the life of an agent, so one run is answered from one script throughout.
+        const script = offered.includes(PATCH_TOOL) && scripted.patch !== undefined ? scripted.patch : scripted.plain;
 
-        seen.push({ authorization: request.headers.authorization ?? "", model: body.model ?? "", path: pathname, step: index, toolResults });
+        seen.push({ authorization: request.headers.authorization ?? "", model: body.model ?? "", path: pathname, step: index, toolResults, tools: offered });
         sendStream(response, answerFrames(script[index], index, shellTool));
     };
 
@@ -203,12 +239,12 @@ export const startScriptedModel = async (options: ScriptedModelOptions = {}): Pr
                 });
             }),
         requests: () => [...seen],
-        route: (task) => {
+        route: (task, workdir) => {
             runs += 1;
 
             const id = String(runs);
 
-            scripts.set(id, scriptOf(task));
+            scripts.set(id, { patch: workdir === undefined ? undefined : patchScriptOf(task, workdir), plain: scriptOf(task) });
 
             return {
                 baseUrl: `http://127.0.0.1:${String(port)}/run/${id}/v1`,

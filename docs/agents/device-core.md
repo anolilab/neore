@@ -312,3 +312,33 @@ closed on macOS** (no equivalent; the binaries are signed before they are hashed
 may deny a write to a running image, which may close it; nothing has shown that it does. The key notice states it wherever it is
 not measured closed.
 
+
+## The `apply_patch` arm
+
+An arm is a tool of the first-party agent that is off unless whoever starts the agent switches it on (`NEORE_AGENT_ARMS`, a comma
+list; `toolkit/mod.rs#Arms`). The eval adds it to the plan's environment after the core built the plan, as it adds the model, so the
+model, the folder and a person's own variables cannot set it, and nothing in the app sets it yet. A name the build does not know ends
+the start: an eval must not run the baseline under a feature's name. Each arm is kept only if the eval shows it pays (plan 046,
+rule 6); `s4a` adds `apply_patch` and is judged on the four `s4a` tasks.
+
+**The patch** (`toolkit/patch.rs`) is a list of changes, each a path and either `content` (a new file) or `edits`
+(`old_string`/`new_string` replacements applied in order, matched as `edit_file` matches them). Every file is planned first with
+the rules of `write_file` and `edit_file` (`Toolkit::write_target`, `editable_text`) and the writer's own checks
+(`fs::batch::check`: size, protected paths, a name that is free, a file that opens for writing, one name when hard links are
+refused), so a patch that could not be written never reaches a question. A text may pass the file limit between two edits but
+never `edit::MAX_WORKING_BYTES`; the approximate match gives up after a fixed number of comparisons and says so. Two changes
+that name one file are refused (compared without regard to case on Windows and macOS).
+
+**What the person is shown.** The request carries `locations` (every file, as a plain path) and, per file, either an ACP `diff`
+(old and new text, only when both are small: a client takes a `diff` for the whole file, as the desktop's summary of a turn's
+changes does) or the text of every hunk (`toolkit/hunks.rs`: every changed place with three lines around it). The request's details
+as the desktop builds them must fit what the window keeps (15 KiB of the 16 KiB `MAX_DETAILS`); a call that cannot is answered with
+"split it" and is not asked about, as is a call that cannot be made (`Tool::preview` returns `Err`). The run applies only a plan
+whose digest is the one the person was shown (`Ctx::approved`).
+
+**All or none** (`fs/batch.rs`). After the checks, files are written in order; when one write fails, the earlier ones are put back
+and a file made by this patch is removed, through the confined walk (a folder swapped for a link in between fails the walk, so a
+name in another folder is never removed). A name taken since the check is not removed. What it does not cover: a process killed
+in the middle leaves the files written so far (no journal); a file is emptied before it is written, so a disk that also fails the
+restore can lose it (the reply then names the files that could not be put back); a file another process changes between the check
+and the write is overwritten; planning a patch (up to 50 files) runs on the thread that serves the protocol, so a cancel waits for it.

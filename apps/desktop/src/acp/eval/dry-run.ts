@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { fakeAgentPlan } from "../testing/fake-agent-plan";
+import type { ArmName } from "./arms";
 import type { FirstPartyArm, FirstPartySettings } from "./first-party";
 import { firstPartyArm } from "./first-party";
 import type { EvalArm } from "./runner";
@@ -81,8 +82,13 @@ export const dryArm = (settings: DryArmSettings): EvalArm => {
 };
 
 export type DryFirstPartySettings = FirstPartySettings & {
+    /** The tool arm switched on for this agent (`arms.ts`); none by default. */
+    arms?: ReadonlyArray<ArmName>;
+    /** The arm's id in the file; `first-party` by default. */
+    id?: string;
     /** The fake key handed to the agent through its keys line; the scripted model sees it as a bearer token. */
     key?: string;
+    label?: string;
     /** What the scripted model's list answers (`scripted-model.ts`). The route's price always prices the route's model: the agent starts it as a typed id, which replaces its list entry. */
     models?: ScriptedModelOptions["models"];
     /** Called with the scripted model once it is up, so a test can read what it was asked. */
@@ -95,7 +101,7 @@ export type DryFirstPartySettings = FirstPartySettings & {
  * the loopback; the numbers it produces still say nothing about the agent, only that the whole start path and the checks work.
  */
 export const dryFirstPartyArm = (settings: DryFirstPartySettings = {}): FirstPartyArm => {
-    const { key = "sk-dry-run-key", models, onModel, ...own } = settings;
+    const { id, key = "sk-dry-run-key", label, models, onModel, ...own } = settings;
     let started: Promise<ScriptedModel> | undefined;
     const start = async (): Promise<ScriptedModel> => {
         const running = await startScriptedModel(models === undefined ? {} : { models });
@@ -112,14 +118,14 @@ export const dryFirstPartyArm = (settings: DryFirstPartySettings = {}): FirstPar
 
     return firstPartyArm({
         ...own,
-        endpoint: async ({ task }) => {
+        endpoint: async ({ task, workdir }) => {
             const running = await model();
 
-            return running.route(task);
+            return running.route(task, workdir);
         },
-        id: "first-party",
+        id: id ?? "first-party",
         key,
-        label: "Neore's own agent (scripted model)",
+        label: label ?? "Neore's own agent (scripted model)",
         onClose: async () => {
             const running = await started;
 
@@ -131,3 +137,15 @@ export const dryFirstPartyArm = (settings: DryFirstPartySettings = {}): FirstPar
 };
 
 export const dryArms = (settings: ReadonlyArray<DryArmSettings> = DEFAULT_DRY_ARMS): EvalArm[] => settings.map((entry) => dryArm(entry));
+
+/** The id of the arm with `arm` switched on, beside the agent without it. */
+export const armIdOf = (arm: ArmName): string => `first-party-${arm}`;
+
+/**
+ * The two arms of a tool arm's dry run: Neore's own agent as it is (`first-party`) and with `arm` switched on, each its own real agent behind
+ * its own scripted model. Compared by rule 6 on the arm's tagged set (`command.ts`); the numbers are the scripted model's, not a measurement.
+ */
+export const dryArmPair = (arm: ArmName, settings: DryFirstPartySettings = {}): [FirstPartyArm, FirstPartyArm] => [
+    dryFirstPartyArm(settings),
+    dryFirstPartyArm({ ...settings, arms: [arm], id: armIdOf(arm), label: `Neore's own agent (scripted model), arm ${arm} on` }),
+];

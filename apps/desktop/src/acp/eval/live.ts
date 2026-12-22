@@ -18,7 +18,10 @@
  * ```json
  * { "agents": [{ "id": "neore", "kind": "first-party", "route": { "provider": "anthropic", "model": "a-model-id", "keyEnv": "MY_KEY", "price": [3, 15] } }] }
  * ```
+ *
+ * An entry may name `"arms": ["s4a"]` (`arms.ts`): the same route with a tool arm switched on, to be compared with the entry without it (`EVAL_ACP_COMPARE`).
  */
+import { parseArms } from "./arms";
 import { BASE_ENV_NAMES, pickEnv } from "./env";
 import type { FirstPartyRoute, FirstPartySettings, FirstPartySpec, Provider } from "./first-party";
 import { firstPartyArm } from "./first-party";
@@ -104,7 +107,7 @@ export const parseLiveAgents = (text: string): LiveEntry[] => {
     const seen = new Set<string>();
 
     return parsed.agents.map((entry: unknown): LiveEntry => {
-        const agent = entry as Partial<LiveAgent> & { kind?: unknown; route?: unknown };
+        const agent = entry as Partial<LiveAgent> & { arms?: unknown; kind?: unknown; route?: unknown };
 
         if (typeof agent.id !== "string" || !ID.test(agent.id) || seen.has(agent.id)) {
             throw new Error("every agent needs a unique id of 1 to 40 characters from a-z, 0-9 and -");
@@ -113,11 +116,17 @@ export const parseLiveAgents = (text: string): LiveEntry[] => {
         seen.add(agent.id);
 
         if (agent.kind === "first-party") {
-            return { id: agent.id, kind: "first-party", ...(typeof agent.label === "string" && { label: agent.label }), route: parseRoute(agent.id, agent.route) };
+            const arms = parseArms(agent.arms, agent.id);
+
+            return { ...(arms.length > 0 && { arms }), id: agent.id, kind: "first-party", ...(typeof agent.label === "string" && { label: agent.label }), route: parseRoute(agent.id, agent.route) };
         }
 
         if (agent.kind !== undefined) {
             throw new Error(`${agent.id}: kind is "first-party", or left out for a command`);
+        }
+
+        if (agent.arms !== undefined) {
+            throw new Error(`${agent.id}: arms are tools of Neore's own agent; a command entry has none`);
         }
 
         if (typeof agent.command !== "string" || agent.command === "" || !isStringArray(agent.args ?? []) || !isStringArray(agent.envNames ?? [])) {
@@ -163,5 +172,5 @@ export const liveArm = (agent: LiveAgent, environment: NodeJS.ProcessEnv = proce
 /** The arm of an entry of the agents file. */
 export const armOf = (entry: LiveEntry, settings: FirstPartySettings, environment: NodeJS.ProcessEnv = process.env): EvalArm =>
     isFirstPartySpec(entry)
-        ? firstPartyArm({ ...settings, id: entry.id, ...(entry.label !== undefined && { label: entry.label }), route: entry.route }, environment)
+        ? firstPartyArm({ ...settings, ...(entry.arms !== undefined && { arms: entry.arms }), id: entry.id, ...(entry.label !== undefined && { label: entry.label }), route: entry.route }, environment)
         : liveArm(entry, environment);

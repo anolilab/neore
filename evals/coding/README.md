@@ -157,9 +157,27 @@ by an exit, Ctrl-C, SIGTERM or SIGHUP handler when it is cut short (a folder tha
   bundle whose manifest lacks this machine's binary, or whose checksum does not match, stops the eval there.
 
 **The baseline file** (schema 2) has `platform`, and `agents`: per agent its `kind` (`fake`, `command` or `first-party`) and, for the
-first-party one, `modelRoute` (`provider:model`), `endpointHost`, `priceUsdPerMillion` and `shell` (`confinement`: `sandboxed` or
+first-party one, `arms` (the tool arms switched on, `[]` for none), `modelRoute` (`provider:model`), `endpointHost`, `priceUsdPerMillion` and `shell` (`confinement`: `sandboxed` or
 `unconfined`, `requireSandbox`, `sandboxUnavailable` with the reason, `networkTier`, `networkEnforced`). `notes` carries what a reader
 must not miss, the unconfined run for one. A dry run's `warning` says by agent kind what produced the numbers. A key is in none of it.
+
+## Tool arms
+
+A feature of the first-party agent's tools is an **arm**: off unless the eval switches it on, and kept only if the eval shows it pays
+(rule 6 of the plan: success no lower on the whole set, the reduction in turns or tokens on the arm's tagged set, one arm per slice with all
+of its tools on against off). `arms.ts` declares each arm once: its name, the tagged set it is judged on, the metrics and the bar (`policy.ts`).
+An arm reaches the agent as `NEORE_AGENT_ARMS` in the plan's environment, added by the eval after the core built the plan (as the model is);
+with no arm nothing is added, so the default start is unchanged. An agents-file entry may name `"arms": ["s4a"]`; the baseline file records the
+arms of each first-party agent (`firstParty.arms`).
+
+| Arm   | Adds                                                               | Judged on (turns, tokens) | Bar |
+| ----- | ------------------------------------------------------------------ | ------------------------- | --- |
+| `s4a` | `apply_patch`: several files in one call, all or none, with a diff | the four `s4a-*` tasks    | 10% |
+
+`EVAL_ACP_AGENT_KIND=first-party EVAL_ACP_ARM=s4a pnpm --filter @neore/desktop eval:acp` is the dry run of the pair: the agent as it is
+(`first-party`) and with the arm on (`first-party-s4a`), each behind a scripted model, compared by rule 6. When the agent offers `apply_patch`
+the scripted model makes the whole reference answer in one patch (no read first), so the tool runs for real and the task's own check decides;
+the numbers are the script's, not a measurement. A live comparison names two entries in the agents file and `EVAL_ACP_COMPARE`.
 
 ## What a run records
 

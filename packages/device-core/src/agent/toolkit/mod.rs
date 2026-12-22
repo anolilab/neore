@@ -8,6 +8,8 @@
 
 mod bash;
 pub(super) mod edit;
+mod hunks;
+mod patch;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -21,7 +23,7 @@ use super::acp::ContextFn;
 use super::context::session_context;
 use super::provider::ToolSpec;
 use super::secrets::{looks_secret, Scrubber};
-use super::tools::{Ctx, Tool, Tools};
+use super::tools::{Ctx, Preview, Tool, Tools};
 use crate::actions::{self, Action};
 use crate::agent_policy::Resolved;
 use crate::fs::{self, Contents};
@@ -98,8 +100,43 @@ impl Reading {
     }
 }
 
-/// What the five tools share: the policy, what each session has read, and the shell runs to end together.
+/// Tools that are off unless whoever starts the agent switches them on: each one is an arm of the eval, kept only if the
+/// eval shows it pays. **Every switch is off in `Arms::default()`, and then the tool list is the five tools above, exactly.**
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Arms {
+    /// `apply_patch`: several files changed in one call, all or none.
+    pub s4a: bool,
+}
+
+impl Arms {
+    /// The agent's variable that names the arms, a comma list. The starter sets it (the eval adds it to the plan's
+    /// environment, as it adds the model); the model and the folder cannot.
+    pub const VARIABLE: &'static str = "NEORE_AGENT_ARMS";
+
+    /// The arms a list names. An arm this build does not know is an error, so a misspelt name cannot leave an eval
+    /// running the baseline under the feature's name.
+    pub fn parse(list: Option<&str>) -> Result<Arms, String> {
+        let mut arms = Arms::default();
+
+        for name in list
+            .unwrap_or("")
+            .split(',')
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+        {
+            match name {
+                "s4a" => arms.s4a = true,
+                other => return Err(format!("{}: no arm named {other}", Self::VARIABLE)),
+            }
+        }
+
+        Ok(arms)
+    }
+}
+
+/// What the tools share: the policy, what each session has read, and the shell runs to end together.
 pub struct Toolkit {
+    arms: Arms,
     state: Result<Active, String>,
     /// `(session, canonical path)` to what the session has read of the file.
     reads: Mutex<HashMap<(String, PathBuf), Reading>>,
@@ -115,6 +152,8 @@ enum Kind {
     Edit,
     List,
     Bash,
+    /// Behind [`Arms::s4a`].
+    Patch,
 }
 
 struct Builtin {
@@ -151,6 +190,15 @@ fn make_scratch() -> Result<TempDir, String> {
 impl Toolkit {
     /// The tools of a policy that was read and resolved, or of one that was not: those answer every call with the reason.
     pub fn new(policy: Result<Resolved, String>, scrubber: Scrubber) -> Arc<Toolkit> {
+        Self::with_arms(policy, scrubber, Arms::default())
+    }
+
+    /// [`Toolkit::new`] with the arms the starter switched on.
+    pub fn with_arms(
+        policy: Result<Resolved, String>,
+        scrubber: Scrubber,
+        arms: Arms,
+    ) -> Arc<Toolkit> {
         let state = policy.and_then(|resolved| {
             Ok(Active {
                 roots: resolved.roots,
@@ -161,6 +209,7 @@ impl Toolkit {
         });
 
         Arc::new(Toolkit {
+            arms,
             state,
             reads: Mutex::new(HashMap::new()),
             group: Group::default(),
@@ -170,8 +219,11 @@ impl Toolkit {
     }
 
     pub fn tools(self: &Arc<Self>) -> Tools {
+        let patch = self.arms.s4a.then_some(Kind::Patch);
+
         [Kind::Read, Kind::Write, Kind::Edit, Kind::List, Kind::Bash]
             .into_iter()
+            .chain(patch)
             .map(|kind| {
                 Arc::new(Builtin {
                     kit: Arc::clone(self),
@@ -321,6 +373,38 @@ impl Toolkit {
         )
     }
 
+    /// The file a write names, as the file tools judge it: the model's path made absolute from the session's folder,
+    /// resolved inside the approved folders, and not a protected path.
+    pub(super) fn write_target(&self, cwd: &Path, raw: &str) -> Result<PathBuf, String> {
+        let active = self.active()?;
+        let path = fs::resolve_for_write(&Self::absolute(cwd, raw)?, &active.roots)?;
+
+        fs::refuse_protected(&path, &active.confinement.write_rules(&active.roots))?;
+
+        Ok(path)
+    }
+
+    /// The text of the file at `path` for a tool (`tool`, named in what it refuses) that changes part of it.
+    pub(super) fn editable_text(&self, tool: &str, path: &Path) -> Result<String, String> {
+        match fs::read_text(&self.active()?.roots, path)? {
+            // What was read is a lossy copy of a file that is not UTF-8, or no copy at all: writing it back would
+            // damage the file.
+            Contents::Text { text, size }
+                if size <= fs::MAX_FILE_BYTES && !text.contains('\u{FFFD}') =>
+            {
+                Ok(text)
+            }
+            Contents::Text { size, .. } if size > fs::MAX_FILE_BYTES => Err(format!(
+                "{}: too large to edit (over 1 MiB)",
+                path.display()
+            )),
+            _ => Err(format!(
+                "{}: not valid UTF-8 text; {tool} will not change it",
+                path.display()
+            )),
+        }
+    }
+
     pub(super) fn plan(&self, tool: &str, input: &Value) -> Result<Action, String> {
         let active = self.active()?;
 
@@ -438,14 +522,8 @@ impl Toolkit {
 
         self.refuse_writes_without_a_sandbox()?;
 
-        let path = fs::resolve_for_write(
-            &Self::absolute(&cwd, text_arg(input, "path")?)?,
-            &active.roots,
-        )?;
-
         // Before anything is said about what was read: a protected path is refused as such.
-        fs::refuse_protected(&path, &active.confinement.write_rules(&active.roots))?;
-
+        let path = self.write_target(&cwd, text_arg(input, "path")?)?;
         let exists = std::fs::symlink_metadata(&path).is_ok();
 
         if exists {
@@ -502,34 +580,8 @@ impl Toolkit {
 
         self.refuse_writes_without_a_sandbox()?;
 
-        let path = fs::resolve_for_write(
-            &Self::absolute(&cwd, text_arg(input, "path")?)?,
-            &active.roots,
-        )?;
-
-        fs::refuse_protected(&path, &active.confinement.write_rules(&active.roots))?;
-
-        let current = match fs::read_text(&active.roots, &path)? {
-            // What was read is a lossy copy of a file that is not UTF-8, or no copy at all: writing it back would
-            // damage the file.
-            Contents::Text { text, size }
-                if size <= fs::MAX_FILE_BYTES && !text.contains('\u{FFFD}') =>
-            {
-                text
-            }
-            Contents::Text { size, .. } if size > fs::MAX_FILE_BYTES => {
-                return Err(format!(
-                    "{}: too large to edit (over 1 MiB)",
-                    path.display()
-                ))
-            }
-            _ => {
-                return Err(format!(
-                    "{}: not valid UTF-8 text; edit_file will not change it",
-                    path.display()
-                ))
-            }
-        };
+        let path = self.write_target(&cwd, text_arg(input, "path")?)?;
+        let current = self.editable_text("edit_file", &path)?;
         let was_read = self.was_read(ctx, &path, &current);
         let edited = edit::apply(&current, old, new, all)?;
         let planned = self.plan(
@@ -667,6 +719,7 @@ impl Tool for Builtin {
                     "timeout": { "type": "integer", "minimum": 1, "maximum": 600 },
                 }, "required": ["command"] }),
             ),
+            Kind::Patch => patch::spec_parts(),
         };
 
         ToolSpec {
@@ -679,7 +732,7 @@ impl Tool for Builtin {
     fn kind(&self) -> &'static str {
         match self.kind {
             Kind::Read | Kind::List => "read",
-            Kind::Write | Kind::Edit => "edit",
+            Kind::Write | Kind::Edit | Kind::Patch => "edit",
             Kind::Bash => "execute",
         }
     }
@@ -692,6 +745,7 @@ impl Tool for Builtin {
             Kind::Write => format!("Write {path}"),
             Kind::Edit => format!("Edit {path}"),
             Kind::List => format!("List {}", if path.is_empty() { "." } else { path }),
+            Kind::Patch => patch::title(input),
             Kind::Bash => {
                 let command = input.get("command").and_then(Value::as_str).unwrap_or("");
                 let lines = command.lines().count();
@@ -721,7 +775,7 @@ impl Tool for Builtin {
         }
 
         match self.kind {
-            Kind::Write | Kind::Edit | Kind::Bash => true,
+            Kind::Write | Kind::Edit | Kind::Bash | Kind::Patch => true,
             Kind::List => false,
             // A read is silent, except of a file that usually holds secrets: asked before any read, judged on the name
             // as written and on the real file a link leads to.
@@ -744,8 +798,16 @@ impl Tool for Builtin {
         }
     }
 
+    fn preview(&self, ctx: &Ctx, input: &Value) -> Result<Option<Preview>, String> {
+        match self.kind {
+            Kind::Patch => self.kit.patch_preview(ctx, input),
+            _ => Ok(None),
+        }
+    }
+
     fn run(&self, ctx: &Ctx, input: Value, cancel: &AtomicBool) -> Result<String, String> {
         match self.kind {
+            Kind::Patch => self.kit.apply_patch(ctx, &input),
             Kind::Read => self.kit.read_file(ctx, &input),
             Kind::Write => self.kit.write_file(ctx, &input),
             Kind::Edit => self.kit.edit_file(ctx, &input),
@@ -777,5 +839,38 @@ mod tests {
         }
 
         assert!(Toolkit::absolute(cwd, "src/main.rs").is_ok());
+    }
+
+    fn names(arms: Arms) -> Vec<String> {
+        Toolkit::with_arms(Err("no policy".into()), Scrubber::default(), arms)
+            .tools()
+            .iter()
+            .map(|tool| tool.spec().name)
+            .collect()
+    }
+
+    #[test]
+    fn the_default_tool_list_is_the_five_tools_and_an_arm_adds_its_own() {
+        let five = ["read_file", "write_file", "edit_file", "list", SHELL_TOOL];
+        let mut with_patch = five.to_vec();
+
+        with_patch.push("apply_patch");
+
+        assert_eq!(names(Arms::default()), five);
+        assert_eq!(
+            Toolkit::new(Err("no policy".into()), Scrubber::default())
+                .tools()
+                .len(),
+            5
+        );
+        assert_eq!(names(Arms { s4a: true }), with_patch);
+    }
+
+    #[test]
+    fn an_arm_list_is_read_strictly() {
+        assert_eq!(Arms::parse(None), Ok(Arms::default()));
+        assert_eq!(Arms::parse(Some("")), Ok(Arms::default()));
+        assert_eq!(Arms::parse(Some(" s4a , ")), Ok(Arms { s4a: true }));
+        assert!(Arms::parse(Some("s4a,s9z")).unwrap_err().contains("s9z"));
     }
 }

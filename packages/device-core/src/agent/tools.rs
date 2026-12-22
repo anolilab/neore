@@ -16,6 +16,34 @@ pub struct Ctx {
     pub cwd: String,
     /// Plan mode: describe changes, make none.
     pub read_only: bool,
+    /// What the person said yes to: the digest of the [`Preview`] they were shown (empty when the tool showed none).
+    /// `None` when no question was asked. A tool whose preview shows what it will change runs only against that digest.
+    pub approved: Option<String>,
+}
+
+/// What a permission request shows besides the call's input: the files a call names and what changes in each. Built from
+/// the files as they are when the question is asked.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Preview {
+    /// What changes, one entry per file.
+    pub content: Vec<Shown>,
+    /// Identifies the plan the content was made from; the call runs only if it still plans the same.
+    pub digest: String,
+    /// The files the call names, as absolute paths.
+    pub locations: Vec<String>,
+}
+
+/// One file's change as the person reads it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Shown {
+    /// The whole file before (`None` for one that is made) and after: an ACP `diff`, which a client takes for the whole file.
+    Diff {
+        new: String,
+        old: Option<String>,
+        path: String,
+    },
+    /// The places that change, as text: for a file too large to show whole.
+    Text(String),
 }
 
 pub trait Tool: Send + Sync {
@@ -34,6 +62,13 @@ pub trait Tool: Send + Sync {
     /// Whether this call is asked about first, as an ACP permission request. A tool that answers `false` runs at once.
     fn needs_permission(&self, _ctx: &Ctx, _input: &Value) -> bool {
         true
+    }
+
+    /// What the person is shown of this call beside its input, when the call changes files: the paths it names, so a
+    /// client can judge each, and the change in each. `Ok(None)` for a call that has nothing to add; `Err` with the
+    /// reasons when the call cannot be made, so that nobody is asked about it.
+    fn preview(&self, _ctx: &Ctx, _input: &Value) -> Result<Option<Preview>, String> {
+        Ok(None)
     }
 
     /// Runs the call, on a thread of its own. `cancel` is set when the turn is cancelled.

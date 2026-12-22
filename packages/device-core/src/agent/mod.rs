@@ -33,6 +33,7 @@
 //! | `NEORE_AGENT_PRICE` | `<input>,<output>` US dollars per million tokens: the only price a cost is computed from when the provider's list gives none |
 //! | `NEORE_AGENT_CONTEXT` | the context size in tokens reported when the provider's list gives none (default 128000) |
 //! | `NEORE_AGENT_RECORD` | a file to which every request and reply is written as JSON lines, scrubbed ([`replay`]) |
+//! | `NEORE_AGENT_ARMS` | a comma list of tool arms to switch on, none by default (`s4a`: `apply_patch`); an unknown name ends the start. Set by whoever starts the agent: the eval |
 //!
 //! Without a provider the handshake still works and `session/new` fails with the ACP code `-32000` (signed out). A base
 //! URL with a login, a query or a fragment is refused at start, and its text is never printed. A provider's error
@@ -76,8 +77,8 @@ pub use replay::Recording;
 #[cfg(any(test, feature = "test-support"))]
 pub use replay::Replay;
 pub use secrets::Scrubber;
-pub use toolkit::Toolkit;
-pub use tools::{Ctx, Tool};
+pub use toolkit::{Arms, Toolkit};
+pub use tools::{Ctx, Preview, Shown, Tool};
 
 /// The configuration the process's variables describe.
 fn config_from(vars: &Vars) -> Result<Config, String> {
@@ -245,7 +246,17 @@ pub fn main() -> ExitCode {
     }
 
     let scrubber = Scrubber::new(vars.secret_values());
-    let kit = Toolkit::new(resolved, scrubber.clone());
+    // Arms are the starter's: a name this build does not know ends the start (an eval must not run the baseline under a
+    // feature's name).
+    let arms = match Arms::parse(vars.get(Arms::VARIABLE).as_deref()) {
+        Ok(arms) => arms,
+        Err(reason) => {
+            eprintln!("neore-host agent: {reason}");
+
+            return ExitCode::from(2);
+        }
+    };
+    let kit = Toolkit::with_arms(resolved, scrubber.clone(), arms);
     let mut config = match config_from(&vars) {
         Ok(config) => config,
         Err(reason) => {

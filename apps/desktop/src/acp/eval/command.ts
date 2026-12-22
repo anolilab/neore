@@ -15,6 +15,7 @@
  * | `EVAL_ACP_COMPARE` | `baselineId,featureId`: also run rule 6 between two arms (a dry run compares its own two) |
  * | `EVAL_ACP_PROMPT_TIMEOUT_MS` | how long one prompt may run, default 10 minutes |
  * | `EVAL_ACP_AGENT_KIND` | dry: `first-party` runs Neore's own agent (`neore-host agent`) through the core's spawn plan against a scripted model, instead of the fake agent |
+ * | `EVAL_ACP_ARM` | dry first-party run (see `EVAL_ACP_AGENT_KIND`): a tool arm (`s4a`, `arms.ts`) to run beside the agent without it, and compared with it by rule 6. A live run names arms in its agents file |
  * | `EVAL_ACP_HOST_BUNDLE` | the folder with `neore-host` and its `manifest.json` (default `NEORE_HOST_BUNDLE`, then `apps/desktop/host-bundle`) |
  * | `EVAL_ACP_NETWORK` | the first-party agent's shell network tier: `off` (default), `dependencies` or `on` |
  * | `EVAL_ACP_ALLOW_UNCONFINED` | `1`: where this machine has no shell sandbox, run the first-party agent's commands unconfined anyway ("Require sandbox" off). The file records it |
@@ -22,9 +23,11 @@
 import { readFileSync } from "node:fs";
 
 import { agentSupported } from "../agent-platform";
+import type { ArmName } from "./arms";
+import { ARM_NAMES, describeArm, isArmName } from "./arms";
 import type { BaselineFile } from "./baseline";
 import { buildBaseline, writeBaseline } from "./baseline";
-import { dryArms, dryFirstPartyArm } from "./dry-run";
+import { armIdOf, dryArmPair, dryArms, dryFirstPartyArm } from "./dry-run";
 import type { CoreLoader, FirstPartySettings } from "./first-party";
 import { hostBundleFrom, isNetworkTier, NETWORK_TIERS } from "./first-party";
 import { armOf, parseLiveAgents } from "./live";
@@ -78,6 +81,8 @@ export const selectTasks = (tasks: ReadonlyArray<EvalTask>, selection: string | 
 
 /** What a mode decides: its arms, its budget, whether a missing cost stops it, and whether an invalid baseline fails it. */
 interface ModeSettings {
+    /** The tool arm the run compares with the agent as it is, when it was asked to. */
+    arm?: ArmName;
     arms: EvalArm[];
     budget: RunBudget;
     comparison: { baseline: string; feature: string } | undefined;
@@ -104,6 +109,23 @@ const firstPartySettings = (env: NodeJS.ProcessEnv, loadCore: CoreLoader | undef
     };
 };
 
+/** The tool arm a dry run was asked to compare, when it was asked for one: an arm is a tool of Neore's own agent, so it needs the first-party dry run. */
+const armChosen = (chosen: string | undefined, kind: string | undefined): ArmName | undefined => {
+    if (chosen === undefined || chosen === "") {
+        return undefined;
+    }
+
+    if (kind !== "first-party") {
+        throw new Error("EVAL_ACP_ARM goes with the first-party dry run (EVAL_ACP_AGENT_KIND): an arm is a tool of Neore's own agent");
+    }
+
+    if (!isArmName(chosen)) {
+        throw new Error(`EVAL_ACP_ARM is ${ARM_NAMES.join(", ")}`);
+    }
+
+    return chosen;
+};
+
 /** A dry run has defaults for everything; a live one spends money, so it takes nothing for granted: its agents and both budgets are named. */
 const resolveMode = (env: NodeJS.ProcessEnv, loadCore: CoreLoader | undefined, platform: NodeJS.Platform): ModeSettings => {
     const mode = env.EVAL_ACP_MODE ?? "dry";
@@ -112,6 +134,19 @@ const resolveMode = (env: NodeJS.ProcessEnv, loadCore: CoreLoader | undefined, p
 
     if (mode === "dry") {
         const kind = env.EVAL_ACP_AGENT_KIND;
+        const arm = armChosen(env.EVAL_ACP_ARM, kind);
+
+        if (arm !== undefined) {
+            // The agent as it is and with the arm on: two real agents, one scripted model each, compared by rule 6 on the arm's set.
+            return {
+                arm,
+                arms: dryArmPair(arm, firstPartySettings(env, loadCore, platform)),
+                budget: { maxCostUsd, maxRuns: maxRuns ?? 5000 },
+                comparison: { baseline: "first-party", feature: armIdOf(arm) },
+                refuseInvalid: false,
+                requireCost: true,
+            };
+        }
 
         if (kind === "first-party") {
             // The real agent and the real start path; only the model is scripted. It requires a cost as a live run does, so the stop on a missing cost is exercised.
@@ -139,6 +174,10 @@ const resolveMode = (env: NodeJS.ProcessEnv, loadCore: CoreLoader | undefined, p
 
     if (mode !== "live") {
         throw new Error("EVAL_ACP_MODE is dry or live");
+    }
+
+    if (env.EVAL_ACP_ARM !== undefined && env.EVAL_ACP_ARM !== "") {
+        throw new Error('EVAL_ACP_ARM is for the first-party dry run: a live run names its arms in the agents file ("arms": ["s4a"] on a first-party entry)');
     }
 
     if (maxRuns === undefined || maxCostUsd === undefined || env.EVAL_ACP_AGENTS === undefined) {
@@ -268,6 +307,10 @@ const runPrepared = async (settings: ModeSettings, config: EvalConfig, prepared:
 
     for (const line of factLines(agents)) {
         log(line);
+    }
+
+    if (settings.arm !== undefined) {
+        log(describeArm(settings.arm));
     }
 
     log(`${mode} run: ${String(plannedRuns(config))} runs (${String(tasks.length)} tasks x ${String(settings.arms.length)} arms x ${String(runs)} runs)`);

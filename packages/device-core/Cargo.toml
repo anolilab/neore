@@ -67,6 +67,11 @@ required-features = ["agent"]
 name = "agent_guard"
 required-features = ["agent"]
 
+# The `apply_patch` arm: off by default, all or none, confined like the other file tools, shown as a diff.
+[[test]]
+name = "agent_patch"
+required-features = ["agent"]
+
 [[test]]
 name = "agent_session"
 required-features = ["agent"]

@@ -11,15 +11,17 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { armEnvironment, ARMS, ARMS_VARIABLE, describeArm, parseArms } from "./arms";
 import { buildBaseline } from "./baseline";
 import { evalCommand } from "./command";
 import type { CoreSeam, FirstPartyOptions } from "./first-party";
 import { firstPartyArm, hostBundleFrom } from "./first-party";
 import { armOf, parseLiveAgents } from "./live";
 import type { AgentFacts, RunRecord } from "./runner";
-import { scriptOf } from "./scripted-model";
-import { loadTasks } from "./tasks";
+import { PATCH_TOOL, patchScriptOf, scriptOf } from "./scripted-model";
+import { loadTasks, tasksOfSet } from "./tasks";
 import { failureOf, required } from "./test-support";
+import { prepareWorkdir, removeWorkdir } from "./workspace";
 
 const PLANTED = "sk-test-planted";
 const tasks = loadTasks();
@@ -485,6 +487,7 @@ describe("the baseline file records how the agent was started", () => {
         expect(file.agents).toEqual([
             {
                 firstParty: {
+                    arms: [],
                     endpointHost: "127.0.0.1:9",
                     modelRoute: "openai:a-model",
                     priceUsdPerMillion: { input: 3, output: 15 },
@@ -641,5 +644,116 @@ describe("the scripted model's script", () => {
         expect(script.slice(0, 2).map((step) => step.tool)).toEqual(["list", "shell"]);
         expect(script.slice(2).map((step) => step.tool)).toEqual(script.slice(2).map((_, index) => (index % 2 === 0 ? "read_file" : "write_file")));
         expect(script.length).toBeGreaterThan(3);
+    });
+});
+
+// ---- the s4a arm ------------------------------------------------------------------------------------------------------------
+
+describe("a tool arm is declared once, off by default, and carried to the agent as the starter's variable", () => {
+    it("names its set, its metrics and its bar from the plan: the tagged s4a tasks, turns and tokens, 10%", () => {
+        expect(ARMS.s4a).toEqual({ metrics: ["turns", "tokens"], set: "s4a" });
+        expect(describeArm("s4a")).toContain("judged on the s4a tasks against a bar of 10%");
+        expect(tasksOfSet(tasks, ARMS.s4a.set).length).toBeGreaterThanOrEqual(4);
+        expect(tasksOfSet(tasks, "s4a").every((entry) => entry.id.startsWith("s4a-"))).toBe(true);
+    });
+
+    it("reads a list of arms strictly", () => {
+        expect(parseArms(undefined, "x")).toEqual([]);
+        expect(parseArms(["s4a"], "x")).toEqual(["s4a"]);
+        expect(() => parseArms(["s9z"], "x")).toThrow("no arm named s9z");
+        expect(() => parseArms(["s4a", "s4a"], "x")).toThrow("twice");
+        expect(() => parseArms("s4a", "x")).toThrow("list of arm names");
+    });
+
+    it("adds no variable for no arm, so the default start is exactly as before, and one list for the arms named", async () => {
+        expect(armEnvironment(undefined)).toEqual({});
+        expect(armEnvironment([])).toEqual({});
+
+        const off = new FakeCore();
+        const offArm = armWith(off);
+        const offStart = await offArm.spawn({ run: 1, seed: 1, task, workdir: scratchFolder("neore-eval-work-") });
+
+        expect(offStart.plan.env).not.toHaveProperty(ARMS_VARIABLE);
+        const offFacts = await offArm.prepare();
+
+        expect(offFacts.firstParty?.arms).toEqual([]);
+
+        const on = new FakeCore();
+        const onArm = armWith(on, { arms: ["s4a"] });
+        const onStart = await onArm.spawn({ run: 1, seed: 1, task, workdir: scratchFolder("neore-eval-work-") });
+
+        // In the plan's environment (as the model is), never in the core's variables, which a person's own settings share.
+        expect(onStart.plan.env[ARMS_VARIABLE]).toBe("s4a");
+        expect(on.variables).not.toHaveProperty(ARMS_VARIABLE);
+        const onFacts = await onArm.prepare();
+
+        expect(onFacts.firstParty?.arms).toEqual(["s4a"]);
+        await offArm.close?.();
+        await onArm.close?.();
+    });
+
+    it("takes arms from an agents file entry, and refuses a name it does not know", () => {
+        const entry = (arms: unknown) => JSON.stringify({ agents: [{ arms, id: "neore", kind: "first-party", route: { keyEnv: "MY_KEY", model: "m", price: [1, 2], provider: "anthropic" } }] });
+
+        expect(parseLiveAgents(entry(["s4a"]))[0]).toMatchObject({ arms: ["s4a"] });
+        expect(parseLiveAgents(entry(undefined))[0]).not.toHaveProperty("arms");
+        expect(() => parseLiveAgents(entry(["nope"]))).toThrow("no arm named nope");
+    });
+
+    it("refuses an arm it would otherwise ignore: on a command entry of the agents file, and EVAL_ACP_ARM in a live run", async () => {
+        const command = JSON.stringify({ agents: [{ args: [], arms: ["s4a"], command: "an-agent", envNames: [], id: "someone" }] });
+
+        expect(() => parseLiveAgents(command)).toThrow("arms are tools of Neore's own agent");
+        await expect(evalCommand({ EVAL_ACP_ARM: "s4a", EVAL_ACP_MODE: "live" })).rejects.toThrow('names its arms in the agents file ("arms"');
+    });
+
+    it("is chosen by EVAL_ACP_ARM, for the first-party dry run only", async () => {
+        await expect(evalCommand({ EVAL_ACP_ARM: "s4a" })).rejects.toThrow("goes with the first-party dry run");
+        await expect(evalCommand({ EVAL_ACP_AGENT_KIND: "first-party", EVAL_ACP_ARM: "nope" })).rejects.toThrow("EVAL_ACP_ARM is s4a");
+    });
+});
+
+describe("the scripted model's patch script", () => {
+    const s4aTasks = tasksOfSet(tasks, "s4a");
+
+    it("lists, runs one command, then changes every file of the reference answer in ONE patch, with no read first", () => {
+        for (const entry of s4aTasks) {
+            const work = prepareWorkdir(entry);
+
+            try {
+                const script = patchScriptOf(entry, work);
+
+                expect(script.map((step) => step.tool), entry.id).toEqual(["list", "shell", PATCH_TOOL]);
+                expect(script.length).toBeLessThan(scriptOf(entry).length);
+            } finally {
+                removeWorkdir(work);
+            }
+        }
+    });
+
+    it("names, for each file the working copy has, the working copy's own text as what the edit replaces", () => {
+        for (const entry of s4aTasks) {
+            const work = prepareWorkdir(entry);
+
+            try {
+                const patch = required(
+                    patchScriptOf(entry, work).find((step) => step.tool === PATCH_TOOL),
+                    "a patch step",
+                );
+                const { changes } = patch.arguments as { changes: { content?: string; edits?: { new_string: string; old_string: string }[]; path: string }[] };
+
+                for (const change of changes) {
+                    const file = path.join(work, change.path);
+
+                    if (change.content === undefined) {
+                        expect(readFileSync(file, "utf8"), `${change.path} is what the edit names`).toBe(required(change.edits, "edits")[0].old_string);
+                    } else {
+                        expect(existsSync(file), `${change.path} is new`).toBe(false);
+                    }
+                }
+            } finally {
+                removeWorkdir(work);
+            }
+        }
     });
 });

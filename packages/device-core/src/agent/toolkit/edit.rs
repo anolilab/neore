@@ -7,6 +7,24 @@ const CLOSE_LINES: usize = 3;
 const CONTEXT: usize = 2;
 /// The least similarity (0 to 1) of a line to be called close.
 const CLOSE_ENOUGH: f64 = 0.5;
+/// The most a text may grow to while an edit is made (a patch of several edits may pass the file limit midway and shrink
+/// again, but never this far: one `replace_all` of one character by a long text would otherwise need gigabytes).
+pub const MAX_WORKING_BYTES: usize = 4 * 1024 * 1024;
+/// The most characters the approximate match compares before it gives up: the cost is the product of the sizes of the file
+/// and of `old_string`, and a person is waiting.
+const NEAR_WORK_LIMIT: usize = 20_000_000;
+
+/// `Err` when a text that would be `projected` bytes after replacing `places` places passes [`MAX_WORKING_BYTES`].
+fn within_working_limit(projected: usize, places: usize) -> Result<(), String> {
+    if projected > MAX_WORKING_BYTES {
+        return Err(format!(
+            "the replacement would make the text larger than {} MiB (over {places} place(s)); split it into smaller edits",
+            MAX_WORKING_BYTES / (1024 * 1024)
+        ));
+    }
+
+    Ok(())
+}
 
 pub struct Edited {
     pub text: String,
@@ -41,6 +59,14 @@ pub fn apply(content: &str, old: &str, new: &str, all: bool) -> Result<Edited, S
         }
     };
     let starts: Vec<usize> = work.match_indices(&old).map(|(at, _)| at).collect();
+
+    let places = starts.len().max(1);
+
+    within_working_limit(
+        work.len()
+            .saturating_add(places.saturating_mul(new.len().saturating_sub(old.len()))),
+        places,
+    )?;
 
     match starts.len() {
         1 => Ok(Edited {
@@ -106,14 +132,22 @@ fn near(work: &str, old: &str, new: &str, all: bool) -> Result<Edited, String> {
     let wanted: Vec<char> = normalised(old).into_iter().map(|(c, ..)| c).collect();
     let haystack = normalised(work);
     let mut found: Vec<(usize, usize)> = Vec::new();
-    let mut at = 0;
+    let (mut at, mut compared) = (0, 0usize);
 
     while !wanted.is_empty() && at + wanted.len() <= haystack.len() {
-        if haystack[at..at + wanted.len()]
+        let same = haystack[at..]
             .iter()
-            .map(|(c, ..)| *c)
-            .eq(wanted.iter().copied())
-        {
+            .zip(&wanted)
+            .take_while(|((c, ..), wanted)| c == *wanted)
+            .count();
+
+        compared += same + 1;
+
+        if compared > NEAR_WORK_LIMIT {
+            return Err("old_string was not found exactly, and looking for a close match in a text and an old_string this large was given up; use a shorter old_string (a few lines) or read the file again".into());
+        }
+
+        if same == wanted.len() {
             found.push((haystack[at].1, haystack[at + wanted.len() - 1].2));
             at += wanted.len();
         } else {
@@ -122,6 +156,13 @@ fn near(work: &str, old: &str, new: &str, all: bool) -> Result<Edited, String> {
     }
 
     if found.len() == 1 || (all && !found.is_empty()) {
+        let removed: usize = found.iter().map(|(start, end)| end - start).sum();
+
+        within_working_limit(
+            (work.len() - removed).saturating_add(found.len().saturating_mul(new.len())),
+            found.len(),
+        )?;
+
         let mut text = String::with_capacity(work.len());
         let mut from = 0;
 
@@ -329,6 +370,33 @@ mod tests {
             .err()
             .unwrap()
             .contains("already present"));
+    }
+
+    #[test]
+    fn a_replacement_that_would_pass_the_working_limit_is_refused_before_it_is_made() {
+        let text = "a".repeat(1000);
+        let long = "b".repeat(MAX_WORKING_BYTES / 500);
+        let error = apply(&text, "a", &long, true).err().unwrap();
+
+        assert!(error.contains("larger than 4 MiB"), "{error}");
+        // The same through the approximate match, which also replaces every place.
+        let near = apply(&"“a” ".repeat(1000), "\"a\"", &long, true)
+            .err()
+            .unwrap();
+
+        assert!(near.contains("larger than 4 MiB"), "{near}");
+        assert!(apply(&text, "a", "bb", true).is_ok());
+    }
+
+    #[test]
+    fn the_approximate_match_gives_up_on_a_text_and_an_old_string_that_are_too_large_and_says_so() {
+        let file = "x".repeat(4_000_000);
+        let old = format!("{}!", "x".repeat(40_000));
+        let started = std::time::Instant::now();
+        let error = apply(&file, &old, "y", false).err().unwrap();
+
+        assert!(error.contains("given up"), "{error}");
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
     }
 
     #[test]

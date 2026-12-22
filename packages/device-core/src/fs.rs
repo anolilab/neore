@@ -21,6 +21,7 @@ use serde_json::{json, Value};
 
 use crate::media::{self, Kind};
 
+pub mod batch;
 pub mod writer;
 
 /// Largest file `fs_read` opens and `fs_write` writes.
@@ -137,6 +138,8 @@ enum Open {
     /// Like `Overwrite`, but the file is opened without truncating and refused when it has more than one hard link
     /// (checked on the open handle, so a link added since planning is seen); only then is it emptied.
     OverwriteUnlinked,
+    /// An existing file opened for writing and not changed: the way to learn that a write would be allowed. Never creates.
+    Probe,
 }
 
 /// What a caller may add to a write; the default is the chat-side tools' behaviour, unchanged.
@@ -345,6 +348,7 @@ mod confined {
             Open::Create => libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL,
             Open::Overwrite => libc::O_WRONLY | libc::O_CREAT | libc::O_TRUNC,
             Open::OverwriteUnlinked => libc::O_WRONLY | libc::O_CREAT,
+            Open::Probe => libc::O_WRONLY,
         };
         let file = openat(dir.as_raw_fd(), name, flags).map(File::from)?;
 
@@ -361,6 +365,47 @@ mod confined {
         }
 
         Ok(file)
+    }
+
+    /// Removes the regular file `path` through the confined walk to its folder: a folder swapped for a link since the path
+    /// was resolved fails the walk, so a name in another folder is never removed.
+    pub fn remove_file(roots: &[PathBuf], path: &Path) -> io::Result<()> {
+        let (parent, name) = path
+            .parent()
+            .zip(path.file_name())
+            .ok_or_else(outside_roots)?;
+        let dir = open_dir(roots, parent, false)?;
+        let name = CString::new(name.as_bytes())
+            .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+        // SAFETY: an all-zero `stat` is a valid out-parameter; `fstatat` fills it.
+        let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+
+        // SAFETY: `dir` is open and `name` is NUL-terminated.
+        if unsafe {
+            libc::fstatat(
+                dir.as_raw_fd(),
+                name.as_ptr(),
+                &mut stat,
+                libc::AT_SYMLINK_NOFOLLOW,
+            )
+        } != 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+
+        if stat.st_mode & libc::S_IFMT != libc::S_IFREG {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "is no longer a plain file",
+            ));
+        }
+
+        // SAFETY: as above.
+        if unsafe { libc::unlinkat(dir.as_raw_fd(), name.as_ptr(), 0) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+
+        Ok(())
     }
 
     /// A folder opened by [`open_dir`] and read through that descriptor.
@@ -685,6 +730,13 @@ mod confined {
                 with_content(file, roots, GENERIC_READ)
             }
             Open::Create => create(roots, path),
+            Open::Probe => {
+                let file = options(true).open(path)?;
+
+                confirm(&file, roots)?;
+
+                with_content(file, roots, GENERIC_WRITE)
+            }
             // The file is opened without truncating, confirmed inside a root, and its link count is read from the open handle
             // (a link added since planning is seen); only a file with exactly one name is emptied.
             Open::OverwriteUnlinked => match options(true).open(path) {
@@ -743,19 +795,9 @@ mod confined {
     }
 
     /// Deletes the file `file` is open on, through a delete-capable reopen of that same file object, never by path
-    /// (a path could name another file by now). If the reopen is refused the empty file is left behind and logged;
-    /// the call is refused either way.
-    fn remove_through_handle(file: &File) {
-        let reopened = match reopen(file, DELETE, FILE_FLAG_OPEN_REPARSE_POINT) {
-            Ok(reopened) => reopened,
-            Err(error) => {
-                eprintln!(
-                    "[device-core] could not remove a file created outside the shared folders: {error}"
-                );
-
-                return;
-            }
-        };
+    /// (a path could name another file by now).
+    fn delete_through_handle(file: &File) -> io::Result<()> {
+        let reopened = reopen(file, DELETE, FILE_FLAG_OPEN_REPARSE_POINT)?;
         let disposition = FILE_DISPOSITION_INFO { DeleteFile: 1 };
 
         // SAFETY: the handle is open and the buffer is a `FILE_DISPOSITION_INFO` of the size passed.
@@ -769,11 +811,31 @@ mod confined {
         };
 
         if marked == 0 {
+            return Err(io::Error::last_os_error());
+        }
+
+        Ok(())
+    }
+
+    /// [`delete_through_handle`] for a file that was just created outside the roots: if it cannot be removed the empty
+    /// file is left behind and logged; the call is refused either way.
+    fn remove_through_handle(file: &File) {
+        if let Err(error) = delete_through_handle(file) {
             eprintln!(
-                "[device-core] could not mark a file created outside the shared folders for deletion: {}",
-                io::Error::last_os_error()
+                "[device-core] could not remove a file created outside the shared folders: {error}"
             );
         }
+    }
+
+    /// Removes the regular file `path` through a handle that was confirmed to be inside a root and not a link.
+    pub fn remove_file(roots: &[PathBuf], path: &Path) -> io::Result<()> {
+        let file = options(true)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+            .open(path)?;
+
+        confirm(&file, roots)?;
+
+        delete_through_handle(&file)
     }
 
     /// Lists the folder through the handle that was checked, so there is no second path to resolve. The directory
@@ -1345,6 +1407,33 @@ pub fn refuse_protected(path: &Path, rules: &WriteRules) -> Result<(), String> {
     }
 }
 
+/// The file `write_with` writes: made new (`!overwrite`), or opened and emptied, refusing a hard-linked one when the rules
+/// say so. Confined as every open here is.
+pub(crate) fn open_for_write(
+    roots: &[PathBuf],
+    path: &Path,
+    overwrite: bool,
+    rules: &WriteRules,
+) -> io::Result<fs::File> {
+    let how = match (overwrite, rules.refuse_hard_links) {
+        (true, true) => Open::OverwriteUnlinked,
+        (true, false) => Open::Overwrite,
+        (false, _) => Open::Create,
+    };
+
+    confined::open_file(roots, path, how)
+}
+
+/// An existing file opened for writing and left as it is, through the confined walk: whether a write could open it.
+pub(crate) fn open_probe(roots: &[PathBuf], path: &Path) -> io::Result<fs::File> {
+    confined::open_file(roots, path, Open::Probe)
+}
+
+/// Removes the regular file `path`, through the confined walk. For a file this process created and must take back.
+pub(crate) fn remove_created(roots: &[PathBuf], path: &Path) -> io::Result<()> {
+    confined::remove_file(roots, path)
+}
+
 /// [`write`] with the caller's extra rules. The path is the canonical one the planner resolved.
 pub fn write_with(
     roots: &[PathBuf],
@@ -1359,17 +1448,13 @@ pub fn write_with(
 
     refuse_protected(path, rules)?;
 
-    let how = match (overwrite, rules.refuse_hard_links) {
-        (true, true) => Open::OverwriteUnlinked,
-        (true, false) => Open::Overwrite,
-        (false, _) => Open::Create,
-    };
-    let mut file = confined::open_file(roots, path, how).map_err(|error| match error.kind() {
-        io::ErrorKind::AlreadyExists => {
-            "the file exists; pass overwrite: true to replace it".to_owned()
-        }
-        _ => error.to_string(),
-    })?;
+    let mut file =
+        open_for_write(roots, path, overwrite, rules).map_err(|error| match error.kind() {
+            io::ErrorKind::AlreadyExists => {
+                "the file exists; pass overwrite: true to replace it".to_owned()
+            }
+            _ => error.to_string(),
+        })?;
 
     file.write_all(content.as_bytes())
         .map_err(|error| error.to_string())?;
