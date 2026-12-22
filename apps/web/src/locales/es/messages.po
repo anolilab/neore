@@ -12056,6 +12056,10 @@ msgstr "Diseñar un sistema o un cambio que abarca varias partes."
 msgid "Desktop"
 msgstr "Escritorio"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Desktop (1280 px)"
+msgstr "Escritorio (1280 px)"
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "destructive"
 msgstr "destructiva"
@@ -16448,6 +16452,10 @@ msgstr "Ojo de pez"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Fisheye, extreme distortion"
 msgstr "Ojo de pez, distorsión extrema"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Fit panel"
+msgstr "Ajustar al panel"
 
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 #: src/features/workflow/hooks/use-canvas-aria-labels.ts
@@ -27717,6 +27725,10 @@ msgstr "La información personal ahora está visible"
 msgid "Personalization"
 msgstr "Personalización"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Phone (390 px)"
+msgstr "Teléfono (390 px)"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Phone number ID from WhatsApp > API Setup"
 msgstr "Phone number ID de WhatsApp > API Setup"
@@ -28440,6 +28452,10 @@ msgstr "Vista previa de las capacidades de razonamiento de nueva generación"
 #: src/features/marketing/data/models-data.ts
 msgid "Preview of next-generation capabilities"
 msgstr "Vista previa de las capacidades de nueva generación"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Preview width"
+msgstr "Ancho de la vista previa"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Preview: {label}"
@@ -36046,6 +36062,10 @@ msgstr "Con el tabulador llega a los botones de zoom; después, más y menos amp
 #: ../../packages/ui/src/lib/tiptap-table-bubble.tsx
 msgid "Table"
 msgstr "Tabla"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Tablet (768 px)"
+msgstr "Tableta (768 px)"
 
 #: src/features/chat/tags/thread-tags-menu.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx

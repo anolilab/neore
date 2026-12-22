@@ -12056,6 +12056,10 @@ msgstr "Projetar um sistema ou uma alteração que abrange várias partes."
 msgid "Desktop"
 msgstr "Desktop"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Desktop (1280 px)"
+msgstr "Computador (1280 px)"
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "destructive"
 msgstr "destrutiva"
@@ -16448,6 +16452,10 @@ msgstr "Olho de peixe"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Fisheye, extreme distortion"
 msgstr "Olho de peixe, distorção extrema"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Fit panel"
+msgstr "Ajustar ao painel"
 
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 #: src/features/workflow/hooks/use-canvas-aria-labels.ts
@@ -27717,6 +27725,10 @@ msgstr "Suas informações pessoais agora estão visíveis"
 msgid "Personalization"
 msgstr "Personalização"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Phone (390 px)"
+msgstr "Telemóvel (390 px)"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Phone number ID from WhatsApp > API Setup"
 msgstr "Phone number ID em WhatsApp > API Setup"
@@ -28440,6 +28452,10 @@ msgstr "Prévia dos recursos de raciocínio de nova geração"
 #: src/features/marketing/data/models-data.ts
 msgid "Preview of next-generation capabilities"
 msgstr "Prévia dos recursos de nova geração"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Preview width"
+msgstr "Largura da pré-visualização"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Preview: {label}"
@@ -36046,6 +36062,10 @@ msgstr "Use Tab para ir aos botões de zoom; então mais e menos dão zoom, zero
 #: ../../packages/ui/src/lib/tiptap-table-bubble.tsx
 msgid "Table"
 msgstr "Tabela"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Tablet (768 px)"
+msgstr "Tablet (768 px)"
 
 #: src/features/chat/tags/thread-tags-menu.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx

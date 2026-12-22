@@ -12056,6 +12056,10 @@ msgstr "设计涉及多个部分的系统或更改。"
 msgid "Desktop"
 msgstr "桌面"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Desktop (1280 px)"
+msgstr "桌面 (1280 px)"
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "destructive"
 msgstr "破坏性"
@@ -16448,6 +16452,10 @@ msgstr "鱼眼"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Fisheye, extreme distortion"
 msgstr "鱼眼，极度畸变"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Fit panel"
+msgstr "适应面板"
 
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 #: src/features/workflow/hooks/use-canvas-aria-labels.ts
@@ -27717,6 +27725,10 @@ msgstr "个人信息已显示"
 msgid "Personalization"
 msgstr "个性化"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Phone (390 px)"
+msgstr "手机 (390 px)"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Phone number ID from WhatsApp > API Setup"
 msgstr "WhatsApp > API Setup 中的电话号码 ID"
@@ -28440,6 +28452,10 @@ msgstr "预览新一代推理能力"
 #: src/features/marketing/data/models-data.ts
 msgid "Preview of next-generation capabilities"
 msgstr "预览新一代能力"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Preview width"
+msgstr "预览宽度"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Preview: {label}"
@@ -36046,6 +36062,10 @@ msgstr "按 Tab 键移到缩放按钮，然后用加号和减号缩放，0 重�
 #: ../../packages/ui/src/lib/tiptap-table-bubble.tsx
 msgid "Table"
 msgstr "表格"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Tablet (768 px)"
+msgstr "平板 (768 px)"
 
 #: src/features/chat/tags/thread-tags-menu.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
