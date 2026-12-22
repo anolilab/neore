@@ -36,6 +36,8 @@ const state = vi.hoisted(() => {
         memoryReads: [] as string[],
         memoryRows: [] as Record<string, unknown>[],
         mutations: [] as { args: unknown; path: string }[],
+        /** Runs when the bot keys are read: a pairing reset that lands during that read. */
+        onKeyRead: undefined as (() => void) | undefined,
         replyFiles: [] as { filename?: string; key: string; mediaType: string }[],
         runs: [] as Record<string, unknown>[],
         sentMedia: [] as { chatId: string; mediaType: string; platform: string }[],
@@ -183,6 +185,8 @@ const ctx = () =>
                     return {};
                 }
                 case "auth_functions:getDecryptedMessengerKeysQuery": {
+                    state.onKeyRead?.();
+
                     return KEYS;
                 }
                 case "auth_functions:getUserRunPlanQuery": {
@@ -261,6 +265,7 @@ beforeEach(() => {
     state.disclosed = true;
     state.memoryConnection = { platform: "telegram", platformChatId: "chat-1", platformUserId: "contact-1", status: "active", userId: "owner" };
     state.memoryConnectionAfterFirstRead = undefined;
+    state.onKeyRead = undefined;
     state.memoryEnabled = true;
     state.memoryReadError = undefined;
     state.memoryReads = [];
@@ -547,26 +552,56 @@ describe("/memory answer", () => {
 });
 
 describe("/help and /status answers", () => {
-    const answerCommand = async (command: "help" | "status", fields: { inboundAt?: number; platform?: string; platformChatId?: string } = {}) =>
+    const answerCommand = async (
+        command: "help" | "status",
+        fields: { direct?: boolean; directUnknown?: boolean; inboundAt?: number; platform?: string; platformChatId?: string } = {},
+    ) => {
+        if (fields.platform !== undefined) {
+            state.memoryConnection = { ...state.memoryConnection, platform: fields.platform };
+        }
+
         await answerChatCommand(ctx(), {
             command,
             connectionId: "connection-1" as never,
+            direct: fields.direct ?? true,
+            ...(fields.directUnknown !== undefined && { directUnknown: fields.directUnknown }),
             inboundAt: fields.inboundAt ?? NOW - 1000,
             platform: fields.platform ?? "telegram",
             platformChatId: fields.platformChatId ?? "chat-1",
             platformUserId: "contact-1",
             userId: "owner",
         });
+    };
+    const pairedElsewhere = () => {
+        state.memoryConnection = { ...state.memoryConnection, platformChatId: "chat-9" };
+    };
 
-    it("sends /help to the paired contact in any chat, and /status only in the paired chat", async () => {
-        await answerCommand("help", { platformChatId: "group-1" });
-        await answerCommand("status", { platformChatId: "group-1" });
+    it("sends /help to the paired contact in any chat, and /status in the paired one-to-one chat", async () => {
+        await answerCommand("help", { direct: false, platformChatId: "group-1" });
 
         expect(state.sentText).toStrictEqual([{ chatId: "group-1", platform: "telegram", text: expect.stringContaining("/status") }]);
 
         await answerCommand("status");
 
         expect(state.sentText.at(-1)).toStrictEqual({ chatId: "chat-1", platform: "telegram", text: expect.stringContaining("Tools: off") });
+    });
+
+    it.each([
+        ["a group", { direct: false, platformChatId: "group-1" }, "Send /status in your direct chat with this bot"],
+        ["a Discord message that names no chat type", { direct: false, directUnknown: true, platform: "discord" }, "On Discord, /status isn't available"],
+        ["a direct chat that is not the paired one", { direct: true, platformChatId: "chat-2" }, "paired in a different chat"],
+    ])("tells where /status works instead of showing it in %s", async (_case, fields, notice) => {
+        await answerCommand("status", fields);
+
+        expect(state.sentText).toStrictEqual([expect.objectContaining({ text: expect.stringContaining(notice) })]);
+    });
+
+    it("names the bare `status` to Slack, which takes a typed slash for itself", async () => {
+        state.memoryConnection = { ...state.memoryConnection, platform: "slack" };
+
+        await answerCommand("status", { direct: false, platform: "slack" });
+
+        expect(state.sentText).toStrictEqual([{ chatId: "chat-1", platform: "slack", text: expect.stringContaining("Send status in your direct chat") }]);
     });
 
     it.each([
@@ -604,6 +639,33 @@ describe("/help and /status answers", () => {
 
         state.memoryConnection = null;
         await answerCommand(command);
+
+        expect(state.sentText).toStrictEqual([]);
+    });
+
+    it.each([
+        ["/help", "help", {}],
+        ["/status", "status", {}],
+        ["the out-of-chat /status notice", "status", { direct: false, platformChatId: "group-1" }],
+    ] as const)("sends %s nothing when the pairing is reset or moved while the keys are read", async (_case, command, fields) => {
+        state.onKeyRead = pairedElsewhere;
+
+        await answerCommand(command, fields);
+
+        expect(state.sentText).toStrictEqual([]);
+    });
+
+    it("sends /memory nothing when the pairing is reset while the keys are read", async () => {
+        state.onKeyRead = pairedElsewhere;
+
+        await answerMemoryCommand(ctx(), {
+            connectionId: "connection-1" as never,
+            inboundAt: NOW - 1000,
+            platform: "telegram",
+            platformChatId: "chat-1",
+            platformUserId: "contact-1",
+            userId: "owner",
+        });
 
         expect(state.sentText).toStrictEqual([]);
     });

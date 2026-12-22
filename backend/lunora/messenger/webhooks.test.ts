@@ -252,7 +252,7 @@ describe("Telegram through acceptInbound", () => {
         expect(await savedTexts()).toStrictEqual([]);
     });
 
-    it("answers /help in any chat and /status only in the paired chat, never through the model or the thread", async () => {
+    it("hands /help and /status to the command action with what Telegram said of the chat, never to the model or the thread", async () => {
         const connectionId = await connection("telegram", { platformChatId: "77", platformUserId: SENDER });
         const { context, replies, scheduled } = httpContext(KEYS);
         const inGroup = (messageId: number, text: string) =>
@@ -271,29 +271,29 @@ describe("Telegram through acceptInbound", () => {
             expect(await statusOf(send(context, connectionId, body))).toBe(200);
         }
 
-        expect(scheduled().map((entry) => [entry.path, entry.args.command ?? entry.args.text, entry.args.platformChatId])).toStrictEqual([
-            ["messenger_respond:sendChatCommandReply", "help", "77"],
-            ["messenger_respond:sendChatCommandReply", "status", "77"],
-            ["messenger_respond:sendChatCommandReply", "help", "-100"],
-            ["messenger_respond:sendNotice", "Send /status in your direct chat with this bot: how it replies to you is not shown here.", "-100"],
+        // Where `/status` may be answered is decided by the action, from the connection as it reads it.
+        expect(scheduled().map((entry) => [entry.path, entry.args.command, entry.args.platformChatId, entry.args.direct])).toStrictEqual([
+            ["messenger_respond:sendChatCommandReply", "help", "77", true],
+            ["messenger_respond:sendChatCommandReply", "status", "77", true],
+            ["messenger_respond:sendChatCommandReply", "help", "-100", false],
+            ["messenger_respond:sendChatCommandReply", "status", "-100", false],
         ]);
         expect(scheduled()[0]!.args).toMatchObject({ connectionId, platformUserId: SENDER, userId: OWNER });
         expect(replies()).toHaveLength(0);
         expect(await savedTexts()).toStrictEqual([]);
     });
 
-    it("tells an owner paired in another chat where /status works, instead of sending them to the chat they are in", async () => {
-        const connectionId = await connection("telegram", { platformChatId: "-100", platformUserId: SENDER });
-        const { context, scheduled } = httpContext(KEYS);
+    it("moves a chat's thread to the connection its messages now arrive on, so a re-paired bot's tool setting applies", async () => {
+        const first = await connection("telegram", { platformChatId: "77", platformUserId: SENDER });
+        const second = await connection("telegram", { platformChatId: "77", platformUserId: SENDER });
+        const { context } = httpContext(KEYS);
 
-        expect(await statusOf(send(context, connectionId, update(1, NOW_SECONDS, "/status")))).toBe(200);
-        expect(await statusOf(send(context, connectionId, update(2, NOW_SECONDS, "/help")))).toBe(200);
+        await send(context, first, update(1));
+        await send(context, second, update(2));
 
-        // The message is in a private chat, but the bot was paired in a group: no `/status` there, `/help` anywhere.
-        expect(scheduled().map((entry) => [entry.path, entry.args.command ?? entry.args.text])).toStrictEqual([
-            ["messenger_respond:sendNotice", "This bot was paired in a different chat, so how it replies is not shown here."],
-            ["messenger_respond:sendChatCommandReply", "help"],
-        ]);
+        const threads = await harness.run(async (ctx: any) => await ctx.db.query("threads").collect());
+
+        expect(threads.map((thread: { messengerConnectionId: string }) => thread.messengerConnectionId)).toStrictEqual([second]);
     });
 
     it("never answers /help or /status for another sender in the paired chat", async () => {
@@ -539,7 +539,7 @@ describe("Slack through acceptInbound", () => {
         expect(replies()).toHaveLength(2);
     });
 
-    it("asks for the bare `status` in a direct message, since Slack takes a typed slash for itself", async () => {
+    it("hands a mentioned `status` to the command action as a chat that is not known to be one-to-one", async () => {
         const connectionId = await connection("slack", { platformChatId: "D1", platformUserId: SENDER });
         const { context, scheduled } = httpContext(KEYS);
         const mention = JSON.stringify({
@@ -548,8 +548,9 @@ describe("Slack through acceptInbound", () => {
         });
 
         expect(await statusOf(handleSlackWebhook(context, post(mention, await signed(mention)), connectionId))).toBe(200);
-        expect(scheduled().map((entry) => [entry.path, entry.args.text])).toStrictEqual([
-            ["messenger_respond:sendNotice", "Send status in your direct chat with this bot: how it replies to you is not shown here."],
+        // An `app_mention` names no channel type, so it is not one-to-one; the action turns that into the bare-word notice.
+        expect(scheduled().map((entry) => [entry.path, entry.args.command, entry.args.direct])).toStrictEqual([
+            ["messenger_respond:sendChatCommandReply", "status", false],
         ]);
     });
 
@@ -643,18 +644,42 @@ describe("Discord through acceptInbound", () => {
             JSON.stringify({ d: { author: { id: SENDER, username: "ada" }, channel_id: "D1", content, id }, t: "MESSAGE_CREATE" });
         const bodies = [command("i1", "help", 3), command("i2", "status", 1), command("i3", "status", 3), typed("m1", "/help"), typed("m2", "status")];
 
+        const answers: unknown[] = [];
+
         for (const body of bodies) {
-            await handleDiscordWebhook(context, post(body, await signed(pair, body)), connectionId);
+            answers.push(await jsonOf(handleDiscordWebhook(context, post(body, await signed(pair, body)), connectionId)));
         }
 
-        // A typed Discord message names no chat type, so it is never "one-to-one" and `/status` points elsewhere.
-        expect(scheduled().map((entry) => [entry.path, entry.args.command ?? entry.args.text])).toStrictEqual([
-            ["messenger_respond:sendChatCommandReply", "help"],
-            ["messenger_respond:sendChatCommandReply", "status"],
-            ["messenger_respond:sendNotice", "Send /status in your direct chat with this bot: how it replies to you is not shown here."],
-            ["messenger_respond:sendChatCommandReply", "help"],
-            ["messenger_respond:sendNotice", "On Discord, /status isn't available in messages yet."],
+        // A typed Discord message names no chat type (`directUnknown`), so the action never treats it as one-to-one.
+        expect(scheduled().map((entry) => [entry.path, entry.args.command, entry.args.direct, entry.args.directUnknown])).toStrictEqual([
+            ["messenger_respond:sendChatCommandReply", "help", false, undefined],
+            ["messenger_respond:sendChatCommandReply", "status", true, undefined],
+            ["messenger_respond:sendChatCommandReply", "status", false, undefined],
+            ["messenger_respond:sendChatCommandReply", "help", false, true],
+            ["messenger_respond:sendChatCommandReply", "status", false, true],
         ]);
+        // Discord shows a command as failed unless the invocation is answered; a typed message needs no answer.
+        const acknowledged = { data: { content: "Working on it.", flags: 64 }, type: 4 };
+
+        expect(answers).toStrictEqual([acknowledged, acknowledged, acknowledged, { ok: true }, { ok: true }]);
+    });
+
+    it("answers a command interaction on a paused connection like any other request, not as working on it", async () => {
+        const pair = await keyPair();
+        const connectionId = await connection("discord", { platformChatId: "D1", platformUserId: SENDER, status: "paused" });
+        const { context, scheduled } = httpContext(await keysFor(pair));
+        const body = JSON.stringify({
+            channel: { type: 1 },
+            channel_id: "D1",
+            data: { name: "help" },
+            id: "i1",
+            token: "t",
+            type: 2,
+            user: { id: SENDER, username: "ada" },
+        });
+
+        expect(await jsonOf(handleDiscordWebhook(context, post(body, await signed(pair, body)), connectionId))).toStrictEqual({ ok: true });
+        expect(scheduled()).toStrictEqual([]);
     });
 
     it("refuses a correctly signed request replayed outside the window", async () => {

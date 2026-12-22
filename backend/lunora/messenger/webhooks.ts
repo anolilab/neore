@@ -44,10 +44,17 @@ import {
     MEMORY_COMMAND_RATE_LIMITED_NOTICE,
 } from "./lib/memory-command";
 import type { ChatCommand } from "./lib/chat-commands";
-import { parseChatCommand, statusNotice } from "./lib/chat-commands";
+import { isPairedDirectChat, parseChatCommand } from "./lib/chat-commands";
 import type { InboundMessage } from "./lib/types";
 import { isFreshInbound, UNSUPPORTED_CONTENT_NOTICE } from "./lib/types";
-import { discordSignedAt, parseDiscordEvent, validateDiscordSignature } from "./platforms/discord";
+import {
+    DISCORD_APPLICATION_COMMAND,
+    DISCORD_CHANNEL_MESSAGE_RESPONSE,
+    DISCORD_EPHEMERAL,
+    discordSignedAt,
+    parseDiscordEvent,
+    validateDiscordSignature,
+} from "./platforms/discord";
 import { decryptFeishuPayload, parseFeishuEnvelope, validateFeishuSignature } from "./platforms/feishu";
 import { LINE_EVENT_MAX_AGE_MS, parseLineWebhook, validateLineSignature } from "./platforms/line";
 import type { TeamsActivity } from "./platforms/teams";
@@ -126,10 +133,6 @@ export const resolveConnectionAndKeys = async <Key extends string>(
 /** Where a command's reply goes, and what the platform needs to send it. */
 type CommandNotice = NonNullable<AcceptOptions["delivery"]> & { inboundAt: number; platform: MessengerPlatform; platformChatId: string };
 
-/** The paired chat, when the platform says it is one-to-one: the only chat that may show what is private to the owner. */
-const isPairedDirectChat = (message: InboundMessage, connection: Doc<"messengerConnections">): boolean =>
-    message.direct === true && message.chatId === connection.platformChatId;
-
 /**
  * `/memory` from the paired contact: the digest only in the paired chat, and only when the platform says that chat is
  * one-to-one (`direct`), so it never reaches a group; anywhere else a notice only. The action re-checks the pairing.
@@ -146,7 +149,7 @@ const answerMemoryCommand = async (
         await scheduler.runAfter(0, internal.messenger.respond.sendNotice, { ...notice, text, userId: connection.userId });
     };
 
-    if (!isPairedDirectChat(message, connection)) {
+    if (!isPairedDirectChat(message, connection.platformChatId)) {
         await sendNotice(message.directUnknown === true ? MEMORY_COMMAND_DISCORD_MESSAGE_NOTICE : MEMORY_COMMAND_OTHER_CHAT_NOTICE);
 
         return;
@@ -171,8 +174,8 @@ const answerMemoryCommand = async (
 
 /**
  * `/help` or `/status` from the paired contact (`lib/chat-commands.ts`): answered with a fixed text, never by the model.
- * `/help` goes to the paired contact in any chat; `/status` only in the paired chat when the platform says it is
- * one-to-one, anywhere else a notice. The action re-reads the connection before it sends.
+ * The action decides what the chat gets, from the connection as it reads it just before the send, so a pairing that
+ * changed in between sends nothing. What the platform said about the chat travels with the command.
  */
 const answerChatCommand = async (
     context: HttpActionCtx,
@@ -181,22 +184,12 @@ const answerChatCommand = async (
     notice: CommandNotice,
     command: ChatCommand,
 ): Promise<void> => {
-    const scheduler = httpScheduler(context);
-
-    if (command === "status" && !isPairedDirectChat(message, connection)) {
-        await scheduler.runAfter(0, internal.messenger.respond.sendNotice, {
-            ...notice,
-            text: statusNotice(message, notice.platform),
-            userId: connection.userId,
-        });
-
-        return;
-    }
-
-    await scheduler.runAfter(0, internal.messenger.respond.sendChatCommandReply, {
+    await httpScheduler(context).runAfter(0, internal.messenger.respond.sendChatCommandReply, {
         ...notice,
         command,
         connectionId: connection._id,
+        direct: message.direct,
+        directUnknown: message.directUnknown,
         platformUserId: message.senderId,
         userId: connection.userId,
     });
@@ -426,7 +419,8 @@ export const handleDiscordWebhook = async (context: HttpActionCtx, request: Requ
         return unauthorized();
     }
 
-    const parsed = parseDiscordEvent(readJson(rawBody), discordSignedAt(request));
+    const body = readJson(rawBody);
+    const parsed = parseDiscordEvent(body, discordSignedAt(request));
 
     if (parsed && "pong" in parsed) {
         return Response.json({ type: 1 });
@@ -435,6 +429,12 @@ export const handleDiscordWebhook = async (context: HttpActionCtx, request: Requ
     if (parsed && !resolved.isPaused) {
         // The request's own signature window is the replay window.
         logOutcome("discord", await acceptInbound(context, resolved.connection, parsed.message, { maxAgeMs: SIGNED_REQUEST_WINDOW_MS, platform: "discord" }));
+
+        // An application command must be answered within three seconds or Discord shows it as failed. The reply itself is a
+        // separate bot message, so this only acknowledges the invocation, and only the invoker sees it.
+        if ((body as { type?: unknown } | null)?.type === DISCORD_APPLICATION_COMMAND) {
+            return Response.json({ data: { content: "Working on it.", flags: DISCORD_EPHEMERAL }, type: DISCORD_CHANNEL_MESSAGE_RESPONSE });
+        }
     }
 
     return Response.json({ ok: true });

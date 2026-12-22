@@ -31,6 +31,10 @@ export const parseChatCommand = (text: string | undefined, platform: MessengerPl
     return word === undefined ? undefined : (word.toLowerCase() as ChatCommand);
 };
 
+/** The paired chat, when the platform says it is one-to-one: the only chat that may show what is private to the owner. */
+export const isPairedDirectChat = (chat: { chatId: string; direct?: boolean }, pairedChatId: string | undefined): boolean =>
+    chat.direct === true && chat.chatId === pairedChatId;
+
 const HELP_TEXT =
     "/help: this list\n/status: how this chat replies (in your direct chat with this bot)\n/memory: what this bot remembers about you (in your direct chat with this bot)";
 
@@ -45,7 +49,7 @@ export const helpText = (platform: MessengerPlatform): string => (slashIsSwallow
  * What `/status` answers outside the paired one-to-one chat. A Discord message that names no chat type cannot be told
  * from a group DM; a direct chat other than the paired one is told where the bot was paired, not to go to a direct chat.
  */
-export const statusNotice = (chat: { direct?: boolean; directUnknown?: true }, platform: MessengerPlatform): string => {
+export const statusNotice = (chat: { direct?: boolean; directUnknown?: boolean }, platform: MessengerPlatform): string => {
     if (chat.directUnknown === true) {
         return "On Discord, /status isn't available in messages yet.";
     }
