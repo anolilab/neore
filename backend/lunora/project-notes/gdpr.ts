@@ -36,14 +36,19 @@ export const EXPORT_PAGE = 50;
 
 /**
  * Marks the state row of a project whose delete is about to remove the project row: writes refuse from then on, and a sweep
- * finishes the erase when the delete fails after the row went. Nothing to mark means the project never had team notes.
+ * finishes the erase when the delete fails after the row went. Returns whether it marked one: nothing to mark means the project
+ * never had team notes, and the delete queues no erase.
  */
-export const markProjectNotesErasing = async (ctx: MutationCtx, projectId: Id<"projects">): Promise<void> => {
+export const markProjectNotesErasing = async (ctx: MutationCtx, projectId: Id<"projects">): Promise<boolean> => {
     const state = await ctx.db.projectNoteState.findFirst({ consistency: "primary", where: { projectId } });
 
-    if (state) {
-        await ctx.db.patch("projectNoteState", state._id, { deletingAt: ctx.now });
+    if (state === null) {
+        return false;
     }
+
+    await ctx.db.patch("projectNoteState", state._id, { deletingAt: ctx.now });
+
+    return true;
 };
 
 type Scope = { projectId: Id<"projects"> } | { ownerId: string };

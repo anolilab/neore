@@ -13,6 +13,7 @@ import schema from "../schema";
 import {
     createProjectDecision,
     createProjectNote,
+    listMemberNoteLevels,
     listProjectNotes,
     retireProjectNote,
     setMemberNoteLevel,
@@ -20,22 +21,7 @@ import {
     updateProjectNote,
 } from "./functions";
 import { restampProjectNotes } from "./jobs";
-import {
-    EDITOR,
-    type Harness,
-    makeProject,
-    OTHER_ORG,
-    OWNER,
-    READER,
-    rowById,
-    rowsOf,
-    seedNote,
-    STRANGER,
-    SUGGESTER,
-    addMember,
-    turnOn,
-    world,
-} from "./test-support";
+import { EDITOR, type Harness, makeProject, OTHER_ORG, OWNER, READER, rowById, rowsOf, seedNote, SUGGESTER, addMember, turnOn, world } from "./test-support";
 import {
     MAX_ACTIVE_DECISIONS,
     MAX_ACTIVE_NOTES,
@@ -417,11 +403,20 @@ describe("the switch, the levels and a move to another organization", () => {
 
         expect(jobs).toHaveLength(1);
 
-        const args = { organizationId: OTHER_ORG, previousOrganizationId: "org-1", projectId };
-        const run = async () => await harness.run((async (ctx: any) => await ctx.runMutation(restampProjectNotes as never, args as never)) as never);
+        const run = async (cursor?: string) =>
+            (await harness.run(
+                (async (ctx: any) =>
+                    await ctx.runMutation(restampProjectNotes as never, { ...(cursor && { cursor }), organizationId: OTHER_ORG, projectId } as never)) as never,
+            )) as null;
 
+        // A page of ten, then the cursor the job queued itself with for the rest; run again, nothing changes.
         await run();
         expect(await rowsOf(harness, "projectNotes", { organizationId: OTHER_ORG })).toHaveLength(10);
+
+        const next = harness.scheduler.list().filter((job: any) => job.functionPath === "project_notes_jobs:restampProjectNotes");
+
+        expect(next).toHaveLength(2);
+        await run((next[1] as any).args.cursor);
         await run();
         await run();
         expect(await rowsOf(harness, "projectNotes", { organizationId: OTHER_ORG })).toHaveLength(13);
@@ -429,19 +424,40 @@ describe("the switch, the levels and a move to another organization", () => {
         await expect(note(OWNER, projectId)).resolves.toHaveProperty("id");
     });
 
-    it("leaves a re-stamp for a project that moved again to the call that move queued", async () => {
+    it("leaves a re-stamp for a project that moved again to the call that move queued, and repairs rows an earlier cut-short one left", async () => {
+        const { projectId } = await world(harness);
+
+        await seedNote(harness, projectId, { organizationId: "org-0", title: "From two moves ago" });
+        await seedNote(harness, projectId, { title: "Left behind" });
+        await harness.run((async (ctx: any) => await ctx.db.patch("projects", projectId, { organizationId: "org-3" })) as never);
+
+        const run = async (organizationId: string) =>
+            await harness.run((async (ctx: any) => await ctx.runMutation(restampProjectNotes as never, { organizationId, projectId } as never)) as never);
+
+        // The first move's call finds the project in another organization: nothing for it to do.
+        await run(OTHER_ORG);
+        expect(await rowsOf(harness, "projectNotes", { organizationId: "org-3" })).toHaveLength(0);
+        // The second move's call takes every row, whichever organization its copy still names.
+        await run("org-3");
+        expect(await rowsOf(harness, "projectNotes", { organizationId: "org-3" })).toHaveLength(2);
+    });
+
+    it("lets the owner of a project that left its organization open what is there, and refuses every write that needs one", async () => {
         const { projectId } = await world(harness);
 
         await seedNote(harness, projectId);
-        await harness.run((async (ctx: any) => await ctx.db.patch("projects", projectId, { organizationId: "org-3" })) as never);
-        await harness.run(
-            (async (ctx: any) =>
-                await ctx.runMutation(
-                    restampProjectNotes as never,
-                    { organizationId: OTHER_ORG, previousOrganizationId: "org-1", projectId } as never,
-                )) as never,
-        );
-        expect(await rowsOf(harness, "projectNotes", { organizationId: "org-1" })).toHaveLength(1);
+        await harness.run((async (ctx: any) => await ctx.db.patch("projects", projectId, { organizationId: "" })) as never);
+
+        await expect(list(OWNER, projectId)).resolves.toMatchObject({ level: "edit", manage: true, notes: [] });
+        await expect(list(READER, projectId)).resolves.toBeNull();
+        await expect(note(OWNER, projectId)).rejects.toMatchObject({ data: { code: PROJECT_NOTE_REFUSALS.STATE_STALE } });
+        await expect(as(OWNER).mutation(setTeamNotesEnabled as never, { enabled: true, projectId } as never)).rejects.toMatchObject({
+            data: { code: PROJECT_NOTE_REFUSALS.STATE_STALE },
+        });
+        await expect(as(OWNER).mutation(setMemberNoteLevel as never, { level: "edit", projectId, userId: READER } as never)).rejects.toMatchObject({
+            data: { code: PROJECT_NOTE_REFUSALS.STATE_STALE },
+        });
+        await expect(as(OWNER).query(listMemberNoteLevels as never, { projectId } as never)).resolves.toBeNull();
     });
 
     it("bounds a grant to the member row it was set for, and replaces one in place", async () => {
@@ -523,7 +539,6 @@ describe("what a list shows", () => {
         await decide(EDITOR, projectId);
         await expect(note(SUGGESTER, projectId)).rejects.toMatchObject({ code: "FORBIDDEN" });
         expect(await rowsOf(harness, "projectNotes", { status: "suggested" })).toEqual([]);
-        expect(STRANGER).toBeTruthy();
     });
 });
 

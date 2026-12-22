@@ -7,20 +7,17 @@ import { internal } from "../_generated/internal";
 import { internalMutation } from "../_generated/server";
 import { MAX_LENGTH } from "../lib/validators";
 
-/** Rows one re-stamp call rewrites: 1 project read + 1 page read + 2 per patch = 22 of the invocation's 50 `.global()` statements. */
+/** Rows one re-stamp call reads and rewrites: 1 project read + 1 page read + 2 per patch = 22 of the invocation's 50 `.global()` statements. */
 const RESTAMP_PAGE = 10;
 
 /**
- * Rewrites the organization copy of a project's notes after the owner turned the notes on for a project that moved: a page a call,
- * rescheduled while a full page was found. Idempotent: a rewritten row stops matching, and a project that moved again meanwhile
- * is left to the call that move queued.
+ * Rewrites the organization copy of a project's notes after the owner turned the notes on for a project that moved: a page of the
+ * project's rows a call, in order, rescheduled with the cursor while the page was full. A row whose copy already is the project's is
+ * left alone, so it is idempotent and also finishes rows an earlier, cut-short re-stamp left behind a second move. A project that
+ * moved again meanwhile is left to the call that move queued.
  */
 export const restampProjectNotes = internalMutation
-    .input({
-        organizationId: v.string().max(MAX_LENGTH.id),
-        previousOrganizationId: v.string().max(MAX_LENGTH.id),
-        projectId: v.id("projects"),
-    })
+    .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), organizationId: v.string().max(MAX_LENGTH.id), projectId: v.id("projects") })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const project = await ctx.db.projects.findFirst({ consistency: "primary", where: { _id: args.projectId } });
@@ -29,18 +26,22 @@ export const restampProjectNotes = internalMutation
             return null;
         }
 
-        const { page } = await ctx.db.projectNotes.findMany({
+        const page = await ctx.db.projectNotes.findMany({
             consistency: "primary",
+            cursor: args.cursor ?? null,
             limit: RESTAMP_PAGE,
-            where: { organizationId: args.previousOrganizationId, projectId: args.projectId },
+            orderBy: [{ _id: "asc" }],
+            where: { projectId: args.projectId },
         });
 
-        for (const row of page) {
-            await ctx.db.patch("projectNotes", row._id, { organizationId: args.organizationId });
+        for (const row of page.page) {
+            if (row.organizationId !== args.organizationId) {
+                await ctx.db.patch("projectNotes", row._id, { organizationId: args.organizationId });
+            }
         }
 
-        if (page.length >= RESTAMP_PAGE) {
-            await ctx.scheduler.runAfter(0, internal.project_notes.jobs.restampProjectNotes, args);
+        if (!page.isDone && page.continueCursor) {
+            await ctx.scheduler.runAfter(0, internal.project_notes.jobs.restampProjectNotes, { ...args, cursor: page.continueCursor });
         }
 
         return null;

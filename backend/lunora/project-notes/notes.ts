@@ -30,12 +30,19 @@ export type NoteRow = StoredRow<Doc<"projectNotes">>;
 
 const notFound = () => new LunoraError("NOT_FOUND", "Project not found");
 
+/** Team notes belong to an organization project: a personal one, or one that left its organization, takes no new write. */
+const noOrganization = () => noteRefusal(PROJECT_NOTE_REFUSALS.STATE_STALE, "Team notes belong to a project of an organization.");
+
 /** The state row, made on the owner's first use with the switch off; refused while the project is being deleted or the row is stale. */
 export const ensureNoteState = async (ctx: MutationCtx, access: NoteAccess): Promise<NoteState> => {
     const { project, state } = access;
 
     if (state?.deletingAt) {
         throw notFound();
+    }
+
+    if (!project.organizationId) {
+        throw noOrganization();
     }
 
     if (state) {
@@ -81,7 +88,7 @@ export const ensureNoteState = async (ctx: MutationCtx, access: NoteAccess): Pro
 /**
  * Moves the revision by one, only from the value `state` holds. A bump that finds it moved was overtaken by another write's own
  * bump, which counts as done: nothing retries, so a path's statements stay within its budget above. A bump a writer's later one missed is
- * bounded by the cache's expiry (`TEAM_NOTES_CACHE_TTL_MS`).
+ * left as a stale revision, which a reader of it must tolerate.
  */
 export const bumpNoteRevision = async (ctx: MutationCtx, state: NoteState): Promise<NoteState> => {
     const { applied } = await systemDb(ctx).patchIf("projectNoteState", state._id, {
@@ -309,8 +316,8 @@ export const updateNoteRow = async (
 
 /**
  * Retires an active note or decision: the owner any, and its author their own at ANY level that still reaches the project, so a
- * person can pull text that names them. A row retired by its author stays in the table with its text; only the owner's erasure,
- * or the author's, ends it there.
+ * person can pull text that names them. A retired row stays in the table with its text and author link and is returned by no
+ * procedure: the project's deletion removes it, and an erased author's account drops the link as for any accepted row.
  */
 export const retireNoteRow = async (ctx: MutationCtx, access: NoteAccess, userId: string, noteId: Id<"projectNotes">): Promise<void> => {
     const row = await noteInProject(ctx, access.project._id, noteId);

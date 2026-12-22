@@ -14,7 +14,8 @@ import type { MutationCtx } from "../_generated/server";
 import { isUniqueViolation } from "../lib/error-helpers";
 import { systemDb } from "../lib/rls/scope";
 import type { NoteAccess, NoteState } from "./access";
-import type { NoteLevel } from "./limits";
+import { type NoteLevel, PROJECT_NOTE_REFUSALS } from "./limits";
+import { noteRefusal } from "./text";
 
 /**
  * Sets the switch, and the level members get without a grant of their own when given. The caller is the project's owner,
@@ -28,7 +29,11 @@ export const setNotesEnabled = async (ctx: MutationCtx, access: NoteAccess, opti
         throw new LunoraError("NOT_FOUND", "Project not found");
     }
 
-    const organizationId = project.organizationId!;
+    if (!project.organizationId) {
+        throw noteRefusal(PROJECT_NOTE_REFUSALS.STATE_STALE, "Team notes belong to a project of an organization.");
+    }
+
+    const { organizationId } = project;
     const ownerId = project.userId!;
 
     const db = systemDb(ctx);
@@ -73,11 +78,7 @@ export const setNotesEnabled = async (ctx: MutationCtx, access: NoteAccess, opti
 
     if (moved) {
         // Idempotent and paged: a failed hand-off to the scheduler throws to the caller, who repeats the call.
-        await ctx.scheduler.runAfter(0, internal.project_notes.jobs.restampProjectNotes, {
-            organizationId,
-            previousOrganizationId: state.organizationId,
-            projectId: project._id,
-        });
+        await ctx.scheduler.runAfter(0, internal.project_notes.jobs.restampProjectNotes, { organizationId, projectId: project._id });
     }
 
     return { ...state, ...patch };

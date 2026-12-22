@@ -20,22 +20,7 @@ import schema from "../schema";
 import { DELETION_MARKER_TTL_MS } from "../projects/repositories";
 import { listProjectNotesForExport } from "./export";
 import { deleteUserProjectNotes, ERASE_PAGE, eraseProjectNotes, eraseProjectNotesForUser, sweepUnfinishedProjectNoteErasures } from "./gdpr";
-import {
-    EDITOR,
-    type Harness,
-    grant,
-    addMember,
-    makeProject,
-    OWNER,
-    READER,
-    rowById,
-    rowsOf,
-    seedNote,
-    STRANGER,
-    SUGGESTER,
-    turnOn,
-    world,
-} from "./test-support";
+import { EDITOR, type Harness, grant, makeProject, OWNER, READER, rowById, rowsOf, seedNote, STRANGER, turnOn, world } from "./test-support";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -287,12 +272,13 @@ describe("a project is deleted", () => {
         await expect(run(async (ctx) => await ctx.runMutation(eraseProjectNotes as never, { projectId } as never))).resolves.toBeNull();
     });
 
-    it("costs a project that never had team notes one read of the state", async () => {
+    it("costs a project that never had team notes one read of the state, and queues no erase", async () => {
         const projectId = await makeProject(harness);
         const { cost } = await measureDb(async () => await deleteIt(projectId));
 
         expect(cost.byTable["projectNoteState"]).toBe(1);
         expect(cost.byTable["projectNotes"] ?? 0).toBe(0);
+        expect(queued()).toEqual([]);
     });
 
     it("keeps a live project's notes when an erase is queued for it by mistake, and refuses a write while it is marked", async () => {
@@ -429,8 +415,6 @@ describe("row-level security under the procedures", () => {
 
         expect((await rowById(harness, "projectNotes", mine))?.status).toBe("active");
         expect(await rowById(harness, "projectNotes", owners)).not.toBeNull();
-        expect(await addMember(harness, "x")).toBeTruthy();
-        expect(SUGGESTER).toBeTruthy();
     });
 });
 

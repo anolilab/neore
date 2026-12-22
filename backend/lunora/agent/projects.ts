@@ -362,10 +362,15 @@ export const deleteProject = internalMutation
         await markProjectRuleFilesErasing(ctx, args.projectId);
         // Its team notes the same way: their state row is marked before the row goes, so a write refuses meanwhile and a sweep finishes
         // an erase that fails after it (`project-notes/gdpr.ts`); the erase itself is queued, as a project may hold up to 180 rows.
-        await markProjectNotesErasing(ctx, args.projectId);
+        const hadNotes = await markProjectNotesErasing(ctx, args.projectId);
+
         await ctx.db.delete("projects", args.projectId);
         await eraseProjectRuleFiles(ctx, args.projectId);
-        await ctx.scheduler.runAfter(0, internal.project_notes.gdpr.eraseProjectNotes, { projectId: args.projectId });
+
+        if (hadNotes) {
+            await ctx.scheduler.runAfter(0, internal.project_notes.gdpr.eraseProjectNotes, { projectId: args.projectId });
+        }
+
         await recountWorkflowImages(ctx, project.userId, project.workflowContent, undefined);
 
         return null;

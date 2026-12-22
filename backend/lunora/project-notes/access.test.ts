@@ -152,14 +152,14 @@ describe("who sees a project's team notes", () => {
 
     it("lets the owner open the notes with the switch off, and shows a member nothing", async () => {
         const projectId = await makeProject(harness);
-        const state = await turnOn(harness, projectId, { enabled: false });
+
+        await turnOn(harness, projectId, { enabled: false });
 
         await addMember(harness, READER);
         await seedNote(harness, projectId);
 
         await expect(list(OWNER, projectId)).resolves.toMatchObject({ manage: true, notes: [{ title: "Package manager" }], settings: { enabled: false } });
         await expect(list(READER, projectId)).resolves.toBeNull();
-        expect(state).toBeTruthy();
     });
 
     it("shows a member nothing before the owner ever used the notes", async () => {
@@ -212,7 +212,7 @@ describe("who sees a project's team notes", () => {
     });
 
     it("ignores a grant written for another organization", async () => {
-        const { members, projectId } = await world(harness);
+        const { projectId } = await world(harness);
 
         await harness.run((async (ctx: any) => {
             const row = await ctx.db.projectNoteGrants.findFirst({ where: { projectId, userId: READER } });
@@ -220,7 +220,6 @@ describe("who sees a project's team notes", () => {
             await ctx.db.patch("projectNoteGrants", row._id, { level: "edit", organizationId: OTHER_ORG });
         }) as never);
 
-        expect(members[READER]).toBeTruthy();
         await expect(list(READER, projectId)).resolves.toMatchObject({ level: "read" });
     });
 
@@ -318,7 +317,7 @@ describe("who may write, by level", () => {
     });
 
     it("lets only the owner set the switch, the default and a member's level", async () => {
-        const { members, projectId } = await world(harness);
+        const { projectId } = await world(harness);
         const setLevel = async (userId: string, target: string, level?: string) =>
             await as(userId).mutation(setMemberNoteLevel as never, { projectId, userId: target, ...(level !== undefined && { level }) } as never);
         const toggle = async (userId: string, enabled: boolean) => await as(userId).mutation(setTeamNotesEnabled as never, { enabled, projectId } as never);
@@ -340,7 +339,6 @@ describe("who may write, by level", () => {
         await expect(setLevel(OWNER, STRANGER, "edit")).rejects.toMatchObject({ code: "NOT_FOUND" });
         await expect(toggle(OWNER, false)).resolves.toEqual({ defaultLevel: "read", enabled: false });
         await expect(list(READER, projectId)).resolves.toBeNull();
-        expect(members[READER]).toBeTruthy();
         await expect(as(OWNER).query(listMemberNoteLevels as never, { projectId } as never)).resolves.toMatchObject({ enabled: false });
     });
 

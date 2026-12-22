@@ -50,8 +50,8 @@ const readNoteState = async (context: QueryCtx | MutationCtx, projectId: Id<"pro
  * one). Read on the primary: a member removed a moment ago, or a project moved, must not be admitted by a lagging replica.
  *
  * 1. The project must be readable by its owner or a CURRENT member of its organization (`readableProject`).
- * 2. The owner of an organization project always holds `edit` and `manage`, with the switch off too.
- * 3. A project with no owner or no organization, or whose state is absent, off, being deleted or stale, gives `hidden`.
+ * 2. The owner of a project always holds `edit` and `manage`, with the switch off too and after a move to another organization or none.
+ * 3. A project with no owner or no organization, or whose state is absent, off, being deleted or stale, gives a member `hidden`.
  * 4. Otherwise the caller's grant, honoured only for the same organization and the member row it was set for; else the default.
  *    A member removed and added again is a new member row, so an old grant never comes back, whether or not a sweep has run.
  *
@@ -65,17 +65,25 @@ export const noteAccessOf = async (context: QueryCtx | MutationCtx, projectId: I
         return null;
     }
 
-    if (!project.userId || !project.organizationId) {
+    if (!project.userId) {
+        return { level: "hidden", manage: false, project, serving: false, state: null };
+    }
+
+    // The owner always holds `edit` and `manage`, with the switch off and when the project moved to another organization or to
+    // none: they can still open and retire what is there, and a write that needs an organization refuses by itself.
+    if (project.userId === userId) {
+        const owned = await readNoteState(context, projectId);
+
+        return { level: "edit", manage: true, project, serving: liveNoteState(owned, project) !== null && owned?.enabled === true, state: owned };
+    }
+
+    if (!project.organizationId) {
         return { level: "hidden", manage: false, project, serving: false, state: null };
     }
 
     const stored = await readNoteState(context, projectId);
     const state = liveNoteState(stored, project);
     const serving = state !== null && state.enabled;
-
-    if (project.userId === userId) {
-        return { level: "edit", manage: true, project, serving, state: stored };
-    }
 
     const hidden: NoteAccess = { level: "hidden", manage: false, project, serving: false, state: stored };
 

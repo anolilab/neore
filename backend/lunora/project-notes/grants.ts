@@ -13,7 +13,8 @@ import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries"
 import { isUniqueViolation } from "../lib/error-helpers";
 import { systemDb } from "../lib/rls/scope";
 import type { NoteAccess } from "./access";
-import type { NoteLevel } from "./limits";
+import { type NoteLevel, PROJECT_NOTE_REFUSALS } from "./limits";
+import { noteRefusal } from "./text";
 import { bumpNoteRevision, ensureNoteState } from "./notes";
 
 /**
@@ -28,11 +29,15 @@ export const setMemberLevel = async (
 ): Promise<Pick<Doc<"projectNoteGrants">, "level" | "updatedAt"> | null> => {
     const { project } = access;
 
+    if (!project.organizationId) {
+        throw noteRefusal(PROJECT_NOTE_REFUSALS.STATE_STALE, "Team notes belong to a project of an organization.");
+    }
+
     if (target.userId === project.userId) {
         throw new LunoraError("BAD_REQUEST", "The owner's own level cannot be set");
     }
 
-    const member = await getMemberByOrganizationAndUser(ctx, project.organizationId!, target.userId, "primary");
+    const member = await getMemberByOrganizationAndUser(ctx, project.organizationId, target.userId, "primary");
 
     if (member === null) {
         throw new LunoraError("NOT_FOUND", "Member not found");
@@ -54,7 +59,7 @@ export const setMemberLevel = async (
         const fields = {
             level: target.level,
             memberId: String(member._id),
-            organizationId: project.organizationId!,
+            organizationId: project.organizationId,
             ownerId: project.userId!,
             updatedAt: ctx.now,
         };

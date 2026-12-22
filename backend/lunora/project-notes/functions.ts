@@ -182,7 +182,7 @@ export const listMemberNoteLevels = authQuery
     .query(async ({ args: { cursor, projectId }, ctx: context }) => {
         const access = await noteAccessOf(context, projectId, context.user.userId);
 
-        if (access === null || !access.manage) {
+        if (access === null || !access.manage || !access.project.organizationId) {
             return null;
         }
 
@@ -191,7 +191,7 @@ export const listMemberNoteLevels = authQuery
             cursor: cursor ?? null,
             limit: 100,
             orderBy: [{ _id: "asc" }],
-            where: { organizationId: access.project.organizationId!, projectId },
+            where: { organizationId: access.project.organizationId, projectId },
         });
 
         return {
