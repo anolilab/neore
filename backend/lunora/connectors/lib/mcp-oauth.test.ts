@@ -82,7 +82,7 @@ describe("well-known URL construction", () => {
         ["https://h.example/?x=1", ["https://h.example/.well-known/oauth-protected-resource?x=1", "https://h.example/.well-known/oauth-protected-resource"]],
         ["https://h.example/mcp/", ["https://h.example/.well-known/oauth-protected-resource/mcp/", "https://h.example/.well-known/oauth-protected-resource"]],
         ["https://h.example", ["https://h.example/.well-known/oauth-protected-resource"]],
-    ])("keeps the server URL's query in the protected-resource URI (RFC 9728 §3.1): %s", (serverUrl, expected) => {
+    ])("builds the protected-resource URIs, query first (RFC 9728 §3.1): %s", (serverUrl, expected) => {
         expect(protectedResourceMetadataUrls(serverUrl)).toStrictEqual(expected);
     });
 

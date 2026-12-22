@@ -3,10 +3,11 @@
  * on another site: nothing is registered or stored until the user confirms the
  * hosts, and the confirmed hosts travel with the flow to the grant.
  */
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { beginOAuthFlow, providerFailure } from "./begin-flow";
 import { OAuthError } from "./mcp-oauth";
+import type { ResourceMismatchKind } from "./mcp-oauth";
 
 const mocks = vi.hoisted(() => {
     return {
@@ -14,7 +15,7 @@ const mocks = vi.hoisted(() => {
         registerClient: vi.fn(async () => {
             return { clientId: "dyn", tokenEndpointAuthMethod: "none" as const };
         }),
-        resourceMismatch: undefined as string | undefined,
+        resourceMismatch: undefined as ResourceMismatchKind | undefined,
     };
 });
 
@@ -36,6 +37,10 @@ vi.mock("./mcp-oauth", async (importOriginal) => {
         },
         registerClient: mocks.registerClient,
     };
+});
+
+afterEach(() => {
+    mocks.resourceMismatch = undefined;
 });
 
 beforeAll(() => {
@@ -125,19 +130,19 @@ describe("beginOAuthFlow for a user's own server", () => {
 
         const { ctx, event } = context();
 
-        try {
-            await expect(start(ctx, { kind: "connector" })).resolves.toMatchObject({ kind: "redirect" });
-        } finally {
-            mocks.resourceMismatch = undefined;
-        }
+        await expect(start(ctx, { kind: "connector" })).resolves.toMatchObject({ kind: "redirect" });
 
         expect(event).toHaveBeenCalledExactlyOnceWith("connectors.prm_resource_mismatch", { kind: "query" });
+    });
 
-        const quiet = context();
+    it("logs nothing when the document's `resource` matches", async () => {
+        mocks.authorizationServer = NOTION;
 
-        await start(quiet.ctx, { kind: "connector" });
+        const { ctx, event } = context();
 
-        expect(quiet.event).not.toHaveBeenCalled();
+        await start(ctx, { kind: "connector" });
+
+        expect(event).not.toHaveBeenCalled();
     });
 });
 

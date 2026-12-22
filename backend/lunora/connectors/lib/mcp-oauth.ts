@@ -165,7 +165,8 @@ export const protectedResourceMetadataUrls = (mcpUrl: string): string[] => {
     const { origin, pathname, search } = new URL(mcpUrl);
     const path = pathname === "/" ? "" : pathname;
     const base = `${origin}/.well-known/oauth-protected-resource`;
-    const urls = [...(search ? [`${base}${path}${search}`] : []), `${base}${path}`, base];
+    // Without a query the first two are the same string, which the Set below drops.
+    const urls = [`${base}${path}${search}`, `${base}${path}`, base];
 
     return [...new Set(urls)];
 };
