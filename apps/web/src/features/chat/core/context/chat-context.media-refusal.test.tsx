@@ -162,6 +162,33 @@ describe("media kick-off refusal", () => {
     });
 });
 
+describe("media kick-off refusal of a reference", () => {
+    it("shows the refusal in the chat when /v1/chat/media answers 404 after the prompt was saved (a message deleted in between)", async () => {
+        server.use(
+            http.post("https://gateway.test/v1/chat", () => HttpResponse.json(mediaStart)),
+            http.post("https://gateway.test/v1/chat/media", () =>
+                HttpResponse.json({ error: "File not found", message: "A reference image is no longer available. Remove it and try again." }, { status: 404 }),
+            ),
+        );
+
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ChatProvider jwtToken="token" model={"image-model" as never} threadId="thread-1">
+                    <Probe />
+                </ChatProvider>
+            </QueryClientProvider>,
+        );
+
+        await act(async () => {
+            await holder.send?.("draw a cat");
+        });
+
+        await waitFor(() => {
+            expect(screen.getByRole("alert").textContent).toBe("A reference image is no longer available. Remove it and try again.");
+        });
+    });
+});
+
 describe("guest note refusal", () => {
     it("never reaches the chat error UI, whose Retry reruns the owner's last reply, and comes back to the Guests tab", async () => {
         server.use(

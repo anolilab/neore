@@ -167,4 +167,45 @@ describe("/chat/media: a message reference", () => {
         expect(runQuery).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ references: expect.anything() }));
         expect(harness.enqueue).not.toHaveBeenCalled();
     });
+
+    it("answers 404 for the same image named twice, before reading a row, charging or queueing", async () => {
+        const id = `msg:${REFERENCED_ID}:0`;
+        const response = await send([id, id], [CLIENT_URL, CLIENT_URL]);
+
+        expect(response.status).toBe(404);
+        expect(runQuery).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ references: expect.anything() }));
+        expect(harness.charge).not.toHaveBeenCalled();
+        expect(harness.enqueue).not.toHaveBeenCalled();
+    });
+
+    it("counts a repeat as a refusal at the cap too: the full list of distinct images goes, the same list with its last one repeated does not", async () => {
+        const distinct = Array.from({ length: REFERENCE_MEDIA_CAPS.images }, (_, position) => `msg:${REFERENCED_ID}:${position}`);
+        const repeated = [...distinct.slice(0, -1), distinct[0] as string];
+
+        messageKeys = { keys: distinct.map(() => KEY), refused: false };
+
+        const full = await send(
+            distinct,
+            distinct.map(() => CLIENT_URL),
+        );
+
+        expect(full.status).toBe(200);
+        harness.enqueue.mockClear();
+
+        const withRepeat = await send(
+            repeated,
+            repeated.map(() => CLIENT_URL),
+        );
+
+        expect(withRepeat.status).toBe(404);
+        expect(harness.enqueue).not.toHaveBeenCalled();
+    });
+
+    it("takes the same position of two different messages as two images", async () => {
+        messageKeys = { keys: [KEY, KEY], refused: false };
+
+        const response = await send([`msg:${REFERENCED_ID}:0`, `msg:${MESSAGE_ID}:0`], [CLIENT_URL, CLIENT_URL]);
+
+        expect(response.status).toBe(200);
+    });
 });

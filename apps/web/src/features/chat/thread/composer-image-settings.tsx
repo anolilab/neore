@@ -117,7 +117,7 @@ const ComposerImageSettings: FC<ComposerImageSettingsProps> = ({
                                     onValueChange={(value) => onSettingsChange({ aspectRatio: value as ImageSize })}
                                     value={settings.aspectRatio}
                                 >
-                                    <SelectTrigger className={triggerClass}>
+                                    <SelectTrigger aria-label={t`Aspect ratio`} className={triggerClass}>
                                         <AspectRatioPreview ratio={settings.aspectRatio} />
                                         <SelectValue />
                                     </SelectTrigger>
@@ -153,7 +153,7 @@ const ComposerImageSettings: FC<ComposerImageSettingsProps> = ({
                                 onValueChange={(value) => onSettingsChange({ quality: value as "hd" | "standard" })}
                                 value={settings.quality || "standard"}
                             >
-                                <SelectTrigger className={triggerClass}>
+                                <SelectTrigger aria-label={t`Quality`} className={triggerClass}>
                                     <Zap className="text-muted-foreground size-3 shrink-0" />
                                     <SelectValue />
                                 </SelectTrigger>
@@ -182,7 +182,7 @@ const ComposerImageSettings: FC<ComposerImageSettingsProps> = ({
                                 onValueChange={(value) => onSettingsChange({ style: value || undefined })}
                                 value={settings.style || ""}
                             >
-                                <SelectTrigger className={triggerClass}>
+                                <SelectTrigger aria-label={t`Style`} className={triggerClass}>
                                     <Wand2 className="text-muted-foreground size-3 shrink-0" />
                                     <SelectValue placeholder={t`Auto`} />
                                 </SelectTrigger>
@@ -212,7 +212,7 @@ const ComposerImageSettings: FC<ComposerImageSettingsProps> = ({
                                 onValueChange={(value) => onSettingsChange({ numImages: Number(value) })}
                                 value={String(settings.numImages ?? 1)}
                             >
-                                <SelectTrigger className={triggerClass}>
+                                <SelectTrigger aria-label={t`Number of images`} className={triggerClass}>
                                     <Images className="text-muted-foreground size-3 shrink-0" />
                                     <SelectValue />
                                 </SelectTrigger>
@@ -249,6 +249,7 @@ const ComposerImageSettings: FC<ComposerImageSettingsProps> = ({
                     <TooltipTrigger
                         render={
                             <button
+                                aria-label={t`Random seed`}
                                 className={clsx(
                                     "text-muted-foreground hover:text-foreground border-border/50 flex h-full items-center border-l px-1.5 transition-colors",
                                     disabled && "cursor-not-allowed opacity-50",

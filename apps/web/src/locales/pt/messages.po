@@ -6886,8 +6886,12 @@ msgid "Change the pinned goal: {0}"
 msgstr "Alterar a meta fixada: {0}"
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "Change the prompt and settings, then use them in the composer"
-msgstr "Altere o prompt e as configurações e depois use-os no campo de mensagem"
+msgid "Change the prompt and settings, then run it or use it in the composer"
+msgstr "Altere o prompt e as configurações e depois execute-o ou use-o no campo de mensagem"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "Change the prompt and settings, then use them in the composer"
+#~ msgstr "Altere o prompt e as configurações e depois use-os no campo de mensagem"
 
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Change tone"
@@ -13057,6 +13061,10 @@ msgstr "Editar {0}"
 msgid "Edit {title}"
 msgstr "Editar {title}"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Edit and run"
+msgstr "Editar e executar"
+
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
 msgstr "Editar caso"
@@ -17275,6 +17283,10 @@ msgstr "Prompt de geração"
 msgid "Generation Prompt (optional)"
 msgstr "Prompt de geração (opcional)"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Generation stopped"
+msgstr "Geração interrompida"
+
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Georgia"
 msgstr "Geórgia"
@@ -18796,6 +18808,10 @@ msgstr "Geração de imagens"
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Image generation model"
 msgstr "Modelo de geração de imagens"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Image generation stopped"
+msgstr "Geração de imagem interrompida"
 
 #: src/features/chat/pins/pinned-image-preview.tsx
 msgid "Image pinned"
@@ -31396,6 +31412,7 @@ msgstr "Executar \"{0}\""
 msgid "Run a skill, or a model with a system prompt, on each case."
 msgstr "Execute uma habilidade, ou um modelo com um prompt de sistema, em cada caso."
 
+#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/tasks/components/task-card.tsx
 msgid "Run again"
 msgstr "Executar novamente"
@@ -42290,6 +42307,10 @@ msgstr "Espera após o disparo (minutos)"
 msgid "Wait for the agent to be ready, then try again."
 msgstr "Aguarde até o agente estar pronto e tente novamente."
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Wait for the current generation to finish."
+msgstr "Aguarde a geração atual terminar."
+
 #: src/features/chat/compaction/use-compact-thread.ts
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "Wait for the reply to finish, then try again."
@@ -42423,6 +42444,10 @@ msgstr "Não foi possível verificar se você está conectado. Tente novamente e
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab."
 msgstr "Não conseguimos confirmar sua sessão a tempo. A mensagem do convidado não foi enviada; envie de novo pela aba Convidados."
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "We could not confirm your session in time. The run was not started; try again."
+msgstr "Não foi possível confirmar sua sessão a tempo. A execução não foi iniciada; tente novamente."
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. Your message is still in the composer. Please try sending it again."
@@ -43383,6 +43408,10 @@ msgstr "Você está offline. Reconecte-se e tente novamente."
 #: src/features/develop/components/new-comment-card.tsx
 msgid "You are offline. This comment is kept only until you reload the page."
 msgstr "Está offline. Este comentário só é mantido até recarregar a página."
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "You are offline. Try again once you are back online."
+msgstr "Você está offline. Tente novamente quando voltar a ficar online."
 
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "You are offline. Try again when the connection returns."

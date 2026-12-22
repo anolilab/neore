@@ -15,6 +15,7 @@
  * | `watch-webhook`    | `<watchId>:<sig hex>`    | {@link TRIGGER_CLAIM_TTL_MS}   | `source-control/freshness-internal.ts` (a repository webhook: marks it dirty, nothing more) |
  * | `trigger-admission` | `<executionId>`         | {@link JOB_CLAIM_TTL_MS}       | `triggers/functions.ts` (`admitTriggerRun`: one charge per execution, however often admission is retried) |
  * | `job`              | `<jobId>`                | {@link JOB_CLAIM_TTL_MS}       | `lib/job-queue.ts` (`once`)  |
+ * | `media-stop`       | `<threadId>:<userId>`    | 1 hour (`MEDIA_STOP_TTL_MS`); replaced by each stop, so its `claimedAt` is the latest stop's time; tagged with the user | `chat/media-stop.ts` (`recordMediaStop`: the caller's Stop of their media runs in a chat; a media job reads it with the time its request was taken, `stoppedMediaSince`) |
  * | `messenger-reply`  | `<threadId>:<messageId>` | {@link MESSENGER_CLAIM_TTL_MS} | `messenger/functions.ts`     |
  * | `messenger-ai-disclosure` | `<threadId>`      | {@link AI_DISCLOSURE_CLAIM_TTL_MS} | `messenger/functions.ts` |
  * | `switch`           | `<userId>:<threadId>:<clientId>` | 10 min (`AGENT_SWITCH_CLAIM_TTL_MS`) | `chat/agent-switch.ts` |

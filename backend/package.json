@@ -37,6 +37,7 @@
         "./chat/fields": "./lunora/chat/fields.ts",
         "./chat/goals": "./lunora/chat/goals/shared.ts",
         "./chat/low-risk-trust": "./lunora/chat/lib/low-risk-trust.ts",
+        "./chat/media-run-stamp": "./lunora/chat/lib/media-run-stamp.ts",
         "./chat/permission-mode": "./lunora/chat/lib/thread-permission-mode.ts",
         "./chat/owner-guard-codes": "./lunora/chat/lib/owner-guard-codes.ts",
         "./chat/pins/pinnable": "./lunora/chat/pins/pinnable.ts",

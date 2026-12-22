@@ -6886,8 +6886,12 @@ msgid "Change the pinned goal: {0}"
 msgstr "更改置顶目标：{0}"
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "Change the prompt and settings, then use them in the composer"
-msgstr "修改提示词和设置，然后在输入框中使用"
+msgid "Change the prompt and settings, then run it or use it in the composer"
+msgstr "修改提示词和设置，然后运行，或在输入框中使用"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "Change the prompt and settings, then use them in the composer"
+#~ msgstr "修改提示词和设置，然后在输入框中使用"
 
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Change tone"
@@ -13057,6 +13061,10 @@ msgstr "编辑 {0}"
 msgid "Edit {title}"
 msgstr "编辑 {title}"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Edit and run"
+msgstr "编辑并运行"
+
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
 msgstr "编辑用例"
@@ -17275,6 +17283,10 @@ msgstr "生成提示词"
 msgid "Generation Prompt (optional)"
 msgstr "生成提示词（可选）"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Generation stopped"
+msgstr "生成已停止"
+
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Georgia"
 msgstr "格鲁吉亚"
@@ -18796,6 +18808,10 @@ msgstr "图像生成"
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Image generation model"
 msgstr "图像生成模型"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Image generation stopped"
+msgstr "图像生成已停止"
 
 #: src/features/chat/pins/pinned-image-preview.tsx
 msgid "Image pinned"
@@ -31396,6 +31412,7 @@ msgstr "运行“{0}”"
 msgid "Run a skill, or a model with a system prompt, on each case."
 msgstr "在每个用例上运行一个技能，或一个带系统提示词的模型。"
 
+#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/tasks/components/task-card.tsx
 msgid "Run again"
 msgstr "再次运行"
@@ -42290,6 +42307,10 @@ msgstr "触发后的等待时间（分钟）"
 msgid "Wait for the agent to be ready, then try again."
 msgstr "请等待智能体准备就绪后再试。"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Wait for the current generation to finish."
+msgstr "请等待当前生成完成。"
+
 #: src/features/chat/compaction/use-compact-thread.ts
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "Wait for the reply to finish, then try again."
@@ -42423,6 +42444,10 @@ msgstr "无法确认你是否已登录，请稍后重试。"
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab."
 msgstr "未能及时确认你的会话。访客的消息未发送；请在“访客”标签页中重新发送。"
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "We could not confirm your session in time. The run was not started; try again."
+msgstr "未能及时确认你的会话。运行尚未开始；请重试。"
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. Your message is still in the composer. Please try sending it again."
@@ -43383,6 +43408,10 @@ msgstr "你已离线。请重新连接后重试。"
 #: src/features/develop/components/new-comment-card.tsx
 msgid "You are offline. This comment is kept only until you reload the page."
 msgstr "你已离线。此评论仅保留到你重新加载页面为止。"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "You are offline. Try again once you are back online."
+msgstr "你已离线。恢复在线后请重试。"
 
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "You are offline. Try again when the connection returns."

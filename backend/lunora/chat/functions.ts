@@ -98,6 +98,7 @@ import { chatLogger, streamLogger } from "../lib/logger";
 import type { RateLimitContext } from "../lib/rate-limiter";
 import { checkRateLimit, createRatelimit, getRateLimitKey, getUserTier } from "../lib/rate-limiter";
 import { threadsLinkedToReference } from "../source-control/pr-threads";
+import { runStampFor, vMediaCharge, watchMediaStop } from "./lib/media-stop-job";
 import { mediaJobStamp } from "./media-abandon";
 import { hasLiveStream } from "./streaming/persistent/library";
 import { readRunStopOutcome } from "./streaming/persistent/run-outcome";
@@ -6111,6 +6112,8 @@ const savePendingMediaMessage = async (
 
 export const generateImage = internalAction
     .input({
+        /** What `/chat/media` charged for this run, so a Stop before the provider's call gives it back (`chat/lib/media-stop-job.ts`). */
+        charge: v.optional(vMediaCharge),
         cinemaSettings: v.optional(vCinemaSettings),
         imageSize: v.string(),
         /** Set by `lib/job-once.ts:runJobOnce` on the jobs queue; stamped on the pending row so a dead delivery's row can be failed (`chat/media-abandon.ts`). */
@@ -6127,6 +6130,8 @@ export const generateImage = internalAction
         /** The picker's id for each reference image, paired by position (`chat/reference-recheck.ts`). */
         referenceIds: v.optional(v.array(v.string())),
         referenceImages: v.optional(v.array(v.string())),
+        /** When `/chat/media` took the request: a Stop of the chat at or after it ends this job (`chat/media-stop.ts`). Absent: nobody can stop it. */
+        requestedAt: v.optional(v.number()),
         seed: v.optional(v.number()),
         threadId: v.string(),
         userId: v.string(),
@@ -6147,6 +6152,7 @@ export const generateImage = internalAction
     .action(
         async ({
             args: {
+                charge,
                 cinemaSettings,
                 imageSize,
                 jobId,
@@ -6159,6 +6165,7 @@ export const generateImage = internalAction
                 referenceCheckedAt,
                 referenceIds,
                 referenceImages,
+                requestedAt,
                 seed,
                 threadId,
                 userId,
@@ -6196,13 +6203,17 @@ export const generateImage = internalAction
             }
 
             const normalizedImageSize = normalizeImageSize(imageSize, modelDefinition);
-            const { modelId, provider } = languageModel as { modelId: string; provider: string };
+            // The registry's provider, not `languageModel.provider`: an image model's own client reports `fal.image`, which no branch below matches.
+            const { modelId } = languageModel as { modelId: string };
+            const { provider } = modelDefinition;
             const { aspectRatio, size } = parseImageSizeParams(normalizedImageSize);
 
             // Enhance prompt with cinema settings if provided
             const enhancedPrompt = buildCinemaPrompt(prompt, cinemaSettings);
             // Create pending message to show user that generation is in progress
             // Use special text marker that Streamdown can detect and render with a loading animation
+            // The job's own mark, the count this run asked for (the thread draws one skeleton cell per requested image) and who started it.
+            const placeholderStamp = runStampFor(mediaJobStamp(jobId), { numImages: numberImages, userId });
             const { messageId: pendingMessageId } = await savePendingMediaMessage(agent, context, {
                 message: {
                     content: [{ text: "__IMAGE_GENERATING__", type: "text" }],
@@ -6210,18 +6221,28 @@ export const generateImage = internalAction
                 },
                 metadata: {
                     model,
-                    providerMetadata: mediaJobStamp(jobId),
+                    providerMetadata: placeholderStamp as never,
                     status: "pending",
                 },
                 promptMessageId,
                 threadId,
             });
+            // Stop (`chat/media-stop.ts`): asked before the provider is called and again before its result is stored.
+            const stop = watchMediaStop(context, { agent, charge, model, pendingMessageId, providerMetadata: placeholderStamp, requestedAt, threadId, userId });
+            const stoppedResult = { assets: [], modelId: model, prompt };
 
             // The attach claims the recheck takes on the chats' owner shards; released once the provider has the references (`finally`).
             const referenceClaims: ReferenceClaim[] = [];
             const referenceRequestId = crypto.randomUUID();
 
             try {
+                // Stopped while it waited on the queue: no provider call, so the allowance unit comes back.
+                if (await stop.stopped()) {
+                    await stop.settle({ providerCalled: false });
+
+                    return stoppedResult;
+                }
+
                 // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the image model gets placeholders for them.
                 // Read inside the guard, after the pending row exists, so a failed read marks that row failed.
                 const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
@@ -6254,6 +6275,13 @@ export const generateImage = internalAction
                     }
 
                     providerReferences = await referenceBytesForProvider(context.storage, referenceImages, storageKeys);
+                }
+
+                // Asked again right before the call: the recheck and the byte reads above take time, and the claims they took are released below.
+                if (await stop.stopped()) {
+                    await stop.settle({ providerCalled: false });
+
+                    return stoppedResult;
                 }
 
                 let images: { mimeType?: string; uint8Array: Uint8Array }[] = [];
@@ -6363,6 +6391,13 @@ export const generateImage = internalAction
                     providerMetadata = result.providerMetadata;
                 }
 
+                // Stopped while the provider ran: the result is dropped, not stored and not shown, and the unit stays charged (it was used).
+                if (await stop.stopped()) {
+                    await stop.settle({ providerCalled: true });
+
+                    return stoppedResult;
+                }
+
                 if (images.length === 0) {
                     throw new LunoraError("BAD_REQUEST", "No images generated");
                 }
@@ -6424,6 +6459,14 @@ export const generateImage = internalAction
                     prompt,
                 };
             } catch (error) {
+                // A run its person stopped ends as stopped, whatever stopped it from finishing: it was told to stop.
+                if (await stop.stopped().catch(() => false)) {
+                    chatLogger.warn("[image_generation] A stopped run ended with an error:", error);
+                    await stop.settle({ providerCalled: true });
+
+                    return stoppedResult;
+                }
+
                 // Mark pending message as failed if it exists
                 if (pendingMessageId) {
                     const errorMessage = error instanceof Error ? error.message : "Unknown error";
@@ -6453,6 +6496,8 @@ export const generateImage = internalAction
 
 export const generateAudio = internalAction
     .input({
+        /** What `/chat/media` charged for this run, so a Stop before the provider's call gives it back (`chat/lib/media-stop-job.ts`). */
+        charge: v.optional(vMediaCharge),
         /** Set by `lib/job-once.ts:runJobOnce` on the jobs queue; stamped on the pending row so a dead delivery's row can be failed (`chat/media-abandon.ts`). */
         jobId: v.optional(v.string()),
         model: v.string(),
@@ -6460,6 +6505,8 @@ export const generateAudio = internalAction
         prompt: v.string(),
         /** The prompt this is a reply to. Set by `/chat/media`, so a regenerate becomes a sibling reply (`agent/branch-tree.ts`). */
         promptMessageId: v.optional(v.id("messages")),
+        /** When `/chat/media` took the request: a Stop of the chat at or after it ends this job (`chat/media-stop.ts`). Absent: nobody can stop it. */
+        requestedAt: v.optional(v.number()),
         threadId: v.string(),
         userId: v.string(),
         voice: v.optional(v.string()),
@@ -6476,7 +6523,7 @@ export const generateAudio = internalAction
             prompt: v.string(),
         }),
     )
-    .action(async ({ args: { jobId, model, organizationId, prompt, promptMessageId, threadId, userId, voice }, ctx: context }) => {
+    .action(async ({ args: { charge, jobId, model, organizationId, prompt, promptMessageId, requestedAt, threadId, userId, voice }, ctx: context }) => {
         requireEnabledModel(model, WORKFLOW_KIND_ACCEPTS.tts, "text-to-speech");
         const agent = await getAgentForUser(context, userId, model);
         const { languageModel } = agent.options;
@@ -6486,6 +6533,7 @@ export const generateAudio = internalAction
         }
 
         // Create pending message to show user that generation is in progress
+        const placeholderStamp = runStampFor(mediaJobStamp(jobId), { userId });
         const { messageId: pendingMessageId } = await savePendingMediaMessage(agent, context, {
             message: {
                 content: [{ text: "__AUDIO_GENERATING__", type: "text" }],
@@ -6493,14 +6541,23 @@ export const generateAudio = internalAction
             },
             metadata: {
                 model,
-                providerMetadata: mediaJobStamp(jobId),
+                providerMetadata: placeholderStamp as never,
                 status: "pending",
             },
             promptMessageId,
             threadId,
         });
+        // Stop (`chat/media-stop.ts`): asked before the provider is called and again before its result is stored.
+        const stop = watchMediaStop(context, { agent, charge, model, pendingMessageId, providerMetadata: placeholderStamp, requestedAt, threadId, userId });
+        const stoppedResult = { assets: [], modelId: model, prompt };
 
         try {
+            if (await stop.stopped()) {
+                await stop.settle({ providerCalled: false });
+
+                return stoppedResult;
+            }
+
             // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the voice reads placeholders for them.
             const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
 
@@ -6510,6 +6567,13 @@ export const generateAudio = internalAction
                 text: mediaMask?.mask(prompt) ?? prompt,
                 ...(voice && { voice }),
             });
+
+            // Stopped while the provider ran: the result is dropped, not stored and not shown, and the unit stays charged (it was used).
+            if (await stop.stopped()) {
+                await stop.settle({ providerCalled: true });
+
+                return stoppedResult;
+            }
 
             if (!result.audio || result.audio.uint8Array.length === 0) {
                 throw new LunoraError("BAD_REQUEST", "No audio generated");
@@ -6560,6 +6624,14 @@ export const generateAudio = internalAction
                 prompt,
             };
         } catch (error) {
+            // A run its person stopped ends as stopped, whatever stopped it from finishing: it was told to stop.
+            if (await stop.stopped().catch(() => false)) {
+                chatLogger.warn("[audio_generation] A stopped run ended with an error:", error);
+                await stop.settle({ providerCalled: true });
+
+                return stoppedResult;
+            }
+
             // Mark pending message as failed
             if (pendingMessageId) {
                 const errorMessage = error instanceof Error ? error.message : "Unknown error";
@@ -6618,6 +6690,8 @@ export const generateVideo = internalAction
     .input({
         ...videoOptionFields,
         aspectRatio: v.optional(v.string()),
+        /** What `/chat/media` charged for this run, so a Stop before the provider's call gives it back (`chat/lib/media-stop-job.ts`). */
+        charge: v.optional(vMediaCharge),
         cinemaSettings: v.optional(vCinemaSettings),
         duration: v.optional(v.number()),
         /** Set by `lib/job-once.ts:runJobOnce` on the jobs queue; stamped on the pending row so a dead delivery's row can be failed (`chat/media-abandon.ts`). */
@@ -6634,6 +6708,8 @@ export const generateVideo = internalAction
         referenceVideoUrls: v.optional(
             v.array(v.string().max(MAX_LENGTH.url)).check((value) => value.length <= REFERENCE_MEDIA_CAPS.videos, { message: "Too many reference files" }),
         ),
+        /** When `/chat/media` took the request: a Stop of the chat at or after it ends this job (`chat/media-stop.ts`). Absent: nobody can stop it. */
+        requestedAt: v.optional(v.number()),
         startFrameUrl: v.optional(v.string()),
         threadId: v.string(),
         userId: v.string(),
@@ -6655,6 +6731,7 @@ export const generateVideo = internalAction
     .action(async ({ args, ctx: context }) => {
         const {
             aspectRatio,
+            charge,
             cinemaSettings,
             duration,
             jobId,
@@ -6664,6 +6741,7 @@ export const generateVideo = internalAction
             promptMessageId,
             referenceAudioUrls,
             referenceVideoUrls,
+            requestedAt,
             startFrameUrl,
             threadId,
             userId,
@@ -6684,6 +6762,7 @@ export const generateVideo = internalAction
         const agent = await getAgentForUser(context, userId, model);
 
         // Create pending message to show user that generation is in progress
+        const placeholderStamp = runStampFor(mediaJobStamp(jobId), { userId });
         const { messageId: pendingMessageId } = await savePendingMediaMessage(agent, context, {
             message: {
                 content: [{ text: "__VIDEO_GENERATING__", type: "text" }],
@@ -6691,14 +6770,24 @@ export const generateVideo = internalAction
             },
             metadata: {
                 model,
-                providerMetadata: mediaJobStamp(jobId),
+                providerMetadata: placeholderStamp as never,
                 status: "pending",
             },
             promptMessageId,
             threadId,
         });
+        // Stop (`chat/media-stop.ts`): asked before the provider is called and again before its clip is stored.
+        const stop = watchMediaStop(context, { agent, charge, model, pendingMessageId, providerMetadata: placeholderStamp, requestedAt, threadId, userId });
+        const stoppedResult = { assets: [], modelId: model, prompt };
 
         try {
+            // Stopped while it waited on the queue: no provider call, so the allowance unit comes back.
+            if (await stop.stopped()) {
+                await stop.settle({ providerCalled: false });
+
+                return stoppedResult;
+            }
+
             // Inside the try so the pending row above is marked failed with the reason, not left spinning.
             const paidPlan = await gateVideoPlan(context, modelDefinition, userId, organizationId);
 
@@ -6827,6 +6916,13 @@ export const generateVideo = internalAction
                 throw new LunoraError("BAD_REQUEST", `Video generation not supported for provider: ${modelDefinition.provider}`);
             }
 
+            // Stopped while the provider ran: the clip is dropped, not stored and not shown, and the unit stays charged (it was used).
+            if (await stop.stopped()) {
+                await stop.settle({ providerCalled: true });
+
+                return stoppedResult;
+            }
+
             if (!videoData) {
                 throw new LunoraError("BAD_REQUEST", "No video generated");
             }
@@ -6888,6 +6984,14 @@ export const generateVideo = internalAction
                 prompt,
             };
         } catch (error) {
+            // A run its person stopped ends as stopped, whatever stopped it from finishing: it was told to stop.
+            if (await stop.stopped().catch(() => false)) {
+                chatLogger.warn("[video_generation] A stopped run ended with an error:", error);
+                await stop.settle({ providerCalled: true });
+
+                return stoppedResult;
+            }
+
             // Mark pending message as failed
             if (pendingMessageId) {
                 const errorMessage = error instanceof Error ? error.message : "Unknown error";

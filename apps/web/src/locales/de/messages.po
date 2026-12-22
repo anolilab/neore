@@ -6886,8 +6886,12 @@ msgid "Change the pinned goal: {0}"
 msgstr "Angeheftetes Ziel ändern: {0}"
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "Change the prompt and settings, then use them in the composer"
-msgstr "Prompt und Einstellungen ändern und dann im Composer verwenden"
+msgid "Change the prompt and settings, then run it or use it in the composer"
+msgstr "Ändere den Prompt und die Einstellungen und führe ihn dann aus oder übernimm ihn im Composer"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "Change the prompt and settings, then use them in the composer"
+#~ msgstr "Prompt und Einstellungen ändern und dann im Composer verwenden"
 
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Change tone"
@@ -13057,6 +13061,10 @@ msgstr "{0} bearbeiten"
 msgid "Edit {title}"
 msgstr "{title} bearbeiten"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Edit and run"
+msgstr "Bearbeiten und ausführen"
+
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
 msgstr "Testfall bearbeiten"
@@ -17275,6 +17283,10 @@ msgstr "Generierungs-Prompt"
 msgid "Generation Prompt (optional)"
 msgstr "Generierungs-Prompt (optional)"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Generation stopped"
+msgstr "Generierung gestoppt"
+
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Georgia"
 msgstr "Georgien"
@@ -18796,6 +18808,10 @@ msgstr "Bildgenerierung"
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Image generation model"
 msgstr "Modell zur Bildgenerierung"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Image generation stopped"
+msgstr "Bildgenerierung gestoppt"
 
 #: src/features/chat/pins/pinned-image-preview.tsx
 msgid "Image pinned"
@@ -31396,6 +31412,7 @@ msgstr "\"{0}\" ausführen"
 msgid "Run a skill, or a model with a system prompt, on each case."
 msgstr "Führe für jeden Testfall einen Skill oder ein Modell mit System-Prompt aus."
 
+#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/tasks/components/task-card.tsx
 msgid "Run again"
 msgstr "Erneut ausführen"
@@ -42290,6 +42307,10 @@ msgstr "Wartezeit nach dem Auslösen (Minuten)"
 msgid "Wait for the agent to be ready, then try again."
 msgstr "Warte, bis der Agent bereit ist, und versuche es dann erneut."
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Wait for the current generation to finish."
+msgstr "Warte, bis die aktuelle Generierung abgeschlossen ist."
+
 #: src/features/chat/compaction/use-compact-thread.ts
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "Wait for the reply to finish, then try again."
@@ -42423,6 +42444,10 @@ msgstr "Wir konnten nicht prüfen, ob du angemeldet bist. Versuche es gleich noc
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab."
 msgstr "Wir konnten deine Sitzung nicht rechtzeitig bestätigen. Die Nachricht des Gasts wurde nicht gesendet; sende sie erneut über den Tab „Gäste“."
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "We could not confirm your session in time. The run was not started; try again."
+msgstr "Wir konnten deine Sitzung nicht rechtzeitig bestätigen. Der Lauf wurde nicht gestartet; versuche es erneut."
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. Your message is still in the composer. Please try sending it again."
@@ -43383,6 +43408,10 @@ msgstr "Du bist offline. Stelle die Verbindung wieder her und versuche es erneut
 #: src/features/develop/components/new-comment-card.tsx
 msgid "You are offline. This comment is kept only until you reload the page."
 msgstr "Du bist offline. Dieser Kommentar bleibt nur erhalten, bis du die Seite neu lädst."
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "You are offline. Try again once you are back online."
+msgstr "Du bist offline. Versuche es erneut, sobald du wieder online bist."
 
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "You are offline. Try again when the connection returns."

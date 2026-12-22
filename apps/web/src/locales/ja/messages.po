@@ -6886,8 +6886,12 @@ msgid "Change the pinned goal: {0}"
 msgstr "ピン留めした目標を変更: {0}"
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "Change the prompt and settings, then use them in the composer"
-msgstr "プロンプトと設定を変更して、入力欄で使用します"
+msgid "Change the prompt and settings, then run it or use it in the composer"
+msgstr "プロンプトと設定を変更して、実行するか入力欄で使用します"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "Change the prompt and settings, then use them in the composer"
+#~ msgstr "プロンプトと設定を変更して、入力欄で使用します"
 
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Change tone"
@@ -13057,6 +13061,10 @@ msgstr "{0} を編集"
 msgid "Edit {title}"
 msgstr "{title} を編集"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Edit and run"
+msgstr "編集して実行"
+
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
 msgstr "ケースを編集"
@@ -17275,6 +17283,10 @@ msgstr "生成プロンプト"
 msgid "Generation Prompt (optional)"
 msgstr "生成プロンプト（任意）"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Generation stopped"
+msgstr "生成を停止しました"
+
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Georgia"
 msgstr "ジョージア"
@@ -18796,6 +18808,10 @@ msgstr "画像生成"
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Image generation model"
 msgstr "画像生成モデル"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Image generation stopped"
+msgstr "画像の生成を停止しました"
 
 #: src/features/chat/pins/pinned-image-preview.tsx
 msgid "Image pinned"
@@ -31396,6 +31412,7 @@ msgstr "「{0}」を実行"
 msgid "Run a skill, or a model with a system prompt, on each case."
 msgstr "各ケースに対して、スキル、またはシステムプロンプト付きのモデルを実行します。"
 
+#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/tasks/components/task-card.tsx
 msgid "Run again"
 msgstr "もう一度実行"
@@ -42290,6 +42307,10 @@ msgstr "実行後の待機時間（分）"
 msgid "Wait for the agent to be ready, then try again."
 msgstr "エージェントの準備ができるまで待ってから、もう一度お試しください。"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Wait for the current generation to finish."
+msgstr "現在の生成が終わるまでお待ちください。"
+
 #: src/features/chat/compaction/use-compact-thread.ts
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "Wait for the reply to finish, then try again."
@@ -42423,6 +42444,10 @@ msgstr "サインインしているかを確認できませんでした。しば
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab."
 msgstr "セッションを時間内に確認できませんでした。ゲストのメッセージは送信されていません。［ゲスト］タブからもう一度送信してください。"
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "We could not confirm your session in time. The run was not started; try again."
+msgstr "セッションを時間内に確認できませんでした。実行は開始されていません。もう一度お試しください。"
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. Your message is still in the composer. Please try sending it again."
@@ -43383,6 +43408,10 @@ msgstr "オフラインです。再接続してからもう一度お試しくだ
 #: src/features/develop/components/new-comment-card.tsx
 msgid "You are offline. This comment is kept only until you reload the page."
 msgstr "オフラインです。このコメントはページを再読み込みするまでしか保持されません。"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "You are offline. Try again once you are back online."
+msgstr "オフラインです。オンラインに戻ったらもう一度お試しください。"
 
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "You are offline. Try again when the connection returns."

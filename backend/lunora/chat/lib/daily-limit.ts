@@ -138,6 +138,28 @@ export const chargeDailyLimit = async (
 };
 
 /**
+ * Gives back `count` units of `key` taken from the window `windowStart` (what `chargeDailyLimit` answered), on the user's own shard. Best
+ * effort: the work it follows has its own answer, so a failed refund is logged, never thrown. Without a `windowStart` nothing is given back.
+ */
+export const refundDailyUnits = async (
+    context: Pick<HttpActionCtx, "runMutation">,
+    userId: string,
+    { chargeKey, count, key, windowStart }: { chargeKey?: string; count: number; key: string; windowStart?: number },
+): Promise<void> => {
+    try {
+        await refundOnHomeShard(context, userId, {
+            ...(chargeKey !== undefined && { chargeKey }),
+            count,
+            identifier: userId,
+            key,
+            ...(windowStart !== undefined && { windowStart }),
+        });
+    } catch (error) {
+        chatLogger.error("Could not refund a daily quota unit:", error);
+    }
+};
+
+/**
  * Gives back the one unit `chargeDailyLimit` took for a send that was then refused (the file window closed before its save).
  * A charge that took nothing (a platform admin, a tier without the kind) gives back nothing. `chargeKey` is the keyed send's
  * key, so its claim goes with the unit (`chat/daily-charge.ts#refundDailyCharge`).
@@ -158,16 +180,10 @@ export const refundDailyLimit = async (
         return;
     }
 
-    // Best effort: the refusal it follows is the answer the client gets, so a failed refund must not replace it with a 500.
-    try {
-        await refundOnHomeShard(context, user._id, {
-            ...(chargeKey !== undefined && { chargeKey }),
-            count: 1,
-            identifier: user._id,
-            key,
-            ...(windowStart !== undefined && { windowStart }),
-        });
-    } catch (error) {
-        chatLogger.error("Could not refund a daily quota unit:", error);
-    }
+    await refundDailyUnits(context, user._id, {
+        count: 1,
+        key,
+        ...(windowStart !== undefined && { windowStart }),
+        ...(chargeKey !== undefined && { chargeKey }),
+    });
 };

@@ -47,12 +47,14 @@ export interface SplitReferences {
 }
 
 /**
- * Tells the `msg:` references from the others, keeping each one's place, or `null` when a `msg:` id is malformed (the request is
- * refused). Both the request (`chat/http.ts`) and the job's recheck (`chat/reference-recheck.ts`) split with this, and put the answers
+ * Tells the `msg:` references from the others, keeping each one's place, or `null` when a `msg:` id is malformed or names the same
+ * image as an earlier one (the request is refused: the web can only toggle a tick, so a repeat is a client fault, and it would queue
+ * the image twice and count twice against the cap). A `file:` or `doc:` id is not judged here: `chat/reference-gate.ts` owns those. Both the request (`chat/http.ts`) and the job's recheck (`chat/reference-recheck.ts`) split with this, and put the answers
  * back with {@link mergeReferences}, so a new kind or a change of order is made once.
  */
 export const splitReferences = (ids: ReadonlyArray<string>, urls: ReadonlyArray<string>): SplitReferences | null => {
     const split: SplitReferences = { messages: [], others: [] };
+    const seen = new Set<string>();
 
     for (const [index, id] of ids.entries()) {
         if (!isMessageReferenceKind(id)) {
@@ -67,6 +69,13 @@ export const splitReferences = (ids: ReadonlyArray<string>, urls: ReadonlyArray<
             return null;
         }
 
+        const image = `${reference.messageId}:${reference.partIndex}`;
+
+        if (seen.has(image)) {
+            return null;
+        }
+
+        seen.add(image);
         split.messages.push({ index, reference });
     }
 

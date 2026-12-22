@@ -231,7 +231,10 @@ const getAgent = async (model: AgentModel | string, options: GetAgentOptions): P
     }
 
     const { instructions } = agent;
-    let { chat } = agent;
+    // An image, video or speech model has no chat model. Its media job (and the send that saves its prompt) still builds the agent,
+    // and reads the provider's own client back from `languageModel` (`generateImage` casts it to the image model).
+    const mediaModel = agent.chat ? undefined : (agent.imageModel ?? agent.videoModel ?? agent.speechModel ?? agent.transcriptionModel);
+    let chat = agent.chat ?? (mediaModel as unknown as AgentConfig["chat"]);
 
     if (!chat) {
         throw new Error(`Model ${effectiveModel} is not a text model and cannot be used as a chat agent`);
@@ -241,7 +244,9 @@ const getAgent = async (model: AgentModel | string, options: GetAgentOptions): P
     // cost tracking, and usage analytics — over its service binding.
     const { gateway } = options;
 
-    if (custom && options.customProvider) {
+    if (mediaModel) {
+        chat = mediaModel as unknown as LanguageModelV3;
+    } else if (custom && options.customProvider) {
         // No platform key. A compatible endpoint is billed `custom` (never
         // charged); a provider-native account (Gemini, Azure, Bedrock, Mistral)
         // is the user's own key and billed `byok` — the gateway decides from

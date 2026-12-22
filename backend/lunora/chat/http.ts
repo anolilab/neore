@@ -14,7 +14,8 @@ import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in
 import { getCurrentUserInternal } from "../auth/lib/helper";
 import type { BetterAuthUser } from "../auth/lib/types";
 import { assertPaidModel } from "./lib/enabled-model";
-import { mergeReferences, splitReferences } from "./reference-message";
+import { MEDIA_RUN_STAMP_MAX_IMAGES } from "./lib/media-run-stamp";
+import { isMessageReferenceKind, mergeReferences, splitReferences } from "./reference-message";
 import { OWNER_REQUEST_OPEN_CODE } from "./lib/owner-guard-codes";
 import { readSessionOrganization, sessionOrganizationArgs } from "./lib/session-organization";
 import { hmacSha256Hex, sha256Hex, timingSafeEqual } from "../lib/crypto";
@@ -31,7 +32,7 @@ import { THREAD_LOCKED_CODE } from "../lib/thread-lock";
 import { parseSkillCommand } from "../skills/slash-command";
 import { clampGoalEffort, GOAL_TEXT_MAX } from "./goals/shared";
 import { vGoalRunConfig } from "./goals/validators";
-import { chargeDailyLimit, type DailyLimitKind, refundDailyLimit } from "./lib/daily-limit";
+import { chargeDailyLimit, dailyLimitKeyOf, dailyLimitTierOf, type DailyLimitKind, refundDailyLimit } from "./lib/daily-limit";
 import { NO_SERVICE_FETCH } from "../lib/services";
 import getAgent from "./lib/get-agent";
 import { capTitlePrompt, fileOnlyPromptPart, imagePromptPart } from "./lib/first-user-prompt";
@@ -1165,6 +1166,28 @@ const runChatStartOnShard = async (
     // every caller shares (the app, the public API, the MCP server), so it is also the refusal they hit.
     if (access?.hostRun) {
         return hostRunThreadResponse();
+    }
+
+    // A media request's references are judged here too, before anything is saved: `/chat/media` refuses them with the same resolver
+    // (the same 404), and by then the prompt is saved with no reply. `/chat/media` stays the authority (a message deleted in between).
+    // A new chat has no messages of its own to name; a resend of a saved send is not checked again (its first try was).
+    if (contentType !== "text" && !resend && (body.referenceImages?.length ?? 0) > 0) {
+        const wanted = body.referenceIds ?? [];
+        const refused =
+            validThreadId === undefined
+                ? wanted.some((id) => isMessageReferenceKind(id))
+                : access?.outcome === "ok" &&
+                  (await resolveMediaReferences(context, {
+                      referenceIds: wanted,
+                      references: body.referenceImages ?? [],
+                      threadId: validThreadId,
+                      unlockProof: body.unlockProof,
+                      userId,
+                  })) === null;
+
+        if (refused) {
+            return referenceRefusedResponse();
+        }
     }
 
     // A bot thread always runs on its bot's model, whatever the composer sent. It is
@@ -2433,6 +2456,13 @@ const editMessageAttached = async (
     }
 };
 
+/** The answer to a media request whose reference the server refuses (`/chat/start` and `/chat/media` alike): the web shows `message`. */
+const referenceRefusedResponse = (): Response =>
+    Response.json(
+        { error: "File not found", message: "A reference image is no longer available. Remove it and try again." },
+        { headers: { "Content-Type": "application/json" }, status: 404 },
+    );
+
 /**
  * Media Generation HTTP Action
  *
@@ -2441,7 +2471,7 @@ const editMessageAttached = async (
  * Client receives streamingConfig from /chat/stream response and passes it here.
  */
 /** Upper bound on images per `/chat/media` call — each one is a parallel paid generation. */
-const MAX_IMAGES_PER_REQUEST = 4;
+const MAX_IMAGES_PER_REQUEST = MEDIA_RUN_STAMP_MAX_IMAGES;
 
 /** The daily quota each media content type is charged to. */
 const MEDIA_LIMIT_KIND: Partial<Record<string, Exclude<DailyLimitKind, "Text">>> = { audio: "Audio", image: "Image", video: "Video" };
@@ -2671,13 +2701,15 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
     const referenceIds = streamingConfig.referenceIds ?? [];
     // Taken before the check: a lock applied after this instant refuses the job's own recheck.
     const referenceCheckedAt = Date.now();
+    // When the request was taken: a Stop (`chat/media-stop.ts`) at or after it ends the job, an earlier one (an older run's) does not.
+    const requestedAt = referenceCheckedAt;
     let referenceUrls = references;
 
     if (references.length > 0) {
         const resolved = await resolveMediaReferences(context, { referenceIds, references, threadId, unlockProof, userId: authenticatedUserId });
 
         if (resolved === null) {
-            return Response.json({ error: "File not found" }, { headers: { "Content-Type": "application/json" }, status: 404 });
+            return referenceRefusedResponse();
         }
 
         referenceUrls = resolved;
@@ -2699,9 +2731,12 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
 
     const numberImages = Math.min(MAX_IMAGES_PER_REQUEST, Math.max(1, Math.trunc(Number(streamingConfig.numImages ?? 1)) || 1));
     const mediaLimitKind = MEDIA_LIMIT_KIND[contentType];
+    // What this call charged, so a Stop before the provider's call gives it back (`chat/lib/media-stop-job.ts`). None for an admin or a tier with no limit.
+    let charge: { count: number; key: string; windowStart: number } | undefined;
 
     if (mediaLimitKind) {
-        const mediaLimit = await chargeDailyLimit(context, user, mediaLimitKind, contentType === "image" ? numberImages : 1);
+        const chargedCount = contentType === "image" ? numberImages : 1;
+        const mediaLimit = await chargeDailyLimit(context, user, mediaLimitKind, chargedCount);
 
         if (!mediaLimit.ok) {
             return Response.json(
@@ -2712,6 +2747,12 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
                 },
                 { headers: { "Content-Type": "application/json" }, status: 403 },
             );
+        }
+
+        const chargedKey = dailyLimitKeyOf(mediaLimitKind, dailyLimitTierOf(user));
+
+        if (mediaLimit.windowStart !== undefined && chargedKey) {
+            charge = { count: chargedCount, key: chargedKey, windowStart: mediaLimit.windowStart };
         }
     }
 
@@ -2733,6 +2774,7 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
         await enqueueJob(
             internal.chat.functions.generateImage,
             {
+                charge,
                 cinemaSettings,
                 imageSize: imageSize || "1:1",
                 model,
@@ -2746,6 +2788,7 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
                 referenceIds: references.length > 0 ? referenceIds : undefined,
                 // A `msg:` reference carries the URL the server signed, never the client's.
                 referenceImages: streamingConfig.referenceImages === undefined ? undefined : referenceUrls,
+                requestedAt,
                 seed,
                 threadId,
                 userId: authenticatedUserId,
@@ -2771,10 +2814,12 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
         await enqueueJob(
             internal.chat.functions.generateAudio,
             {
+                charge,
                 model,
                 prompt,
                 // A reply to this prompt: a regenerate lands beside the earlier reply.
                 promptMessageId: messageId as Id<"messages">,
+                requestedAt,
                 threadId,
                 userId: authenticatedUserId,
             },
@@ -2798,12 +2843,14 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
             internal.chat.functions.generateVideo,
             {
                 aspectRatio: imageSize, // Video uses aspectRatio instead of imageSize
+                charge,
                 cinemaSettings,
                 duration,
                 model,
                 prompt,
                 // A reply to this prompt: a regenerate lands beside the earlier reply.
                 promptMessageId: messageId as Id<"messages">,
+                requestedAt,
                 threadId,
                 userId: authenticatedUserId,
             },

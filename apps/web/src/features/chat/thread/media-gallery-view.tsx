@@ -11,7 +11,9 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
 import type { ImageSize } from "@neore/ai/models";
+import { isStoppedMedia, requestedImageCount } from "@neore/backend/chat/media-run-stamp";
 import { Button } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
 import type { GalleryItem } from "@neore/ui/components/image-gallery";
@@ -35,13 +37,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CinemaStudioControls } from "@/features/chat/components/cinema-studio";
 import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
-import { useChatIsStreaming, useChatMessages, useChatThread } from "@/features/chat/core/context/chat-context";
+import { useChatActions, useChatIsStreaming, useChatMessages, useChatThread } from "@/features/chat/core/context/chat-context";
 import useCurrentModel from "@/features/chat/core/hooks/use-current-model";
 import { selectAttachedReferences, selectSetAttachedReferences, useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import type { ComposerMode, ImageGenerationSettings, VideoGenerationSettings } from "@/features/chat/core/stores/model-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { markComposerDraft } from "@/features/chat/core/utils/draft-origin";
+import { isSendStarting } from "@/features/chat/core/utils/send-in-flight";
+import { useConnectionView } from "@/features/connection/hooks/use-connection";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
+import { showError, showInfo } from "@/lib/toast";
 
 import { aspectRatiosFor, clampAspectRatio } from "./image-aspect-ratios";
 
@@ -155,6 +160,8 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
     const modelsMap = useMemo(() => new Map(models.map((m) => [m.id, m])), [models]);
     const { messages } = useChatMessages();
     const { isStreaming } = useChatIsStreaming();
+    const { sendMessage } = useChatActions();
+    const isOffline = useConnectionView() === "offline";
     const { isNewThread, thread, threadId } = useChatThread();
     const setComposerText = useChatUIStore((state) => state.setComposerText);
     const currentModel = useCurrentModel();
@@ -180,11 +187,14 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
         // Otherwise use thread's persisted mode
         return (thread?.mode as ComposerMode) || "text";
     }, [isNewThread, threadId, storeNewThreadMode, storeUserChangedMode, storeThreadMode, thread?.mode]);
+    const isImage = composerMode === "image";
     const imageSettings = useModelStore((state) => state.imageSettings);
     const videoSettings = useModelStore((state) => state.videoSettings);
     const setImageSettings = useModelStore((state) => state.setImageSettings);
     const setVideoSettings = useModelStore((state) => state.setVideoSettings);
 
+    // A run started from the dialog is on its way: its buttons wait, so a double press never sends twice.
+    const [runStarting, setRunStarting] = useState(false);
     const [selectedItem, setSelectedItem] = useState<MediaItem | null>(null);
     const [dialogOpen, setDialogOpen] = useState(false);
     const [newPrompt, setNewPrompt] = useState("");
@@ -209,15 +219,17 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
 
     // The running generation, if any: the backend saves a pending message that holds a marker text. It carries the model;
     // the prompt is the user message before it. A run that is only streaming (no marker yet) shows the last prompt.
-    const { isGenerating, pendingModel, pendingPrompt, runId } = useMemo(() => {
+    const { isGenerating, pendingModel, pendingPrompt, pendingRequested, runId, runStopped } = useMemo(() => {
         let lastUserPrompt: string | undefined;
         let lastUserId = "";
-        let pending: { model?: string; prompt?: string } | undefined;
+        let pending: { model?: string; prompt?: string; requested: number } | undefined;
+        let stopped = false;
 
         for (const message of messages) {
             if (message.role === "user") {
                 lastUserPrompt = userMessageText(message.parts as { text?: string; type: string }[]) || lastUserPrompt;
                 lastUserId = message.id;
+                stopped = false;
 
                 continue;
             }
@@ -231,15 +243,28 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                     continue;
                 }
 
-                const { text } = part as { text: string; type: "text" };
+                const { providerMetadata, text } = part as { providerMetadata?: unknown; text: string; type: "text" };
+
+                // The person stopped the run this prompt started (`backend/lunora/chat/media-stop.ts`): its reply is a finished "Stopped" one.
+                if (isStoppedMedia(providerMetadata)) {
+                    stopped = true;
+                }
 
                 if (text === IMAGE_GENERATING_MARKER || text === VIDEO_GENERATING_MARKER) {
-                    pending = { model: message.model, prompt: lastUserPrompt };
+                    // The run's own request, stamped on the placeholder by the job: one image for a row that does not say.
+                    pending = { model: message.model, prompt: lastUserPrompt, requested: requestedImageCount(providerMetadata) };
                 }
             }
         }
 
-        return { isGenerating: pending !== undefined, pendingModel: pending?.model, pendingPrompt: pending?.prompt ?? lastUserPrompt, runId: lastUserId };
+        return {
+            isGenerating: pending !== undefined,
+            pendingModel: pending?.model,
+            pendingPrompt: pending?.prompt ?? lastUserPrompt,
+            pendingRequested: pending?.requested,
+            runId: lastUserId,
+            runStopped: stopped,
+        };
     }, [messages]);
 
     // Brings the pending cells into view once per run: the gallery lists the newest batch first while the thread opens at its end, so
@@ -425,6 +450,58 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
         handleDialogClose(false);
     };
 
+    // The dialog's run goes through the composer's own send, with what the dialog holds in place of the composer's settings: the composer's
+    // draft, settings and ticked references stay as they are. It keeps the send's guards (a signed-out person is asked to sign in, a refusal
+    // such as the daily limit reaches the chat), and adds the composer's own: nothing while a reply or an earlier run is on its way, and
+    // nothing offline. Unlike the composer it does not queue: a run waits for the one before it.
+    const handleRun = async (promptText: string): Promise<void> => {
+        const prompt = promptText.trim();
+
+        if (
+            !prompt ||
+            prompt.length > MAX_PROMPT_CHARS ||
+            runStarting ||
+            isGenerating ||
+            isStreaming ||
+            isSendStarting(threadId) ||
+            useChatUIStore.getState().isSubmitting
+        ) {
+            return;
+        }
+
+        if (isOffline) {
+            showInfo(t`You are offline. Try again once you are back online.`, { id: "media-run-offline" });
+
+            return;
+        }
+
+        setRunStarting(true);
+
+        try {
+            const outcome = await sendMessage(prompt, undefined, {
+                // The prompt started as the item's stored one, which a model or another chat may have written: even edited, it is not all
+                // the person's own words (`draft-origin.ts`), as when it is taken over into the composer.
+                ...(selectedItem?.prompt && { draftFrom: "galleryPrompt" as const }),
+                media: {
+                    // The ratio the model on the composer still supports, as the composer keeps its own when the model changes.
+                    imageSettings: isImage
+                        ? { ...dialogImageSettings, aspectRatio: clampAspectRatio(supportedAspectRatios, dialogImageSettings.aspectRatio) }
+                        : undefined,
+                    references: composerActive && isImage && maxReferenceImages > 0 ? attachedReferences : [],
+                    videoSettings: isImage ? undefined : dialogVideoSettings,
+                },
+            });
+
+            if (outcome.started) {
+                handleDialogClose(false);
+            } else if (outcome.failure) {
+                showError(outcome.failure);
+            }
+        } finally {
+            setRunStarting(false);
+        }
+    };
+
     const formatDuration = (seconds: number): string => {
         if (seconds < 60) {
             return t`${seconds}s`;
@@ -436,10 +513,18 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
         return secs > 0 ? t`${mins}m ${secs}s` : t`${mins}m`;
     };
 
-    const isImage = composerMode === "image";
+    const runBusy = runStarting || isGenerating || isStreaming;
     const pendingModelName = pendingModel ? (modelsMap.get(pendingModel)?.name ?? pendingModel) : undefined;
-    // One cell per image the send asked for (the composer's count), one for a video.
-    const pendingCells = Array.from({ length: isImage ? Math.max(1, imageSettings.numImages ?? 1) : 1 }, (_, index) => index);
+    // One cell per image the run asked for, one for a video. The run's own count comes from its placeholder; until that row
+    // arrives, from the composer's count as the run began, so a later change of the setting never redraws a running run.
+    const composerCount = Math.max(1, imageSettings.numImages ?? 1);
+    const [countAtRunStart, setCountAtRunStart] = useState({ count: composerCount, runId });
+
+    if (countAtRunStart.runId !== runId) {
+        setCountAtRunStart({ count: composerCount, runId });
+    }
+
+    const pendingCells = Array.from({ length: isImage ? (pendingRequested ?? countAtRunStart.count) : 1 }, (_, index) => index);
     const Icon = isImage ? ImageIcon : VideoIcon;
     const title = isImage ? t`Image Generation` : t`Video Generation`;
     const emptyTitle = isImage ? t`No images yet` : t`No videos yet`;
@@ -496,6 +581,13 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                 </div>
             )}
 
+            {/* The last run was stopped by its person: a finished state, not an error */}
+            {runStopped && !showPending && (
+                <p className="text-muted-foreground mb-2 text-center text-xs font-medium tracking-wider uppercase" data-testid="run-stopped" role="status">
+                    {isImage ? t`Image generation stopped` : t`Generation stopped`}
+                </p>
+            )}
+
             {/* Gallery Content */}
             {filteredItems.length > 0 && (
                 // A tick adds the image to the composer's references (`msg:<message>:<n>`, which the server resolves itself:
@@ -529,7 +621,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                     <MediaPreviewPanel defaultSize={55} minSize={35} />
                     <MediaPreviewSettingsPanel
                         defaultSize={45}
-                        description={t`Change the prompt and settings, then use them in the composer`}
+                        description={t`Change the prompt and settings, then run it or use it in the composer`}
                         minSize={30}
                         title={title}
                     >
@@ -559,7 +651,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                                             }
                                             value={dialogImageSettings.aspectRatio}
                                         >
-                                            <SelectTrigger>
+                                            <SelectTrigger aria-label={t`Aspect Ratio`}>
                                                 <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -588,7 +680,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                                             }
                                             value={dialogImageSettings.quality || "standard"}
                                         >
-                                            <SelectTrigger>
+                                            <SelectTrigger aria-label={t`Quality`}>
                                                 <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -608,12 +700,12 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                                             items={styleItems}
                                             onValueChange={(value) =>
                                                 setImageDraft((draft) => {
-                                                    return { ...draft, style: value || undefined };
+                                                    return { ...draft, style: value === "auto" ? undefined : value || undefined };
                                                 })
                                             }
-                                            value={dialogImageSettings.style || ""}
+                                            value={dialogImageSettings.style || "auto"}
                                         >
-                                            <SelectTrigger>
+                                            <SelectTrigger aria-label={t`Style`}>
                                                 <SelectValue placeholder={t`Auto`} />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -657,7 +749,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                                             }
                                             value={dialogVideoSettings.aspectRatio}
                                         >
-                                            <SelectTrigger>
+                                            <SelectTrigger aria-label={t`Aspect Ratio`}>
                                                 <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -736,7 +828,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                         </div>
                     </MediaPreviewSettingsPanel>
                 </MediaPreviewDialogContent>
-                <MediaPreviewDialogFooter onSubmit={composerActive ? handleUseInComposer : undefined} submitLabel={t`Use in composer`}>
+                <MediaPreviewDialogFooter>
                     <Button
                         disabled={!selectedItem?.prompt}
                         onClick={() => {
@@ -749,6 +841,37 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                         <Sparkles className="mr-2 size-4" />
                         {t`Use Original Prompt`}
                     </Button>
+                    {composerActive && (
+                        <Button onClick={handleUseInComposer} variant="outline">
+                            {t`Use in composer`}
+                        </Button>
+                    )}
+                    {/* Only the chat that owns the composer: the settings the dialog starts from are that chat's */}
+                    {composerActive && (
+                        <>
+                            {/* The original prompt, with the settings as the dialog shows them */}
+                            <Button
+                                disabled={!selectedItem?.prompt || runBusy}
+                                onClick={() => {
+                                    handleRun(selectedItem?.prompt ?? "");
+                                }}
+                                title={runBusy ? t`Wait for the current generation to finish.` : undefined}
+                                variant="outline"
+                            >
+                                {t`Run again`}
+                            </Button>
+                            {/* The prompt as edited above */}
+                            <Button
+                                disabled={!newPrompt.trim() || newPrompt.length > MAX_PROMPT_CHARS || runBusy}
+                                onClick={() => {
+                                    handleRun(newPrompt);
+                                }}
+                                title={runBusy ? t`Wait for the current generation to finish.` : undefined}
+                            >
+                                {t`Edit and run`}
+                            </Button>
+                        </>
+                    )}
                 </MediaPreviewDialogFooter>
             </MediaPreviewDialog>
         </div>

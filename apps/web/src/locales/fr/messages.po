@@ -6886,8 +6886,12 @@ msgid "Change the pinned goal: {0}"
 msgstr "Modifier l’objectif épinglé : {0}"
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "Change the prompt and settings, then use them in the composer"
-msgstr "Modifiez le prompt et les réglages, puis utilisez-les dans la zone de saisie"
+msgid "Change the prompt and settings, then run it or use it in the composer"
+msgstr "Modifiez le prompt et les réglages, puis lancez-le ou utilisez-le dans la zone de saisie"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "Change the prompt and settings, then use them in the composer"
+#~ msgstr "Modifiez le prompt et les réglages, puis utilisez-les dans la zone de saisie"
 
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Change tone"
@@ -13057,6 +13061,10 @@ msgstr "Modifier {0}"
 msgid "Edit {title}"
 msgstr "Modifier {title}"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Edit and run"
+msgstr "Modifier et lancer"
+
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
 msgstr "Modifier le cas"
@@ -17275,6 +17283,10 @@ msgstr "Prompt de génération"
 msgid "Generation Prompt (optional)"
 msgstr "Prompt de génération (facultatif)"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Generation stopped"
+msgstr "Génération arrêtée"
+
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Georgia"
 msgstr "Géorgie"
@@ -18796,6 +18808,10 @@ msgstr "Génération d’images"
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Image generation model"
 msgstr "Modèle de génération d’images"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Image generation stopped"
+msgstr "Génération d'image arrêtée"
 
 #: src/features/chat/pins/pinned-image-preview.tsx
 msgid "Image pinned"
@@ -31396,6 +31412,7 @@ msgstr "Exécuter « {0} »"
 msgid "Run a skill, or a model with a system prompt, on each case."
 msgstr "Exécutez une compétence, ou un modèle avec un prompt système, sur chaque cas."
 
+#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/tasks/components/task-card.tsx
 msgid "Run again"
 msgstr "Relancer"
@@ -42290,6 +42307,10 @@ msgstr "Attente après le déclenchement (minutes)"
 msgid "Wait for the agent to be ready, then try again."
 msgstr "Attendez que l'agent soit prêt, puis réessayez."
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Wait for the current generation to finish."
+msgstr "Attendez la fin de la génération en cours."
+
 #: src/features/chat/compaction/use-compact-thread.ts
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "Wait for the reply to finish, then try again."
@@ -42423,6 +42444,10 @@ msgstr "Nous n’avons pas pu vérifier que vous êtes connecté. Réessayez dan
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab."
 msgstr "Nous n’avons pas pu confirmer votre session à temps. Le message de l’invité n’a pas été envoyé ; renvoyez-le depuis l’onglet Invités."
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "We could not confirm your session in time. The run was not started; try again."
+msgstr "Nous n'avons pas pu confirmer votre session à temps. Le lancement n'a pas eu lieu ; réessayez."
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. Your message is still in the composer. Please try sending it again."
@@ -43383,6 +43408,10 @@ msgstr "Vous êtes hors ligne. Reconnectez-vous et réessayez."
 #: src/features/develop/components/new-comment-card.tsx
 msgid "You are offline. This comment is kept only until you reload the page."
 msgstr "Vous êtes hors ligne. Ce commentaire n'est conservé que jusqu'au rechargement de la page."
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "You are offline. Try again once you are back online."
+msgstr "Vous êtes hors ligne. Réessayez dès que vous êtes de nouveau en ligne."
 
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "You are offline. Try again when the connection returns."

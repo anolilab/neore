@@ -440,7 +440,7 @@ const GalleryBatchRow = ({ items }: { items: GalleryItem[] }) => {
                 {/* Model name header */}
                 {modelName && (
                     <div className="flex items-center gap-2 border-b border-black/[0.06] px-3.5 py-2.5 dark:border-white/[0.04]">
-                        <span className="truncate text-[11px] font-medium tracking-wide text-zinc-500 dark:text-white/50">{modelName}</span>
+                        <span className="truncate text-[11px] font-medium tracking-wide text-zinc-600 dark:text-white/60">{modelName}</span>
                     </div>
                 )}
 
@@ -451,8 +451,8 @@ const GalleryBatchRow = ({ items }: { items: GalleryItem[] }) => {
 
                 {/* Footer: time + image count */}
                 <div className="flex items-center justify-between border-t border-black/[0.06] px-3.5 py-2 dark:border-white/[0.04]">
-                    <span className="text-[11px] text-zinc-400 dark:text-white/25">{createdAt ? formatRelativeDate(createdAt, i18n.locale) : ""}</span>
-                    <span className="text-[11px] text-zinc-400 dark:text-white/25">
+                    <span className="text-[11px] text-zinc-600 dark:text-white/60">{createdAt ? formatRelativeDate(createdAt, i18n.locale) : ""}</span>
+                    <span className="text-[11px] text-zinc-600 dark:text-white/60">
                         <Plural one="# image" other="# images" value={items.length} />
                     </span>
                 </div>

@@ -5,7 +5,8 @@
  * the composer marked (edited or not), the preview dialog's settings reach the composer only when the person takes them over, and a
  * running generation shows its prompt, its model and one cell per image.
  */
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -72,11 +73,26 @@ const harness = vi.hoisted(() => {
         isStreaming: false,
         messages: [] as unknown[],
         models: [] as unknown[],
+        offline: false,
+        sendMessage: vi.fn(
+            async (..._arguments: unknown[]) =>
+                ({ refused: false, started: true }) as { failure?: string; refused: boolean; signIn?: boolean; started: boolean },
+        ),
     };
+});
+
+vi.mock("@/features/connection/hooks/use-connection", () => {
+    return { useConnectionView: () => (harness.offline ? "offline" : "online") };
+});
+vi.mock("@/lib/toast", () => {
+    return { showError: vi.fn(), showInfo: vi.fn() };
 });
 
 vi.mock("@/features/chat/core/context/chat-context", () => {
     return {
+        useChatActions: () => {
+            return { sendMessage: harness.sendMessage };
+        },
         useChatIsStreaming: () => {
             return { isStreaming: harness.isStreaming };
         },
@@ -197,6 +213,9 @@ beforeEach(() => {
     useModelStore.setState({ newThreadMode: "image", selectedModel: "img-model" });
     harness.galleryProps = undefined;
     harness.isStreaming = false;
+    harness.offline = false;
+    harness.sendMessage.mockClear();
+    harness.sendMessage.mockResolvedValue({ refused: false, started: true });
     harness.messages = finished;
     harness.models = [imageModel];
     scrollIntoView.mockClear();
@@ -366,18 +385,104 @@ describe("MediaGalleryView", () => {
         expect(useModelStore.getState().imageSettings.aspectRatio).toBe("1:1");
     });
 
+    describe("after a run was stopped", () => {
+        const stoppedRun = [
+            ...finished,
+            running[2],
+            {
+                id: "p1",
+                model: "img-model",
+                parts: [{ providerMetadata: { neoreMedia: { numImages: 2, stopped: true } }, text: "*Stopped*", type: "text" }],
+                role: "assistant",
+            },
+        ];
+
+        it("shows it as stopped, not as running and not as an error", () => {
+            harness.messages = stoppedRun;
+            render(<MediaGalleryView />);
+
+            expect(screen.getByTestId("run-stopped").textContent).toBe("Image generation stopped");
+            expect(screen.queryAllByTestId("pending-cell")).toHaveLength(0);
+            expect(screen.queryByRole("alert")).toBeNull();
+        });
+
+        it("shows nothing once a newer prompt has been sent", () => {
+            harness.messages = [...stoppedRun, { id: "u3", parts: [{ text: "A green boat", type: "text" }], role: "user" }];
+            render(<MediaGalleryView />);
+
+            expect(screen.queryByTestId("run-stopped")).toBeNull();
+        });
+    });
+
     describe("while an image is generated", () => {
         beforeEach(() => {
             harness.messages = running;
         });
 
-        it("shows one cell per requested image, the prompt and the model", () => {
-            useModelStore.getState().setImageSettings({ numImages: 2 });
+        const stamped = (numberImages: number) => [
+            ...finished,
+            running[2],
+            {
+                id: "p1",
+                model: "img-model",
+                parts: [{ providerMetadata: { neoreMedia: { numImages: numberImages } }, text: "__IMAGE_GENERATING__", type: "text" }],
+                role: "assistant",
+            },
+        ];
+
+        it("shows one cell per image the run asked for, the prompt and the model", () => {
+            harness.messages = stamped(2);
             render(<MediaGalleryView />);
 
             expect(screen.getAllByTestId("pending-cell")).toHaveLength(2);
             expect(screen.getByText("A red kite over the sea")).toBeTruthy();
             expect(screen.getByText("Img Model")).toBeTruthy();
+        });
+
+        it("takes the count from the run's request, not the composer's setting: changing the setting mid-run changes no cell", () => {
+            useModelStore.getState().setImageSettings({ numImages: 4 });
+            harness.messages = stamped(2);
+
+            const view = render(<MediaGalleryView />);
+
+            expect(screen.getAllByTestId("pending-cell")).toHaveLength(2);
+
+            act(() => {
+                useModelStore.getState().setImageSettings({ numImages: 3 });
+            });
+            view.rerender(<MediaGalleryView />);
+
+            expect(screen.getAllByTestId("pending-cell")).toHaveLength(2);
+        });
+
+        it("shows one cell for a placeholder written before the count was recorded, whatever the composer says", () => {
+            useModelStore.getState().setImageSettings({ numImages: 4 });
+            render(<MediaGalleryView />);
+
+            expect(screen.getAllByTestId("pending-cell")).toHaveLength(1);
+        });
+
+        it("before the placeholder arrives, holds the count the composer had when the run began", () => {
+            useModelStore.getState().setImageSettings({ numImages: 2 });
+            harness.messages = [...finished, running[2]];
+            harness.isStreaming = true;
+
+            const view = render(<MediaGalleryView />);
+
+            expect(screen.getAllByTestId("pending-cell")).toHaveLength(2);
+
+            act(() => {
+                useModelStore.getState().setImageSettings({ numImages: 4 });
+            });
+            view.rerender(<MediaGalleryView />);
+
+            expect(screen.getAllByTestId("pending-cell")).toHaveLength(2);
+
+            // The placeholder arrives with the run's own count.
+            harness.messages = stamped(2);
+            view.rerender(<MediaGalleryView />);
+
+            expect(screen.getAllByTestId("pending-cell")).toHaveLength(2);
         });
 
         it("brings the pending cells into view once when the generation starts, not on later updates", () => {
@@ -428,6 +533,158 @@ describe("MediaGalleryView", () => {
             view.rerender(<MediaGalleryView />);
 
             expect(scrollIntoView).toHaveBeenCalledTimes(2);
+        });
+    });
+
+    describe("the dialog's runs", () => {
+        const runAgain = () => screen.getByRole("button", { name: "Run again" });
+        const editAndRun = () => screen.getByRole("button", { name: "Edit and run" });
+        const sentOptions = () =>
+            harness.sendMessage.mock.calls[0]?.[2] as { media: { imageSettings?: Record<string, unknown>; references?: { id: string }[] } };
+
+        it("runs the item's own prompt again, with the dialog's settings, and closes the dialog once it started", async () => {
+            render(<MediaGalleryView />);
+            openFirstItem();
+            fireEvent.change(selectAt(0), { target: { value: "16:9" } });
+            fireEvent.click(runAgain());
+
+            await waitFor(() => {
+                expect(harness.sendMessage).toHaveBeenCalledWith("A lighthouse at dusk, oil painting", undefined, {
+                    // The stored prompt is not all the person's own words, run again or edited, as when it goes to the composer.
+                    draftFrom: "galleryPrompt",
+                    media: { imageSettings: expect.objectContaining({ aspectRatio: "16:9" }), references: [], videoSettings: undefined },
+                });
+            });
+            await waitFor(() => {
+                expect(screen.queryByRole("button", { name: "Edit and run" })).toBeNull();
+            });
+        });
+
+        it("runs the edited prompt with the edited settings, and writes neither into the composer", async () => {
+            render(<MediaGalleryView />);
+            openFirstItem();
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: "A lighthouse at dawn" } });
+            fireEvent.change(selectAt(0), { target: { value: "16:9" } });
+            fireEvent.click(editAndRun());
+
+            await waitFor(() => {
+                expect(harness.sendMessage).toHaveBeenCalledOnce();
+            });
+
+            expect(harness.sendMessage.mock.calls[0]?.[0]).toBe("A lighthouse at dawn");
+            expect(sentOptions().media.imageSettings).toMatchObject({ aspectRatio: "16:9" });
+            expect(useModelStore.getState().imageSettings.aspectRatio).toBe("1:1");
+            expect(useChatUIStore.getState().composerText).toBe("");
+        });
+
+        it("carries the references ticked in the composer, leaving the list as it is", async () => {
+            render(<MediaGalleryView />);
+            fireEvent.click(screen.getByRole("button", { name: "Tick msg:r1:0" }));
+            openFirstItem();
+            fireEvent.click(runAgain());
+
+            await waitFor(() => {
+                expect(harness.sendMessage).toHaveBeenCalledOnce();
+            });
+
+            expect(sentOptions().media.references?.map((reference) => reference.id)).toEqual(["msg:r1:0"]);
+            expect(useChatUIStore.getState().attachedReferences.map((reference) => reference.id)).toEqual(["msg:r1:0"]);
+        });
+
+        it("sends nothing while an earlier generation or reply is on its way, and says why on the buttons", () => {
+            harness.isStreaming = true;
+            render(<MediaGalleryView />);
+            openFirstItem();
+
+            expect((runAgain() as HTMLButtonElement).disabled).toBe(true);
+            expect((editAndRun() as HTMLButtonElement).disabled).toBe(true);
+            expect(runAgain().getAttribute("title")).toBe("Wait for the current generation to finish.");
+        });
+
+        it("sends nothing offline, and keeps the dialog open with its edits", () => {
+            harness.offline = true;
+            render(<MediaGalleryView />);
+            openFirstItem();
+            fireEvent.click(runAgain());
+
+            expect(harness.sendMessage).not.toHaveBeenCalled();
+            expect(editAndRun()).toBeTruthy();
+        });
+
+        it("sends nothing while the composer is submitting, and refuses an empty prompt", () => {
+            render(<MediaGalleryView />);
+            openFirstItem();
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: " ".repeat(3) } });
+
+            expect((editAndRun() as HTMLButtonElement).disabled).toBe(true);
+
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: "A kite" } });
+            useChatUIStore.getState().setIsSubmitting(true);
+            fireEvent.click(editAndRun());
+
+            expect(harness.sendMessage).not.toHaveBeenCalled();
+        });
+
+        it("refuses a prompt past the composer's own limit", () => {
+            render(<MediaGalleryView />);
+            openFirstItem();
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: "a".repeat(MAX_PROMPT_CHARS + 1) } });
+
+            expect((editAndRun() as HTMLButtonElement).disabled).toBe(true);
+        });
+
+        it("keeps the dialog open when the send did not start (a sign-in is asked, or it failed)", async () => {
+            harness.sendMessage.mockResolvedValue({ refused: false, signIn: true, started: false });
+            render(<MediaGalleryView />);
+            openFirstItem();
+            fireEvent.click(runAgain());
+
+            await waitFor(() => {
+                expect(harness.sendMessage).toHaveBeenCalledOnce();
+            });
+
+            expect(editAndRun()).toBeTruthy();
+            expect(useChatUIStore.getState().composerText).toBe("");
+        });
+
+        it("presses once: a second press while the first is starting sends nothing more", async () => {
+            // The send is still starting when the second press comes.
+            harness.sendMessage.mockImplementation(
+                async () =>
+                    await new Promise<{ refused: boolean; started: boolean }>((resolve) => {
+                        setTimeout(resolve, 50, { refused: false, started: true });
+                    }),
+            );
+            render(<MediaGalleryView />);
+            openFirstItem();
+            fireEvent.click(runAgain());
+
+            await waitFor(() => {
+                expect(harness.sendMessage).toHaveBeenCalledOnce();
+            });
+
+            fireEvent.click(editAndRun());
+
+            expect(harness.sendMessage).toHaveBeenCalledOnce();
+
+            await waitFor(() => {
+                expect(screen.queryByRole("button", { name: "Edit and run" })).toBeNull();
+            });
+        });
+
+        it("offers no run in a split pane that does not own the composer: its settings and references are the focused chat's", () => {
+            render(<MediaGalleryView composerActive={false} />);
+            openFirstItem();
+
+            expect(screen.queryByRole("button", { name: "Run again" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Edit and run" })).toBeNull();
+        });
+
+        it("still offers to use the prompt in the composer, as a second choice", () => {
+            render(<MediaGalleryView />);
+            openFirstItem();
+
+            expect(screen.getByRole("button", { name: "Use in composer" })).toBeTruthy();
         });
     });
 

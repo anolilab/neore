@@ -6886,8 +6886,12 @@ msgid "Change the pinned goal: {0}"
 msgstr "Cambiar el objetivo fijado: {0}"
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "Change the prompt and settings, then use them in the composer"
-msgstr "Cambia el prompt y los ajustes y luego úsalos en el editor"
+msgid "Change the prompt and settings, then run it or use it in the composer"
+msgstr "Cambia el prompt y los ajustes, y luego ejecútalo o úsalo en el editor"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "Change the prompt and settings, then use them in the composer"
+#~ msgstr "Cambia el prompt y los ajustes y luego úsalos en el editor"
 
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Change tone"
@@ -13057,6 +13061,10 @@ msgstr "Editar {0}"
 msgid "Edit {title}"
 msgstr "Editar {title}"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Edit and run"
+msgstr "Editar y ejecutar"
+
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
 msgstr "Editar caso"
@@ -17275,6 +17283,10 @@ msgstr "Prompt de generación"
 msgid "Generation Prompt (optional)"
 msgstr "Prompt de generación (opcional)"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Generation stopped"
+msgstr "Generación detenida"
+
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Georgia"
 msgstr "Georgia"
@@ -18796,6 +18808,10 @@ msgstr "Generación de imágenes"
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Image generation model"
 msgstr "Modelo de generación de imágenes"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Image generation stopped"
+msgstr "Generación de imagen detenida"
 
 #: src/features/chat/pins/pinned-image-preview.tsx
 msgid "Image pinned"
@@ -31396,6 +31412,7 @@ msgstr "Ejecutar \"{0}\""
 msgid "Run a skill, or a model with a system prompt, on each case."
 msgstr "Ejecuta una habilidad, o un modelo con un prompt de sistema, en cada caso."
 
+#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/tasks/components/task-card.tsx
 msgid "Run again"
 msgstr "Ejecutar de nuevo"
@@ -42290,6 +42307,10 @@ msgstr "Espera tras dispararse (minutos)"
 msgid "Wait for the agent to be ready, then try again."
 msgstr "Espera a que el agente esté listo e inténtalo de nuevo."
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Wait for the current generation to finish."
+msgstr "Espera a que termine la generación actual."
+
 #: src/features/chat/compaction/use-compact-thread.ts
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "Wait for the reply to finish, then try again."
@@ -42423,6 +42444,10 @@ msgstr "No pudimos comprobar que has iniciado sesión. Inténtalo de nuevo en un
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab."
 msgstr "No pudimos confirmar tu sesión a tiempo. El mensaje del invitado no se envió; vuelve a enviarlo desde la pestaña Invitados."
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "We could not confirm your session in time. The run was not started; try again."
+msgstr "No pudimos confirmar tu sesión a tiempo. La ejecución no se inició; inténtalo de nuevo."
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. Your message is still in the composer. Please try sending it again."
@@ -43383,6 +43408,10 @@ msgstr "Estás sin conexión. Vuelve a conectarte e inténtalo de nuevo."
 #: src/features/develop/components/new-comment-card.tsx
 msgid "You are offline. This comment is kept only until you reload the page."
 msgstr "Estás sin conexión. Este comentario se conserva solo hasta que recargues la página."
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "You are offline. Try again once you are back online."
+msgstr "Estás sin conexión. Inténtalo de nuevo cuando vuelvas a estar en línea."
 
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "You are offline. Try again when the connection returns."

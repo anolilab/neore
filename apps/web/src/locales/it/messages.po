@@ -6886,8 +6886,12 @@ msgid "Change the pinned goal: {0}"
 msgstr "Modifica l’obiettivo fissato: {0}"
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "Change the prompt and settings, then use them in the composer"
-msgstr "Modifica il prompt e le impostazioni, poi usali nel campo di input"
+msgid "Change the prompt and settings, then run it or use it in the composer"
+msgstr "Modifica il prompt e le impostazioni, poi eseguilo o usalo nel campo di input"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "Change the prompt and settings, then use them in the composer"
+#~ msgstr "Modifica il prompt e le impostazioni, poi usali nel campo di input"
 
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Change tone"
@@ -13057,6 +13061,10 @@ msgstr "Modifica {0}"
 msgid "Edit {title}"
 msgstr "Modifica {title}"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Edit and run"
+msgstr "Modifica ed esegui"
+
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
 msgstr "Modifica caso"
@@ -17275,6 +17283,10 @@ msgstr "Prompt di generazione"
 msgid "Generation Prompt (optional)"
 msgstr "Prompt di generazione (facoltativo)"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Generation stopped"
+msgstr "Generazione interrotta"
+
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Georgia"
 msgstr "Georgia"
@@ -18796,6 +18808,10 @@ msgstr "Generazione di immagini"
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Image generation model"
 msgstr "Modello di generazione di immagini"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Image generation stopped"
+msgstr "Generazione dell'immagine interrotta"
 
 #: src/features/chat/pins/pinned-image-preview.tsx
 msgid "Image pinned"
@@ -31396,6 +31412,7 @@ msgstr "Esegui \"{0}\""
 msgid "Run a skill, or a model with a system prompt, on each case."
 msgstr "Esegui una skill, o un modello con un prompt di sistema, su ogni caso."
 
+#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/tasks/components/task-card.tsx
 msgid "Run again"
 msgstr "Esegui di nuovo"
@@ -42290,6 +42307,10 @@ msgstr "Attesa dopo l’attivazione (minuti)"
 msgid "Wait for the agent to be ready, then try again."
 msgstr "Attendi che l'agente sia pronto, poi riprova."
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Wait for the current generation to finish."
+msgstr "Attendi la fine della generazione in corso."
+
 #: src/features/chat/compaction/use-compact-thread.ts
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "Wait for the reply to finish, then try again."
@@ -42423,6 +42444,10 @@ msgstr "Non è stato possibile verificare che hai effettuato l’accesso. Riprov
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab."
 msgstr "Non siamo riusciti a confermare la tua sessione in tempo. Il messaggio dell’ospite non è stato inviato; invialo di nuovo dalla scheda Ospiti."
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "We could not confirm your session in time. The run was not started; try again."
+msgstr "Non siamo riusciti a confermare la tua sessione in tempo. L'esecuzione non è stata avviata; riprova."
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. Your message is still in the composer. Please try sending it again."
@@ -43383,6 +43408,10 @@ msgstr "Sei offline. Riconnettiti e riprova."
 #: src/features/develop/components/new-comment-card.tsx
 msgid "You are offline. This comment is kept only until you reload the page."
 msgstr "Sei offline. Questo commento viene conservato solo fino al ricaricamento della pagina."
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "You are offline. Try again once you are back online."
+msgstr "Sei offline. Riprova quando torni online."
 
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "You are offline. Try again when the connection returns."

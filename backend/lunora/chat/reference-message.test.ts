@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import schema from "../schema";
 import { loadChatFiles, stampReferenceIds } from "./lib/message-reference-ids";
 import { holdReferenceChatOnShard } from "./reference-gate";
-import { isMessageReferenceKind, messageReferenceKeys, parseMessageReference } from "./reference-message";
+import { isMessageReferenceKind, messageReferenceKeys, parseMessageReference, splitReferences } from "./reference-message";
 
 const OWNER = "message-reference-owner";
 const KEY_A = "agent-files/aaaa/00000000-0000-4000-8000-000000000001";
@@ -83,6 +83,14 @@ describe("the kind", () => {
         for (const id of ["msg:abc:-1", "msg:abc:1.5", "msg:abc:", "msg::1", "msg:a:b:1", "msg:abc:1234", "file:abc", `msg:${"a".repeat(200)}:0`]) {
             expect(parseMessageReference(id)).toBeNull();
         }
+    });
+});
+
+describe("splitting a request's references", () => {
+    it("refuses the same image named twice, and keeps different positions and messages apart", () => {
+        expect(splitReferences(["msg:abc:0", "msg:abc:0"], ["", ""])).toBeNull();
+        expect(splitReferences(["msg:abc:0", "file:x", "msg:abc:0"], ["", "u", ""])).toBeNull();
+        expect(splitReferences(["msg:abc:0", "msg:abc:1", "msg:def:0"], ["", "", ""])?.messages).toHaveLength(3);
     });
 });
 

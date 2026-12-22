@@ -16,7 +16,7 @@ import { resolveRetiredModelId } from "@neore/ai/models";
 import type { Id } from "@neore/backend/dataModel";
 import { markdownToPlainText } from "@neore/chat-ui/utils/markdown-text";
 import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
-import { registerStreamOfThread } from "@neore/client-runtime";
+import { currentUnlockProof, registerStreamOfThread } from "@neore/client-runtime";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -48,7 +48,7 @@ import { createReadinessGate } from "../utils/readiness-gate";
 import { markTurnEnded } from "../utils/turn-ended";
 import { runEditMessage, runReloadMessage } from "./branch-actions";
 import type { ChangedSettings, StreamingMessage } from "./chat-action-shared";
-import { stopTarget, toAppError } from "./chat-action-shared";
+import { stopsMediaRun, stopTarget, toAppError } from "./chat-action-shared";
 import ChatContextProviders from "./chat-context-providers";
 import type {
     ChatActionsContextValue,
@@ -702,6 +702,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
 
     const { mutateAsync: abortStreamMutation } = useMutation(crpc.chat.functions.abortStreamByMessageId.mutationOptions());
     const { mutateAsync: abortThreadStreamMutation } = useMutation(crpc.chat.functions.abortThreadStream.mutationOptions());
+    const { mutateAsync: stopMediaMutation } = useMutation(crpc.chat.media_stop.stopMediaGeneration.mutationOptions());
     const streamingMessageRef = useRef<StreamingMessage | null>(null);
 
     // Posts the media kick-off for a reply `/v1/chat` created. A refusal (the daily limit, a 401, a 404) or a
@@ -772,6 +773,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
                         guestNoteSessionNotReady: () =>
                             t`We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab.`,
                         localTextOnly: () => t`Local models are text only. Remove the attachments to send.`,
+                        mediaRunNotSent: () => t`We could not confirm your session in time. The run was not started; try again.`,
                         ownerRequestOpen: () => t`The owner has a request open in this chat that only they can answer. Your message is still in the composer.`,
                         sessionNotReady: () =>
                             t`We could not confirm your session in time. Your message is still in the composer. Please try sending it again.`,
@@ -832,6 +834,22 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
 
         const target = stopTarget({ activeStreamId, streamingMessage: streamingMessageRef.current });
 
+        // An image, video or audio run is a job, not a stream: the stream aborts below reach nothing of it, so Stop also asks the server to
+        // stop the person's media runs of this chat (a queued one never calls the provider; a running one's result is dropped). A text
+        // stream that is live beside it (the composer was switched meanwhile) is still stopped below.
+        if (threadId && stopsMediaRun({ composerMode: useModelStore.getState().getComposerMode(threadId), messages: messagesRef.current })) {
+            if (target === "none") {
+                trackEvent("stream_cancelled", { model });
+            }
+
+            try {
+                await stopMediaMutation({ threadId: threadId as Id<"threads">, unlockProof: currentUnlockProof(threadId) });
+            } catch (stopError) {
+                providerLogger.error("[ChatProvider] Failed to stop the media run", { error: stopError });
+                toastStopError(stopError);
+            }
+        }
+
         if (target === "message" && streamingMessageRef.current) {
             trackEvent("stream_cancelled", { model });
 
@@ -858,7 +876,17 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
                 liftQueuePauseOnRefusal(threadId, abortError);
             }
         }
-    }, [abortStreamMutation, abortThreadStreamMutation, activeStreamId, setIsRegenerating, model, cancelLocalTurn, threadId, toastStopError]);
+    }, [
+        abortStreamMutation,
+        abortThreadStreamMutation,
+        activeStreamId,
+        setIsRegenerating,
+        model,
+        cancelLocalTurn,
+        stopMediaMutation,
+        threadId,
+        toastStopError,
+    ]);
 
     const reloadMessage = useCallback(
         async (messageId: string) => {

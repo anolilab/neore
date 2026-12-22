@@ -83,6 +83,21 @@ export const stopTarget = (input: { activeStreamId: string | null; streamingMess
     return input.activeStreamId ? "thread" : "none";
 };
 
+const MEDIA_PENDING_MARKERS: ReadonlySet<string> = new Set(["__AUDIO_GENERATING__", "__IMAGE_GENERATING__", "__VIDEO_GENERATING__"]);
+
+/**
+ * Whether a Stop is for a media run: the composer is in an image, video or audio mode, or a media placeholder is still pending in the
+ * chat (the person switched the composer back to text meanwhile). A media job is no stream, so the stream aborts reach nothing of it
+ * (`backend/lunora/chat/media-stop.ts`).
+ */
+export const stopsMediaRun = (input: { composerMode: string; messages: ReadonlyArray<Pick<UIMessage, "parts" | "role">> }): boolean =>
+    input.composerMode !== "text" ||
+    input.messages.some(
+        (message) =>
+            message.role === "assistant" &&
+            message.parts.some((part) => part.type === "text" && MEDIA_PENDING_MARKERS.has((part as { text?: string }).text ?? "")),
+    );
+
 /** The pending settings that differ from the thread's own, as `getChangedSettings` returns them. */
 export type ChangedSettings = Pick<PendingSettings, "customSystemPrompt" | "enabledFeatures" | "language" | "reasoningEffort" | "statelessMode">;
 

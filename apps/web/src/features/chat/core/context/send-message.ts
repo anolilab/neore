@@ -8,6 +8,7 @@ import type { HistoryState, useNavigate } from "@tanstack/react-router";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 
 import { openLoginPrompt } from "@/features/auth/stores/login-prompt-store";
+import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
 import { holdForSignIn } from "@/features/chat/core/hooks/use-pending-send";
 import type { PinnedGoal } from "@/features/chat/goal/goal-store";
 import { goalForMessage, pinOverrideFor, useGoalComposer } from "@/features/chat/goal/goal-store";
@@ -33,7 +34,7 @@ import { DEFAULT_MESSAGE_OPTS } from "../constants/query-options";
 import { fetchWithDeadline } from "../lib/fetch-with-deadline";
 import type { PendingAttachment } from "../stores/chat-ui-store";
 import { useChatUIStore } from "../stores/chat-ui-store";
-import type { PendingSettings, SearchMode } from "../stores/model-store";
+import type { ImageGenerationSettings, PendingSettings, SearchMode, VideoGenerationSettings } from "../stores/model-store";
 import { useModelStore } from "../stores/model-store";
 import type { DraftOrigin } from "../utils/draft-origin";
 import { draftFromField } from "../utils/draft-origin";
@@ -98,6 +99,8 @@ export interface SendMessageTexts {
     guestNoteNotSendable: () => string;
     guestNoteSessionNotReady: () => string;
     localTextOnly: () => string;
+    /** A media run started from the preview dialog did not start (no session in time, or a local turn): nothing was sent and the dialog keeps its edits. */
+    mediaRunNotSent: () => string;
     /** The owner has a request open that only they can answer (`OWNER_REQUEST_OPEN`): the message stays in the composer. */
     ownerRequestOpen: () => string;
     sessionNotReady: () => string;
@@ -139,6 +142,14 @@ export interface SendMessageOptions {
     clientMessageId?: string;
     draftFrom?: DraftOrigin;
     guestMessageId?: string;
+
+    /**
+     * A media run started from somewhere other than the composer (the preview dialog's "Run again" and "Edit and run"): what it
+     * generates with, used for this send INSTEAD of what the stores hold, which stay as they are. Its presence also keeps the send away
+     * from the composer: the draft is neither cleared nor handed back on a failure (which is reported in the outcome, not the chat's
+     * error banner), and a guest held for sign-in is asked to sign in without the prompt landing in the composer.
+     */
+    media?: MediaRunOverrides;
     /** A queued message's own model (`QueuedPrompt.model`) for this send, in place of the chat's. A local model's turn ignores it. */
     model?: string;
     /** A queued message's own search mode for this send, in place of the composer's. */
@@ -149,6 +160,14 @@ export interface SendMessageOptions {
      * reference images, unsent setting changes and an armed goal all stay as they are, sent or not.
      */
     standalone?: boolean;
+}
+
+/** What a media run carries when it does not come from the composer; the composer's own settings and references are not read for it. */
+export interface MediaRunOverrides {
+    imageSettings?: ImageGenerationSettings;
+    /** The reference images of this run, in order (`msg:` ids of this chat's images, or the picker's); none when absent. */
+    references?: ReadonlyArray<ReferenceSelection>;
+    videoSettings?: VideoGenerationSettings;
 }
 
 /**
@@ -176,9 +195,26 @@ interface SendReport {
 /** A guest note's own refusal (`guestRefusalText`), its message already in the app's words. */
 class GuestNoteRefusal extends Error {}
 
-/** The composer's submit guard is global and the composer's: a guest note's Send never set it, so it never clears it. */
-const endComposerSubmit = (guestMessageId: string | undefined): void => {
-    if (guestMessageId === undefined) {
+/**
+ * Whether the send is the composer's own: its draft, references and pending settings leave the composer with it and come back when it
+ * fails. A held guest note, a standalone send and a media run started from the preview dialog (`options.media`) are not: each carries
+ * what it sends, and none clears the composer, hands anything back to it, nor reads the composer's references.
+ */
+const isComposerSend = ({ guestMessageId, media, standalone }: SendMessageOptions): boolean =>
+    guestMessageId === undefined && media === undefined && standalone !== true;
+
+/** The reference images a send carries: a media run's own, a guest's or standalone note none, the composer's send the composer's list. */
+const referencesOf = (options: SendMessageOptions): ReferenceSelection[] => {
+    if (options.media) {
+        return [...(options.media.references ?? [])];
+    }
+
+    return isComposerSend(options) ? useChatUIStore.getState().attachedReferences : [];
+};
+
+/** The composer's submit guard is global and the composer's: a send that is not the composer's never set it, so it never clears it. */
+const endComposerSubmit = (options: SendMessageOptions): void => {
+    if (isComposerSend(options)) {
         useChatUIStore.getState().setIsSubmitting(false);
     }
 };
@@ -187,12 +223,12 @@ const endComposerSubmit = (guestMessageId: string | undefined): void => {
  * A send by someone who must sign in first (invite-only): the owner's own text goes back to the composer and is held for
  * after sign-in. A guest's note is not the composer's draft: it is neither put there nor held to go out as the owner's words.
  */
-export const holdSendForSignIn = (text: string, { draftFrom, guestMessageId }: SendMessageOptions = {}): void => {
-    endComposerSubmit(guestMessageId);
+export const holdSendForSignIn = (text: string, options: SendMessageOptions = {}): void => {
+    endComposerSubmit(options);
 
-    if (guestMessageId === undefined) {
-        restoreTextFor(undefined, text, draftFrom);
-        holdForSignIn(text, draftFrom);
+    if (isComposerSend(options)) {
+        restoreTextFor(undefined, text, options.draftFrom);
+        holdForSignIn(text, options.draftFrom);
     } else {
         openLoginPrompt();
     }
@@ -227,9 +263,9 @@ const runSendMessageBody = async (
 
     // Only hidden characters is not a message (the server refuses it the same way).
     if (removed > 0 && text.trim() === "" && !attachments?.length) {
-        endComposerSubmit(options.guestMessageId);
+        endComposerSubmit(options);
 
-        if (options.guestMessageId !== undefined) {
+        if (!isComposerSend(options)) {
             report.failed("");
         }
 
@@ -279,15 +315,14 @@ const runSendMessageBody = async (
     // that send carries the id, never one of the composer's or the queue's. It goes alone: never through the composer (the
     // owner's draft stays, on every path out), with no goal, no reference images and none of the composer's files.
     const { clientMessageId, draftFrom, guestMessageId, standalone } = options;
-    // A guest's note and a standalone send go alone too: nothing of the composer's is read, cleared or written back.
-    const fromComposer = guestMessageId === undefined && standalone !== true;
-    const attachedReferences = fromComposer ? useChatUIStore.getState().attachedReferences : [];
+    const composerSend = isComposerSend(options);
+    const attachedReferences = referencesOf(options);
     const modelAtStart = useModelStore.getState();
     const currentMode = standalone === true ? "text" : modelAtStart.getComposerMode(threadId || undefined);
     // A queued message's own choice, when it has one, or the picks of a failed queued send whose draft is submitted again, if
     // the chat still takes them (Auto, an agent or a media mode may have come on since). The local branch below runs on the
     // chat's model whatever they name.
-    const recoveredPicks = owner !== undefined && fromComposer ? takeRecoveredPicks(owner, draftKeyOf(text, attachments)) : {};
+    const recoveredPicks = owner !== undefined && composerSend ? takeRecoveredPicks(owner, draftKeyOf(text, attachments)) : {};
     const recovered = threadTakesQueuedPicks(threadDataRef.current, currentMode) ? recoveredPicks : {};
     const model = options.model ?? recovered.model ?? chatModel;
 
@@ -301,7 +336,7 @@ const runSendMessageBody = async (
 
     // Clear any previous error when starting a new send. Not for a guest's note: the owner's failed turn keeps its banner and
     // its Retry.
-    if (guestMessageId === undefined) {
+    if (composerSend) {
         setError(null);
     }
 
@@ -314,16 +349,16 @@ const runSendMessageBody = async (
         if (!(await authGate.wait(AUTH_READY_TIMEOUT_MS))) {
             providerLogger.error("[ChatProvider] Session not ready after waiting; send not delivered");
 
-            if (fromComposer && sameSession()) {
+            if (composerSend && sameSession()) {
                 restoreTextFor(owner, text, draftFrom);
             }
 
-            endComposerSubmit(guestMessageId);
+            endComposerSubmit(options);
 
-            if (guestMessageId === undefined) {
+            if (composerSend) {
                 handleError(new AppError(texts.sessionNotReady(), { code: "AUTH_NOT_READY", statusCode: 401 }));
             } else {
-                report.failed(texts.guestNoteSessionNotReady());
+                report.failed(guestMessageId === undefined ? texts.mediaRunNotSent() : texts.guestNoteSessionNotReady());
             }
 
             return;
@@ -351,10 +386,11 @@ const runSendMessageBody = async (
 
     // A standalone send runs on the model it names: a local model picked in the composer is the draft's, not its.
     if (localTarget && standalone !== true) {
-        // A local turn is saved as the owner's own words, so a guest's note goes only through the hosted path.
-        if (guestMessageId !== undefined) {
+        // A local turn is saved as the owner's own words, so a guest's note goes only through the hosted path, and a media run
+        // (no local model makes media) never starts here.
+        if (!composerSend) {
             setOptimisticMessages(withoutMessage(optimisticId));
-            report.failed(texts.guestNoteNotLocal());
+            report.failed(guestMessageId === undefined ? texts.mediaRunNotSent() : texts.guestNoteNotLocal());
 
             return;
         }
@@ -479,7 +515,7 @@ const runSendMessageBody = async (
         setIsRegenerating(false);
         setOptimisticMessages(withoutMessage(optimisticId));
 
-        if (fromComposer && sameSession()) {
+        if (composerSend && sameSession()) {
             if (textOnly) {
                 restoreTextFor(owner, text, draftFrom);
             } else {
@@ -498,13 +534,13 @@ const runSendMessageBody = async (
         // A guest's note sends none of them (system prompt, features, language, reasoning, stateless), so the thread's saved
         // ones apply and the owner's unsent changes stay for the owner's next send. Model, mode, search, MCP and the media
         // settings still come from the composer, as for any send.
-        const changedSettings = isCreatingNewThread || !fromComposer || !isOwnerLive(owner) ? null : getChangedSettings(threadDataRef.current);
+        const changedSettings = isCreatingNewThread || !composerSend || !isOwnerLive(owner) ? null : getChangedSettings(threadDataRef.current);
 
         consumedSettings = pendingSettings ?? changedSettings;
 
         let fileIds: string[] | undefined;
 
-        if (attachments && guestMessageId === undefined) {
+        if (attachments && composerSend) {
             fileIds = [];
 
             for (const a of attachments) {
@@ -514,8 +550,9 @@ const runSendMessageBody = async (
 
         // Build request body — always include model, mode, and language
         // so the backend can persist them on the thread
-        const imageSettings = currentMode === "image" ? modelAtStart.imageSettings : undefined;
-        const videoSettings = currentMode === "video" ? modelAtStart.videoSettings : undefined;
+        // A media run from the preview dialog generates with what it carries, not with what the composer holds.
+        const imageSettings = currentMode === "image" ? (options.media?.imageSettings ?? modelAtStart.imageSettings) : undefined;
+        const videoSettings = currentMode === "video" ? (options.media?.videoSettings ?? modelAtStart.videoSettings) : undefined;
 
         // Get selected MCP server names (empty array = all enabled)
         const { mcpServerNames } = modelAtStart;
@@ -542,7 +579,7 @@ const runSendMessageBody = async (
         // applies, unless an admin is acting as the owner. The pin is what this tab last saved, else the cache the composer keeps live.
         let pinnedGoal: PinnedGoal | null = null;
 
-        if (currentMode === "text" && fromComposer && threadId && text.trim() && !useGoalComposer.getState().enabled && env.pinnedGoalAllowed) {
+        if (currentMode === "text" && composerSend && threadId && text.trim() && !useGoalComposer.getState().enabled && env.pinnedGoalAllowed) {
             const pinOverride = pinOverrideFor(threadId);
             const pinOptions = crpc.chat.goals.functions.getPinnedGoal.queryOptions({
                 threadId: threadId as Id<"threads">,
@@ -552,7 +589,7 @@ const runSendMessageBody = async (
             pinnedGoal = pinOverride === undefined ? await withPinDeadline(queryClient.ensureQueryData(pinOptions)) : pinOverride;
         }
 
-        const goal = currentMode === "text" && fromComposer ? goalForMessage(text, pinnedGoal) : undefined;
+        const goal = currentMode === "text" && composerSend ? goalForMessage(text, pinnedGoal) : undefined;
 
         if (goal) {
             requestBody.goal = goal;
@@ -632,11 +669,11 @@ const runSendMessageBody = async (
 
         // Clear composer and show thinking state immediately — before the network round-trip
         // so the UI feels instant and non-frozen while the server processes the request
-        if (fromComposer) {
+        if (composerSend) {
             clearSentDraft(owner, text, focusAtStart);
         }
 
-        endComposerSubmit(guestMessageId);
+        endComposerSubmit(options);
         setIsRegenerating(true);
 
         // Call gateway /v1/chat — creates thread + message, schedules agent, returns metadata
@@ -663,7 +700,7 @@ const runSendMessageBody = async (
             }
 
             // A guest's note is not in the composer, so its refusal shows as an error, not as the composer's banner.
-            if (guestMessageId === undefined && errorData.error === "BANNED_CONTENT") {
+            if (composerSend && errorData.error === "BANNED_CONTENT") {
                 // Restore composer text so the user can edit their message
                 handBackDraft({ textOnly: true });
 
@@ -682,7 +719,7 @@ const runSendMessageBody = async (
 
             // A collaborator's message while the owner has a request open that only they can answer: nothing was saved, so the text
             // goes back to the composer to send once the owner has answered.
-            if (guestMessageId === undefined && errorData.error === OWNER_REQUEST_OPEN_CODE) {
+            if (composerSend && errorData.error === OWNER_REQUEST_OPEN_CODE) {
                 handBackDraft();
                 showWarning(texts.ownerRequestOpen());
                 report.refused();
@@ -731,7 +768,7 @@ const runSendMessageBody = async (
 
             // A goal is spent by the message that carried it; one armed in text mode does not wait out an image or video send.
             // A guest's note carries none, so the owner's armed goal waits for their own next message.
-            if (fromComposer) {
+            if (composerSend) {
                 useGoalComposer.getState().setEnabled(false);
             }
 
@@ -818,7 +855,7 @@ const runSendMessageBody = async (
 
         // A guest note's failure goes to the Guests tab in the app's words, never to the chat's error banner: its Retry reruns
         // the owner's last reply.
-        if (guestMessageId === undefined) {
+        if (composerSend) {
             handleError(error_);
         } else {
             report.failed(error_ instanceof GuestNoteRefusal ? error_.message : toAppError(error_).message);
@@ -864,7 +901,7 @@ export const runSendMessage = async (
         });
     } finally {
         // A send that ended without starting hands its draft back to the composer: the picks it ran on wait for that draft.
-        if (!outcome.started && options.guestMessageId === undefined && env.threadId) {
+        if (!outcome.started && isComposerSend(options) && env.threadId) {
             const held = isOwnerLive(env.threadId) ? useChatUIStore.getState() : peekComposerDraft(env.threadId);
             const stripped = stripHiddenText(rawText).text;
 
