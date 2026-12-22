@@ -28,7 +28,7 @@ import { contextResetRowContent } from "./context-reset-shape";
 import type { AgentSwitchPart } from "./agent-switch-validators";
 import { findVectorTable, type VectorTableName } from "./vector/tables";
 import { typedTextColumn } from "./shared";
-import type { Message } from "./validators";
+import type { Message, MessageStatus } from "./validators";
 
 type Database = MutationCtx["db"];
 type NewRow<T extends "messages" | "threadRelationships" | "threads"> = Omit<Doc<T>, "_creationTime" | "_id">;
@@ -58,9 +58,9 @@ export type ThreadPatch = Partial<
 >;
 
 /** The `messages` columns other modules set. */
-export type MessagePatch = Partial<
-    Pick<Doc<"messages">, "agentName" | "fileIds" | "message" | "retrievedMemories" | "sources" | "speakerSkillId" | "status" | "text">
->;
+export type MessagePatch = Partial<Pick<Doc<"messages">, "agentName" | "fileIds" | "message" | "retrievedMemories" | "sources" | "speakerSkillId" | "text">> & {
+    status?: MessageStatus;
+};
 
 /** The `temporaryThreads` columns other modules set. */
 export type TemporaryThreadPatch = Partial<Pick<Doc<"temporaryThreads">, "skillDraft">>;
@@ -278,7 +278,10 @@ export const setThreadCollection = async (db: Database, thread: Doc<"threads">, 
  * (no branch parent, no leaf advance, no embedding) — what messenger and the
  * chat import have always done. Prefer `addMessagesHandler` for anything new.
  */
-export const insertMessageRow = async (db: Database, row: Omit<NewRow<"messages">, "typedText">): Promise<Id<"messages">> => {
+export const insertMessageRow = async (
+    db: Database,
+    row: Omit<NewRow<"messages">, "status" | "typedText"> & { status?: MessageStatus },
+): Promise<Id<"messages">> => {
     const typedText = typedTextColumn(row.message as Message | undefined, row.text);
 
     return await db.insert("messages", { ...row, createdAt: row.createdAt ?? Date.now(), ...(typedText !== undefined && { typedText }) });

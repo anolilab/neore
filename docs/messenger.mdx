@@ -232,11 +232,12 @@ command is not saved to the conversation.
 | Command   | What it does                                                                 |
 | --------- | ---------------------------------------------------------------------------- |
 | `/help`   | Lists the commands. Works in any chat the bot is in.                        |
+| `/new`    | Starts a new conversation: the history stays, the AI starts fresh. In Slack, send it inside a thread. |
 | `/status` | Shows whether replies use tools and which. Only in your direct chat.        |
 | `/memory` | Lists what the bot remembers about you. Only in your direct chat.            |
 
 Slack and Teams keep a leading slash for their own commands, so there
-the slash is optional: `help` and `status` work too. On Discord the
+the slash is optional: `help`, `new` and `status` work too. On Discord the
 commands are application commands that you register yourself through
 Discord's HTTP API (see Discord's
 [application commands](https://discord.com/developers/docs/interactions/application-commands)
@@ -245,6 +246,10 @@ shows a command as "Working on it." to you only, and the bot's reply
 follows as a separate message.
 Anything else, such as `/help me` or `/foo`, goes to the AI as an
 ordinary message.
+
+`/new` waits for the last message to be answered. If a message of yours
+reaches the bot before `/new` has taken effect, the bot says `/new` did not
+apply: send it again to start fresh from there.
 
 ## Reply tools
 

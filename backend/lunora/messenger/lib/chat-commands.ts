@@ -1,21 +1,24 @@
 /**
- * `/help` and `/status`: the paired owner steers a messenger chat with a fixed word, answered by
+ * `/help`, `/status` and `/new`: the paired owner steers a messenger chat with a fixed word, answered by
  * `respond.ts#answerChatCommand` with no thread row and no model run.
  * The sender is already verified by pairing (`messenger/pairing.ts`), so a command is only ever seen from the owner.
  */
+
+import type { Infer } from "lunorash/server";
+import { v } from "lunorash/server";
 
 import type { MessengerPlatform } from "../schema";
 import type { MessengerReplyToolGroup, StoredReplyTools } from "./reply-tools";
 import { activeReplyToolGroups } from "./reply-tools";
 import { withoutLeadingMention } from "./types";
 
-export type ChatCommand = "help" | "status";
+export type ChatCommand = "help" | "new" | "status";
 
 /**
  * `/help` or Telegram's `/help@my_bot` (group 1), or the bare `help` (group 2): the whole message. Arguments are not
  * ignored: `/help me` is not a command. The `@bot` suffix belongs to the slash form only.
  */
-const CHAT_COMMAND = /^\s*(?:\/(help|status)(?:@\S+)?|(help|status))\s*$/iu;
+const CHAT_COMMAND = /^\s*(?:\/(help|new|status)(?:@\S+)?|(help|new|status))\s*$/iu;
 
 /**
  * Where the leading slash is optional. Slack and Teams keep a leading slash for their own commands, and a Discord
@@ -36,12 +39,12 @@ export const isPairedDirectChat = (chat: { chatId: string; direct?: boolean }, p
     chat.direct === true && chat.chatId === pairedChatId;
 
 const HELP_TEXT =
-    "/help: this list\n/status: how this chat replies (in your direct chat with this bot)\n/memory: what this bot remembers about you (in your direct chat with this bot)";
+    "/help: this list\n/new: start a new conversation; the history stays, the AI starts fresh\n/status: how this chat replies (in your direct chat with this bot)\n/memory: what this bot remembers about you (in your direct chat with this bot)";
 
 /** Slack and Teams swallow a typed slash for their own commands, so their users are told the bare word works. */
 const slashIsSwallowed = (platform: MessengerPlatform): boolean => platform === "slack" || platform === "teams";
 
-const HELP_SLASH_OPTIONAL_NOTE = "\nHere the slash is optional: send `help` or `status` on its own.";
+const HELP_SLASH_OPTIONAL_NOTE = "\nHere the slash is optional: send `help`, `new` or `status` on its own.";
 
 export const helpText = (platform: MessengerPlatform): string => (slashIsSwallowed(platform) ? `${HELP_TEXT}${HELP_SLASH_OPTIONAL_NOTE}` : HELP_TEXT);
 
@@ -59,6 +62,46 @@ export const statusNotice = (chat: { direct?: boolean; directUnknown?: boolean }
     }
 
     return `Send ${slashIsSwallowed(platform) ? "status" : "/status"} in your direct chat with this bot: how it replies to you is not shown here.`;
+};
+
+/** What `/new` did to a chat (`functions.ts#resetMessengerChat`). `silent` is a chat nobody may reset from a messenger, which is never answered. */
+export const vMessengerResetOutcome = v.union(
+    v.literal("busy"),
+    v.literal("nothing"),
+    v.literal("overtaken"),
+    v.literal("repeat"),
+    v.literal("reset"),
+    v.literal("silent"),
+    v.literal("summarising"),
+    v.literal("unavailable"),
+);
+
+export type MessengerResetOutcome = Infer<typeof vMessengerResetOutcome>;
+
+export const NEW_COMMAND_FAILED_NOTICE = "Couldn't do that right now. Please try again in a moment.";
+
+/** The fixed reply to each `/new` outcome that does not depend on the platform; `undefined` for a repeated delivery (answered already) and a chat that is not answered. */
+const NEW_COMMAND_REPLIES: Record<Exclude<MessengerResetOutcome | "failed", "nothing">, string | undefined> = {
+    busy: "/new works once the last message has been answered. Wait for the reply, or send a message and try again.",
+    failed: NEW_COMMAND_FAILED_NOTICE,
+    overtaken: "A message arrived after /new, so it did not apply. Send /new again to start fresh from there.",
+    repeat: undefined,
+    reset: "Started a new conversation.",
+    silent: undefined,
+    summarising: "Your chat is being condensed. Try /new again in a moment.",
+    unavailable: "/new is not available in this chat.",
+};
+
+/** The reply to `/new`. `"failed"` is a reset that threw, which the owner is told about without its cause. */
+export const newCommandReply = (outcome: MessengerResetOutcome | "failed", platform: MessengerPlatform): string | undefined => {
+    if (outcome !== "nothing") {
+        return NEW_COMMAND_REPLIES[outcome];
+    }
+
+    // On Slack every thread is its own conversation (`externalThreadId` carries the thread's timestamp), and a top-level message is a new one.
+    return platform === "slack"
+        ? "Nothing to clear here. On Slack each thread is its own conversation: send new inside a thread to restart it."
+        : "Nothing to clear.";
 };
 
 const TOOL_GROUP_LABELS: Record<MessengerReplyToolGroup, string> = {
