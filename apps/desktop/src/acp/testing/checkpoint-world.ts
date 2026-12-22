@@ -48,7 +48,7 @@ export interface WorldOptions {
     hold?: (root: CheckpointRoot) => () => void;
     /** The root's lock, when the test holds it itself (as a restore in the middle of its apply does). */
     locks?: WorktreeLocks;
-    onTooLarge?: (folderId: string) => void;
+    onOverBudget?: (folderId: string) => void;
     shared?: (folder: string, dataDirectory: string) => string[];
 }
 
@@ -146,7 +146,7 @@ export const makeWorld = (options: WorldOptions = {}): World => {
         hold: options.hold,
         isSecret,
         locks: options.locks,
-        onTooLarge: options.onTooLarge,
+        onOverBudget: options.onOverBudget,
         rootBusy: () => set.busy,
         shared: () => shared,
         writerFor: () => writer,

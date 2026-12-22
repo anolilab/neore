@@ -51,8 +51,8 @@ export interface CheckpointsDependencies {
     /** The root's lock, shared with whatever else works in a root. Captures and restores take it one at a time. */
     locks?: WorktreeLocks;
     log?: (line: string) => void;
-    /** The first capture of a root that is too large switches the folder's toggle off: this is told, and says so in the window. */
-    onTooLarge?: (folderId: string) => void;
+    /** What is kept is over its size budget with nothing older left to drop: the folder's toggle goes off. (A capture that is too large does not switch it off.) */
+    onOverBudget?: (folderId: string) => void;
     platform?: NodeJS.Platform;
     /** Whether any session of this root runs or has a turn queued: a restore is refused then. */
     rootBusy: (root: CheckpointRoot) => boolean;
@@ -98,8 +98,18 @@ const reasonOf = (error: unknown): NotRecordedReason => {
     return error instanceof GitError && error.missing ? "git_missing" : "unreadable";
 };
 
+/** A root whose latest capture was too large: the folder it is in, and the one top-level name that held most of it. For the local window only. */
+export interface TooLargeNote {
+    /** One relative name (no path), when a single top-level directory held the most. */
+    directory?: string;
+    folderId: string;
+}
+
 export class Checkpoints {
     private readonly caches = new Map<string, Map<string, CacheEntry>>();
+
+    /** The roots whose latest capture was too large, until one of them is recorded again. In memory only, and never posted. */
+    private readonly tooLarge = new Map<string, TooLargeNote>();
 
     /** The shared secret-name list, loaded from the addon on the first capture: a manager that never records a turn never loads it. */
     private secretTest: SecretTest | undefined;
@@ -174,6 +184,11 @@ export class Checkpoints {
                 return undefined;
             }
 
+            // A `before` that was too large leaves nothing to restore to, and the folder is as large now: the second walk would only cost the turn its time again.
+            if (found.before.status === "not_recorded" && found.before.reason === "too_large") {
+                return undefined;
+            }
+
             // The rules of the turn's own `before` tree: a rule the agent added during the turn does not hide what it changed.
             const rulesFrom = found.before.status === "recorded" ? found.before.tree : latestTree(index.checkpoints);
 
@@ -187,8 +202,8 @@ export class Checkpoints {
             const pruned = await orUndefined(async () => await pruneStore(store, store.gitFor(undefined), index.checkpoints, this.deps.clock()));
 
             if (pruned?.overBudget === true) {
-                // What is kept is over its budget with nothing older left to drop: the folder's switch goes off, as for a capture that is too large.
-                this.deps.onTooLarge?.(root.folderId);
+                // What is kept is over its budget with nothing older left to drop: the folder's switch goes off.
+                this.deps.onOverBudget?.(root.folderId);
             }
 
             if (pruned !== undefined && pruned.checkpoints > 0) {
@@ -200,6 +215,11 @@ export class Checkpoints {
 
             return eventOf(found.id, "after", found.after);
         });
+    }
+
+    /** The folders whose latest capture was too large, for the local window: each says, at most, one top-level name. */
+    public tooLargeNow(): TooLargeNote[] {
+        return [...this.tooLarge].map(([, note]) => note);
     }
 
     public async list(root: CheckpointRoot): Promise<CheckpointRecord[]> {
@@ -393,13 +413,15 @@ export class Checkpoints {
             const captured = await this.captureNow(root, store, rulesFrom);
 
             await pin(store.gitFor(undefined), `${id}-${kind}`, captured.tree);
+            this.tooLarge.delete(rootIdOf(root));
 
             return { fileCount: captured.fileCount, status: "recorded", tree: captured.tree };
         } catch (error) {
             const reason = reasonOf(error);
 
             if (reason === "too_large") {
-                this.deps.onTooLarge?.(root.folderId);
+                // The toggle stays on and the next turn tries again: removing the tree, or an ignore rule for it, is all it takes to record again.
+                this.tooLarge.set(rootIdOf(root), { folderId: root.folderId, ...(error instanceof CaptureRefused && error.directory !== undefined && { directory: error.directory }) });
             }
 
             this.deps.log?.(`[checkpoints] a state was not recorded: ${reason}`);

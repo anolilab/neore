@@ -70,6 +70,7 @@ export const LOCAL_CHANNEL = {
     checkpointsDelete: "neore:device-local:checkpoints-delete",
     checkpointsInterrupted: "neore:device-local:checkpoints-interrupted",
     checkpointsResume: "neore:device-local:checkpoints-resume",
+    checkpointsTooLarge: "neore:device-local:checkpoints-too-large",
     confirm: "neore:device-local:confirm",
     copyDiagnostics: "neore:device-local:copy-diagnostics",
     hostAcpUpdate: "neore:device-local:host-acp-update",

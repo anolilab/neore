@@ -49,6 +49,7 @@ const api: DeviceWindowApi = {
     checkpointsDelete: (folderId: string) => ipcRenderer.invoke(LOCAL_CHANNEL.checkpointsDelete, folderId),
     checkpointsInterrupted: () => ipcRenderer.invoke(LOCAL_CHANNEL.checkpointsInterrupted),
     checkpointsResume: (request) => ipcRenderer.invoke(LOCAL_CHANNEL.checkpointsResume, request),
+    checkpointsTooLarge: () => ipcRenderer.invoke(LOCAL_CHANNEL.checkpointsTooLarge),
     confirm: (message) => ipcRenderer.invoke(LOCAL_CHANNEL.confirm, message),
     copyDiagnostics: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.copyDiagnostics, deviceId),
     hostAcpUpdate: (deviceId, update) => ipcRenderer.invoke(LOCAL_CHANNEL.hostAcpUpdate, deviceId, update),
