@@ -3,9 +3,15 @@
  *
  * A grant is renewed only when a run touches it today: one idle for weeks with a rotating refresh token dies on its first use.
  * Every shard's housekeeping pass (`sweepConnectorRefresh`, `lib/shard-housekeeping.ts`) picks up the grants about to expire
- * and queues one job per pass; the job (`refreshDueGrants`) calls the SAME `obtainAccessToken` a run calls, so the
- * compare-and-set on the stored ciphertext is shared: when a run and the sweep refresh one grant at once, the exchange that
- * loses re-reads the row and takes the winner's pair, and the refresh token is never spent twice.
+ * and queues one job per pass; the job (`refreshDueGrants`) calls the SAME `obtainAccessToken` a run calls. Whoever sends a
+ * grant's refresh token first holds its lease (`claimRefreshLease`): a run and the sweep never both send it, so a provider that
+ * rotates the token, or revokes the grant for a reused one, cannot be raced. The other caller takes the stored pair, or uses its
+ * own token while that lives. What remains is a holder that dies between the provider's answer and the write that stores it,
+ * which a run suffers equally.
+ *
+ * Cadence: an active shard is swept every ten minutes, an idle one daily for 30 days. The aim is to keep the REFRESH token
+ * alive for a person who has gone quiet (a pass finds an expired access token as readily as an expiring one), not to keep every
+ * access token fresh between passes: a run renews its own on use.
  *
  * - **Which grants** (`isDueForBackgroundRefresh`): connected, holding a refresh token, expiring within 30 minutes (or already
  *   expired), used by a run (or connected) in the last 14 days, not picked up in the last 15 minutes. At most 50 a pass.
@@ -43,13 +49,6 @@ export const CONNECTOR_REFRESH_FLAG = "connector-refresh-sweep";
 
 /** Fixed, so no provider text is stored with the grant. */
 const SIGNED_OUT_ERROR = "The provider revoked this connection; reconnect it";
-
-/**
- * After the provider refuses a refresh token, how long to wait before believing it. A run that exchanged the same token a
- * moment earlier has the provider's new pair but may not have written it yet, and its stored ciphertext is what the loser
- * re-reads; this lets that write land first.
- */
-const SETTLE_MS = 3000;
 
 /** Grants refreshed side by side in one job. */
 const JOB_CONCURRENCY = 5;
@@ -109,7 +108,7 @@ export const sweepConnectorRefresh = internalMutation
         try {
             await enqueueJob(
                 internal.connectors.refresh_sweep.refreshDueGrants,
-                { grants: due.map((pickup) => pickup.ref), userId },
+                { grants: due.map((pickup) => pickup.ref), pickedAt: ctx.now, userId },
                 { once: { jobId: `connector-refresh:${userId}:${ctx.now}`, userId } },
             );
         } catch (error) {
@@ -163,7 +162,8 @@ const connectorName = async (ctx: { db: MutationCtx["db"] }, row: Doc<"userConne
 
 /**
  * The provider refused the refresh token: mark the grant expired and tell the person once. Only while the row still holds the
- * ciphertext the refresh failed from, so a grant a run has renewed, or the person has signed in again, is left alone.
+ * ciphertext the refresh failed from, so a grant a run has renewed, or the person has signed in again, is left alone. A run
+ * that marked it expired first changes nothing here, and the person is still told (the dedupe key makes it once).
  */
 export const markGrantSignedOut = internalMutation
     .input({ expectedEncryptedTokens: v.string(), grant: vGrantRef })
@@ -171,11 +171,13 @@ export const markGrantSignedOut = internalMutation
     .mutation(async ({ args: { expectedEncryptedTokens, grant }, ctx }) => {
         const row = await ctx.db.get(grant.table, grant.id as Id<typeof grant.table>);
 
-        if (!row || !isRefreshableStatus(row.status) || row.encryptedTokens !== expectedEncryptedTokens) {
+        if (!row || row.status === "disconnected" || row.encryptedTokens !== expectedEncryptedTokens) {
             return false;
         }
 
-        await patchRow(ctx.db, grant.table, row, { lastError: SIGNED_OUT_ERROR, status: "expired" });
+        if (row.status !== "expired") {
+            await patchRow(ctx.db, grant.table, row, { lastError: SIGNED_OUT_ERROR, status: "expired" });
+        }
 
         const name = "serverName" in row ? row.serverName : await connectorName(ctx, row);
 
@@ -196,19 +198,13 @@ type RefreshCtx = Parameters<typeof obtainAccessToken>[0];
 
 interface BackgroundRefreshOptions {
     fetchImpl?: OAuthFetch;
-    /** The pause before a refusal is believed (a test passes its own, so nothing really waits). */
-    settle?: () => Promise<void>;
+    /** The pause while another caller's exchange finishes (a test passes its own, so nothing really waits). */
+    sleep?: (ms: number) => Promise<void>;
 }
 
-const settleForInFlightWrite = async (): Promise<void> => {
-    await new Promise<void>((resolve) => {
-        setTimeout(resolve, SETTLE_MS);
-    });
-};
-
 /**
- * Renews one grant the way a run would, if it still needs it. `refreshed` includes a grant a run renewed while this waited
- * (the loser of the compare-and-set takes the winner's pair); `transient` changes nothing.
+ * Renews one grant the way a run would, if it still needs it. `refreshed` includes a grant a run renewed first (this takes its
+ * pair); `transient` changes nothing, as when a run holds the exchange and the grant's own token still lives.
  */
 export const refreshGrantInBackground = async (ctx: RefreshCtx, grant: GrantRef, options: BackgroundRefreshOptions = {}): Promise<BackgroundRefreshResult> => {
     const fetchImpl = options.fetchImpl ?? defaultOAuthFetch;
@@ -224,7 +220,7 @@ export const refreshGrantInBackground = async (ctx: RefreshCtx, grant: GrantRef,
         ref: stored.ref,
         ...(stored.tokenExpiresAt !== undefined && { tokenExpiresAt: stored.tokenExpiresAt }),
     };
-    const outcome = await obtainAccessToken(ctx, record, fetchImpl, { skewMs: REFRESH_AHEAD_MS });
+    const outcome = await obtainAccessToken(ctx, record, fetchImpl, { skewMs: REFRESH_AHEAD_MS, ...(options.sleep && { sleep: options.sleep }) });
 
     if ("accessToken" in outcome) {
         return outcome.stale ? "transient" : "refreshed";
@@ -235,24 +231,25 @@ export const refreshGrantInBackground = async (ctx: RefreshCtx, grant: GrantRef,
         return "transient";
     }
 
-    // A refusal is believed only once the stored pair has had time to change under it (see SETTLE_MS); the write below
-    // then applies only if the row still holds the ciphertext this refresh failed from.
-    await (options.settle ?? settleForInFlightWrite)();
-
+    // The refusal came from the one exchange the lease allowed, so it is the provider's. The write applies only while the row
+    // still holds the ciphertext this refresh failed from.
     return (await ctx.runMutation(internal.connectors.refresh_sweep.markGrantSignedOut, { expectedEncryptedTokens: stored.encryptedTokens, grant }))
         ? "signed_out"
         : "skipped";
 };
 
-/** The flag is off: keep these grants out of the sweep for a while. Only a grant that still waits on the sweep is touched. */
+/**
+ * The flag is off: keep these grants out of the sweep for a while. Only a grant still carrying the stamp the sweep put on it
+ * (`pickedAt`) is touched, so one signed in again since, which starts over, is not held back.
+ */
 export const deferGrants = internalMutation
-    .input({ grants: v.array(vGrantRef) })
+    .input({ grants: v.array(vGrantRef), pickedAt: v.number() })
     .output(v.null())
-    .mutation(async ({ args: { grants }, ctx }) => {
+    .mutation(async ({ args: { grants, pickedAt }, ctx }) => {
         for (const grant of grants) {
             const row = await ctx.db.get(grant.table, grant.id as Id<typeof grant.table>);
 
-            if (row && isRefreshableStatus(row.status)) {
+            if (row && isRefreshableStatus(row.status) && row.refreshAttemptedAt === pickedAt) {
                 await patchRow(ctx.db, grant.table, row, { refreshAttemptedAt: deferredAttemptAt(ctx.now) });
             }
         }
@@ -263,13 +260,13 @@ export const deferGrants = internalMutation
 /** One delivery of the queued job: the flag first, then each grant, a few at a time. Safe to deliver twice: every grant is re-read first. */
 export const runRefreshJob = async (
     ctx: RefreshCtx,
-    { grants, userId }: { grants: GrantRef[]; userId: string },
+    { grants, pickedAt, userId }: { grants: GrantRef[]; pickedAt: number; userId: string },
     options: { flagEnabled?: (flag: string, userId: string) => Promise<boolean> } & BackgroundRefreshOptions = {},
 ): Promise<{ refreshed: number; signedOut: number; skipped: number; transient: number }> => {
     const counts = { refreshed: 0, signedOut: 0, skipped: 0, transient: 0 };
 
     if (!(await (options.flagEnabled ?? isFeatureFlagEnabled)(CONNECTOR_REFRESH_FLAG, userId))) {
-        await ctx.runMutation(internal.connectors.refresh_sweep.deferGrants, { grants });
+        await ctx.runMutation(internal.connectors.refresh_sweep.deferGrants, { grants, pickedAt });
         counts.skipped = grants.length;
 
         return counts;
@@ -304,6 +301,6 @@ export const runRefreshJob = async (
 };
 
 export const refreshDueGrants = internalAction
-    .input({ grants: v.array(vGrantRef), userId: v.string() })
+    .input({ grants: v.array(vGrantRef), pickedAt: v.number(), userId: v.string() })
     .output(v.object({ refreshed: v.number(), signedOut: v.number(), skipped: v.number(), transient: v.number() }))
     .action(async ({ args, ctx }) => await runRefreshJob(ctx, args));

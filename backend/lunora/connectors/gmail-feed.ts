@@ -738,7 +738,7 @@ const readGmailInboxUnbounded = async (
             return token;
         },
     };
-    const outcome = await obtainAccessToken(ctx, grant);
+    const outcome = await obtainAccessToken(ctx, grant, undefined, { touch: true });
 
     assertBefore(deadline);
 

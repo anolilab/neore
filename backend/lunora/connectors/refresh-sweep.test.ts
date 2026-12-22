@@ -28,7 +28,7 @@ const { obtainAccessToken } = await import("./lib/grant-runtime");
 const { deferredAttemptAt, isDueForBackgroundRefresh } = await import("./lib/refresh-timing");
 const { decryptConnectorTokens, encryptConnectorTokens } = await import("./lib/token-crypto");
 const { deferGrants, markGrantSignedOut, refreshGrantInBackground, runRefreshJob, sweepConnectorRefresh } = await import("./refresh-sweep");
-const { touchGrantUsed } = await import("./store");
+const { claimRefreshLease, markConnectorStatus, releaseRefreshLease, saveMcpServerGrant, storeRefreshedTokens, touchGrantUsed } = await import("./store");
 
 beforeAll(() => {
     vi.stubEnv("CONNECTOR_ENCRYPTION_KEY", btoa("k".repeat(32)));
@@ -100,12 +100,10 @@ const macrotask = async (): Promise<void> => {
 interface World {
     ctx: Parameters<typeof obtainAccessToken>[0];
     fetchImpl: (url: string, init: RequestInit) => Promise<Response>;
-    gate: { release: () => void; wait: Promise<void> };
-    holdStore: { on: boolean };
     provider: { exchanges: number; rejected: number; transient: boolean; validRefresh: string };
     record: Parameters<typeof obtainAccessToken>[1];
     ref: { id: Id<"userConnectors">; table: "userConnectors" };
-    row: { encryptedTokens: string; signedOut: number; status: string; tokenExpiresAt: number; touched: number };
+    row: { encryptedTokens: string; lease: boolean; signedOut: number; status: string; tokenExpiresAt: number; touched: number };
 }
 
 const procedureName = (reference: { __lunoraRef: string }): string => reference.__lunoraRef.slice(reference.__lunoraRef.indexOf(":") + 1);
@@ -114,17 +112,14 @@ const makeWorld = async (expiresInMs = 4 * MINUTE): Promise<World> => {
     const ref = { id: "c1" as Id<"userConnectors">, table: "userConnectors" as const };
     const row = {
         encryptedTokens: await encryptConnectorTokens({ accessToken: "a0", refreshToken: "r0" }),
+        lease: false,
         signedOut: 0,
         status: "connected",
         tokenExpiresAt: Date.now() + expiresInMs,
         touched: 0,
     };
     const provider = { exchanges: 0, rejected: 0, transient: false, validRefresh: "r0" };
-    const { promise: wait, resolve: release } = Promise.withResolvers<void>();
-    const gate = { release, wait };
-    const holdStore = { on: false };
 
-    // The loser's refusal arrives after the winner's own chain of calls has run, as it does when the winner answered first.
     const fetchImpl = async (_url: string, init: RequestInit): Promise<Response> => {
         if (provider.transient) {
             return new Response("unavailable", { status: 503 });
@@ -140,8 +135,6 @@ const makeWorld = async (expiresInMs = 4 * MINUTE): Promise<World> => {
         }
 
         provider.rejected += 1;
-        await macrotask();
-        await macrotask();
 
         return Response.json({ error: "invalid_grant" }, { status: 400 });
     };
@@ -150,17 +143,30 @@ const makeWorld = async (expiresInMs = 4 * MINUTE): Promise<World> => {
         runMutation: vi.fn(async (reference: { __lunoraRef: string }, args: Record<string, any>) => {
             const name = procedureName(reference);
 
-            if (name === "storeRefreshedTokens") {
-                if (holdStore.on) {
-                    await gate.wait;
+            if (name === "claimRefreshLease") {
+                if (args["expectedEncryptedTokens"] !== row.encryptedTokens || row.lease) {
+                    return { claimed: false, current: row.encryptedTokens };
                 }
 
+                row.lease = true;
+
+                return { claimed: true, current: row.encryptedTokens };
+            }
+
+            if (name === "releaseRefreshLease") {
+                row.lease = false;
+
+                return null;
+            }
+
+            if (name === "storeRefreshedTokens") {
                 if (args["expectedEncryptedTokens"] !== row.encryptedTokens) {
                     return { applied: false, current: row.encryptedTokens };
                 }
 
                 row.encryptedTokens = args["encryptedTokens"];
                 row.tokenExpiresAt = args["tokenExpiresAt"] ?? row.tokenExpiresAt;
+                row.lease = false;
 
                 return { applied: true, current: row.encryptedTokens };
             }
@@ -213,8 +219,6 @@ const makeWorld = async (expiresInMs = 4 * MINUTE): Promise<World> => {
     return {
         ctx,
         fetchImpl,
-        gate,
-        holdStore,
         provider,
         record: { encryptedTokens: row.encryptedTokens, oauthClient, ref, tokenExpiresAt: row.tokenExpiresAt },
         ref,
@@ -222,66 +226,104 @@ const makeWorld = async (expiresInMs = 4 * MINUTE): Promise<World> => {
     };
 };
 
-const settleNothing = async (): Promise<void> => {};
-
 describe("a run and the sweep refreshing one grant at once", () => {
-    it.each(["run", "sweep"] as const)("spends the refresh token once and both end on the winner's pair, the %s exchanging first", async (winner) => {
-        const world = await makeWorld();
+    // Each caller's request waits at its own gate once it holds the right to exchange, so the test chooses who is mid-exchange.
+    const gatedCallers = (world: World) => {
         const gates = { run: Promise.withResolvers<void>(), sweep: Promise.withResolvers<void>() };
-        const exchangedBy: string[] = [];
-
-        // Each caller's request waits at its own gate, so the test chooses who reaches the provider first.
+        const reached: string[] = [];
         const through = (caller: "run" | "sweep") => async (url: string, init: RequestInit) => {
+            reached.push(caller);
             await gates[caller].promise;
 
-            const before = world.provider.exchanges;
-            const answer = world.fetchImpl(url, init);
-
-            if (world.provider.exchanges > before) {
-                exchangedBy.push(caller);
-            }
-
-            return await answer;
+            return await world.fetchImpl(url, init);
         };
 
+        return { gates, reached, through };
+    };
+
+    it("sends the refresh token once: the caller that holds the lease exchanges, the other never reaches the provider (run first)", async () => {
+        const world = await makeWorld();
+        const { gates, reached, through } = gatedCallers(world);
+
         const run = obtainAccessToken(world.ctx, world.record, through("run"));
-        const sweep = refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: through("sweep"), settle: settleNothing });
 
         await macrotask();
-        gates[winner].resolve();
-        await macrotask();
-        await macrotask();
-        gates[winner === "run" ? "sweep" : "run"].resolve();
 
+        const sweep = refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: through("sweep") });
+
+        await macrotask();
+        await macrotask();
+        gates.run.resolve();
+
+        // The sweep finds a run mid-exchange and the grant's own token still alive: it changes nothing.
+        await expect(sweep).resolves.toBe("transient");
         await expect(run).resolves.toStrictEqual({ accessToken: "a1" });
-        await expect(sweep).resolves.toBe("refreshed");
-        expect(exchangedBy).toStrictEqual([winner]);
+        expect(reached).toStrictEqual(["run"]);
         expect(world.provider.exchanges).toBe(1);
-        expect(world.provider.rejected).toBe(1);
+        expect(world.provider.rejected).toBe(0);
+        expect(world.row.signedOut).toBe(0);
+        expect(world.row.status).toBe("connected");
+        expect(world.row.lease).toBe(false);
+        await expect(decryptConnectorTokens(world.row.encryptedTokens)).resolves.toStrictEqual({ accessToken: "a1", refreshToken: "r1" });
+    });
+
+    it("the run does not exchange, expire or drop the grant when the sweep is mid-exchange (sweep first)", async () => {
+        const world = await makeWorld();
+        const { gates, reached, through } = gatedCallers(world);
+
+        const sweep = refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: through("sweep") });
+
+        await macrotask();
+
+        const run = obtainAccessToken(world.ctx, world.record, through("run"));
+
+        await macrotask();
+        await macrotask();
+        gates.sweep.resolve();
+
+        // The run takes the token it holds, which still lives, instead of sending the refresh token a second time.
+        await expect(run).resolves.toStrictEqual({ accessToken: "a0", stale: true });
+        await expect(sweep).resolves.toBe("refreshed");
+        expect(reached).toStrictEqual(["sweep"]);
+        expect(world.provider.exchanges).toBe(1);
+        expect(world.provider.rejected).toBe(0);
         expect(world.row.signedOut).toBe(0);
         expect(world.row.status).toBe("connected");
         await expect(decryptConnectorTokens(world.row.encryptedTokens)).resolves.toStrictEqual({ accessToken: "a1", refreshToken: "r1" });
     });
 
-    it("does not call the grant dead while the winner's write is still in flight", async () => {
+    it("a run whose token the server refused waits for the sweep's pair and uses it", async () => {
         const world = await makeWorld();
+        const { gates, through } = gatedCallers(world);
 
-        world.holdStore.on = true;
+        const sweep = refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: through("sweep") });
 
-        const run = obtainAccessToken(world.ctx, world.record, world.fetchImpl);
-        const sweep = await refreshGrantInBackground(world.ctx, world.ref, {
-            fetchImpl: world.fetchImpl,
-            // The pause is where the run's write lands.
-            settle: async () => {
-                world.gate.release();
-                await run;
+        await macrotask();
+
+        // The forced refresh cannot fall back to the refused token; its pause is where the sweep finishes.
+        const run = await obtainAccessToken(world.ctx, world.record, world.fetchImpl, {
+            force: true,
+            sleep: async () => {
+                gates.sweep.resolve();
+                await sweep;
             },
         });
 
-        expect(sweep).toBe("skipped");
+        expect(run).toStrictEqual({ accessToken: "a1" });
+        expect(world.provider.exchanges).toBe(1);
         expect(world.row.signedOut).toBe(0);
-        expect(world.row.status).toBe("connected");
-        await expect(run).resolves.toStrictEqual({ accessToken: "a1" });
+    });
+
+    it("gives up with a transient error when the holder never finishes", async () => {
+        const world = await makeWorld();
+
+        world.row.lease = true;
+
+        await expect(obtainAccessToken(world.ctx, world.record, world.fetchImpl, { force: true, sleep: async () => {} })).resolves.toStrictEqual({
+            error: "Another refresh of this connection is still running",
+            expired: false,
+        });
+        expect(world.provider.exchanges).toBe(0);
     });
 });
 
@@ -289,7 +331,7 @@ describe("the background refresh of one grant", () => {
     it("renews a grant inside the window and stores the new pair", async () => {
         const world = await makeWorld(20 * MINUTE);
 
-        await expect(refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: world.fetchImpl, settle: settleNothing })).resolves.toBe("refreshed");
+        await expect(refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: world.fetchImpl })).resolves.toBe("refreshed");
         expect(world.provider.exchanges).toBe(1);
         await expect(decryptConnectorTokens(world.row.encryptedTokens)).resolves.toStrictEqual({ accessToken: "a1", refreshToken: "r1" });
     });
@@ -297,7 +339,7 @@ describe("the background refresh of one grant", () => {
     it("does nothing for a grant a run renewed since it was picked up", async () => {
         const world = await makeWorld(2 * 60 * MINUTE);
 
-        await expect(refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: world.fetchImpl, settle: settleNothing })).resolves.toBe("skipped");
+        await expect(refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: world.fetchImpl })).resolves.toBe("skipped");
         expect(world.provider.exchanges).toBe(0);
     });
 
@@ -306,12 +348,12 @@ describe("the background refresh of one grant", () => {
 
         world.provider.validRefresh = "rotated-elsewhere";
 
-        await expect(refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: world.fetchImpl, settle: settleNothing })).resolves.toBe("signed_out");
+        await expect(refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: world.fetchImpl })).resolves.toBe("signed_out");
         expect(world.row.signedOut).toBe(1);
         expect(world.row.status).toBe("expired");
 
         // The next pass finds it expired and does not mark or tell again.
-        await expect(refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: world.fetchImpl, settle: settleNothing })).resolves.toBe("skipped");
+        await expect(refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: world.fetchImpl })).resolves.toBe("skipped");
         expect(world.row.signedOut).toBe(1);
     });
 
@@ -320,7 +362,7 @@ describe("the background refresh of one grant", () => {
 
         world.row.encryptedTokens = "c1:not-base64-ciphertext";
 
-        await expect(refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: world.fetchImpl, settle: settleNothing })).resolves.toBe("transient");
+        await expect(refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: world.fetchImpl })).resolves.toBe("transient");
         expect(world.row.signedOut).toBe(0);
         expect(world.row.status).toBe("connected");
         expect(world.provider.exchanges).toBe(0);
@@ -332,10 +374,11 @@ describe("the background refresh of one grant", () => {
 
         world.provider.transient = true;
 
-        await expect(refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: world.fetchImpl, settle: settleNothing })).resolves.toBe("transient");
+        await expect(refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: world.fetchImpl })).resolves.toBe("transient");
         expect(world.row.encryptedTokens).toBe(before);
         expect(world.row.status).toBe("connected");
         expect(world.row.signedOut).toBe(0);
+        expect(world.row.lease).toBe(false);
     });
 });
 
@@ -356,7 +399,7 @@ describe("recording that a run used a grant", () => {
     it("never stamps for the background refresh", async () => {
         const world = await makeWorld(20 * MINUTE);
 
-        await refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: world.fetchImpl, settle: settleNothing });
+        await refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: world.fetchImpl });
 
         expect(world.row.touched).toBe(0);
     });
@@ -367,8 +410,8 @@ describe("the queued job", () => {
         const world = await makeWorld(20 * MINUTE);
         const counts = await runRefreshJob(
             world.ctx,
-            { grants: [world.ref], userId: "alice" },
-            { fetchImpl: world.fetchImpl, flagEnabled: async () => true, settle: settleNothing },
+            { grants: [world.ref], pickedAt: 1, userId: "alice" },
+            { fetchImpl: world.fetchImpl, flagEnabled: async () => true },
         );
 
         expect(counts).toStrictEqual({ refreshed: 1, signedOut: 0, skipped: 0, transient: 0 });
@@ -377,7 +420,11 @@ describe("the queued job", () => {
 
     it("defers the grants and spends no refresh token when the flag is off", async () => {
         const world = await makeWorld(20 * MINUTE);
-        const counts = await runRefreshJob(world.ctx, { grants: [world.ref], userId: "alice" }, { fetchImpl: world.fetchImpl, flagEnabled: async () => false });
+        const counts = await runRefreshJob(
+            world.ctx,
+            { grants: [world.ref], pickedAt: 1, userId: "alice" },
+            { fetchImpl: world.fetchImpl, flagEnabled: async () => false },
+        );
 
         expect(counts).toStrictEqual({ refreshed: 0, signedOut: 0, skipped: 1, transient: 0 });
         expect(world.provider.exchanges).toBe(0);
@@ -519,21 +566,26 @@ describe("sweepConnectorRefresh", () => {
 });
 
 describe("deferGrants", () => {
-    it("keeps a connected grant out of the sweep for hours, and leaves an expired one alone", async () => {
-        const connected = await insertServerGrant();
-        const expired = await insertServerGrant({ status: "expired" });
-
-        await mutate(deferGrants, {
-            grants: [
-                { id: connected, table: "mcpServerGrants" },
-                { id: expired, table: "mcpServerGrants" },
-            ],
+    it("holds back the grants the sweep picked, and leaves alone one signed in again or no longer waiting on the sweep", async () => {
+        const pickedAt = Date.now() - 1000;
+        const picked = await insertServerGrant({ refreshAttemptedAt: pickedAt });
+        const expired = await insertServerGrant({ refreshAttemptedAt: pickedAt, status: "expired" });
+        const signedInAgain = await insertServerGrant();
+        const grants = [picked, expired, signedInAgain].map((id) => {
+            return { id, table: "mcpServerGrants" };
         });
+
+        await mutate(deferGrants, { grants, pickedAt });
         await mutate(sweepConnectorRefresh, {});
 
-        expect(enqueueJob).not.toHaveBeenCalled();
-        expect(await fieldOf("mcpServerGrants", connected, "refreshAttemptedAt")).toBeGreaterThanOrEqual(deferredAttemptAt(Date.now() - 5000));
-        expect(await fieldOf("mcpServerGrants", expired, "refreshAttemptedAt")).toBeUndefined();
+        expect(enqueueJob).not.toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ grants: expect.arrayContaining([expect.objectContaining({ id: picked })]) }),
+            expect.anything(),
+        );
+        expect(await fieldOf("mcpServerGrants", picked, "refreshAttemptedAt")).toBeGreaterThanOrEqual(deferredAttemptAt(Date.now() - 5000));
+        expect(await fieldOf("mcpServerGrants", expired, "refreshAttemptedAt")).toBe(pickedAt);
+        expect(await fieldOf("mcpServerGrants", signedInAgain, "refreshAttemptedAt")).toBeGreaterThan(pickedAt);
     });
 });
 
@@ -561,11 +613,25 @@ describe("markGrantSignedOut", () => {
         expect(sent).toHaveLength(1);
         expect(sent[0]).toMatchObject({ link: "/dashboard/settings/chat/mcp", title: "Linear", type: "connector_sign_in" });
 
-        // A second attempt, and a grant put back to connected with the same connection, add no second notice.
-        await expect(mutate(markGrantSignedOut, { expectedEncryptedTokens: "c1:first", grant })).resolves.toBe(false);
-        await harness.run(async (context: any) => await context.db.patch("mcpServerGrants", id, { status: "connected" }));
+        // A second attempt on the same connection adds no second notice.
         await expect(mutate(markGrantSignedOut, { expectedEncryptedTokens: "c1:first", grant })).resolves.toBe(true);
         expect(await notices()).toHaveLength(1);
+    });
+
+    it("still tells the person when a run marked the grant expired first", async () => {
+        const id = await insertServerGrant({ serverName: "Notion", status: "expired" });
+
+        await expect(mutate(markGrantSignedOut, { expectedEncryptedTokens: "c1:first", grant: { id, table: "mcpServerGrants" } })).resolves.toBe(true);
+
+        expect(await notices()).toHaveLength(1);
+    });
+
+    it("says nothing about a grant the person disconnected", async () => {
+        const id = await insertServerGrant({ status: "disconnected" });
+
+        await expect(mutate(markGrantSignedOut, { expectedEncryptedTokens: "c1:first", grant: { id, table: "mcpServerGrants" } })).resolves.toBe(false);
+
+        expect(await notices()).toHaveLength(0);
     });
 
     it("tells the person about a connector grant, linking to the connectors settings", async () => {
@@ -586,6 +652,89 @@ describe("markGrantSignedOut", () => {
 
         expect(await fieldOf("mcpServerGrants", id, "status")).toBe("connected");
         expect(await notices()).toHaveLength(0);
+    });
+});
+
+describe("the refresh lease", () => {
+    const grantRef = (id: string) => {
+        return { id, table: "mcpServerGrants" };
+    };
+
+    it("goes to one caller at a time, and to nobody once the stored pair has changed", async () => {
+        const id = await insertServerGrant();
+
+        await expect(mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef(id) })).resolves.toStrictEqual({
+            claimed: true,
+            current: "c1:first",
+        });
+        await expect(mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef(id) })).resolves.toStrictEqual({
+            claimed: false,
+            current: "c1:first",
+        });
+
+        // The holder stores the new pair: the lease ends, and a caller still holding the old pair is told what is stored now.
+        await mutate(storeRefreshedTokens, {
+            encryptedTokens: "c1:second",
+            expectedEncryptedTokens: "c1:first",
+            grant: grantRef(id),
+            hasRefreshToken: true,
+        });
+        expect(await fieldOf("mcpServerGrants", id, "refreshLeaseUntil")).toBeUndefined();
+        await expect(mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef(id) })).resolves.toStrictEqual({
+            claimed: false,
+            current: "c1:second",
+        });
+    });
+
+    it("lapses by itself when its holder died, and is given back when the exchange failed", async () => {
+        const lapsed = await insertServerGrant({ refreshLeaseUntil: Date.now() - 1000 });
+        const failed = await insertServerGrant();
+
+        await expect(mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef(lapsed) })).resolves.toMatchObject({ claimed: true });
+
+        await mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef(failed) });
+        await mutate(releaseRefreshLease, { grant: grantRef(failed) });
+        await expect(mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef(failed) })).resolves.toMatchObject({ claimed: true });
+    });
+
+    it("is not claimed for a grant that is gone", async () => {
+        await expect(mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef("missing") })).resolves.toStrictEqual({
+            claimed: false,
+            current: null,
+        });
+    });
+});
+
+describe("markConnectorStatus with the ciphertext that failed", () => {
+    it("marks the grant only while it still holds that ciphertext", async () => {
+        const renewed = await insertServerGrant({ encryptedTokens: "c1:renewed" });
+        const same = await insertServerGrant();
+
+        await mutate(markConnectorStatus, { expectedEncryptedTokens: "c1:first", grant: { id: renewed, table: "mcpServerGrants" }, status: "expired" });
+        await mutate(markConnectorStatus, { expectedEncryptedTokens: "c1:first", grant: { id: same, table: "mcpServerGrants" }, status: "expired" });
+
+        expect(await fieldOf("mcpServerGrants", renewed, "status")).toBe("connected");
+        expect(await fieldOf("mcpServerGrants", same, "status")).toBe("expired");
+    });
+});
+
+describe("a new sign-in", () => {
+    it("starts the background refresh's bookkeeping over", async () => {
+        const id = await insertServerGrant({ refreshAttemptedAt: Date.now(), refreshLeaseUntil: Date.now() + MINUTE, serverName: "Linear" });
+
+        await mutate(saveMcpServerGrant, {
+            encryptedTokens: "c1:signed-in-again",
+            hasRefreshToken: true,
+            oauthClient,
+            scopes: [],
+            serverName: "Linear",
+            serverUrl: "https://mcp.example.com/mcp",
+            userId: "alice",
+        });
+
+        expect(await fieldOf("mcpServerGrants", id, "encryptedTokens")).toBe("c1:signed-in-again");
+        expect(await fieldOf("mcpServerGrants", id, "refreshAttemptedAt")).toBeUndefined();
+        expect(await fieldOf("mcpServerGrants", id, "refreshLeaseUntil")).toBeUndefined();
     });
 });
 

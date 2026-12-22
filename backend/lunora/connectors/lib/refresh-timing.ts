@@ -18,6 +18,13 @@ export const FLAG_OFF_DEFER_MS = 6 * 60 * 60 * 1000;
 /** The `refreshAttemptedAt` that keeps a grant out of the sweep until `FLAG_OFF_DEFER_MS` from `now`. */
 export const deferredAttemptAt = (now: number): number => now + FLAG_OFF_DEFER_MS - REFRESH_RETRY_AFTER_MS;
 
+/** How long one caller holds the right to exchange a grant's refresh token. Longer than the token request's own deadline, so a holder that died frees the grant. */
+export const REFRESH_LEASE_MS = 30 * 1000;
+
+/** A caller that finds another one mid-exchange and has no usable token waits this long, up to `LEASE_POLLS` times, for the new pair to be stored. */
+export const LEASE_POLL_MS = 1000;
+export const LEASE_POLLS = 3;
+
 /** Grants one pass of one shard picks up. */
 export const REFRESH_BATCH = 50;
 

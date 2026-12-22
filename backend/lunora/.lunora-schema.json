@@ -13262,6 +13262,12 @@
           "optional": true,
           "unique": false
         },
+        "refreshLeaseUntil": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "scopes": {
           "kind": "array",
           "nullable": false,
@@ -38681,6 +38687,12 @@
           "unique": false
         },
         "refreshAttemptedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "refreshLeaseUntil": {
           "kind": "number",
           "nullable": false,
           "optional": true,

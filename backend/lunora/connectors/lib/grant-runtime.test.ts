@@ -44,8 +44,19 @@ const fakeCtx = (stored: { current: string }) => {
 
     return {
         ctx: {
-            runMutation: vi.fn(async (_reference: unknown, args: Record<string, unknown>) => {
+            runMutation: vi.fn(async (reference: unknown, args: Record<string, unknown>) => {
+                const { __lunoraRef: name } = reference as { __lunoraRef: string };
+
                 writes.push(args);
+
+                // The lease: this store has no other caller, so the claim is always granted.
+                if (name.endsWith(":claimRefreshLease")) {
+                    return { claimed: true, current: stored.current };
+                }
+
+                if (name.endsWith(":releaseRefreshLease") || name.endsWith(":markConnectorStatus")) {
+                    return null;
+                }
 
                 if (args["expectedEncryptedTokens"] !== stored.current) {
                     return { applied: false, current: stored.current };
@@ -220,6 +231,8 @@ describe("forced refresh (the server just answered 401)", () => {
 
         await expect(hooks.refresh()).resolves.toBeNull();
         expect(writes).toContainEqual({
+            // Only while the row still holds the pair the refresh failed from.
+            expectedEncryptedTokens: grant.encryptedTokens,
             grant: { id: "c1", table: "userConnectors" },
             lastError: "Reconnect Google Drive in Settings → Connectors",
             status: "expired",
