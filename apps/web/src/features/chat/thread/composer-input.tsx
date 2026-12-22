@@ -75,6 +75,9 @@ import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { composerDraftFrom, draftFromField, markComposerDraft } from "@/features/chat/core/utils/draft-origin";
 import { draftRefusal, sendRoute } from "@/features/chat/core/utils/send-guard";
 import { isSendStarting } from "@/features/chat/core/utils/send-in-flight";
+import type { ForkCommandState } from "@/features/chat/fork/fork-command-source";
+import ForkCommandSource from "@/features/chat/fork/fork-command-source";
+import { isForkCommand } from "@/features/chat/fork/fork-logic";
 import ComposerPromptImprovementButton from "@/features/chat/prompt-improvement/components/composer-prompt-improvement-button";
 import type { UserOptimizerStyle } from "@/features/chat/prompt-improvement/lib/optimizer-client";
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
@@ -844,6 +847,19 @@ const ComposerInput = ({
     const { isNewThread, threadId, threadLoad } = useChatThread();
     const { compact: compactThread } = useCompactThread(threadId);
     const { clear: clearThreadContext } = useClearContext(threadId);
+    // `/fork`: `ForkCommandSource` reads the replies and the person's access and hands back what runs the command. Only whether the
+    // command can run is state (the menu shows it); the function is read when the command runs.
+    const forkRef = useRef<ForkCommandState | null>(null);
+    const [forkReady, setForkReady] = useState(false);
+    const onForkChange = useCallback((state: ForkCommandState) => {
+        forkRef.current = state;
+        setForkReady(state.hasTarget);
+    }, []);
+    // The menu's `/fork`: the same command a typed one runs, from the bare command only.
+    const forkFromMenu = useCallback(
+        async (): Promise<boolean> => (await forkRef.current?.fork({ isStreaming: isStreaming || isSendStarting(threadId), text: "/fork" })) ?? false,
+        [isStreaming, threadId],
+    );
     // The chat this composer shows now, and whether it is still mounted: a `/clear` that finishes after the person moved to
     // another chat must leave that chat's draft alone.
     // `visits` counts the chats this composer has shown, so a send-and-next that began in one chat can tell the person left and came back.
@@ -930,7 +946,7 @@ const ComposerInput = ({
 
         const draft = useChatUIStore.getState().composerText;
 
-        if (isCompactCommand(draft) || isClearCommand(draft)) {
+        if (isCompactCommand(draft) || isClearCommand(draft) || isForkCommand(draft)) {
             clear();
         }
     }, [threadId, clear]);
@@ -1739,6 +1755,23 @@ const ComposerInput = ({
                 };
 
                 void finishClear();
+
+                return true;
+            }
+
+            // `/fork` continues from the last finished reply in a new chat and sends nothing. It never queues behind a running reply or
+            // reaches the model: a refusal is told in a toast and the draft stays, as it does when the server refuses. A fork that
+            // opens the new chat takes the bare command from the draft, wherever the person is by then.
+            if (intent === "fork") {
+                const finishFork = async () => {
+                    const forked = (await forkRef.current?.fork({ isStreaming: isStreaming || isSendStarting(threadId), text: draftText })) ?? false;
+
+                    if (forked && isForkCommand(useChatUIStore.getState().composerText)) {
+                        setText("");
+                    }
+                };
+
+                void finishFork();
 
                 return true;
             }
@@ -2565,6 +2598,7 @@ const ComposerInput = ({
                 {failureAnnouncement}
             </span>
             {isThreadComposer && <PromptHistorySource onEntries={promptHistory.setEntries} />}
+            {(isThreadComposer || !threadId) && <ForkCommandSource onChange={onForkChange} threadId={threadId} />}
             {isThreadComposer && promptSearchOpen && <ComposerPromptSearch onClose={closePromptSearch} onPick={pickSentPrompt} />}
             {isThreadComposer && <ComposerPromptQueue />}
             {isThreadComposer && <AutoReadReplies />}
@@ -2658,6 +2692,7 @@ const ComposerInput = ({
                 onCaptureScreen={compact || !canCaptureScreen ? undefined : handleCaptureScreen}
                 onChange={handleTextChange}
                 onDraw={compact ? undefined : onOpenDraw}
+                onFork={isThreadComposer && !isComparisonValid && forkReady && !isStreaming ? forkFromMenu : undefined}
                 onHistoryNavigate={isThreadComposer ? promptHistory.navigate : undefined}
                 onPaste={compact ? undefined : handlePaste}
                 onPromptSearch={isThreadComposer && !promptSearchLocked ? openPromptSearch : undefined}

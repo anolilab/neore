@@ -196,6 +196,7 @@ for (const path of [
     "@/features/chat/translation/translate-action",
     "./composer-voice-input",
     "./completion-sound",
+    "@/features/chat/fork/fork-command-source",
     "./composer-prompt-queue",
     "./reply-complete-announcement",
     "./turn-step-announcement",

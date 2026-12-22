@@ -58,6 +58,21 @@ describe(isBareCommand, () => {
     });
 });
 
+describe("the fork command in the menu", () => {
+    it("runs only as the whole draft, with nothing after it", () => {
+        expect(isBareCommand({ command: "fork", query: "", wholeDraft: true }, "fork")).toBe(true);
+        expect(isBareCommand({ command: "fork", query: "try another way", wholeDraft: true }, "fork")).toBe(false);
+        expect(isBareCommand({ command: "fork", query: "", wholeDraft: false }, "fork")).toBe(false);
+        expect(isBareCommand({ command: "clear", query: "", wholeDraft: true }, "fork")).toBe(false);
+    });
+
+    it("is the start of /fork for `/f` and `/fo`, not for `/c`", () => {
+        expect(isPrefixOfCommand("/f", "fork")).toBe(true);
+        expect(isPrefixOfCommand("/FO", "fork")).toBe(true);
+        expect(isPrefixOfCommand("/c", "fork")).toBe(false);
+    });
+});
+
 describe(isWholeDraft, () => {
     it("is the whole draft for a bare or partial command, around blank space", () => {
         expect.assertions(3);

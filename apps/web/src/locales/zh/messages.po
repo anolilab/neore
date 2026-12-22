@@ -1860,6 +1860,11 @@ msgstr "{years} 年前"
 msgid "// Empty"
 msgstr "// 空"
 
+#: src/features/chat/fork/use-fork-chat.ts
+#: src/features/chat/host/host-composer.tsx
+msgid "/fork takes no text after it. Remove the text to fork this chat."
+msgstr "/fork 后面不能带文字。请删除文字后再复刻此聊天。"
+
 #: src/features/marketing/data/models-data.ts
 msgid "#1 on OpenRouter by token usage"
 msgstr "OpenRouter token 用量排名第一"
@@ -10007,6 +10012,10 @@ msgstr "无法完成此操作。请重试。"
 msgid "Could not export the workflow"
 msgstr "无法导出工作流"
 
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Could not fork the chat. Try again."
+msgstr "无法复刻该聊天，请重试。"
+
 #: src/features/skills/components/skill-generate-panel.tsx
 msgid "Could not generate a draft. Try again."
 msgstr "无法生成草稿，请重试。"
@@ -16850,6 +16859,11 @@ msgstr "复刻对话"
 #: src/features/chat/host/host-fork.tsx
 msgid "Fork here"
 msgstr "在此复刻"
+
+#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
+msgid "Fork this chat from its last reply into a new chat"
+msgstr "从最后一条回复起，将此聊天复刻为新聊天"
 
 #: src/features/chat/host/host-fork.tsx
 msgid "Fork this chat?"
@@ -26198,6 +26212,10 @@ msgstr "只有聊天的所有者才能从这里添加内容。"
 msgid "Only the owner of a chat can compact it."
 msgstr "只有聊天的所有者可以压缩它。"
 
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Only the owner of a chat can fork it."
+msgstr "只有聊天的所有者才能复刻该聊天。"
+
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "Only the owner of a chat can start a new context."
 msgstr "只有聊天的所有者才能开始新的上下文。"
@@ -33019,6 +33037,10 @@ msgstr "请先发送一条消息，目前还没有可清除的上下文。"
 msgid "Send a message first. There is nothing to compact yet."
 msgstr "请先发送一条消息，目前还没有可压缩的内容。"
 
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Send a message first. There is nothing to fork yet."
+msgstr "请先发送一条消息，目前还没有可复刻的内容。"
+
 #: ../../packages/chat-ui/src/chat/message-list.tsx
 msgid "Send a message to begin"
 msgstr "发送一条消息开始"
@@ -38600,6 +38622,11 @@ msgstr "没有可显示的项目。"
 msgid "There are too many worktrees; remove one first."
 msgstr "工作树太多了，请先删除一个。"
 
+#: src/features/chat/fork/use-fork-chat.ts
+#: src/features/chat/host/host-composer.tsx
+msgid "There is no finished reply to fork from yet."
+msgstr "目前还没有已完成的回复可供复刻。"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "There is no saved state for this turn."
 msgstr "此回合没有已保存的状态。"
@@ -38775,6 +38802,10 @@ msgstr "此操作无法撤销。所有团队成员都将被移除。"
 msgid "This action cannot be undone. This will permanently delete the organization and all associated data."
 msgstr "此操作无法撤销。这将永久删除该组织及所有相关数据。"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "This agent cannot fork a session."
+msgstr "此智能体无法复刻会话。"
+
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "此智能体无法恢复其自身会话，因此已移交对话"
@@ -38850,6 +38881,10 @@ msgstr "此聊天属于某个工作进程。请在它自己的消息框中向它
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat cannot be compacted."
 msgstr "此聊天无法压缩。"
+
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "This chat cannot be forked."
+msgstr "无法复刻此聊天。"
 
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "This chat cannot be shared as a snapshot."
@@ -40278,6 +40313,10 @@ msgstr "更改的文件过多，无法在此列出（超过 200 个）。"
 msgid "Too many files to name in one question. Pick fewer agents."
 msgstr "文件太多，无法在一次提问中列出。请选择更少的智能体。"
 
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Too many forks in a short while. Try again in a minute."
+msgstr "短时间内复刻次数过多，请一分钟后重试。"
+
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Too many live views were opened. Try again later."
 msgstr "打开的实时画面过多，请稍后再试。"
@@ -41253,6 +41292,10 @@ msgstr "请解锁此聊天，以将此内容添加到对话。"
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Unlock this chat to ask a side question."
 msgstr "请解锁此聊天，以提出旁支问题。"
+
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Unlock this chat to fork it."
+msgstr "请先解锁此聊天，再复刻。"
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Unlock this chat to restore it."
@@ -42733,6 +42776,7 @@ msgid "Wait after it fires (minutes)"
 msgstr "触发后的等待时间（分钟）"
 
 #: src/features/chat/context-reset/use-clear-context.ts
+#: src/features/chat/host/host-composer.tsx
 msgid "Wait for the agent to be ready, then try again."
 msgstr "请等待智能体准备就绪后再试。"
 
@@ -42742,6 +42786,8 @@ msgstr "请等待智能体准备就绪后再试。"
 
 #: src/features/chat/compaction/use-compact-thread.ts
 #: src/features/chat/context-reset/use-clear-context.ts
+#: src/features/chat/fork/use-fork-chat.ts
+#: src/features/chat/host/host-composer.tsx
 msgid "Wait for the reply to finish, then try again."
 msgstr "请等待回复完成后再重试。"
 
