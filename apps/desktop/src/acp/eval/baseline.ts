@@ -7,6 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { ARMS, isArmName } from "./arms";
 import { BARS, canGate, NO_LOWER_POINTS, POLICY, reductionBarOf, SUCCESS_JUDGED_ON } from "./policy";
 import type { AgentFacts, RunRecord } from "./runner";
 import { ran, toSamples } from "./runner";
@@ -93,6 +94,10 @@ export interface Comparison {
     /** `gateable` is false when the set cannot detect its bar: the numbers are shown for the owner to decide, and `kept` is not a gate. */
     decisions: (Decision & { gateable: boolean })[];
     feature: string;
+    /** Set where the feature's bar is not the verdict (an arm's `judgedAs`, `arms.ts`): how the comparison is judged instead; `kept` on it means nothing. */
+    judgedAs?: string;
+    /** Runs of this set in which the agent's loop guard ended a turn (arm `s6`), for each agent: whether it stopped a run that succeeds without it can be read here. */
+    loopStopped: { baseline: number; feature: number };
     meetsSuccessGain?: boolean;
     set: SetName;
     /** S3a's own bar: the success gain, in points, on the long-session tasks. */
@@ -258,8 +263,16 @@ interface Arms {
     baseline: ReadonlyArray<RunSample>;
     baselineId: string;
     feature: ReadonlyArray<RunSample>;
+    /** The arms (`arms.ts`) the feature agent was started with. */
+    featureArms: ReadonlyArray<string>;
     featureId: string;
 }
+
+const judgedAsOf = (featureArms: ReadonlyArray<string>, set: SetName): { judgedAs?: string } => {
+    const judgedAs = featureArms.flatMap((name) => (isArmName(name) && ARMS[name].set === set ? [ARMS[name].judgedAs] : [])).find((text) => text !== undefined);
+
+    return judgedAs === undefined ? {} : { judgedAs };
+};
 
 /** One set's comparison, against the bar already worked out for the baseline arm (`setOf`): the effective bar is computed once. */
 const comparisonOf = (set: SetName, bar: SetBar, ids: ReadonlySet<string>, arms: Arms): Comparison[] => {
@@ -273,6 +286,9 @@ const comparisonOf = (set: SetName, bar: SetBar, ids: ReadonlySet<string>, arms:
     const common = {
         baseline: arms.baselineId,
         feature: arms.featureId,
+        // The rule an arm of this set is judged by instead of its bar, when the feature agent has that arm on.
+        ...judgedAsOf(arms.featureArms, set),
+        loopStopped: { baseline: base.filter((sample) => sample.loopStopped === true).length, feature: featured.filter((sample) => sample.loopStopped === true).length },
         set,
         successJudgedOn: SUCCESS_JUDGED_ON,
         wholeSetSuccessNoLower: successNoLower(arms.baseline, arms.feature, NO_LOWER_POINTS),
@@ -310,11 +326,13 @@ export const compareArms = (
     baseline: string,
     feature: string,
     detect: DetectParams = DEFAULT_DETECT_PARAMS,
+    featureArms: ReadonlyArray<string> = [],
 ): Comparison[] => {
     const arms: Arms = {
         baseline: toSamples(records.filter((record) => record.arm === baseline)),
         baselineId: baseline,
         feature: toSamples(records.filter((record) => record.arm === feature)),
+        featureArms,
         featureId: feature,
     };
     const bars = new Map(
@@ -458,13 +476,20 @@ const dryWarning = (agents: ReadonlyArray<AgentFactsOf>): string => {
     return `DRY RUN: ${made} produced these numbers. They show the pipeline${real ? " and the start path" : ""} work${real ? "" : "s"}; they say nothing about any agent or model.`;
 };
 
+/** The arms the named agent was started with (none for an agent that is not Neore's own). */
+const armsOf = (agents: ReadonlyArray<AgentFactsOf>, id: string): string[] => {
+    const agent = agents.find((entry) => entry.id === id);
+
+    return agent !== undefined && "firstParty" in agent ? (agent.firstParty?.arms ?? []) : [];
+};
+
 export const buildBaseline = (input: BuildInput): BaselineFile => {
     const detect = input.detect ?? DEFAULT_DETECT_PARAMS;
     const unstartedRuns = input.records.filter((record) => !ran(record)).length;
     const agents = agentFactsOf(input);
     const file: Omit<BaselineFile, "problems"> = {
         agents,
-        comparisons: input.comparison === undefined ? [] : compareArms(input.records, input.tasks, input.comparison.baseline, input.comparison.feature, detect),
+        comparisons: input.comparison === undefined ? [] : compareArms(input.records, input.tasks, input.comparison.baseline, input.comparison.feature, detect, armsOf(agents, input.comparison.feature)),
         complete: (input.complete ?? true) && unstartedRuns === 0,
         createdAt: (input.now ?? new Date()).toISOString(),
         definitions: DEFINITIONS,

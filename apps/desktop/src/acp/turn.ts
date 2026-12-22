@@ -11,6 +11,7 @@ export class Turn implements TurnState {
     public stopReason: StopReason | undefined;
 
     public resetAt: number | undefined;
+    public stoppedBy: "loop" | undefined;
 
     public text = "";
 
@@ -57,6 +58,7 @@ export class Turn implements TurnState {
             id: this.id,
             stopReason: this.stopReason,
             ...(this.resetAt !== undefined && { resetAt: this.resetAt }),
+            ...(this.stoppedBy !== undefined && { stoppedBy: this.stoppedBy }),
             text: this.scrub(this.text),
             thought: this.scrub(this.thought),
             tools: this.tools.map((tool) => { return { ...tool }; }),

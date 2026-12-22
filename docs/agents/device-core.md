@@ -342,3 +342,34 @@ name in another folder is never removed). A name taken since the check is not re
 in the middle leaves the files written so far (no journal); a file is emptied before it is written, so a disk that also fails the
 restore can lose it (the reply then names the files that could not be put back); a file another process changes between the check
 and the write is overwritten; planning a patch (up to 50 files) runs on the thread that serves the protocol, so a cancel waits for it.
+
+## The loop guard arm
+
+`s6` is an arm that adds no tool (`NEORE_AGENT_ARMS`, as for `apply_patch`; `Config::loop_guard`, off unless named): it ends a turn whose
+model keeps taking the same failing step, which would otherwise run to the cap of 50 model calls (`agent/loop_guard.rs`).
+
+**What counts.** Only a failing step: a tool that answered with an error, or a command that ran and ended non-zero, by a signal or at its
+timeout. The shell tool says so with a typed flag (`Tool::run_checked`, `Ran::command_failed`); its text is never parsed, so a command that
+succeeded and printed `exit code 1` is not a failure. A step is the same when its tool, its arguments and its failure are. The arguments are
+the call's, with object keys sorted and every `path` spelt one way (a leading `./` dropped; on Windows lower case and `/` for `\`), scrubbed of
+the agent's keys, then hashed; a number in them counts, so paging by `offset` is a new step each time. A call whose arguments could not be
+read (cut off, or not JSON) is keyed on what the model sent. The failure is the whole set of the output's lines, in no order, each without
+what changes between two identical runs: durations (`0.5s`, `12 ms`), clock times (`12:00:01`), dates and timestamps, long hex addresses,
+the id of a test thread, a `*_ms` field. Every other number is kept (an assertion's value, `line:column`, a count of errors), so any
+progress in the output is another step, and the path a failure quotes is spelt as the arguments' are. An output that always differs (a
+random name in it) is never found to repeat: a miss, not a false stop. Only digests are kept; nothing of a call is printed.
+
+**Repeat and alternation.** The third identical failing step gets a note on its own result ("this is the third identical failing step;
+change approach") and the fifth ends the turn. Calls that succeed in between do not hide a repeat: a fix that works, or that changes what
+the failure says, is another step; the same failure coming back after an edit is not. One call (the same tool and arguments) that fails two
+ways in turn, A-B-A-B, is warned about at four steps and stopped at six, whatever succeeded between them; two different commands that each
+keep failing the same way are not a pattern.
+
+**How the turn ends.** After the stopping call's result is in the history, every other call of the same reply gets its own "cancelled
+before it ran" result, so nothing is left running and the next prompt of the session finds a whole history. The prompt is answered
+`end_turn` with `_meta["neore/turnFailed"]` reason `loop`, the failed-turn path (never an error answer), with a line to the person in the
+transcript. The desktop keeps the typed reason on the turn (`TurnState.stoppedBy`), and the eval runner reads it from there: a stopped run is
+judged by its check as any other, goes on to its next prompt, and says it was stopped (`RunRecord.loopStopped`).
+
+**How the eval judges it.** A 30% bar cannot gate this arm (a stop at the fifth repeat against a run to the cap is about an 80%
+reduction); `arms.ts` holds the rule that judges it instead, once.

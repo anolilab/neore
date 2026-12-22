@@ -23,7 +23,7 @@ use super::acp::ContextFn;
 use super::context::session_context;
 use super::provider::ToolSpec;
 use super::secrets::{looks_secret, Scrubber};
-use super::tools::{Ctx, Preview, Tool, Tools};
+use super::tools::{Ctx, Preview, Ran, Tool, Tools};
 use crate::actions::{self, Action};
 use crate::agent_policy::Resolved;
 use crate::fs::{self, Contents};
@@ -100,12 +100,14 @@ impl Reading {
     }
 }
 
-/// Tools that are off unless whoever starts the agent switches them on: each one is an arm of the eval, kept only if the
+/// Features that are off unless whoever starts the agent switches them on: each one is an arm of the eval, kept only if the
 /// eval shows it pays. **Every switch is off in `Arms::default()`, and then the tool list is the five tools above, exactly.**
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Arms {
     /// `apply_patch`: several files changed in one call, all or none.
     pub s4a: bool,
+    /// The loop guard: adds no tool (`Config::loop_guard`, `agent/loop_guard.rs`), so the tool list is the same with it.
+    pub s6: bool,
 }
 
 impl Arms {
@@ -126,6 +128,7 @@ impl Arms {
         {
             match name {
                 "s4a" => arms.s4a = true,
+                "s6" => arms.s6 = true,
                 other => return Err(format!("{}: no arm named {other}", Self::VARIABLE)),
             }
         }
@@ -812,7 +815,17 @@ impl Tool for Builtin {
             Kind::Write => self.kit.write_file(ctx, &input),
             Kind::Edit => self.kit.edit_file(ctx, &input),
             Kind::List => self.kit.list(ctx, &input),
+            Kind::Bash => self.kit.bash(ctx, &input, cancel).result,
+        }
+    }
+
+    fn run_checked(&self, ctx: &Ctx, input: Value, cancel: &AtomicBool) -> Ran {
+        match self.kind {
             Kind::Bash => self.kit.bash(ctx, &input, cancel),
+            _ => Ran {
+                result: self.run(ctx, input, cancel),
+                command_failed: false,
+            },
         }
     }
 
@@ -863,14 +876,41 @@ mod tests {
                 .len(),
             5
         );
-        assert_eq!(names(Arms { s4a: true }), with_patch);
+        assert_eq!(
+            names(Arms {
+                s4a: true,
+                ..Arms::default()
+            }),
+            with_patch
+        );
+        // The loop guard adds no tool: with it on and nothing else, the list is the five.
+        assert_eq!(
+            names(Arms {
+                s6: true,
+                ..Arms::default()
+            }),
+            five
+        );
     }
 
     #[test]
     fn an_arm_list_is_read_strictly() {
         assert_eq!(Arms::parse(None), Ok(Arms::default()));
         assert_eq!(Arms::parse(Some("")), Ok(Arms::default()));
-        assert_eq!(Arms::parse(Some(" s4a , ")), Ok(Arms { s4a: true }));
+        assert_eq!(
+            Arms::parse(Some(" s4a , ")),
+            Ok(Arms {
+                s4a: true,
+                ..Arms::default()
+            })
+        );
+        assert_eq!(
+            Arms::parse(Some("s6,s4a")),
+            Ok(Arms {
+                s4a: true,
+                s6: true
+            })
+        );
         assert!(Arms::parse(Some("s4a,s9z")).unwrap_err().contains("s9z"));
     }
 }

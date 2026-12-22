@@ -24,12 +24,13 @@ use serde_json::{json, Value};
 pub use self::exec::{read_outcome, Outcome};
 use self::out::*;
 use self::session::*;
+use super::loop_guard::{self, LoopGuard};
 use super::provider::{
     Block, Completion, Delta, Effort, Message, ModelInfo, Provider, ProviderError, Request, Role,
     Stop,
 };
 use super::secrets::Scrubber;
-use super::tools::{self, Ctx, Preview, Shown, Tool, Tools};
+use super::tools::{self, Ctx, Preview, Ran, Shown, Tool, Tools};
 
 pub const PROTOCOL_VERSION: u64 = 1;
 
@@ -67,6 +68,9 @@ pub struct Config {
     /// What a session is told besides the agent's own prompt, from the folder it was opened in (project instructions);
     /// called once, when the session opens.
     pub context: Option<ContextFn>,
+    /// The loop guard (S6, an arm of the eval): off unless the starter switches it on, and then a turn that repeats the
+    /// same failing step is warned and stopped (`loop_guard.rs`). Off, the turn loop is exactly what it was.
+    pub loop_guard: bool,
 }
 
 impl Config {
@@ -91,6 +95,7 @@ impl Config {
             price: None,
             scrub: Scrubber::default(),
             context: None,
+            loop_guard: false,
         }
     }
 }
@@ -99,7 +104,7 @@ enum Ev {
     Input(Value),
     Eof,
     Model(u64, ModelEv),
-    Tool(u64, Result<String, String>),
+    Tool(u64, Ran),
 }
 
 enum ModelEv {
@@ -113,6 +118,8 @@ enum End {
     Cancelled,
     /// The per-prompt cap of model calls.
     Cap,
+    /// The loop guard ended the turn: the model kept taking the same failing step.
+    Loop,
     /// The model could not answer: a short code for the host, and the words for the person.
     Failed {
         code: &'static str,
@@ -124,7 +131,7 @@ enum End {
 
 enum Wake {
     Model(ModelEv),
-    Tool(Result<String, String>),
+    Tool(Ran),
     /// A frame was handled; look at the turn again.
     Input,
     Timeout,
@@ -145,6 +152,8 @@ struct Turn {
     answers: HashMap<u64, Value>,
     /// Tool calls shown as pending or running, which a cancel or an error closes.
     open: Vec<String>,
+    /// What the loop guard has seen of this prompt; `None` when the arm is off.
+    guard: Option<LoopGuard>,
 }
 
 impl End {

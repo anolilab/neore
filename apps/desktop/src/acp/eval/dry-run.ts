@@ -26,6 +26,8 @@ export interface DryArmSettings {
     /** Scales the number of tool calls (0.8 is 20% fewer). */
     callScale: number;
     id: string;
+    /** The prompts (from 0) whose turn ends as a loop guard ends one: the fake agent answers them with its typed reason. */
+    loopStops?: ReadonlyArray<number>;
     /** Chance the reference answer is written on a long-session task. */
     longSuccess: number;
     /** Chance the reference answer is written on any other task. */
@@ -65,6 +67,7 @@ export const dryArm = (settings: DryArmSettings): EvalArm => {
             const env = {
                 FAKE_AGENT_EVAL: "1",
                 FAKE_AGENT_EVAL_CALLS: String(baseCallsOf(task) * settings.callScale),
+                FAKE_AGENT_EVAL_LOOP_STOPS: (settings.loopStops ?? []).join(","),
                 FAKE_AGENT_EVAL_PROMPTS: String(task.prompts.length),
                 FAKE_AGENT_EVAL_SEED: String(seed),
                 FAKE_AGENT_EVAL_SOLUTION: path.join(task.dir, "solution"),
@@ -89,6 +92,10 @@ export type DryFirstPartySettings = FirstPartySettings & {
     /** The fake key handed to the agent through its keys line; the scripted model sees it as a bearer token. */
     key?: string;
     label?: string;
+    /** A scripted model that does not change approach when told to (`scripted-model.ts`): a loop is taken to the end of the script, or to the guard's stop. */
+    ignoreWarnings?: boolean;
+    /** How a loop fixture's loop goes on (`scripted-model.ts`). */
+    loop?: ScriptedModelOptions["loop"];
     /** What the scripted model's list answers (`scripted-model.ts`). The route's price always prices the route's model: the agent starts it as a typed id, which replaces its list entry. */
     models?: ScriptedModelOptions["models"];
     /** Called with the scripted model once it is up, so a test can read what it was asked. */
@@ -101,10 +108,14 @@ export type DryFirstPartySettings = FirstPartySettings & {
  * the loopback; the numbers it produces still say nothing about the agent, only that the whole start path and the checks work.
  */
 export const dryFirstPartyArm = (settings: DryFirstPartySettings = {}): FirstPartyArm => {
-    const { id, key = "sk-dry-run-key", label, models, onModel, ...own } = settings;
+    const { id, ignoreWarnings, key = "sk-dry-run-key", label, loop, models, onModel, ...own } = settings;
     let started: Promise<ScriptedModel> | undefined;
     const start = async (): Promise<ScriptedModel> => {
-        const running = await startScriptedModel(models === undefined ? {} : { models });
+        const running = await startScriptedModel({
+            ...(models !== undefined && { models }),
+            ...(ignoreWarnings !== undefined && { ignoreWarnings }),
+            ...(loop !== undefined && { loop }),
+        });
 
         onModel?.(running);
 

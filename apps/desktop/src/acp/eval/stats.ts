@@ -17,6 +17,8 @@ export type Metric = "tokens" | "turns";
 
 /** One run of one task, reduced to what the statistic reads. */
 export interface RunSample {
+    /** The agent's loop guard ended a turn of the run (arm `s6`). */
+    loopStopped?: true;
     success: boolean;
     taskId: string;
     tokens: number;

@@ -58,6 +58,7 @@ impl Agent {
             cancel: Arc::new(AtomicBool::new(false)),
             answers: HashMap::new(),
             open: Vec::new(),
+            guard: self.cfg.loop_guard.then(|| LoopGuard::new(cfg!(windows))),
         };
 
         self.sessions
@@ -100,23 +101,38 @@ impl Agent {
                 self.out
                     .send(json!({ "id": id, "result": { "stopReason": "max_turn_requests" } }));
             }
+            // The loop guard (an arm of the eval) ends a turn on the same path, with its own words and the reason `loop`.
+            // Every call of the turn has its result by now, and nothing is running (the guard looks between calls).
+            End::Loop => self.turn_failed(
+                session_id,
+                &id,
+                "loop",
+                "a turn was stopped for repeating the same failing step",
+                loop_guard::STOP_MESSAGE,
+            ),
             // An error answer would end the whole session on the host (and the conversation with it), so the reason is
             // told in the transcript and on standard error, and the turn ends as any other: the person can ask again.
             // The host is told in `_meta`, so it does not record the turn as one that finished (`TURN_FAILED_META` in the
             // desktop's session code).
-            End::Failed { code, message } => {
-                eprintln!("neore-host agent: {message}");
-                self.chunk(
-                    session_id,
-                    "agent_message_chunk",
-                    &format!("\n\nThe model could not answer: {message}"),
-                );
-                self.out.send(json!({
-                    "id": id,
-                    "result": { "stopReason": "end_turn", "_meta": { "neore/turnFailed": { "reason": code } } },
-                }));
-            }
+            End::Failed { code, message } => self.turn_failed(
+                session_id,
+                &id,
+                code,
+                &message,
+                &format!("\n\nThe model could not answer: {message}"),
+            ),
         }
+    }
+
+    /// The answer of a turn that ended without its answer: `log` on standard error, `said` in the transcript, and the reason in
+    /// `_meta`, so the host does not record the turn as one that finished and the session stays open.
+    fn turn_failed(&mut self, session_id: &str, id: &Value, code: &str, log: &str, said: &str) {
+        eprintln!("neore-host agent: {log}");
+        self.chunk(session_id, "agent_message_chunk", said);
+        self.out.send(json!({
+            "id": id,
+            "result": { "stopReason": "end_turn", "_meta": { "neore/turnFailed": { "reason": code } } },
+        }));
     }
 
     /// The input or the output ended in the middle of a turn: what the turn started is ended as a cancel ends it, and a
@@ -148,7 +164,7 @@ impl Agent {
             self.usage(turn, &completion);
 
             let cut_off = completion.stop == Stop::Length;
-            let prepared: Vec<(String, String, Result<Value, String>)> = completion
+            let prepared: Vec<(String, String, Result<Value, String>, String)> = completion
                 .tool_calls
                 .iter()
                 .enumerate()
@@ -159,6 +175,7 @@ impl Agent {
                         call.id.clone(),
                         call.name.clone(),
                         arguments(&call.raw, cut_off && last),
+                        call.raw.clone(),
                     )
                 })
                 .collect();
@@ -169,7 +186,7 @@ impl Agent {
                 blocks.push(Block::Text(completion.text.clone()));
             }
 
-            for (id, name, input) in &prepared {
+            for (id, name, input, _) in &prepared {
                 blocks.push(Block::ToolUse {
                     id: id.clone(),
                     name: name.clone(),

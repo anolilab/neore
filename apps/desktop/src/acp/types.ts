@@ -130,6 +130,8 @@ export interface TurnState {
     resetAt?: number;
     /** Set once the turn ended; unset while it runs. */
     stopReason?: StopReason;
+    /** Set when the agent itself ended the turn (its loop guard, an arm of the eval): the typed reason, apart from the words. */
+    stoppedBy?: "loop";
     /** The agent's reply. Cut at `MAX_TURN_TEXT` characters; `truncated` says so. */
     text: string;
     thought: string;

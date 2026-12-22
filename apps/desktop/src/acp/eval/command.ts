@@ -109,14 +109,14 @@ const firstPartySettings = (env: NodeJS.ProcessEnv, loadCore: CoreLoader | undef
     };
 };
 
-/** The tool arm a dry run was asked to compare, when it was asked for one: an arm is a tool of Neore's own agent, so it needs the first-party dry run. */
+/** The tool arm a dry run was asked to compare, when it was asked for one: an arm is a feature of Neore's own agent, so it needs the first-party dry run. */
 const armChosen = (chosen: string | undefined, kind: string | undefined): ArmName | undefined => {
     if (chosen === undefined || chosen === "") {
         return undefined;
     }
 
     if (kind !== "first-party") {
-        throw new Error("EVAL_ACP_ARM goes with the first-party dry run (EVAL_ACP_AGENT_KIND): an arm is a tool of Neore's own agent");
+        throw new Error("EVAL_ACP_ARM goes with the first-party dry run (EVAL_ACP_AGENT_KIND): an arm is a feature of Neore's own agent");
     }
 
     if (!isArmName(chosen)) {

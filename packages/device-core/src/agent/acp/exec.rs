@@ -51,17 +51,35 @@ pub fn read_outcome(response: &Value, allow_id: &str) -> Outcome {
     }
 }
 
+/// What a finished call is, as the loop guard and the history read it.
+pub(super) struct Answer {
+    content: String,
+    is_error: bool,
+    /// A command that ran and still failed (see [`Ran`]).
+    command_failed: bool,
+}
+
+impl From<(String, bool)> for Answer {
+    fn from((content, is_error): (String, bool)) -> Answer {
+        Answer {
+            content,
+            is_error,
+            command_failed: false,
+        }
+    }
+}
+
 impl Agent {
     /// Runs the calls of one reply in order. Every call gets a result, also those a cancel or a failure cut short.
     pub(super) fn run_tools(
         &mut self,
         turn: &mut Turn,
-        calls: Vec<(String, String, Result<Value, String>)>,
+        calls: Vec<(String, String, Result<Value, String>, String)>,
     ) -> (Vec<Block>, Option<End>) {
         let mut results: Vec<Block> = Vec::new();
         let mut ended = None;
 
-        for (id, name, input) in &calls {
+        for (id, name, input, raw) in &calls {
             if ended.is_some() {
                 results.push(Block::ToolResult {
                     id: id.clone(),
@@ -73,11 +91,21 @@ impl Agent {
             }
 
             match self.run_tool(turn, id, name, input) {
-                Ok((content, is_error)) => results.push(Block::ToolResult {
-                    id: id.clone(),
-                    content,
-                    is_error,
-                }),
+                Ok(answer) => {
+                    let is_error = answer.is_error;
+                    let (content, stop) = self.watch(turn, name, input, raw, answer);
+
+                    results.push(Block::ToolResult {
+                        id: id.clone(),
+                        content,
+                        is_error,
+                    });
+
+                    // The result is in, so the history is whole; the rest of this reply's calls get their own below.
+                    if stop {
+                        ended = Some(End::Loop);
+                    }
+                }
                 Err(end) => {
                     results.push(Block::ToolResult {
                         id: id.clone(),
@@ -92,13 +120,63 @@ impl Agent {
         (results, ended)
     }
 
+    /// The loop guard's look at a finished call (nothing when the arm is off): the result the model reads, with the note
+    /// the guard adds to it, and whether the turn ends here. The arguments are scrubbed of the agent's keys before they are
+    /// hashed; a call whose arguments could not be read is keyed on what the model sent (`raw`).
+    fn watch(
+        &self,
+        turn: &mut Turn,
+        name: &str,
+        input: &Result<Value, String>,
+        raw: &str,
+        answer: Answer,
+    ) -> (String, bool) {
+        let Answer {
+            mut content,
+            is_error,
+            command_failed,
+        } = answer;
+        let Some(guard) = turn.guard.as_mut() else {
+            return (content, false);
+        };
+        let mut arguments = match input {
+            Ok(input) => guard.arguments(input),
+            Err(_) => loop_guard::Arguments::raw(raw.to_owned()),
+        };
+
+        arguments.text = self.cfg.scrub.scrub(&arguments.text);
+
+        let verdict = guard.observe(&loop_guard::Call {
+            tool: name,
+            arguments: &arguments,
+            result: &content,
+            failed: is_error || command_failed,
+        });
+
+        match verdict {
+            loop_guard::Verdict::Pass => {}
+            loop_guard::Verdict::Warn(note) => {
+                content.push_str("\n\n");
+                content.push_str(note);
+            }
+            loop_guard::Verdict::Stop => {
+                content.push_str("\n\n");
+                content.push_str(loop_guard::STOPPED);
+
+                return (content, true);
+            }
+        }
+
+        (content, false)
+    }
+
     pub(super) fn run_tool(
         &mut self,
         turn: &mut Turn,
         id: &str,
         name: &str,
         input: &Result<Value, String>,
-    ) -> Result<(String, bool), End> {
+    ) -> Result<Answer, End> {
         let Some(tool) = tools::find(&self.cfg.tools, name).cloned() else {
             let known: Vec<String> = self.cfg.tools.iter().map(|tool| tool.spec().name).collect();
             let message = format!(
@@ -115,7 +193,7 @@ impl Agent {
                 None,
             );
 
-            return Ok((message, true));
+            return Ok((message, true).into());
         };
         let input = match input {
             Ok(input) => input.clone(),
@@ -129,7 +207,7 @@ impl Agent {
                     None,
                 );
 
-                return Ok((message.clone(), true));
+                return Ok((message.clone(), true).into());
             }
         };
         let title = tool.title(&input);
@@ -148,12 +226,12 @@ impl Agent {
             let preview = match tool.preview(&ctx, &input) {
                 Ok(preview) => preview,
                 // A call that cannot be made is answered with the reasons, not asked about.
-                Err(reason) => return Ok(self.refuse_unasked(turn, id, &reason)),
+                Err(reason) => return Ok(self.refuse_unasked(turn, id, &reason).into()),
             };
             let request = self.request_call(id, &title, tool.kind(), &input, preview.as_ref());
 
             if preview.is_some() && details_len(&request) > DETAILS_SHOWN_BYTES {
-                return Ok(self.refuse_unasked(turn, id, "this call is too large for the person to be shown in full before it is made, so it was not made: split it into smaller calls (fewer files, or fewer changes in each)"));
+                return Ok(self.refuse_unasked(turn, id, "this call is too large for the person to be shown in full before it is made, so it was not made: split it into smaller calls (fewer files, or fewer changes in each)").into());
             }
 
             match self.ask(turn, request)? {
@@ -166,7 +244,8 @@ impl Agent {
                         "the person declined this call; do not repeat it, ask what to do instead"
                             .into(),
                         true,
-                    ));
+                    )
+                        .into());
                 }
             }
         }
@@ -175,8 +254,10 @@ impl Agent {
 
         // What the person is shown, what is recorded and what the model reads are all this text. A tool that cuts its
         // output (`bash`) scrubs it first, so a key that straddles the cut is not left whole in either half.
-        let result = self
-            .run_on_thread(turn, tool, ctx, input)?
+        let ran = self.run_on_thread(turn, tool, ctx, input)?;
+        let command_failed = ran.command_failed;
+        let result = ran
+            .result
             .map(|text| self.cfg.scrub.scrub(&text))
             .map_err(|text| self.cfg.scrub.scrub(&text));
 
@@ -185,9 +266,15 @@ impl Agent {
             Err(text) => self.tool_update(turn, id, ToolStatus::Failed, Some(text)),
         }
 
-        Ok(match result {
+        let (content, is_error) = match result {
             Ok(text) => (text, false),
             Err(text) => (text, true),
+        };
+
+        Ok(Answer {
+            content,
+            is_error,
+            command_failed,
         })
     }
 
@@ -209,7 +296,7 @@ impl Agent {
         tool: Arc<dyn Tool>,
         ctx: Ctx,
         input: Value,
-    ) -> Result<Result<String, String>, End> {
+    ) -> Result<Ran, End> {
         self.next_call += 1;
 
         let run = self.next_call;
@@ -219,10 +306,13 @@ impl Agent {
 
         thread::spawn(move || {
             crate::thread_hardening::this_thread();
-            let result = catch_unwind(AssertUnwindSafe(|| tool.run(&ctx, input, &cancel)))
-                .unwrap_or_else(|_| Err("the tool failed unexpectedly".into()));
+            let ran = catch_unwind(AssertUnwindSafe(|| tool.run_checked(&ctx, input, &cancel)))
+                .unwrap_or_else(|_| Ran {
+                    result: Err("the tool failed unexpectedly".into()),
+                    command_failed: false,
+                });
 
-            let _ = tx.send(Ev::Tool(run, result));
+            let _ = tx.send(Ev::Tool(run, ran));
         });
 
         loop {

@@ -170,14 +170,25 @@ An arm reaches the agent as `NEORE_AGENT_ARMS` in the plan's environment, added 
 with no arm nothing is added, so the default start is unchanged. An agents-file entry may name `"arms": ["s4a"]`; the baseline file records the
 arms of each first-party agent (`firstParty.arms`).
 
-| Arm   | Adds                                                               | Judged on (turns, tokens) | Bar |
-| ----- | ------------------------------------------------------------------ | ------------------------- | --- |
-| `s4a` | `apply_patch`: several files in one call, all or none, with a diff | the four `s4a-*` tasks    | 10% |
+| Arm   | Adds                                                               | Judged on (turns, tokens) | Bar                  |
+| ----- | ------------------------------------------------------------------ | ------------------------- | -------------------- |
+| `s4a` | `apply_patch`: several files in one call, all or none, with a diff | the four `s4a-*` tasks    | 10%                  |
+| `s6`  | the loop guard (no tool): see below                                | the four `s6-*` tasks     | 30%, not its verdict |
 
 `EVAL_ACP_AGENT_KIND=first-party EVAL_ACP_ARM=s4a pnpm --filter @neore/desktop eval:acp` is the dry run of the pair: the agent as it is
 (`first-party`) and with the arm on (`first-party-s4a`), each behind a scripted model, compared by rule 6. When the agent offers `apply_patch`
 the scripted model makes the whole reference answer in one patch (no read first), so the tool runs for real and the task's own check decides;
 the numbers are the script's, not a measurement. A live comparison names two entries in the agents file and `EVAL_ACP_COMPARE`.
+
+**`s6`, the loop guard** adds no tool; the rules of what it counts are in `docs/agents/device-core.md`, "The loop guard arm". Its 30% bar
+cannot gate it, so how it is judged instead is written once, as `judgedAs` of its declaration in `arms.ts`: the baseline file carries that text
+on the `s6` comparison when the feature agent has the arm on, and each comparison counts, per agent, the runs the guard stopped (`loopStopped`,
+which each run's record also holds). The runner judges a stopped run by its check as any other, goes on to its next prompt as it does after a
+turn that ran to the cap, and never counts it as a run that could not run. In the dry run the scripted model takes a loop fixture's failing step
+eight times (a read of a file that is not there; for the `alternating` ones one edit that fails two ways in turn, because the file it names is
+changed and changed back), then writes the reference answer; it changes approach at a warning, so with the arm on the run ends sooner with the
+same success. `ignoreWarnings` makes it a model that does not (stopped), and `loop: "fix"` one whose failing edit fails with a new message after
+each change to its file (never stopped).
 
 ## What a run records
 

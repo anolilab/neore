@@ -72,6 +72,11 @@ required-features = ["agent"]
 name = "agent_patch"
 required-features = ["agent"]
 
+# The loop guard arm (`s6`): off by default, a warning at the third identical failing step and a stop at the fifth.
+[[test]]
+name = "agent_loop_guard"
+required-features = ["agent"]
+
 [[test]]
 name = "agent_session"
 required-features = ["agent"]

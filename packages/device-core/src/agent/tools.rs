@@ -46,6 +46,13 @@ pub enum Shown {
     Text(String),
 }
 
+/// What a call produced: its text (an answer or an error), and whether it was a command that ran and still failed (it ended
+/// non-zero, by a signal or at its timeout): such a command answers with text, so the text alone does not say.
+pub struct Ran {
+    pub result: Result<String, String>,
+    pub command_failed: bool,
+}
+
 pub trait Tool: Send + Sync {
     fn spec(&self) -> ToolSpec;
 
@@ -73,6 +80,14 @@ pub trait Tool: Send + Sync {
 
     /// Runs the call, on a thread of its own. `cancel` is set when the turn is cancelled.
     fn run(&self, ctx: &Ctx, input: Value, cancel: &AtomicBool) -> Result<String, String>;
+
+    /// [`Tool::run`], with how a command ended besides its text; only the shell tool says more than its result does.
+    fn run_checked(&self, ctx: &Ctx, input: Value, cancel: &AtomicBool) -> Ran {
+        Ran {
+            result: self.run(ctx, input, cancel),
+            command_failed: false,
+        }
+    }
 
     /// Ends everything this tool started (its process tree), called first on a cancel, before anything else is done.
     fn cancel_all(&self) {}

@@ -106,6 +106,13 @@ const turnFailureOf = (response: unknown): string | undefined => {
     return `the agent's model did not answer (${typeof meta.reason === "string" && FAILURE_CODE.test(meta.reason) ? meta.reason : "failed"})`;
 };
 
+/** The turn was ended by the agent's loop guard (S6, off unless the eval switches it on): the typed reason it answers with. */
+const stoppedByLoopGuard = (response: unknown): boolean => {
+    const meta = isRecord(response) && isRecord(response._meta) ? response._meta[TURN_FAILED_META] : undefined;
+
+    return isRecord(meta) && meta.reason === "loop";
+};
+
 /** How the backend is told a request ended: an allow option, a reject option, or neither. */
 const resolutionOf = (params: Record<string, unknown>, outcome: PermissionOutcome): "allowed" | "cancelled" | "declined" => {
     if (outcome.outcome === "cancelled") {
@@ -1203,6 +1210,10 @@ export class AgentSession {
             await this.terminals?.settleKilled(turn.id, KILLED_TERMINAL_WAIT_MS);
 
             const failure = turnFailureOf(response);
+
+            if (stoppedByLoopGuard(response)) {
+                turn.stoppedBy = "loop";
+            }
 
             if (failure === undefined) {
                 this.finishTurn(turn, STOP_REASONS.has(reason as StopReason) ? (reason as StopReason) : "end_turn");

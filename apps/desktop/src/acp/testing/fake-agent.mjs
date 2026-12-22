@@ -299,6 +299,7 @@ const evalSettings =
         ? {
               calls: Number(process.env.FAKE_AGENT_EVAL_CALLS ?? 6),
               price: Number(process.env.FAKE_AGENT_EVAL_PRICE ?? 0.000003), // dollars per token
+              loopStops: (process.env.FAKE_AGENT_EVAL_LOOP_STOPS ?? "").split(",").filter(Boolean).map(Number), // the prompts (from 0) a loop guard ends
               prompts: Number(process.env.FAKE_AGENT_EVAL_PROMPTS ?? 1),
               seed: Number(process.env.FAKE_AGENT_EVAL_SEED ?? 1),
               solution: process.env.FAKE_AGENT_EVAL_SOLUTION,
@@ -342,12 +343,20 @@ const evalTask = async (id, sessionId) => {
         });
     }
 
+    const stopped = evalSettings.loopStops.includes(evalState.prompt);
+
     evalState.prompt += 1;
     if (evalState.prompt === evalSettings.prompts && evalAnswered && evalSettings.solution) {
         cpSync(evalSettings.solution, process.cwd(), { force: true, recursive: true });
     }
     chunk(sessionId, "done");
-    reply(id, "end_turn");
+
+    // The turn Neore's own agent ends with its loop guard: answered `end_turn`, and the reason in `_meta` (a turn that could not finish).
+    if (stopped) {
+        send({ id, result: { stopReason: "end_turn", _meta: { "neore/turnFailed": { reason: "loop" } } } });
+    } else {
+        reply(id, "end_turn");
+    }
 };
 
 let cancelWaiter;

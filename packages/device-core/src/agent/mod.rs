@@ -33,7 +33,7 @@
 //! | `NEORE_AGENT_PRICE` | `<input>,<output>` US dollars per million tokens: the only price a cost is computed from when the provider's list gives none |
 //! | `NEORE_AGENT_CONTEXT` | the context size in tokens reported when the provider's list gives none (default 128000) |
 //! | `NEORE_AGENT_RECORD` | a file to which every request and reply is written as JSON lines, scrubbed ([`replay`]) |
-//! | `NEORE_AGENT_ARMS` | a comma list of tool arms to switch on, none by default (`s4a`: `apply_patch`); an unknown name ends the start. Set by whoever starts the agent: the eval |
+//! | `NEORE_AGENT_ARMS` | a comma list of arms to switch on, none by default (`s4a`: `apply_patch`; `s6`: the loop guard); an unknown name ends the start. Set by whoever starts the agent: the eval |
 //!
 //! Without a provider the handshake still works and `session/new` fails with the ACP code `-32000` (signed out). A base
 //! URL with a login, a query or a fragment is refused at start, and its text is never printed. A provider's error
@@ -48,6 +48,7 @@ mod anthropic;
 mod context;
 mod git;
 mod harden;
+mod loop_guard;
 mod openai;
 mod provider;
 mod replay;
@@ -268,6 +269,7 @@ pub fn main() -> ExitCode {
 
     config.tools = kit.tools();
     config.scrub = scrubber.clone();
+    config.loop_guard = arms.s6;
 
     config.context = Some(kit.session_context_fn());
 

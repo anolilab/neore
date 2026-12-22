@@ -341,3 +341,33 @@ describe("the baselines in the repository", () => {
         },
     );
 });
+
+describe("a comparison says how the feature is judged and which runs the agent's loop guard stopped", () => {
+    const baseline = synthetic("base", 2);
+    // The feature agent's runs on the loop fixtures, two of them ended by its guard.
+    const feature = synthetic("feat", 2, { seed: 5 }).map((record) => (record.taskId.startsWith("s6-") && record.run === 1 ? { ...record, loopStopped: true as const } : record));
+    const stops = feature.filter((record) => record.loopStopped === true).length;
+    const comparison = (set: string, armsOn: string[]) =>
+        required(
+            compareArms([...baseline, ...feature], tasks, "base", "feat", quick, armsOn).find((entry) => entry.set === set),
+            set,
+        );
+
+    it("carries the arm's own rule on its set when the feature agent has the arm on, and on no other set", () => {
+        expect(comparison("s6", ["s6"]).judgedAs).toContain("no false stop");
+        expect(comparison("all", ["s6"]).judgedAs).toBeUndefined();
+        expect(comparison("s4a", ["s6"]).judgedAs).toBeUndefined();
+    });
+
+    it("carries no rule when the feature agent has another arm on, or none, whatever set is compared", () => {
+        expect(comparison("s6", ["s4a"]).judgedAs).toBeUndefined();
+        expect(comparison("s6", []).judgedAs).toBeUndefined();
+    });
+
+    it("counts the stopped runs of each agent over the runs of the set compared", () => {
+        expect(stops).toBeGreaterThan(0);
+        expect(comparison("s6", ["s6"]).loopStopped).toEqual({ baseline: 0, feature: stops });
+        expect(comparison("all", ["s6"]).loopStopped).toEqual({ baseline: 0, feature: stops });
+        expect(comparison("s4a", ["s6"]).loopStopped).toEqual({ baseline: 0, feature: 0 });
+    });
+});

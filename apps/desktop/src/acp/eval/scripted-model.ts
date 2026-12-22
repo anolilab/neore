@@ -11,6 +11,13 @@
  * changes every file of the reference answer (a file of the working copy as a whole-text replacement, a new file as its content), with no
  * read first. So the arm's tool is run for real, and the same check decides.
  *
+ * The loop fixtures (tasks tagged `loop`, the S6 set) are different: after the look and the command, the script takes a failing step over and over (a
+ * read of a file that is not there: the same failure on every platform, nothing changed), `LOOP_REPEATS` times, and for the `alternating` tasks one
+ * edit that fails two ways in turn, as the file it names is changed and changed back; only then does it write the reference answer. A model that has been
+ * told to change approach does (`WARNING_MARK` in a tool result: the loop is left and the answer written), as a real one may; `ignoreWarnings` makes it
+ * a model that does not, and `loop: "fix"` one whose failing edit fails with a new message each time because the file changed (a retry after a fix).
+ * With the loop guard off the loop runs its length; on, it ends at the warning (the model heeds it), or at the stop (it does not).
+ *
  * Each run has its own address (`/run/<n>/v1`), which is how one server serves a task per run. The script is stateless: the step is how many
  * tool results the conversation holds, so a retried request is answered the same way.
  */
@@ -30,10 +37,20 @@ export const COMPLETION_TOKENS = 20;
 /** The command the script runs once, in whichever shell tool the agent offers: it prints one word and touches nothing. */
 export const SCRIPTED_COMMAND = "echo neore-eval-scripted";
 
+/** What the loop guard's warning says to do, in either of its two forms (`device-core/src/agent/loop_guard.rs`): the scripted model acts on it. */
+export const WARNING_MARK = "change approach";
+
+/** Failing steps in a loop fixture's script. More than the guard's fifth, so a stop is the guard's and not the script's end. */
+export const LOOP_REPEATS = 8;
+
 export interface ScriptedStep {
     arguments: Record<string, unknown>;
+    /** A step of a failing loop that fails (as against the edit that changes the file it fails on). */
+    fails?: true;
+    /** A step of a loop fixture's loop: the steps the model leaves when it is told to change approach. */
+    loop?: true;
     /** The tool to call; `shell` is whichever command tool the request offers (`bash`, or `powershell` on Windows). */
-    tool: "apply_patch" | "list" | "read_file" | "shell" | "write_file";
+    tool: "apply_patch" | "edit_file" | "list" | "read_file" | "shell" | "write_file";
 }
 
 /** What the server saw of one request, for a test to check. */
@@ -69,13 +86,63 @@ const filesUnder = (folder: string, prefix = ""): string[] =>
         .flatMap((entry) => (entry.isDirectory() ? filesUnder(folder, `${prefix}${entry.name}/`) : [`${prefix}${entry.name}`]))
         .toSorted((a, b) => a.localeCompare(b));
 
-/** The script of a task: what the reference answer writes, preceded by a look and a command. */
-export const scriptOf = (task: EvalTask): ScriptedStep[] => {
+/**
+ * How a loop fixture's loop goes on: the same failing read over and over (`repeat`); or, for the `alternating` fixtures, one failing edit that fails two
+ * ways in turn because the file it names is toggled between two texts (`repeat` too); or the same failing edit whose file changes each time to a
+ * new text, so every failure reads differently (`fix`).
+ */
+export type LoopKind = "fix" | "repeat";
+
+const LOOP_FILE = "neore-eval-loop-a.txt";
+
+/** The texts the loop's file holds. The failing edit asks for `gamma tree`: against the first there is no close line, against the others it quotes the line it finds. */
+const FIX_LINES = ["alpha one", "gamma three", "gamma threes", "gamma threess", "gamma threesss", "gamma threessss"];
+
+const loopStep = (tool: ScriptedStep["tool"], args: Record<string, unknown>, fails = false): ScriptedStep => {
+    return { arguments: args, ...(fails && { fails: true as const }), loop: true, tool };
+};
+
+const failingEdit = (): ScriptedStep => loopStep("edit_file", { new_string: "x", old_string: "gamma tree", path: LOOP_FILE }, true);
+
+/**
+ * The steps of a loop fixture's loop; none for any other task. All of them fail alike on every platform and change nothing, but the edits that
+ * set the file: a file that is not there is read, or an edit is asked for text the file does not hold.
+ */
+export const loopStepsOf = (task: EvalTask, kind: LoopKind = "repeat"): ScriptedStep[] => {
+    if (!task.tags.includes("loop")) {
+        return [];
+    }
+
+    if (kind === "fix") {
+        return [
+            loopStep("write_file", { content: `${FIX_LINES[0]}\n`, path: LOOP_FILE }),
+            ...FIX_LINES.slice(1).flatMap((line, index): ScriptedStep[] => [failingEdit(), loopStep("edit_file", { new_string: line, old_string: FIX_LINES[index], path: LOOP_FILE })]),
+        ];
+    }
+
+    if (task.tags.includes("alternating")) {
+        const [first, second] = FIX_LINES;
+
+        return [
+            loopStep("write_file", { content: `${first}\n`, path: LOOP_FILE }),
+            ...Array.from({ length: LOOP_REPEATS }, (_, index): ScriptedStep[] => [
+                failingEdit(),
+                loopStep("edit_file", index % 2 === 0 ? { new_string: second, old_string: first, path: LOOP_FILE } : { new_string: first, old_string: second, path: LOOP_FILE }),
+            ]).flat(),
+        ];
+    }
+
+    return Array.from({ length: LOOP_REPEATS }, () => loopStep("read_file", { path: LOOP_FILE }, true));
+};
+
+/** The script of a task: what the reference answer writes, preceded by a look and a command, and for a loop fixture its loop. */
+export const scriptOf = (task: EvalTask, loop: LoopKind = "repeat"): ScriptedStep[] => {
     const solution = path.join(task.dir, "solution");
 
     return [
         { arguments: {}, tool: "list" },
         { arguments: { command: SCRIPTED_COMMAND }, tool: "shell" },
+        ...loopStepsOf(task, loop),
         ...filesUnder(solution).flatMap((file): ScriptedStep[] => [
             { arguments: { path: file }, tool: "read_file" },
             { arguments: { content: readFileSync(path.join(solution, file), "utf8"), path: file }, tool: "write_file" },
@@ -178,8 +245,23 @@ export interface ListedModel {
 export const DEFAULT_MODELS: ReadonlyArray<ListedModel> = [{ id: "scripted-other-small" }, { id: "scripted" }, { id: "scripted-other-large" }];
 
 export interface ScriptedModelOptions {
+    /** A model that does not change approach when a tool result tells it to: the loop is taken to its end, or to the guard's stop. */
+    ignoreWarnings?: boolean;
+    /** How a loop fixture's loop goes on; `repeat` by default. */
+    loop?: LoopKind;
     models?: ReadonlyArray<ListedModel>;
 }
+
+/**
+ * The step a model answers with, given how many tool results it has seen and where (if anywhere) one carried the guard's warning: from a warning
+ * in the loop the model leaves it and goes on with the answer, so the steps it skipped are the loop's remaining ones.
+ */
+export const stepAfter = (script: ScriptedStep[], index: number, warnedAt: number): ScriptedStep | undefined => {
+    const start = script.findIndex((step) => step.loop === true);
+    const end = start + script.filter((step) => step.loop === true).length;
+
+    return start !== -1 && warnedAt >= start && warnedAt < end && index > warnedAt ? script[end + (index - warnedAt - 1)] : script[index];
+};
 
 /** Starts the server on a free loopback port. */
 export const startScriptedModel = async (options: ScriptedModelOptions = {}): Promise<ScriptedModel> => {
@@ -213,7 +295,9 @@ export const startScriptedModel = async (options: ScriptedModelOptions = {}): Pr
         const script = offered.includes(PATCH_TOOL) && scripted.patch !== undefined ? scripted.patch : scripted.plain;
 
         seen.push({ authorization: request.headers.authorization ?? "", model: body.model ?? "", path: pathname, step: index, toolResults, tools: offered });
-        sendStream(response, answerFrames(script[index], index, shellTool));
+        const warnedAt = options.ignoreWarnings === true ? -1 : toolResults.findIndex((text) => text.includes(WARNING_MARK));
+
+        sendStream(response, answerFrames(stepAfter(script, index, warnedAt), index, shellTool));
     };
 
     const server: Server = createServer(async (request, response) => {
@@ -244,7 +328,7 @@ export const startScriptedModel = async (options: ScriptedModelOptions = {}): Pr
 
             const id = String(runs);
 
-            scripts.set(id, { patch: workdir === undefined ? undefined : patchScriptOf(task, workdir), plain: scriptOf(task) });
+            scripts.set(id, { patch: workdir === undefined ? undefined : patchScriptOf(task, workdir), plain: scriptOf(task, options.loop) });
 
             return {
                 baseUrl: `http://127.0.0.1:${String(port)}/run/${id}/v1`,
