@@ -10,18 +10,18 @@
  */
 import { omit } from "../lib/collections";
 
-import { withoutRunBy } from "../chat/lib/media-run-stamp";
+import { withoutRunPrivate } from "../chat/lib/media-run-stamp";
 import { withholdPrivateToolPartFromReader } from "../chat/lib/private-tool-results";
 import { GATEWAY_COST_METADATA_KEY } from "./message-cost";
 import { anonymousSkillId } from "./org-reader-thread";
 
-/** Metadata without the gateway's cost entry and without the account id of whoever started a media run (`neoreMedia.runBy`); the rest as it was. */
+/** Metadata without the gateway's cost entry, without the account id of whoever started a media run (`neoreMedia.runBy`) and without the references it used (`neoreMedia.referenceIds`); the rest as it was. */
 const withoutGatewayCost = (metadata: unknown): unknown => {
     if (metadata === null || typeof metadata !== "object") {
         return metadata;
     }
 
-    const kept = omit(withoutRunBy(metadata) as Record<string, unknown>, [GATEWAY_COST_METADATA_KEY]);
+    const kept = omit(withoutRunPrivate(metadata) as Record<string, unknown>, [GATEWAY_COST_METADATA_KEY]);
 
     // A provider's own entry may name the endpoint the owner ran it on (`fal.endpoint`); the rest of it, what renders the media, stays.
     return Object.fromEntries(
@@ -99,7 +99,7 @@ export const orgReaderStreamRow = <T extends object>(row: T): T => omit(row as R
 
 /** A message as the chat view renders it: no author id, usage, cost or memory count, and no gateway cost entry on its parts. */
 export const orgReaderUiMessage = <T extends object>(message: T): T => {
-    const stripped = omit(message as Record<string, unknown>, ["cost", "memoryUsage", "usage", "userId"]);
+    const stripped = omit(message as Record<string, unknown>, ["cost", "mediaRun", "memoryUsage", "usage", "userId"]);
     const { parts } = stripped;
 
     if (typeof stripped["speakerSkillId"] === "string") {

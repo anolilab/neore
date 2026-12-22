@@ -212,6 +212,7 @@ describe("composer prompt queue", () => {
         chat.view = "online";
         withdrawSteer.mockReset();
         toast.showInfo.mockReset();
+        toast.showError.mockReset();
         usePromptQueueStore.setState({ offlineHolds: {}, queues: {} });
         useQueueEditStore.setState({ editing: {}, failedSave: {}, held: {} });
 
@@ -289,6 +290,73 @@ describe("composer prompt queue", () => {
         } finally {
             useChatUIStore.getState().clearComposer();
         }
+    });
+
+    describe("a media run queued from a gallery tile's dialog", () => {
+        const media = {
+            imageSettings: { aspectRatio: "16:9" as const, seed: 7 },
+            model: "tile/model",
+            references: [{ id: "msg:r2:0", mimeType: "image/png", url: "https://x.test/b.png" }],
+            videoSettings: undefined,
+        };
+
+        it("is sent when the reply ends with the settings it was queued with, not the composer's now, and leaves the composer alone", async () => {
+            chat.error = undefined;
+            chat.isStreaming = true;
+            chat.sendMessage.mockResolvedValue({ refused: false, started: true });
+            useChatUIStore.getState().setComposerText("my next draft");
+            useChatUIStore.setState({ attachedReferences: [{ id: "file:f9", mimeType: "image/png", url: "https://x.test/f9.png" }] });
+
+            try {
+                const view = render(<ComposerPromptQueue />);
+
+                act(() => {
+                    usePromptQueueStore.getState().enqueue(chat.threadId, { attachments: [], draftFrom: "galleryPrompt", media, text: "a lighthouse" });
+                });
+                await nextFrame();
+
+                expect(chat.sendMessage).not.toHaveBeenCalled();
+
+                // The reply ends: the queue sends its head, as for any queued message.
+                chat.isStreaming = false;
+                view.rerender(<ComposerPromptQueue />);
+
+                await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledOnce());
+
+                expect(chat.sendMessage).toHaveBeenCalledWith("a lighthouse", undefined, { draftFrom: "galleryPrompt", media });
+                // The composer's own draft and ticked references are what they were: the run read neither.
+                expect(useChatUIStore.getState().composerText).toBe("my next draft");
+                expect(useChatUIStore.getState().attachedReferences.map((reference) => reference.id)).toEqual(["file:f9"]);
+            } finally {
+                useChatUIStore.getState().clearComposer();
+                useChatUIStore.setState({ attachedReferences: [] });
+            }
+        });
+
+        it("tells a failed send in a toast, since no draft goes back to the composer", async () => {
+            chat.error = undefined;
+            chat.sendMessage.mockResolvedValueOnce({ failure: "A reference image is no longer available.", refused: false, started: false });
+
+            render(<ComposerPromptQueue />);
+            act(() => {
+                usePromptQueueStore.getState().enqueue(chat.threadId, { attachments: [], media, text: "a lighthouse" });
+            });
+
+            await waitFor(() => expect(toast.showError).toHaveBeenCalledWith("A reference image is no longer available."));
+        });
+
+        it("is not mirrored to the browser's storage: a reload drops it rather than run it as the composer is", () => {
+            const state = {
+                ...EMPTY_PROMPT_QUEUE,
+                items: [
+                    { attachments: [], id: "q1", media, text: "a lighthouse" },
+                    { attachments: [], id: "q2", text: "plain" },
+                ],
+            };
+            const stored = JSON.parse(serializePromptQueue(state) ?? "{}") as { items: { id: string }[] };
+
+            expect(stored.items.map((item) => item.id)).toEqual(["q2"]);
+        });
     });
 
     it("leaves an old queue put when another thread's send ends", async () => {

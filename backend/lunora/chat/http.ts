@@ -33,7 +33,7 @@ import { parseSkillCommand } from "../skills/slash-command";
 import { clampGoalEffort, GOAL_TEXT_MAX } from "./goals/shared";
 import { vGoalRunConfig } from "./goals/validators";
 import type { ChargeReceipt } from "./lib/charge-receipt";
-import { chargeDailyLimit, type DailyLimitKind, refundDailyLimit } from "./lib/daily-limit";
+import { chargeDailyLimit, type DailyLimitKind, refundDailyLimit, refundDailyUnits } from "./lib/daily-limit";
 import { NO_SERVICE_FETCH } from "../lib/services";
 import getAgent from "./lib/get-agent";
 import { capTitlePrompt, fileOnlyPromptPart, imagePromptPart } from "./lib/first-user-prompt";
@@ -2516,6 +2516,9 @@ const referenceRefusedResponse = (): Response =>
 /** Upper bound on images per `/chat/media` call — each one is a parallel paid generation. */
 const MAX_IMAGES_PER_REQUEST = MEDIA_RUN_STAMP_MAX_IMAGES;
 
+/** What a refused run's failed reply calls the run (`chat/media-refusal.ts`). */
+const MEDIA_LABEL: Record<string, string> = { audio: "Audio", image: "Image", video: "Video" };
+
 /** The daily quota each media content type is charged to. */
 const MEDIA_LIMIT_KIND: Partial<Record<string, Exclude<DailyLimitKind, "Text">>> = { audio: "Audio", image: "Image", video: "Video" };
 
@@ -2736,6 +2739,41 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
         return hostRunThreadResponse();
     }
 
+    // From here a refusal answers a run whose prompt `/chat/start` already saved (the write gate and the author check above passed): it also
+    // leaves the failed reply a job would have left, so a reload does not show a prompt nothing answered (`chat/media-refusal.ts`), and
+    // says so (`replySaved`), so the web shows that reply rather than its own error beside it. Nothing is charged or queued for it.
+    const refuse = async (response: Response): Promise<Response> => {
+        const body = (await response
+            .clone()
+            .json()
+            .catch(() => {
+                return {};
+            })) as { error?: unknown; message?: unknown };
+        let reason = "The run could not start.";
+
+        if (typeof body.message === "string") {
+            reason = body.message;
+        } else if (typeof body.error === "string") {
+            reason = body.error;
+        }
+
+        try {
+            const written = await context.runMutation(internal.chat.media_refusal.failMediaPrompt, {
+                error: reason.slice(0, 500),
+                label: MEDIA_LABEL[streamingConfig.contentType] ?? "Media",
+                model: typeof streamingConfig.model === "string" ? streamingConfig.model.slice(0, 500) : "",
+                promptMessageId: messageId as Id<"messages">,
+                threadId: threadId as Id<"threads">,
+            });
+
+            return written ? Response.json({ ...body, replySaved: true }, { headers: response.headers, status: response.status }) : response;
+        } catch (error) {
+            chatLogger.error("[chat/media] Could not record a refused run as a failed reply:", error);
+
+            return response;
+        }
+    };
+
     // The prompt the job will give the provider is the saved message's, and the negative prompt is this request's. Checked before the
     // references are resolved (their claims) and before the charge: a refused prompt costs nothing and queues nothing. A guest never
     // reaches a paid call (refused below), so it is not asked about either.
@@ -2746,7 +2784,7 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
         );
 
         if (unsafe) {
-            return unsafe;
+            return await refuse(unsafe);
         }
     }
 
@@ -2766,7 +2804,7 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
         const resolved = await resolveMediaReferences(context, { referenceIds, references, threadId, unlockProof, userId: authenticatedUserId });
 
         if (resolved === null) {
-            return referenceRefusedResponse();
+            return await refuse(referenceRefusedResponse());
         }
 
         referenceUrls = resolved;
@@ -2783,7 +2821,9 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
     //  - each call is charged to the per-kind daily limit, which `/chat/start`
     //    no longer charges for media prompts.
     if (user.isAnonymous === true) {
-        return Response.json({ error: "Forbidden" }, { headers: { "Content-Type": "application/json" }, status: 403 });
+        return await refuse(
+            Response.json({ error: "Forbidden", message: "Sign in to generate media." }, { headers: { "Content-Type": "application/json" }, status: 403 }),
+        );
     }
 
     const numberImages = Math.min(MAX_IMAGES_PER_REQUEST, Math.max(1, Math.trunc(Number(streamingConfig.numImages ?? 1)) || 1));
@@ -2795,13 +2835,15 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
         const mediaLimit = await chargeDailyLimit(context, user, mediaLimitKind, contentType === "image" ? numberImages : 1);
 
         if (!mediaLimit.ok) {
-            return Response.json(
-                {
-                    error: `DAILY_${mediaLimitKind.toUpperCase()}_LIMIT_REACHED`,
-                    message: `You've reached your daily ${mediaLimitKind.toLowerCase()} generation limit.`,
-                    retryAfter: mediaLimit.retryAfter,
-                },
-                { headers: { "Content-Type": "application/json" }, status: 403 },
+            return await refuse(
+                Response.json(
+                    {
+                        error: `DAILY_${mediaLimitKind.toUpperCase()}_LIMIT_REACHED`,
+                        message: `You've reached your daily ${mediaLimitKind.toLowerCase()} generation limit.`,
+                        retryAfter: mediaLimit.retryAfter,
+                    },
+                    { headers: { "Content-Type": "application/json" }, status: 403 },
+                ),
             );
         }
 
@@ -2813,42 +2855,68 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
 
     // Claimed once on the jobs queue (`lib/job-queue.ts`); if a delivery dies
     // mid-run, its pending row is failed rather than left spinning.
+    // The lapse handler gets what it needs to give the charge back when the delivery died or never came (`chat/media-refund.ts`); the
+    // receipt stays in these args (the claim row), never on a message row.
     const mediaJobOptions = {
         once: {
-            onLapse: { args: { threadId }, ref: internal.chat.media_abandon.failAbandonedMediaJob },
+            onLapse: {
+                args: { threadId, ...(charge !== undefined && { charge, userId: authenticatedUserId }) },
+                ref: internal.chat.media_abandon.failAbandonedMediaJob,
+            },
             userId: authenticatedUserId,
         },
+    };
+
+    // The queue took no job: what was charged goes back at once (the lapse handler only knows a job that was delivered), and the prompt
+    // gets its failed reply like any refused run.
+    const queueFailed = async (error: unknown): Promise<Response> => {
+        chatLogger.error("[chat/media] Could not queue a media job:", error);
+
+        if (charge !== undefined) {
+            await refundDailyUnits(context, authenticatedUserId, charge);
+        }
+
+        return await refuse(
+            Response.json(
+                { error: "MEDIA_QUEUE_UNAVAILABLE", message: "The generation could not be queued. Please try again." },
+                { headers: { "Content-Type": "application/json", "Retry-After": "5" }, status: 503 },
+            ),
+        );
     };
 
     // Handle based on content type
     if (contentType === "image") {
         // Schedule image generation
-        await enqueueJob(
-            internal.chat.functions.generateImage,
-            {
-                charge,
-                cinemaSettings,
-                imageSize: imageSize || "1:1",
-                model,
-                negativePrompt,
-                numImages: numberImages,
-                prompt,
-                // A reply to this prompt: a regenerate lands beside the earlier reply.
-                promptMessageId: messageId as Id<"messages">,
-                // Checked again when the job runs (`chat/reference-recheck.ts`): the ids pair with the URLs by position.
-                referenceCheckedAt: references.length > 0 ? referenceCheckedAt : undefined,
-                referenceIds: references.length > 0 ? referenceIds : undefined,
-                // A `msg:` reference carries the URL the server signed, never the client's.
-                referenceImages: streamingConfig.referenceImages === undefined ? undefined : referenceUrls,
-                requestedAt,
-                seed,
-                threadId,
-                userId: authenticatedUserId,
-                // Note: quality and style are provider-specific and would need to be handled
-                // in the generateImage function based on the provider being used
-            },
-            mediaJobOptions,
-        );
+        try {
+            await enqueueJob(
+                internal.chat.functions.generateImage,
+                {
+                    charge,
+                    cinemaSettings,
+                    imageSize: imageSize || "1:1",
+                    model,
+                    negativePrompt,
+                    numImages: numberImages,
+                    prompt,
+                    // A reply to this prompt: a regenerate lands beside the earlier reply.
+                    promptMessageId: messageId as Id<"messages">,
+                    // Checked again when the job runs (`chat/reference-recheck.ts`): the ids pair with the URLs by position.
+                    referenceCheckedAt: references.length > 0 ? referenceCheckedAt : undefined,
+                    referenceIds: references.length > 0 ? referenceIds : undefined,
+                    // A `msg:` reference carries the URL the server signed, never the client's.
+                    referenceImages: streamingConfig.referenceImages === undefined ? undefined : referenceUrls,
+                    requestedAt,
+                    seed,
+                    threadId,
+                    userId: authenticatedUserId,
+                    // Note: quality and style are provider-specific and would need to be handled
+                    // in the generateImage function based on the provider being used
+                },
+                mediaJobOptions,
+            );
+        } catch (error) {
+            return await queueFailed(error);
+        }
 
         return Response.json(
             {
@@ -2863,20 +2931,24 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
 
     // Handle audio generation
     if (contentType === "audio") {
-        await enqueueJob(
-            internal.chat.functions.generateAudio,
-            {
-                charge,
-                model,
-                prompt,
-                // A reply to this prompt: a regenerate lands beside the earlier reply.
-                promptMessageId: messageId as Id<"messages">,
-                requestedAt,
-                threadId,
-                userId: authenticatedUserId,
-            },
-            mediaJobOptions,
-        );
+        try {
+            await enqueueJob(
+                internal.chat.functions.generateAudio,
+                {
+                    charge,
+                    model,
+                    prompt,
+                    // A reply to this prompt: a regenerate lands beside the earlier reply.
+                    promptMessageId: messageId as Id<"messages">,
+                    requestedAt,
+                    threadId,
+                    userId: authenticatedUserId,
+                },
+                mediaJobOptions,
+            );
+        } catch (error) {
+            return await queueFailed(error);
+        }
 
         return Response.json(
             {
@@ -2891,23 +2963,27 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
 
     // Handle video generation
     if (contentType === "video") {
-        await enqueueJob(
-            internal.chat.functions.generateVideo,
-            {
-                aspectRatio: imageSize, // Video uses aspectRatio instead of imageSize
-                charge,
-                cinemaSettings,
-                duration,
-                model,
-                prompt,
-                // A reply to this prompt: a regenerate lands beside the earlier reply.
-                promptMessageId: messageId as Id<"messages">,
-                requestedAt,
-                threadId,
-                userId: authenticatedUserId,
-            },
-            mediaJobOptions,
-        );
+        try {
+            await enqueueJob(
+                internal.chat.functions.generateVideo,
+                {
+                    aspectRatio: imageSize, // Video uses aspectRatio instead of imageSize
+                    charge,
+                    cinemaSettings,
+                    duration,
+                    model,
+                    prompt,
+                    // A reply to this prompt: a regenerate lands beside the earlier reply.
+                    promptMessageId: messageId as Id<"messages">,
+                    requestedAt,
+                    threadId,
+                    userId: authenticatedUserId,
+                },
+                mediaJobOptions,
+            );
+        } catch (error) {
+            return await queueFailed(error);
+        }
 
         return Response.json(
             {
@@ -2920,5 +2996,10 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
         );
     }
 
-    return Response.json({ error: "Invalid content type for media endpoint" }, { headers: { "Content-Type": "application/json" }, status: 400 });
+    return await refuse(
+        Response.json(
+            { error: "Invalid content type for media endpoint", message: "This kind of media cannot be generated here." },
+            { headers: { "Content-Type": "application/json" }, status: 400 },
+        ),
+    );
 };

@@ -161,6 +161,8 @@ export type SendMessageOptions = SendMessageBase & ({ guestMessageId?: string; m
 export interface MediaRunOverrides {
     /** What an image run generates with; `undefined` for a video run. Never filled in from the composer's. */
     imageSettings: ImageGenerationSettings | undefined;
+    /** The model the run generates with, in place of the chat's: a tile's own, from the run's record. Absent: the chat's. */
+    model?: string;
     /** The reference images of this run, in order (`msg:` ids of this chat's images, or the picker's); none for an empty list. */
     references: ReadonlyArray<ReferenceSelection>;
     /** What a video run generates with; `undefined` for an image run. Never filled in from the composer's. */
@@ -328,7 +330,8 @@ const runSendMessageBody = async (
     // chat's model whatever they name.
     const recoveredPicks = owner !== undefined && composerSend ? takeRecoveredPicks(owner, draftKeyOf(text, attachments)) : {};
     const recovered = threadTakesQueuedPicks(threadDataRef.current, currentMode) ? recoveredPicks : {};
-    const model = options.model ?? recovered.model ?? chatModel;
+    // A media run's own model (a tile run again as it was) outranks the queue's picks, which a media chat does not take.
+    const model = options.media?.model ?? options.model ?? recovered.model ?? chatModel;
 
     report.picks({
         ...((options.model ?? recovered.model) !== undefined && { model: options.model ?? recovered.model }),

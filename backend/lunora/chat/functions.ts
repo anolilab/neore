@@ -57,6 +57,7 @@ import type { MessageDoc, ThreadDoc } from "../agent/validators";
 import { restoreOwnTexts, viewRowsFor } from "./sensitive-terms-store";
 import type { UIMessage } from "../agent/ui-messages";
 import { docsToModelMessages, listMessagesByThreadIdHandler, storeFile, toUIMessages } from "../agent/client";
+import { discardUnsavedFiles } from "../agent/client/tool-approval";
 import { autoRepairJsonMiddleware } from "../agent/client/middleware";
 import { listActivePathPage, withBranchInfo } from "../agent/branches";
 import { asTitle, dispatchStillHeld, TITLE_CHARGE_SCOPE, titleRequestDeadline } from "../agent/thread-title";
@@ -99,7 +100,8 @@ import type { RateLimitContext } from "../lib/rate-limiter";
 import { checkRateLimit, createRatelimit, getRateLimitKey, getUserTier } from "../lib/rate-limiter";
 import { threadsLinkedToReference } from "../source-control/pr-threads";
 import { vChargeReceipt } from "./lib/charge-receipt";
-import { runStampFor, withoutRunBy } from "./lib/media-run-stamp";
+import { isStoppedMedia, runStampFor, withoutRunBy, withRunRecord } from "./lib/media-run-stamp";
+import type { MediaRun } from "./lib/media-stop-job";
 import { mediaRunRefund, watchMediaStop } from "./lib/media-stop-job";
 import { mediaJobStamp } from "./media-abandon";
 import { hasLiveStream } from "./streaming/persistent/library";
@@ -6115,6 +6117,16 @@ const savePendingMediaMessage = async (
     return { messageId: saved._id };
 };
 
+/**
+ * Marks a media run's provider call as begun (`chat/media-refund.ts`) just before it is made. A run whose charge was already given back (the queue's
+ * lapse handler found it dead and refunded it) does not call: the call would be free, and its row is failed like any run that ended early.
+ */
+const beginProviderCall = async (run: MediaRun): Promise<void> => {
+    if (!(await run.markProviderCalled())) {
+        throw new LunoraError("BAD_REQUEST", "The generation did not start in time and its charge was given back. Please try again.");
+    }
+};
+
 export const generateImage = internalAction
     .input({
         /** What `/chat/media` charged for this run, so a Stop before the provider's call gives it back (`chat/lib/media-stop-job.ts`). */
@@ -6178,7 +6190,7 @@ export const generateImage = internalAction
             ctx: context,
         }) => {
             // Every way the job can end without the provider having been called gives the charge back, once (`mediaRunRefund`); a failure stays a failure.
-            const run = mediaRunRefund(context, { charge, userId });
+            const run = mediaRunRefund(context, { charge, jobId, userId });
 
             try {
                 // Reference-image payload guard. The internalAction validator only pins
@@ -6222,7 +6234,13 @@ export const generateImage = internalAction
                 // Create pending message to show user that generation is in progress
                 // Use special text marker that Streamdown can detect and render with a loading animation
                 // The job's own mark, the count this run asked for (the thread draws one skeleton cell per requested image) and who started it.
-                const placeholderStamp = runStampFor(mediaJobStamp(jobId), { numImages: numberImages, requestedAt, userId });
+                // What the run was asked to do rides along (`chat/lib/media-run-stamp.ts`), so a tile of its result can be run again as it was.
+                const placeholderStamp = runStampFor(mediaJobStamp(jobId), {
+                    numImages: numberImages,
+                    requestedAt,
+                    run: { aspectRatio: normalizedImageSize, model, ...(referenceIds !== undefined && { referenceIds }), ...(seed !== undefined && { seed }) },
+                    userId,
+                });
                 const { messageId: pendingMessageId } = await savePendingMediaMessage(agent, context, {
                     message: {
                         content: [{ text: "__IMAGE_GENERATING__", type: "text" }],
@@ -6249,6 +6267,8 @@ export const generateImage = internalAction
                 });
                 const stoppedResult = { assets: [], modelId: model, prompt };
 
+                // The chat files this run stored, so a result the reply does not take is not left behind.
+                const storedFileIds: string[] = [];
                 // The attach claims the recheck takes on the chats' owner shards; released once the provider has the references (`finally`).
                 const referenceClaims: ReferenceClaim[] = [];
                 const referenceRequestId = crypto.randomUUID();
@@ -6313,7 +6333,7 @@ export const generateImage = internalAction
                     // a no-op at best and a foot-gun at worst.
                     const referenceImageInput = buildFalReferenceImageInput(modelDefinition, providerReferences);
 
-                    run.markProviderCalled();
+                    await beginProviderCall(run);
 
                     if (provider === "openrouter") {
                         const baseProviderOptions = {};
@@ -6431,6 +6451,9 @@ export const generateImage = internalAction
                                 userId,
                             });
 
+                            // Kept as each lands, so a later failure of the save still finds what was stored (`catch` below).
+                            storedFileIds.push(file.fileId);
+
                             // The type the stored bytes actually have, not the provider's declaration.
                             return { file, filePart, mimeType: mediaType };
                         }),
@@ -6450,7 +6473,7 @@ export const generateImage = internalAction
                     });
 
                     // Update the pending message with the final result
-                    await agent.saveMessage(context, {
+                    const { message: savedReply } = await agent.saveMessage(context, {
                         message: {
                             content: storedImages.map(({ filePart }) => filePart),
                             role: "assistant",
@@ -6459,12 +6482,20 @@ export const generateImage = internalAction
                             fileIds: storedImages.map(({ file }) => file.fileId),
                             model,
                             prompt,
-                            providerMetadata,
+                            providerMetadata: withRunRecord(providerMetadata, placeholderStamp),
                             warnings: serializedWarnings,
                         },
                         pendingMessageId,
                         threadId,
                     });
+
+                    // A Stop that committed after the last check above: the save refused to write over the "Stopped" reply and attached none of
+                    // the files, so they are taken back (`agent/client/tool-approval.ts`; a file a message counts is kept).
+                    if (isStoppedMedia(savedReply.providerMetadata)) {
+                        await discardUnsavedFiles(context, storedFileIds);
+
+                        return stoppedResult;
+                    }
 
                     context.log.event("chat.generate_image", { imageCount: storedImages.length, imageSize: normalizedImageSize, model });
 
@@ -6480,6 +6511,9 @@ export const generateImage = internalAction
                         prompt,
                     };
                 } catch (error) {
+                    // No reply of this run will carry what it stored: a save that threw (a row that took them is kept by the discard).
+                    await discardUnsavedFiles(context, storedFileIds);
+
                     // A run its person stopped ends as stopped, whatever stopped it from finishing: it was told to stop.
                     if (await stop.stopped().catch(() => false)) {
                         chatLogger.warn("[image_generation] A stopped run ended with an error:", error);
@@ -6551,7 +6585,7 @@ export const generateAudio = internalAction
         }),
     )
     .action(async ({ args: { charge, jobId, model, organizationId, prompt, promptMessageId, requestedAt, threadId, userId, voice }, ctx: context }) => {
-        const run = mediaRunRefund(context, { charge, userId });
+        const run = mediaRunRefund(context, { charge, jobId, userId });
 
         try {
             requireEnabledModel(model, WORKFLOW_KIND_ACCEPTS.tts, "text-to-speech");
@@ -6563,7 +6597,7 @@ export const generateAudio = internalAction
             }
 
             // Create pending message to show user that generation is in progress
-            const placeholderStamp = runStampFor(mediaJobStamp(jobId), { requestedAt, userId });
+            const placeholderStamp = runStampFor(mediaJobStamp(jobId), { requestedAt, run: { model }, userId });
             const { messageId: pendingMessageId } = await savePendingMediaMessage(agent, context, {
                 message: {
                     content: [{ text: "__AUDIO_GENERATING__", type: "text" }],
@@ -6580,6 +6614,8 @@ export const generateAudio = internalAction
             // Stop (`chat/media-stop.ts`): asked before the provider is called and again before its result is stored.
             const stop = watchMediaStop(context, { agent, model, pendingMessageId, providerMetadata: placeholderStamp, requestedAt, run, threadId, userId });
             const stoppedResult = { assets: [], modelId: model, prompt };
+            // The chat file this run stored, so a result the reply does not take is not left behind.
+            const storedFileIds: string[] = [];
 
             try {
                 if (await stop.stopped()) {
@@ -6601,7 +6637,7 @@ export const generateAudio = internalAction
                 // The one cast of the client to the SDK's speech model type (the registry's client is a newer spec version than `ai` takes).
                 const speechModel = mediaModel as unknown as SpeechModel;
 
-                run.markProviderCalled();
+                await beginProviderCall(run);
 
                 const result = await experimental_generateSpeech({
                     model: speechModel,
@@ -6625,6 +6661,8 @@ export const generateAudio = internalAction
                 const blob = bytesToBlob(result.audio.uint8Array, mimeType);
                 const { file, filePart } = await storeFile(context, blob, { threadId, userId });
 
+                storedFileIds.push(file.fileId);
+
                 // Serialize warnings
                 const serializedWarnings = result.warnings?.map((warning: any) => {
                     if (warning.type === "unsupported-setting") {
@@ -6639,7 +6677,7 @@ export const generateAudio = internalAction
                 });
 
                 // Update the pending message with the final result
-                await agent.saveMessage(context, {
+                const { message: savedReply } = await agent.saveMessage(context, {
                     message: {
                         content: [filePart],
                         role: "assistant",
@@ -6647,12 +6685,19 @@ export const generateAudio = internalAction
                     metadata: {
                         fileIds: [file.fileId],
                         model,
-                        providerMetadata: result.providerMetadata,
+                        providerMetadata: withRunRecord(result.providerMetadata, placeholderStamp),
                         warnings: serializedWarnings,
                     },
                     pendingMessageId,
                     threadId,
                 });
+
+                // A Stop that committed after the last check: the save refused to write over the "Stopped" reply, so the file is taken back.
+                if (isStoppedMedia(savedReply.providerMetadata)) {
+                    await discardUnsavedFiles(context, storedFileIds);
+
+                    return stoppedResult;
+                }
 
                 return {
                     assets: [
@@ -6665,6 +6710,8 @@ export const generateAudio = internalAction
                     prompt,
                 };
             } catch (error) {
+                await discardUnsavedFiles(context, storedFileIds);
+
                 // A run its person stopped ends as stopped, whatever stopped it from finishing: it was told to stop.
                 if (await stop.stopped().catch(() => false)) {
                     chatLogger.warn("[audio_generation] A stopped run ended with an error:", error);
@@ -6793,7 +6840,7 @@ export const generateVideo = internalAction
             threadId,
             userId,
         } = args;
-        const run = mediaRunRefund(context, { charge, userId });
+        const run = mediaRunRefund(context, { charge, jobId, userId });
 
         try {
             const modelDefinition = requireEnabledModel(model, { mode: "video" }, "video generation");
@@ -6812,7 +6859,11 @@ export const generateVideo = internalAction
             const agent = await getAgentForUser(context, userId, model, undefined, undefined, undefined, { media: true });
 
             // Create pending message to show user that generation is in progress
-            const placeholderStamp = runStampFor(mediaJobStamp(jobId), { requestedAt, userId });
+            const placeholderStamp = runStampFor(mediaJobStamp(jobId), {
+                requestedAt,
+                run: { ...(aspectRatio !== undefined && { aspectRatio }), ...(duration !== undefined && { duration }), model },
+                userId,
+            });
             const { messageId: pendingMessageId } = await savePendingMediaMessage(agent, context, {
                 message: {
                     content: [{ text: "__VIDEO_GENERATING__", type: "text" }],
@@ -6829,6 +6880,8 @@ export const generateVideo = internalAction
             // Stop (`chat/media-stop.ts`): asked before the provider is called and again before its clip is stored.
             const stop = watchMediaStop(context, { agent, model, pendingMessageId, providerMetadata: placeholderStamp, requestedAt, run, threadId, userId });
             const stoppedResult = { assets: [], modelId: model, prompt };
+            // The chat file this run stored, so a result the reply does not take is not left behind.
+            const storedFileIds: string[] = [];
 
             try {
                 // Stopped while it waited on the queue: no provider call, so the allowance unit comes back.
@@ -6889,7 +6942,7 @@ export const generateVideo = internalAction
                         falInput.duration = falDuration;
                     }
 
-                    run.markProviderCalled();
+                    await beginProviderCall(run);
 
                     const falResult = await callFalApi<Parameters<typeof resolveFalVideoUrl>[0]>(endpoint, falInput, falApiKey);
 
@@ -6932,7 +6985,7 @@ export const generateVideo = internalAction
                         videoConfig.duration = duration;
                     }
 
-                    run.markProviderCalled();
+                    await beginProviderCall(run);
 
                     const result = await generateText({
                         model: languageModel as LanguageModel,
@@ -7004,6 +7057,8 @@ export const generateVideo = internalAction
                     },
                 });
 
+                storedFileIds.push(file.fileId);
+
                 // Serialize warnings
                 const serializedWarnings = warnings?.map((warning: any) => {
                     if (warning.type === "unsupported-setting") {
@@ -7018,7 +7073,7 @@ export const generateVideo = internalAction
                 });
 
                 // Update the pending message with the final result
-                await agent.saveMessage(context, {
+                const { message: savedReply } = await agent.saveMessage(context, {
                     message: {
                         content: [filePart],
                         role: "assistant",
@@ -7026,12 +7081,19 @@ export const generateVideo = internalAction
                     metadata: {
                         fileIds: [file.fileId],
                         model,
-                        providerMetadata,
+                        providerMetadata: withRunRecord(providerMetadata, placeholderStamp),
                         warnings: serializedWarnings,
                     },
                     pendingMessageId,
                     threadId,
                 });
+
+                // A Stop that committed after the last check: the save refused to write over the "Stopped" reply, so the clip is taken back.
+                if (isStoppedMedia(savedReply.providerMetadata)) {
+                    await discardUnsavedFiles(context, storedFileIds);
+
+                    return stoppedResult;
+                }
 
                 context.log.event("chat.generate_video", { mimeType, model });
 
@@ -7047,6 +7109,8 @@ export const generateVideo = internalAction
                     prompt,
                 };
             } catch (error) {
+                await discardUnsavedFiles(context, storedFileIds);
+
                 // A run its person stopped ends as stopped, whatever stopped it from finishing: it was told to stop.
                 if (await stop.stopped().catch(() => false)) {
                     chatLogger.warn("[video_generation] A stopped run ended with an error:", error);

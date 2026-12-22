@@ -42,11 +42,12 @@ const picture = (color: string, label: string): string =>
     )}`;
 
 /** The stored image the thread query names `msg:<row>:<n>` for the composer's references, as it stamps each image it would accept. */
-const generated = (order: number, images: { color: string; label: string; referenceId: string }[]): ChatMessage => {
+const generated = (order: number, images: { color: string; label: string; referenceId: string }[], mediaRun?: Record<string, unknown>): ChatMessage => {
     const reply = assistantMessage("", order, { model: NANO_BANANA.id });
 
     return {
         ...reply,
+        ...(mediaRun && { mediaRun }),
         parts: images.map(({ color, label, referenceId }) => {
             return { mediaType: "image/svg+xml", referenceId, type: "file", url: picture(color, label) };
         }),
@@ -62,6 +63,29 @@ const FINISHED: ChatMessage[] = [
         { color: "#7e3b2b", label: "Embers", referenceId: "msg:image_reply_1:1" },
     ]),
 ];
+
+/** The same images with the record of their run, which the server keeps: the model, the references it used (an image of this chat) and the settings. */
+const FINISHED_RECORDED: ChatMessage[] = [
+    userMessage(LIGHTHOUSE, 0),
+    generated(
+        0,
+        [
+            { color: "#2b4c7e", label: "Dusk", referenceId: "msg:image_reply_1:0" },
+            { color: "#7e3b2b", label: "Embers", referenceId: "msg:image_reply_1:1" },
+        ],
+        { aspectRatio: "16:9", model: NANO_BANANA.id, numImages: 2, referenceIds: ["msg:image_reply_1:1"], seed: 7 },
+    ),
+];
+
+const failedRun = (): ChatMessage => {
+    const row = assistantMessage("*Image generation failed: You've reached your daily image generation limit.*", 1, { model: NANO_BANANA.id });
+
+    return {
+        ...row,
+        error: "You've reached your daily image generation limit.",
+        status: "failed",
+    } as unknown as ChatMessage;
+};
 
 const pending = (numberImages: number | undefined): ChatMessage => {
     const placeholder = assistantMessage("__IMAGE_GENERATING__", 1, { model: NANO_BANANA.id, status: "pending" });
@@ -159,6 +183,35 @@ export const PreviewDialog: Story = {
         await expect(within(dialog).getByRole("button", { name: "Edit and run" })).toBeEnabled();
         await expect(within(dialog).getByRole("button", { name: "Use in composer" })).toBeEnabled();
         await expect(within(dialog).getByRole("textbox")).toHaveValue(LIGHTHOUSE);
+    },
+};
+
+/** A tile whose run is on record runs again as it was: the tile's own model and the references it used, and the line above the buttons says so. */
+export const PreviewDialogRunsTheTile: Story = {
+    parameters: { msw: { handlers: handlersFor(FINISHED_RECORDED) } },
+    play: async ({ canvas }) => {
+        const [first] = await canvas.findAllByRole("img", { name: "Generated image" }, PAGE_WAIT);
+
+        await userEvent.click(first as HTMLElement);
+
+        const dialog = await within(document.body).findByRole("dialog", undefined, PAGE_WAIT);
+
+        await animationsEnded(dialog);
+        await expect(await within(dialog).findByText("Runs with Nano Banana and 1 reference(s) from this image.")).toBeInTheDocument();
+        await expect(within(dialog).getByRole("button", { name: "Run again" })).toBeEnabled();
+    },
+};
+
+/** A run that failed, or was refused after its prompt was saved, shows why and offers Retry: the reply the server left, after a reload too. */
+export const Failed: Story = {
+    parameters: { msw: { handlers: handlersFor([...FINISHED, userMessage("A red kite over the sea", 1), failedRun()]) } },
+    play: async ({ canvas }) => {
+        const notice = await canvas.findByTestId("run-failed", undefined, PAGE_WAIT);
+
+        await expect(within(notice).getByText("Image generation failed")).toBeInTheDocument();
+        await expect(within(notice).getByText("You've reached your daily image generation limit.")).toBeInTheDocument();
+        await expect(within(notice).getByRole("button", { name: "Retry" })).toBeEnabled();
+        await expect(canvas.queryAllByTestId("pending-cell")).toHaveLength(0);
     },
 };
 

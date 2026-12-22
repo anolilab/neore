@@ -4,10 +4,13 @@ import {
     isStoppedMedia,
     MEDIA_RUN_STAMP_MAX_IMAGES,
     mediaRunBy,
+    mediaTileRunOf,
     requestedImageCount,
     runStampFor,
     stoppedMediaReply,
     withoutRunBy,
+    withoutRunPrivate,
+    withRunRecord,
     withStoppedMark,
 } from "./media-run-stamp";
 
@@ -72,5 +75,59 @@ describe("the requested image count a media placeholder carries", () => {
         expect(reply.message).toEqual({ content: [{ text: "Stopped", type: "text" }], role: "assistant" });
         expect(isStoppedMedia(reply.providerMetadata)).toBe(true);
         expect(mediaRunBy(reply.providerMetadata)).toBeUndefined();
+    });
+});
+
+describe("what a media run was asked to do (the tile's record)", () => {
+    const run = { aspectRatio: "16:9", model: "fal-ai/nano-banana", referenceIds: ["msg:abc:0", "file:f1"], seed: 7 };
+
+    it("is written at the run's start and read back, validated", () => {
+        const stamp = runStampFor({ neoreJob: { jobId: "j1" } }, { numImages: 2, requestedAt: 1, run, userId: "u1" });
+
+        expect(mediaTileRunOf(stamp)).toEqual({ ...run, numImages: 2 });
+    });
+
+    it("survives the final save, which replaces the row's metadata with the provider's, and carries no author", () => {
+        const stamp = runStampFor(undefined, { numImages: 1, requestedAt: 1, run, userId: "u1" });
+        const settled = withRunRecord({ fal: { endpoint: "x" } }, stamp);
+
+        expect(settled).toMatchObject({ fal: { endpoint: "x" } });
+        expect(mediaTileRunOf(settled)).toMatchObject(run);
+        expect(mediaRunBy(settled)).toBeUndefined();
+        expect(withRunRecord(undefined, runStampFor(undefined, { requestedAt: undefined, userId: "u1" }))).toBeUndefined();
+    });
+
+    it("is absent for a row written before it, and reads nothing from a malformed one", () => {
+        for (const value of [
+            undefined,
+            null,
+            {},
+            { neoreMedia: {} },
+            { neoreMedia: { numImages: 2 } },
+            { neoreMedia: { model: 5 } },
+            { neoreMedia: { model: "" } },
+        ]) {
+            expect(mediaTileRunOf(value)).toBeUndefined();
+        }
+
+        expect(
+            mediaTileRunOf({ neoreMedia: { aspectRatio: 3, duration: -1, model: "m", referenceIds: ["msg:a:0", 4, "not an id", "x".repeat(300)], seed: "7" } }),
+        ).toEqual({ model: "m", referenceIds: ["msg:a:0"] });
+    });
+
+    it("does not read more references than a request may carry", () => {
+        const many = Array.from({ length: 40 }, (_, index) => `msg:a:${String(index)}`);
+
+        expect(mediaTileRunOf({ neoreMedia: { model: "m", referenceIds: many } })?.referenceIds?.length).toBeLessThanOrEqual(16);
+    });
+
+    it("drops the author and the reference ids for a reader who is not the owner, and keeps the rest", () => {
+        const stamp = runStampFor({ neoreJob: { jobId: "j1" } }, { numImages: 2, requestedAt: 1, run, userId: "u1" });
+        const shown = withoutRunPrivate(stamp);
+
+        expect(JSON.stringify(shown)).not.toContain("u1");
+        expect(JSON.stringify(shown)).not.toContain("msg:abc:0");
+        expect(shown).toMatchObject({ neoreJob: { jobId: "j1" }, neoreMedia: { aspectRatio: "16:9", model: "fal-ai/nano-banana", numImages: 2, seed: 7 } });
+        expect(withoutRunPrivate({ fal: {} })).toEqual({ fal: {} });
     });
 });

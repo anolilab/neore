@@ -821,6 +821,11 @@ msgstr "{0} sur {1}, dans {2}"
 msgid "{0} pinned"
 msgstr "{0} épinglés"
 
+#. placeholder {0}: tilePlan.unavailable
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "{0} reference(s) of this image are not available here and are left out."
+msgstr "{0} référence(s) de cette image ne sont pas disponibles ici et sont ignorées."
+
 #. placeholder {0}: String(data.regressed)
 #. placeholder {1}: String(data.improved)
 #. placeholder {2}: String(data.unchanged)
@@ -17274,6 +17279,10 @@ msgstr "Génération…"
 msgid "generation"
 msgstr "génération"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Generation failed"
+msgstr "La génération a échoué"
+
 #: src/features/workflow/components/nodes/image-node.tsx
 msgid "Generation Prompt"
 msgstr "Prompt de génération"
@@ -18804,6 +18813,10 @@ msgstr "Génération d’images"
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Image Generation"
 msgstr "Génération d’images"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Image generation failed"
+msgstr "La génération de l'image a échoué"
 
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Image generation model"
@@ -30993,6 +31006,7 @@ msgstr "réessayer"
 
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/chat-error.tsx
+#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/translation/message-translation.tsx
 #: src/features/code/components/git-host-step.tsx
@@ -31564,6 +31578,11 @@ msgstr "S’exécute à la réception d’un webhook, le {0}. Vous obtenez un no
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Runs with {runModelName} and {0} reference(s) from the composer."
 msgstr "Se lance avec {runModelName} et {0} référence(s) de la zone de saisie."
+
+#. placeholder {0}: runReferences.length
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs with {runModelName} and {0} reference(s) from this image."
+msgstr "Se lance avec {runModelName} et {0} référence(s) de cette image."
 
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Runs with {runModelName}."
@@ -39209,6 +39228,10 @@ msgstr "Cette revue est trop longue pour être conservée : elle contient au plu
 msgid "This run is no longer available."
 msgstr "Cette exécution n’est plus disponible."
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "This runs after the current generation finishes."
+msgstr "Cela se lancera une fois la génération en cours terminée."
+
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
 msgstr ""
@@ -42322,8 +42345,8 @@ msgid "Wait for the agent to be ready, then try again."
 msgstr "Attendez que l'agent soit prêt, puis réessayez."
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "Wait for the current generation to finish."
-msgstr "Attendez la fin de la génération en cours."
+#~ msgid "Wait for the current generation to finish."
+#~ msgstr "Attendez la fin de la génération en cours."
 
 #: src/features/chat/compaction/use-compact-thread.ts
 #: src/features/chat/context-reset/use-clear-context.ts

@@ -61,6 +61,7 @@ import { loadRestoreFile, onComposerRestore, takenByCloudComposer, textAfterRest
 import { onComposerAttachRequest, onComposerSubmitRequest, SIGNED_OUT } from "@/features/chat/core/utils/composer-submit";
 import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { composerDraftFrom, draftFromField, markComposerDraft } from "@/features/chat/core/utils/draft-origin";
+import { draftRefusal, sendRoute } from "@/features/chat/core/utils/send-guard";
 import { isSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import ComposerPromptImprovementButton from "@/features/chat/prompt-improvement/components/composer-prompt-improvement-button";
 import type { UserOptimizerStyle } from "@/features/chat/prompt-improvement/lib/optimizer-client";
@@ -1590,23 +1591,19 @@ const ComposerInput = ({
             // The draft's not-typed mark goes with it, down every path out (`draft-origin.ts`).
             const { composerAttachments: draftAttachments, composerDraftFrom: draftFrom, composerText: draftText } = useChatUIStore.getState();
 
-            if (!draftText.trim() && draftAttachments.length === 0) {
-                return false;
-            }
-
-            // The notice under the input says why; the server would answer with its size limit.
-            if (draftText.length > MAX_PROMPT_CHARS) {
-                return false;
-            }
-
-            // A draft that looks like a secret is held once, with the choices under the input; the same draft goes on the next press.
-            if (holdsSecretSend(draftText, explicitQueue === true ? "queue" : undefined)) {
-                return false;
-            }
-
+            // The guards every send passes (`core/utils/send-guard.ts`, shared with a media run from the preview dialog), in their order: nothing to
+            // send; past the limit (the notice under the input says why, the server would answer with its size limit); a draft that looks like a
+            // secret, held once with the choices under the input (the same draft goes on the next press); a send already being made.
             // Read isSubmitting via getState() — it's only needed as a guard here, not in render output.
             // This avoids subscribing to isSubmitting and re-rendering ComposerInput on every submission.
-            if (disabled || useChatUIStore.getState().isSubmitting) {
+            if (
+                draftRefusal({
+                    hasAttachments: draftAttachments.length > 0,
+                    isBusy: disabled || useChatUIStore.getState().isSubmitting,
+                    looksLikeSecret: () => holdsSecretSend(draftText, explicitQueue === true ? "queue" : undefined),
+                    text: draftText,
+                }) !== undefined
+            ) {
                 return false;
             }
 
@@ -1651,7 +1648,7 @@ const ComposerInput = ({
             });
 
             // A follow-up while a reply streams only joins the local queue, which waits for the network before it sends.
-            if (isOffline && intent !== "queue") {
+            if (sendRoute({ canQueue: intent === "queue", isOffline, isStreaming: isStreaming || isSendStarting(threadId) }) === "offline") {
                 showInfo(t`You are offline. Your message stays here; send it once you are back online.`, { id: "composer-offline-send" });
 
                 return true;

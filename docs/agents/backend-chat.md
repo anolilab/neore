@@ -200,12 +200,43 @@ The rules are in `backend/lunora/chat/AGENTS.md`; this is how they work and why.
 - Stop is cooperative. The job reads the stop state, then calls the provider: a Stop that commits in between is not seen, the provider is
   called, the charge is kept and the result is dropped at the next check. Nothing cancels a call already sent to a provider.
 - `/chat/media` charges the day's units BEFORE it queues the job and hands the job the `chargeDailyLimit` receipt. `mediaRunRefund` gives the
-  units back, at most once per run, when the run ends WITHOUT the provider having been called (`markProviderCalled` runs just before the
-  call): a stop, and any failure of the whole job, setup before its row included (a reference the recheck refuses, a masking read that
-  throws, a plan that cannot be read). The failure stays the job's outcome. A job with no receipt (an admin, a tier with no limit, a tool's
-  or workflow's call) gives back nothing.
-- The refund is best-effort. `refundDailyUnits` catches a failed refund and logs it (`Could not refund a daily quota unit`); nothing retries
-  it, so a person can lose a unit when the refund write fails.
+  units back, at most once per run, when the run ends WITHOUT the provider having been called: a stop, and any failure of the whole job,
+  setup before its row included (a reference the recheck refuses, a masking read that throws, a plan that cannot be read). The failure stays
+  the job's outcome. A job with no receipt (an admin, a tier with no limit, a tool's or workflow's call) gives back nothing.
+- "Called" and "given back" are DURABLE, not the job's memory (`chat/media-refund.ts`, scope `media-run`, two claims per job). Before the
+  provider call the job writes `<jobId>:called` in one transaction that first checks `<jobId>:refund` is absent; a job that finds the refund
+  taken does not call (the call would be free) and its row fails like any run that ended early; a job whose `called` write fails does not
+  call either (fail closed). A refund takes `<jobId>:refund` in one transaction that first checks `called` is absent. So a stop, the job's own
+  failure path and the lapse handler give the charge back once in total, and nobody gives it back after the provider was called, whatever
+  became of the result (a delivery that died after the call but before it stored anything keeps its charge).
+- Who asks besides the job: the lapse handler (`media-abandon.ts#failAbandonedMediaJob`, run by the lease reaper for a delivery that died,
+  and by the dead-letter consumer in `queues.ts` for a message the queue gave up on before any delivery claimed it, which has no lease: `lapseUnclaimedJob` takes the job's claim first and acts only if it is free, so a job a delivery still works is left to the reaper) gets
+  the receipt in its own args, which `/chat/media` puts on the lapse claim (`onLapse.args`), schedules `refundLapsedMediaRun` (the refund
+  runs on the user's shard, which a mutation cannot call) and fails the pending row whose stamp names the job. A `/chat/media` whose
+  `enqueueJob` throws refunds at once and writes the prompt's failed reply (`queueFailed`).
+- A refund that fails is retried through the scheduler (`retryMediaRefund`: after 1 min, 10 min and 1 h, `MEDIA_REFUND_RETRY_DELAYS_MS`),
+  reading the refund claim's `result` (`done`) first, then logged as an error and left. The refund is keyed by the job
+  (`refundDailyCharge`'s `refundKey`, claimed in the same transaction as the units on the user's shard), so a refund that was applied but
+  whose answer was lost, retried, gives nothing twice. The receipt is server-only: job args, lapse claim args and the claims, never a row, a stamp or a
+  projection.
+- The run's record (`neoreMedia`: `model`, `referenceIds` as the server accepted them, `aspectRatio`, `seed`, `duration`, `numImages`) is
+  stamped on the placeholder at the run's start and re-attached to the final row (the save replaces the placeholder's metadata with the
+  provider's). `toUIMessages` puts it on the reply as `mediaRun` (validated by `mediaTileRunOf`, ids by shape, at most 16), which the gallery's
+  preview dialog uses to run the tile as it was. It never carries a URL. An organization reader gets none of it: `orgReaderUiMessage` omits
+  `mediaRun` and `withoutRunPrivate` drops `referenceIds` and `runBy` from every stamp; public pages and snapshots rebuild their messages from
+  an allow-list and never saw it.
+- A result that arrives after a Stop is dropped by `addMessages` (the row is marked stopped), but the object and its `chatFiles` row were
+  already stored. The job reads the saved row back (`isStoppedMedia`), and takes the file back through `discardUnsavedFiles`
+  (`agent/client/tool-approval.ts`: only a row no message counts and no other store reused, then its object); a save that throws does the
+  same. Best effort with a log; a file the reply accepted is kept.
+- A Stop pressed before `/chat/media` took the request is ignored by the job by design (a stop of an older run must not stop a later one).
+  The web aborts the in-flight kick-off request (an abort is "never started": no error), keeps the press for that turn
+  (`stopRequestedRef`), and stops the run when its placeholder shows after all, which is a stop later than the request. An abort that truly
+  never landed leaves the saved prompt with no reply (not covered by the refusal row).
+- A refusal after the write gate (`/chat/media`'s `refuse`: the safety check, the references, the daily limit, an invalid type, a queue that
+  took no job) writes the failed reply `chat/media-refusal.ts#failMediaPrompt` writes for a prompt with no reply, once (a second refusal,
+  or a prompt a run answered, adds none), and answers `replySaved: true`, which makes the web skip its own error. Nothing is charged or
+  queued for it.
 - The stamp (`neoreMedia.runBy`) is the owner's account id: the job asks for it only when it carries `requestedAt`, so a tool's or workflow's
   run has no author and Stop never ends its row. It is dropped when the run settles and stripped from an organization reader's projection
   (`org-reader-projection.ts`).
@@ -232,7 +263,8 @@ The rule is in `backend/lunora/chat/AGENTS.md`; this is the reasoning.
 - Fail closed. A media send is a paid provider call; if the check were skipped when the gateway cannot answer, the check would be
   optional. Anything but the gateway's 204 or its own `BANNED_CONTENT` 400 (a 404 from a gateway that has not shipped the route yet, a 5xx,
   a timeout of 5 s, a throwing binding, a throwing action) is `unavailable`: 503 `PROMPT_CHECK_UNAVAILABLE`, `Retry-After: 5`, logged.
-  Nothing was saved, claimed or charged, so a retry is free. The gateway's `/v1/chat` relay replaces a 5xx body with a generic one in
+  At `/chat/start` nothing was saved, claimed or charged, so a retry is free; at `/chat/media` the prompt IS saved, so the refusal also leaves
+  the prompt's failed reply (see Media Stop and refunds). The gateway's `/v1/chat` relay replaces a 5xx body with a generic one in
   production, so the person sees the generic server error there; the status stays retryable.
 - Not asked: an empty prompt, the tagged image placeholder (`savedPromptText`), a guest's held note (refused for a media model later,
   with its own code), a text send (its text is checked on the model call), a regenerate through `/chat/start` (no prompt: `/chat/media`

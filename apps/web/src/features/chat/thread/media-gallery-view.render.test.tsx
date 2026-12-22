@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
+import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 
 vi.mock("@lingui/core/macro", () => {
     return {
@@ -70,11 +71,15 @@ const harness = vi.hoisted(() => {
                   selectionEnabled?: boolean;
               }
             | undefined,
+        /** The chat's own error banner, when it shows one. */
+        chatError: undefined as Error | undefined,
         isStreaming: false,
         messages: [] as unknown[],
         models: [] as unknown[],
         offline: false,
         secretGuard: false,
+        threadId: undefined as string | undefined,
+        regenerate: vi.fn(async () => true as boolean | undefined),
         sendMessage: vi.fn(
             async (..._arguments: unknown[]) =>
                 ({ refused: false, started: true }) as { failure?: string; refused: boolean; signIn?: boolean; started: boolean },
@@ -88,14 +93,19 @@ vi.mock("@/features/connection/hooks/use-connection", () => {
 vi.mock("@/lib/analytics/posthog-client", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("@/lib/analytics/posthog-client")>()), useFeatureFlagEnabled: () => harness.secretGuard };
 });
-vi.mock("@/lib/toast", () => {
+const toast = vi.hoisted(() => {
     return { showError: vi.fn(), showInfo: vi.fn() };
 });
+
+vi.mock("@/lib/toast", () => toast);
 
 vi.mock("@/features/chat/core/context/chat-context", () => {
     return {
         useChatActions: () => {
             return { sendMessage: harness.sendMessage };
+        },
+        useChatError: () => {
+            return { error: harness.chatError, regenerate: harness.regenerate };
         },
         useChatIsStreaming: () => {
             return { isStreaming: harness.isStreaming };
@@ -104,7 +114,11 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
             return { messages: harness.messages };
         },
         useChatThread: () => {
-            return { isNewThread: true, thread: undefined, threadId: undefined };
+            return {
+                isNewThread: harness.threadId === undefined,
+                thread: harness.threadId === undefined ? undefined : { mode: "image" },
+                threadId: harness.threadId,
+            };
         },
     };
 });
@@ -222,6 +236,10 @@ beforeEach(() => {
     harness.isStreaming = false;
     harness.offline = false;
     harness.secretGuard = false;
+    harness.chatError = undefined;
+    harness.regenerate.mockClear();
+    harness.threadId = undefined;
+    usePromptQueueStore.setState({ offlineHolds: {}, queues: {} });
     harness.sendMessage.mockClear();
     harness.sendMessage.mockResolvedValue({ refused: false, started: true });
     harness.messages = finished;
@@ -422,6 +440,62 @@ describe("MediaGalleryView", () => {
         });
     });
 
+    describe("after a run failed", () => {
+        const failedRun = [
+            ...finished,
+            running[2],
+            {
+                error: "You've reached your daily image generation limit.",
+                id: "p1",
+                model: "img-model",
+                parts: [{ text: "*Image generation failed: x*", type: "text" }],
+                role: "assistant",
+                status: "failed",
+            },
+        ];
+
+        it("shows why, from the failed reply the server left, and offers Retry: a reload shows the failure the in-session error showed", () => {
+            harness.messages = failedRun;
+            render(<MediaGalleryView />);
+
+            expect(screen.getByTestId("run-failed").textContent).toContain("Image generation failed");
+            expect(screen.getByTestId("run-failed").textContent).toContain("You've reached your daily image generation limit.");
+
+            fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+            expect(harness.regenerate).toHaveBeenCalledOnce();
+        });
+
+        it("adds no second error while the chat's own error banner shows the failure: the reply arriving next to it is not told twice", () => {
+            harness.messages = failedRun;
+            harness.chatError = new Error("the run could not start");
+            render(<MediaGalleryView />);
+
+            expect(screen.queryByTestId("run-failed")).toBeNull();
+        });
+
+        it("shows nothing for a failure the person has moved past with a newer prompt, nor while a run is on its way", () => {
+            harness.messages = [...failedRun, { id: "u3", parts: [{ text: "A green boat", type: "text" }], role: "user" }];
+            const view = render(<MediaGalleryView />);
+
+            expect(screen.queryByTestId("run-failed")).toBeNull();
+
+            harness.messages = failedRun;
+            harness.isStreaming = true;
+            view.rerender(<MediaGalleryView />);
+
+            expect(screen.queryByTestId("run-failed")).toBeNull();
+        });
+
+        it("offers no Retry in a split pane that does not own the composer", () => {
+            harness.messages = failedRun;
+            render(<MediaGalleryView composerActive={false} />);
+
+            expect(screen.getByTestId("run-failed")).toBeTruthy();
+            expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+        });
+    });
+
     describe("while an image is generated", () => {
         beforeEach(() => {
             harness.messages = running;
@@ -599,14 +673,59 @@ describe("MediaGalleryView", () => {
             expect(useChatUIStore.getState().attachedReferences.map((reference) => reference.id)).toEqual(["msg:r1:0"]);
         });
 
-        it("sends nothing while an earlier generation or reply is on its way, and says why on the buttons", () => {
+        it("queues the run behind a reply or an earlier run that is on its way, as the composer queues a follow-up, and says so on the buttons", () => {
+            harness.threadId = "thread-1";
+            harness.isStreaming = true;
+            render(<MediaGalleryView />);
+            openFirstItem();
+
+            expect((runAgain() as HTMLButtonElement).disabled).toBe(false);
+            expect(runAgain().getAttribute("title")).toBe("This runs after the current generation finishes.");
+
+            fireEvent.click(runAgain());
+
+            // Not sent now: it is in the thread's queue, with what the dialog held, and the dialog is closed.
+            expect(harness.sendMessage).not.toHaveBeenCalled();
+            expect(screen.queryByRole("button", { name: "Edit and run" })).toBeNull();
+
+            const [queued] = usePromptQueueStore.getState().queues["thread-1"]?.items ?? [];
+
+            expect(queued).toMatchObject({
+                draftFrom: "galleryPrompt",
+                media: { imageSettings: expect.objectContaining({ aspectRatio: "1:1" }), references: [], videoSettings: undefined },
+                text: "A lighthouse at dusk, oil painting",
+            });
+            expect(queued?.steer).toBeUndefined();
+            // The composer's own draft and references are untouched by it.
+            expect(useChatUIStore.getState().composerText).toBe("");
+        });
+
+        it("waits where the chat has no queue to join (a new chat), as the composer does: the buttons are off", () => {
             harness.isStreaming = true;
             render(<MediaGalleryView />);
             openFirstItem();
 
             expect((runAgain() as HTMLButtonElement).disabled).toBe(true);
             expect((editAndRun() as HTMLButtonElement).disabled).toBe(true);
-            expect(runAgain().getAttribute("title")).toBe("Wait for the current generation to finish.");
+        });
+
+        it("queues what it was configured with, so a later change of the composer does not reach it", () => {
+            harness.threadId = "thread-1";
+            harness.isStreaming = true;
+            harness.models = [imageModel, { ...imageModel, id: "other-model", name: "Other Model" }];
+            render(<MediaGalleryView />);
+            fireEvent.click(screen.getByRole("button", { name: "Tick msg:r1:0" }));
+            openFirstItem();
+            fireEvent.click(runAgain());
+
+            act(() => {
+                useModelStore.setState({ selectedModel: "other-model" });
+                useChatUIStore.getState().setAttachedReferences([]);
+            });
+
+            const [queued] = usePromptQueueStore.getState().queues["thread-1"]?.items ?? [];
+
+            expect(queued?.media?.references.map((reference) => reference.id)).toEqual(["msg:r1:0"]);
         });
 
         it("sends nothing offline, and keeps the dialog open with its edits", () => {
@@ -759,6 +878,118 @@ describe("MediaGalleryView", () => {
             openFirstItem();
 
             expect(screen.getByRole("button", { name: "Use in composer" })).toBeTruthy();
+        });
+    });
+
+    describe("a tile whose run is on record", () => {
+        const tileModel = { aspectRatios: ["1:1", "16:9"], id: "tile-model", maxReferenceImages: 3, mode: "image", name: "Tile Model" };
+        const withRecord = (mediaRun: Record<string, unknown>) => [finished[0], { ...finished[1], mediaRun }];
+        const recorded = { aspectRatio: "16:9", model: "tile-model", numImages: 2, referenceIds: ["msg:r2:0"], seed: 7 };
+        const sent = () =>
+            harness.sendMessage.mock.calls[0]?.[2] as {
+                media: { imageSettings?: Record<string, unknown>; model?: string; references: { id: string; url: string }[] };
+            };
+
+        beforeEach(() => {
+            harness.models = [imageModel, tileModel];
+        });
+
+        it("runs again with the tile's own model, references and settings, not the chat's current model or the composer's ticked references", async () => {
+            harness.messages = withRecord(recorded);
+            render(<MediaGalleryView />);
+            // The composer holds another image, and the chat is on another model.
+            fireEvent.click(screen.getByRole("button", { name: "Tick msg:r1:0" }));
+            openFirstItem();
+            fireEvent.click(screen.getByRole("button", { name: "Run again" }));
+
+            await waitFor(() => {
+                expect(harness.sendMessage).toHaveBeenCalledOnce();
+            });
+
+            expect(sent().media.model).toBe("tile-model");
+            expect(sent().media.references).toEqual([{ id: "msg:r2:0", mimeType: "image/webp", url: "https://x.test/b.png" }]);
+            expect(sent().media.imageSettings).toMatchObject({ aspectRatio: "16:9", numImages: 2, seed: 7 });
+            // The composer's list is left as it was.
+            expect(useChatUIStore.getState().attachedReferences.map((reference) => reference.id)).toEqual(["msg:r1:0"]);
+        });
+
+        it("says so: the tile's model and how many references come from this image", () => {
+            harness.messages = withRecord(recorded);
+            render(<MediaGalleryView />);
+            openFirstItem();
+
+            expect(screen.getByTestId("run-summary").textContent).toBe("Runs with Tile Model and 1 reference(s) from this image.");
+        });
+
+        it("says only the model for a run that had no references", () => {
+            harness.messages = withRecord({ model: "tile-model" });
+            render(<MediaGalleryView />);
+            openFirstItem();
+
+            expect(screen.getByTestId("run-summary").textContent).toBe("Runs with Tile Model.");
+        });
+
+        it("leaves out a library reference it cannot rebuild, and says how many", async () => {
+            harness.messages = withRecord({ ...recorded, referenceIds: ["msg:r2:0", "file:f1"] });
+            render(<MediaGalleryView />);
+            openFirstItem();
+
+            expect(screen.getByTestId("run-summary-unavailable").textContent).toBe("1 reference(s) of this image are not available here and are left out.");
+
+            fireEvent.click(screen.getByRole("button", { name: "Run again" }));
+
+            await waitFor(() => {
+                expect(harness.sendMessage).toHaveBeenCalledOnce();
+            });
+
+            expect(sent().media.references.map((reference) => reference.id)).toEqual(["msg:r2:0"]);
+        });
+
+        it("keeps the tile's drafted ratio and offers the tile's model's own ratios", () => {
+            harness.models = [imageModel, { ...tileModel, aspectRatios: ["1:1", "3:4"] }];
+            harness.messages = withRecord({ model: "tile-model" });
+            render(<MediaGalleryView />);
+            openFirstItem();
+
+            expect([...selectAt(0).options].map((option) => option.value)).toEqual(["1:1", "3:4"]);
+        });
+
+        it("shows the server's answer in the dialog when a recorded image is gone, and keeps the dialog open", async () => {
+            harness.sendMessage.mockResolvedValue({
+                failure: "A reference image is no longer available. Remove it and try again.",
+                refused: false,
+                started: false,
+            });
+            harness.messages = withRecord({ model: "tile-model", referenceIds: ["msg:deleted:0"] });
+            render(<MediaGalleryView />);
+            openFirstItem();
+            fireEvent.click(screen.getByRole("button", { name: "Run again" }));
+
+            await waitFor(() => {
+                expect(harness.sendMessage).toHaveBeenCalledOnce();
+            });
+
+            expect(sent().media.references.map((reference) => reference.id)).toEqual(["msg:deleted:0"]);
+            expect(toast.showError).toHaveBeenCalledWith("A reference image is no longer available. Remove it and try again.");
+            expect(screen.getByRole("button", { name: "Edit and run" })).toBeTruthy();
+        });
+
+        it("falls back for a tile with no record: the chat's current model and the composer's ticked references, said in the old words, with no model sent", async () => {
+            harness.messages = finished;
+            render(<MediaGalleryView />);
+            fireEvent.click(screen.getByRole("button", { name: "Tick msg:r1:0" }));
+            openFirstItem();
+
+            expect(screen.getByTestId("run-summary").textContent).toBe("Runs with Img Model and 1 reference(s) from the composer.");
+
+            fireEvent.click(screen.getByRole("button", { name: "Run again" }));
+
+            await waitFor(() => {
+                expect(harness.sendMessage).toHaveBeenCalledOnce();
+            });
+
+            expect(sent().media).not.toHaveProperty("model");
+            expect(sent().media.references.map((reference) => reference.id)).toEqual(["msg:r1:0"]);
         });
     });
 

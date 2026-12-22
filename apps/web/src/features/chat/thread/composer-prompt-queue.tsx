@@ -146,6 +146,20 @@ const useSendQueuedPrompt = () => {
 
     return useCallback(
         (prompt: QueuedChatPrompt) => {
+            // A media run from a gallery tile's dialog carries what it generates with: it never touches the composer's draft, references or
+            // picks, and nobody is watching a failure here, so it is told as a toast (a draft would have gone back to the composer).
+            if (prompt.media) {
+                void sendMessage(prompt.text, undefined, { draftFrom: prompt.draftFrom, media: prompt.media }).then((outcome) => {
+                    if (!outcome.started && outcome.failure) {
+                        showError(outcome.failure);
+                    }
+
+                    return undefined;
+                });
+
+                return;
+            }
+
             const { attachedReferences, composerAttachments, composerDraftFrom, composerText } = useChatUIStore.getState();
 
             if (prompt.references) {

@@ -57,6 +57,25 @@ describe("refunding a refused send's quota unit", () => {
         expect(await remaining()).toBe(FREE_TEXT_DAILY);
     });
 
+    it("gives a keyed refund back once: a repeat of the same key (a retry whose answer was lost) gives nothing twice", async () => {
+        const windowStart = await chargeUnkeyed();
+        const second = await chargeUnkeyed();
+
+        expect(second).toBe(windowStart);
+        expect(await remaining()).toBe(FREE_TEXT_DAILY - 2);
+
+        const refund = async (refundKey: string) =>
+            await run(async (ctx) => await ctx.runMutation(refundDailyCharge as never, { count: 1, identifier: USER, key: KEY, refundKey, windowStart }));
+
+        await refund("job-1");
+        await refund("job-1");
+        expect(await remaining()).toBe(FREE_TEXT_DAILY - 1);
+
+        // Another run's key is its own.
+        await refund("job-2");
+        expect(await remaining()).toBe(FREE_TEXT_DAILY);
+    });
+
     it("never raises the window above its rate", async () => {
         const windowStart = await chargeUnkeyed();
         const refund = { count: 1, identifier: USER, key: KEY, windowStart };

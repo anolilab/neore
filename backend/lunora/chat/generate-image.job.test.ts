@@ -21,6 +21,8 @@ import { endThreadAttach } from "../agent/file-attach-thread";
 import { createRatelimit } from "../lib/rate-limiter";
 import { applyRateLimit } from "../lib/rate-limiter-mutations";
 import { refundDailyCharge } from "./daily-charge";
+import { failAbandonedMediaJob } from "./media-abandon";
+import { MEDIA_REFUND_RETRY_DELAYS_MS, refundLapsedMediaRun, retryMediaRefund } from "./media-refund";
 import { recordMediaStop } from "./media-stop";
 import { holdReferenceChatOnShard, renewReferenceChatOnShard } from "./reference-gate";
 
@@ -28,10 +30,19 @@ const registry = vi.hoisted(() => new Map<string, unknown>());
 
 const state = vi.hoisted(() => {
     return {
+        /** The video run's plan read answers an administrator (a paid-model gate the harness has no account rows for). */
+        admin: false,
         /** What the provider's call receives, in order. */
         calls: [] as Record<string, any>[],
+        /** Objects the store was asked to delete, in order; `failDeletes` makes the next ones throw. */
+        deletedObjects: [] as string[],
         /** What the store was asked for. */
         downloads: [] as string[],
+        /** What `chatLogger.error` was told, in order. */
+        errors: [] as unknown[][],
+        failDeletes: 0,
+        /** The next daily-limit refunds that throw (the units stay charged until a retry gives them back). */
+        failRefunds: 0,
         /** The next saves of a Stopped reply that throw. */
         failStopSaves: 0,
         harness: undefined as any,
@@ -45,6 +56,8 @@ const state = vi.hoisted(() => {
         provider: undefined as undefined | (() => Promise<unknown>),
         /** How many times the daily-limit refund mutation ran. */
         refunds: 0,
+        /** What the context's scheduler was asked to run, in order: `[delayMs, function ref, args]`. */
+        scheduled: [] as [number, unknown, Record<string, any>][],
         /** What the speech provider's call received, in order. */
         speech: [] as Record<string, any>[],
         stored: 0,
@@ -120,7 +133,20 @@ vi.mock("./lib/agent-run", async (importOriginal) => {
         readRunPlan: async () => {
             await state.onPlan?.();
 
-            return { isAdmin: false, plan: "free" };
+            return { isAdmin: state.admin, plan: "free" };
+        },
+    };
+});
+vi.mock("../lib/logger", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../lib/logger")>();
+
+    return {
+        ...original,
+        chatLogger: {
+            ...original.chatLogger,
+            error: (...args: unknown[]) => {
+                state.errors.push(args);
+            },
         },
     };
 });
@@ -134,14 +160,16 @@ vi.mock("../agent/client", async (importOriginal) => {
             state.stored += 1;
             await state.onStore?.();
 
+            // As the real store writes it: its own per-upload key, and no message counts the row until a save attaches it.
+            const storageId = `agent-files/${"b".repeat(64)}/00000000-0000-4000-8000-${String(state.stored).padStart(12, "0")}`;
             const fileId = (await state.harness.run(
                 async (ctx: any) =>
-                    await ctx.db.insert("chatFiles", { hash: "h", lastTouchedAt: 1, mediaType: "image/png", refcount: 1, storageId: "agent-files/new/1" }),
+                    await ctx.db.insert("chatFiles", { hash: "b".repeat(64), lastTouchedAt: 1, mediaType: "image/png", refcount: 0, storageId }),
             )) as string;
 
             return {
-                file: { fileId, storageId: "agent-files/new/1", url: "https://files.example.test/new.png" },
-                filePart: { data: "storage:agent-files/new/1", mediaType: "image/png", type: "file" },
+                file: { fileId, storageId, url: "https://files.example.test/new.png" },
+                filePart: { data: `storage:${storageId}`, mediaType: "image/png", type: "file" },
             };
         },
     };
@@ -164,8 +192,11 @@ beforeAll(async () => {
     registerModule(registry, "chat_reference_gate", await import("./reference-gate"));
     registerModule(registry, "agent_file_attach_thread", await import("../agent/file-attach-thread"));
     registerModule(registry, "agent_messages", await import("../agent/messages"));
+    registerModule(registry, "agent_files", await import("../agent/files"));
     registerModule(registry, "agent_threads", await import("../agent/threads"));
     registerModule(registry, "chat_media_stop", await import("./media-stop"));
+    registerModule(registry, "chat_media_refund", await import("./media-refund"));
+    registerModule(registry, "chat_media_abandon", await import("./media-abandon"));
     registerModule(registry, "chat_daily_charge", await import("./daily-charge"));
     registerModule(registry, "lib_rate_limiter_mutations", await import("../lib/rate-limiter-mutations"));
     registerModule(registry, "chat_functions", await import("./functions"));
@@ -194,6 +225,15 @@ const run = async <T>(body: (context: any) => Promise<T>): Promise<T> => await h
 
 const claimsOf = async (scope: string): Promise<number> =>
     await run(async (context) => (await context.db.idempotencyClaims.findMany({ where: { scope } })).page.length);
+
+/** The chat files that exist and the object records still waiting for their delete. */
+const fileRows = async (): Promise<{ files: any[]; pendingDeletes: any[] }> =>
+    await run(async (context) => {
+        return {
+            files: (await context.db.chatFiles.findMany({})).page.filter((row: any) => row.storageId.startsWith(`agent-files/${"b".repeat(64)}/`)),
+            pendingDeletes: (await context.db.chatFileObjectDeletes.findMany({})).page,
+        };
+    });
 
 const heldChats = async (): Promise<number> => await claimsOf("file-attach-thread");
 
@@ -233,14 +273,33 @@ const fakeContext = () => {
         },
         runMutation: async (reference: never, args: never) => {
             if ((reference as unknown) === refundDailyCharge) {
+                if (state.failRefunds > 0) {
+                    state.failRefunds -= 1;
+
+                    throw new Error("the limiter is down");
+                }
+
                 state.refunds += 1;
             }
 
             return await run(async (context) => await context.runMutation(reference, args));
         },
         runQuery: async (reference: never, args: never) => await run(async (context) => await context.runQuery(reference, args)),
-        scheduler: { runAfter: vi.fn(async () => undefined) },
+        scheduler: {
+            runAfter: vi.fn(async (delayMs: number, reference: unknown, args: Record<string, any>) => {
+                state.scheduled.push([delayMs, reference, args]);
+            }),
+        },
         storage: {
+            delete: async (key: string) => {
+                if (state.failDeletes > 0) {
+                    state.failDeletes -= 1;
+
+                    throw new Error("the store is down");
+                }
+
+                state.deletedObjects.push(key);
+            },
             download: async (key: string) => {
                 state.downloads.push(key);
                 await state.onDownload?.();
@@ -319,6 +378,12 @@ beforeEach(async () => {
     state.harness = harness;
     state.calls = [];
     state.downloads = [];
+    state.admin = false;
+    state.deletedObjects = [];
+    state.failDeletes = 0;
+    state.errors = [];
+    state.failRefunds = 0;
+    state.scheduled = [];
     state.failStopSaves = 0;
     state.objects = new Map([[KEY, { bytes: STORED_BYTES, contentType: "image/png" }]]);
     state.onDownload = undefined;
@@ -409,6 +474,39 @@ describe("generateImage with a fal image model", () => {
         // A tool's or a workflow's run carries no request time: no author, so Stop never matches its row.
         expect(stamps[1]).toMatchObject({ neoreJob: { jobId: "job-2" }, neoreMedia: { numImages: 2 } });
         expect((stamps[1] as { neoreMedia: Record<string, unknown> }).neoreMedia).not.toHaveProperty("runBy");
+    });
+});
+
+describe("the record of what a run was asked to do", () => {
+    it("is stamped at the run's start with the model, the accepted reference ids and the settings, and survives the final save with no author", async () => {
+        const stamps: unknown[] = [];
+
+        state.onProvider = async () => {
+            stamps.push((await messageRows())[0]?.providerMetadata);
+        };
+
+        await generate(withReference({ requestedAt: REQUESTED_AT, seed: 7 }));
+
+        expect(stamps[0]).toMatchObject({
+            neoreMedia: { aspectRatio: "1:1", model: MODEL, numImages: 2, referenceIds: [`msg:${referenceMessageId}:0`], runBy: OWNER, seed: 7 },
+        });
+        // No URL of a reference is ever recorded, only its id.
+        expect(JSON.stringify(stamps[0])).not.toContain("signed-by-the-request");
+
+        const [row] = await messageRows();
+
+        expect(row.status).toBe("success");
+        expect(row.providerMetadata.neoreMedia).toMatchObject({ aspectRatio: "1:1", model: MODEL, referenceIds: [`msg:${referenceMessageId}:0`], seed: 7 });
+        expect(row.providerMetadata.neoreMedia).not.toHaveProperty("runBy");
+    });
+
+    it("records no references for a run that had none, and still records the model", async () => {
+        await generate();
+
+        const [row] = await messageRows();
+
+        expect(row.providerMetadata.neoreMedia).toMatchObject({ model: MODEL });
+        expect(row.providerMetadata.neoreMedia).not.toHaveProperty("referenceIds");
     });
 });
 
@@ -549,6 +647,80 @@ describe("Stop", () => {
         expect(row.providerMetadata).toMatchObject({ neoreMedia: { stopped: true } });
         expect(row.fileIds ?? []).toEqual([]);
         expect(await unitsLeft(IMAGE_LIMIT)).toBe(3);
+    });
+
+    it("takes back the file a late stop left unreferenced: no live chat file, its object deleted once", async () => {
+        state.onStore = stopNow;
+
+        const result = await generate({ requestedAt: REQUESTED_AT });
+
+        expect(result.assets).toEqual([]);
+        expect((await messageRows())[0]?.text).toBe("Stopped");
+        expect(state.stored).toBe(1);
+
+        const { files, pendingDeletes } = await fileRows();
+
+        expect(files).toEqual([]);
+        expect(pendingDeletes).toEqual([]);
+        expect(state.deletedObjects).toHaveLength(1);
+    });
+
+    it("does not fail the job when the object delete fails: the record stays for the sweep and the run is still Stopped", async () => {
+        state.onStore = stopNow;
+        state.failDeletes = 1;
+
+        const result = await generate({ requestedAt: REQUESTED_AT });
+
+        expect(result.assets).toEqual([]);
+        expect((await messageRows())[0]?.text).toBe("Stopped");
+        expect((await fileRows()).files).toEqual([]);
+        expect((await fileRows()).pendingDeletes).toHaveLength(1);
+        expect(state.deletedObjects).toEqual([]);
+    });
+
+    it("keeps the files of a run that was not stopped, and deletes nothing", async () => {
+        await generate({ requestedAt: REQUESTED_AT });
+
+        const { files, pendingDeletes } = await fileRows();
+
+        expect(files).toHaveLength(1);
+        expect(files[0]?.refcount).toBe(1);
+        expect(pendingDeletes).toEqual([]);
+        expect(state.deletedObjects).toEqual([]);
+        expect((await messageRows())[0]?.fileIds).toHaveLength(1);
+    });
+
+    it("takes back a stored clip and a stored voice file the same way when the stop landed after the store", async () => {
+        const videoFetch = vi.fn(async (url: unknown) => {
+            if (String(url).startsWith("https://queue.fal.run/")) {
+                return Response.json({ video: { content_type: "video/mp4", url: "https://cdn.example.test/v.mp4" } });
+            }
+
+            return new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "video/mp4" } });
+        });
+
+        vi.stubGlobal("fetch", videoFetch);
+        process.env.FAL_API_KEY = "test-key";
+        state.admin = true;
+        state.onStore = stopNow;
+
+        try {
+            await generateVideo({ requestedAt: REQUESTED_AT });
+        } finally {
+            vi.unstubAllGlobals();
+        }
+
+        expect(state.stored).toBe(1);
+        expect((await fileRows()).files).toEqual([]);
+        expect(state.deletedObjects).toHaveLength(1);
+
+        // A later request than the first stop, which it is not stopped by; its own stop lands while the voice file is stored.
+        vi.setSystemTime(NOW + 60_000);
+        await generateAudio({ jobId: "job-a2", requestedAt: NOW + 30_000 });
+
+        expect(state.stored).toBe(2);
+        expect((await fileRows()).files).toEqual([]);
+        expect(state.deletedObjects).toHaveLength(2);
     });
 
     it("does not mark a run that no Stop can end (a tool's call in a text chat, no request time) and lets its result land", async () => {
@@ -778,5 +950,177 @@ describe("Stop during the preparation of an audio or video run", () => {
         expect(state.refunds).toBe(1);
         expect(await unitsLeft(VIDEO_LIMIT)).toBe(5);
         expect((await messageRows())[0]?.text).toBe("Stopped");
+    });
+});
+
+/** The handler of an action as the queue runs it, against the same fake context a job gets. */
+const runAction = async (action: unknown, args: Record<string, unknown>) =>
+    await (action as { handler: (context: unknown, args: unknown) => Promise<unknown> }).handler(fakeContext(), args);
+
+describe("the charge of a run that never reached the provider", () => {
+    it("is given back once by the lapse handler for a job the queue dropped, whose pending row it also fails", async () => {
+        const receipt = await charge(IMAGE_LIMIT, 2);
+        const pending = await run(
+            async (context) =>
+                await context.db.insert("messages", {
+                    message: { content: [{ text: "__IMAGE_GENERATING__", type: "text" }], role: "assistant" },
+                    order: 1,
+                    providerMetadata: { neoreJob: { jobId: "job-dead" } },
+                    status: "pending",
+                    stepOrder: 1,
+                    text: "__IMAGE_GENERATING__",
+                    threadId,
+                    tool: false,
+                    userId: OWNER,
+                }),
+        );
+
+        // The reaper runs the handler with the args `/chat/media` stored on the claim, plus the claim's key.
+        const failed = await run(
+            async (context) => await context.runMutation(failAbandonedMediaJob as never, { charge: receipt, claimKey: "job-dead", threadId, userId: OWNER }),
+        );
+
+        expect(failed).toBe(true);
+        expect((await run(async (context) => await context.db.get("messages", pending))).status).toBe("failed");
+
+        // The handler hands the refund to the scheduler, which runs it: twice (a reaped lease can be handed out again) still gives back once.
+        const job = harness.scheduler.list().find((entry: any) => entry.args.jobId === "job-dead");
+        const args = job?.args as Record<string, unknown>;
+
+        expect(args).toEqual({ charge: receipt, jobId: "job-dead", userId: OWNER });
+        await runAction(refundLapsedMediaRun, args);
+        await runAction(refundLapsedMediaRun, args);
+
+        expect(state.refunds).toBe(1);
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(5);
+    });
+
+    it("is given back once in total when a stop settled the run and the lapse handler comes after it", async () => {
+        const receipt = await charge(IMAGE_LIMIT, 2);
+
+        await stopNow();
+        await generate({ charge: receipt, requestedAt: REQUESTED_AT });
+
+        expect(state.refunds).toBe(1);
+
+        await runAction(refundLapsedMediaRun, { charge: receipt, jobId: "job-1", userId: OWNER });
+
+        expect(state.refunds).toBe(1);
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(5);
+    });
+
+    it("is given back once in total when the lapse handler came first and the job then ran: the job makes no provider call", async () => {
+        const receipt = await charge(IMAGE_LIMIT, 2);
+
+        await runAction(refundLapsedMediaRun, { charge: receipt, jobId: "job-1", userId: OWNER });
+
+        expect(state.refunds).toBe(1);
+
+        await expect(generate({ charge: receipt, requestedAt: REQUESTED_AT })).rejects.toThrow("charge was given back");
+
+        expect(state.calls).toHaveLength(0);
+        expect(state.refunds).toBe(1);
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(5);
+        expect((await messageRows())[0]?.status).toBe("failed");
+    });
+
+    it("is never given back by the handler once the provider was called, whatever became of the result", async () => {
+        const receipt = await charge(IMAGE_LIMIT, 2);
+
+        state.provider = async () => {
+            throw new Error("provider down");
+        };
+
+        await expect(generate({ charge: receipt, requestedAt: REQUESTED_AT })).rejects.toThrow("provider down");
+        await runAction(refundLapsedMediaRun, { charge: receipt, jobId: "job-1", userId: OWNER });
+
+        expect(state.refunds).toBe(0);
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(3);
+
+        // A delivery that died AFTER the provider's call, before it could store anything, is the same: the mark was written before the call.
+        const second = await charge(IMAGE_LIMIT, 1);
+
+        state.provider = async () => {
+            throw new Error("the isolate was evicted");
+        };
+        await expect(generate({ charge: second, jobId: "job-2", requestedAt: REQUESTED_AT })).rejects.toThrow();
+        await runAction(refundLapsedMediaRun, { charge: second, jobId: "job-2", userId: OWNER });
+
+        expect(state.refunds).toBe(0);
+    });
+
+    it("retries a refund that failed, through the scheduler, and gives the units back once", async () => {
+        const receipt = await charge(IMAGE_LIMIT, 2);
+
+        state.failRefunds = 1;
+        await stopNow();
+        await generate({ charge: receipt, requestedAt: REQUESTED_AT });
+
+        // The first try threw: the units are still charged, and one retry is scheduled after a minute.
+        expect(state.refunds).toBe(0);
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(3);
+        expect(state.scheduled).toHaveLength(1);
+
+        const [delay, , args] = state.scheduled[0] as [number, unknown, Record<string, any>];
+
+        expect(delay).toBe(MEDIA_REFUND_RETRY_DELAYS_MS[0]);
+        expect(args).toEqual({ attempt: 1, charge: receipt, jobId: "job-1", userId: OWNER });
+
+        await runAction(retryMediaRefund, args);
+
+        expect(state.refunds).toBe(1);
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(5);
+
+        // A second delivery of the same retry, or a late handler, finds it done.
+        await runAction(retryMediaRefund, args);
+        await runAction(refundLapsedMediaRun, { charge: receipt, jobId: "job-1", userId: OWNER });
+
+        expect(state.refunds).toBe(1);
+        expect(state.scheduled).toHaveLength(1);
+    });
+
+    it("keeps retrying with a growing delay a bounded number of times, then stops and logs an error", async () => {
+        const receipt = await charge(IMAGE_LIMIT, 1);
+
+        state.failRefunds = 99;
+        await stopNow();
+        await generate({ charge: receipt, requestedAt: REQUESTED_AT });
+
+        for (let attempt = 1; attempt <= MEDIA_REFUND_RETRY_DELAYS_MS.length; attempt += 1) {
+            const args = state.scheduled.at(-1)?.[2];
+
+            expect(args?.attempt).toBe(attempt);
+            await runAction(retryMediaRefund, args as Record<string, unknown>);
+        }
+
+        // One try plus the retries, with each delay used once and no retry after the last.
+        expect(state.scheduled.map(([delay]) => delay)).toEqual([...MEDIA_REFUND_RETRY_DELAYS_MS]);
+        expect(state.refunds).toBe(0);
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(4);
+        expect(JSON.stringify(state.errors)).toContain("every retry");
+    });
+
+    it("keeps the receipt off every row and projection: the run's rows, the thread's UI messages, an organization reader's view, a public page and a snapshot", async () => {
+        const receipt = await charge(IMAGE_LIMIT, 2);
+
+        await generate({ charge: receipt, requestedAt: REQUESTED_AT });
+
+        const rows = await run(async (context) => (await context.db.messages.findMany({ where: { threadId } })).page);
+        const { toUIMessages } = await import("../agent/ui-messages");
+        const { orgReaderMessageRow, orgReaderUiMessage } = await import("../agent/org-reader-projection");
+        const { toPublicThreadMessages } = await import("./lib/public-thread");
+        const { buildSnapshotMessages } = await import("./lib/snapshot");
+        const uiMessages = toUIMessages(rows as never);
+        const shown = JSON.stringify([
+            rows,
+            uiMessages,
+            rows.map((row: any) => orgReaderMessageRow(row)),
+            uiMessages.map((message) => orgReaderUiMessage(message)),
+            toPublicThreadMessages(uiMessages as never),
+            buildSnapshotMessages(uiMessages as never, false),
+        ]);
+
+        expect(shown).not.toContain("windowStart");
+        expect(shown).not.toContain(IMAGE_LIMIT);
     });
 });

@@ -148,6 +148,18 @@ describe("a media run that is not the composer's send", () => {
         expect(kickOffMedia).toHaveBeenCalledOnce();
     });
 
+    it("generates with the tile's own model when it carries one, not the chat's, and with the chat's when it carries none", async () => {
+        await runSendMessage(makeEnv(), "a red kite", undefined, {
+            media: { imageSettings: { ...DIALOG_IMAGE }, model: "tile/model", references: [], videoSettings: undefined },
+        });
+        await runSendMessage(makeEnv(), "a red kite", undefined, { media: { imageSettings: { ...DIALOG_IMAGE }, references: [], videoSettings: undefined } });
+
+        const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+
+        expect(bodies[0]).toMatchObject({ model: "tile/model" });
+        expect(bodies[1]).toMatchObject({ model: "img" });
+    });
+
     it("sends no references when it carries none, even with some ticked in the composer", async () => {
         await runSendMessage(makeEnv(), "a red kite", undefined, { media: { imageSettings: { ...DIALOG_IMAGE }, references: [], videoSettings: undefined } });
 

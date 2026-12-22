@@ -187,6 +187,26 @@ describe("/chat/media: a message reference", () => {
         expect(job.requestedAt).toEqual(expect.any(Number));
     });
 
+    it("keeps the receipt in the lapse handler's own args too (the claim row's), so a job the queue dropped can give it back, and names the owner", async () => {
+        const receipt = { count: 1, key: "chat/dailyImage:free", windowStart: 99 };
+
+        harness.charge.mockResolvedValueOnce({ ok: true, receipt, windowStart: 99 } as never);
+        await send([`msg:${REFERENCED_ID}:0`], [CLIENT_URL]);
+
+        const options = (harness.enqueue.mock.calls[0] as [unknown, unknown, { once: { onLapse: { args: Record<string, unknown> }; userId: string } }])[2];
+
+        expect(options.once.onLapse.args).toEqual({ charge: receipt, threadId: THREAD_ID, userId: USER });
+        expect(options.once.userId).toBe(USER);
+
+        // Nothing was charged (an admin, a tier with no limit): nothing to give back, and none is carried.
+        harness.enqueue.mockClear();
+        await send([`msg:${REFERENCED_ID}:0`], [CLIENT_URL]);
+
+        const uncharged = (harness.enqueue.mock.calls[0] as [unknown, unknown, { once: { onLapse: { args: Record<string, unknown> } } }])[2];
+
+        expect(uncharged.once.onLapse.args).toEqual({ threadId: THREAD_ID });
+    });
+
     it("answers 404 for reference ids with no images at all, before charging or queueing (the count does not match)", async () => {
         const response = await send([`msg:${REFERENCED_ID}:0`], []);
 

@@ -38,20 +38,35 @@ const mediaGenerationError = (failure: MediaGenerationFailure, networkMessage: s
  * Posts the media kick-off for a reply `/v1/chat` created. A refusal (the daily limit, a 401, a 404) or a
  * dead connection goes to the chat error UI of the thread; `onRefused` clears the caller's sending state.
  * `networkMessage` is a thunk so the provider's `t` template stays where Lingui can see it.
+ *
+ * `signal` is the person's Stop while the request is in flight. An abort answers as "never started": no error and no refusal callback (Stop
+ * has already cleared the sending state, and a callback arriving late could clear a newer turn's). It does not prove the server never took
+ * the request, so the provider keeps what Stop pressed (`stopRequestedRef`) and stops the run when its placeholder shows.
  */
 export const kickOffMediaGeneration = async (
     media: MediaKickOff,
     headers: Record<string, string>,
     networkMessage: () => string,
     onRefused?: () => void,
+    signal?: AbortSignal,
 ): Promise<void> => {
-    const result = await startMediaGeneration({ body: withUnlockProofBody(media, media.threadId), headers, url: MEDIA_URL });
+    const result = await startMediaGeneration({ body: withUnlockProofBody(media, media.threadId), headers, signal, url: MEDIA_URL });
 
     if (result.ok) {
         return;
     }
 
+    if (signal?.aborted === true && !result.ok && result.kind === "network") {
+        return;
+    }
+
     providerLogger.error("[ChatProvider] Media generation failed", { result });
     onRefused?.();
+
+    // The server left the failed reply for the prompt (`replySaved`): the thread shows the failure from that row, so no error of ours beside it.
+    if (result.kind === "refused" && result.replySaved === true) {
+        return;
+    }
+
     reportThreadError(media.threadId, mediaGenerationError(result, networkMessage()));
 };

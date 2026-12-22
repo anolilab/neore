@@ -96,7 +96,7 @@ const chargeOnceOnHomeShard = async (context: Pick<HttpActionCtx, "runMutation">
 const refundOnHomeShard = async (
     context: Pick<HttpActionCtx, "runMutation">,
     userId: string,
-    args: { chargeKey?: string; count: number; identifier: string; key: string; windowStart?: number },
+    args: { chargeKey?: string; count: number; identifier: string; key: string; refundKey?: string; windowStart?: number },
 ) => {
     if (onUserShard(userId)) {
         return await context.runMutation(internal.chat.daily_charge.refundDailyCharge, args);
@@ -148,18 +148,35 @@ export const chargeDailyLimit = async (
 export const refundDailyUnits = async (
     context: Pick<HttpActionCtx, "runMutation">,
     userId: string,
-    { chargeKey, count, key, windowStart }: { chargeKey?: string; count: number; key: string; windowStart?: number },
+    receipt: { chargeKey?: string; count: number; key: string; windowStart?: number },
 ): Promise<void> => {
+    await refundDailyUnitsChecked(context, userId, receipt);
+};
+
+/**
+ * Like {@link refundDailyUnits}, and says whether the units went back, for a caller that retries a refund that failed (`chat/media-refund.ts`).
+ * A failure is logged here as there, and never thrown.
+ */
+export const refundDailyUnitsChecked = async (
+    context: Pick<HttpActionCtx, "runMutation">,
+    userId: string,
+    { chargeKey, count, key, refundKey, windowStart }: { chargeKey?: string; count: number; key: string; refundKey?: string; windowStart?: number },
+): Promise<boolean> => {
     try {
         await refundOnHomeShard(context, userId, {
             ...(chargeKey !== undefined && { chargeKey }),
             count,
             identifier: userId,
             key,
+            ...(refundKey !== undefined && { refundKey }),
             ...(windowStart !== undefined && { windowStart }),
         });
+
+        return true;
     } catch (error) {
         chatLogger.error("Could not refund a daily quota unit:", error);
+
+        return false;
     }
 };
 

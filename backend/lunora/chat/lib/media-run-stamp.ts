@@ -11,6 +11,7 @@
  * Pure, so the web can import it (`@neore/backend/chat/media-run-stamp`).
  */
 import type { JSONValue } from "@ai-sdk/provider";
+import { isReferenceId } from "@neore/ai/models";
 
 /** The `providerMetadata` of a media row, as the agent saves it. */
 export type MediaRunMetadata = Record<string, Record<string, JSONValue>>;
@@ -48,15 +49,82 @@ const runFieldsOf = (providerMetadata: unknown): RunFields =>
 const asMetadata = (providerMetadata: unknown): Record<string, unknown> =>
     (typeof providerMetadata === "object" && providerMetadata !== null ? providerMetadata : {}) as Record<string, unknown>;
 
+/** A request carries at most this many reference ids; the reader never takes more from a row. */
+export const MEDIA_RUN_STAMP_MAX_REFERENCES = 16;
+
+const MAX_STAMPED_TEXT = 128;
+
 /**
- * The stamp for a run's pending row: its requested image count (images only) and, for a run Stop can end (`requestedAt` set), the person
- * who started it. The job's own mark (`mediaJobStamp`) comes first and is kept.
+ * What a media run was asked to do, as the server accepted it, so a tile of its result can be run again as it was: the model, the
+ * references (their ids, never URLs: `msg:`, `file:` or `doc:`, as `/chat/media` resolved them), and the settings the job has. Every
+ * field but the model is optional; a row written before the record has none of it.
+ */
+export interface MediaTileRun {
+    aspectRatio?: string;
+    duration?: number;
+    model: string;
+    numImages?: number;
+    referenceIds?: string[];
+    seed?: number;
+}
+
+/** The record's own fields as the job writes them: the model, and whichever settings it was given. */
+export type MediaRunRecord = Omit<MediaTileRun, "numImages">;
+
+/**
+ * The stamp for a run's pending row: its requested image count (images only), the run's record ({@link MediaTileRun}) and, for a run Stop
+ * can end (`requestedAt` set), the person who started it. The job's own mark (`mediaJobStamp`) comes first and is kept.
  */
 export const runStampFor = (
     jobStamp: MediaRunMetadata | undefined,
-    { numImages, requestedAt, userId }: { numImages?: number; requestedAt: number | undefined; userId: string },
+    { numImages, requestedAt, run, userId }: { numImages?: number; requestedAt: number | undefined; run?: MediaRunRecord; userId: string },
 ): MediaRunMetadata => {
-    return { ...jobStamp, [MEDIA_RUN_NAMESPACE]: { ...(numImages !== undefined && { numImages }), ...(requestedAt !== undefined && { runBy: userId }) } };
+    return {
+        ...jobStamp,
+        [MEDIA_RUN_NAMESPACE]: {
+            ...(numImages !== undefined && { numImages }),
+            ...(run !== undefined && {
+                ...(run.aspectRatio !== undefined && { aspectRatio: run.aspectRatio }),
+                ...(run.duration !== undefined && { duration: run.duration }),
+                model: run.model,
+                ...(run.referenceIds !== undefined && run.referenceIds.length > 0 && { referenceIds: run.referenceIds }),
+                ...(run.seed !== undefined && { seed: run.seed }),
+            }),
+            ...(requestedAt !== undefined && { runBy: userId }),
+        },
+    };
+};
+
+const textOf = (value: unknown): string | undefined => (typeof value === "string" && value.length > 0 && value.length <= MAX_STAMPED_TEXT ? value : undefined);
+
+/**
+ * The run's record as a row carries it, read defensively (a stored row is untrusted input here): the model, and only the fields that
+ * hold what they should. `undefined` for a row with no model, which is every row written before the record.
+ */
+export const mediaTileRunOf = (providerMetadata: unknown): MediaTileRun | undefined => {
+    const fields = runFieldsOf(providerMetadata);
+    const model = textOf(fields?.model);
+
+    if (fields === undefined || model === undefined) {
+        return undefined;
+    }
+
+    const aspectRatio = textOf(fields.aspectRatio);
+    const { duration, numImages, referenceIds, seed } = fields;
+    const ids = Array.isArray(referenceIds)
+        ? referenceIds.filter((id): id is string => typeof id === "string" && isReferenceId(id)).slice(0, MEDIA_RUN_STAMP_MAX_REFERENCES)
+        : [];
+
+    return {
+        ...(aspectRatio !== undefined && { aspectRatio }),
+        ...(typeof duration === "number" && Number.isFinite(duration) && duration > 0 && { duration }),
+        model,
+        ...(typeof numImages === "number" &&
+            Number.isSafeInteger(numImages) &&
+            numImages >= 1 && { numImages: Math.min(numImages, MEDIA_RUN_STAMP_MAX_IMAGES) }),
+        ...(ids.length > 0 && { referenceIds: ids }),
+        ...(typeof seed === "number" && Number.isSafeInteger(seed) && { seed }),
+    };
 };
 
 /** How many images the placeholder's run asked for; one when the row does not say. */
@@ -84,6 +152,40 @@ export const withoutRunBy = (providerMetadata: unknown): MediaRunMetadata => {
     const rest = Object.fromEntries(Object.entries(fields).filter(([key]) => key !== "runBy"));
 
     return { ...asMetadata(providerMetadata), [MEDIA_RUN_NAMESPACE]: rest } as MediaRunMetadata;
+};
+
+/**
+ * `providerMetadata` without what only the run's owner should see: the author (`runBy`) and the references (`referenceIds`, which name
+ * the owner's own library rows). For an organization reader (`agent/org-reader-projection.ts`).
+ */
+export const withoutRunPrivate = (providerMetadata: unknown): MediaRunMetadata => {
+    const fields = runFieldsOf(withoutRunBy(providerMetadata));
+
+    if (fields === undefined || !("referenceIds" in fields)) {
+        return withoutRunBy(providerMetadata);
+    }
+
+    return {
+        ...withoutRunBy(providerMetadata),
+        [MEDIA_RUN_NAMESPACE]: Object.fromEntries(Object.entries(fields).filter(([key]) => key !== "referenceIds")),
+    } as MediaRunMetadata;
+};
+
+/**
+ * What a run's final save writes as the row's `providerMetadata`: the provider's own, with the run's record added (no author), so the
+ * record outlives the pending row's stamp, which the save replaces. Unchanged when the stamp holds no record.
+ */
+export const withRunRecord = (providerMetadata: unknown, stamp: unknown): MediaRunMetadata | undefined => {
+    const { model, numImages, ...rest } = (runFieldsOf(withoutRunBy(stamp)) ?? {}) as Record<string, JSONValue>;
+
+    if (model === undefined && numImages === undefined) {
+        return providerMetadata === undefined ? undefined : (asMetadata(providerMetadata) as MediaRunMetadata);
+    }
+
+    return {
+        ...(asMetadata(providerMetadata) as MediaRunMetadata),
+        [MEDIA_RUN_NAMESPACE]: { ...(model !== undefined && { model }), ...(numImages !== undefined && { numImages }), ...rest },
+    };
 };
 
 /** `providerMetadata` with the run marked stopped (a settled run: no author), keeping whatever else the row carries. */

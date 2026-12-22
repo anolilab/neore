@@ -21,6 +21,7 @@ import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { parseNotTypedDraft } from "@neore/backend/not-typed-text";
 
 import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
+import type { MediaRunOverrides } from "@/features/chat/core/context/send-message";
 import type { SearchMode } from "@/features/chat/core/stores/model-store";
 import { carriesFileQuote } from "@/features/chat/files/file-quote";
 
@@ -65,6 +66,13 @@ export interface QueuedPrompt<A> {
     /** Attachments that did not survive a reload: ones that had no uploaded file id to keep. */
     droppedAttachments?: number;
     id: string;
+
+    /**
+     * A media run from a gallery tile's preview dialog, queued behind a reply or an earlier run: it carries what it generates with (the tile's
+     * own model, references and settings), so it runs later exactly as configured, not as the composer then is. Held in memory only, like a
+     * file quote: the mirror keeps no references (their URLs expire), so a reload drops it rather than run it as something else. Never steered.
+     */
+    media?: MediaRunOverrides;
     /** The model chosen while editing it here; its send runs on this model, not the composer's. */
     model?: string;
     /** Reference images selected when the prompt was queued, so a later draft's picks do not replace them. */
@@ -334,6 +342,11 @@ export const serializePromptQueue = <A>(
 
         // Lines of a file the person quoted stay in memory: the mirror is browser storage, and a file's text is kept out of it.
         if (carriesFileQuote(item.text)) {
+            return [];
+        }
+
+        // A media run's references and settings are not mirrored, and restored without them it would run as the composer is.
+        if (item.media !== undefined) {
             return [];
         }
 

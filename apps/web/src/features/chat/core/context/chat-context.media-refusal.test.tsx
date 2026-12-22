@@ -162,6 +162,40 @@ describe("media kick-off refusal", () => {
     });
 });
 
+describe("media kick-off refusal the server answered with the prompt's failed reply", () => {
+    it("shows no error of its own: the thread shows the reply the server wrote (`replySaved`), not a second error beside it", async () => {
+        server.use(
+            http.post("https://gateway.test/v1/chat", () => HttpResponse.json(mediaStart)),
+            http.post("https://gateway.test/v1/chat/media", () =>
+                HttpResponse.json(
+                    { error: "File not found", message: "A reference image is no longer available. Remove it and try again.", replySaved: true },
+                    { status: 404 },
+                ),
+            ),
+        );
+
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ChatProvider jwtToken="token" model={"image-model" as never} threadId="thread-1">
+                    <Probe />
+                </ChatProvider>
+            </QueryClientProvider>,
+        );
+
+        await act(async () => {
+            await holder.send?.("draw a cat");
+        });
+        // Let the kick-off's answer arrive and settle.
+        await act(async () => {
+            await new Promise<void>((resolve) => {
+                setTimeout(resolve, 50);
+            });
+        });
+
+        expect(screen.getByRole("alert").textContent).toBe("");
+    });
+});
+
 describe("media kick-off refusal of a reference", () => {
     it("shows the refusal in the chat when /v1/chat/media answers 404 after the prompt was saved (a message deleted in between)", async () => {
         server.use(

@@ -14,6 +14,7 @@ import { useLingui } from "@lingui/react/macro";
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
 import type { ImageSize } from "@neore/ai/models";
 import { secretSpans } from "@neore/ai/utils";
+import type { MediaTileRun } from "@neore/backend/chat/media-run-stamp";
 import { IMAGE_GENERATING_MARKER, isStoppedMedia, requestedImageCount, VIDEO_GENERATING_MARKER } from "@neore/backend/chat/media-run-stamp";
 import { Button } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
@@ -38,12 +39,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CinemaStudioControls } from "@/features/chat/components/cinema-studio";
 import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
-import { useChatActions, useChatIsStreaming, useChatMessages, useChatThread } from "@/features/chat/core/context/chat-context";
+import { useChatActions, useChatError, useChatIsStreaming, useChatMessages, useChatThread } from "@/features/chat/core/context/chat-context";
+import type { MediaRunOverrides } from "@/features/chat/core/context/send-message";
 import useCurrentModel from "@/features/chat/core/hooks/use-current-model";
 import { selectAttachedReferences, selectSetAttachedReferences, useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import type { ComposerMode, ImageGenerationSettings, VideoGenerationSettings } from "@/features/chat/core/stores/model-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
+import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { markComposerDraft } from "@/features/chat/core/utils/draft-origin";
+import { draftRefusal, sendRoute } from "@/features/chat/core/utils/send-guard";
 import { isSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
@@ -51,6 +55,7 @@ import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 import { showError, showInfo } from "@/lib/toast";
 
 import { aspectRatiosFor, clampAspectRatio } from "./image-aspect-ratios";
+import { planTileRun } from "./media-tile-run";
 import { SECRET_GUARD_FLAG } from "./use-composer-secret-guard";
 
 /**
@@ -164,6 +169,8 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
     const { messages } = useChatMessages();
     const { isStreaming } = useChatIsStreaming();
     const { sendMessage } = useChatActions();
+    // The chat's own error banner (`ChatError`, shown under this view): a failed run it already tells is not told a second time here.
+    const { error: chatError, regenerate } = useChatError();
     const isOffline = useConnectionView() === "offline";
     const { isNewThread, thread, threadId } = useChatThread();
     const setComposerText = useChatUIStore((state) => state.setComposerText);
@@ -218,27 +225,40 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
     const maxReferenceImages = currentModelDefinition?.maxReferenceImages ?? 0;
     // Named so the message keeps its catalog entry and translations.
     const MAX_REFERENCE_IMAGES = maxReferenceImages;
-    const imageAspectRatios = aspectRatiosFor(supportedAspectRatios);
+    // The tile the dialog is open on, and what its run was asked to do (`mediaRun`, recorded by the server): absent for a tile written
+    // before the record, which then runs on the chat's current model and the composer's ticked references.
+    const [selectedRun, setSelectedRun] = useState<MediaTileRun | undefined>(undefined);
+    // What a run from the dialog generates with: the tile's own model when its record has one, else the chat's current model.
+    const runModelDefinition = selectedRun ? models.find((model) => model.id === selectedRun.model) : currentModelDefinition;
+    const runAspectRatios = runModelDefinition?.aspectRatios as ReadonlyArray<string> | undefined;
+    const imageAspectRatios = aspectRatiosFor(runAspectRatios);
 
     // The running generation, if any: the backend saves a pending message that holds a marker text. It carries the model;
     // the prompt is the user message before it. A run that is only streaming (no marker yet) shows the last prompt.
-    const { isGenerating, pendingModel, pendingPrompt, pendingRequested, runId, runStopped } = useMemo(() => {
+    const { isGenerating, pendingModel, pendingPrompt, pendingRequested, runFailed, runId, runStopped } = useMemo(() => {
         let lastUserPrompt: string | undefined;
         let lastUserId = "";
         let pending: { model?: string; prompt?: string; requested: number } | undefined;
         let stopped = false;
+        // The reply of the last prompt failed (a job that ended in an error, or a run the server refused after saving the prompt): its reason.
+        let failed: string | undefined;
 
         for (const message of messages) {
             if (message.role === "user") {
                 lastUserPrompt = userMessageText(message.parts as { text?: string; type: string }[]) || lastUserPrompt;
                 lastUserId = message.id;
                 stopped = false;
+                failed = undefined;
 
                 continue;
             }
 
             if (message.role !== "assistant") {
                 continue;
+            }
+
+            if (message.status === "failed") {
+                failed = (message as { error?: string }).error ?? "";
             }
 
             for (const part of message.parts) {
@@ -265,6 +285,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
             pendingModel: pending?.model,
             pendingPrompt: pending?.prompt ?? lastUserPrompt,
             pendingRequested: pending?.requested,
+            runFailed: failed,
             runId: lastUserId,
             runStopped: stopped,
         };
@@ -287,9 +308,11 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
     }, [runId, showPending]);
 
     // Extract generated images/videos from messages
-    const { galleryItems, mediaTypes } = useMemo(() => {
+    const { galleryItems, mediaTypes, tileRuns } = useMemo(() => {
         const items: GalleryItem[] = [];
         const types = new Map<string, string>();
+        // What each reply's run was asked to do, by the reply (a tile's `batchId`).
+        const runs = new Map<string, MediaTileRun>();
         let lastUserPrompt: string | undefined;
 
         for (const message of messages) {
@@ -311,6 +334,12 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
             }
 
             const prompt = (message.metadata as { prompt?: string } | undefined)?.prompt || lastUserPrompt;
+            const { mediaRun } = message as { mediaRun?: MediaTileRun };
+
+            if (mediaRun) {
+                runs.set(message.id, mediaRun);
+            }
+
             const rawModel = message.model;
             // O(1) lookup via pre-built Map instead of O(n) .find() per message
             const modelDefinition = rawModel ? modelsMap.get(rawModel) : undefined;
@@ -382,7 +411,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
             return b.createdAt.getTime() - a.createdAt.getTime();
         });
 
-        return { galleryItems: sorted, mediaTypes: types };
+        return { galleryItems: sorted, mediaTypes: types, tileRuns: runs };
     }, [messages, modelsMap, t]);
 
     // Filter items by mode
@@ -391,23 +420,43 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
         [galleryItems, composerMode],
     );
 
-    const handleItemClick = useCallback((item: GalleryItem) => {
-        const mediaItem: MediaItem = {
-            alt: item.alt,
-            aspectRatio: item.aspectRatio,
-            createdAt: item.createdAt,
-            duration: item.duration,
-            id: item.id,
-            prompt: item.prompt,
-            src: item.src,
-            thumbnail: item.thumbnail,
-            type: item.type,
-        };
+    const handleItemClick = useCallback(
+        (item: GalleryItem) => {
+            const mediaItem: MediaItem = {
+                alt: item.alt,
+                aspectRatio: item.aspectRatio,
+                createdAt: item.createdAt,
+                duration: item.duration,
+                id: item.id,
+                prompt: item.prompt,
+                src: item.src,
+                thumbnail: item.thumbnail,
+                type: item.type,
+            };
+            const run = item.batchId === undefined ? undefined : tileRuns.get(item.batchId);
 
-        setSelectedItem(mediaItem);
-        setNewPrompt(item.prompt || "");
-        setDialogOpen(true);
-    }, []);
+            setSelectedItem(mediaItem);
+            setSelectedRun(run);
+            setNewPrompt(item.prompt || "");
+            // The dialog starts from what the tile's run was given, where the record knows it; the rest stays the composer's.
+            setImageDraft(
+                run
+                    ? {
+                          ...(run.aspectRatio !== undefined && { aspectRatio: run.aspectRatio as ImageSize }),
+                          ...(run.numImages !== undefined && { numImages: run.numImages }),
+                          ...(run.seed !== undefined && { seed: run.seed }),
+                      }
+                    : {},
+            );
+            setVideoDraft(
+                run
+                    ? { ...(run.aspectRatio !== undefined && { aspectRatio: run.aspectRatio }), ...(run.duration !== undefined && { duration: run.duration }) }
+                    : {},
+            );
+            setDialogOpen(true);
+        },
+        [tileRuns],
+    );
 
     // A tick adds the image to the composer's references, a second tick takes it off: the list keeps the order of the ticks, and the
     // pictures the picker attached stay in it, counting against the same cap.
@@ -424,6 +473,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
 
         if (!open) {
             setSelectedItem(null);
+            setSelectedRun(undefined);
             setNewPrompt("");
             setImageDraft({});
             setVideoDraft({});
@@ -455,30 +505,68 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
 
     // The dialog's run goes through the composer's own send, with what the dialog holds in place of the composer's settings: the composer's
     // draft, settings and ticked references stay as they are. It keeps the send's guards (a signed-out person is asked to sign in, a refusal
-    // such as the daily limit reaches the chat), and adds the composer's own: nothing while a reply or an earlier run is on its way, and
-    // nothing offline. Unlike the composer it does not queue: a run waits for the one before it.
-    // What a run from the dialog sends with, besides the prompt and the dialog's settings: the chat's current model and the references
-    // ticked in the composer (not the tile's own), which the line above the buttons says.
-    const runReferences = composerActive && isImage && maxReferenceImages > 0 ? attachedReferences : [];
-    const runModelName = currentModelDefinition?.name ?? currentModel;
+    // such as the daily limit reaches the chat) and passes the composer's own (`core/utils/send-guard.ts`, one policy for both): nothing
+    // empty, too long, secret or while another send is being made, nothing offline, and while a reply or an earlier run is on its way it
+    // joins the composer's queue (`QueuedPrompt.media`), which sends it when that ends, as configured here.
+    // What a run from the dialog sends with, besides the prompt and the dialog's settings: the tile's own model and references, from the
+    // record of its run, which the line above the buttons says; a tile with no record (an older one) takes the chat's current model and the
+    // references ticked in the composer.
+    const tilePlan =
+        selectedRun && selectedItem && isImage
+            ? planTileRun({
+                  cap: runModelDefinition ? (runModelDefinition.maxReferenceImages ?? 0) : undefined,
+                  composerReferences: attachedReferences,
+                  items: galleryItems,
+                  mediaTypes,
+                  record: selectedRun,
+                  tileSrc: selectedItem.src,
+              })
+            : undefined;
+    const composerRunReferences = composerActive && isImage && maxReferenceImages > 0 ? attachedReferences : [];
+    const runReferences = selectedRun ? (tilePlan?.references ?? []) : composerRunReferences;
+    const runModelName = runModelDefinition?.name ?? selectedRun?.model ?? currentModelDefinition?.name ?? currentModel;
+    const runRoute = sendRoute({ canQueue: Boolean(threadId), isOffline, isStreaming: isStreaming || isSendStarting(threadId) });
+    const isSubmittingNow = useChatUIStore((state) => state.isSubmitting);
     const handleRun = async (promptText: string): Promise<void> => {
         const prompt = promptText.trim();
 
         if (
-            !prompt ||
-            prompt.length > MAX_PROMPT_CHARS ||
-            looksLikeSecret(prompt) ||
-            runStarting ||
-            isGenerating ||
-            isStreaming ||
-            isSendStarting(threadId) ||
-            useChatUIStore.getState().isSubmitting
+            draftRefusal({
+                isBusy: runStarting || useChatUIStore.getState().isSubmitting,
+                looksLikeSecret: () => looksLikeSecret(prompt),
+                text: prompt,
+            }) !== undefined
         ) {
             return;
         }
 
-        if (isOffline) {
+        const route = sendRoute({ canQueue: Boolean(threadId), isOffline, isStreaming: isStreaming || isSendStarting(threadId) });
+
+        if (route === "offline") {
             showInfo(t`You are offline. Try again once you are back online.`, { id: "media-run-offline" });
+
+            return;
+        }
+
+        if (route === "wait") {
+            return;
+        }
+
+        const overrides: MediaRunOverrides = {
+            // The ratio the tile's model (the chat's, for a tile with no record) still supports, as the composer keeps its own when the model changes.
+            imageSettings: isImage ? { ...dialogImageSettings, aspectRatio: clampAspectRatio(runAspectRatios, dialogImageSettings.aspectRatio) } : undefined,
+            ...(selectedRun && { model: selectedRun.model }),
+            references: runReferences,
+            videoSettings: isImage ? undefined : dialogVideoSettings,
+        };
+        // The prompt started as the item's stored one, which a model or another chat may have written: even edited, it is not all
+        // the person's own words (`draft-origin.ts`), as when it is taken over into the composer.
+        const draftFrom = selectedItem?.prompt ? ("galleryPrompt" as const) : undefined;
+
+        // A reply or an earlier run is on its way: the run joins the composer's queue with what it was configured with, and its chip shows there.
+        if (route === "queue" && threadId) {
+            usePromptQueueStore.getState().enqueue(threadId, { attachments: [], ...(draftFrom && { draftFrom }), media: overrides, text: prompt });
+            handleDialogClose(false);
 
             return;
         }
@@ -486,19 +574,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
         setRunStarting(true);
 
         try {
-            const outcome = await sendMessage(prompt, undefined, {
-                // The prompt started as the item's stored one, which a model or another chat may have written: even edited, it is not all
-                // the person's own words (`draft-origin.ts`), as when it is taken over into the composer.
-                ...(selectedItem?.prompt && { draftFrom: "galleryPrompt" as const }),
-                media: {
-                    // The ratio the model on the composer still supports, as the composer keeps its own when the model changes.
-                    imageSettings: isImage
-                        ? { ...dialogImageSettings, aspectRatio: clampAspectRatio(supportedAspectRatios, dialogImageSettings.aspectRatio) }
-                        : undefined,
-                    references: runReferences,
-                    videoSettings: isImage ? undefined : dialogVideoSettings,
-                },
-            });
+            const outcome = await sendMessage(prompt, undefined, { ...(draftFrom && { draftFrom }), media: overrides });
 
             if (outcome.started) {
                 handleDialogClose(false);
@@ -521,7 +597,9 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
         return secs > 0 ? t`${mins}m ${secs}s` : t`${mins}m`;
     };
 
-    const runBusy = runStarting || isGenerating || isStreaming;
+    // The buttons wait only while a send of this dialog is being made (or the composer is submitting); a reply or run on its way queues the run.
+    const runBusy = runStarting || isSubmittingNow || runRoute === "wait";
+    const runQueues = runRoute === "queue";
     const editedPromptHasSecret = looksLikeSecret(newPrompt);
     const originalPromptHasSecret = looksLikeSecret(selectedItem?.prompt ?? "");
     const pendingModelName = pendingModel ? (modelsMap.get(pendingModel)?.name ?? pendingModel) : undefined;
@@ -596,6 +674,31 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                 <p className="text-muted-foreground mb-2 text-center text-xs font-medium tracking-wider uppercase" data-testid="run-stopped" role="status">
                     {isImage ? t`Image generation stopped` : t`Generation stopped`}
                 </p>
+            )}
+
+            {/* The last run failed (or was refused after its prompt was saved) and the chat's own error is not showing it: the reason, and Retry */}
+            {runFailed !== undefined && !showPending && !chatError && (
+                <div
+                    className="border-destructive/30 bg-destructive/5 mb-2 flex items-center justify-between gap-3 rounded-lg border px-4 py-2.5"
+                    data-testid="run-failed"
+                    role="alert"
+                >
+                    <div className="min-w-0 text-sm">
+                        <p className="font-medium">{isImage ? t`Image generation failed` : t`Generation failed`}</p>
+                        {runFailed && <p className="text-muted-foreground break-words">{runFailed}</p>}
+                    </div>
+                    {composerActive && (
+                        <Button
+                            onClick={() => {
+                                void regenerate();
+                            }}
+                            size="sm"
+                            variant="outline"
+                        >
+                            {t`Retry`}
+                        </Button>
+                    )}
+                </div>
             )}
 
             {/* Gallery Content */}
@@ -842,11 +945,24 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                             )}
 
                             {composerActive && (
-                                <p className="text-muted-foreground text-xs" data-testid="run-summary">
-                                    {runReferences.length > 0
-                                        ? t`Runs with ${runModelName} and ${runReferences.length} reference(s) from the composer.`
-                                        : t`Runs with ${runModelName}.`}
-                                </p>
+                                <div className="text-muted-foreground space-y-1 text-xs" data-testid="run-summary">
+                                    {selectedRun ? (
+                                        <p>
+                                            {runReferences.length > 0
+                                                ? t`Runs with ${runModelName} and ${runReferences.length} reference(s) from this image.`
+                                                : t`Runs with ${runModelName}.`}
+                                        </p>
+                                    ) : (
+                                        <p>
+                                            {runReferences.length > 0
+                                                ? t`Runs with ${runModelName} and ${runReferences.length} reference(s) from the composer.`
+                                                : t`Runs with ${runModelName}.`}
+                                        </p>
+                                    )}
+                                    {tilePlan !== undefined && tilePlan.unavailable > 0 && (
+                                        <p data-testid="run-summary-unavailable">{t`${tilePlan.unavailable} reference(s) of this image are not available here and are left out.`}</p>
+                                    )}
+                                </div>
                             )}
                         </div>
                     </MediaPreviewSettingsPanel>
@@ -878,7 +994,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                                 onClick={() => {
                                     handleRun(selectedItem?.prompt ?? "");
                                 }}
-                                title={runBusy ? t`Wait for the current generation to finish.` : undefined}
+                                title={runQueues ? t`This runs after the current generation finishes.` : undefined}
                                 variant="outline"
                             >
                                 {t`Run again`}
@@ -889,7 +1005,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                                 onClick={() => {
                                     handleRun(newPrompt);
                                 }}
-                                title={runBusy ? t`Wait for the current generation to finish.` : undefined}
+                                title={runQueues ? t`This runs after the current generation finishes.` : undefined}
                             >
                                 {t`Edit and run`}
                             </Button>
