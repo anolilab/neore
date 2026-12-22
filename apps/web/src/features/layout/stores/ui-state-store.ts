@@ -16,13 +16,6 @@ export type SidebarStateValue = {
     isOpen: boolean;
 };
 
-export type SearchState = {
-    isOpen: boolean;
-    query: string;
-    recentSearches: string[];
-    type: "threads" | "messages" | "global";
-};
-
 export type ModalState = {
     data?: unknown;
     isOpen: boolean;
@@ -278,7 +271,6 @@ const defaultUIState = {
         subAgentOpenPlace: "side" as const,
     },
     rightSidebarWidth: RIGHT_SIDEBAR_DEFAULT_WIDTH,
-    search: { isOpen: false, query: "", recentSearches: [], type: "threads" as const },
     sidebars: {
         left: { isMobileOpen: false, isOpen: true },
         right: { isMobileOpen: false, isOpen: false },
@@ -286,7 +278,7 @@ const defaultUIState = {
 };
 
 /** What the store writes to storage (`partialize`). */
-type PersistedUIState = Pick<UIStateStore, "appearance" | "keyboardShortcuts" | "layout" | "preferences" | "rightSidebarWidth" | "search" | "sidebars">;
+type PersistedUIState = Pick<UIStateStore, "appearance" | "keyboardShortcuts" | "layout" | "preferences" | "rightSidebarWidth" | "sidebars">;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -307,7 +299,7 @@ const readStored = (base: PersistStorage<PersistedUIState>, name: string): Stora
 };
 
 /** The top-level keys of the persisted state: each is compared with this tab's baseline on its own. */
-const persistedKeys = ["appearance", "keyboardShortcuts", "layout", "preferences", "rightSidebarWidth", "search", "sidebars"] as const satisfies ReadonlyArray<
+const persistedKeys = ["appearance", "keyboardShortcuts", "layout", "preferences", "rightSidebarWidth", "sidebars"] as const satisfies ReadonlyArray<
     keyof PersistedUIState
 >;
 
@@ -502,9 +494,7 @@ const uiStateStorage = createPreferencesMergingStorage(createJSONStorage<Persist
 
 interface UIStateStore {
     // Actions
-    addRecentSearch: (query: string) => void;
     appearance: AppearanceSettings;
-    clearRecentSearches: () => void;
     closeAllModals: () => void;
     closeModal: (modalName: string) => void;
     initializeSidebarStates: (sidebarNames: string[], defaultOpenState: "all" | string[]) => Record<string, SidebarStateValue>;
@@ -520,13 +510,11 @@ interface UIStateStore {
     resetUIState: () => void;
     resetUserPreferences: () => void;
     rightSidebarWidth: number;
-    search: SearchState;
     setAppearance: (appearance: Partial<AppearanceSettings>) => void;
     setKeyboardShortcuts: (shortcuts: Partial<KeyboardShortcuts>) => void;
     setLayoutState: (layout: Partial<LayoutState>) => void;
     setModalState: (modalName: string, state: Partial<ModalState>) => void;
     setRightSidebarWidth: (width: number) => void;
-    setSearchState: (searchState: Partial<SearchState>) => void;
     setSidebarStates: (states: Record<string, SidebarStateValue>) => void;
     setUserPreferences: (preferences: Partial<UserPreferences>) => void;
     sidebars: Record<string, SidebarStateValue>;
@@ -538,33 +526,6 @@ export const useUIStateStore = create<UIStateStore>()(
         (set, get) => {
             return {
                 ...defaultUIState,
-                addRecentSearch: (query: string) => {
-                    if (!query.trim()) {
-                        return;
-                    }
-
-                    set((state) => {
-                        const recentSearches = state.search.recentSearches || [];
-                        const filteredSearches = recentSearches.filter((search) => search !== query);
-
-                        return {
-                            search: {
-                                ...state.search,
-                                recentSearches: [query, ...filteredSearches].slice(0, 10),
-                            },
-                        };
-                    });
-                },
-                clearRecentSearches: () => {
-                    set((state) => {
-                        return {
-                            search: {
-                                ...state.search,
-                                recentSearches: [],
-                            },
-                        };
-                    });
-                },
                 closeAllModals: () => {
                     set((state) => {
                         const modals: Record<string, ModalState> = {};
@@ -670,13 +631,6 @@ export const useUIStateStore = create<UIStateStore>()(
                 setRightSidebarWidth: (width: number) => {
                     set({ rightSidebarWidth: Math.min(RIGHT_SIDEBAR_MAX_WIDTH, Math.max(RIGHT_SIDEBAR_MIN_WIDTH, width)) });
                 },
-                setSearchState: (searchState: Partial<SearchState>) => {
-                    set((state) => {
-                        return {
-                            search: { ...state.search, ...searchState },
-                        };
-                    });
-                },
                 setSidebarStates: (states: Record<string, SidebarStateValue>) => {
                     set((state) => {
                         return {
@@ -742,7 +696,6 @@ export const useUIStateStore = create<UIStateStore>()(
                     layout: state.layout,
                     preferences: state.preferences,
                     rightSidebarWidth: state.rightSidebarWidth,
-                    search: state.search,
                     sidebars: state.sidebars,
                 };
             },

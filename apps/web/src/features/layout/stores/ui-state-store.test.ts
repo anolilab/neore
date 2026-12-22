@@ -132,3 +132,12 @@ describe("focus-area keys", () => {
         expect(useUIStateStore.getState().keyboardShortcuts.help).toBe("");
     });
 });
+
+describe("persisted state", () => {
+    it("holds no search state: the thread search keeps its own, and nothing remembers past searches", () => {
+        useUIStateStore.getState().setRightSidebarWidth(400);
+
+        expect(useUIStateStore.getState()).not.toHaveProperty("search");
+        expect(useUIStateStore.persist.getOptions().partialize?.(useUIStateStore.getState())).not.toHaveProperty("search");
+    });
+});
