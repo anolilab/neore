@@ -22,6 +22,7 @@ import {
     vHostEvent,
     vHostState,
     vLastRestore,
+    vStartFailure,
     vWorktreeState,
 } from "./acp/validators";
 import { vAgentRef } from "./agent/agent-switch-validators";
@@ -305,6 +306,8 @@ export const schema = defineSchema({
         // (`acp/lib/restore-notice.ts`), and the turn's `turn_start` clears this (`carriesRestoreNotice`). Set by a restore that ended `restored` or
         // `partly_restored`; a restore cannot end while a turn is live, so no turn is in flight when it is set.
         restoreNoticePending: v.optional(v.boolean()),
+        // Why the session never opened, when the computer reported a code (`start_failed`); unset otherwise. Never the agent's own words.
+        startFailure: v.optional(vStartFailure),
         status: vAcpSessionStatus,
         // The untrusted content the agent was handed when it took over (`agent/thread-summary-taint.ts`), signed onto every
         // prompt it is sent. Unset: it was handed none.

@@ -623,6 +623,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         server?: { acp: AcpManager; early: EarlySends },
     ): Promise<void> => {
         await runRequestedStart(command, {
+            agentSignedOut: (sessionId) => {
+                // A server's own start is not reported this way (its session row is the server's); the chat there keeps the agent's words.
+                if (server === undefined) {
+                    // Never throws, and nothing waits for it.
+                    requireHost(requireCore()).agentSignedOut(sessionId);
+                }
+            },
             early: () => server?.early ?? requireEarly(),
             finished: async () => await state.commands?.finished(call.callId),
             // The repository's folder is held while a worktree is found or made: the container is shared, and the removal of the last worktree takes it away.

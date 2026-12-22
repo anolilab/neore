@@ -357,6 +357,38 @@ const applyWorktreeFailure = async (
 };
 
 /**
+ * `start_failed`: the computer could not start the agent and says why with a code (the agent is signed out there). The session row keeps the
+ * code and ends as a start that never opened, so a message held for it fails now. Only for a session still `starting`; a repeat of a report
+ * already applied is answered as applied. Never starts anything, and never changes a session that opened.
+ */
+const applyStartFailure = async (
+    ctx: MutationCtx,
+    device: Doc<"devices">,
+    hostSessionId: string,
+    event: Extract<Event, { kind: "start_failed" }>,
+    now: number,
+): Promise<ApplyResult> => {
+    const session = await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId } });
+
+    if (!session || session.userId !== device.userId) {
+        return REFUSED;
+    }
+
+    if (session.startFailure === event.code) {
+        return { ended: session.status === "ended", next: 0, outcome: "applied", threadId: session.threadId as string };
+    }
+
+    if (session.status !== "starting") {
+        return REFUSED;
+    }
+
+    await ctx.db.patch("acpSessions", session._id, { startFailure: event.code });
+    await endStartingSession(ctx, device._id, hostSessionId, now);
+
+    return { ended: true, next: 0, outcome: "applied", threadId: session.threadId as string };
+};
+
+/**
  * The desktop's session ended: the session ends now instead of waiting to be read as stale. A turn still live on it
  * lost its host's end (the desktop sends the close only after delivering its turns), so it ends as interrupted.
  * Answers success for a session it does not know or has already ended: the desktop has nothing more to try.
@@ -744,6 +776,17 @@ export const applyHostEvents = internalMutation
 
         if (isWorktreeFailure && first?.kind === "worktree_failed") {
             return await applyWorktreeFailure(ctx, device, args.sessionId, first, now);
+        }
+
+        // And that the agent could not start because it is signed out.
+        const isStartFailure = args.threadId === undefined && args.events.length === 1 && first?.kind === "start_failed";
+
+        if (args.events.some((event) => event.kind === "start_failed") && !isStartFailure) {
+            return REFUSED;
+        }
+
+        if (isStartFailure && first?.kind === "start_failed") {
+            return await applyStartFailure(ctx, device, args.sessionId, first, now);
         }
 
         if (isStateReport && first?.kind === "session_state") {

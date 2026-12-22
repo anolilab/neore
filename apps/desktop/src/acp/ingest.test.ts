@@ -2457,3 +2457,23 @@ describe("telling the backend a worktree could not be made", () => {
         expect(backend.posts).toEqual([]);
     });
 });
+
+describe("telling the backend the agent is signed out", () => {
+    it("posts one turn-less start_failed with the fixed code and nothing the agent said", async () => {
+        await poster().agentSignedOut("s1");
+
+        const [post] = backend.posts;
+
+        expect(post?.post).toMatchObject({ deviceId: "dev1", events: [{ code: "agent_signed_out", kind: "start_failed" }], kind: "turn", sessionId: "s1", v: 1 });
+        expect(post?.post.threadId).toBeUndefined();
+        expect(post?.signature).toMatch(SIGNED);
+    });
+
+    it("posts nothing while the computer is not paired", async () => {
+        paired = undefined;
+
+        await poster().agentSignedOut("s1");
+
+        expect(backend.posts).toEqual([]);
+    });
+});

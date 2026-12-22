@@ -947,6 +947,10 @@ msgstr "{address}: {reason}"
 msgid "{agentLabel} on {repo}"
 msgstr "{agentLabel} w {repo}"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
+msgstr "{agentName} jest wylogowany na {computerName}. Otwórz Neore na tym komputerze i zaloguj się w sekcji Urządzenia."
+
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
 msgstr "Dodano: {applied}, nie dodano: {refused}. {reason}"
@@ -36739,6 +36743,14 @@ msgstr "Agent zakończył pracę bez dostarczenia przewodnika. Napisz go ponowni
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "Agent kończy działanie w przeglądarce, co może potrwać ponad minutę. Spróbuj ponownie za chwilę."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "The agent is not available."
+msgstr "Agent jest niedostępny."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "The agent is signed out. Open the device settings to sign it in."
+msgstr "Agent jest wylogowany. Otwórz ustawienia urządzeń, aby go zalogować."
 
 #: src/features/chat/files/files-notice.tsx
 msgid "The agent is starting"

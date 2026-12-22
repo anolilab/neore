@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { StartCommand } from "./requested-start";
 import { runRequestedStart } from "./requested-start";
+import { AgentSignedOutError } from "./signed-out";
 import { WorktreeStartFailed } from "./worktree-start";
 
 const COMMAND: StartCommand = {
@@ -21,9 +22,12 @@ const dependenciesFor = (folderOf: (command: StartCommand) => Promise<string>) =
     const early = { failed: vi.fn(), opened: vi.fn() };
     const finished = vi.fn(async () => {});
     const worktreeFailed = vi.fn();
+    const agentSignedOut = vi.fn();
 
     return {
+        agentSignedOut,
         deps: {
+            agentSignedOut,
             early: () => early,
             finished,
             folderOf,
@@ -132,5 +136,28 @@ describe("a start the backend asked for", () => {
 
         await runRequestedStart(COMMAND, { ...deps, worktreeLock } as never);
         expect(worktreeLock).toHaveBeenCalledOnce();
+    });
+
+    it("reports a signed-out agent as a code, and still fails the held messages with the agent's words", async () => {
+        const { agentSignedOut, deps, early, finished, startSession } = dependenciesFor(async (command) => command.folderPath);
+
+        startSession.mockRejectedValueOnce(new AgentSignedOutError("the agent needs you to sign in first"));
+
+        await runRequestedStart(COMMAND, deps);
+
+        expect(agentSignedOut).toHaveBeenCalledWith("s1");
+        expect(early.failed).toHaveBeenCalledWith("s1", "the agent needs you to sign in first");
+        expect(finished).toHaveBeenCalledTimes(1);
+    });
+
+    it("reports no code for any other failure", async () => {
+        const { agentSignedOut, deps, early, startSession } = dependenciesFor(async (command) => command.folderPath);
+
+        startSession.mockRejectedValueOnce(new Error("spawn claude ENOENT"));
+
+        await runRequestedStart(COMMAND, deps);
+
+        expect(agentSignedOut).not.toHaveBeenCalled();
+        expect(early.failed).toHaveBeenCalledWith("s1", "spawn claude ENOENT");
     });
 });

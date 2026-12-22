@@ -352,34 +352,16 @@ export class HostPoster implements SessionObserver {
      * other. Tried a few times and then left: the backend ends a start that never opens by itself, only without the phrase. Never throws.
      */
     public async worktreeFailed(sessionId: string, reason: string): Promise<void> {
-        for (let attempt = 1; attempt <= WORKTREE_FAILED_ATTEMPTS; attempt += 1) {
-            const deviceId = this.options.deviceId();
+        await this.postStartReport(sessionId, { kind: "worktree_failed", reason: reason.slice(0, 200) });
+    }
 
-            if (deviceId === undefined || this.stopped) {
-                return;
-            }
-
-            const payload = JSON.stringify({ deviceId, events: [{ kind: "worktree_failed", reason: reason.slice(0, 200) }], issuedAt: this.now(), kind: "turn", sessionId, v: 1 });
-            let result: PostResult;
-
-            try {
-                // eslint-disable-next-line no-await-in-loop -- one post at a time, each after the one before it failed
-                result = await this.request(payload);
-            } catch {
-                result = { kind: "retry" };
-            }
-
-            if (result.kind !== "retry") {
-                return;
-            }
-
-            if (attempt < WORKTREE_FAILED_ATTEMPTS) {
-                // eslint-disable-next-line no-await-in-loop -- the wait between two tries
-                await new Promise((resolve) => {
-                    setTimeout(resolve, jitteredBackoff(attempt, () => this.random()));
-                });
-            }
-        }
+    /**
+     * Tells the backend the agent could not start because it is signed out on this computer, so the chat says that instead of "this session has ended".
+     * Only the fixed code leaves: never the agent's own words. A turn-less post like {@link worktreeFailed}, tried a few times and then left (a backend
+     * that does not know the event refuses it whole, and the start already ends there by itself). Never throws.
+     */
+    public async agentSignedOut(sessionId: string): Promise<void> {
+        await this.postStartReport(sessionId, { code: "agent_signed_out", kind: "start_failed" });
     }
 
     public sessionOpened(sessionId: string, info: HostSessionInfo, threadId?: string): void {
@@ -1332,5 +1314,37 @@ export class HostPoster implements SessionObserver {
 
     private random(): number {
         return (this.options.random ?? Math.random)();
+    }
+
+    /** One turn-less start report, tried a few times (`worktreeFailed`, `agentSignedOut`). */
+    private async postStartReport(sessionId: string, event: { code: "agent_signed_out"; kind: "start_failed" } | { kind: "worktree_failed"; reason: string }): Promise<void> {
+        for (let attempt = 1; attempt <= WORKTREE_FAILED_ATTEMPTS; attempt += 1) {
+            const deviceId = this.options.deviceId();
+
+            if (deviceId === undefined || this.stopped) {
+                return;
+            }
+
+            const payload = JSON.stringify({ deviceId, events: [event], issuedAt: this.now(), kind: "turn", sessionId, v: 1 });
+            let result: PostResult;
+
+            try {
+                // eslint-disable-next-line no-await-in-loop -- one post at a time, each after the one before it failed
+                result = await this.request(payload);
+            } catch {
+                result = { kind: "retry" };
+            }
+
+            if (result.kind !== "retry") {
+                return;
+            }
+
+            if (attempt < WORKTREE_FAILED_ATTEMPTS) {
+                // eslint-disable-next-line no-await-in-loop -- the wait between two tries
+                await new Promise((resolve) => {
+                    setTimeout(resolve, jitteredBackoff(attempt, () => this.random()));
+                });
+            }
+        }
     }
 }
