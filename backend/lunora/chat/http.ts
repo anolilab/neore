@@ -37,6 +37,7 @@ import { chargeDailyLimit, type DailyLimitKind, refundDailyLimit } from "./lib/d
 import { NO_SERVICE_FETCH } from "../lib/services";
 import getAgent from "./lib/get-agent";
 import { capTitlePrompt, fileOnlyPromptPart, imagePromptPart } from "./lib/first-user-prompt";
+import { mediaPromptTexts, refuseUnsafeMediaPrompt, savedPromptText } from "./lib/media-prompt-safety";
 import type { StartTitleJob } from "./lib/start-title-jobs";
 import { mediaThreadTitle, startTitleJobs } from "./lib/start-title-jobs";
 import {
@@ -778,6 +779,21 @@ export const runChatStart = async (
         return Response.json({ error: "User ID not found" }, { status: 401 });
     }
 
+    // An image or video prompt goes to the provider's own client, not through a model call the gateway would check: its text is
+    // checked here, first, before any claim, file attach, save or charge below (`lib/media-prompt-safety.ts`). A guest's model is pinned
+    // to text, and a held guest note is refused for a media model below with its own code (its text is the note's, not the body's), so
+    // neither is asked about. A regenerate carries no prompt: `/chat/media` checks the saved one.
+    if (
+        body.guestMessageId === undefined &&
+        sendContentTypeOf(user.isAnonymous === true ? ANONYMOUS_FREE_MODEL : resolveRetiredModelId(body.model)) !== "text"
+    ) {
+        const unsafe = await refuseUnsafeMediaPrompt(context, mediaPromptTexts({ negativePrompt: body.negativePrompt, prompt: body.prompt }));
+
+        if (unsafe) {
+            return unsafe;
+        }
+    }
+
     // The thread's shard: the caller's own, or — in a thread shared with them —
     // its owner's, where the thread, its messages and this run's stream live.
     // Everything below runs there.
@@ -914,6 +930,13 @@ const guestNoteRefused = (reason: keyof typeof GUEST_NOTE_REFUSALS): Response =>
     return Response.json({ error, message }, { status });
 };
 
+/** What a send to `modelId` makes: an image, a video, or (every other model, music and speech included) a text run. */
+const sendContentTypeOf = (modelId: string): "image" | "text" | "video" => {
+    const mode = MODEL_LOOKUP.get(modelId)?.mode;
+
+    return mode === "image" || mode === "video" ? mode : "text";
+};
+
 const runChatStartOnShard = async (
     context: HttpActionCtx,
     body: ChatStartBody,
@@ -946,13 +969,7 @@ const runChatStartOnShard = async (
 
     // Determine content type
     const modelDefinition = MODEL_LOOKUP.get(effectiveModel);
-    let contentType: "image" | "text" | "video" = "text";
-
-    if (modelDefinition?.mode === "image") {
-        contentType = "image";
-    } else if (modelDefinition?.mode === "video") {
-        contentType = "video";
-    }
+    const contentType = sendContentTypeOf(effectiveModel);
 
     // Music and speech models make no chat reply and no image or video: a text run on one has no agent to build (`getAgent` refuses it), so it is
     // refused here with its reason rather than as a server error.
@@ -2717,6 +2734,20 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
     // The reply would come from a cloud model, in a thread the desktop owns.
     if (access.hostRun) {
         return hostRunThreadResponse();
+    }
+
+    // The prompt the job will give the provider is the saved message's, and the negative prompt is this request's. Checked before the
+    // references are resolved (their claims) and before the charge: a refused prompt costs nothing and queues nothing. A guest never
+    // reaches a paid call (refused below), so it is not asked about either.
+    if (user.isAnonymous !== true) {
+        const unsafe = await refuseUnsafeMediaPrompt(
+            context,
+            mediaPromptTexts({ negativePrompt: streamingConfig.negativePrompt, prompt: savedPromptText(message) }),
+        );
+
+        if (unsafe) {
+            return unsafe;
+        }
     }
 
     // Every reference is one of two kinds, each checked before any job is queued. A `msg:` id names an image of THIS chat's own

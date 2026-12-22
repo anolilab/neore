@@ -72,8 +72,9 @@ let harness: ReturnType<typeof lunoraTest>;
 
 const httpContext = () => {
     const runners = {
+        // The prompt check of a media send (`lib/media-prompt-safety.ts`): clean here.
         runAction: async () => {
-            throw new Error("no actions here");
+            return { verdict: "clean" };
         },
         runMutation: async (ref: never, args: never) => await harness.run(async (ctx: any) => await ctx.runMutation(ref, args)),
         runQuery: async (ref: never, args: never) => {

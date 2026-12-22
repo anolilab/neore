@@ -53,3 +53,34 @@ describe("content safety — the /internal/model/proxy enforcement point", () =>
         expect(text).toContain("ZodError");
     });
 });
+
+describe("content safety — /internal/content-safety, the check for text no model call carries", () => {
+    const screen = async (text: string) => {
+        const request = makeInternalRequest("POST", "/internal/content-safety", JSON.stringify({ messages: [{ content: text, role: "user" }] }));
+        const context = createMockContext();
+        const response = await app.fetch(request, bindingEnv(createMockEnv()), context as unknown as ExecutionContext);
+
+        await context.flush();
+
+        return response;
+    };
+
+    it("is mounted in the app: a flagged prompt is refused, a clean one answered 204", async () => {
+        const flagged = await screen("well damn, a cat");
+        const clean = await screen("a cat on a windowsill");
+
+        expect(flagged.status).toBe(400);
+        expect(((await flagged.json()) as { error: string }).error).toBe("BANNED_CONTENT");
+        expect(clean.status).toBe(204);
+    });
+
+    it("answers 404 to an internet caller", async () => {
+        const request = makeInternalRequest("POST", "/internal/content-safety", JSON.stringify({ messages: [{ content: "a cat", role: "user" }] }));
+        const context = createMockContext();
+        const response = await app.fetch(request, createMockEnv(), context as unknown as ExecutionContext);
+
+        await context.flush();
+
+        expect(response.status).toBe(404);
+    });
+});

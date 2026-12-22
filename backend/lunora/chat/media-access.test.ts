@@ -35,11 +35,16 @@ const post = (body: Record<string, unknown>) =>
     });
 
 describe("/chat/media on a shared thread", () => {
+    let runAction: ReturnType<typeof vi.fn>;
     let runQuery: ReturnType<typeof vi.fn>;
     let runMutation: ReturnType<typeof vi.fn>;
 
     beforeEach(() => {
         currentUser.value = { _id: COLLABORATOR, isAnonymous: false };
+        // The prompt check of a media send (`lib/media-prompt-safety.ts`): clean here.
+        runAction = vi.fn(async () => {
+            return { verdict: "clean" };
+        });
         runMutation = vi.fn(async () => {
             return { ok: false };
         });
@@ -51,7 +56,7 @@ describe("/chat/media on a shared thread", () => {
     it("refuses an author who no longer has write access, before charging anything", async () => {
         runQuery.mockResolvedValueOnce({ outcome: "denied" });
 
-        const response = await mediaGenerationHttpAction({ runMutation, runQuery } as never, post({ threadId: THREAD_ID }));
+        const response = await mediaGenerationHttpAction({ runAction, runMutation, runQuery } as never, post({ threadId: THREAD_ID }));
 
         expect(response.status).toBe(403);
         expect(runQuery).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ level: "write", threadId: THREAD_ID, userId: COLLABORATOR }));
@@ -59,7 +64,7 @@ describe("/chat/media on a shared thread", () => {
     });
 
     it("refuses a body threadId that is not the message's thread", async () => {
-        const response = await mediaGenerationHttpAction({ runMutation, runQuery } as never, post({ threadId: OTHER_THREAD_ID }));
+        const response = await mediaGenerationHttpAction({ runAction, runMutation, runQuery } as never, post({ threadId: OTHER_THREAD_ID }));
 
         expect(response.status).toBe(400);
         expect(runMutation).not.toHaveBeenCalled();
@@ -68,7 +73,7 @@ describe("/chat/media on a shared thread", () => {
     it("refuses a thread a paired computer runs, before charging anything", async () => {
         runQuery.mockResolvedValueOnce({ hostRun: true, outcome: "ok" });
 
-        const response = await mediaGenerationHttpAction({ runMutation, runQuery } as never, post({ threadId: THREAD_ID }));
+        const response = await mediaGenerationHttpAction({ runAction, runMutation, runQuery } as never, post({ threadId: THREAD_ID }));
 
         expect(response.status).toBe(409);
         expect(runMutation).not.toHaveBeenCalled();
@@ -77,7 +82,7 @@ describe("/chat/media on a shared thread", () => {
     it("goes on to the daily charge for the author with write access (control)", async () => {
         runQuery.mockResolvedValueOnce({ outcome: "ok", ownerId: OWNER });
 
-        const response = await mediaGenerationHttpAction({ runMutation, runQuery } as never, post({ threadId: THREAD_ID }));
+        const response = await mediaGenerationHttpAction({ runAction, runMutation, runQuery } as never, post({ threadId: THREAD_ID }));
 
         // The stubbed charge refuses, so the route stops at the daily limit — past the access check.
         expect(response.status).toBe(403);
@@ -89,7 +94,7 @@ describe("/chat/media on a shared thread", () => {
         currentUser.value = { _id: OWNER, isAnonymous: false };
         runQuery.mockResolvedValueOnce({ outcome: "ok", ownerId: OWNER });
 
-        const response = await mediaGenerationHttpAction({ runMutation, runQuery } as never, post({ threadId: THREAD_ID }));
+        const response = await mediaGenerationHttpAction({ runAction, runMutation, runQuery } as never, post({ threadId: THREAD_ID }));
 
         expect(await response.json()).toMatchObject({ error: "DAILY_IMAGE_LIMIT_REACHED" });
         expect(runMutation).toHaveBeenCalledOnce();
@@ -99,7 +104,7 @@ describe("/chat/media on a shared thread", () => {
         currentUser.value = { _id: OTHER_COLLABORATOR, isAnonymous: false };
         runQuery.mockResolvedValueOnce({ outcome: "ok", ownerId: OWNER });
 
-        const response = await mediaGenerationHttpAction({ runMutation, runQuery } as never, post({ threadId: THREAD_ID }));
+        const response = await mediaGenerationHttpAction({ runAction, runMutation, runQuery } as never, post({ threadId: THREAD_ID }));
 
         expect(response.status).toBe(403);
         expect(await response.json()).toStrictEqual({ error: "Forbidden" });

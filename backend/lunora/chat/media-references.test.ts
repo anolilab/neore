@@ -64,6 +64,10 @@ const send = async (referenceIds: string[], referenceImages: string[]) => {
         forShard: () => {
             return { runQuery: gateQuery };
         },
+        // The prompt check of a media send (`lib/media-prompt-safety.ts`): clean here.
+        runAction: async () => {
+            return { verdict: "clean" };
+        },
         runMutation: vi.fn(),
         runQuery,
         storage: { getSignedUrl },

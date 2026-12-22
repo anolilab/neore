@@ -27,12 +27,12 @@ vi.mock("@/features/chat/core/hooks/use-pending-send", () => {
 });
 
 const answer = vi.hoisted(() => {
-    return { status: 200 };
+    return { body: undefined as Record<string, unknown> | undefined, status: 200 };
 });
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async () => {
     if (answer.status !== 200) {
-        return Response.json({ error: "boom", message: "The server said no" }, { status: answer.status });
+        return Response.json(answer.body ?? { error: "boom", message: "The server said no" }, { status: answer.status });
     }
 
     return Response.json(
@@ -104,6 +104,7 @@ const COMPOSER_IMAGE = { aspectRatio: "1:1", numImages: 3, quality: "standard" }
 const DIALOG_IMAGE = { aspectRatio: "16:9", numImages: 2, quality: "hd", style: "anime" } as const;
 
 beforeEach(() => {
+    answer.body = undefined;
     answer.status = 200;
     fetchMock.mockClear();
     handleError.mockClear();
@@ -207,6 +208,67 @@ describe("the composer's own send is unchanged", () => {
 
     it("hands the draft back after a refusal and shows the chat's banner", async () => {
         answer.status = 500;
+
+        await runSendMessage(makeEnv(), "a half-written thought");
+
+        expect(handleError).toHaveBeenCalledOnce();
+        expect(useChatUIStore.getState().composerText).toBe("a half-written thought");
+    });
+});
+
+/**
+ * The server checks a media prompt like a text one (`backend/lunora/chat/lib/media-prompt-safety.ts`): a flagged prompt is the 400
+ * `BANNED_CONTENT` the text path answers, and a check that cannot be made is a retryable 503. Both end the send before anything is saved.
+ */
+const BANNED = { error: "BANNED_CONTENT", message: "Your message contains inappropriate content that cannot be sent." };
+const UNAVAILABLE = {
+    error: "PROMPT_CHECK_UNAVAILABLE",
+    message: "We could not check your prompt right now. Nothing was charged. Please try again in a moment.",
+};
+const DIALOG_RUN = { media: { imageSettings: { ...DIALOG_IMAGE }, references: [], videoSettings: undefined } };
+
+describe("a media prompt the server refuses", () => {
+    it("hands the composer's draft back with the content notice, as a text send does, and starts nothing", async () => {
+        answer.status = 400;
+        answer.body = BANNED;
+
+        const outcome = await runSendMessage(makeEnv(), "a half-written thought");
+
+        expect(outcome).toMatchObject({ refused: true, started: false });
+        expect(useChatUIStore.getState().composerText).toBe("a half-written thought");
+        expect(useChatUIStore.getState().composerBannedContent).toEqual({ message: BANNED.message, words: [] });
+        expect(handleError).not.toHaveBeenCalled();
+        expect(kickOffMedia).not.toHaveBeenCalled();
+    });
+
+    it("tells the preview dialog's run the same words in its outcome, leaving the composer and its notice alone", async () => {
+        answer.status = 400;
+        answer.body = BANNED;
+
+        const outcome = await runSendMessage(makeEnv(), "a red kite", undefined, DIALOG_RUN);
+
+        expect(outcome.started).toBe(false);
+        expect(outcome.failure).toBe(BANNED.message);
+        expect(useChatUIStore.getState().composerBannedContent).toBeNull();
+        expect(useChatUIStore.getState().composerText).toBe("a half-written thought");
+        expect(handleError).not.toHaveBeenCalled();
+        expect(kickOffMedia).not.toHaveBeenCalled();
+    });
+
+    it("tells the dialog's run that the check was unavailable, in the server's words, so it can be run again", async () => {
+        answer.status = 503;
+        answer.body = UNAVAILABLE;
+
+        const outcome = await runSendMessage(makeEnv(), "a red kite", undefined, DIALOG_RUN);
+
+        expect(outcome.started).toBe(false);
+        expect(outcome.failure).toBe(UNAVAILABLE.message);
+        expect(kickOffMedia).not.toHaveBeenCalled();
+    });
+
+    it("shows the chat's banner for the composer's send when the check was unavailable, with the draft handed back", async () => {
+        answer.status = 503;
+        answer.body = UNAVAILABLE;
 
         await runSendMessage(makeEnv(), "a half-written thought");
 

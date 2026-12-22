@@ -214,6 +214,40 @@ The rules are in `backend/lunora/chat/AGENTS.md`; this is how they work and why.
   (`createThread`, `updateThread`, `getThreadMessages`, `getFullThreadForExport`, the `/chat/start` prompt save) pass `media`, so an image or
   video chat can be renamed, archived, listed and exported; every caller that runs a model keeps the refusal.
 
+## Media prompt check
+
+The rule is in `backend/lunora/chat/AGENTS.md`; this is the reasoning.
+
+- A chat's text reaches the gateway's content check (`contentSafetyMiddleware`, a banned-word dictionary scan of user-role text, 400
+  `BANNED_CONTENT`, no word echoed) on every model call, at `/internal/model/proxy`. The gateway's `/v1/chat*` routes only forward, so
+  the check was never theirs. An image, video or speech prompt makes no model call: the job hands it to the provider's own client
+  (`agent.options.mediaModel`, fal.ai direct requests), so nothing brought it to the check. Speech's `/internal/speech` states "no
+  content-safety pass" on purpose, because it voices a reply a model already wrote; a media speech send is typed text.
+- So the media sends ask first. `lib/media-prompt-safety.ts` posts the prompt and the negative prompt as user messages to the gateway's
+  `POST /internal/content-safety` (the middleware plus an empty 204). An HTTP action has no `ctx.services`, so the call is the internal
+  action `chat/media_prompt_safety.ts#screenMediaPrompt`, which answers a verdict and never throws. It runs in `runChatStart` right after
+  the sign-in, before `isSavedResend`, the file attach, the thread attach, the `clientMessageId` claim, the reference resolver and every
+  save or charge, and in `/chat/media` before `resolveMediaReferences` and `chargeDailyLimit`. Both entry points check: `/chat/media`
+  also serves a regenerate and "Run again", whose saved prompt `/chat/start` did not see, and is a route of its own.
+- Fail closed. A media send is a paid provider call; if the check were skipped when the gateway cannot answer, the check would be
+  optional. Anything but the gateway's 204 or its own `BANNED_CONTENT` 400 (a 404 from a gateway that has not shipped the route yet, a 5xx,
+  a timeout of 5 s, a throwing binding, a throwing action) is `unavailable`: 503 `PROMPT_CHECK_UNAVAILABLE`, `Retry-After: 5`, logged.
+  Nothing was saved, claimed or charged, so a retry is free. The gateway's `/v1/chat` relay replaces a 5xx body with a generic one in
+  production, so the person sees the generic server error there; the status stays retryable.
+- Not asked: an empty prompt, the tagged image placeholder (`savedPromptText`), a guest's held note (refused for a media model later,
+  with its own code), a text send (its text is checked on the model call), a regenerate through `/chat/start` (no prompt: `/chat/media`
+  checks the saved one), and any non-user text.
+- What it blocks is a dictionary of profanity, slurs and hate speech in every language, minus an allowlist of ordinary words. It does
+  not judge intent: an explicit prompt with no listed word passes, and the output NSFW classifier (`agent/nsfw-check.ts`, images only,
+  after the fact) is the backstop for stills. It is the same filter text chats get, no more.
+- Known limit: a prompt a model writes for the image or video tool (`chat/tools/image-generation.ts`, `video-generation.ts`,
+  `canvas-ai.ts`) and a prompt typed into a workflow node (`workflow/executor.ts`, `workflow/http.ts`, `workflow/media-args.ts`) call the
+  jobs directly and are not checked. The user's own message that led to a tool call was checked on the model call (user-role text), but
+  the model's tool arguments are assistant text, which the filter does not read. Closing it means calling `askGatewayAboutPrompt` from
+  those callers, with the same fail-closed rule, as its own change.
+- **Deploy order.** The backend asks a route the gateway adds, so the gateway ships first (or in the same deploy). A backend ahead of the
+  gateway fails every media send closed with the 503 above until the gateway is live; it never lets one through unchecked.
+
 ## Resending a send (`clientMessageId`)
 
 What `backend/lunora/chat/AGENTS.md` states as the rule, in detail:
