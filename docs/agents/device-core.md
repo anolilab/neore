@@ -316,7 +316,7 @@ not measured closed.
 ## The `apply_patch` arm
 
 An arm is a tool of the first-party agent that is off unless whoever starts the agent switches it on (`NEORE_AGENT_ARMS`, a comma
-list; `toolkit/mod.rs#Arms`). The eval adds it to the plan's environment after the core built the plan, as it adds the model, so the
+list; `agent/arms.rs#Arms`). The eval adds it to the spawn plan's environment after the core built the plan, as it adds the model, so the
 model, the folder and a person's own variables cannot set it, and nothing in the app sets it yet. A name the build does not know ends
 the start: an eval must not run the baseline under a feature's name. Each arm is kept only if the eval shows it pays (plan 046,
 rule 6); `s4a` adds `apply_patch` and is judged on the four `s4a` tasks.
@@ -342,3 +342,32 @@ name in another folder is never removed). A name taken since the check is not re
 in the middle leaves the files written so far (no journal); a file is emptied before it is written, so a disk that also fails the
 restore can lose it (the reply then names the files that could not be put back); a file another process changes between the check
 and the write is overwritten; planning a patch (up to 50 files) runs on the thread that serves the protocol, so a cancel waits for it.
+
+## The `s3a` arm
+
+Context that lasts a day, off unless `NEORE_AGENT_ARMS` names `s3a`; it adds no tool. `main` turns it into `Config::context_policy`
+(`acp::ContextPolicy`, whose numbers are this implementation's own, for the eval to tune) and `Config::cache`. Every threshold is a
+share of the **room**, the model's window less the `max_tokens` a request asks for, because a server that holds prompt and reply to
+the window together refuses a prompt over it.
+
+**Folding** (`acp/fold.rs`, `acp/compact.rs`). Past `fold_at` (60%) the tool results older than the last `keep_recent` (8) become a
+note: the tool's own title (`Tool::title`), the size and the first line. Failures (an error result, or a command whose result starts
+`exit code N`, N not 0) and results under 300 bytes are never folded. The stored history is not rewritten: the session keeps the
+position of each folded result (message and block; a call's id is not unique when a server sends none) and the note is put in place
+per request, so what is sent is the same bytes from call to call. A batch must give back 5% of the room, and one that does not is not
+tried again before a new result. After a fold or a compaction the reasoning blocks of the messages before it are not sent (a block
+is bound to the conversation before it, and a changed history is refused with a 400 on current models); those after it are.
+
+**Compaction.** Past `compact_at` (80%, after folding) `fold::plan_compact` says where to cut: before an assistant message, with at
+least `tail` (25%) of the room after it. The model writes a summary of the stored messages before the cut (no tools, nothing shown, at
+most a quarter of the window in output) and the history is replaced once by `[the lead, the messages after the cut]`. The lead keeps
+the summary and, when the cut removed it, the person's latest request as separate fields (`fold::Lead`), so a second compaction
+never nests a summary in a request. The swap is made only if every call still pairs with its result and it gives back 5% of the
+room; a reply that did not end the normal way (`Completion::clean_end`: the output limit, a refusal, a filter), an empty one, a failed
+call or a cancel leaves the history as it was, and no new attempt is made before 8 more messages. The summary call counts against the
+50 calls of a prompt and in the usage and cost.
+
+**Caching.** With the arm on, an Anthropic request marks the system prompt, the last tool and the last block of the last two messages
+(never a reasoning block). Tokens the provider's cache read or wrote are carried apart (`Usage::cache_read`, `cache_creation`) and
+priced at `NEORE_AGENT_CACHE_PRICE` (`<read>,<write>` dollars per million tokens) when given; otherwise at the input rate, and the
+usage update's `_meta` says so (`neore/costApproximate`) with the counts (`neore/cacheTokens`). The context meter counts them all.

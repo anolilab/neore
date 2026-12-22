@@ -107,17 +107,29 @@ pub fn respond(mut stream: TcpStream, reply: Reply, stop: &AtomicBool) {
 impl Mock {
     /// POSTs are answered in order; a GET of a model list is answered with one model.
     pub fn start(replies: Vec<Reply>) -> Mock {
+        let replies = Mutex::new(replies.into_iter().collect::<VecDeque<_>>());
+
+        Mock::start_with(move |_| {
+            replies.lock().unwrap().pop_front().unwrap_or(Reply::Error(
+                500,
+                r#"{"error":{"message":"the script is exhausted"}}"#,
+            ))
+        })
+    }
+
+    /// Every POST is answered by `answer`, which sees the request's body: a model whose reply depends on what it was sent.
+    pub fn start_with(answer: impl Fn(&Value) -> Reply + Send + Sync + 'static) -> Mock {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let posts = Arc::new(Mutex::new(Vec::new()));
         let stop = Arc::new(AtomicBool::new(false));
-        let replies = Arc::new(Mutex::new(replies.into_iter().collect::<VecDeque<_>>()));
+        let answer = Arc::new(answer);
         let (seen, halt) = (Arc::clone(&posts), Arc::clone(&stop));
 
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let (seen, replies, halt) =
-                    (Arc::clone(&seen), Arc::clone(&replies), Arc::clone(&halt));
+                let (seen, answer, halt) =
+                    (Arc::clone(&seen), Arc::clone(&answer), Arc::clone(&halt));
 
                 std::thread::spawn(move || {
                     let request = read_request(&stream);
@@ -130,12 +142,15 @@ impl Mock {
                         return;
                     }
 
-                    seen.lock().unwrap().push(request.body);
+                    // The answer is chosen, and the request recorded, under one lock: a script that counts what it accepted
+                    // must see the requests one at a time.
+                    let reply = {
+                        let mut seen = seen.lock().unwrap();
+                        let reply = answer(&request.body);
 
-                    let reply = replies.lock().unwrap().pop_front().unwrap_or(Reply::Error(
-                        500,
-                        r#"{"error":{"message":"the script is exhausted"}}"#,
-                    ));
+                        seen.push(request.body);
+                        reply
+                    };
 
                     respond(stream, reply, &halt);
                 });

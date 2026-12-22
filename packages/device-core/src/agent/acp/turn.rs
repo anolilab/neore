@@ -206,28 +206,42 @@ impl Agent {
             return;
         }
 
-        let default_context = self.cfg.default_context;
-        let fallback_price = self.cfg.price;
+        let size = self.window(turn);
+        let (fallback_price, cache_price) = (self.cfg.price, self.cfg.cache_price);
         let session = self.session(turn);
-        let entry = session
+        let price = session
             .models
             .iter()
             .find(|entry| entry.value == session.model)
-            .cloned();
-        let price = entry
-            .as_ref()
             .and_then(|entry| entry.price)
             .or(fallback_price);
         let mut update = json!({
             "sessionUpdate": "usage_update",
             "used": input + output,
-            "size": entry.and_then(|entry| entry.context).unwrap_or(default_context),
+            "size": size,
         });
 
-        // A cost is reported only where a price is known.
+        // A cost is reported only where a price is known. Tokens a provider's prompt cache served or took are counted in
+        // `input` (the context meter has them too) and priced apart: at the cache price where one is known, else at the
+        // input rate, which the update says.
         if let Some((per_input, per_output)) = price {
-            session.cost += input as f64 * per_input + output as f64 * per_output;
+            let usage = completion.usage;
+            let (read, write) = cache_price.unwrap_or((per_input, per_input));
+            let cached = usage.cache_read + usage.cache_creation;
+            let fresh = input.saturating_sub(cached);
+
+            session.cost += fresh as f64 * per_input
+                + usage.cache_read as f64 * read
+                + usage.cache_creation as f64 * write
+                + output as f64 * per_output;
             update["cost"] = json!({ "amount": session.cost, "currency": "USD" });
+
+            if cached > 0 && cache_price.is_none() {
+                update["_meta"] = json!({
+                    "neore/cacheTokens": { "read": usage.cache_read, "creation": usage.cache_creation },
+                    "neore/costApproximate": "cached tokens are priced at the input rate",
+                });
+            }
         }
 
         self.update(&turn.session.clone(), update);

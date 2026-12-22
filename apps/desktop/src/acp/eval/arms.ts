@@ -9,7 +9,7 @@
 import { reductionBarOf } from "./policy";
 import type { SetName } from "./tasks";
 
-/** The variable the agent reads the arms from (`device-core/src/agent/toolkit/mod.rs#Arms`). */
+/** The variable the agent reads the arms from (`device-core/src/agent/arms.rs#Arms`). */
 export const ARMS_VARIABLE = "NEORE_AGENT_ARMS";
 
 export const ARM_NAMES = ["s4a"] as const;

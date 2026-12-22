@@ -27,6 +27,8 @@ pub(super) struct Session {
     pub(super) history: Vec<Message>,
     pub(super) models: Arc<Vec<ModelEntry>>,
     pub(super) cost: f64,
+    /// What the arm `s3a` folded and when it gave up (empty without the arm).
+    pub(super) fold: FoldState,
 }
 
 pub(super) fn system_prompt(cwd: &str, mode: &str) -> String {
@@ -235,6 +237,7 @@ impl Agent {
             history: Vec::new(),
             models,
             cost: 0.0,
+            fold: FoldState::default(),
         };
         let result = json!({
             "sessionId": session_id,
@@ -312,6 +315,19 @@ impl Agent {
 
         self.out
             .send(json!({ "id": id, "result": { "configOptions": options } }));
+    }
+
+    /// The context size in tokens of the session's model, as the usage update reports it.
+    pub(super) fn window(&mut self, turn: &Turn) -> usize {
+        let default = self.cfg.default_context;
+        let session = self.session(turn);
+
+        session
+            .models
+            .iter()
+            .find(|entry| entry.value == session.model)
+            .and_then(|entry| entry.context)
+            .unwrap_or(default) as usize
     }
 
     pub(super) fn session(&mut self, turn: &Turn) -> &mut Session {

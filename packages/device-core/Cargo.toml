@@ -76,6 +76,12 @@ required-features = ["agent"]
 name = "agent_session"
 required-features = ["agent"]
 
+# The `s3a` arm over ACP: a long session against a model that refuses a prompt over its window, and the history sent
+# with no arm.
+[[test]]
+name = "agent_context"
+required-features = ["agent"]
+
 [[test]]
 name = "agent_hardening"
 required-features = ["agent"]

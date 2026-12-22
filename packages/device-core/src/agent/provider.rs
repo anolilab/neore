@@ -86,6 +86,8 @@ pub struct Request {
     pub tools: Vec<ToolSpec>,
     pub effort: Effort,
     pub max_tokens: u32,
+    /// Mark the stable prefix for the provider's prompt cache (arm `s3a`). Only a provider that has markers uses it.
+    pub cache: bool,
 }
 
 /// What a stream shows while it runs.
@@ -115,8 +117,13 @@ pub struct ToolCall {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Usage {
+    /// The whole request in tokens, what the provider read from its cache and wrote to it included.
     pub input: u64,
     pub output: u64,
+    /// Of `input`, the tokens read from the provider's prompt cache.
+    pub cache_read: u64,
+    /// Of `input`, the tokens written to the provider's prompt cache.
+    pub cache_creation: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -126,7 +133,15 @@ pub struct Completion {
     pub thinking: Vec<Block>,
     pub tool_calls: Vec<ToolCall>,
     pub stop: Stop,
+    /// The provider ended the reply the normal way (`end_turn`, `stop_sequence`, `stop`). `stop` folds a refusal, a filter
+    /// and a full context into `End`, which a turn treats as an end; a summary must not.
+    pub clean_end: bool,
     pub usage: Usage,
+}
+
+/// Whether a provider's own reason for ending a reply is a normal end.
+pub fn normal_end(reason: &str) -> bool {
+    matches!(reason, "end_turn" | "stop_sequence" | "stop")
 }
 
 impl Completion {
@@ -143,6 +158,17 @@ pub enum ProviderError {
     /// The request was larger than the model's context.
     ContextTooLong(String),
     Fatal(String),
+}
+
+impl ProviderError {
+    /// The words of the failure, whatever kind it was.
+    pub fn into_message(self) -> String {
+        let (ProviderError::Transient(message)
+        | ProviderError::ContextTooLong(message)
+        | ProviderError::Fatal(message)) = self;
+
+        message
+    }
 }
 
 /// A model a provider offers.
@@ -467,6 +493,57 @@ pub fn check_base_url(url: &str) -> Result<String, String> {
     Ok(url.trim_end_matches('/').to_owned())
 }
 
+/// A conversation of `pairs` tool calls with a reasoning block, an error result and a closing exchange: what the request
+/// tests of both providers and of the context management send.
+#[cfg(test)]
+pub(super) fn long_conversation(pairs: usize, result: &str) -> Vec<Message> {
+    let mut messages = vec![Message {
+        role: Role::User,
+        blocks: vec![Block::Text("fix the tests".into())],
+    }];
+
+    for index in 0..pairs {
+        let mut blocks = vec![];
+
+        if index == 0 {
+            blocks.push(Block::Thinking {
+                text: "look first".into(),
+                signature: "sig".into(),
+            });
+        }
+
+        blocks.push(Block::Text(format!("step {index}")));
+        blocks.push(Block::ToolUse {
+            id: format!("call{index}"),
+            name: "read_file".into(),
+            input: serde_json::json!({ "path": format!("src/f{index}.rs") }),
+        });
+        messages.push(Message {
+            role: Role::Assistant,
+            blocks,
+        });
+        messages.push(Message {
+            role: Role::User,
+            blocks: vec![Block::ToolResult {
+                id: format!("call{index}"),
+                content: result.to_owned(),
+                is_error: index == 1,
+            }],
+        });
+    }
+
+    messages.push(Message {
+        role: Role::Assistant,
+        blocks: vec![Block::Text("done".into())],
+    });
+    messages.push(Message {
+        role: Role::User,
+        blocks: vec![Block::Text("thanks, now the docs".into())],
+    });
+
+    messages
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -496,6 +573,26 @@ mod tests {
             "a piece of the key is left: {message}"
         );
         assert!(message.starts_with("xxxx"));
+    }
+
+    #[test]
+    fn only_a_normal_end_is_a_clean_one() {
+        for reason in ["end_turn", "stop_sequence", "stop"] {
+            assert!(normal_end(reason), "{reason}");
+        }
+
+        for reason in [
+            "refusal",
+            "model_context_window_exceeded",
+            "content_filter",
+            "max_tokens",
+            "length",
+            "tool_use",
+            "tool_calls",
+            "pause_turn",
+        ] {
+            assert!(!normal_end(reason), "{reason}");
+        }
     }
 
     #[test]

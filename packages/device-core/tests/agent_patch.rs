@@ -30,7 +30,10 @@ fn armed(root: &Path) -> Arc<Toolkit> {
     Toolkit::with_arms(
         policy(root).resolve(),
         Scrubber::default(),
-        Arms { s4a: true },
+        Arms {
+            s4a: true,
+            ..Arms::default()
+        },
     )
 }
 

@@ -6,9 +6,9 @@ use std::sync::atomic::AtomicBool;
 use serde_json::{json, Value};
 
 use super::provider::{
-    check_base_url, fetch_models, http_agent, incomplete, send, stream_events, Block, Completion,
-    Delta, Effort, Limits, ModelInfo, Provider, ProviderError, Request, Role, Stop, ToolCall,
-    Usage,
+    check_base_url, fetch_models, http_agent, incomplete, normal_end, send, stream_events, Block,
+    Completion, Delta, Effort, Limits, ModelInfo, Provider, ProviderError, Request, Role, Stop,
+    ToolCall, Usage,
 };
 
 pub const DEFAULT_BASE_URL: &str = "https://api.openai.com/v1";
@@ -155,6 +155,7 @@ impl Provider for OpenAi {
         let mut text = String::new();
         let mut tools: BTreeMap<u64, ToolCall> = BTreeMap::new();
         let mut finish = None;
+        let mut clean_end = false;
         let mut usage = Usage::default();
 
         stream_events(body, abort, &secrets, emit, |data, emit| {
@@ -167,6 +168,10 @@ impl Provider for OpenAi {
                     .get("completion_tokens")
                     .and_then(Value::as_u64)
                     .unwrap_or(usage.output);
+                usage.cache_read = used
+                    .pointer("/prompt_tokens_details/cached_tokens")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(usage.cache_read);
             }
 
             let Some(choice) = data.pointer("/choices/0") else {
@@ -216,6 +221,7 @@ impl Provider for OpenAi {
             }
 
             if let Some(reason) = choice.get("finish_reason").and_then(Value::as_str) {
+                clean_end = normal_end(reason);
                 finish = Some(match reason {
                     "tool_calls" | "function_call" => Stop::ToolUse,
                     "length" => Stop::Length,
@@ -245,6 +251,7 @@ impl Provider for OpenAi {
                 })
                 .collect(),
             stop,
+            clean_end,
             usage,
         })
     }
@@ -290,6 +297,28 @@ mod tests {
     use super::super::provider::Message;
     use super::*;
 
+    /// What a request was before the context arm existed, byte for byte: the arm off must send exactly this.
+    #[test]
+    fn the_request_body_without_the_context_arm_is_what_it_always_was() {
+        let request = Request {
+            model: "m".into(),
+            system: "sys".into(),
+            messages: crate::agent::provider::long_conversation(3, "result text"),
+            tools: vec![crate::agent::provider::ToolSpec {
+                name: "read_file".into(),
+                description: "reads".into(),
+                schema: json!({ "type": "object" }),
+            }],
+            effort: Effort::Low,
+            max_tokens: 4_096,
+            cache: false,
+        };
+
+        assert_eq!(request_body(&request).to_string(), GOLDEN_BODY);
+    }
+
+    const GOLDEN_BODY: &str = r#"{"max_completion_tokens":4096,"messages":[{"content":"sys","role":"system"},{"content":"fix the tests","role":"user"},{"content":"step 0","role":"assistant","tool_calls":[{"function":{"arguments":"{\"path\":\"src/f0.rs\"}","name":"read_file"},"id":"call0","type":"function"}]},{"content":"result text","role":"tool","tool_call_id":"call0"},{"content":"step 1","role":"assistant","tool_calls":[{"function":{"arguments":"{\"path\":\"src/f1.rs\"}","name":"read_file"},"id":"call1","type":"function"}]},{"content":"Error: result text","role":"tool","tool_call_id":"call1"},{"content":"step 2","role":"assistant","tool_calls":[{"function":{"arguments":"{\"path\":\"src/f2.rs\"}","name":"read_file"},"id":"call2","type":"function"}]},{"content":"result text","role":"tool","tool_call_id":"call2"},{"content":"done","role":"assistant"},{"content":"thanks, now the docs","role":"user"}],"model":"m","reasoning_effort":"low","stream":true,"stream_options":{"include_usage":true},"tools":[{"function":{"description":"reads","name":"read_file","parameters":{"type":"object"}},"type":"function"}]}"#;
+
     #[test]
     fn a_tool_result_is_a_message_of_its_own() {
         let request = Request {
@@ -316,6 +345,7 @@ mod tests {
             tools: vec![],
             effort: Effort::Medium,
             max_tokens: 100,
+            cache: false,
         };
         let body = request_body(&request);
         let messages = body["messages"].as_array().unwrap();

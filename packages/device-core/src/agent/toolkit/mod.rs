@@ -20,6 +20,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use super::acp::ContextFn;
+use super::arms::Arms;
 use super::context::session_context;
 use super::provider::ToolSpec;
 use super::secrets::{looks_secret, Scrubber};
@@ -97,40 +98,6 @@ impl Reading {
         self.seen
             && !self.blocked
             && (self.total_lines == 0 || self.covered == [(1, self.total_lines)])
-    }
-}
-
-/// Tools that are off unless whoever starts the agent switches them on: each one is an arm of the eval, kept only if the
-/// eval shows it pays. **Every switch is off in `Arms::default()`, and then the tool list is the five tools above, exactly.**
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Arms {
-    /// `apply_patch`: several files changed in one call, all or none.
-    pub s4a: bool,
-}
-
-impl Arms {
-    /// The agent's variable that names the arms, a comma list. The starter sets it (the eval adds it to the plan's
-    /// environment, as it adds the model); the model and the folder cannot.
-    pub const VARIABLE: &'static str = "NEORE_AGENT_ARMS";
-
-    /// The arms a list names. An arm this build does not know is an error, so a misspelt name cannot leave an eval
-    /// running the baseline under the feature's name.
-    pub fn parse(list: Option<&str>) -> Result<Arms, String> {
-        let mut arms = Arms::default();
-
-        for name in list
-            .unwrap_or("")
-            .split(',')
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
-        {
-            match name {
-                "s4a" => arms.s4a = true,
-                other => return Err(format!("{}: no arm named {other}", Self::VARIABLE)),
-            }
-        }
-
-        Ok(arms)
     }
 }
 
@@ -863,14 +830,20 @@ mod tests {
                 .len(),
             5
         );
-        assert_eq!(names(Arms { s4a: true }), with_patch);
-    }
-
-    #[test]
-    fn an_arm_list_is_read_strictly() {
-        assert_eq!(Arms::parse(None), Ok(Arms::default()));
-        assert_eq!(Arms::parse(Some("")), Ok(Arms::default()));
-        assert_eq!(Arms::parse(Some(" s4a , ")), Ok(Arms { s4a: true }));
-        assert!(Arms::parse(Some("s4a,s9z")).unwrap_err().contains("s9z"));
+        assert_eq!(
+            names(Arms {
+                s4a: true,
+                ..Arms::default()
+            }),
+            with_patch
+        );
+        // The context arm adds no tool: with it on the list is still the five.
+        assert_eq!(
+            names(Arms {
+                s3a: true,
+                ..Arms::default()
+            }),
+            five
+        );
     }
 }

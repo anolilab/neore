@@ -1,0 +1,65 @@
+//! The arms of the eval: features of the agent that are OFF unless whoever starts it names them in `NEORE_AGENT_ARMS`.
+//! Each is kept only if the eval shows it pays. **With every switch off (`Arms::default()`) the agent is as it was:** the
+//! tool list is the five tools of `toolkit`, and the history is sent as it is stored (tests pin both).
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Arms {
+    /// `apply_patch`: several files changed in one call, all or none.
+    pub s4a: bool,
+    /// Context that lasts a day: folding and compaction of a long conversation, and prompt-cache markers. It adds no tool;
+    /// `main` turns it into `Config::context_policy` and `Config::cache`.
+    pub s3a: bool,
+}
+
+impl Arms {
+    /// The agent's variable that names the arms, a comma list. The starter sets it (the eval adds it to the spawn plan's
+    /// environment, as it adds the model); the model and the folder cannot.
+    pub const VARIABLE: &'static str = "NEORE_AGENT_ARMS";
+
+    /// The arms a list names. An arm this build does not know is an error, so a misspelt name cannot leave an eval
+    /// running the baseline under the feature's name.
+    pub fn parse(list: Option<&str>) -> Result<Arms, String> {
+        let mut arms = Arms::default();
+
+        for name in list
+            .unwrap_or("")
+            .split(',')
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+        {
+            match name {
+                "s4a" => arms.s4a = true,
+                "s3a" => arms.s3a = true,
+                other => return Err(format!("{}: no arm named {other}", Self::VARIABLE)),
+            }
+        }
+
+        Ok(arms)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_arm_list_is_read_strictly() {
+        assert_eq!(Arms::parse(None), Ok(Arms::default()));
+        assert_eq!(Arms::parse(Some("")), Ok(Arms::default()));
+        assert_eq!(
+            Arms::parse(Some(" s4a , ")),
+            Ok(Arms {
+                s4a: true,
+                ..Arms::default()
+            })
+        );
+        assert_eq!(
+            Arms::parse(Some("s3a,s4a")),
+            Ok(Arms {
+                s3a: true,
+                s4a: true
+            })
+        );
+        assert!(Arms::parse(Some("s4a,s9z")).unwrap_err().contains("s9z"));
+    }
+}

@@ -31,9 +31,10 @@
 //! | `OPENAI_BASE_URL` | its address, default `https://api.openai.com/v1`; set alone (no key) for a local or LAN server |
 //! | `NEORE_AGENT_MODEL` | a model id, `anthropic:<id>` or `openai:<id>` (a bare id when one provider is set up), for a provider with no list-models call; it leads the list |
 //! | `NEORE_AGENT_PRICE` | `<input>,<output>` US dollars per million tokens: the only price a cost is computed from when the provider's list gives none |
+//! | `NEORE_AGENT_CACHE_PRICE` | `<read>,<write>` US dollars per million tokens for what a provider's prompt cache serves and takes: without it, cached tokens are priced at the input rate and the usage update says so |
 //! | `NEORE_AGENT_CONTEXT` | the context size in tokens reported when the provider's list gives none (default 128000) |
 //! | `NEORE_AGENT_RECORD` | a file to which every request and reply is written as JSON lines, scrubbed ([`replay`]) |
-//! | `NEORE_AGENT_ARMS` | a comma list of tool arms to switch on, none by default (`s4a`: `apply_patch`); an unknown name ends the start. Set by whoever starts the agent: the eval |
+//! | `NEORE_AGENT_ARMS` | a comma list of arms to switch on, none by default (`s4a`: `apply_patch`; `s3a`: folding, compaction and prompt-cache markers, `acp/fold.rs`); an unknown name ends the start. Set by whoever starts the agent: the eval |
 //!
 //! Without a provider the handshake still works and `session/new` fails with the ACP code `-32000` (signed out). A base
 //! URL with a login, a query or a fragment is refused at start, and its text is never printed. A provider's error
@@ -45,6 +46,7 @@
 
 mod acp;
 mod anthropic;
+mod arms;
 mod context;
 mod git;
 mod harden;
@@ -68,8 +70,9 @@ use crate::launch;
 use secrets::{read_preamble, Vars};
 
 // What the binary and the tests use; the rest stays inside.
-pub use acp::{read_outcome, run, Config, Outcome};
+pub use acp::{read_outcome, run, Config, ContextPolicy, Outcome};
 pub use anthropic::Anthropic;
+pub use arms::Arms;
 pub use git::{branch as git_branch, hardened as git_hardened};
 pub use openai::OpenAi;
 pub use provider::{Limits, ToolSpec};
@@ -77,8 +80,25 @@ pub use replay::Recording;
 #[cfg(any(test, feature = "test-support"))]
 pub use replay::Replay;
 pub use secrets::Scrubber;
-pub use toolkit::{Arms, Toolkit};
+pub use toolkit::Toolkit;
 pub use tools::{Ctx, Preview, Shown, Tool};
+
+/// Two prices in US dollars per million tokens (`shape` names them), as dollars per token.
+fn per_million(name: &str, shape: &str, text: &str) -> Result<(f64, f64), String> {
+    let (first, second) = text
+        .split_once(',')
+        .ok_or_else(|| format!("{name}: expected {shape}"))?;
+    let per_token = |text: &str| {
+        text.trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|value| value.is_finite() && *value >= 0.0)
+            .map(|value| value / 1_000_000.0)
+            .ok_or_else(|| format!("{name}: expected two numbers"))
+    };
+
+    Ok((per_token(first)?, per_token(second)?))
+}
 
 /// The configuration the process's variables describe.
 fn config_from(vars: &Vars) -> Result<Config, String> {
@@ -116,19 +136,19 @@ fn config_from(vars: &Vars) -> Result<Config, String> {
     config.typed_model = variable("NEORE_AGENT_MODEL");
 
     if let Some(price) = variable("NEORE_AGENT_PRICE") {
-        let (input, output) = price
-            .split_once(',')
-            .ok_or("NEORE_AGENT_PRICE: expected <input>,<output>")?;
-        let per_token = |text: &str| {
-            text.trim()
-                .parse::<f64>()
-                .ok()
-                .filter(|value| value.is_finite() && *value >= 0.0)
-                .map(|value| value / 1_000_000.0)
-                .ok_or("NEORE_AGENT_PRICE: expected two numbers")
-        };
+        config.price = Some(per_million(
+            "NEORE_AGENT_PRICE",
+            "<input>,<output>",
+            &price,
+        )?);
+    }
 
-        config.price = Some((per_token(input)?, per_token(output)?));
+    if let Some(price) = variable("NEORE_AGENT_CACHE_PRICE") {
+        config.cache_price = Some(per_million(
+            "NEORE_AGENT_CACHE_PRICE",
+            "<read>,<write>",
+            &price,
+        )?);
     }
 
     if let Some(context) = variable("NEORE_AGENT_CONTEXT") {
@@ -268,6 +288,11 @@ pub fn main() -> ExitCode {
 
     config.tools = kit.tools();
     config.scrub = scrubber.clone();
+
+    if arms.s3a {
+        config.context_policy = Some(ContextPolicy::default());
+        config.cache = true;
+    }
 
     config.context = Some(kit.session_context_fn());
 

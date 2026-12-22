@@ -4,7 +4,9 @@
 //! tool is running. Each model call and each tool runs on a thread of its own and reports through the same channel.
 //! The main thread is the only writer of the output, so once a prompt is answered nothing more of that turn can be sent.
 
+mod compact;
 mod exec;
+mod fold;
 mod model;
 mod out;
 mod session;
@@ -22,11 +24,13 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 pub use self::exec::{read_outcome, Outcome};
+pub use self::fold::ContextPolicy;
+use self::fold::FoldState;
 use self::out::*;
 use self::session::*;
 use super::provider::{
     Block, Completion, Delta, Effort, Message, ModelInfo, Provider, ProviderError, Request, Role,
-    Stop,
+    Stop, ToolSpec,
 };
 use super::secrets::Scrubber;
 use super::tools::{self, Ctx, Preview, Shown, Tool, Tools};
@@ -67,6 +71,15 @@ pub struct Config {
     /// What a session is told besides the agent's own prompt, from the folder it was opened in (project instructions);
     /// called once, when the session opens.
     pub context: Option<ContextFn>,
+    /// Arm `s3a`: fold old tool results and compact the oldest messages. `None` (the default) sends the conversation
+    /// exactly as it is stored.
+    pub context_policy: Option<ContextPolicy>,
+    /// Mark the stable prefix of every request for the provider's prompt cache (arm `s3a`): a provider with no markers
+    /// ignores it.
+    pub cache: bool,
+    /// US dollars per token a provider charges for tokens read from its prompt cache and for tokens written to it. Where
+    /// it is not known, cached tokens are priced at the input rate and the usage update says so.
+    pub cache_price: Option<(f64, f64)>,
 }
 
 impl Config {
@@ -91,6 +104,9 @@ impl Config {
             price: None,
             scrub: Scrubber::default(),
             context: None,
+            context_policy: None,
+            cache: false,
+            cache_price: None,
         }
     }
 }

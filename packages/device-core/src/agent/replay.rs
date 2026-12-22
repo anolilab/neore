@@ -135,9 +135,11 @@ fn completion_from(value: &Value) -> Option<Completion> {
             "length" => Stop::Length,
             _ => return None,
         },
+        clean_end: !matches!(value.get("stop")?.as_str()?, "length"),
         usage: Usage {
             input: value.pointer("/usage/input")?.as_u64()?,
             output: value.pointer("/usage/output")?.as_u64()?,
+            ..Usage::default()
         },
     })
 }
