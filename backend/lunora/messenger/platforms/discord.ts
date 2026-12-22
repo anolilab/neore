@@ -31,6 +31,11 @@ interface DiscordAttachment {
 /** Discord's channel type of a one-to-one DM (a group DM is 3). */
 const DISCORD_DM_CHANNEL = 1;
 
+/** Interaction type of a slash command, the response type that answers it with a message, and the flag that shows it to the invoker only. */
+export const DISCORD_APPLICATION_COMMAND = 2;
+export const DISCORD_CHANNEL_MESSAGE_RESPONSE = 4;
+export const DISCORD_EPHEMERAL = 64;
+
 /** Discord Interaction payload (simplified) */
 interface DiscordInteraction {
     /** The partial channel the interaction came from; `type` 1 is a one-to-one DM, 3 a group DM. */

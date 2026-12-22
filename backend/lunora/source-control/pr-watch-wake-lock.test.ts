@@ -149,7 +149,8 @@ describe("making a chat shared while a wake turn holds it", () => {
                 async (ctx: any) =>
                     await insertThreadAccess(ctx, { grantedBy: OWNER, ownerId: OWNER, permission: "read", threadId: threadId as never, userId: "reader-1" }),
             );
-        const publish = async () => await harness.run(async (ctx: any) => await ctx.runMutation(updateThreadVisibility, { isPublic: true, threadId }));
+        const publish = async () =>
+            await harness.run(async (ctx: any) => await ctx.runMutation(updateThreadVisibility, { actorId: "test-actor", isPublic: true, threadId }));
         const message = { message: expect.stringContaining("pull request watch is writing") };
 
         await expect(grant()).rejects.toMatchObject(message);

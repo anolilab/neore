@@ -503,6 +503,12 @@ export const findOrCreateMessengerThread = internalMutation
             .first();
 
         if (existing && !existing.deleted) {
+            // A reply reads its tool setting from the thread's connection, so a chat that was paired again (a deleted
+            // connection's id is never reused) must follow the connection its messages now arrive on.
+            if (existing.messengerConnectionId !== messengerConnectionId) {
+                await ctx.db.patch("threads", existing._id, { messengerConnectionId });
+            }
+
             return { isNew: false, threadId: existing._id };
         }
 

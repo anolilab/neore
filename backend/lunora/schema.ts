@@ -1087,6 +1087,7 @@ export const schema = defineSchema({
                 userConnectors: r.many("userConnectors", { field: "connectorDefinitionId" }),
             };
         }),
+
     /**
      * The slot each periodic cron job last ran for (`lib/cron-schedule.ts`,
      * `crons.ts:cronTick`). One row per job name; claiming a slot is what makes
@@ -1240,7 +1241,6 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId", ["userId"])
         .index("by_alertPending", ["alertPending"]),
-
     // Ported 1:1 from the audit-history component schema. Read by
     // GDPR (`listUserActivity`, `getDocumentAtTime`) and the canvas version
     // history, so it is a real table rather than a write-only log.
@@ -2099,7 +2099,13 @@ export const schema = defineSchema({
         encryptedTokens: v.string(),
         hasRefreshToken: v.boolean(),
         lastError: v.optional(v.string()),
+        // Last time a run took a token from this grant, stamped at most once an hour (`connectors/lib/grant-runtime.ts`); the background refresh skips a grant nobody has used lately.
+        lastUsedAt: v.optional(v.number()),
         oauthClient: vOAuthClientRecord,
+        // When the background refresh last picked this grant up, so a failed attempt waits (`connectors/refresh-sweep.ts`).
+        refreshAttemptedAt: v.optional(v.number()),
+        // Until when one caller holds the right to exchange this grant's refresh token, so a run and the background refresh never both spend it (`connectors/store.ts#claimRefreshLease`).
+        refreshLeaseUntil: v.optional(v.number()),
         scopes: v.array(v.string()),
         serverName: v.string(),
         serverUrl: v.string(),
@@ -2433,6 +2439,7 @@ export const schema = defineSchema({
         .index("by_attemptedAt", ["attemptedAt"])
         .index("by_connectionId", ["connectionId"])
         .index("by_userId", ["userId"]),
+
     messengerConnections: defineTable({
         connectedAt: v.number(),
         // Set while the routines and tasks that named this connection are still being cleared after it was unpaired: it is not
@@ -2504,7 +2511,6 @@ export const schema = defineSchema({
         .index("by_userId_readAt_createdAt", ["userId", "readAt", "createdAt"])
         .index("by_userId_dedupeKey", ["userId", "dedupeKey"])
         .index("by_createdAt", ["createdAt"]),
-
     // One open connector OAuth flow. `state` is the SHA-256 of the value sent to
     // the provider; `flow` carries what completion needs (PKCE verifier and any
     // DCR client secret encrypted). Single-use: completion deletes the row.
@@ -3509,6 +3515,7 @@ export const schema = defineSchema({
         .index("key", ["key"])
         // `auth/rate-limit-sweep.ts` deletes rows past every limiter window.
         .index("by_lastRequest", ["lastRequest"]),
+
     /**
      * Backing table for `@lunora/ratelimit`'s `createDbStore`.
      *
@@ -3533,7 +3540,6 @@ export const schema = defineSchema({
         .index("by_key", ["key"])
         // `lib/rate-limit-sweep.ts` deletes rows past every limit's retention.
         .index("by_ts", ["ts"]),
-
     /**
      * A value the agent asked the user for with `requestSecret` (an API key, a token),
      * kept behind the opaque `ref` the agent sees. `encryptedValue` is BYOK-style
@@ -3756,6 +3762,65 @@ export const schema = defineSchema({
         .index("by_owner", ["ownerId"])
         .index("by_thread", ["threadId"])
         .index("by_user_and_thread", ["userId", "threadId"]),
+
+    /**
+     * What was shared, unshared or changed, and by whom (`sharing-history/record.ts`): one small immutable row per effect, fixed fields
+     * only. Ids, never names, titles, e-mail addresses, tokens or text. `.global()`: the readers cross users (an owner reads what a
+     * member did) and a row on the actor's shard would be out of the owner's reach. Written by `recordSharingEvent` after the effect, read
+     * by procedures that decide the viewer, pseudonymised by account erasure (`sharing-history/gdpr.ts`) and deleted after 24 months.
+     * `kind` is spelled out here because codegen reads columns only as written; `sharing-history/events.ts` pins it to its list.
+     */
+    sharingEvents: defineTable({
+        /** Who did it: a user id, `system` for an end nobody chose, or `deleted-user` once the account is erased. */
+        actorId: v.string(),
+        at: v.number(),
+        itemId: v.string(),
+        itemKind: v.union(v.literal("thread"), v.literal("skill"), v.literal("ruleFile")),
+        itemRef: v.optional(v.string()),
+        kind: v.union(
+            v.literal("thread.made_public"),
+            v.literal("thread.made_private"),
+            v.literal("thread.snapshot_created"),
+            v.literal("thread.snapshot_revoked"),
+            v.literal("thread.org_shared"),
+            v.literal("thread.org_unshared"),
+            v.literal("thread.invited"),
+            v.literal("thread.invite_revoked"),
+            v.literal("thread.invite_accepted"),
+            v.literal("thread.access_changed"),
+            v.literal("thread.access_removed"),
+            v.literal("skill.shared"),
+            v.literal("skill.unshared"),
+            v.literal("skill.access_changed"),
+            v.literal("skill.edited_by_other"),
+            v.literal("ruleFile.access_changed"),
+            v.literal("proposal.requested"),
+            v.literal("proposal.accepted"),
+            v.literal("proposal.rejected"),
+            v.literal("proposal.withdrawn"),
+            v.literal("proposal.stale"),
+            v.literal("proposal.expired"),
+        ),
+        /** Access levels, or a thread permission, before and after. */
+        levelFrom: v.optional(v.string()),
+        levelTo: v.optional(v.string()),
+        organizationId: v.optional(v.string()),
+        /** The item's owner at that time. */
+        ownerId: v.string(),
+        projectId: v.optional(v.string()),
+        proposalId: v.optional(v.string()),
+        /** Who it is about (the grantee); an id only. Never set on an invite, which has an e-mail address and no account yet. */
+        subjectId: v.optional(v.string()),
+        /** The writer ran as an administrator acting as the user. Never the administrator's id. */
+        viaAdmin: v.optional(v.boolean()),
+    })
+        .global()
+        .index("by_organization_and_at", ["organizationId", "at"])
+        .index("by_project_and_at", ["projectId", "at"])
+        .index("by_actor_and_at", ["actorId", "at"])
+        .index("by_subject_and_at", ["subjectId", "at"])
+        .index("by_owner_and_at", ["ownerId", "at"])
+        .index("by_at", ["at"]),
 
     /**
      * Sign-up invitations for `@lunora/auth`'s `inviteOnly()` plugin.
@@ -5358,6 +5423,10 @@ export const schema = defineSchema({
         metadata: v.optional(v.any()),
         oauthClient: v.optional(vOAuthClientRecord),
         organizationId: v.optional(v.string()),
+        // When the background refresh last picked this grant up, so a failed attempt waits (`connectors/refresh-sweep.ts`).
+        refreshAttemptedAt: v.optional(v.number()),
+        // Until when one caller holds the right to exchange this grant's refresh token, so a run and the background refresh never both spend it (`connectors/store.ts#claimRefreshLease`).
+        refreshLeaseUntil: v.optional(v.number()),
         scopes: v.array(v.string()),
         status: v.union(v.literal("connected"), v.literal("disconnected"), v.literal("expired"), v.literal("error")),
         tokenExpiresAt: v.optional(v.number()),

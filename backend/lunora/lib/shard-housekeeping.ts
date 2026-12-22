@@ -126,6 +126,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "pruneExpiredRunPrompts", ref: internal.triggers.functions.pruneExpiredRunPrompts },
     // References the agent was never able to spend within their 24 hours (`chat/request-secret.ts`).
     { name: "sweepRequestedSecrets", ref: internal.chat.request_secret.sweepRequestedSecrets },
+    // OAuth sign-ins about to expire are renewed before a run needs them (`connectors/refresh-sweep.ts`); behind a PostHog flag.
+    { name: "sweepConnectorRefresh", ref: internal.connectors.refresh_sweep.sweepConnectorRefresh },
     // Guest links past their 24 hours, with what guests left on them (`chat/guest-links.ts`).
     { name: "sweepGuestLinks", ref: internal.chat.guest_links.sweepGuestLinks },
     { name: "backfillUnindexedFileLinks", ref: internal.agent.file_link_backfill.backfillUnindexedFileLinks },

@@ -23,7 +23,7 @@
 import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import { internalAction } from "../_generated/server";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
@@ -31,6 +31,8 @@ import { digestCandidates, formatMemoryDigest, MEMORY_DIGEST_SOURCE_CHECKS, MEMO
 import { readBotLabels, readExportMemories } from "../memory/markdown-export";
 import { memoryLogger } from "../lib/logger";
 import { runHeadlessAgent } from "../chat/lib/headless-run";
+import type { ChatCommand } from "./lib/chat-commands";
+import { helpText, isPairedDirectChat, statusNotice, statusText } from "./lib/chat-commands";
 import type { Delivery } from "./lib/platform-media";
 import { requireKey } from "./lib/platform-media";
 import { MEMORY_DIGEST_FAILED_NOTICE } from "./lib/memory-command";
@@ -378,13 +380,24 @@ export const sendNotice = internalAction
     });
 
 /** Send a fixed text while the reply window is open; a failed send is logged and swallowed, as for a notice. */
-const sendFixedText = async (ctx: Pick<ActionCtx, "runQuery">, delivery: Delivery, userId: string, text: string): Promise<void> => {
+const sendFixedText = async (
+    ctx: Pick<ActionCtx, "runQuery">,
+    delivery: Delivery,
+    userId: string,
+    text: string,
+    stillValid?: () => Promise<boolean>,
+): Promise<void> => {
     if (!isReplyWindowOpen(delivery)) {
         return;
     }
 
     try {
         const messengerKeys = await ctx.runQuery(internal.auth.functions.getDecryptedMessengerKeysQuery, { userId });
+
+        // A pairing reset can land while the keys are read, so a command that must not reach a former chat checks again here.
+        if (stillValid && !(await stillValid())) {
+            return;
+        }
 
         await sendPlatformMessage(delivery, text, messengerKeys);
     } catch (error) {
@@ -425,28 +438,35 @@ export const memoryDigestText = async (ctx: Pick<ActionCtx, "runQuery">, userId:
     return formatMemoryDigest(rows, { bots, hiddenSources, maxChars: DIGEST_MAX_CHARS[platform], now, timeZone, truncated });
 };
 
-interface MemoryDigestArgs extends Delivery {
+/** What the webhook queues for a command from the paired contact (`/memory`, `/help`, `/status`). */
+interface PairedCommandArgs extends Delivery {
     connectionId: Id<"messengerConnections">;
-    /** The contact who sent `/memory`, as the webhook saw it. */
+    /** The contact who sent the command, as the webhook saw it. */
     platformUserId: string;
     userId: string;
 }
 
 /**
- * Whether the connection is still paired to the same owner, contact and chat as when `/memory` was queued: a pairing
- * reset or re-paired in between (a new code, another contact) answers nothing.
+ * The connection while it is still paired to the same owner and contact as when a command was queued, `null` after a
+ * pairing reset or a re-pairing (a new code, another contact) in between.
  */
-const stillPairedAs = async (ctx: Pick<ActionCtx, "runQuery">, args: MemoryDigestArgs): Promise<boolean> => {
+const readPairedConnection = async (ctx: Pick<ActionCtx, "runQuery">, args: Omit<PairedCommandArgs, "platformChatId">) => {
     const connection = await ctx.runQuery(internal.messenger.functions.getConnectionById, { connectionId: args.connectionId });
 
-    return (
-        connection !== null &&
+    return connection !== null &&
         connection.status === "active" &&
         connection.userId === args.userId &&
         connection.platform === args.platform &&
-        connection.platformUserId === args.platformUserId &&
-        connection.platformChatId === args.platformChatId
-    );
+        connection.platformUserId === args.platformUserId
+        ? connection
+        : null;
+};
+
+/** The same, and in the chat it was paired in, which is the only chat `/memory` answers in. */
+const stillPairedAs = async (ctx: Pick<ActionCtx, "runQuery">, args: PairedCommandArgs): Promise<boolean> => {
+    const connection = await readPairedConnection(ctx, args);
+
+    return connection !== null && connection.platformChatId === args.platformChatId;
 };
 
 /** What a failed read is logged with: its name and code, never its message (which could quote what was read). */
@@ -461,7 +481,7 @@ const failureCause = (error: unknown): { code?: string; name: string } => {
  * fails, that it could not be read. Nothing is read or sent once the reply window closed or the pairing changed, and
  * the pairing is checked again just before the send.
  */
-export const answerMemoryCommand = async (ctx: Pick<ActionCtx, "runQuery">, args: MemoryDigestArgs): Promise<void> => {
+export const answerMemoryCommand = async (ctx: Pick<ActionCtx, "runQuery">, args: PairedCommandArgs): Promise<void> => {
     // `args` is the delivery too: the extra ids it carries are not read by the send.
     if (!isReplyWindowOpen(args) || !(await stillPairedAs(ctx, args))) {
         return;
@@ -474,11 +494,7 @@ export const answerMemoryCommand = async (ctx: Pick<ActionCtx, "runQuery">, args
     });
 
     // Building the digest takes several reads: the pairing is read again right before the send, by the same rule.
-    if (!(await stillPairedAs(ctx, args))) {
-        return;
-    }
-
-    await sendFixedText(ctx, args, args.userId, text);
+    await sendFixedText(ctx, args, args.userId, text, async () => await stillPairedAs(ctx, args));
 };
 
 /** Scheduled by the webhook only for the paired contact in the paired, one-to-one chat (`answerMemoryCommand`). */
@@ -498,6 +514,71 @@ export const sendMemoryDigest = internalAction
     .output(v.null())
     .action(async ({ args, ctx }) => {
         await answerMemoryCommand(ctx, args);
+
+        return null;
+    });
+
+interface ChatCommandArgs extends PairedCommandArgs {
+    command: ChatCommand;
+    /** What the platform said of the chat the command came from (`InboundMessage`). */
+    direct?: boolean;
+    directUnknown?: boolean;
+}
+
+/** `/status` shows the owner's setup, so only in the paired one-to-one chat; anywhere else it says where it works. */
+const chatCommandText = (args: ChatCommandArgs, connection: Doc<"messengerConnections">): string => {
+    if (args.command === "help") {
+        return helpText(connection.platform);
+    }
+
+    return isPairedDirectChat({ chatId: args.platformChatId, direct: args.direct }, connection.platformChatId)
+        ? statusText(connection.replyTools)
+        : statusNotice(args, connection.platform);
+};
+
+/**
+ * The reply to `/help` or `/status` (`lib/chat-commands.ts`): fixed text, no thread row and no model run. `/help`
+ * goes to the paired contact in any chat; `/status` shows how replies are set up, so only in the paired one-to-one
+ * chat, and anywhere else a notice that says where it works. Nothing is sent once the pairing changed, checked after
+ * the keys are read, or the reply window closed (`sendFixedText`).
+ */
+export const answerChatCommand = async (ctx: Pick<ActionCtx, "runQuery">, args: ChatCommandArgs): Promise<void> => {
+    const connection = await readPairedConnection(ctx, args);
+
+    if (connection === null) {
+        return;
+    }
+
+    // The pairing (contact and paired chat) must be what the text was built from when it goes out.
+    const stillBuiltFrom = async (): Promise<boolean> => {
+        const current = await readPairedConnection(ctx, args);
+
+        return current !== null && current.platformChatId === connection.platformChatId;
+    };
+
+    await sendFixedText(ctx, args, args.userId, chatCommandText(args, connection), stillBuiltFrom);
+};
+
+/** Scheduled by the webhook only for the paired contact (`webhooks.ts#answerChatCommand`). */
+export const sendChatCommandReply = internalAction
+    .input({
+        command: v.union(v.literal("help"), v.literal("status")),
+        connectionId: v.id("messengerConnections"),
+        direct: v.optional(v.boolean()),
+        directUnknown: v.optional(v.boolean()),
+        inboundAt: v.optional(v.number()),
+        platform: v.string(),
+        platformChatId: v.string(),
+        platformThreadTs: v.optional(v.string()),
+        platformUserId: v.string(),
+        replyToId: v.optional(v.string()),
+        replyToken: v.optional(v.string()),
+        serviceUrl: v.optional(v.string()),
+        userId: v.string(),
+    })
+    .output(v.null())
+    .action(async ({ args, ctx }) => {
+        await answerChatCommand(ctx, args);
 
         return null;
     });

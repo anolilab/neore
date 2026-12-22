@@ -301,6 +301,8 @@ export const GLOBAL_USER_COLUMNS: Readonly<Record<string, ReadonlyArray<string>>
     // The owner-side route follows an owner who moved. The guest's own routes (`userId`) move in the merge's `pins` step, each
     // only after the guest's pins behind it, so a pin made between runs never stays the guest's under a route that is not.
     sharedPinRoutes: ["ownerId"],
+    // The history follows the account, in every column that can name it (`sharing-history/record.ts`).
+    sharingEvents: ["actorId", "subjectId", "ownerId"],
     skillRatings: ["userId"],
     skills: ["userId"],
     // The account a guest's saved send claims belong to follows the merge, so the account's erasure sweeps them; `userId` is the tag the

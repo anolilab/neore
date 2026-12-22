@@ -37,6 +37,15 @@
   digest. It shares the download's `memory/export` limit. The action re-reads the connection before it reads and again
   before it sends, and answers nothing if the pairing changed since the command was queued. A memory whose source chat
   is locked, in the trash or gone is left out of the digest (`readHiddenSourceThreads`), unlike the download.
+  **Chat commands** (`lib/chat-commands.ts`, `respond.ts#answerChatCommand`): `/help` and `/status` follow `/memory`'s path (after the
+  rate limits, no thread row, no model run) but need no digest, so `/help` goes to the paired contact in any chat and `/status` only
+  in the paired one-to-one chat. The slash is required except on Slack and Teams (they keep it for their own commands) and Discord (an application
+  command arrives as its bare name; a typed Discord message cannot show `/status`, so it gets a notice). An unknown `/word`, one with trailing text, and `/new` or `/stop` (no slice answers them yet) go to the model; `/status` reads the connection row, never `resolveReplyTools`, which charges a round. The webhook only hands the
+  command and what the platform said of the chat to `sendChatCommandReply`; the action decides the text (help, status, or the notice that
+  says where `/status` works) from the connection as it reads it, and reads it again after the bot keys, so a pairing reset in between
+  sends nothing (`sendFixedText`'s `stillValid`, shared with `/memory`). `findOrCreateMessengerThread` moves an existing chat thread to
+  the connection its message arrived on, since a reply reads its tool setting from the thread's connection. A Discord application
+  command is answered with an ephemeral "Working on it." (type 4), the reply being a separate bot message.
 - **Delivery of a finished run** (`outbound.ts`, `delivery-target.ts`, `notifications/messenger-delivery.ts`; reasoning and
   the platform table in `docs/agents/messenger-delivery.md`): a routine or task names one of the owner's own connections
   (`deliverTo`) and gets ONE generic text and a link per finished run, to that connection's paired chat only, only while

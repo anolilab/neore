@@ -108,6 +108,8 @@ const SYSTEM_DB_IMPORTERS = [
     "chat/lib/snapshot-cap-repair.ts",
     "chat/lib/snapshot-slots.ts",
     "chat/lib/snapshot-store.ts",
+    // The one insert of the sharing history: the writers have decided who may act, and a `system` event has no session to own the row.
+    "sharing-history/record.ts",
 ].toSorted(byName);
 
 /** `relative()` with POSIX separators, so the keys below hold on Windows too. */

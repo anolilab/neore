@@ -44,6 +44,8 @@ import { patchRow } from "../lib/patch";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { isThreadLocked } from "../lib/thread-lock";
 import { systemDb } from "../lib/rls/scope";
+import { SYSTEM_ACTOR } from "../sharing-history/events";
+import { recordSharingEvent } from "../sharing-history/record";
 import { ensureShareCard, findShareCard } from "./share-card";
 import { type StoredRow, storedRows } from "../lib/stored-row";
 
@@ -98,20 +100,28 @@ export const clearOrgSharedField = async (
  * stateless) this returns after the thread read it needs anyway, with no read of the `.global()` table; any orphan row it leaves is
  * the sweep's. `force` is for the owner's explicit unshare, which removes whatever rows it finds.
  *
+ * A share that really ended writes one row of the sharing history (`sharing-history/record.ts`), two more statements, counted below.
+ *
  * Returns the `.global()` statements it planned, counted as the repo counts them (a read is one, a delete is two): a caller that
  * also drains global rows in the same invocation (the first page of a purge) takes the rest of its 50-statement budget from this.
  */
 export const revokeOrgShare = async (
-    ctx: Pick<MutationCtx, "db">,
+    ctx: Pick<MutationCtx, "db" | "now">,
     threadId: Id<"threads">,
     {
+        actor,
         force = false,
         onRowsRead,
+        record = true,
     }: {
+        /** Who ended it, for the sharing history: the person who chose to. Absent, the end is the system's (a lock, a trash, a delete, a refile). */
+        actor?: { actorId: string; viaAdmin?: boolean };
         force?: boolean;
         /** Told how many of the chat's rows the one page read held: a full page ({@link THREAD_ROWS}) means more may remain. */ onRowsRead?: (
             count: number,
         ) => void;
+        /** False where no history row is wanted: the erasure of an account, whose rows the erase step pseudonymises. */
+        record?: boolean;
     } = {},
 ): Promise<number> => {
     const thread = await ctx.db.get("threads", threadId);
@@ -150,6 +160,21 @@ export const revokeOrgShare = async (
     }
 
     await clearOrgSharedField(ctx, threadId);
+
+    // One row in the history, only for a share that really ended: the thread's field named an organization when it was read above. The
+    // chat's remaining rows of earlier or half-written shares are no share. One more `.global()` write, two statements.
+    if (record && thread?.orgSharedWith !== undefined && thread.userId !== undefined) {
+        await recordSharingEvent(ctx, {
+            actorId: actor?.actorId ?? SYSTEM_ACTOR,
+            itemId: threadId,
+            itemKind: "thread",
+            kind: "thread.org_unshared",
+            organizationId: thread.orgSharedWith,
+            ownerId: thread.userId,
+            viaAdmin: actor?.viaAdmin,
+        });
+        statements += 2;
+    }
 
     return statements;
 };

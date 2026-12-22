@@ -53,6 +53,7 @@ import { runAfterOnShard, runAfterWithRetry } from "../lib/shard-scheduler";
 import { leaseLapsed } from "../plugins/held-install";
 import { deletePullRequestLinksOfThread, setLinksThreadDeleted } from "../source-control/pr-thread-links";
 import { refuseWhileWaking, wakeLeaseHeld } from "../source-control/pr-watch-wake-lease";
+import { recordSharingEvent } from "../sharing-history/record";
 import { deleteThreadSummaries } from "./thread-summaries";
 import { CLEANUP_RETRY } from "./thread-search-triggers";
 import { isInOrganizationScope, SEARCH_INTERNAL_FIELDS } from "./thread-search-plan";
@@ -1015,9 +1016,13 @@ export const listThreadOrders = query
 // Thread visibility functions
 export const updateThreadVisibility = internalMutation
     .input({
+        /** Who changed it, for the sharing history: this mutation has no session. Both writers (`chat/sharing.ts`, `chat/functions.ts`) pass the caller. */
+        actorId: v.string(),
         isPublic: v.optional(v.boolean()),
         publicAccessToken: v.optional(v.string()),
         threadId: v.id("threads"),
+        /** The caller ran as an administrator acting as the user. */
+        viaAdmin: v.optional(v.boolean()),
     })
     .output(v.from(vThreadDocument))
     .mutation(async ({ args, ctx }) => {
@@ -1044,6 +1049,19 @@ export const updateThreadVisibility = internalMutation
             updatedAt: ctx.now,
         });
         const newThread = (await ctx.db.get("threads", args.threadId))!;
+
+        // The public link going on (a new token each time) or off, once, where the flag is written: both writers come through here. Going
+        // private is a change only when the chat was public or held a token. Never the token.
+        if (thread.userId !== undefined && (args.isPublic === true || thread.isPublic === true || thread.publicAccessToken !== undefined)) {
+            await recordSharingEvent(ctx, {
+                actorId: args.actorId,
+                itemId: args.threadId,
+                itemKind: "thread",
+                kind: args.isPublic === true ? "thread.made_public" : "thread.made_private",
+                ownerId: thread.userId,
+                viaAdmin: args.viaAdmin,
+            });
+        }
 
         return publicThread(newThread);
     });

@@ -36,6 +36,8 @@ const state = vi.hoisted(() => {
         memoryReads: [] as string[],
         memoryRows: [] as Record<string, unknown>[],
         mutations: [] as { args: unknown; path: string }[],
+        /** Runs when the bot keys are read: a pairing reset that lands during that read. */
+        onKeyRead: undefined as (() => void) | undefined,
         replyFiles: [] as { filename?: string; key: string; mediaType: string }[],
         runs: [] as Record<string, unknown>[],
         sentMedia: [] as { chatId: string; mediaType: string; platform: string }[],
@@ -142,7 +144,7 @@ vi.mock("../lib/storage-read", () => {
     };
 });
 
-const { answerMemoryCommand, memoryDigestText, respondToInbound } = await import("./respond");
+const { answerChatCommand, answerMemoryCommand, memoryDigestText, respondToInbound } = await import("./respond");
 
 const NOW = 1_800_000_000_000;
 const HOUR = 3_600_000;
@@ -183,6 +185,8 @@ const ctx = () =>
                     return {};
                 }
                 case "auth_functions:getDecryptedMessengerKeysQuery": {
+                    state.onKeyRead?.();
+
                     return KEYS;
                 }
                 case "auth_functions:getUserRunPlanQuery": {
@@ -261,6 +265,7 @@ beforeEach(() => {
     state.disclosed = true;
     state.memoryConnection = { platform: "telegram", platformChatId: "chat-1", platformUserId: "contact-1", status: "active", userId: "owner" };
     state.memoryConnectionAfterFirstRead = undefined;
+    state.onKeyRead = undefined;
     state.memoryEnabled = true;
     state.memoryReadError = undefined;
     state.memoryReads = [];
@@ -543,5 +548,133 @@ describe("/memory answer", () => {
         expect(state.sentText).toStrictEqual([{ chatId: "chat-1", platform: "telegram", text: MEMORY_DIGEST_FAILED_NOTICE }]);
         expect(logged).toHaveBeenCalledWith(expect.stringContaining("memory_digest"), { code: "TRANSACTION_LIMIT_EXCEEDED", name: "Error" });
         logged.mockRestore();
+    });
+});
+
+describe("/help and /status answers", () => {
+    const answerCommand = async (
+        command: "help" | "status",
+        fields: { direct?: boolean; directUnknown?: boolean; inboundAt?: number; platform?: string; platformChatId?: string } = {},
+    ) => {
+        if (fields.platform !== undefined) {
+            state.memoryConnection = { ...state.memoryConnection, platform: fields.platform };
+        }
+
+        await answerChatCommand(ctx(), {
+            command,
+            connectionId: "connection-1" as never,
+            direct: fields.direct ?? true,
+            ...(fields.directUnknown !== undefined && { directUnknown: fields.directUnknown }),
+            inboundAt: fields.inboundAt ?? NOW - 1000,
+            platform: fields.platform ?? "telegram",
+            platformChatId: fields.platformChatId ?? "chat-1",
+            platformUserId: "contact-1",
+            userId: "owner",
+        });
+    };
+    const pairedElsewhere = () => {
+        state.memoryConnection = { ...state.memoryConnection, platformChatId: "chat-9" };
+    };
+
+    it("sends /help to the paired contact in any chat, and /status in the paired one-to-one chat", async () => {
+        await answerCommand("help", { direct: false, platformChatId: "group-1" });
+
+        expect(state.sentText).toStrictEqual([{ chatId: "group-1", platform: "telegram", text: expect.stringContaining("/status") }]);
+
+        await answerCommand("status");
+
+        expect(state.sentText.at(-1)).toStrictEqual({ chatId: "chat-1", platform: "telegram", text: expect.stringContaining("Tools: off") });
+    });
+
+    it.each([
+        ["a group", { direct: false, platformChatId: "group-1" }, "Send /status in your direct chat with this bot"],
+        ["a Discord message that names no chat type", { direct: false, directUnknown: true, platform: "discord" }, "On Discord, /status isn't available"],
+        ["a direct chat that is not the paired one", { direct: true, platformChatId: "chat-2" }, "paired in a different chat"],
+    ])("tells where /status works instead of showing it in %s", async (_case, fields, notice) => {
+        await answerCommand("status", fields);
+
+        expect(state.sentText).toStrictEqual([expect.objectContaining({ text: expect.stringContaining(notice) })]);
+    });
+
+    it("names the bare `status` to Slack, which takes a typed slash for itself", async () => {
+        state.memoryConnection = { ...state.memoryConnection, platform: "slack" };
+
+        await answerCommand("status", { direct: false, platform: "slack" });
+
+        expect(state.sentText).toStrictEqual([{ chatId: "chat-1", platform: "slack", text: expect.stringContaining("Send status in your direct chat") }]);
+    });
+
+    it.each([
+        ["off", { enabled: false, groups: ["webSearch"] }, "Tools: off"],
+        ["on with no group left", { enabled: true, groups: [] }, "Tools: off"],
+        ["on with every group", { enabled: true }, "Tools: on (web search, reading links, code, knowledge, date and time, connectors)"],
+        ["on with some groups, in the usual order", { enabled: true, groups: ["knowledge", "webSearch", "nonsense"] }, "Tools: on (web search, knowledge)"],
+    ])("reads the tool setting from the connection row: %s", async (_case, replyTools, line) => {
+        state.memoryConnection = { ...state.memoryConnection, replyTools };
+
+        await answerCommand("status");
+
+        expect(state.sentText.map((entry) => entry.text.split("\n", 1)[0])).toStrictEqual([line]);
+        // Reading the setting costs nothing: no headless round is charged and no thread is looked up.
+        expect(state.mutations).toStrictEqual([]);
+        expect(state.settingArgs).toStrictEqual([]);
+    });
+
+    it("sends Slack the note that the slash is optional, and Telegram not", async () => {
+        state.memoryConnection = { ...state.memoryConnection, platform: "slack" };
+        await answerCommand("help", { platform: "slack" });
+        state.memoryConnection = { ...state.memoryConnection, platform: "telegram" };
+        await answerCommand("help");
+
+        expect(state.sentText[0]!.text).toContain("the slash is optional");
+        expect(state.sentText[1]!.text).not.toContain("optional");
+    });
+
+    it.each(["help", "status"] as const)("sends %s nothing once the connection is unpaired, paired to another contact, or paused", async (command) => {
+        for (const change of [{ platformUserId: undefined }, { platformUserId: "contact-2" }, { status: "paused" }]) {
+            state.memoryConnection = { ...state.memoryConnection, ...change };
+            await answerCommand(command);
+            state.memoryConnection = { platform: "telegram", platformChatId: "chat-1", platformUserId: "contact-1", status: "active", userId: "owner" };
+        }
+
+        state.memoryConnection = null;
+        await answerCommand(command);
+
+        expect(state.sentText).toStrictEqual([]);
+    });
+
+    it.each([
+        ["/help", "help", {}],
+        ["/status", "status", {}],
+        ["the out-of-chat /status notice", "status", { direct: false, platformChatId: "group-1" }],
+    ] as const)("sends %s nothing when the pairing is reset or moved while the keys are read", async (_case, command, fields) => {
+        state.onKeyRead = pairedElsewhere;
+
+        await answerCommand(command, fields);
+
+        expect(state.sentText).toStrictEqual([]);
+    });
+
+    it("sends /memory nothing when the pairing is reset while the keys are read", async () => {
+        state.onKeyRead = pairedElsewhere;
+
+        await answerMemoryCommand(ctx(), {
+            connectionId: "connection-1" as never,
+            inboundAt: NOW - 1000,
+            platform: "telegram",
+            platformChatId: "chat-1",
+            platformUserId: "contact-1",
+            userId: "owner",
+        });
+
+        expect(state.sentText).toStrictEqual([]);
+    });
+
+    it("sends nothing after WhatsApp's reply window closed", async () => {
+        state.memoryConnection = { ...state.memoryConnection, platform: "whatsapp" };
+
+        await answerCommand("help", { inboundAt: NOW - 25 * HOUR, platform: "whatsapp" });
+
+        expect(state.sentText).toStrictEqual([]);
     });
 });

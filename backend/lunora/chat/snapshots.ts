@@ -44,6 +44,7 @@ import {
     snapshotsOfThread,
 } from "./lib/snapshot-store";
 import { vAudience, vSnapshotMessage } from "./lib/snapshot-validators";
+import { recordSharingEvent } from "../sharing-history/record";
 
 /** What an owner's list shows of a link: never the token (only its hash is kept, so a link cannot be shown again) and never the content. */
 const vSnapshotListed = v.object({
@@ -299,6 +300,17 @@ export const createSnapshot = authMutation
             ) {
                 throw new LunoraError("FORBIDDEN", "Admin access required to share a snapshot of this chat");
             }
+
+            // The history row, last, inside the back-out: a link whose row could not be written is taken back, never left without it. Under the
+            // create's deadline too, so no row naming the maker is written after an erasure's last drain. Ids only: never the token or its hash.
+            mayWrite();
+            await recordSharingEvent(context, {
+                actorId: userId,
+                itemId: args.threadId,
+                itemKind: "thread",
+                kind: "thread.snapshot_created",
+                ownerId: draft.ownerId,
+            });
         } catch (error) {
             await backOutCreate(context, made);
 
@@ -371,6 +383,13 @@ export const revokeSnapshot = authMutation
         }
 
         await deleteSnapshotRows(context, [row]);
+        await recordSharingEvent(context, {
+            actorId: userId,
+            itemId: row.threadId,
+            itemKind: "thread",
+            kind: "thread.snapshot_revoked",
+            ownerId: row.ownerId,
+        });
 
         context.log.event("chat.revoke_snapshot", {});
 

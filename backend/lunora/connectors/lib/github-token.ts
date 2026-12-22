@@ -42,7 +42,7 @@ export const resolveGithubToken = async (ctx: Pick<ActionCtx, "runMutation" | "r
         return current ? outcomeOf(await obtainAccessToken(ctx, current, undefined, { force: true })) : { problem: "not_connected" };
     };
 
-    return outcomeOf(await obtainAccessToken(ctx, grant));
+    return outcomeOf(await obtainAccessToken(ctx, grant, undefined, { touch: true }));
 };
 
 /** Whether a GitHub grant exists, without touching its token. */

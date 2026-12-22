@@ -738,7 +738,7 @@ const readGmailInboxUnbounded = async (
             return token;
         },
     };
-    const outcome = await obtainAccessToken(ctx, grant);
+    const outcome = await obtainAccessToken(ctx, grant, undefined, { touch: true });
 
     assertBefore(deadline);
 
@@ -751,6 +751,8 @@ const readGmailInboxUnbounded = async (
 
         throw new Error(NOT_SIGNED_IN);
     }
+
+    hooks.pairUsed(outcome.encryptedTokens);
 
     const server = withBearer(
         { connectorSlug: grant.slug, enabled: true, name: grant.name, oauth, protocol: grant.mcpProtocol, url: grant.mcpUrl },

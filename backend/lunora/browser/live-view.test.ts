@@ -402,7 +402,7 @@ describe("a running browser", () => {
         await harness.run(async (ctx: any) => {
             const grant = await ctx.db.threadAccess.findFirst({ where: { threadId, userId: READER } });
 
-            await ctx.runMutation(updateThreadAccess, { accessId: grant._id, expiresAt: NOW + 60_000 });
+            await ctx.runMutation(updateThreadAccess, { accessId: grant._id, actorId: "test-actor", expiresAt: NOW + 60_000 });
         });
         await expect(statusFor(READER)).resolves.toMatchObject({ kind: "running", revision: 1 });
         await expect(statusFor(OWNER)).resolves.not.toHaveProperty("revision");
@@ -1929,7 +1929,7 @@ describe("a still frame of the browser", () => {
             await harness.run(async (ctx: any) => {
                 const grant = await ctx.db.threadAccess.findFirst({ where: { threadId, userId: READER } });
 
-                await ctx.runMutation(updateThreadAccess, { accessId: grant._id, expiresAt: NOW + 60_000 });
+                await ctx.runMutation(updateThreadAccess, { accessId: grant._id, actorId: "test-actor", expiresAt: NOW + 60_000 });
             });
 
             return shot();
