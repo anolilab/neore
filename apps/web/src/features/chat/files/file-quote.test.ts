@@ -5,6 +5,7 @@ import {
     FILE_QUOTE_MAX_BYTES,
     FILE_QUOTE_MAX_LINES,
     formatFileQuote,
+    incompleteLineOf,
     isFileLineRange,
     isFolderRelativePath,
     refuseFileQuote,
@@ -119,5 +120,24 @@ describe("formatFileQuote", () => {
 describe("cleanFileText", () => {
     it("drops hidden characters and trailing line breaks but keeps the first line's indentation", () => {
         expect(cleanFileText("  indented\u{200B} line\r\nnext\n\n")).toBe("  indented line\nnext");
+    });
+});
+
+describe("incompleteLineOf", () => {
+    it.each([
+        ["one\ntwo\nthre", true, 3],
+        ["one", true, 1],
+        ["one\r\ntwo\r\nth", true, 3],
+        ["one\rtwo\rth", true, 3],
+    ])("%j cut at the cap: the last line, %j truncated, is line %j", (text, truncated, expected) => {
+        expect(incompleteLineOf(text, truncated)).toBe(expected);
+    });
+
+    it("has none when the text was not cut, ends at a line break, or is empty", () => {
+        expect(incompleteLineOf("one\ntwo", false)).toBeUndefined();
+        expect(incompleteLineOf("one\ntwo\n", true)).toBeUndefined();
+        expect(incompleteLineOf("one\r\n", true)).toBeUndefined();
+        expect(incompleteLineOf("one\r", true)).toBeUndefined();
+        expect(incompleteLineOf("", true)).toBeUndefined();
     });
 });

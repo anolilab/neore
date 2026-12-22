@@ -37504,6 +37504,10 @@ msgstr "Klawisze, które teraz ustawiłeś."
 msgid "The last deletion request failed. You can request it again."
 msgstr "Ostatnie żądanie usunięcia nie powiodło się. Możesz wysłać je ponownie."
 
+#: src/features/chat/files/use-file-quote-messages.ts
+msgid "The last line is cut off in this preview, so it cannot be quoted. Select the lines above it."
+msgstr "Ostatni wiersz jest w tym podglądzie ucięty, więc nie można go zacytować. Zaznacz wiersze powyżej."
+
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "the last time"
 msgstr "ostatnim razem"

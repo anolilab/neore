@@ -78,6 +78,30 @@ export const refuseFileQuote = (source: FileQuoteSource, text: string): FileQuot
     return new TextEncoder().encode(text).length > FILE_QUOTE_MAX_BYTES ? "too_large" : undefined;
 };
 
+/**
+ * The number of the last line of a text, when that line may be cut off: a preview that stopped at its size cap (`truncated`) can end
+ * inside a line, unless the cut fell right after a line break. Counted as the editor numbers lines, so the number is its gutter's.
+ */
+export const incompleteLineOf = (text: string, truncated: boolean): number | undefined => {
+    const last = text.at(-1);
+
+    if (!truncated || last === undefined || last === "\n" || last === "\r") {
+        return undefined;
+    }
+
+    let lines = 1;
+
+    for (let index = 0; index < text.length; index += 1) {
+        const code = text.codePointAt(index);
+
+        if (code === 10 || (code === 13 && text.codePointAt(index + 1) !== 10)) {
+            lines += 1;
+        }
+    }
+
+    return lines;
+};
+
 /** The quoted lines as the draft keeps them: without hidden characters, with the lines' own indentation and no trailing line breaks. */
 export const cleanFileText = (text: string): string => {
     const clean = stripHiddenText(text).text.replaceAll("\r\n", "\n");

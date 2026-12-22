@@ -37504,6 +37504,10 @@ msgstr "你当前设置的按键。"
 msgid "The last deletion request failed. You can request it again."
 msgstr "上次删除请求失败。你可以再次请求。"
 
+#: src/features/chat/files/use-file-quote-messages.ts
+msgid "The last line is cut off in this preview, so it cannot be quoted. Select the lines above it."
+msgstr "此预览中的最后一行被截断，无法引用。请选择它上面的行。"
+
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "the last time"
 msgstr "登录"

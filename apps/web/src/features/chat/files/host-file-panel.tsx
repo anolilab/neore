@@ -3,13 +3,14 @@ import { formatFileSize } from "@neore/ui/components/file-renderers/file-type-ut
 import cn from "@neore/ui/utils/cn";
 import { X } from "lucide-react";
 import type { FC } from "react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import { ErrorBoundary } from "@/components/error-boundary";
 import type { LineSelection } from "@/features/canvas/editors/selection-lines";
 import type { HostPreviewFile } from "@/features/chat/core/stores/chat-ui-store";
 import { useCanvasState } from "@/features/chat/core/stores/chat-ui-store";
 
+import { incompleteLineOf } from "./file-quote";
 import FileQuoteBar from "./file-quote-bar";
 import { attempt, useFilesClient } from "./files-client";
 import { useFilesEpoch } from "./files-epoch";
@@ -86,6 +87,7 @@ const TextView: FC<{ name: string; readAt: number; rel: string; threadId: string
 }) => {
     const { t } = useLingui();
     const [selection, setSelection] = useState<LineSelection | null>(null);
+    const incompleteLine = useMemo(() => incompleteLineOf(view.text, view.truncated), [view.text, view.truncated]);
 
     return (
         <>
@@ -103,7 +105,7 @@ const TextView: FC<{ name: string; readAt: number; rel: string; threadId: string
                     />
                 </Suspense>
             </div>
-            {selection !== null && <FileQuoteBar path={rel} readAt={readAt} selection={selection} threadId={threadId} />}
+            {selection !== null && <FileQuoteBar incompleteLine={incompleteLine} path={rel} readAt={readAt} selection={selection} threadId={threadId} />}
         </>
     );
 };

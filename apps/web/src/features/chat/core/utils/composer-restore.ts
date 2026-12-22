@@ -28,6 +28,12 @@ export interface ComposerRestorePayload {
     files: ComposerRestoreFile[];
 
     /**
+     * Called by the composer that decides a quote request: true once the quote is in its draft (or already was), false when it refused
+     * it. Not called while no composer has taken the request, so a sender must not tell the person anything is done before it is.
+     */
+    onQuoted?: (added: boolean) => void;
+
+    /**
      * A quoted reply, added as a quote chip linked to the reply (`text` is then unused). With `file` it is lines of a file the person
      * selected in the Files view (`messageId` is then empty): only the coding-agent composer of that thread takes it.
      */

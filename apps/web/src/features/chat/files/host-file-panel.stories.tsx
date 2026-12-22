@@ -203,6 +203,8 @@ export const QuoteLines: Story = {
         const taken: { quote?: { file?: { endLine: number; path: string; startLine: number; threadId: string }; text: string } }[] = [];
         const stop = onComposerRestore((payload) => {
             taken.push(payload);
+            // The composer's answer: the bar says the lines were quoted only once it has taken them.
+            payload.onQuoted?.(true);
         });
 
         // From the text to the button by Tab, then Enter: the text is a caret now, and must not hold the keyboard.
@@ -215,10 +217,13 @@ export const QuoteLines: Story = {
         await expect(taken).toHaveLength(1);
         await expect(taken[0]?.quote?.file).toMatchObject({ endLine: 4, path: "notes/release-notes.txt", startLine: 1, threadId: THREAD });
         await expect(taken[0]?.quote?.text).toBe("Release notes\n\nOrders are totalled from the line prices.\nRefunds are listed apart.");
-        // The file stays read-only, though it took a selection: typing over the selected lines changes nothing.
-        await userEvent.keyboard("x");
+        // The file stays read-only, though it took a selection: with the focus back in the text and every line selected, typing changes
+        // nothing. (The button had the focus until here, so a key typed now would not have reached the text.)
+        await userEvent.click(area);
+        await expect(area).toHaveFocus();
+        await userEvent.keyboard("{Control>}a{/Control}x");
         await expect(area).toHaveTextContent("Release notes");
-        await expect(area).not.toHaveTextContent("xRelease");
+        await expect(area).toHaveTextContent("Refunds are listed apart.");
     },
 };
 
@@ -242,6 +247,36 @@ export const QuoteTooLarge: Story = {
         const note = await canvas.findByText("Quote up to 60 lines or 8 KiB at a time. Select less and try again.");
 
         await expect(note).toBeVisible();
+
+        const taken: unknown[] = [];
+        const stop = onComposerRestore((payload) => {
+            taken.push(payload);
+        });
+        const button = canvas.getByRole("button", { name: "Quote in message" });
+
+        await userEvent.click(button);
+        stop();
+
+        await expect(button).toHaveAttribute("aria-disabled", "true");
+        await expect(taken).toHaveLength(0);
+    },
+};
+
+/** A preview cut at its size cap ends inside a line: that last line is not quoted as if it were whole, and the bar says why. */
+export const QuoteCutLastLine: Story = {
+    beforeEach: () => {
+        const cut = "alpha\nbeta\ngam";
+
+        answer.mockResolvedValue({ bytes: text(cut), meta: { kind: "text", size: 3_400_000, truncated: true } });
+    },
+    play: async ({ canvas }) => {
+        const area = await canvas.findByRole("textbox", { name: "Contents of release-notes.txt" }, EDITOR_WAIT);
+
+        await expect(area).toHaveTextContent("alpha");
+        await userEvent.click(area);
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        await expect(await canvas.findByText("The last line is cut off in this preview, so it cannot be quoted. Select the lines above it.")).toBeVisible();
 
         const taken: unknown[] = [];
         const stop = onComposerRestore((payload) => {

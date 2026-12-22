@@ -30,8 +30,19 @@ const requested = (): ComposerRestorePayload[] => {
     return taken;
 };
 
-const mount = (selection: { endLine: number; startLine: number; text: string | undefined }) =>
-    render(<FileQuoteBar path="src/lib/a.ts" readAt={READ_AT} selection={selection} threadId="thread-1" />);
+/** A composer mounted before the click, answering the way the coding-agent composer does: `added` says whether it took the quote. */
+const composer = (added: boolean): { stop: () => void; taken: ComposerRestorePayload[] } => {
+    const taken: ComposerRestorePayload[] = [];
+    const stop = onComposerRestore((payload) => {
+        taken.push(payload);
+        payload.onQuoted?.(added);
+    });
+
+    return { stop, taken };
+};
+
+const mount = (selection: { endLine: number; startLine: number; text: string | undefined }, incompleteLine?: number) =>
+    render(<FileQuoteBar incompleteLine={incompleteLine} path="src/lib/a.ts" readAt={READ_AT} selection={selection} threadId="thread-1" />);
 
 afterEach(() => {
     // A request nobody took must not reach the next test.
@@ -40,16 +51,20 @@ afterEach(() => {
 
 describe("the quote bar of the Files view", () => {
     it("names the selected lines, and quotes them for this thread's composer with where they came from", async () => {
+        const { stop, taken } = composer(true);
+
         mount({ endLine: 3, startLine: 2, text: "  one\n  two" });
 
         expect(screen.getByRole("status").textContent).toBe("Selected lines 2-3");
 
         await userEvent.click(screen.getByRole("button", { name: "Quote in message" }));
+        stop();
 
-        expect(requested()).toEqual([
+        expect(taken).toEqual([
             {
                 append: true,
                 files: [],
+                onQuoted: expect.any(Function),
                 quote: {
                     file: { endLine: 3, path: "src/lib/a.ts", startLine: 2, threadId: "thread-1", viewedAt: READ_AT },
                     messageId: "",
@@ -59,6 +74,25 @@ describe("the quote bar of the Files view", () => {
             },
         ]);
         expect(screen.getByRole("status").textContent).toBe("Quoted in composer");
+    });
+
+    it("does not say the lines were quoted when the composer refused them", async () => {
+        const { stop, taken } = composer(false);
+
+        mount({ endLine: 3, startLine: 2, text: "one\ntwo" });
+        await userEvent.click(screen.getByRole("button", { name: "Quote in message" }));
+        stop();
+
+        expect(taken).toHaveLength(1);
+        expect(screen.getByRole("status").textContent).toBe("Selected lines 2-3");
+    });
+
+    it("does not say the lines were quoted while no composer has taken them", async () => {
+        mount({ endLine: 3, startLine: 2, text: "one\ntwo" });
+        await userEvent.click(screen.getByRole("button", { name: "Quote in message" }));
+
+        expect(screen.getByRole("status").textContent).toBe("Selected lines 2-3");
+        expect(requested()).toHaveLength(1);
     });
 
     it("says line, not lines, for one line", () => {
@@ -94,6 +128,26 @@ describe("the quote bar of the Files view", () => {
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this asserts
         expect(document.activeElement).toBe(button);
         expect(requested()).toEqual([]);
+    });
+
+    it("refuses a selection that reaches the last line of a preview cut at its size cap, and sends nothing", async () => {
+        mount({ endLine: 12, startLine: 10, text: "a\nb\nc" }, 12);
+
+        const button = screen.getByRole("button", { name: "Quote in message" });
+
+        expect(screen.getByRole("status").textContent).toBe("The last line is cut off in this preview, so it cannot be quoted. Select the lines above it.");
+        expect(button.getAttribute("aria-disabled")).toBe("true");
+
+        await userEvent.click(button);
+
+        expect(requested()).toEqual([]);
+    });
+
+    it("quotes the whole lines above a cut-off last line", () => {
+        mount({ endLine: 11, startLine: 10, text: "a\nb" }, 12);
+
+        expect(screen.getByRole("status").textContent).toBe("Selected lines 10-11");
+        expect(screen.getByRole("button", { name: "Quote in message" }).getAttribute("aria-disabled")).toBe("false");
     });
 
     it("takes exactly 60 lines", () => {

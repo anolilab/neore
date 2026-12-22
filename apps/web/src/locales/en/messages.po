@@ -37507,6 +37507,10 @@ msgstr "The keys you have set now."
 msgid "The last deletion request failed. You can request it again."
 msgstr "The last deletion request failed. You can request it again."
 
+#: src/features/chat/files/use-file-quote-messages.ts
+msgid "The last line is cut off in this preview, so it cannot be quoted. Select the lines above it."
+msgstr "The last line is cut off in this preview, so it cannot be quoted. Select the lines above it."
+
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "the last time"
 msgstr "the last time"

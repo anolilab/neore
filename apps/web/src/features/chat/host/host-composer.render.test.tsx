@@ -3656,8 +3656,75 @@ describe("quotes of a file's lines in the coding-agent composer", () => {
         expect(screen.queryByRole("button", { name: "Go to reply" })).toBeNull();
         fireEvent.click(await screen.findByRole("button", { name: "Show file" }));
 
-        expect(useChatUIStore.getState().previewFile).toEqual({ rel: "src/a.ts", threadId: "thread-1" });
+        expect(useChatUIStore.getState().previewFile).toMatchObject({ rel: "src/a.ts", threadId: "thread-1" });
         useChatUIStore.getState().closeCanvas();
+    });
+
+    it("hands the button that opened the file to the viewer, so closing it returns focus there", async () => {
+        const { useChatUIStore } = await import("@/features/chat/core/stores/chat-ui-store");
+
+        useChatUIStore.getState().closeCanvas();
+        mount(session());
+        await screen.findByLabelText("Message to the coding agent");
+        quoteFile();
+
+        const showFile = await screen.findByRole("button", { name: "Show file" });
+
+        fireEvent.click(showFile);
+
+        const opened = useChatUIStore.getState().previewFile;
+
+        expect(opened !== null && "opener" in opened ? opened.opener : undefined).toBe(showFile);
+        useChatUIStore.getState().closeCanvas();
+    });
+
+    describe("the answer the composer gives the sender", () => {
+        const asked = (file: Record<string, unknown> = FILE, text = LINES): boolean[] => {
+            const answers: boolean[] = [];
+
+            act(() => {
+                requestComposerRestore({
+                    append: true,
+                    files: [],
+                    onQuoted: (added) => {
+                        answers.push(added);
+                    },
+                    quote: { file: file as typeof FILE, messageId: "", text },
+                    text: "",
+                });
+            });
+
+            return answers;
+        };
+
+        it("says yes for a quote it added, and for one that is already a chip", async () => {
+            mount(session());
+            await screen.findByLabelText("Message to the coding agent");
+
+            expect(asked()).toEqual([true]);
+            expect(asked()).toEqual([true]);
+        });
+
+        it("says no for lines it refused: too long to send, past the cap, or not a real request", async () => {
+            mount(session());
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            expect(asked({ ...FILE, endLine: 80, startLine: 1 })).toEqual([false]);
+            expect(asked({ ...FILE, path: "../x" })).toEqual([false]);
+
+            fireEvent.change(box, { target: { value: "a".repeat(29_990) } });
+
+            expect(asked(FILE, "b".repeat(50))).toEqual([false]);
+            expect(screen.queryByRole("list", QUOTES)).toBeNull();
+        });
+
+        it("says no from a session that has ended", async () => {
+            mount(session({ status: "ended" }));
+            await screen.findByText("This session has ended. Start a new one from the desktop app.");
+
+            expect(asked()).toEqual([false]);
+        });
     });
 
     it("leaves lines of another chat's folder to that chat's composer", async () => {

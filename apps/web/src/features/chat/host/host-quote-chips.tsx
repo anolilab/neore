@@ -32,7 +32,7 @@ const HostQuoteChips: FC<{ onRemove: (id: string) => void; quotes: ReadonlyArray
         return null;
     }
 
-    const showFile = ({ path, threadId }: FileQuoteSource) => {
+    const showFile = ({ path, threadId }: FileQuoteSource, opener: HTMLElement) => {
         const state = useChatUIStore.getState();
 
         // Its editor may hold edits that are not saved yet, and nothing reports them: the panel does not replace it.
@@ -42,7 +42,7 @@ const HostQuoteChips: FC<{ onRemove: (id: string) => void; quotes: ReadonlyArray
             return;
         }
 
-        state.openPreviewFile({ rel: path, threadId });
+        state.openPreviewFile({ opener, rel: path, threadId });
     };
 
     return (
@@ -75,7 +75,7 @@ const HostQuoteChips: FC<{ onRemove: (id: string) => void; quotes: ReadonlyArray
                             </button>
                         )}
                         {file !== undefined && (
-                            <button className={`text-primary ${CHIP_BUTTON}`} onClick={() => showFile(file)} type="button">
+                            <button className={`text-primary ${CHIP_BUTTON}`} onClick={(event) => showFile(file, event.currentTarget)} type="button">
                                 {t`Show file`}
                             </button>
                         )}

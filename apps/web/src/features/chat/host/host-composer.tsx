@@ -942,9 +942,10 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // A quote chosen in a message of this thread (the selection menu's "Quote in reply"): a chip beside the box, not text in it. Only
     // quotes are taken here; a restore of a message's text stays pending for the cloud composer, as before. A session that has ended
     // takes none, and says so rather than letting the request wait for a composer of another chat.
-    const takeQuote = useEffectEvent((incoming: Parameters<typeof addHostQuote>[1]) => {
+    const takeQuote = useEffectEvent((incoming: Parameters<typeof addHostQuote>[1], onQuoted?: (added: boolean) => void) => {
         if (blocked) {
             toast.error(blockedText);
+            onQuoted?.(false);
 
             return;
         }
@@ -972,6 +973,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             }
         }
 
+        // A quote that was already a chip is in the draft: that is what the sender asked for.
+        onQuoted?.(added.kind === "added" || added.kind === "duplicate");
         boxRef.current?.focus();
     });
 
@@ -980,7 +983,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             onComposerRestore(
                 (payload) => {
                     if (payload.quote !== undefined) {
-                        takeQuote(payload.quote);
+                        takeQuote(payload.quote, payload.onQuoted);
                     }
                 },
                 // A quote of a file's lines is taken only by the composer of the thread whose folder it came from.

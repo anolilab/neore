@@ -18,6 +18,10 @@ Code: `apps/web/src/features/chat/files/` (`file-quote.ts`, `file-quote-bar.tsx`
 - The request goes through the generic restore channel, so the composer checks it again where it enters (`addHostQuote`): the path by
   the rule of the backend's `isFolderRelativePath` (copied with its test table, not imported), the line numbers as positive whole
   numbers in order, the cap, hidden characters removed. Nothing that fails is shown or sent.
+- A preview that was cut at its size cap can end inside a line, so a selection that reaches that last line is refused with its own
+  message (`incompleteLineOf`); the whole lines above it stay quotable. A cut that fell right after a line break leaves none.
+- The bar says "Quoted in composer" only when a composer answers the request (`onQuoted` on the restore payload): not while no
+  composer has taken it, and not when the composer refused it (too long to send, a session that has ended).
 - A file quote names its thread (`quote.file.threadId`). Only that thread's coding-agent composer takes it; the cloud composer refuses
   it (`isFileQuoteRequest`), because its draft is stored and synced.
 
