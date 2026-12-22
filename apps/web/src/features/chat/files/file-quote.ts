@@ -102,6 +102,19 @@ export const incompleteLineOf = (text: string, truncated: boolean): number | und
     return lines;
 };
 
+/**
+ * The line `formatFileQuote` writes first, with the line after it: `> \`path\`, lines 12-18, as viewed at 14:32:` and a line that starts
+ * with `>`. Anchored to the start of a line, not of the text: the quotes of a prompt come in the order they were added, so a file quote
+ * can follow a quote of a message.
+ */
+const FILE_QUOTE_HEADER = /^> `[^\n]*`, (?:line \d+|lines \d+-\d+), as viewed at (?:[01]\d|2[0-3]):[0-5]\d:\r?\n>/mu;
+
+/**
+ * Whether a prompt quotes lines of a file, read from the text alone, so any place that shows a prompt can tell. It over-matches by
+ * design: a typed line in the same shape is taken for a quote too, which only means it is kept out of analytics capture.
+ */
+export const carriesFileQuote = (text: string): boolean => FILE_QUOTE_HEADER.test(text);
+
 /** The quoted lines as the draft keeps them: without hidden characters, with the lines' own indentation and no trailing line breaks. */
 export const cleanFileText = (text: string): string => {
     const clean = stripHiddenText(text).text.replaceAll("\r\n", "\n");

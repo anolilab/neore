@@ -56,6 +56,7 @@ import useAllThreadsData from "@/features/chat/core/hooks/use-all-threads-data";
 import useCurrentModel from "@/features/chat/core/hooks/use-current-model";
 import { useThreadManager } from "@/features/chat/core/hooks/use-thread-manager";
 import { useCurrentThreadId, useThreadMetadata } from "@/features/chat/core/stores/thread-store-hooks";
+import { carriesFileQuote } from "@/features/chat/files/file-quote";
 import { errorCode } from "@/features/chat/guest-links/error-code";
 import { scrollToMessage } from "@/features/chat/thread/message-list";
 import { useResumableThreadIds } from "@/features/chat/thread-list/hooks/use-resumable-thread-ids";
@@ -200,6 +201,7 @@ interface Item {
     icon?: React.ReactNode;
     isCurrent?: boolean;
     isLinkedHit?: boolean;
+    isMasked?: boolean;
     isMeaningHit?: boolean;
     isMessageHit?: boolean;
     label: string;
@@ -857,6 +859,8 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                         detail: hit.threadTitle || t`Untitled Thread`,
                         icon: <CornerDownRightIcon aria-hidden="true" className="size-4" />,
                         isMessageHit: true,
+                        // A prompt that quotes lines of a file: the snippet is a cut of those lines, so the row is kept out of capture.
+                        isMasked: carriesFileQuote(hit.message.text),
                         label: buildMatchSnippet(hit.message.text, debouncedSearch),
                         onClick: () => handleOpenMessage(hit.threadId, hit.message),
                         value: `message-${hit.message._id}`,
@@ -1065,7 +1069,12 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                                             <CommandGroupLabel>{group.value}</CommandGroupLabel>
                                             <CommandCollection>
                                                 {(item: Item) => (
-                                                    <CommandItem key={item.value} onClick={item.onClick} value={item.value}>
+                                                    <CommandItem
+                                                        className={item.isMasked ? "ph-no-capture" : undefined}
+                                                        key={item.value}
+                                                        onClick={item.onClick}
+                                                        value={item.value}
+                                                    >
                                                         {item.icon}
                                                         <span className={item.isMessageHit ? "ml-2 line-clamp-2 flex-1 break-words" : "ml-2 flex-1"}>
                                                             {item.label}

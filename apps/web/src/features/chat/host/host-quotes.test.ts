@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { carriesFileQuote } from "@/features/chat/files/file-quote";
+
 import { addHostQuote, composeHostPrompt, quotedBlock } from "./host-quotes";
 
 const LIMIT = 30_000;
@@ -122,5 +124,37 @@ describe("a quote of lines of a file", () => {
         expect(add({ file: { ...file, endLine: 4 }, text: lines }, quotes).kind).toBe("added");
         // A message's quote of the same words is not the file's.
         expect(addHostQuote({ quotes, typed: "" }, { messageId: "", text: lines }, "q2", LIMIT).kind).toBe("added");
+    });
+});
+
+describe("a selection from a prompt that quoted lines of a file", () => {
+    it("keeps the mark on the chip, and only for a message's text", () => {
+        const added = addHostQuote({ quotes: [], typed: "" }, { fileText: true, messageId: "m1", text: "const a = 1;" }, "q", LIMIT);
+
+        expect(added).toEqual({ kind: "added", quotes: [{ fileText: true, id: "q", messageId: "m1", text: "const a = 1;" }] });
+        expect(addHostQuote({ quotes: [], typed: "" }, { messageId: "m1", text: "const a = 1;" }, "q", LIMIT)).toEqual({
+            kind: "added",
+            quotes: [{ id: "q", messageId: "m1", text: "const a = 1;" }],
+        });
+    });
+});
+
+describe("what a prompt with a file quote looks like to the marker check", () => {
+    const file = { endLine: 3, path: "src/a.ts", startLine: 2, threadId: "thread-1", viewedAt: new Date(2026, 11, 21, 14, 32).getTime() };
+
+    it("is found in every prompt the composer writes, wherever the file quote sits among the others", () => {
+        const fileQuote = { file, text: "const a = 1;" };
+        const messageQuote = { text: "something the agent said" };
+
+        for (const quotes of [[fileQuote], [messageQuote, fileQuote], [fileQuote, messageQuote], [fileQuote, fileQuote]]) {
+            for (const typed of ["", "why?"]) {
+                expect(carriesFileQuote(composeHostPrompt(quotes, typed))).toBe(true);
+            }
+        }
+    });
+
+    it("is not found in a prompt of typed text or of quotes of messages only", () => {
+        expect(carriesFileQuote(composeHostPrompt([], "src/a.ts lines 2-3"))).toBe(false);
+        expect(carriesFileQuote(composeHostPrompt([{ text: "a reply" }], "why?"))).toBe(false);
     });
 });

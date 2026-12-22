@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+    carriesFileQuote,
     cleanFileText,
     FILE_QUOTE_MAX_BYTES,
     FILE_QUOTE_MAX_LINES,
@@ -139,5 +140,47 @@ describe("incompleteLineOf", () => {
         expect(incompleteLineOf("one\r\n", true)).toBeUndefined();
         expect(incompleteLineOf("one\r", true)).toBeUndefined();
         expect(incompleteLineOf("", true)).toBeUndefined();
+    });
+});
+
+describe("carriesFileQuote", () => {
+    const quote = formatFileQuote(source, "const a = 1;\nconst b = 2;");
+
+    it.each([
+        ["a file quote", quote],
+        ["a file quote and the typed text after it", `${quote}why two?`],
+        ["a file quote after a quote of a message", `> something the agent said\n\n${quote}comment`],
+        ["a second file quote", `${quote}${formatFileQuote({ ...source, path: "src/b.ts" }, "x")}`],
+        ["one line", formatFileQuote({ ...source, endLine: 12 }, "x")],
+        ["a path with backticks", formatFileQuote({ ...source, path: "a`b.ts" }, "x")],
+        ["a path with spaces", formatFileQuote({ ...source, path: "dir/with space.md" }, "x")],
+        ["lines of a Windows text", quote.replaceAll("\n", "\r\n")],
+        ["a blank first quoted line", formatFileQuote(source, "\nafter")],
+    ])("is true for %s", (_label, text) => {
+        expect(carriesFileQuote(text)).toBe(true);
+    });
+
+    it.each([
+        ["typed text", "please look at src/lib/a.ts lines 12-18"],
+        ["nothing", ""],
+        ["a quote of a message", "> The first line\n> the second line\n\nwhy?"],
+        ["the line without its quote marker", "`src/lib/a.ts`, lines 12-18, as viewed at 14:32:\n> x"],
+        ["a header not followed by a quoted line", "> `src/lib/a.ts`, lines 12-18, as viewed at 14:32:\nnot quoted"],
+        ["a header at the end of the text", "> `src/lib/a.ts`, lines 12-18, as viewed at 14:32:"],
+        ["a header that is not at the start of a line", "see > `src/lib/a.ts`, lines 12-18, as viewed at 14:32:\n> x"],
+        ["an indented header", "  > `src/lib/a.ts`, lines 12-18, as viewed at 14:32:\n> x"],
+        ["a path without backticks", "> src/lib/a.ts, lines 12-18, as viewed at 14:32:\n> x"],
+        ["lines with no numbers", "> `src/lib/a.ts`, lines, as viewed at 14:32:\n> x"],
+        ["a range without its end", "> `src/lib/a.ts`, lines 12-, as viewed at 14:32:\n> x"],
+        ["a time that is not a time", "> `src/lib/a.ts`, lines 12-18, as viewed at 25:61:\n> x"],
+        ["a time without the colon after it", "> `src/lib/a.ts`, lines 12-18, as viewed at 14:32\n> x"],
+        ["another wording", "> `src/lib/a.ts`, lines 12-18, seen at 14:32:\n> x"],
+        ["a header split over two lines", "> `src/lib/a.ts`, lines 12-18,\nas viewed at 14:32:\n> x"],
+    ])("is false for %s", (_label, text) => {
+        expect(carriesFileQuote(text)).toBe(false);
+    });
+
+    it("is true for a typed line in the same shape: over-matching only keeps it out of capture", () => {
+        expect(carriesFileQuote("> `notes.md`, line 3, as viewed at 09:05:\n> hello")).toBe(true);
     });
 });

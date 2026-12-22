@@ -34,6 +34,19 @@ backend sets a session's `taintedBy` from its own sources, so a mark here would 
 ## Where the bytes go
 
 Quoting is the one place a file's bytes leave the viewer's component state: they become part of the draft and, once sent, the prompt
-the backend stores. A queued prompt (a message sent during a turn) is mirrored to `sessionStorage` like any queued text
-(`prompt-queue-store.ts`), so a queued quote is there until it is sent or removed. The chip is kept out of analytics capture
-(`ph-no-capture`).
+the backend stores. They are kept out of analytics capture (`ph-no-capture`) and browser storage wherever the web app shows or keeps
+that prompt, by one check on the text (`carriesFileQuote`, `files/file-quote.ts`): the header line `formatFileQuote` writes, at the start
+of any line, followed by a quoted line. No stored field marks a prompt, so nothing on the server changes. The check over-matches on
+purpose (a typed look-alike is masked too); it never needs the file.
+
+| Where the prompt is shown or kept | What is done |
+| --- | --- |
+| The composer's chip | `ph-no-capture` (a selection from such a prompt keeps the mark: `quote.fileText`) |
+| A queued message, its edit box included | `ph-no-capture` on the row; left out of the `sessionStorage` copy (`serializePromptQueue`), so a reload drops it |
+| The message row in the thread | `ph-no-capture` on the row (bubble, edit box, translation, select box inside it) and `data-file-quote` |
+| Search results in the sidebar, the palette | `ph-no-capture` on the hit; the snippet is built from the full text on the page |
+| Pinning (a pin keeps its text on the server) | not offered for such a prompt, nor for a selection in it |
+
+Checked and not a surface: a host chat's title is the agent and folder (`acp/remote.ts`), never cut from a prompt; title jobs run
+only at `/chat/start`; a host chat cannot be shared; the saved prompt history is written by cloud chats only. A selection from such a
+prompt quoted into a reply goes only to a coding-agent composer (`isFileQuoteRequest`).

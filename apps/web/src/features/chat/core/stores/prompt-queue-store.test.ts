@@ -20,6 +20,24 @@ const reload = async ({ confirmed = true }: { confirmed?: boolean } = {}) => {
 };
 
 describe("prompt queue across a reload", () => {
+    it("keeps a queued prompt that quotes lines of a file in memory only: its text never reaches sessionStorage", async () => {
+        const before = await reload();
+        const quote = "> `src/lib/a.ts`, lines 12-13, as viewed at 14:32:\n> const hidden = 1;\n> const rows = 2;\n\nwhy two rows?";
+
+        before.getState().enqueue("thread-quote", { attachments: [], id: "q1", text: "a plain follow-up" });
+        before.getState().enqueue("thread-quote", { attachments: [], id: "q2", text: quote });
+
+        // Both are queued and shown; only the plain one is mirrored.
+        expect(before.getState().queues["thread-quote"]?.items.map((item) => item.id)).toEqual(["q1", "q2"]);
+        expect(sessionStorage.getItem("neore:prompt-queue:thread-quote")).toContain("a plain follow-up");
+        expect(sessionStorage.getItem("neore:prompt-queue:thread-quote")).not.toContain("const hidden");
+
+        // Alone, it leaves nothing stored at all.
+        before.getState().remove("thread-quote", "q1");
+
+        expect(sessionStorage.getItem("neore:prompt-queue:thread-quote")).toBeNull();
+    });
+
     it("keeps the queue and its attachments by file id, never their bytes, and restores it paused", async () => {
         const before = await reload();
         const uploading: PendingAttachment = { ...uploaded("", "late.png"), fileId: undefined, status: "uploading" };

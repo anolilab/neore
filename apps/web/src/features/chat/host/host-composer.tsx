@@ -24,6 +24,7 @@ import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { allowPromptQueueRestore, selectThreadQueue, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { onComposerRestore } from "@/features/chat/core/utils/composer-restore";
 import { cleanPromptText } from "@/features/chat/core/utils/prompt-queue";
+import { carriesFileQuote } from "@/features/chat/files/file-quote";
 import { useFileQuoteMessages } from "@/features/chat/files/use-file-quote-messages";
 import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
@@ -1155,7 +1156,14 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 <section aria-label={queuedLabel} className="flex flex-col gap-2">
                     <ol className="flex flex-col gap-1">
                         {queue.items.map((item, index) => (
-                            <li className="bg-muted flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm" key={item.id}>
+                            // A queued prompt that quotes lines of a file is kept out of analytics capture, its edit box included.
+                            <li
+                                className={cn(
+                                    "bg-muted flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm",
+                                    carriesFileQuote(item.text) && "ph-no-capture",
+                                )}
+                                key={item.id}
+                            >
                                 {editing?.id === item.id ? (
                                     <div className="flex min-w-0 flex-1 flex-col gap-2">
                                         <textarea

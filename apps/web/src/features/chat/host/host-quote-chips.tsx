@@ -51,11 +51,12 @@ const HostQuoteChips: FC<{ onRemove: (id: string) => void; quotes: ReadonlyArray
                 const { file } = quote;
 
                 return (
-                    // Lines of a file are the person's own files: analytics capture leaves them out, as it does the viewer.
+                    // Lines of a file, or a selection from a prompt that quoted them, are the person's own files: analytics capture leaves them
+                    // out, as it does the viewer.
                     <li
                         className={cn(
                             "bg-muted text-muted-foreground flex items-center gap-2 rounded-md border px-2 py-1 text-xs",
-                            file !== undefined && "ph-no-capture",
+                            (file !== undefined || quote.fileText === true) && "ph-no-capture",
                         )}
                         key={quote.id}
                     >

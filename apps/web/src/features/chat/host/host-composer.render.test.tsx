@@ -3660,6 +3660,76 @@ describe("quotes of a file's lines in the coding-agent composer", () => {
         useChatUIStore.getState().closeCanvas();
     });
 
+    it("keeps a queued prompt that quotes lines of a file out of analytics capture, and leaves a plain queued one as it was", async () => {
+        mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        quoteFile();
+        await screen.findByRole("list", QUOTES);
+        fireEvent.change(box, { target: { value: "why two?" } });
+        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await waitFor(() => expect(screen.queryByRole("list", QUOTES)).toBeNull());
+        fireEvent.change(box, { target: { value: "a plain follow-up" } });
+        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+
+        const rows = await waitFor(() => {
+            const queued = within(screen.getByRole("region", { name: "Queued messages" })).getAllByRole("listitem");
+
+            expect(queued).toHaveLength(2);
+
+            return queued;
+        });
+
+        expect(rows[0]?.className).toContain("ph-no-capture");
+        expect(rows[1]?.className).not.toContain("ph-no-capture");
+    });
+
+    it("keeps the chip of a selection from a prompt that quoted a file out of capture, and a chip of an ordinary reply not", async () => {
+        mount(session());
+        await screen.findByLabelText("Message to the coding agent");
+
+        act(() => {
+            requestComposerRestore({ append: true, files: [], quote: { fileText: true, messageId: "m1", text: "const a = 1;" }, text: "" });
+            requestComposerRestore({ append: true, files: [], quote: { messageId: "m2", text: "an ordinary reply" }, text: "" });
+        });
+
+        const items = await waitFor(() => {
+            const chips = within(screen.getByRole("list", QUOTES)).getAllByRole("listitem");
+
+            expect(chips).toHaveLength(2);
+
+            return chips;
+        });
+
+        expect(items[0]?.className).toContain("ph-no-capture");
+        expect(items[1]?.className).not.toContain("ph-no-capture");
+    });
+
+    it("leaves a selection from a prompt that quoted a file to a coding-agent composer", async () => {
+        const taken: boolean[] = [];
+
+        act(() => {
+            requestComposerRestore({ append: true, files: [], quote: { fileText: true, messageId: "m1", text: "const a = 1;" }, text: "" });
+        });
+
+        const stop = onComposerRestore(
+            (payload) => {
+                taken.push(payload.quote?.fileText === true);
+            },
+            (payload) => payload.quote?.fileText !== true,
+        );
+
+        stop();
+
+        // A cloud composer's filter refuses it, so it stays for the composer that takes it.
+        expect(taken).toEqual([]);
+
+        mount(session());
+
+        expect(await screen.findByRole("list", QUOTES)).toBeTruthy();
+    });
+
     it("hands the button that opened the file to the viewer, so closing it returns focus there", async () => {
         const { useChatUIStore } = await import("@/features/chat/core/stores/chat-ui-store");
 

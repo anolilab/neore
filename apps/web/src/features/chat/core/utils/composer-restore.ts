@@ -35,14 +35,15 @@ export interface ComposerRestorePayload {
 
     /**
      * A quoted reply, added as a quote chip linked to the reply (`text` is then unused). With `file` it is lines of a file the person
-     * selected in the Files view (`messageId` is then empty): only the coding-agent composer of that thread takes it.
+     * selected in the Files view (`messageId` is then empty): only the coding-agent composer of that thread takes it. `fileText` marks a
+     * selection from a prompt that quotes lines of a file: it is those lines too, and is kept out of analytics capture and the cloud composer.
      */
-    quote?: { file?: FileQuoteSource; messageId: string; text: string };
+    quote?: { file?: FileQuoteSource; fileText?: boolean; messageId: string; text: string };
     text: string;
 }
 
-/** Whether the request quotes lines of a file: such a request is never taken by the cloud composer, whose draft is stored and synced. */
-export const isFileQuoteRequest = (payload: ComposerRestorePayload): boolean => payload.quote?.file !== undefined;
+/** Whether the request quotes lines of a file, or of a prompt that did: such a request is never taken by the cloud composer, whose draft is stored and synced. */
+export const isFileQuoteRequest = (payload: ComposerRestorePayload): boolean => payload.quote?.file !== undefined || payload.quote?.fileText === true;
 
 /** What the cloud composer takes from the channel: anything but lines of a file, which only a coding-agent composer takes (`onComposerRestore`'s filter). */
 export const takenByCloudComposer = (payload: ComposerRestorePayload): boolean => !isFileQuoteRequest(payload);

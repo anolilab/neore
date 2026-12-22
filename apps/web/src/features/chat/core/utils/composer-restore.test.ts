@@ -137,6 +137,13 @@ describe("a request that quotes lines of a file", () => {
         stopHost();
     });
 
+    it("counts a selection from a prompt that quoted a file as lines of a file, so the cloud composer leaves it too", () => {
+        const selection = { files: [], quote: { fileText: true, messageId: "m", text: "const a = 1;" }, text: "" };
+
+        expect(isFileQuoteRequest(selection)).toBe(true);
+        expect(takenByCloudComposer(selection)).toBe(false);
+    });
+
     it("leaves the cloud composer every other request", () => {
         const cloud = vi.fn();
         const stop = onComposerRestore(cloud, takenByCloudComposer);

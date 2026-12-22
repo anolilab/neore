@@ -14,6 +14,8 @@ import { cleanFileText, formatFileQuote, refuseFileQuote } from "@/features/chat
 export interface HostQuote {
     /** Lines of a file, not a message's text: `messageId` is then empty. */
     file?: FileQuoteSource;
+    /** Selected from a prompt that quotes lines of a file: a message's text, but those lines too. */
+    fileText?: boolean;
     /** Names the chip within the draft, so a send removes the chips it carried and no others. */
     id: string;
     /** The message the text was selected in, for the link back to it. */
@@ -63,7 +65,7 @@ const sameQuote = (quote: HostQuote, incoming: { file?: FileQuoteSource; message
  */
 export const addHostQuote = (
     draft: { quotes: ReadonlyArray<HostQuote>; typed: string },
-    incoming: { file?: FileQuoteSource; messageId: string; text: string },
+    incoming: { file?: FileQuoteSource; fileText?: boolean; messageId: string; text: string },
     id: string,
     limit: number,
 ): AddedQuote => {
@@ -87,7 +89,16 @@ export const addHostQuote = (
     }
 
     // A file quote has no message: whatever the request named, there is nothing to link back to.
-    const quotes = [...draft.quotes, { ...(file !== undefined && { file }), id, messageId: file === undefined ? incoming.messageId : "", text }];
+    const quotes = [
+        ...draft.quotes,
+        {
+            ...(file !== undefined && { file }),
+            ...(file === undefined && incoming.fileText === true && { fileText: true }),
+            id,
+            messageId: file === undefined ? incoming.messageId : "",
+            text,
+        },
+    ];
 
     return composeHostPrompt(quotes, draft.typed).length > limit ? { kind: "too_long" } : { kind: "added", quotes };
 };
