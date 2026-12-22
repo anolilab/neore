@@ -13,7 +13,7 @@ export type ChatCommand = "help" | "status";
 
 /**
  * `/help` or Telegram's `/help@my_bot` (group 1), or the bare `help` (group 2): the whole message. Arguments are not
- * ignored: `/new hello` is not a command. The `@bot` suffix belongs to the slash form only.
+ * ignored: `/help me` is not a command. The `@bot` suffix belongs to the slash form only.
  */
 const CHAT_COMMAND = /^\s*(?:\/(help|status)(?:@\S+)?|(help|status))\s*$/iu;
 
