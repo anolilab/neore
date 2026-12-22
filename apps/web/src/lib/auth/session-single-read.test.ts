@@ -150,7 +150,7 @@ describe("one session read per page load", () => {
 
         // Hydration: the SSR token is seeded (`seedHydratedAuthToken`), `<Authenticated>`
         // subscribes to Lunora's identity, `AuthRecovery` mounts `authClient.useSession()`.
-        lunora.setAuthToken("jwt-ada");
+        lunora.setAuthToken("jwt-ada", "jwt-ada");
 
         const unsubscribeIdentity = identity.subscribe(() => undefined);
         const unsubscribeAtom = atom.subscribe(() => undefined);
@@ -198,7 +198,7 @@ describe("one session read per page load", () => {
 
         // `AuthRecovery` adopts the new RPC token, so Lunora re-probes; the
         // `onSessionChange` handler refetches `["session"]`. Both join that one re-read.
-        lunora.setAuthToken("jwt-ada");
+        lunora.setAuthToken("jwt-ada", "jwt-ada");
         await settle();
         await queryClient.refetchQueries({ queryKey: ["session"] });
 
@@ -209,7 +209,7 @@ describe("one session read per page load", () => {
         // Sign out: the cached session must not survive it anywhere.
         await authClient.signOut();
         await settle();
-        lunora.setAuthToken(null);
+        lunora.setAuthToken(null, null);
         await settle();
         await queryClient.refetchQueries({ queryKey: ["session"] });
 

@@ -18,7 +18,7 @@
  *
  * Toolchain:
  *   rustup target add wasm32-unknown-unknown
- *   cargo install worker-build --version 0.8.7 --locked
+ *   cargo install worker-build --version 0.9.0 --locked
  * worker-build downloads wasm-bindgen (matching Cargo.lock), wasm-opt and
  * esbuild into ~/.cache/worker-build itself. Where that download is blocked,
  * install them and they are picked up from PATH / ~/.cargo/bin — or point
@@ -98,7 +98,7 @@ if (!env.WASM_BINDGEN_BIN) {
 }
 
 env.WASM_OPT_BIN ||= findOnPath("wasm-opt") ?? "";
-// The repo's own esbuild (a devDependency) — the exact version worker-build 0.8.7 wants.
+// The repo's own esbuild (a devDependency) — the exact version worker-build 0.9.0 wants.
 env.ESBUILD_BIN ||=
     [join(packageDir, "node_modules", ".bin", `esbuild${process.platform === "win32" ? ".cmd" : ""}`)].find((candidate) => existsSync(candidate)) ?? "";
 
@@ -112,7 +112,7 @@ const workerBuild = findOnPath("worker-build");
 
 if (!workerBuild) {
     console.error(
-        "worker-build not found. Install the Rust toolchain, then:\n  rustup target add wasm32-unknown-unknown\n  cargo install worker-build --version 0.8.7 --locked",
+        "worker-build not found. Install the Rust toolchain, then:\n  rustup target add wasm32-unknown-unknown\n  cargo install worker-build --version 0.9.0 --locked",
     );
     process.exit(1);
 }

@@ -29,7 +29,7 @@
  *
  * ✅ Safe to import in client components
  */
-import { waitForCredentialRequests } from "@neore/client-runtime";
+import { installBearer, waitForCredentialRequests } from "@neore/client-runtime";
 
 export interface GuestSessionClient {
     getSession: () => Promise<{ data?: { user?: unknown } | null; error?: unknown }>;
@@ -123,7 +123,7 @@ export const ensureGuestSession = async (client: GuestSessionClient): Promise<Gu
 
 export interface IdentityTokenClient {
     getAuthToken: () => string | null;
-    setAuthToken: (token: string | null) => void;
+    setAuthToken: (token: string | null, subject: string | null) => void;
 }
 
 /**
@@ -153,10 +153,10 @@ export const adoptSessionToken = async (
     }
 
     if (client.getAuthToken() === token) {
-        client.setAuthToken(null);
+        client.setAuthToken(null, null);
     }
 
-    client.setAuthToken(token);
+    installBearer(client, token);
 };
 
 /** First adoption waits this long: the normal path (`AuthRecovery`) usually gets there first. */

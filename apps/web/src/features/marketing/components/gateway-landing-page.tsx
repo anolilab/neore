@@ -11,7 +11,7 @@ import XAIMono from "@lobehub/icons/es/XAI/components/Mono";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@neore/ui/components/accordion";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import { Activity, ArrowRight, BarChart3, Check, DollarSign, Gauge, Globe, Key, Layers, Lock, Route, Shield } from "lucide-react";
 import { motion } from "motion/react";
 import type { FC } from "react";

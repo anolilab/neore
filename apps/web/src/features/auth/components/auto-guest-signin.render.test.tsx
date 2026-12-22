@@ -139,7 +139,7 @@ describe("<AutoGuestSignIn>", () => {
             await vi.advanceTimersByTimeAsync(1000);
         });
 
-        expect(harness.setAuthToken).toHaveBeenCalledWith("guest-jwt");
+        expect(harness.setAuthToken).toHaveBeenCalledWith("guest-jwt", "guest-jwt");
     });
 
     it("re-probes when the RPC client already holds the session's token", async () => {
@@ -155,7 +155,10 @@ describe("<AutoGuestSignIn>", () => {
         });
 
         expect(harness.anonymous).not.toHaveBeenCalled();
-        expect(harness.setAuthToken.mock.calls).toStrictEqual([[null], ["guest-jwt"]]);
+        expect(harness.setAuthToken.mock.calls).toStrictEqual([
+            [null, null],
+            ["guest-jwt", "guest-jwt"],
+        ]);
     });
 
     it("keeps retrying a failed sign-in instead of leaving the page empty, and reports it once", async () => {
@@ -182,7 +185,7 @@ describe("<AutoGuestSignIn>", () => {
         await act(async () => {
             await vi.advanceTimersByTimeAsync(1000);
         });
-        expect(harness.setAuthToken).toHaveBeenCalledWith("guest-jwt");
+        expect(harness.setAuthToken).toHaveBeenCalledWith("guest-jwt", "guest-jwt");
     });
 
     it("stops everything on unmount", async () => {

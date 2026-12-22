@@ -5,7 +5,7 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import { AnimatePresence, motion } from "motion/react";
 import type { FC } from "react";
 import { useMemo } from "react";

@@ -17,7 +17,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { buttonVariants } from "@neore/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import { Loader2Icon, MicIcon, MicOffIcon } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";

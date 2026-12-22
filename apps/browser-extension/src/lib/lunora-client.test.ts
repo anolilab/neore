@@ -46,7 +46,7 @@ describe("createLunoraClient", () => {
 
         const client = createLunoraClient("https://api.example.test");
 
-        client.setAuthToken("h.eyJzdWIiOiJ1MSJ9.s");
+        client.setAuthToken("h.eyJzdWIiOiJ1MSJ9.s", "u1");
 
         const unsubscribe = client.subscribe({ __lunoraRef: "chat:list" } as never, {} as never, () => undefined);
 

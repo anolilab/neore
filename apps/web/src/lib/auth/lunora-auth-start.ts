@@ -1,7 +1,7 @@
 import { LunoraClient } from "@lunora/client";
 import type { ArgsOf, FunctionReference, ReturnOf } from "@lunora/react";
 import type { SessionAuthStatus } from "@neore/client-runtime";
-import { isRetryableStatus } from "@neore/client-runtime";
+import { installBearer, isRetryableStatus } from "@neore/client-runtime";
 import React from "react";
 
 /**
@@ -320,7 +320,7 @@ const setupClient = (options: ClientOptions): LunoraClient => {
     const client = new LunoraClient({ url: options.lunoraUrl });
 
     if (options.token !== undefined) {
-        client.setAuthToken(options.token);
+        installBearer(client, options.token);
     }
 
     return client;

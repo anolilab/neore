@@ -20,7 +20,7 @@ import { Button } from "@neore/ui/components/button";
 import LazyImage from "@neore/ui/components/lazy-image";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import cn from "@neore/ui/utils/cn";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import { ArrowRight, Bot, Brain, Check, FileText, Globe, Lightbulb, MessageSquareText, Search, Shield, Sparkles, Users, Zap } from "lucide-react";
 import { motion } from "motion/react";
 import type { ComponentType, FC, ReactNode } from "react";

@@ -386,7 +386,7 @@ describe("endSession", () => {
         await signingOut;
 
         expect(store.has(GRANT_KEY)).toBe(false);
-        expect(setAuthToken.mock.calls).toEqual([[null]]);
+        expect(setAuthToken.mock.calls).toEqual([[null, null]]);
         await expect(getAccessToken({ force: true })).resolves.toBeNull();
     });
 
@@ -404,7 +404,7 @@ describe("endSession", () => {
         expect(store.get(GRANT_KEY)).toEqual(grant);
         // The loop restarted for the grant still stored, and the bearer was never cleared.
         await vi.waitFor(() => expect(setAuthToken).toHaveBeenCalledWith(bearerFor(USER.id), USER.id));
-        expect(setAuthToken).not.toHaveBeenCalledWith(null);
+        expect(setAuthToken).not.toHaveBeenCalledWith(null, null);
         await expect(getAccessToken({ force: true })).resolves.toBe(bearerFor(USER.id));
     });
 
@@ -434,7 +434,7 @@ describe("endSession", () => {
         await expect(signingOut).resolves.toBeUndefined();
         expect(store.has(GRANT_KEY)).toBe(false);
         expect(store.has(SIGNED_OUT_KEY)).toBe(false);
-        expect(setAuthToken.mock.calls).toEqual([[null]]);
+        expect(setAuthToken.mock.calls).toEqual([[null, null]]);
     });
 
     it("forgets the grant when the revoke answers but its body never finishes cancelling", async () => {
@@ -457,7 +457,7 @@ describe("endSession", () => {
         expect(cancel).toHaveBeenCalledOnce();
         expect(store.has(GRANT_KEY)).toBe(false);
         expect(store.has(SIGNED_OUT_KEY)).toBe(false);
-        expect(setAuthToken.mock.calls).toEqual([[null]]);
+        expect(setAuthToken.mock.calls).toEqual([[null, null]]);
     });
 
     it("never signs back in from a grant whose removal failed, in this panel or a new one, and the next panel removes it", async () => {
@@ -471,7 +471,7 @@ describe("endSession", () => {
 
         // Still stored, but marked: this panel cleared its bearer, and nothing hands out a token for it.
         expect(store.get(GRANT_KEY)).toEqual(grant);
-        expect(setAuthToken.mock.calls).toEqual([[null]]);
+        expect(setAuthToken.mock.calls).toEqual([[null, null]]);
         await expect(getAccessToken({ force: true })).resolves.toBeNull();
 
         // A panel opened later reads no session, and removes the leftover.
@@ -496,7 +496,7 @@ describe("endSession", () => {
 
         await expect(endSession(sync, USER.id)).rejects.toThrow("storage unavailable");
 
-        expect(setAuthToken.mock.calls).toEqual([[null]]);
+        expect(setAuthToken.mock.calls).toEqual([[null, null]]);
         await expect(getAccessToken({ force: true })).resolves.toBeNull();
     });
 
@@ -857,7 +857,7 @@ describe("endSession", () => {
         await Promise.all([first, second]);
 
         expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/revoke"))).toHaveLength(1);
-        expect(setAuthToken.mock.calls).toEqual([[null]]);
+        expect(setAuthToken.mock.calls).toEqual([[null, null]]);
     });
 
     it("keeps tokens held for a newer grant's sign-out when an older one finds its grant replaced", async () => {

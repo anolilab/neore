@@ -10,8 +10,6 @@ export default createConfig(
             // Written by wrangler, not by us — `--fix` reformats it on every run
             // and the next build overwrites it again.
             "./.wrangler/**",
-            // Written by `fumadocs-mdx`, not by us.
-            "./.source/**",
             // Playwright run artifacts (gitignored, but lint reads the tree).
             "./e2e/.results/**",
             // The shared test user's saved session (`e2e/auth.setup.ts`), also gitignored.
