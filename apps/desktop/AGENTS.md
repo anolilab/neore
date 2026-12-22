@@ -59,7 +59,7 @@
   state is the agent's answer to `session/new` on a short-lived connection with no prompt (`AUTH_REQUIRED` = signed out),
   opened in ONE stable folder per agent under `<userData>/acp-sign-in/`: some agents keep a record per folder, so a fresh
   folder per check would add one each time. Sign-out is the agent's own `logout`, after its open sessions end. Never
-  sign a real account in or out in a test: Claude keeps its credential in the macOS Keychain, so an empty HOME isolates nothing.
+  sign a real account in or out in a test: Claude keeps its credential in the macOS Keychain, so an empty HOME isolates nothing. A requested start that fails with `AgentSignedOutError` posts the code `agent_signed_out` (`HostPoster.agentSignedOut`, `requested-start.ts`) so the web can say so; the agent's own text stays local.
   **Provider terms**: Neore never reads, relays or stores a login code or token (Anthropic bars third parties from
   collecting or intermediating Claude credentials; Google bars Antigravity OAuth outside its runtime). A login that needs
   a pasted code is finished in the agent's own terminal; nothing writes to a login's stdin. `acp/no-credential-access.test.ts`

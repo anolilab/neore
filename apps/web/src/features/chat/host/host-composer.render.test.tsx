@@ -17,6 +17,7 @@ import { prefillComposer, useComposerTakesPrefill } from "@/features/chat/thread
 import { focusNextArea } from "@/features/keyboard/lib/focus-areas";
 import { holdSendAndNextKey, releaseSendAndNextKey } from "@/features/keyboard/lib/send-and-next-binding";
 
+const SIGNED_OUT_ON = /is signed out on/u;
 const NAME_0 = /^(Send|Queue)$/;
 
 const harness = vi.hoisted(() => {
@@ -1035,6 +1036,64 @@ describe("the coding-agent composer", () => {
         mount(session({ status: "ended" }));
 
         expect(await screen.findByText("This session has ended. Start a new one from the desktop app.")).toBeTruthy();
+        expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(true);
+    });
+
+    it("tells the owner the agent is signed out on that computer, in place of the ended notice", async () => {
+        const devices = [{ _id: "device-1", name: "Studio Mac", updateRequired: false }];
+
+        mount({
+            ...session({ agentLabel: "Claude Code", deviceId: "device-1", signedOut: "sign_in", status: "ended" }),
+            "devices.functions.listDevices": devices,
+        });
+
+        expect(await screen.findByText("Claude Code is signed out on Studio Mac. Open Neore on that computer and sign in under Devices.")).toBeTruthy();
+        expect(screen.queryByText("This session has ended. Start a new one from the desktop app.")).toBeNull();
+        expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(true);
+    });
+
+    it("tells a locked chat only to open the device settings, with no sign-in sentence", async () => {
+        const devices = [{ _id: "device-1", name: "Studio Mac", updateRequired: false }];
+
+        mount({
+            ...session({ agentLabel: "Claude Code", deviceId: "device-1", signedOut: "locked", status: "ended" }),
+            "devices.functions.listDevices": devices,
+        });
+
+        expect(await screen.findByText("The agent is signed out. Open the device settings to sign it in.")).toBeTruthy();
+        expect(screen.queryByText(SIGNED_OUT_ON)).toBeNull();
+    });
+
+    it("does not say the agent is not available from a null session cached before this mount, until the read is made again", async () => {
+        const { promise, release } = gate();
+
+        harness.gate = promise;
+        harness.hold = ["acp.functions.getHostSession"];
+        harness.data = session({ _id: "session-1", status: "idle" });
+
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+
+        harness.client = client;
+        // Read before this mount, when the thread was not the person's yet.
+        client.setQueryData(["acp.functions.getHostSession", { threadId: "thread-1" }], null);
+        render(
+            <QueryClientProvider client={client}>
+                <HostComposer threadId="thread-1" />
+            </QueryClientProvider>,
+        );
+
+        expect(await screen.findByLabelText("Message to the coding agent")).toBeTruthy();
+        expect(screen.queryByText("The agent is not available.")).toBeNull();
+
+        release();
+
+        await waitFor(() => expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(false));
+    });
+
+    it("tells a person who is not the owner only that the agent is not available", async () => {
+        mount({ "acp.functions.getHostSession": null });
+
+        expect(await screen.findByText("The agent is not available.")).toBeTruthy();
         expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(true);
     });
 

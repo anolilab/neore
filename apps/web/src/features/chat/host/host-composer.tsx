@@ -440,9 +440,27 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // What a send carries: the quotes, then the typed text. The limit and the empty check are on this, not on the box alone.
     const composed = composeHostPrompt(quotes, trimmed);
     const status = session?.status;
+    // A read that answered with no session is a chat that is not this person's (a participant's: `getHostSession` answers only its owner), never a
+    // session that is still being made, since the row is written with the thread.
+    const unavailable = sessionFresh && session === null;
     // A fork that ended before its agent opened still takes a message: the backend opens a fresh session in the chat for it
     // (`canResumeFork`, the condition `acp/send.ts` reopens on). Any other ended session takes none.
-    const blocked = status === "ended" && session?.canResumeFork !== true;
+    const blocked = unavailable || (status === "ended" && session?.canResumeFork !== true);
+    // Why the box is shut, in words: the agent is signed out on that computer (told to the owner only; a locked chat gets no flow, only a pointer to
+    // the device settings), the chat is not this person's, or the session simply ended.
+    const agentName = session?.agentLabel ?? "";
+    const computerName = deviceName ?? "";
+    let blockedText = t`This session has ended. Start a new one from the desktop app.`;
+
+    if (unavailable) {
+        blockedText = t`The agent is not available.`;
+    } else if (session?.signedOut === "sign_in" && computerName !== "") {
+        blockedText = t`${agentName} is signed out on ${computerName}. Open Neore on that computer and sign in under Devices.`;
+    } else if (session?.signedOut !== undefined) {
+        // A locked chat, or a computer whose name is not known (removed, or the list has not answered): no name to put in a sentence.
+        blockedText = t`The agent is signed out. Open the device settings to sign it in.`;
+    }
+
     const starting = status === "starting";
     const overLimit = composed.length > MAX_HOST_PROMPT_CHARS;
     const limitNote = overLimit || refusedPaste;
@@ -924,7 +942,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // takes none, and says so rather than letting the request wait for a composer of another chat.
     const takeQuote = useEffectEvent((incoming: { messageId: string; text: string }) => {
         if (blocked) {
-            toast.error(t`This session has ended. Start a new one from the desktop app.`);
+            toast.error(blockedText);
 
             return;
         }
@@ -1090,7 +1108,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             {blocked && (
                 // Focusable by script: where focus lands when a handoff opens this chat, whose input is disabled.
                 <p className="text-muted-foreground text-sm" data-focus-fallback="" role="status" tabIndex={-1}>
-                    {t`This session has ended. Start a new one from the desktop app.`}
+                    {blockedText}
                 </p>
             )}
             {computerOutdated && (

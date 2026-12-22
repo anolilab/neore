@@ -1,4 +1,5 @@
 import type { AcpCommand } from "./commands";
+import { AgentSignedOutError } from "./signed-out";
 import { worktreeKey } from "./worktree-locks";
 import { WorktreeStartFailed } from "./worktree-start";
 
@@ -6,6 +7,8 @@ export type StartCommand = Extract<AcpCommand, { kind: "start" }>;
 
 /** What a start the backend asked for uses of the rest of the app. */
 export interface RequestedStartDependencies {
+    /** Tells the backend the agent is signed out here, as a code the chat words itself; the person's own words for it stay on this computer. */
+    agentSignedOut: (sessionId: string) => void;
     /** Looked up when needed, inside the start: a platform that cannot run agents fails this start, as any other, and its receipt still leaves the log. */
     early: () => { failed: (sessionId: string, reason: string) => void; opened: (sessionId: string) => void };
     /** The command's receipt can leave the log: the agent opened, or failed to. */
@@ -61,6 +64,10 @@ export const runRequestedStart = async (command: StartCommand, dependencies: Req
 
         if (error instanceof WorktreeStartFailed) {
             dependencies.worktreeFailed(command.sessionId, error.phrase);
+        }
+
+        if (error instanceof AgentSignedOutError) {
+            dependencies.agentSignedOut(command.sessionId);
         }
 
         dependencies.early().failed(command.sessionId, (error as Error).message);
