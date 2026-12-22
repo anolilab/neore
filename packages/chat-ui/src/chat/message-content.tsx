@@ -227,7 +227,7 @@ const makeDefaultToolCall = (
         const detailLabelClass = cn("font-mono text-xs", !isError && "text-muted-foreground");
 
         return (
-            <div className={cn("surface-edge mb-4 rounded-xl", isError ? "bg-destructive/10" : "bg-surface-panel")}>
+            <div className={cn("mb-4 rounded-xl", isError ? "bg-destructive/10 surface-hairline" : "surface-flat")}>
                 <button
                     aria-expanded={isExpanded}
                     className={cn("flex w-full items-center gap-2 p-3 text-left text-sm font-medium", isError && "text-destructive")}
@@ -334,7 +334,7 @@ const PresentationGenerating: FC<{ title?: string }> = memo(({ title }) => {
     const { t } = useLingui();
 
     return (
-        <div className="surface-raised my-2 flex w-full max-w-sm items-center gap-3 rounded-xl p-3">
+        <div className="surface-flat my-2 flex w-full max-w-sm items-center gap-3 rounded-xl p-3">
             <div className="surface-well flex size-10 shrink-0 items-center justify-center rounded-lg">
                 <Presentation className="text-muted-foreground size-5" />
             </div>
@@ -358,7 +358,7 @@ const FileLoadingFallback: FC<{ name?: string }> = memo(({ name }) => {
     const { t } = useLingui();
 
     return (
-        <div className="surface-raised my-2 flex w-full max-w-sm items-center gap-3 rounded-xl p-3">
+        <div className="surface-flat my-2 flex w-full max-w-sm items-center gap-3 rounded-xl p-3">
             <div className="surface-well flex size-10 shrink-0 animate-pulse items-center justify-center rounded-lg" />
             <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium">{name || t`Loading file…`}</div>
@@ -1180,7 +1180,7 @@ const MessageContent: FC<MessageContentProps> = memo(({ citationLabel, className
                             const { slideNumber } = output;
 
                             renderedParts.push(
-                                <div className="surface-raised my-2 flex w-full max-w-sm items-center gap-3 rounded-xl p-3" key={key}>
+                                <div className="surface-flat my-2 flex w-full max-w-sm items-center gap-3 rounded-xl p-3" key={key}>
                                     <div className="surface-well flex size-10 shrink-0 items-center justify-center rounded-lg">
                                         <Presentation className="text-muted-foreground size-5" />
                                     </div>

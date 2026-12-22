@@ -25,8 +25,8 @@ import {
     Workflow,
     Zap,
 } from "lucide-react";
-import type { ComponentType, FC } from "react";
-import { useMemo, useRef } from "react";
+import type { ComponentType, FC, ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import Neore from "@/assets/logo/neore.svg?react";
 import { preloadSettingsTabs } from "@/components/settings/settings-modal";
@@ -178,11 +178,99 @@ export const useNavLinks = () => {
 
 // ---------------------------------------------------------------------------
 
-const RAIL_ITEM = "group relative flex size-10 items-center justify-center rounded-[10px] transition-colors duration-150";
+const RAIL_ITEM = "group relative flex size-10 shrink-0 items-center justify-center rounded-[10px] transition-colors duration-150";
 const RAIL_ITEM_IDLE = "text-muted-foreground hover:bg-surface-row-hover hover:text-foreground";
-const RAIL_ITEM_CURRENT = "bg-surface-row-active surface-edge text-foreground";
+const RAIL_ITEM_CURRENT = "bg-surface-row-active surface-hairline [--hairline-color:var(--surface-edge)] text-foreground";
+
+/**
+ * The rail's one spacing system, all on the 4px grid: every control is a `size-10` square in one centred column, 4px (`gap-1`) apart
+ * inside a cluster, and the clusters are 16px (`h-4`) apart with a hairline centred in the gap (8px on a window under 700px high).
+ */
+const CLUSTER = "flex flex-col items-center gap-1";
+
+/**
+ * The rail's middle cluster. On a window too short for every link it scrolls, and says so: a thin scrollbar sits in the rail's own
+ * edge (it bleeds into the rail's side padding, and the links stay centred in the column), and the edge that has more behind it fades. The fade and the scrollbar are there only
+ * while something is clipped.
+ */
+const RailScroller: FC<{ children: ReactNode }> = ({ children }) => {
+    const reference = useRef<HTMLDivElement>(null);
+    const [edges, setEdges] = useState({ above: false, below: false });
+
+    useEffect(() => {
+        const element = reference.current;
+
+        if (!element) {
+            return undefined;
+        }
+
+        // The observer reports once as it starts, and again whenever the box or what it holds changes size.
+        const measure = () => {
+            const above = element.scrollTop > 1;
+            const below = element.scrollTop + element.clientHeight < element.scrollHeight - 1;
+
+            setEdges((previous) => (previous.above === above && previous.below === below ? previous : { above, below }));
+        };
+        const observer = new ResizeObserver(measure);
+
+        observer.observe(element);
+
+        for (const child of element.children) {
+            observer.observe(child);
+        }
+
+        element.addEventListener("scroll", measure, { passive: true });
+
+        return () => {
+            observer.disconnect();
+            element.removeEventListener("scroll", measure);
+        };
+    }, []);
+
+    const isScrolling = edges.above || edges.below;
+    let fade = "";
+
+    if (edges.above && edges.below) {
+        fade = "[mask-image:linear-gradient(to_bottom,transparent,#000_1.25rem,#000_calc(100%-1.25rem),transparent)]";
+    } else if (edges.below) {
+        fade = "[mask-image:linear-gradient(to_bottom,#000_calc(100%-1.25rem),transparent)]";
+    } else if (edges.above) {
+        fade = "[mask-image:linear-gradient(to_bottom,transparent,#000_1.25rem)]";
+    }
+
+    return (
+        <div
+            className={cn(
+                CLUSTER,
+                "-mx-2 min-h-0 w-[calc(100%+1rem)] overflow-y-auto overscroll-y-contain",
+                // Scrolling: a thin bar with a gutter on both edges, so the 40px links stay on the rail's centre line whatever width the
+                // platform draws the bar at. Not scrolling: no bar at all.
+                isScrolling ? "[scrollbar-gutter:stable_both-edges] [scrollbar-width:thin]" : "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+                fade,
+            )}
+            data-rail-scroller=""
+            ref={reference}
+        >
+            {children}
+        </div>
+    );
+};
+
+const ClusterDivider: FC = () => (
+    <div aria-hidden="true" className="flex h-4 w-full shrink-0 items-center justify-center [@media(max-height:700px)]:h-2">
+        <div className="bg-border h-px w-6" />
+    </div>
+);
 
 interface SidebarShortcutProps {
+    /**
+     * The chat shell's top cluster (the sidebar toggle and New Thread), which sits under the window's top bar. Given, the rail starts
+     * under that bar, has no logo of its own (the bar carries it) and fills the height left. Absent, the rail is the full-height
+     * launcher of the pages that have no bar, with the logo first. The slot is passed in, not built here: the rail also mounts on
+     * pages with no sidebar provider.
+     */
+    top?: ReactNode;
+
     /**
      * When true, clicking the user avatar opens the full user dropdown menu
      * (same as NavUser in the full sidebar footer). Use this when there is no
@@ -194,7 +282,7 @@ interface SidebarShortcutProps {
     userDropdown?: boolean;
 }
 
-const SidebarShortcut: FC<SidebarShortcutProps> = ({ userDropdown = false }) => {
+const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }) => {
     const helpTriggerRef = useRef<HTMLButtonElement>(null);
     const location = useLocation();
     const isAdminActive = location.pathname.startsWith("/admin");
@@ -235,16 +323,34 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ userDropdown = false }) => 
     );
 
     return (
-        <div className="z-20 hidden h-dvh w-16 shrink-0 md:block" id="sidebar-shortcut">
-            <div className="bg-surface-rail text-foreground flex h-full flex-col items-center shadow-[inset_-1px_0_0_var(--surface-edge)]">
-                <Neore
-                    className="fill-foreground mt-3.5 mb-4 size-7 opacity-90 transition-opacity hover:opacity-70"
-                    title={t`Neore - AI Text & Video & Audio & Image & Documents Generation Platform`}
-                />
+        <div className={cn("z-20 hidden w-16 shrink-0 md:block", top ? "h-full pb-(--shell-gap)" : "h-dvh")} id="sidebar-shortcut">
+            {/* Under the bar the rail is a surface of its own: the panel's corners on its outer edge and the panel's gap below it, told
+                from the page by its tint alone. Elsewhere it is the full-height launcher with its hairline edge. */}
+            <div
+                className={cn(
+                    "bg-surface-rail text-foreground flex h-full flex-col items-center px-2 pb-2",
+                    top ? "rounded-e-(--shell-panel-radius) dark:bg-surface-panel" : "shadow-[inset_-1px_0_0_var(--surface-edge)]",
+                )}
+            >
+                {/* The top cluster. Its first row is the panel header's height, so the first control sits on the header's line;
+                    the 1px is the panel's own border. */}
+                <div className={cn(CLUSTER, "shrink-0", top ? "pt-px" : "pt-2")}>
+                    {top ?? (
+                        <div className="flex h-10 items-center">
+                            <Neore
+                                className="fill-foreground size-7 opacity-90 transition-opacity hover:opacity-70"
+                                title={t`Neore - AI Text & Video & Audio & Image & Documents Generation Platform`}
+                            />
+                        </div>
+                    )}
+                </div>
 
-                <UsageCard />
+                <ClusterDivider />
 
-                <div className="mt-4 flex flex-col gap-1">
+                {/* The middle cluster scrolls on a short window, so the bottom one never lands on it. */}
+                <RailScroller>
+                    <UsageCard className="mb-1" />
+
                     {navLinks.map(({ icon: Icon, labelKey, matcher, to }) => {
                         const isActive = matcher(location.pathname);
 
@@ -260,9 +366,13 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ userDropdown = false }) => 
                             </Link>
                         );
                     })}
-                </div>
+                </RailScroller>
 
-                <div className="mt-auto mb-3 flex flex-col items-center gap-1">
+                <div className="min-h-0 flex-1" />
+
+                <ClusterDivider />
+
+                <div className={cn(CLUSTER, "shrink-0")}>
                     {isAdmin && (
                         <Link
                             aria-current={isAdminActive ? "page" : undefined}

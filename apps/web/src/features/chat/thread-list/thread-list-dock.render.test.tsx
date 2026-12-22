@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-/** The dock: the search field, the filter menu, "Add project" and "New Thread" keep the names the old header buttons had. */
+/** The dock: "New Thread", the filter menu and "Add project" keep the names the old header buttons had; the search field is not here. */
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -9,6 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const navigate = vi.hoisted(() => vi.fn());
 const sharedView = vi.hoisted(() => {
     return { isShared: false };
+});
+const viewport = vi.hoisted(() => {
+    return { isMobile: false };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -49,19 +52,29 @@ vi.mock("@/features/chat/tags/use-thread-tags", () => {
 });
 
 const SECTIONS_GROUP = /^Thread sections/u;
+const SEARCH_BUTTON = /^Search (threads|messages|shared chats)/u;
 const KEYBOARD_SHORTCUTS_NAME = /Keyboard shortcuts/u;
 
 const { default: ThreadListDock } = await import("./thread-list-dock");
 const { useThreadListUIStore } = await import("./stores/thread-list-ui-store");
 
-const MAC_KEY_SYMBOL = /[⌃⇧⌥⌘]/u;
-const WINDOWS_SEARCH_CHORD = /Ctrl\W*Shift\W*F/u;
-
 describe("ThreadListDock", () => {
     beforeEach(() => {
         sharedView.isShared = false;
+        viewport.isMobile = false;
         localStorage.clear();
         useThreadListUIStore.getState().reset();
+        // The dock leaves "New Thread" to the sheet's header on a phone: it reads the viewport.
+        vi.stubGlobal("matchMedia", (query: string) => {
+            return {
+                addEventListener: vi.fn(),
+                addListener: vi.fn(),
+                matches: viewport.isMobile,
+                media: query,
+                removeEventListener: vi.fn(),
+                removeListener: vi.fn(),
+            };
+        });
         // An open menu positions itself with a ResizeObserver, which it constructs.
         vi.stubGlobal(
             "ResizeObserver",
@@ -82,98 +95,45 @@ describe("ThreadListDock", () => {
         vi.restoreAllMocks();
     });
 
-    it.each(["Search threads", "Search filters", "Add project", "New Thread"])("names the %s button", (name) => {
+    it.each(["Search filters", "Add project", "New Thread"])("names the %s button", (name) => {
         render(<ThreadListDock />);
 
         expect(screen.getByRole("button", { name })).toBeTruthy();
     });
 
-    // The store keeps the platform modifier as "ctrl", which is Command on a Mac.
-    it("prints the search shortcut with key symbols on a Mac, Command for the platform modifier", () => {
-        vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    it("holds no search field and no search button: the search is the top bar's", () => {
         render(<ThreadListDock />);
 
-        expect(screen.getByText("⌘⇧F")).toBeTruthy();
+        expect(screen.queryByRole("textbox")).toBeNull();
+        expect(screen.queryByRole("button", { name: SEARCH_BUTTON })).toBeNull();
     });
 
-    it("prints no Mac key symbols elsewhere, where the chord is too long for the hint and stays in the tooltip", async () => {
-        vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+    it("labels New Thread with its name, so it is no icon to guess at, and marks it for the focus handoff", () => {
         render(<ThreadListDock />);
 
-        expect(screen.queryByText(MAC_KEY_SYMBOL)).toBeNull();
+        const button = screen.getByRole("button", { name: "New Thread" });
 
-        // The dock's tooltips open with no delay: the hover itself opens this one, so it is there once the hover settles.
-        await userEvent.setup().hover(screen.getByRole("button", { name: "Search threads" }));
-
-        expect(screen.getByText(WINDOWS_SEARCH_CHORD)).toBeTruthy();
+        expect(button.textContent).toBe("New Thread");
+        expect(Object.hasOwn(button.dataset, "newThread")).toBe(true);
     });
 
-    it("names the closed search button for message search when that mode is selected", () => {
-        act(() => {
-            useThreadListUIStore.getState().setSearchType("messages");
-        });
+    it("leaves New Thread to the sheet's header on a phone", () => {
+        viewport.isMobile = true;
         render(<ThreadListDock />);
 
-        expect(screen.getByRole("button", { name: "Search messages" })).toBeTruthy();
-        expect(screen.queryByRole("button", { name: "Search threads" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "New Thread" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Add project" })).toBeTruthy();
     });
 
-    it("names the search for what the Shared view searches, whatever the Mine search type was left on", () => {
-        sharedView.isShared = true;
-        act(() => {
-            useThreadListUIStore.getState().setSearchType("messages");
-        });
-        render(<ThreadListDock />);
-
-        expect(screen.queryByRole("button", { name: "Search messages" })).toBeNull();
-
-        fireEvent.click(screen.getByRole("button", { name: "Search shared chats" }));
-
-        expect(screen.getByRole("textbox", { name: "Search shared chats by title or owner" }).getAttribute("placeholder")).toBe("Search shared chats...");
-    });
-
-    it("gives the Mine message search back when the person returns to Mine", () => {
-        sharedView.isShared = true;
-        act(() => {
-            useThreadListUIStore.getState().setSearchType("messages");
-        });
-        render(<ThreadListDock />);
-        cleanup();
-
-        sharedView.isShared = false;
-        render(<ThreadListDock />);
-
-        expect(screen.getByRole("button", { name: "Search messages" }).getAttribute("aria-label")).toBe("Search messages");
-        expect(useThreadListUIStore.getState().searchType).toBe("messages");
-    });
-
-    it("keeps the search toggle hook on the field's button, and opens the input in its place", () => {
-        render(<ThreadListDock />);
-
-        const toggle = screen.getByRole("button", { name: "Search threads" });
-
-        expect(Object.hasOwn(toggle.dataset, "searchToggle")).toBe(true);
-
-        fireEvent.click(toggle);
-
-        const input = screen.getByRole("textbox", { name: "Search thread titles and summaries" });
-
-        expect(Object.hasOwn(input.dataset, "searchInput")).toBe(true);
-        expect(Object.hasOwn(screen.getByRole("button", { name: "Close search" }).dataset, "searchToggle")).toBe(true);
-        expect(screen.queryByRole("button", { name: "Search threads" })).toBeNull();
-    });
-
-    it("types into the store's query and hides the section bar while a query is typed", () => {
-        act(() => {
-            useThreadListUIStore.getState().setShowSearch(true);
-        });
+    it("hides the section bar while a query is typed in the top bar, as a search looks through every thread", () => {
         render(<ThreadListDock />);
 
         expect(screen.getByRole("group", { name: "Thread sections (shift-click to show several)" })).toBeTruthy();
 
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "budget" } });
+        act(() => {
+            useThreadListUIStore.getState().setSearchQuery("budget");
+        });
 
-        expect(useThreadListUIStore.getState().searchQuery).toBe("budget");
         expect(screen.queryByRole("group", { name: "Thread sections (shift-click to show several)" })).toBeNull();
     });
 
@@ -212,11 +172,11 @@ describe("ThreadListDock", () => {
             return user;
         };
 
-        it("holds what to search in, the filters and the list-wide actions", async () => {
+        it("holds the filters and the list-wide actions, and no search type: that switch is in the top bar", async () => {
             await openMenu();
 
-            expect(screen.getByRole("menuitemradio", { name: "Threads" })).toBeTruthy();
-            expect(screen.getByRole("menuitemradio", { name: "Messages" })).toBeTruthy();
+            expect(screen.queryByRole("menuitemradio", { name: "Threads" })).toBeNull();
+            expect(screen.queryByRole("menuitemradio", { name: "Messages" })).toBeNull();
 
             for (const name of ["Category", "Tags", "New group chat", "Select multiple threads", "Keyboard shortcuts"]) {
                 expect(screen.getByRole("menuitem", { name: new RegExp(name, "u") })).toBeTruthy();
@@ -231,13 +191,9 @@ describe("ThreadListDock", () => {
             expect(screen.getByRole("menuitem", { name: "New group chat" }).textContent).toBe("New group chat");
         });
 
-        it("offers only what acts on the Shared view: no search type, category or tag filters", async () => {
+        it("offers only what acts on the Shared view: no category or tag filters", async () => {
             sharedView.isShared = true;
             await openMenu();
-
-            for (const name of ["Search in", "Threads", "Messages"]) {
-                expect(screen.queryByText(name)).toBeNull();
-            }
 
             expect(screen.queryByRole("menuitem", { name: "Category" })).toBeNull();
             expect(screen.queryByRole("menuitem", { name: "Tags" })).toBeNull();
@@ -258,14 +214,6 @@ describe("ThreadListDock", () => {
 
             expect(Object.hasOwn(screen.getByRole("button", { name: "Search filters" }).dataset, "filtered")).toBe(false);
             expect(useThreadListUIStore.getState().selectedCategory).toBe("coding");
-        });
-
-        it("switches the search to messages", async () => {
-            const user = await openMenu();
-
-            await user.click(screen.getByRole("menuitemradio", { name: "Messages" }));
-
-            expect(useThreadListUIStore.getState().searchType).toBe("messages");
         });
 
         it("enters selection mode, shows the shortcuts and opens the group chat dialog outside the menu", async () => {

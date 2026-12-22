@@ -84,7 +84,7 @@ const NotificationBell: FC<{ className?: string }> = ({ className }) => {
                             aria-label={label}
                             className={cn(
                                 "group text-muted-foreground hover:bg-surface-row-hover hover:text-foreground relative flex size-10 items-center justify-center rounded-[10px] transition-colors duration-150",
-                                open && "bg-surface-row-active surface-edge text-foreground",
+                                open && "bg-surface-row-active surface-hairline [--hairline-color:var(--surface-edge)] text-foreground",
                                 className,
                             )}
                             type="button"

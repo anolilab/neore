@@ -5489,6 +5489,11 @@ msgstr "Portal Azure → Twój zasób OpenAI → Klucze i punkt końcowy. Przech
 msgid "Back"
 msgstr "Wstecz"
 
+#: src/features/layout/components/native-nav.tsx
+msgctxt "history navigation"
+msgid "Back"
+msgstr "Wstecz"
+
 #: src/features/connection/components/offline-banner.tsx
 msgid "Back online"
 msgstr "Znów online"
@@ -7787,7 +7792,6 @@ msgstr "Zamknij ulepszanie promptu"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
-#: src/features/chat/thread-list/search-bar.tsx
 msgid "Close search"
 msgstr "Zamknij wyszukiwanie"
 
@@ -8003,6 +8007,7 @@ msgstr "Współpracuj dzięki udostępnianym przepływom pracy AI."
 
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 #: ../../packages/ui/src/components/sidebar.tsx
+#: src/features/layout/components/shell-rail-top.tsx
 #: src/features/workflow/components/canvas/workflow-toolbar.tsx
 #: src/features/workflow/components/nodes/group-node.tsx
 msgid "Collapse"
@@ -14407,6 +14412,7 @@ msgid "Exited with code {0}"
 msgstr "Zakończono z kodem {0}"
 
 #: ../../packages/ui/src/components/sidebar.tsx
+#: src/features/layout/components/shell-rail-top.tsx
 #: src/features/workflow/components/nodes/group-node.tsx
 msgid "Expand"
 msgstr "Rozwiń"
@@ -16676,6 +16682,11 @@ msgstr "Formatowanie zmieniłoby wartości"
 #: src/features/chat/forward/forward-selection-bar.tsx
 msgid "Forward"
 msgstr "Przekaż dalej"
+
+#: src/features/layout/components/native-nav.tsx
+msgctxt "history navigation"
+msgid "Forward"
+msgstr "Dalej"
 
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "Forward to a new chat"
@@ -22558,7 +22569,7 @@ msgstr "Wiadomość..."
 
 #: src/components/command-palette.tsx
 #: src/features/chat/sharing/shared-thread-page.tsx
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/chat/thread-list/search-type-switch.tsx
 msgid "Messages"
 msgstr "Wiadomości"
 
@@ -24081,7 +24092,7 @@ msgid "New thread"
 msgstr "Nowy wątek"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/thread-list-dock.tsx
+#: src/features/chat/thread-list/new-thread-button.tsx
 msgid "New Thread"
 msgstr "Nowy wątek"
 
@@ -31911,7 +31922,6 @@ msgstr "szukaj"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/thread-list-dock.tsx
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Search"
 msgstr "Szukaj"
@@ -31940,6 +31950,10 @@ msgstr "Wyszukiwanie według znaczenia jest niedostępne w ramach reguł modeli 
 #: src/features/admin/components/users-management-card.tsx
 msgid "Search by name or email..."
 msgstr "Szukaj po imieniu lub e-mailu..."
+
+#: src/features/chat/thread-list/search-bar.tsx
+msgid "Search chats"
+msgstr "Szukaj czatów"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "Search columns..."
@@ -31996,7 +32010,7 @@ msgstr "Wyszukaj najnowsze wiadomości o eksploracji kosmosu"
 msgid "Search GitHub repositories and code"
 msgstr "Szukaj w repozytoriach i kodzie GitHub"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/chat/thread-list/search-type-switch.tsx
 msgid "Search in"
 msgstr "Szukaj w"
 
@@ -32017,12 +32031,12 @@ msgid "Search message content..."
 msgstr "Szukaj w treści wiadomości..."
 
 #: src/features/chat/thread-list/thread-list-dock.tsx
-msgid "Search messages"
-msgstr "Szukaj wiadomości"
+#~ msgid "Search messages"
+#~ msgstr "Szukaj wiadomości"
 
 #: src/features/chat/thread-list/thread-list-dock.tsx
-msgid "Search messages ({focusSearchShortcut})"
-msgstr "Szukaj wiadomości ({focusSearchShortcut})"
+#~ msgid "Search messages ({focusSearchShortcut})"
+#~ msgstr "Szukaj wiadomości ({focusSearchShortcut})"
 
 #: ../../packages/ui/src/components/ai-elements/mic-selector.tsx
 msgid "Search microphones..."
@@ -32122,12 +32136,12 @@ msgid "Search settings..."
 msgstr "Szukaj w ustawieniach..."
 
 #: src/features/chat/thread-list/thread-list-dock.tsx
-msgid "Search shared chats"
-msgstr "Szukaj w udostępnionych czatach"
+#~ msgid "Search shared chats"
+#~ msgstr "Szukaj w udostępnionych czatach"
 
 #: src/features/chat/thread-list/thread-list-dock.tsx
-msgid "Search shared chats ({focusSearchShortcut})"
-msgstr "Szukaj w udostępnionych czatach ({focusSearchShortcut})"
+#~ msgid "Search shared chats ({focusSearchShortcut})"
+#~ msgstr "Szukaj w udostępnionych czatach ({focusSearchShortcut})"
 
 #: src/features/chat/thread-list/search-bar.tsx
 msgid "Search shared chats by title or owner"
@@ -32171,18 +32185,17 @@ msgid "Search thread titles and summaries"
 msgstr "Szukaj w tytułach i podsumowaniach wątków"
 
 #: src/features/chat/thread-list/search-bar.tsx
-msgid "Search thread titles..."
-msgstr "Szukaj w tytułach wątków..."
+#~ msgid "Search thread titles..."
+#~ msgstr "Szukaj w tytułach wątków..."
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/thread-list-dock.tsx
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Search threads"
 msgstr "Szukaj wątków"
 
 #: src/features/chat/thread-list/thread-list-dock.tsx
-msgid "Search threads ({focusSearchShortcut})"
-msgstr "Szukaj wątków ({focusSearchShortcut})"
+#~ msgid "Search threads ({focusSearchShortcut})"
+#~ msgstr "Szukaj wątków ({focusSearchShortcut})"
 
 #: src/components/command-palette.tsx
 msgid "Search threads, navigate, or perform actions..."
@@ -39373,7 +39386,7 @@ msgstr "Wątek zostanie automatycznie usunięty za {0}"
 #: src/components/command-palette.tsx
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/chat/thread-list/search-type-switch.tsx
 msgid "Threads"
 msgstr "Wątki"
 
@@ -39567,6 +39580,7 @@ msgid "Toggle right sidebar ({0})"
 msgstr "Przełącz prawy pasek boczny ({0})"
 
 #: ../../packages/ui/src/components/sidebar.tsx
+#: src/features/layout/components/shell-rail-top.tsx
 msgid "Toggle Sidebar"
 msgstr "Przełącz pasek boczny"
 

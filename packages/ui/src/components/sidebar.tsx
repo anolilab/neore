@@ -58,6 +58,9 @@ const useSidebar = <T extends string>(name: T) => {
     };
 };
 
+/** A touch screen as the main pointer: there the keyboard comes up when a text field takes focus. False where nothing can be asked (SSR). */
+const hasCoarsePointer = (): boolean => typeof globalThis.matchMedia === "function" && globalThis.matchMedia("(pointer: coarse)").matches;
+
 const SidebarProvider = <T extends string>({
     children,
     className,
@@ -251,6 +254,7 @@ const Sidebar = <T extends string>({
 }) => {
     const { t } = useLingui();
     const { isMobile, isMobileOpen, isOpen, setState } = useSidebar(name);
+    const sheetReference = useRef<HTMLDivElement>(null);
 
     if (collapsible === "none") {
         return (
@@ -274,6 +278,12 @@ const Sidebar = <T extends string>({
                     data-mobile="true"
                     data-sidebar="sidebar"
                     data-slot="sidebar"
+                    // On a touch screen the sheet itself takes the focus as it opens: the first control (a search field at its top) would
+                    // raise the keyboard, while no focus inside the dialog would leave it on the trigger behind. The sheet is opened
+                    // through the sidebar's own state, so Base UI cannot tell how it was opened; the pointer type decides. A mouse or
+                    // keyboard keeps the default (the first control).
+                    initialFocus={() => (hasCoarsePointer() && sheetReference.current ? sheetReference.current : true)}
+                    ref={sheetReference}
                     side={side}
                     style={
                         {

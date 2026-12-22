@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 /**
- * The thread search input, its clear button and its close button have no visible text, so each
- * needs an accessible name of its own; the placeholder is only a hint.
+ * The shell's search field: its input and its clear button have no visible text, so each needs an accessible name of its own
+ * (the placeholder is only a hint), and the field is the one `data-search-input` the Focus Search shortcut finds.
  */
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -21,8 +21,6 @@ vi.mock("@lingui/react/macro", () => {
 const { default: SearchBar } = await import("./search-bar");
 
 const baseProps = {
-    isSearchLoading: false,
-    onClose: () => {},
     onSearchQueryChange: () => {},
     searchQuery: "report",
     searchType: "threads" as const,
@@ -42,32 +40,45 @@ describe("SearchBar", () => {
         expect(screen.getByRole("textbox", { name: "Search message content" })).toBeTruthy();
     });
 
-    it("keeps the search toggle hook on the button that closes the search, and the input hook on the input", () => {
-        const onClose = vi.fn();
+    it("names what the Shared view searches, whatever search type is passed", () => {
+        render(<SearchBar {...baseProps} isShared searchType="messages" />);
 
-        render(<SearchBar {...baseProps} onClose={onClose} />);
-
-        const close = screen.getByRole("button", { name: "Close search" });
-
-        expect(Object.hasOwn(close.dataset, "searchToggle")).toBe(true);
-        expect(Object.hasOwn(screen.getByRole("textbox").dataset, "searchInput")).toBe(true);
-
-        fireEvent.click(close);
-
-        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole("textbox", { name: "Search shared chats by title or owner" }).getAttribute("placeholder")).toBe("Search shared chats...");
     });
 
-    it("shows the clear button only once something is typed, and clears through the change handler", () => {
+    it("asks for chats in the field and marks it for the Focus Search shortcut", () => {
+        render(<SearchBar {...baseProps} searchQuery="" />);
+
+        const input = screen.getByRole("textbox");
+
+        expect(input.getAttribute("placeholder")).toBe("Search chats");
+        expect(Object.hasOwn(input.dataset, "searchInput")).toBe(true);
+    });
+
+    it("shows the shortcut hint while the field is empty, and the clear button instead once something is typed", () => {
+        const { rerender } = render(<SearchBar {...baseProps} hint="Ctrl Shift F" searchQuery="" />);
+
+        expect(screen.getByText("Ctrl Shift F")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
+
+        rerender(<SearchBar {...baseProps} hint="Ctrl Shift F" />);
+
+        expect(screen.queryByText("Ctrl Shift F")).toBeNull();
+        expect(screen.getByRole("button", { name: "Clear search" })).toBeTruthy();
+    });
+
+    it("types into the change handler and clears through it", () => {
         const onSearchQueryChange = vi.fn();
-        const { rerender } = render(<SearchBar {...baseProps} onSearchQueryChange={onSearchQueryChange} />);
+
+        render(<SearchBar {...baseProps} onSearchQueryChange={onSearchQueryChange} />);
+
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "budget" } });
+
+        expect(onSearchQueryChange).toHaveBeenCalledWith("budget");
 
         fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
 
         expect(onSearchQueryChange).toHaveBeenCalledWith("");
-
-        rerender(<SearchBar {...baseProps} searchQuery="" />);
-
-        expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
     });
 
     it("puts the focus back in the field it cleared, since the clear button leaves with the query", () => {
@@ -80,5 +91,11 @@ describe("SearchBar", () => {
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
         expect(document.activeElement).toBe(screen.getByRole("textbox"));
+    });
+
+    it("sets a phone sheet's field at 16px, so a focus does not zoom the page", () => {
+        render(<SearchBar {...baseProps} size="sheet" />);
+
+        expect(screen.getByRole("textbox").className).toContain("text-base");
     });
 });

@@ -12,7 +12,7 @@ import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useThreadManager } from "@/features/chat/core/hooks/use-thread-manager";
 import { useCurrentThreadId, useOptimisticActions, useThreadActions } from "@/features/chat/core/stores/thread-store-hooks";
 import { forgetDeletedChats, routeIsOn, survivingPaneAfterDelete } from "@/features/chat/split/split-layout-store";
-import { focusThreadSearchToggle } from "@/features/keyboard/lib/thread-search-target";
+import { focusThreadListEntry } from "@/features/keyboard/lib/thread-search-target";
 import type { DownloadFormat } from "@/lib/download";
 import { handleDownload } from "@/lib/download";
 import { ValidationError } from "@/lib/errors";
@@ -41,7 +41,7 @@ interface AskOptions {
 
 /**
  * Where focus goes after a confirmed archive or unpin, when the control that asked was in the sidebar: that row leaves its
- * group and unmounts, so focus lands on the search toggle, which stays. Read when the action is asked, before the dialog takes
+ * group and unmounts, so focus lands on a New Thread button, which stays. Read when the action is asked, before the dialog takes
  * focus. From the shortcut, the palette or the chat, focus is left where it was.
  */
 const focusListAfterSidebarAction = (): (() => void) | undefined => {
@@ -52,7 +52,7 @@ const focusListAfterSidebarAction = (): (() => void) | undefined => {
     }
 
     return () => {
-        focusThreadSearchToggle();
+        focusThreadListEntry();
     };
 };
 

@@ -124,7 +124,7 @@ export const ToolApprovalCard: FC<ToolApprovalCardProps> = ({
     }
 
     return (
-        <div aria-labelledby={headingId} className="surface-raised mb-4 rounded-xl p-3" role="group">
+        <div aria-labelledby={headingId} className="surface-flat mb-4 rounded-xl p-3" role="group">
             <div className="flex items-start gap-2">
                 <ShieldAlert aria-hidden="true" className="text-attention mt-0.5 size-4 shrink-0" />
                 <div className="min-w-0 flex-1">

@@ -104,6 +104,48 @@ describe(PaneTabStrip, () => {
         expect(screen.getByRole("tab", { name: FLAKY }).getAttribute("aria-controls")).toBe("panel");
     });
 
+    it("hands out an element for the focused pane's chat actions, so the strip is the pane's header", () => {
+        const actionsSlotRef = vi.fn();
+
+        render(<PaneTabStrip actionsSlotRef={actionsSlotRef} canClosePane info={INFO} isFocused pane={PANE} paneKey="p" panelId="panel" {...handlers()} />);
+
+        expect(actionsSlotRef).toHaveBeenCalledWith(expect.any(HTMLDivElement));
+    });
+
+    it("keeps every tab at least 96px and at most 220px wide, in a strip that scrolls sideways instead of wrapping", () => {
+        render(<Strip handlers={handlers()} />);
+
+        for (const tab of screen.getAllByRole("tab")) {
+            const box = tab.parentElement as HTMLElement;
+
+            expect(box.className).toContain("min-w-24");
+            expect(box.className).toContain("max-w-[220px]");
+            expect(box.className).toContain("shrink-0");
+        }
+
+        const list = document.querySelector("[data-tab-list]") as HTMLElement;
+
+        expect(list.className).toContain("overflow-x-auto");
+        expect(list.className).not.toContain("flex-wrap");
+    });
+
+    it("marks the active tab with its filled pill alone: no second indicator", () => {
+        render(<Strip handlers={handlers()} />);
+        const active = (screen.getAllByRole("tab", { selected: true })[0] as HTMLElement).parentElement as HTMLElement;
+
+        expect(active.className).toContain("bg-card");
+        expect(active.className).not.toContain("after:");
+    });
+
+    it("centres the tabs in a row as tall as the page header, so nothing touches the top edge", () => {
+        render(<Strip handlers={handlers()} />);
+        const strip = document.querySelector("[data-pane-strip]") as HTMLElement;
+
+        expect(strip.className).toContain("h-(--header-height)");
+        expect(strip.className).toContain("items-center");
+        expect(strip.className).toContain("py-1");
+    });
+
     it("links every tab to the panel, and marks only the displayed chat selected", () => {
         render(<Strip handlers={handlers()} />);
 

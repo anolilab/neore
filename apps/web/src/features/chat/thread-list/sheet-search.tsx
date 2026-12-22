@@ -1,0 +1,39 @@
+import type { FC } from "react";
+import { useShallow } from "zustand/react/shallow";
+
+import { useSharedView } from "@/features/chat/shared/use-shared-threads";
+
+import NewThreadButton from "./new-thread-button";
+import SearchBar from "./search-bar";
+import SearchTypeSwitch from "./search-type-switch";
+import { useThreadListUIStore } from "./stores/thread-list-ui-store";
+
+/**
+ * A phone's search: the same field as the top bar's on a computer (a phone has no bar), writing the same `searchQuery` and
+ * `searchType`, with New Thread under it. It sits at the top of the sidebar sheet and is mounted only while the sheet is open, so
+ * the shell never holds two fields. The field is 16px, and the sheet does not focus it as it opens (`Sidebar` in `@neore/ui`).
+ */
+const SheetSearch: FC = () => {
+    const { isShared } = useSharedView();
+    const { searchQuery, searchType, setSearchQuery } = useThreadListUIStore(
+        useShallow((state) => {
+            return { searchQuery: state.searchQuery, searchType: state.searchType, setSearchQuery: state.setSearchQuery };
+        }),
+    );
+
+    return (
+        <div className="flex flex-col gap-1.5 py-1">
+            <SearchBar
+                isShared={isShared}
+                onSearchQueryChange={setSearchQuery}
+                searchQuery={searchQuery}
+                searchType={isShared ? "threads" : searchType}
+                size="sheet"
+            />
+            <NewThreadButton className="bg-card border-border h-10 flex-none border" labelled />
+            <SearchTypeSwitch className="w-full" />
+        </div>
+    );
+};
+
+export default SheetSearch;
