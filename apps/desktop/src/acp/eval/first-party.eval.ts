@@ -23,7 +23,7 @@ import { defaultHostBundle, hostBundleFrom, loadAddonCore } from "./first-party"
 import type { AgentFacts } from "./runner";
 import { runEval } from "./runner";
 import type { ListedModel, ScriptedModel } from "./scripted-model";
-import { COMPLETION_TOKENS, FIND_TOOL, PATCH_TOOL, PROMPT_TOKENS_BASE, PROMPT_TOKENS_STEP, scriptOf, SEARCH_TOOL } from "./scripted-model";
+import { COMPLETION_TOKENS, FIND_TOOL, OUTLINE_TOOL, PATCH_TOOL, PLAN_TOOL, PROMPT_TOKENS_BASE, PROMPT_TOKENS_STEP, scriptOf, SEARCH_TOOL } from "./scripted-model";
 import { loadTasks, tasksOfSet } from "./tasks";
 import { required } from "./test-support";
 import { toolProblem } from "./workspace";
@@ -274,12 +274,15 @@ describe("the real start path", () => {
 /** What `find_files` and `search` answer when they found something (`device-core/src/agent/toolkit/search.rs`). */
 const FILES_FOUND = /^\d+ file\(s\)\n/u;
 const MATCHES_FOUND = /^[1-9]\d* match\(es\) in \d+ file\(s\)\n/u;
-const ARM_TOOLS = [PATCH_TOOL, SEARCH_TOOL, FIND_TOOL];
+/** What `outline` and `plan` answer when they worked (`outline.rs`, `plan.rs`). */
+const OUTLINE_FOUND = /^\S+: \d+ lines, [A-Za-z/]+, [1-9]\d* declaration\(s\)/u;
+const PLAN_SHOWN = /^plan updated: \d+ of [1-9]\d* done, \d+ in progress, \d+ pending$/u;
+const ARM_TOOLS = [PATCH_TOOL, SEARCH_TOOL, FIND_TOOL, OUTLINE_TOOL, PLAN_TOOL];
 
 describe("the s4a arm against the real agent", () => {
     const runnable = tasksOfSet(loadTasks(), "s4a").filter((entry) => toolProblem(entry) === undefined);
 
-    it.skipIf(why !== undefined)(`offers apply_patch, search and find_files only with the arm on, and the scripted patch passes the checks of the tagged tasks in fewer calls${skipped}`, async () => {
+    it.skipIf(why !== undefined)(`offers apply_patch, search, find_files, outline and plan only with the arm on, and the scripted patch passes the checks of the tagged tasks in fewer calls${skipped}`, async () => {
         const seen: Record<"off" | "on", ScriptedModel[]> = { off: [], on: [] };
         const options = { allowUnconfined: unconfinedOk, key: PLANTED };
         const off = dryFirstPartyArm({
@@ -311,14 +314,16 @@ describe("the s4a arm against the real agent", () => {
         // Off: the five tools, exactly (the shell tool is `bash` or `powershell`), and none of the arm's.
         expect(withoutArm.length).toBeGreaterThan(0);
         expect(withoutArm.every((tools) => tools.length === 5 && ARM_TOOLS.every((tool) => !tools.includes(tool)))).toBe(true);
-        // On: the same five and the arm's three.
-        expect(withArm.every((tools) => tools.length === 8 && ARM_TOOLS.every((tool) => tools.includes(tool)))).toBe(true);
+        // On: the same five and the arm's five.
+        expect(withArm.every((tools) => tools.length === 10 && ARM_TOOLS.every((tool) => tools.includes(tool)))).toBe(true);
 
-        // The arm's tools ran and gave real answers, not refusals: files found, matches found, files changed.
+        // The arm's tools ran and gave real answers, not refusals: files found, matches found, declarations found, a plan shown, files changed.
         const results = seen.on.flatMap((model) => model.requests()).flatMap((request) => request.toolResults);
 
         expect(results.some((result) => FILES_FOUND.test(result))).toBe(true);
         expect(results.some((result) => MATCHES_FOUND.test(result))).toBe(true);
+        expect(results.some((result) => OUTLINE_FOUND.test(result))).toBe(true);
+        expect(results.some((result) => PLAN_SHOWN.test(result))).toBe(true);
         expect(results.some((result) => result.includes("applied "))).toBe(true);
 
         const turns = (arm: string): number => records.filter((record) => record.arm === arm).reduce((sum, record) => sum + record.turns, 0);

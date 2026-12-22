@@ -354,7 +354,7 @@ one `write_file` wants `read_file` for.
 **What a search never opens or lists**: a name or a path `closed_to_search` (`agent/secrets.rs`: the files view's credential names,
 `.git` included, and `looks_secret`), judged below the approved folder, and counted in the reply, never named. A folder that itself
 looks secret (an approved folder at or under `.ssh`, `.aws`, `.gnupg` or `gcloud`) is asked about once per call, as `read_file`
-asks about a path (`Toolkit::search_asks`), not refused: a project under a folder called `gcloud` works after the question. A start
+asks about a path (`Toolkit::asks_above_root`, shared with `outline`), not refused: a project under a folder called `gcloud` works after the question. A start
 path that is below the approved folder and closed is refused. A matched line is scrubbed of held keys before it is cut to its width.
 
 **Bounds**, all stated in the reply when they ended it, every one that applied (a skipped deep folder does not hide that the count
@@ -375,3 +375,34 @@ dropped and a name with `[` also matched literally; what cannot be read (nested 
 to 7,429,680 bytes (+1,312,640, +21.5%), eleven more crates, 179 s to 207 s of user CPU for a clean build, licences fine, no keyring or
 dbus; its musl and Windows builds were not tried. About 250 lines do what the tools need, so it was not added; revisit if the subset
 turns out to miss rules people write.
+
+## The `outline` and `plan` tools
+
+Same arm (`s4a`); `toolkit/outline.rs`, `toolkit/plan.rs`, and what the read tools share in `toolkit/confined.rs`.
+
+**`outline`** lists the declarations of one Rust, Python, TypeScript/JavaScript or Markdown file with their line numbers, by line
+rules (`Rules`: words before the keyword, the deepest indentation, the keywords), no parser, and says so in every reply: one in a
+string or comment is shown, one in an unusual layout is missed. Indentation is all it knows of depth: Rust takes 8 columns and
+Python 4, so the items of a module and of an `impl` or class body are listed and so is a nested `fn` or `const` at 4 columns in a
+function body; TypeScript takes the left margin only, so the methods of a class are not listed (the tool's description says so).
+Markdown headings skip code fences (the same mark, at least as long, closes one; a backtick fence's info string cannot hold a
+backtick, so a code span of three backticks opens none) and a YAML block at the top. A byte-order mark and CRLF change nothing.
+
+It holds to what `search` holds to, because it shows lines of a file without asking: `Toolkit::resolve_read` resolves the path
+inside the approved folders (a link is followed as `read_file` follows it, a target outside is refused) and refuses a name
+`closed_to_search` judges BELOW the folder, as the model wrote it and as the real file it leads to, so a link with a harmless name
+cannot open a secret and a link named like a secret is not read either (`search`'s start path is judged the same; `read_file` asks
+about both). The refusal is outright, not a question. The folder itself is asked about as `search` asks
+(`Toolkit::asks_above_root`: an approved folder at or under `.ssh`, `.aws`, `.gnupg` or `gcloud`). The file is read by
+`confined::read_text`, the one read `search` uses: `fs::open_regular` (a regular file with one name, on Windows a real path that is
+not closed), then 1 MiB at most (said when the file is longer), and a NUL means binary, refused. Bounds: 300 declarations, a line
+cut after 120 characters with an ellipsis, 16 KiB of reply. A line is scrubbed of held keys before the cut.
+
+**`plan`** is the model's checklist: entries with a status (`pending`, `in_progress`, `completed`) and a priority (`high`,
+`medium` default, `low`), the whole list each call, 1 to 25 entries (`PLAN_MAX_ENTRIES`), 300 characters each
+(`PLAN_MAX_CHARS`). Nothing is kept and nothing on the computer changes; the reply is a count, and says when entries are cut. The
+person sees it as the ACP `plan` session update (`schema.json`: `Plan`, `PlanEntry`, status and priority enums exactly). The
+tool only checks the call. `Tool::plan_update` returns typed `PlanEntry` values whose status and priority are closed enums, and
+`acp/out.rs#plan_update`, on the agent's one writer, builds the update from them, takes the first 25, removes held keys BEFORE it
+cuts each text to 300 characters (so no key straddles the cut), and `acp/exec.rs` sends it only for a call that succeeded. A tool
+has no way to name another `session/update`, which is why the hook returns plan entries and not a frame.

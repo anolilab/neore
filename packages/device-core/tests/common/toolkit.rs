@@ -27,7 +27,7 @@ pub fn kit(root: &Path) -> Arc<Toolkit> {
     Toolkit::new(policy(root).resolve(), Scrubber::default())
 }
 
-/// The tools with the `s4a` arm on (`apply_patch`, `search`, `find_files`).
+/// The tools with the `s4a` arm on (`apply_patch`, `search`, `find_files`, `outline`, `plan`).
 pub fn armed(root: &Path) -> Arc<Toolkit> {
     armed_with(root, Scrubber::default())
 }

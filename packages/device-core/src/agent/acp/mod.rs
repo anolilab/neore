@@ -29,7 +29,9 @@ use super::provider::{
     Stop,
 };
 use super::secrets::Scrubber;
-use super::tools::{self, Ctx, Preview, Shown, Tool, Tools};
+use super::tools::{
+    self, Ctx, PlanEntry, Preview, Shown, Tool, Tools, PLAN_MAX_CHARS, PLAN_MAX_ENTRIES,
+};
 
 pub const PROTOCOL_VERSION: u64 = 1;
 

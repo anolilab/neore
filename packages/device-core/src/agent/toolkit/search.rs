@@ -18,12 +18,12 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+use super::confined::{read_text, shown_path, Skip, Target};
 use super::gitignore::{Rules, Work};
 use super::{number_arg, text_arg, Toolkit};
-use crate::agent::secrets::{closed_to_search, looks_secret};
+use crate::agent::secrets::closed_to_search;
 use crate::agent::tools::Ctx;
 use crate::fs::{self, FOLDS_CASE};
-use crate::winpath::plain;
 
 /// Matches (or paths) one call reports at most: the default and the largest the model may ask for.
 const DEFAULT_HITS: usize = 50;
@@ -484,51 +484,19 @@ fn excerpt(text: &str, at: usize) -> String {
     )
 }
 
-/// The text of a candidate file, or `None` when it is not one to search: through the gate every reader of a shared folder
-/// uses, then text (no NUL anywhere, as `fs::read_text` judges) and no larger than a read takes. What is left out is counted.
+/// The text of a candidate file, or `None` when it is not one to search: read through [`read_text`] (the gate every reader of
+/// a shared folder uses, text, and no larger than a read takes). What is left out is counted.
 fn open_text(walk: &mut Walk<'_>, path: &Path) -> Option<String> {
-    let mut file = match fs::open_regular(walk.roots, path, &closed_to_search) {
-        Ok(file) => file,
-        Err(refusal) => {
-            match refusal {
-                fs::Refusal::Open(_) => walk.left.unreadable += 1,
-                fs::Refusal::NotAFile => {}
-                fs::Refusal::HardLinked => walk.left.hard_linked += 1,
-                fs::Refusal::Closed => walk.left.secret += 1,
-            }
-
-            return None;
-        }
-    };
-    let mut bytes = Vec::new();
-
-    if file
-        .by_ref()
-        .take(fs::MAX_FILE_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .is_err()
-    {
-        walk.left.unreadable += 1;
-
-        return None;
+    match read_text(walk.roots, path) {
+        Ok(read) if !read.too_long => return Some(read.text),
+        Ok(_) | Err(Skip::Binary) => walk.left.binary_or_large += 1,
+        Err(Skip::Unreadable | Skip::Refused(fs::Refusal::Open(_))) => walk.left.unreadable += 1,
+        Err(Skip::Refused(fs::Refusal::NotAFile)) => {}
+        Err(Skip::Refused(fs::Refusal::HardLinked)) => walk.left.hard_linked += 1,
+        Err(Skip::Refused(fs::Refusal::Closed)) => walk.left.secret += 1,
     }
 
-    if bytes.len() as u64 > fs::MAX_FILE_BYTES || bytes.contains(&0) {
-        walk.left.binary_or_large += 1;
-
-        return None;
-    }
-
-    Some(String::from_utf8_lossy(&bytes).into_owned())
-}
-
-/// A path for the model: relative to the session's folder (what `read_file` takes), else in full.
-pub(super) fn shown_path(cwd: &Path, path: &Path) -> String {
-    let shown = path
-        .strip_prefix(cwd)
-        .map_or_else(|_| plain(path), Path::to_path_buf);
-
-    shown.to_string_lossy().replace('\\', "/")
+    None
 }
 
 /// The pattern of a call: text, not empty, without a NUL, of a bounded length.
@@ -609,46 +577,10 @@ pub(super) fn title(find: bool, input: &Value) -> String {
 
 impl Toolkit {
     /// Where a search starts: the approved folder it lies in, and the folder or file, both canonical and inside it.
-    fn search_start(
-        &self,
-        ctx: &Ctx,
-        input: &Value,
-    ) -> Result<(PathBuf, PathBuf, PathBuf), String> {
-        let active = self.active()?;
-        let cwd = self.working(ctx)?;
+    fn search_start(&self, ctx: &Ctx, input: &Value) -> Result<Target, String> {
         let raw = input.get("path").and_then(Value::as_str).unwrap_or("");
-        let start = fs::resolve_existing(&Self::absolute(&cwd, raw)?, &active.roots)?;
-        let root = active
-            .roots
-            .iter()
-            .find(|root| start.starts_with(root))
-            .cloned()
-            .ok_or("the path is outside the approved folders")?;
 
-        if closed_to_search(start.strip_prefix(&root).unwrap_or(&start)) {
-            return Err("search never reads or lists files that look like they hold secrets; read such a file with read_file, which asks the person first".into());
-        }
-
-        Ok((cwd, root, start))
-    }
-
-    /// Whether the person is asked before this call: when the folder it starts in is one `read_file` would ask about, as
-    /// written and as the real path it leads to. Below the approved folder, names that look like secrets are left out and
-    /// need no question (a project under a folder called `gcloud` is searched after one).
-    pub(super) fn search_asks(&self, ctx: &Ctx, input: &Value) -> bool {
-        let Ok(cwd) = self.working(ctx) else {
-            return false;
-        };
-        let raw = input.get("path").and_then(Value::as_str).unwrap_or("");
-        let Ok(asked) = Self::absolute(&cwd, raw) else {
-            return false;
-        };
-        let asked = PathBuf::from(asked);
-
-        // A folder is asked about when what lies inside it would be (`gcloud` and `.aws` hold secrets by being the folder).
-        let asks = |path: &Path| looks_secret(path) || looks_secret(&path.join("x"));
-
-        asks(&asked) || std::fs::canonicalize(&asked).is_ok_and(|real| asks(&real))
+        self.resolve_read(ctx, raw, "search")
     }
 
     pub(super) fn search(
@@ -669,7 +601,11 @@ impl Toolkit {
             .and_then(Value::as_bool)
             .unwrap_or(false);
         let most = most_results(input);
-        let (cwd, root, start) = self.search_start(ctx, input)?;
+        let Target {
+            cwd,
+            root,
+            path: start,
+        } = self.search_start(ctx, input)?;
         let want = match input
             .get("glob")
             .and_then(Value::as_str)
@@ -761,7 +697,11 @@ impl Toolkit {
         let active = self.active()?;
         let pattern = pattern_of(input)?.trim();
         let most = most_results(input);
-        let (cwd, root, start) = self.search_start(ctx, input)?;
+        let Target {
+            cwd,
+            root,
+            path: start,
+        } = self.search_start(ctx, input)?;
 
         if !start.is_dir() {
             return Err("path is a file; find_files looks in a folder".into());

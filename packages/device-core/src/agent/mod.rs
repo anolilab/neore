@@ -78,7 +78,10 @@ pub use replay::Recording;
 pub use replay::Replay;
 pub use secrets::Scrubber;
 pub use toolkit::{Arms, Toolkit};
-pub use tools::{Ctx, Preview, Shown, Tool};
+pub use tools::{
+    Ctx, PlanEntry, PlanPriority, PlanStatus, Preview, Shown, Tool, PLAN_MAX_CHARS,
+    PLAN_MAX_ENTRIES,
+};
 
 /// The configuration the process's variables describe.
 fn config_from(vars: &Vars) -> Result<Config, String> {

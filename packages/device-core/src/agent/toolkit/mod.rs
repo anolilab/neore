@@ -7,10 +7,13 @@
 //! folders, and a working directory or root the model supplies is ignored**. With no valid policy every tool refuses.
 
 mod bash;
+mod confined;
 pub(super) mod edit;
 mod gitignore;
 mod hunks;
+mod outline;
 mod patch;
+mod plan;
 mod search;
 
 use std::collections::HashMap;
@@ -25,7 +28,7 @@ use super::acp::ContextFn;
 use super::context::session_context;
 use super::provider::ToolSpec;
 use super::secrets::{looks_secret, Scrubber};
-use super::tools::{Ctx, Preview, Tool, Tools};
+use super::tools::{Ctx, PlanEntry, Preview, Tool, Tools};
 use crate::actions::{self, Action};
 use crate::agent_policy::Resolved;
 use crate::fs::{self, Contents};
@@ -107,7 +110,8 @@ impl Reading {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Arms {
     /// `apply_patch` (several files changed in one call, all or none), `search` and `find_files` (text and file names,
-    /// bounded, `.gitignore`-aware). One arm: the eval judges them together.
+    /// bounded, `.gitignore`-aware), `outline` (the declarations of a file) and `plan` (the model's checklist, shown to the
+    /// person as ACP `plan` updates). One arm: the eval judges them together.
     pub s4a: bool,
 }
 
@@ -155,10 +159,12 @@ enum Kind {
     Edit,
     List,
     Bash,
-    /// Behind [`Arms::s4a`]: this and the next two.
+    /// Behind [`Arms::s4a`]: this and the next four.
     Patch,
     Search,
     Find,
+    Outline,
+    Plan,
 }
 
 struct Builtin {
@@ -224,7 +230,13 @@ impl Toolkit {
     }
 
     pub fn tools(self: &Arc<Self>) -> Tools {
-        let s4a = [Kind::Patch, Kind::Search, Kind::Find];
+        let s4a = [
+            Kind::Patch,
+            Kind::Search,
+            Kind::Find,
+            Kind::Outline,
+            Kind::Plan,
+        ];
 
         [Kind::Read, Kind::Write, Kind::Edit, Kind::List, Kind::Bash]
             .into_iter()
@@ -727,6 +739,8 @@ impl Tool for Builtin {
             Kind::Patch => patch::spec_parts(),
             Kind::Search => search::spec(false),
             Kind::Find => search::spec(true),
+            Kind::Outline => outline::spec(),
+            Kind::Plan => plan::spec(),
         };
 
         ToolSpec {
@@ -738,8 +752,9 @@ impl Tool for Builtin {
 
     fn kind(&self) -> &'static str {
         match self.kind {
-            Kind::Read | Kind::List => "read",
+            Kind::Read | Kind::List | Kind::Outline => "read",
             Kind::Search | Kind::Find => "search",
+            Kind::Plan => "think",
             Kind::Write | Kind::Edit | Kind::Patch => "edit",
             Kind::Bash => "execute",
         }
@@ -755,6 +770,8 @@ impl Tool for Builtin {
             Kind::List => format!("List {}", if path.is_empty() { "." } else { path }),
             Kind::Patch => patch::title(input),
             Kind::Search | Kind::Find => search::title(self.kind == Kind::Find, input),
+            Kind::Outline => outline::title(input),
+            Kind::Plan => plan::title(),
             Kind::Bash => {
                 let command = input.get("command").and_then(Value::as_str).unwrap_or("");
                 let lines = command.lines().count();
@@ -781,7 +798,12 @@ impl Tool for Builtin {
             || (ctx.read_only
                 && !matches!(
                     self.kind,
-                    Kind::Read | Kind::List | Kind::Search | Kind::Find
+                    Kind::Read
+                        | Kind::List
+                        | Kind::Search
+                        | Kind::Find
+                        | Kind::Outline
+                        | Kind::Plan
                 ))
         {
             return false;
@@ -789,10 +811,13 @@ impl Tool for Builtin {
 
         match self.kind {
             Kind::Write | Kind::Edit | Kind::Bash | Kind::Patch => true,
-            Kind::List => false,
-            // Below the folder it starts in a search never opens or lists a secret-looking name (it counts them); the
-            // folder itself is asked about as `read_file` asks about a path.
-            Kind::Search | Kind::Find => self.kit.search_asks(ctx, input),
+            // The plan changes nothing on the computer.
+            Kind::List | Kind::Plan => false,
+            // Below the approved folder these never open or show a secret-looking name (a search counts them, an outline
+            // refuses the file); the folder itself is asked about as `read_file` asks about a path.
+            Kind::Search | Kind::Find | Kind::Outline => self
+                .kit
+                .asks_above_root(ctx, input.get("path").and_then(Value::as_str).unwrap_or("")),
             // A read is silent, except of a file that usually holds secrets: asked before any read, judged on the name
             // as written and on the real file a link leads to.
             Kind::Read => {
@@ -821,8 +846,20 @@ impl Tool for Builtin {
         }
     }
 
+    fn plan_update(&self, input: &Value) -> Option<Vec<PlanEntry>> {
+        (self.kind == Kind::Plan)
+            .then(|| plan::entries(input).ok().map(|(entries, _)| entries))
+            .flatten()
+    }
+
     fn run(&self, ctx: &Ctx, input: Value, cancel: &AtomicBool) -> Result<String, String> {
         match self.kind {
+            Kind::Plan => {
+                self.kit.active()?;
+
+                plan::entries(&input).map(|(entries, cut)| plan::summary(&entries, cut))
+            }
+            Kind::Outline => self.kit.outline(ctx, &input),
             Kind::Patch => self.kit.apply_patch(ctx, &input),
             Kind::Search => self.kit.search(ctx, &input, cancel),
             Kind::Find => self.kit.find_files(ctx, &input, cancel),
@@ -870,9 +907,9 @@ mod tests {
     #[test]
     fn the_default_tool_list_is_the_five_tools_and_an_arm_adds_its_own() {
         let five = ["read_file", "write_file", "edit_file", "list", SHELL_TOOL];
-        let mut with_patch = five.to_vec();
+        let mut with_arm = five.to_vec();
 
-        with_patch.extend(["apply_patch", "search", "find_files"]);
+        with_arm.extend(["apply_patch", "search", "find_files", "outline", "plan"]);
 
         assert_eq!(names(Arms::default()), five);
         assert_eq!(
@@ -881,7 +918,7 @@ mod tests {
                 .len(),
             5
         );
-        assert_eq!(names(Arms { s4a: true }), with_patch);
+        assert_eq!(names(Arms { s4a: true }), with_arm);
     }
 
     #[test]

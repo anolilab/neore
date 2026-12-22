@@ -8,8 +8,9 @@
  * finally say it is done. The task's own check then decides whether the run succeeded, as for a live agent.
  *
  * When the agent offers `apply_patch` (the `s4a` arm, `arms.ts`) the script uses the arm's tools instead: a file-name search for the look
- * (`find_files`), the command, a text search for a line of a file of the working copy (`search`; the first file the patch changes, else
- * the first file with such a line), then ONE patch that changes every file of the reference answer (a file of the working copy as a whole-text replacement, a new
+ * (`find_files`), the command, on a task tagged `plan` the checklist (`plan`), on one tagged `outline` the declarations of the first file it
+ * will change that has an outline (`outline`), a text search for a line of a file of the working copy (`search`; the first file the patch
+ * changes, else the first file with such a line), then ONE patch that changes every file of the reference answer (a file of the working copy as a whole-text replacement, a new
  * file as its content), with no read first. So the arm's tools are run for real, and the same check decides.
  *
  * Each run has its own address (`/run/<n>/v1`), which is how one server serves a task per run. The script is stateless: the step is how many
@@ -34,7 +35,7 @@ export const SCRIPTED_COMMAND = "echo neore-eval-scripted";
 export interface ScriptedStep {
     arguments: Record<string, unknown>;
     /** The tool to call; `shell` is whichever command tool the request offers (`bash`, or `powershell` on Windows). */
-    tool: "apply_patch" | "find_files" | "list" | "read_file" | "search" | "shell" | "write_file";
+    tool: "apply_patch" | "find_files" | "list" | "outline" | "plan" | "read_file" | "search" | "shell" | "write_file";
 }
 
 /** What the server saw of one request, for a test to check. */
@@ -90,13 +91,18 @@ type PatchChange = { content: string; path: string } | { edits: { new_string: st
 export const PATCH_TOOL = "apply_patch";
 export const SEARCH_TOOL = "search";
 export const FIND_TOOL = "find_files";
+export const OUTLINE_TOOL = "outline";
+export const PLAN_TOOL = "plan";
+
+/** The files the agent's `outline` has rules for (`device-core/src/agent/toolkit/outline.rs`). */
+const OUTLINABLE = /\.(?:rs|pyi?|[cm]?[jt]sx?|md|markdown)$/iu;
 
 /** A line of `text` the search can look for: the first one with something in it, not too short to be the only hit and not too long to quote. */
 const searchableLine = (text: string): string | undefined => text.split("\n").map((line) => line.trim()).find((line) => line.length >= 6 && line.length <= 80);
 
 /**
- * The script of a task for an agent that offers the `s4a` arm's tools: the look, the command, a search for a line of a file the patch
- * changes, and one patch with a change for each file of the reference answer that differs from the working copy. A file the copy has is
+ * The script of a task for an agent that offers the `s4a` arm's tools: the look, the command, the checklist and the outline on the tasks
+ * tagged for them, a search for a line of a file the patch changes, and one patch with a change for each file of the reference answer that differs from the working copy. A file the copy has is
  * replaced by naming its whole text; one it lacks is created.
  */
 export const patchScriptOf = (task: EvalTask, workdir: string): ScriptedStep[] => {
@@ -117,9 +123,16 @@ export const patchScriptOf = (task: EvalTask, workdir: string): ScriptedStep[] =
     const changed = changes.filter((change): change is Extract<PatchChange, { edits: unknown }> => "edits" in change).map((change) => change.path);
     const line = [...changed, ...filesUnder(workdir).filter((file) => !file.startsWith("."))].map((file) => searchableLine(readFileSync(path.join(workdir, file), "utf8"))).find((found) => found !== undefined);
 
+    const outlined = task.tags.includes("outline") ? changed.find((file) => OUTLINABLE.test(file)) : undefined;
+    const checklist = changes.map((change, index) => {
+        return { content: `Change ${change.path}`, priority: "high", status: index === 0 ? "in_progress" : "pending" };
+    });
+
     return [
         { arguments: { pattern: "*" }, tool: FIND_TOOL },
         { arguments: { command: SCRIPTED_COMMAND }, tool: "shell" },
+        ...(task.tags.includes("plan") && checklist.length > 0 ? [{ arguments: { entries: [...checklist, { content: "Run the checks", status: "pending" }] }, tool: PLAN_TOOL } as const] : []),
+        ...(outlined === undefined ? [] : [{ arguments: { path: outlined }, tool: OUTLINE_TOOL } as const]),
         { arguments: { pattern: line ?? "" }, tool: SEARCH_TOOL },
         ...(changes.length === 0 ? [] : [{ arguments: { changes }, tool: PATCH_TOOL } as const]),
     ];

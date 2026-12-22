@@ -3,6 +3,7 @@
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::provider::ToolSpec;
@@ -46,6 +47,54 @@ pub enum Shown {
     Text(String),
 }
 
+/// The most entries of a plan the agent sends, and the longest entry text in characters. The sender applies them, so a
+/// tool cannot send more.
+pub const PLAN_MAX_ENTRIES: usize = 25;
+pub const PLAN_MAX_CHARS: usize = 300;
+
+/// A plan entry's status and priority, as ACP spells them (`schema.json`, `PlanEntryStatus` and `PlanEntryPriority`). Closed
+/// enums: a value outside them cannot be built, so cannot be sent.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlanStatus {
+    Pending,
+    InProgress,
+    Completed,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlanPriority {
+    High,
+    Medium,
+    Low,
+}
+
+impl PlanStatus {
+    /// What a model may write, for its tool's schema and for the words of a refusal.
+    pub const NAMES: [&'static str; 3] = ["pending", "in_progress", "completed"];
+
+    pub fn parse(name: &str) -> Option<Self> {
+        serde_json::from_value(Value::from(name)).ok()
+    }
+}
+
+impl PlanPriority {
+    pub const NAMES: [&'static str; 3] = ["high", "medium", "low"];
+
+    pub fn parse(name: &str) -> Option<Self> {
+        serde_json::from_value(Value::from(name)).ok()
+    }
+}
+
+/// One entry of the checklist a tool asks the agent to show the person.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PlanEntry {
+    pub content: String,
+    pub priority: PlanPriority,
+    pub status: PlanStatus,
+}
+
 pub trait Tool: Send + Sync {
     fn spec(&self) -> ToolSpec;
 
@@ -69,6 +118,13 @@ pub trait Tool: Send + Sync {
     /// reasons when the call cannot be made, so that nobody is asked about it.
     fn preview(&self, _ctx: &Ctx, _input: &Value) -> Result<Option<Preview>, String> {
         Ok(None)
+    }
+
+    /// The checklist this call asks the agent to show, from the same input. It is the only thing a tool can ask the agent to
+    /// send to the client, and it is typed: the agent, on its one writer, builds the ACP `plan` update from it (applying the
+    /// bounds and the scrub again) and sends it only when the call succeeded. A tool cannot name any other update.
+    fn plan_update(&self, _input: &Value) -> Option<Vec<PlanEntry>> {
+        None
     }
 
     /// Runs the call, on a thread of its own. `cancel` is set when the turn is cancelled.

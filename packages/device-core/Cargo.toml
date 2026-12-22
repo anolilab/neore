@@ -78,6 +78,10 @@ name = "agent_search"
 required-features = ["agent"]
 
 [[test]]
+name = "agent_outline_plan"
+required-features = ["agent"]
+
+[[test]]
 name = "agent_session"
 required-features = ["agent"]
 

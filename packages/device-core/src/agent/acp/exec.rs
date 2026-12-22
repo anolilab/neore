@@ -173,12 +173,19 @@ impl Agent {
 
         self.tool_update(turn, id, ToolStatus::InProgress, None);
 
+        let plan = tool.plan_update(&input);
+
         // What the person is shown, what is recorded and what the model reads are all this text. A tool that cuts its
         // output (`bash`) scrubs it first, so a key that straddles the cut is not left whole in either half.
         let result = self
             .run_on_thread(turn, tool, ctx, input)?
             .map(|text| self.cfg.scrub.scrub(&text))
             .map_err(|text| self.cfg.scrub.scrub(&text));
+
+        // The checklist of a call that worked, sent before the call's own end so a client shows it with the call.
+        if let (Ok(_), Some(entries)) = (&result, plan) {
+            self.plan_update(&turn.session.clone(), &entries);
+        }
 
         match &result {
             Ok(text) => self.tool_update(turn, id, ToolStatus::Completed, Some(text)),
