@@ -120,6 +120,14 @@ pub fn is_below(path: &Path, root: &Path) -> bool {
     names_of(path, fold, backslash).starts_with(&names_of(root, fold, backslash))
 }
 
+/// What two spellings of one path share: its names as [`Protect`] compares them, joined with `/`. A map keyed by it treats
+/// `A.txt` and `a.txt` as one file where the volume does.
+pub fn name_key(path: &Path) -> String {
+    let (fold, backslash) = folds();
+
+    names_of(path, fold, backslash).join("/")
+}
+
 impl Protect {
     /// Whether writing `path` (canonical) is refused. The git entries count at any depth below a root, so a nested
     /// repository's are covered; the shell start-up files only directly in a root. Every root is tried, so a root
@@ -320,6 +328,24 @@ mod tests {
             "a longer name is not below"
         );
         assert_eq!(is_below(Path::new("/R/x"), Path::new("/r")), fold);
+    }
+
+    #[test]
+    fn name_key_is_shared_by_the_spellings_of_one_file_only() {
+        let (fold, _) = folds();
+
+        assert_eq!(
+            name_key(Path::new("/w/./b.txt")),
+            name_key(Path::new("/w/b.txt"))
+        );
+        assert_eq!(
+            name_key(Path::new("/w/A.txt")) == name_key(Path::new("/w/a.txt")),
+            fold
+        );
+        assert_ne!(
+            name_key(Path::new("/w/a.txt")),
+            name_key(Path::new("/w/b.txt"))
+        );
     }
 
     /// The shared table, spelled as Windows paths: a drive root, backslashes, and the verbatim form `canonicalize` gives.

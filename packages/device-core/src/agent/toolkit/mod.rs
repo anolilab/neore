@@ -6,14 +6,18 @@
 //! cannot change: **the folder a call works in is the session's, a path the model writes is judged against the approved
 //! folders, and a working directory or root the model supplies is ignored**. With no valid policy every tool refuses.
 
+mod arms;
 mod bash;
 pub(super) mod edit;
 mod hunks;
+mod notes;
 mod patch;
+
+pub use arms::Arms;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
@@ -100,43 +104,11 @@ impl Reading {
     }
 }
 
-/// Tools that are off unless whoever starts the agent switches them on: each one is an arm of the eval, kept only if the
-/// eval shows it pays. **Every switch is off in `Arms::default()`, and then the tool list is the five tools above, exactly.**
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Arms {
-    /// `apply_patch`: several files changed in one call, all or none.
-    pub s4a: bool,
-}
-
-impl Arms {
-    /// The agent's variable that names the arms, a comma list. The starter sets it (the eval adds it to the plan's
-    /// environment, as it adds the model); the model and the folder cannot.
-    pub const VARIABLE: &'static str = "NEORE_AGENT_ARMS";
-
-    /// The arms a list names. An arm this build does not know is an error, so a misspelt name cannot leave an eval
-    /// running the baseline under the feature's name.
-    pub fn parse(list: Option<&str>) -> Result<Arms, String> {
-        let mut arms = Arms::default();
-
-        for name in list
-            .unwrap_or("")
-            .split(',')
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
-        {
-            match name {
-                "s4a" => arms.s4a = true,
-                other => return Err(format!("{}: no arm named {other}", Self::VARIABLE)),
-            }
-        }
-
-        Ok(arms)
-    }
-}
-
 /// What the tools share: the policy, what each session has read, and the shell runs to end together.
 pub struct Toolkit {
     arms: Arms,
+    /// Notes on tool results, with the arm `s2`.
+    notes: Option<notes::Notes>,
     state: Result<Active, String>,
     /// `(session, canonical path)` to what the session has read of the file.
     reads: Mutex<HashMap<(String, PathBuf), Reading>>,
@@ -161,8 +133,8 @@ struct Builtin {
     kind: Kind,
 }
 
-fn digest(text: &str) -> Vec<u8> {
-    Sha256::digest(text.as_bytes()).to_vec()
+fn digest(bytes: impl AsRef<[u8]>) -> Vec<u8> {
+    Sha256::digest(bytes).to_vec()
 }
 
 fn text_arg<'a>(input: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -210,6 +182,7 @@ impl Toolkit {
 
         Arc::new(Toolkit {
             arms,
+            notes: arms.s2.then(notes::Notes::new),
             state,
             reads: Mutex::new(HashMap::new()),
             group: Group::default(),
@@ -246,7 +219,14 @@ impl Toolkit {
             std::fs::canonicalize(cwd)
                 .ok()
                 .filter(|cwd| active.roots.iter().any(|root| cwd.starts_with(root)))
-                .map(|cwd| session_context(&cwd, &active.roots))
+                .map(|cwd| {
+                    session_context(&cwd, &active.roots)
+                        + &kit
+                            .notes
+                            .as_ref()
+                            .map(notes::Notes::explanation)
+                            .unwrap_or_default()
+                })
                 .unwrap_or_default()
         })
     }
@@ -323,6 +303,41 @@ impl Toolkit {
             .unwrap()
             .get(&(ctx.session.clone(), path.to_path_buf()))
             .is_some_and(|reading| reading.digest == digest(text) && reading.whole())
+    }
+
+    /// Tells the notes (when they are on) that the agent wrote `text` over `before` (`None` for a new file).
+    fn wrote(&self, facts: &mut Vec<notes::Fact>, path: &Path, before: Option<&str>, text: &str) {
+        if self.notes.is_some() {
+            facts.push(notes::Fact::wrote(path, before, text));
+        }
+    }
+
+    /// `result` with the notes of what the call did appended, when the arm is on and the folder is an approved one. A
+    /// call that was cancelled gets none: its result never reaches the model, so nothing it saw or wrote is settled.
+    fn annotate(
+        &self,
+        ctx: &Ctx,
+        result: Result<String, String>,
+        facts: Vec<notes::Fact>,
+        cancel: &AtomicBool,
+    ) -> Result<String, String> {
+        let Some(notes) = &self.notes else {
+            return result;
+        };
+        let (Ok(active), Ok(cwd)) = (self.active(), self.working(ctx)) else {
+            return result;
+        };
+
+        if cancel.load(Ordering::SeqCst) {
+            return result;
+        }
+
+        let block = notes.compose(&ctx.session, &cwd, &active.roots, &self.scrubber, facts);
+
+        match result {
+            Ok(text) => Ok(text + &block),
+            Err(text) => Err(text + &block),
+        }
     }
 
     /// Ends every shell run and removes the scratch folder.
@@ -441,7 +456,12 @@ impl Toolkit {
         Ok((path, contents))
     }
 
-    fn read_file(&self, ctx: &Ctx, input: &Value) -> Result<String, String> {
+    fn read_file(
+        &self,
+        ctx: &Ctx,
+        input: &Value,
+        facts: &mut Vec<notes::Fact>,
+    ) -> Result<String, String> {
         let cwd = self.working(ctx)?;
         let (path, contents) = self.read_contents(&cwd, text_arg(input, "path")?)?;
         let (text, size) = match contents {
@@ -489,6 +509,15 @@ impl Toolkit {
         // Reads that together cover the file whole make it known whole, in as many calls as it takes.
         self.note_read(ctx, &path, &text, (from, end, total), complete);
 
+        if self.notes.is_some() {
+            facts.push(notes::Fact::read(
+                &path,
+                &text,
+                size,
+                from == 1 && end == total,
+            ));
+        }
+
         let mut out = body.join("\n");
 
         if too_long {
@@ -513,7 +542,12 @@ impl Toolkit {
         Ok(out)
     }
 
-    fn write_file(&self, ctx: &Ctx, input: &Value) -> Result<String, String> {
+    fn write_file(
+        &self,
+        ctx: &Ctx,
+        input: &Value,
+        facts: &mut Vec<notes::Fact>,
+    ) -> Result<String, String> {
         refuse_in_plan_mode(ctx)?;
 
         let active = self.active()?;
@@ -525,6 +559,7 @@ impl Toolkit {
         // Before anything is said about what was read: a protected path is refused as such.
         let path = self.write_target(&cwd, text_arg(input, "path")?)?;
         let exists = std::fs::symlink_metadata(&path).is_ok();
+        let mut replaced = None;
 
         if exists {
             let current = fs::read_text(&active.roots, &path).map_err(|error| {
@@ -542,6 +577,8 @@ impl Toolkit {
                     path.display()
                 ));
             }
+
+            replaced = Some(current);
         }
 
         let planned = self.plan(
@@ -560,11 +597,26 @@ impl Toolkit {
         }
 
         self.remember_whole(ctx, &path, content);
+        self.wrote(
+            facts,
+            &path,
+            match &replaced {
+                Some(Contents::Text { text, .. }) => Some(text),
+                _ => None,
+            }
+            .map(String::as_str),
+            content,
+        );
 
         Ok(outcome.output.unwrap_or_default())
     }
 
-    fn edit_file(&self, ctx: &Ctx, input: &Value) -> Result<String, String> {
+    fn edit_file(
+        &self,
+        ctx: &Ctx,
+        input: &Value,
+        facts: &mut Vec<notes::Fact>,
+    ) -> Result<String, String> {
         refuse_in_plan_mode(ctx)?;
 
         let active = self.active()?;
@@ -604,6 +656,8 @@ impl Toolkit {
         if was_read {
             self.remember_whole(ctx, &path, &edited.text);
         }
+
+        self.wrote(facts, &path, Some(&current), &edited.text);
 
         Ok(format!(
             "edited {} ({} replaced){}",
@@ -805,15 +859,24 @@ impl Tool for Builtin {
         }
     }
 
-    fn run(&self, ctx: &Ctx, input: Value, cancel: &AtomicBool) -> Result<String, String> {
-        match self.kind {
-            Kind::Patch => self.kit.apply_patch(ctx, &input),
-            Kind::Read => self.kit.read_file(ctx, &input),
-            Kind::Write => self.kit.write_file(ctx, &input),
-            Kind::Edit => self.kit.edit_file(ctx, &input),
-            Kind::List => self.kit.list(ctx, &input),
-            Kind::Bash => self.kit.bash(ctx, &input, cancel),
+    fn begin_batch(&self) {
+        if let Some(notes) = &self.kit.notes {
+            notes.begin_batch();
         }
+    }
+
+    fn run(&self, ctx: &Ctx, input: Value, cancel: &AtomicBool) -> Result<String, String> {
+        let mut facts = Vec::new();
+        let result = match self.kind {
+            Kind::Patch => self.kit.apply_patch(ctx, &input, &mut facts),
+            Kind::Read => self.kit.read_file(ctx, &input, &mut facts),
+            Kind::Write => self.kit.write_file(ctx, &input, &mut facts),
+            Kind::Edit => self.kit.edit_file(ctx, &input, &mut facts),
+            Kind::List => self.kit.list(ctx, &input),
+            Kind::Bash => self.kit.bash(ctx, &input, cancel, &mut facts),
+        };
+
+        self.kit.annotate(ctx, result, facts, cancel)
     }
 
     fn cancel_all(&self) {
@@ -863,14 +926,20 @@ mod tests {
                 .len(),
             5
         );
-        assert_eq!(names(Arms { s4a: true }), with_patch);
-    }
-
-    #[test]
-    fn an_arm_list_is_read_strictly() {
-        assert_eq!(Arms::parse(None), Ok(Arms::default()));
-        assert_eq!(Arms::parse(Some("")), Ok(Arms::default()));
-        assert_eq!(Arms::parse(Some(" s4a , ")), Ok(Arms { s4a: true }));
-        assert!(Arms::parse(Some("s4a,s9z")).unwrap_err().contains("s9z"));
+        assert_eq!(
+            names(Arms {
+                s4a: true,
+                ..Arms::default()
+            }),
+            with_patch
+        );
+        // The notes add no tool.
+        assert_eq!(
+            names(Arms {
+                s2: true,
+                ..Arms::default()
+            }),
+            five
+        );
     }
 }

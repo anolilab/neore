@@ -315,8 +315,8 @@ not measured closed.
 
 ## The `apply_patch` arm
 
-An arm is a tool of the first-party agent that is off unless whoever starts the agent switches it on (`NEORE_AGENT_ARMS`, a comma
-list; `toolkit/mod.rs#Arms`). The eval adds it to the plan's environment after the core built the plan, as it adds the model, so the
+An arm is a feature of the first-party agent (a tool, or notes on a tool's result) that is off unless whoever starts the agent switches it on (`NEORE_AGENT_ARMS`, a comma
+list; `toolkit/arms.rs#Arms`). The eval adds it to the plan's environment after the core built the plan, as it adds the model, so the
 model, the folder and a person's own variables cannot set it, and nothing in the app sets it yet. A name the build does not know ends
 the start: an eval must not run the baseline under a feature's name. Each arm is kept only if the eval shows it pays (plan 046,
 rule 6); `s4a` adds `apply_patch` and is judged on the four `s4a` tasks.
@@ -342,3 +342,34 @@ name in another folder is never removed). A name taken since the check is not re
 in the middle leaves the files written so far (no journal); a file is emptied before it is written, so a disk that also fails the
 restore can lose it (the reply then names the files that could not be put back); a file another process changes between the check
 and the write is overwritten; planning a patch (up to 50 files) runs on the thread that serves the protocol, so a cancel waits for it.
+
+## The `s2` arm
+
+Notes on tool results (plan 046 S2; `toolkit/notes.rs`, `toolkit/notes/walk.rs`). With the arm on, a result gets short facts
+appended after a `[notes <code>]` line; with it off the result is exactly what the tool made. The notes are made on the tool's own
+thread from the agent's state and the file system, with no model and no process (the plan's external checkers for shell, Python,
+JS and Go are not built: they need a sandboxed spawn whose working folder lies outside the approved folders, which `shell_run` does
+not offer). The code in the heading is made at start and announced in the session's first message, so a line in a file or a
+command's output that looks like a heading is not taken for one. Three parts, each a note of its own:
+
+- **Edit check.** After a write of a `.json` file: whether it parses. A failure is said when the file is new, or its text before
+  parsed strictly, or it was said failing before; text that parses once comments and trailing commas are allowed (`.oxlintrc.json`,
+  `tsconfig.json`) is never called broken. The write that clears a failure is said too.
+- **Command list.** The command's status (a failing status is the first line of the result already) and the files created,
+  changed or deleted in the session's folder, from a walk before and after (confined folder reads, no link followed; `.git`,
+  `node_modules` and the other folders of `folder_view::SKIPPED_FOLDERS` are named as not compared where they exist). A file is the
+  same when its size and the SHA-256 of its bytes are (files up to 64 KiB); a larger or unreadable one by its modification time,
+  the one place a quick rewrite on a coarse volume can go unseen. Over 20,000 entries, 8 MiB hashed or 3 s, or on a cancel, there is
+  no snapshot and the note says nothing was compared. Each of created, changed and deleted has a share of the 8 names shown.
+- **Stale read.** A file the model read or wrote (within the session's folder, up to 256 KiB, 32 per session) that differs on disk
+  from what it last saw, by size and the hash of its bytes, never a timestamp. A write made over text that was newer than the
+  model's last read says so; a part of a file read after the file changed leaves the old baseline, so the change is said.
+
+**Said once, and only if delivered.** A note's changes to what is watched (the new baseline, a cleared failure) are applied only
+when the note fits its budget (1,000 bytes a result, 2,400 a reply, errors first; `Tool::begin_batch` starts a reply), and nothing is
+composed for a call whose cancel flag is set. What it cannot close: a cancel that arrives between the notes and the delivery.
+
+**What a note may contain.** Names below the session's folder, quoted and escaped (`"` and `\`, control, line-separator and
+bidirectional characters as `\u{..}`), scrubbed of the agent's secrets before they are cut, cut in the middle when long. A name
+that `looks_secret` is never opened for a note and never named (a command that changed one says only that some did). The `list`
+tool's own output is unchanged by the arm, so its names are still bare.

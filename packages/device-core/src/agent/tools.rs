@@ -74,6 +74,9 @@ pub trait Tool: Send + Sync {
     /// Runs the call, on a thread of its own. `cancel` is set when the turn is cancelled.
     fn run(&self, ctx: &Ctx, input: Value, cancel: &AtomicBool) -> Result<String, String>;
 
+    /// A new reply's calls are about to run: whatever the tool budgets across the calls of one reply starts over.
+    fn begin_batch(&self) {}
+
     /// Ends everything this tool started (its process tree), called first on a cancel, before anything else is done.
     fn cancel_all(&self) {}
 

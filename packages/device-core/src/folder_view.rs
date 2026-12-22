@@ -41,8 +41,8 @@ const SEARCH_DEPTH: usize = 12;
 const SEARCH_TIME: Duration = Duration::from_secs(3);
 pub const MAX_SEARCH_HITS: usize = 50;
 pub const MAX_QUERY_BYTES: usize = 128;
-/// Folders a search does not enter (nor lists a hit from).
-const SKIPPED_FOLDERS: &[&str] = &[
+/// Folders a search does not enter (nor lists a hit from), and the notes of the first-party agent do not compare.
+pub const SKIPPED_FOLDERS: &[&str] = &[
     "node_modules",
     "target",
     "dist",

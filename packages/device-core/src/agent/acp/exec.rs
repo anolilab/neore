@@ -61,6 +61,10 @@ impl Agent {
         let mut results: Vec<Block> = Vec::new();
         let mut ended = None;
 
+        for tool in &self.cfg.tools {
+            tool.begin_batch();
+        }
+
         for (id, name, input) in &calls {
             if ended.is_some() {
                 results.push(Block::ToolResult {

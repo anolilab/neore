@@ -19,7 +19,7 @@
  * { "agents": [{ "id": "neore", "kind": "first-party", "route": { "provider": "anthropic", "model": "a-model-id", "keyEnv": "MY_KEY", "price": [3, 15] } }] }
  * ```
  *
- * An entry may name `"arms": ["s4a"]` (`arms.ts`): the same route with a tool arm switched on, to be compared with the entry without it (`EVAL_ACP_COMPARE`).
+ * An entry may name `"arms": ["s4a"]` (`arms.ts`): the same route with an arm switched on, to be compared with the entry without it (`EVAL_ACP_COMPARE`).
  */
 import { parseArms } from "./arms";
 import { BASE_ENV_NAMES, pickEnv } from "./env";

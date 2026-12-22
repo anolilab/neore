@@ -15,6 +15,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { ArmName } from "./arms";
 import type { AgentFactsOf } from "./baseline";
 import { buildBaseline } from "./baseline";
 import { evalCommand } from "./command";
@@ -24,11 +25,14 @@ import type { AgentFacts } from "./runner";
 import { runEval } from "./runner";
 import type { ListedModel, ScriptedModel } from "./scripted-model";
 import { COMPLETION_TOKENS, PATCH_TOOL, PROMPT_TOKENS_BASE, PROMPT_TOKENS_STEP, scriptOf } from "./scripted-model";
+import type { EvalTask, SetName } from "./tasks";
 import { loadTasks, tasksOfSet } from "./tasks";
 import { required } from "./test-support";
 import { toolProblem } from "./workspace";
 
 const PLANTED = "sk-test-planted";
+/** The start of a notes block as the agent writes it: a blank line, the heading with its code, a first note. */
+const NOTES_BLOCK = /\n\n\[notes [0-9a-f]{32}\]\n- [^\n]/u;
 const task = required(
     loadTasks().find((candidate) => candidate.id === "ts-01-tag-case"),
     "ts-01-tag-case",
@@ -271,64 +275,106 @@ describe("the real start path", () => {
     );
 });
 
+/** The agent as it is and with `arm` on, each behind its own scripted model, run on `tasks` once: what each model was asked, and the turns. */
+const runPair = async (arm: ArmName, tasks: EvalTask[]) => {
+    const seen: Record<"off" | "on", ScriptedModel[]> = { off: [], on: [] };
+    const options = { allowUnconfined: unconfinedOk, key: PLANTED };
+    const off = dryFirstPartyArm({
+        ...options,
+        onModel: (model) => {
+            seen.off.push(model);
+        },
+    });
+    const on = dryFirstPartyArm({
+        ...options,
+        arms: [arm],
+        id: armIdOf(arm),
+        onModel: (model) => {
+            seen.on.push(model);
+        },
+    });
+    const records = await runEval({ arms: [off, on], budget: { maxRuns: 20 }, requireCost: true, runs: 1, tasks });
+
+    await off.close?.();
+    await on.close?.();
+
+    expect(tasks.length).toBeGreaterThan(0);
+    expect(records.filter((record) => !record.success).map((record) => `${record.arm} ${record.taskId}: ${record.detail ?? record.error ?? ""}`)).toEqual([]);
+
+    const requestsOf = (models: ScriptedModel[]) => models.flatMap((model) => model.requests());
+    const turns = (id: string): number => records.filter((record) => record.arm === id).reduce((sum, record) => sum + record.turns, 0);
+
+    return { off: requestsOf(seen.off), on: requestsOf(seen.on), turnsOff: turns("first-party"), turnsOn: turns(armIdOf(arm)) };
+};
+
+/** `EVAL_ACP_ARM=arm` over `ids`: a complete file that records which arm was on and compares it with the agent as it is on `set`. */
+const expectComparedByCommand = async (arm: ArmName, ids: string[], set: SetName): Promise<void> => {
+    const { file } = await evalCommand({
+        EVAL_ACP_AGENT_KIND: "first-party",
+        EVAL_ACP_ARM: arm,
+        ...(unconfinedOk && { EVAL_ACP_ALLOW_UNCONFINED: "1" }),
+        EVAL_ACP_OUT: scratchFolder("neore-eval-out-"),
+        EVAL_ACP_RUNS: "1",
+        EVAL_ACP_TASKS: ids.join(","),
+    });
+
+    expect(file.complete, file.problems.join("; ")).toBe(true);
+    expect(file.agents.map((agent) => ("firstParty" in agent ? agent.firstParty?.arms : undefined))).toEqual([[], [arm]]);
+    expect(file.comparisons.filter((entry) => entry.baseline === "first-party" && entry.feature === armIdOf(arm) && entry.set === set)).toHaveLength(1);
+    expect(file.comparisons.some((entry) => entry.set === "all")).toBe(true);
+};
+
 describe("the s4a arm against the real agent", () => {
     const runnable = tasksOfSet(loadTasks(), "s4a").filter((entry) => toolProblem(entry) === undefined);
 
     it.skipIf(why !== undefined)(`offers apply_patch only with the arm on, and the scripted patch passes the checks of the tagged tasks in fewer calls${skipped}`, async () => {
-        const seen: Record<"off" | "on", ScriptedModel[]> = { off: [], on: [] };
-        const options = { allowUnconfined: unconfinedOk, key: PLANTED };
-        const off = dryFirstPartyArm({
-            ...options,
-            onModel: (model) => {
-                seen.off.push(model);
-            },
-        });
-        const on = dryFirstPartyArm({
-            ...options,
-            arms: ["s4a"],
-            id: armIdOf("s4a"),
-            onModel: (model) => {
-                seen.on.push(model);
-            },
-        });
-        const records = await runEval({ arms: [off, on], budget: { maxRuns: 20 }, requireCost: true, runs: 1, tasks: runnable });
-
-        await off.close?.();
-        await on.close?.();
-
-        expect(runnable.length).toBeGreaterThan(0);
-        expect(records.filter((record) => !record.success).map((record) => `${record.arm} ${record.taskId}: ${record.detail ?? record.error ?? ""}`)).toEqual([]);
-
-        const toolsOf = (models: ScriptedModel[]) => models.flatMap((model) => model.requests().map((request) => request.tools));
-        const withoutArm = toolsOf(seen.off);
-        const withArm = toolsOf(seen.on);
+        const run = await runPair("s4a", runnable);
 
         // Off: the five tools, exactly (the shell tool is `bash` or `powershell`), and none of the patch.
-        expect(withoutArm.length).toBeGreaterThan(0);
-        expect(withoutArm.every((tools) => tools.length === 5 && !tools.includes(PATCH_TOOL))).toBe(true);
+        expect(run.off.length).toBeGreaterThan(0);
+        expect(run.off.every((request) => request.tools.length === 5 && !request.tools.includes(PATCH_TOOL))).toBe(true);
         // On: the same five and the patch.
-        expect(withArm.every((tools) => tools.length === 6 && tools.includes(PATCH_TOOL))).toBe(true);
-        expect(seen.on.flatMap((model) => model.requests()).some((request) => request.toolResults.some((result) => result.includes("applied ")))).toBe(true);
-
-        const turns = (arm: string): number => records.filter((record) => record.arm === arm).reduce((sum, record) => sum + record.turns, 0);
-
-        expect(turns(armIdOf("s4a"))).toBeLessThan(turns("first-party"));
+        expect(run.on.every((request) => request.tools.length === 6 && request.tools.includes(PATCH_TOOL))).toBe(true);
+        expect(run.on.some((request) => request.toolResults.some((result) => result.includes("applied ")))).toBe(true);
+        expect(run.turnsOn).toBeLessThan(run.turnsOff);
     });
 
     it.skipIf(why !== undefined)(`is compared with the agent as it is by EVAL_ACP_ARM, on its own set, and the file records which arm was on${skipped}`, async () => {
-        const out = scratchFolder("neore-eval-out-");
-        const { file } = await evalCommand({
-            EVAL_ACP_AGENT_KIND: "first-party",
-            EVAL_ACP_ARM: "s4a",
-            ...(unconfinedOk && { EVAL_ACP_ALLOW_UNCONFINED: "1" }),
-            EVAL_ACP_OUT: out,
-            EVAL_ACP_RUNS: "1",
-            EVAL_ACP_TASKS: runnable.map((entry) => entry.id).join(","),
-        });
+        await expectComparedByCommand(
+            "s4a",
+            runnable.map((entry) => entry.id),
+            "s4a",
+        );
+    });
+});
 
-        expect(file.complete, file.problems.join("; ")).toBe(true);
-        expect(file.agents.map((agent) => ("firstParty" in agent ? agent.firstParty?.arms : undefined))).toEqual([[], ["s4a"]]);
-        expect(file.comparisons.some((entry) => entry.baseline === "first-party" && entry.feature === "first-party-s4a" && entry.set === "s4a")).toBe(true);
-        expect(file.comparisons.some((entry) => entry.set === "all")).toBe(true);
+describe("the s2 arm against the real agent", () => {
+    // One shared TypeScript task: the notes do not depend on the repository, and the suite runs real agents.
+    const picked = tasksOfSet(loadTasks(), "all")
+        .filter((entry) => entry.tags.includes("shared") && entry.tags.includes("ts") && toolProblem(entry) === undefined)
+        .slice(0, 1);
+
+    it.skipIf(why !== undefined)(`adds notes to the results only with the arm on, and changes no call and no tool list${skipped}`, async () => {
+        const run = await runPair("s2", picked);
+        const results = (requests: typeof run.on): string[] => requests.flatMap((request) => request.toolResults);
+
+        // No tool is added and the script is the same, so the arm changes what a result says and nothing else.
+        expect(run.off.length).toBeGreaterThan(0);
+        expect(run.on.map((request) => request.tools)).toEqual(run.off.map((request) => request.tools));
+        expect(run.turnsOn).toBe(run.turnsOff);
+
+        // Off: no result carries a note, not even a newline more than the tool made. On: the command result carries its status and
+        // what changed, under a heading with the code the agent announces.
+        expect(results(run.off).some((result) => result.includes("[notes "))).toBe(false);
+        expect(results(run.on).some((result) => NOTES_BLOCK.test(result) && result.includes("exit status 0; no file changed"))).toBe(true);
+        expect(results(run.on).filter((result) => result.includes("[notes ")).every((result) => NOTES_BLOCK.test(result))).toBe(true);
+    });
+
+    it.skipIf(why !== undefined)(`is compared with the agent as it is by EVAL_ACP_ARM=s2, on the whole set, and the file records which arm was on${skipped}`, async () => {
+        await expectComparedByCommand(
+            "s2",
+            picked.map((entry) => entry.id),
+            "all",
+        );
     });
 });

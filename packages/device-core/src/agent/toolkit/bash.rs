@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
+use super::notes::{self, Exit, Fact};
 use super::{refuse_in_plan_mode, text_arg, Toolkit};
 use crate::actions::{self, cap_utf8, tail_utf8, RunAs, SHELL_MAX_TIMEOUT};
 use crate::agent::tools::Ctx;
@@ -23,6 +24,7 @@ impl Toolkit {
         ctx: &Ctx,
         input: &Value,
         cancel: &AtomicBool,
+        facts: &mut Vec<Fact>,
     ) -> Result<String, String> {
         refuse_in_plan_mode(ctx)?;
 
@@ -41,6 +43,13 @@ impl Toolkit {
         // sees every run that has not started yet.
         let owner = self.group.owner();
 
+        // The folder as it is before the command, for the note on what the command changed (the arm `s2`). A cancel in
+        // the middle of the walk is seen by the check below, which comes after it.
+        let before = self
+            .notes
+            .as_ref()
+            .map(|_| notes::snapshot(&cwd, &active.roots, active.scratch.path(), cancel));
+
         if cancel.load(Ordering::SeqCst) {
             return Err("cancelled".into());
         }
@@ -55,6 +64,8 @@ impl Toolkit {
                 output_cap: Some(CAPTURE_BYTES),
             },
         );
+        let exit = exit_of(&outcome);
+
         // Scrubbed before it is cut, so a key that straddles the cut is not left whole in either half; the spill file
         // is written from this text as well.
         let (note, output) = match (outcome.error, outcome.output) {
@@ -70,6 +81,17 @@ impl Toolkit {
                 output.unwrap_or_default(),
             ),
         };
+
+        // Only a command that started has a status and a change list; the second walk is made only if the first was.
+        if let (Some(exit), Some(before)) = (exit, before) {
+            facts.push(Fact::Command {
+                exit,
+                changes: notes::changes_between(before, || {
+                    notes::snapshot(&cwd, &active.roots, active.scratch.path(), cancel)
+                }),
+            });
+        }
+
         let output = self.scrubber.scrub(&output);
         let mut text = note;
 
@@ -106,5 +128,57 @@ impl Toolkit {
         }
 
         Ok(text)
+    }
+}
+
+/// How a command ended, or `None` when it never started (a refusal, a failure to start): such a result has no status and
+/// no changes to report.
+fn exit_of(outcome: &actions::Outcome) -> Option<Exit> {
+    match (outcome.exit_code, &outcome.error, &outcome.output) {
+        (Some(code), None, _) => Some(Exit::Code(code)),
+        (_, Some(_), None) => None,
+        _ => Some(Exit::Ended),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn outcome(
+        exit_code: Option<i32>,
+        error: Option<&str>,
+        output: Option<&str>,
+    ) -> actions::Outcome {
+        actions::Outcome {
+            error: error.map(str::to_owned),
+            exit_code,
+            output: output.map(str::to_owned),
+            status: "",
+            truncated: false,
+        }
+    }
+
+    #[test]
+    fn a_command_that_never_started_has_no_exit_and_one_that_was_ended_has() {
+        assert!(matches!(
+            exit_of(&outcome(Some(0), None, Some(""))),
+            Some(Exit::Code(0))
+        ));
+        assert!(matches!(
+            exit_of(&outcome(Some(3), None, None)),
+            Some(Exit::Code(3))
+        ));
+        // Ended by a signal, and ended for taking too long (an error with the output it had made).
+        assert!(matches!(
+            exit_of(&outcome(None, None, Some("x"))),
+            Some(Exit::Ended)
+        ));
+        assert!(matches!(
+            exit_of(&outcome(None, Some("timed out"), Some("x"))),
+            Some(Exit::Ended)
+        ));
+        // A refusal, or a failure to start.
+        assert!(exit_of(&outcome(None, Some("no sandbox"), None)).is_none());
     }
 }
