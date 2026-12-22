@@ -197,6 +197,15 @@ describe("an agent that is signed out on the computer", () => {
         expect(await readSession(ownerId, threadId)).toMatchObject({ signedOut: "locked" });
     });
 
+    it("never reads as null to the owner of a started chat, so the composer's `not available` can only mean someone else's chat", async () => {
+        const device = await pairedDevice();
+        const { threadId } = await startedSession(device);
+
+        // Before the computer has reported anything, the session is `starting` and readable by its owner; another account reads nothing.
+        expect(await readSession(ownerId, threadId)).toMatchObject({ status: "starting" });
+        expect(await readSession(await insertUser(), threadId)).toBeNull();
+    });
+
     it("is not read by anyone but the owner: another account gets no session at all", async () => {
         const device = await pairedDevice();
         const { hostSessionId, threadId } = await startedSession(device);

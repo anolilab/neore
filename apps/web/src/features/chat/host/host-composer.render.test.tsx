@@ -1064,6 +1064,20 @@ describe("the coding-agent composer", () => {
         expect(screen.queryByText(SIGNED_OUT_ON)).toBeNull();
     });
 
+    it("does not say the agent is not available while the session read is still loading", async () => {
+        let release!: () => void;
+
+        harness.gate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        harness.hold = ["acp.functions.getHostSession"];
+        mount({ "acp.functions.getHostSession": null });
+
+        expect(await screen.findByLabelText("Message to the coding agent")).toBeTruthy();
+        expect(screen.queryByText("The agent is not available.")).toBeNull();
+        release();
+    });
+
     it("tells a person who is not the owner only that the agent is not available", async () => {
         mount({ "acp.functions.getHostSession": null });
 
