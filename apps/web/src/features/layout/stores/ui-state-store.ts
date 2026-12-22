@@ -678,7 +678,10 @@ export const useUIStateStore = create<UIStateStore>()(
             // The persisted object replaces the defaults wholesale, so a key added after a
             // user last saved (a new shortcut, a new appearance flag) would be missing.
             merge: (persisted, current) => {
-                const saved = (persisted ?? {}) as Partial<typeof current>;
+                const saved = { ...(persisted as object | undefined) } as Partial<typeof current> & { search?: unknown };
+
+                // A snapshot saved before the search state was removed still carries it.
+                delete saved.search;
 
                 return {
                     ...current,

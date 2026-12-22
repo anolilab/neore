@@ -134,6 +134,12 @@ describe("focus-area keys", () => {
 });
 
 describe("persisted state", () => {
+    it("does not load the search state an older snapshot still carries", () => {
+        const merged = useUIStateStore.persist.getOptions().merge?.({ search: { query: "old" } }, useUIStateStore.getState());
+
+        expect(merged).not.toHaveProperty("search");
+    });
+
     it("holds no search state: the thread search keeps its own, and nothing remembers past searches", () => {
         useUIStateStore.getState().setRightSidebarWidth(400);
 
