@@ -25,6 +25,41 @@ body {
     padding: 6px 0 0 8px;
 }
 
+#find {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-top: 1px solid #333333;
+    background: #252525;
+}
+
+#find[hidden] {
+    display: none;
+}
+
+#find-text {
+    flex: 0 1 240px;
+    min-width: 0;
+    padding: 4px 8px;
+    border: 1px solid #555555;
+    border-radius: 6px;
+    background: #1e1e1e;
+    color: inherit;
+    font: inherit;
+}
+
+#find label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+#find-status {
+    color: #c9c9c9;
+}
+
 #notice {
     display: flex;
     align-items: center;
