@@ -37,14 +37,15 @@ folder stores them, decides access and erases them; nothing here puts a note in 
 - **Erasure** (`gdpr.ts`, paged by `ERASE_PAGE`, under 25 statements a call, safe to run twice): a project delete marks the state row,
   deletes the project, queues `eraseProjectNotes`; the daily `sweepUnfinishedProjectNoteErasures` finishes one a failure left. An
   account erase (`deleteUserProjectNotes`, a deletion-workflow step after the projects) removes the rows of projects they owned by
-  `ownerId`, their grants, and for what they wrote elsewhere deletes suggestions and sets `authorId: ""`, `authorGone: true` on
-  accepted rows (text stays; `patch` refuses `undefined` and `null` reads back as `null`, so `""`, never a `replace`). Nothing
+  `ownerId`, their grants, and for what they wrote elsewhere deletes suggestions and the rows they retired (text included; retiring
+  pulls a note from readers, erasing the account removes it) and sets `authorId: ""`, `authorGone: true` on accepted rows (text stays; `patch` refuses `undefined` and `null` reads back as `null`, so `""`, never a `replace`). Nothing
   here changes a row's `updatedById` or `retiredById` except an author or the owner, so clearing them on the author's row suffices.
 - **Moves**: a project that changed organization serves nothing until its owner turns the notes on again, which rewrites the state
   row and queues `restampProjectNotes` (pages of 10) for the rows' copies. Grants of the old organization are ignored.
-- **Account merge** does not re-stamp them: a guest joins no organization, so no row names one (`GLOBAL_USER_TABLES_NOT_REASSIGNED`).
-  The merge loop reads every listed table on every call and has room for no more (`GLOBAL_CALL_QUERIES`); a change that lets a guest
-  into an organization project must make room first.
+- **Account merge** re-points every column that names the guest in a step of its own (`merge.ts`, `reassignProjectNoteRowsPage`, phase
+  `notes` after `follows`), a page a call under 25 statements: the table loop of `reassignGlobalRows` reads every listed table on every
+  call and has no room for more (`GLOBAL_CALL_QUERIES`), so these tables are in `GLOBAL_USER_TABLES_NOT_REASSIGNED`. Where the new
+  account already holds a grant on a project, its grant wins and the guest's is dropped.
 - The export (`export.ts`, apart from `gdpr.ts` so the project delete does not import `projects/functions`) holds only what the
   person wrote.
 

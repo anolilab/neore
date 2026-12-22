@@ -6,9 +6,10 @@
  * - A project is deleted, or its owner's account is: the project's notes, grants and state row all go. A project delete marks the
  *   state row (`deletingAt`), deletes the project, then queues {@link eraseProjectNotes}; a daily sweep finishes one a failure
  *   left. An owner's erasure removes every row of theirs by `ownerId` once no project of theirs is left.
- * - A member's account is erased: their pending suggestions and their grants are deleted; their accepted notes and decisions
- *   stay with the text, their id replaced by "" and `authorGone` set (a reader sees "a former member"). The text may name the
- *   person, which is why an author can retire their own notes at any time before leaving.
+ * - A member's account is erased: their pending suggestions, the notes and decisions they wrote that are retired, and their grants
+ *   are deleted, text included; their accepted notes and decisions stay with the text, their id replaced by "" and `authorGone`
+ *   set (a reader sees "a former member"). The text may name the person, which is why an author can retire their own notes at
+ *   any time before leaving: retiring one pulls it from every reader, and erasing the account removes it.
  *
  * Budget: every call stays inside the Worker's 50 `.global()` statements, planned at 25 or fewer: a page read (1) and at most
  * {@link ERASE_PAGE} rows at 2 statements a write or delete, after at most four empty reads of earlier phases.
@@ -107,7 +108,7 @@ export const eraseProjectNotes = internalMutation
 /**
  * One batch of the user's rows, drained by the deletion workflow once their projects are gone. In order: everything of the
  * projects they owned (by `ownerId`), their own grants, then the notes they wrote in other people's projects, each page of which
- * is a few reads and at most {@link ERASE_PAGE} writes. A suggestion is deleted; an accepted note keeps its text with the author
+ * is a few reads and at most {@link ERASE_PAGE} writes. A suggestion and a retired row are deleted; an accepted note keeps its text with the author
  * link set to "" (`patch` refuses `undefined`, and a `null` on an optional `.global()` column reads back as `null`): never a
  * whole-row `replace`, whose stale-write caveat would overwrite a concurrent edit. `updatedById` and `retiredById` are cleared on
  * the same row when they name the user: in a project the user does not own, only an author changes or retires their own note,
@@ -133,7 +134,7 @@ export const eraseProjectNotesForUser = async (ctx: MutationCtx, userId: string)
     const written = await ctx.db.projectNotes.findMany({ consistency: "primary", limit: ERASE_PAGE, where: { authorId: userId } });
 
     for (const row of written.page) {
-        if (row.status === "suggested") {
+        if (row.status === "suggested" || row.status === "retired") {
             await ctx.db.delete("projectNotes", row._id);
         } else {
             await ctx.db.patch("projectNotes", row._id, {

@@ -77,6 +77,7 @@ describe("the single cron trigger", () => {
             sweepOrphanedOrganizationRepositories: { hourUTC: 4, kind: "daily", minuteUTC: 30 },
             sweepOrphanedOrganizationShares: { hourUTC: 4, kind: "daily", minuteUTC: 20 },
             sweepOrphanSnapshotSlots: { hourUTC: 4, kind: "daily", minuteUTC: 55 },
+            sweepUnfinishedProjectNoteErasures: { hourUTC: 4, kind: "daily", minuteUTC: 50 },
             sweepUnfinishedRuleFileErasures: { hourUTC: 4, kind: "daily", minuteUTC: 45 },
             vacuumDocumentHistory: { hourUTC: 3, kind: "daily", minuteUTC: 30 },
         });

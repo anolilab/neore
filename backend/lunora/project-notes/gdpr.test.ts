@@ -15,10 +15,10 @@ import { measureDb } from "../../test/db-cost";
 import { registeredApi, registerModule } from "../../test/registered-api";
 import { deleteProject as eraseProject } from "../agent/projects";
 import { authMutation, authQuery } from "../lib/crpc";
-import { GLOBAL_USER_COLUMNS, GLOBAL_USER_TABLES_NOT_REASSIGNED } from "../lib/account-merge";
 import schema from "../schema";
 import { DELETION_MARKER_TTL_MS } from "../projects/repositories";
 import { listProjectNotesForExport } from "./export";
+import { mergeProjectNoteRowsPage } from "./merge";
 import { deleteUserProjectNotes, ERASE_PAGE, eraseProjectNotes, eraseProjectNotesForUser, sweepUnfinishedProjectNoteErasures } from "./gdpr";
 import { EDITOR, type Harness, grant, makeProject, OWNER, READER, rowById, rowsOf, seedNote, STRANGER, turnOn, world } from "./test-support";
 
@@ -130,12 +130,27 @@ const seedMany = async (projectId: string, authors: string[], count: number, fie
 };
 
 describe("a member erases their account", () => {
-    it("deletes their suggestions and grants, drops the author link of their accepted notes and keeps the text", async () => {
+    it("deletes their suggestions, retired rows and grants, drops the author link of their accepted notes and keeps the text", async () => {
         const { projectId } = await world(harness);
         const accepted = await seedNote(harness, projectId, { authorId: EDITOR, body: "Anna decided this.", title: "Accepted", updatedById: EDITOR });
-        const retired = await seedNote(harness, projectId, { authorId: EDITOR, retiredById: EDITOR, status: "retired", updatedById: OWNER });
+        const retiredNote = await seedNote(harness, projectId, {
+            authorId: EDITOR,
+            body: "Anna said so.",
+            retiredById: EDITOR,
+            status: "retired",
+            updatedById: OWNER,
+        });
+        const retiredDecision = await seedNote(harness, projectId, {
+            authorId: EDITOR,
+            decidedOn: "2026-01-01",
+            kind: "decision",
+            retiredReason: "author",
+            status: "retired",
+            why: "Anna.",
+        });
         const suggestion = await seedNote(harness, projectId, { authorId: EDITOR, status: "suggested", title: "Pending" });
         const others = await seedNote(harness, projectId, { authorId: OWNER, title: "Not theirs", updatedById: OWNER });
+        const othersRetired = await seedNote(harness, projectId, { authorId: OWNER, retiredById: OWNER, status: "retired", title: "Retired, not theirs" });
 
         for (let calls = 0; calls < 10; calls += 1) {
             const { hasMore } = await run(async (ctx) => await eraseProjectNotesForUser(ctx, EDITOR));
@@ -152,14 +167,18 @@ describe("a member erases their account", () => {
             title: "Accepted",
             updatedById: "",
         });
-        expect(await rowById(harness, "projectNotes", retired)).toMatchObject({ authorGone: true, authorId: "", retiredById: "", updatedById: OWNER });
+        // The rows they retired are gone with their text: retiring pulled them from every reader, erasing removes them.
+        expect(await rowById(harness, "projectNotes", retiredNote)).toBeNull();
+        expect(await rowById(harness, "projectNotes", retiredDecision)).toBeNull();
         expect(await rowById(harness, "projectNotes", suggestion)).toBeNull();
         expect(await rowById(harness, "projectNotes", others)).toMatchObject({ authorId: OWNER, updatedById: OWNER });
+        expect(await rowById(harness, "projectNotes", othersRetired)).toMatchObject({ authorId: OWNER, status: "retired" });
         expect(await rowsOf(harness, "projectNoteGrants", { userId: EDITOR })).toEqual([]);
         expect(await rowsOf(harness, "projectNoteGrants", { userId: READER })).toHaveLength(1);
         // Never found by author again, and never exported as anyone's.
         expect(await rowsOf(harness, "projectNotes", { authorId: EDITOR })).toEqual([]);
-        expect(await rowsOf(harness, "projectNotes", { authorId: "" })).toHaveLength(2);
+        expect(await rowsOf(harness, "projectNotes", { authorId: "" })).toHaveLength(1);
+        expect(await rowsOf(harness, "projectNotes", { status: "retired" })).toHaveLength(1);
     });
 
     it("works through a page at a time, each call within 25 statements, and does the same when repeated", async () => {
@@ -382,11 +401,74 @@ describe("the data export", () => {
 });
 
 describe("an account merge", () => {
-    it("leaves the three tables to the merge's stated reason: a guest joins no organization, so no row names one", () => {
-        for (const table of ["projectNotes", "projectNoteState", "projectNoteGrants"]) {
-            expect(GLOBAL_USER_COLUMNS).not.toHaveProperty(table);
-            expect(GLOBAL_USER_TABLES_NOT_REASSIGNED[table]).toMatch(/guest/u);
+    const GUEST = "user-guest";
+    const NEW_ACCOUNT = "user-converted";
+
+    const moveAll = async () => {
+        let worst = 0;
+        let calls = 0;
+
+        for (; calls < 40; calls += 1) {
+            const before = (await rows("projectNotes")).length + (await rows("projectNoteGrants")).length + (await rows("projectNoteState")).length;
+            const { cost, result } = await measureDb(async () => await run(async (ctx) => await mergeProjectNoteRowsPage(ctx, GUEST, NEW_ACCOUNT)));
+            const after = (await rows("projectNotes")).length + (await rows("projectNoteGrants")).length + (await rows("projectNoteState")).length;
+
+            // A patch or a delete reads before it writes: the measured statements plus one more per row changed or removed.
+            worst = Math.max(worst, cost.global + Math.max(before - after, (result as { moved: number }).moved));
+
+            if (!(result as { hasMore: boolean }).hasMore) {
+                break;
+            }
         }
+
+        return { calls, worst };
+    };
+
+    it("re-points every column that names the guest on all three tables, a page a call, each within 25 statements", async () => {
+        const projectA = await makeProject(harness, { title: "a", userId: GUEST });
+        const projectB = await makeProject(harness, { title: "b", userId: OWNER });
+
+        await turnOn(harness, projectA, { ownerId: GUEST });
+        await seedMany(projectA, [GUEST], 12, { ownerId: GUEST, updatedById: GUEST });
+        await seedNote(harness, projectB, { authorId: OWNER, retiredById: GUEST, status: "retired", updatedById: GUEST });
+        await seedNote(harness, projectB, { authorId: GUEST, title: "A member's" });
+        await seedNote(harness, projectB, { authorId: OWNER, title: "Not the guest's" });
+        await grant(harness, projectB, GUEST, "m1", "edit");
+        await grant(harness, projectA, "user-other", "m2", "read", { ownerId: GUEST });
+
+        const { calls, worst } = await moveAll();
+
+        expect(calls).toBeGreaterThan(2);
+        expect(worst).toBeLessThanOrEqual(25);
+
+        for (const table of ["projectNotes", "projectNoteGrants", "projectNoteState"]) {
+            const stored = await rows(table);
+
+            for (const row of stored) {
+                expect(Object.values(row), `${table} ${String(row._id)} still names the guest`).not.toContain(GUEST);
+            }
+        }
+
+        expect(await rowsOf(harness, "projectNotes", { authorId: NEW_ACCOUNT })).toHaveLength(13);
+        expect(await rowsOf(harness, "projectNotes", { ownerId: NEW_ACCOUNT })).toHaveLength(12);
+        expect(await rowsOf(harness, "projectNotes", { retiredById: NEW_ACCOUNT })).toHaveLength(1);
+        expect(await rowsOf(harness, "projectNotes", { authorId: OWNER })).toHaveLength(2);
+        expect(await rowsOf(harness, "projectNoteState", { ownerId: NEW_ACCOUNT })).toHaveLength(1);
+        expect(await rowsOf(harness, "projectNoteGrants", { userId: NEW_ACCOUNT })).toHaveLength(1);
+        expect(await rowsOf(harness, "projectNoteGrants", { ownerId: NEW_ACCOUNT })).toHaveLength(1);
+        // Once none is left, a call does nothing, and a repeat of the whole is the same.
+        await expect(run(async (ctx) => await mergeProjectNoteRowsPage(ctx, GUEST, NEW_ACCOUNT))).resolves.toEqual({ hasMore: false, moved: 0 });
+    });
+
+    it("keeps the new account's own grant on a project and drops the guest's", async () => {
+        const projectId = await makeProject(harness, { userId: OWNER });
+
+        await turnOn(harness, projectId);
+        await grant(harness, projectId, GUEST, "guest-member", "edit");
+        await grant(harness, projectId, NEW_ACCOUNT, "new-member", "read");
+        await moveAll();
+
+        expect(await rowsOf(harness, "projectNoteGrants", { projectId })).toMatchObject([{ level: "read", memberId: "new-member", userId: NEW_ACCOUNT }]);
     });
 });
 
