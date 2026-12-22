@@ -7,7 +7,7 @@ import type { ImageSize } from "@neore/ai/models";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Separator } from "@neore/ui/components/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import { Ban, Hash, Images, Shuffle, Wand2, Zap } from "lucide-react";
 import type { FC } from "react";
 import { useMemo } from "react";

@@ -6,6 +6,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { contextResetRowContent } from "../agent/context-reset-shape";
 import schema from "../schema";
 import {
     claimThreadReply,
@@ -109,6 +110,70 @@ describe("threadRecentMedia", () => {
         await insert(2, [{ data: `storage:agent-files/${HASH}`, mediaType: "application/pdf", type: "file" }]);
         expect(await media()).toBe("files");
     });
+
+    it("looks at the rows a reply's context holds, a hundred, and stops at a reset", async () => {
+        const threadId = await thread();
+        const media = async () => await harness.run(async (ctx: any) => await ctx.runQuery(threadRecentMedia, { threadId }));
+        const insert = async (order: number, message: unknown) =>
+            await harness.run(
+                async (ctx: any) => await ctx.db.insert("messages", { message, order, status: "success", stepOrder: 0, threadId, tool: false, userId: OWNER }),
+            );
+
+        await insert(0, { content: [{ data: `storage:agent-files/${HASH}`, mediaType: "application/pdf", type: "file" }], role: "user" });
+
+        for (let order = 1; order <= 60; order += 1) {
+            await insert(order, { content: "chat", role: "user" });
+        }
+
+        // The file is past the 40 rows a reply once looked at, and still inside the 100 it is sent.
+        expect(await media()).toBe("files");
+
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("messages", {
+                    ...contextResetRowContent(),
+                    order: 61,
+                    status: "success",
+                    stepOrder: 0,
+                    threadId,
+                    tool: false,
+                    userId: OWNER,
+                }),
+        );
+
+        // After a reset the file is no longer sent, so the reply needs no model that reads it.
+        expect(await media()).toBe("none");
+    });
+
+    it("counts only the rows the context builder reads: failed and pending rows take no place in the hundred", async () => {
+        const threadId = await thread();
+        const media = async () => await harness.run(async (ctx: any) => await ctx.runQuery(threadRecentMedia, { threadId }));
+        const insert = async (order: number, status: string, message: unknown) =>
+            await harness.run(
+                async (ctx: any) => await ctx.db.insert("messages", { message, order, status, stepOrder: 0, threadId, tool: false, userId: OWNER }),
+            );
+
+        await insert(0, "success", { content: [{ data: `storage:agent-files/${HASH}`, mediaType: "application/pdf", type: "file" }], role: "user" });
+
+        for (let order = 1; order <= 90; order += 1) {
+            await insert(order, "success", { content: "chat", role: "user" });
+        }
+
+        // Thirty rows that never finished sit on top: a scan of the newest hundred of every status would stop short of the file.
+        for (let order = 91; order <= 120; order += 1) {
+            await insert(order, order % 2 === 0 ? "failed" : "pending", { content: [], role: "assistant" });
+        }
+
+        // Ninety-one success rows are within the hundred the builder reads, so the file is sent.
+        expect(await media()).toBe("files");
+
+        for (let order = 121; order <= 130; order += 1) {
+            await insert(order, "success", { content: "more chat", role: "user" });
+        }
+
+        // Ten more success rows push it out of the hundred.
+        expect(await media()).toBe("none");
+    });
 });
 
 describe("listReplyMedia", () => {
@@ -191,8 +256,8 @@ describe("photo, then text", () => {
         );
 
         expect(rows.map((row: { status: string; text: string }) => [row.text, row.status])).toStrictEqual([
-            ["look", "completed"],
-            ["what breed is it?", "completed"],
+            ["look", "success"],
+            ["what breed is it?", "success"],
         ]);
         expect(rows[0].message.content).toContainEqual({ image: `storage:agent-files/${HASH}`, mediaType: "image/png", type: "image" });
     });
@@ -203,8 +268,8 @@ describe("photo, then text", () => {
             return { _creationTime: createdAt, _id: id, message: { role: "user" }, status };
         };
 
-        expect(planThreadReply([user("t", "completed", now), user("p", "pending", now - 1000)], now)).toStrictEqual({ waitFor: "pending-media" });
-        expect(planThreadReply([user("t", "completed", now), user("p", "pending", now - MESSENGER_PENDING_STALE_MS - 1)], now)).toStrictEqual({
+        expect(planThreadReply([user("t", "success", now), user("p", "pending", now - 1000)], now)).toStrictEqual({ waitFor: "pending-media" });
+        expect(planThreadReply([user("t", "success", now), user("p", "pending", now - MESSENGER_PENDING_STALE_MS - 1)], now)).toStrictEqual({
             newestUserMessageId: "t",
         });
         expect(planThreadReply([], now)).toBeUndefined();

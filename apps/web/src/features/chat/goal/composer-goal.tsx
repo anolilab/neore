@@ -5,7 +5,7 @@ import { isCustomModelId } from "@neore/ai/models";
 import { Button } from "@neore/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import { Target } from "lucide-react";
 import type { FC } from "react";
 import { useEffect } from "react";

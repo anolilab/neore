@@ -1,7 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import type { ComponentProps, FC } from "react";
 
 import { ModelPickerButton } from "@/components/model-picker";

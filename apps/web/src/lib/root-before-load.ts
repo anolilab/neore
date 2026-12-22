@@ -1,4 +1,4 @@
-import { tokenStillValid } from "@neore/client-runtime";
+import { installBearer, tokenStillValid } from "@neore/client-runtime";
 
 import { getSessionAuthState } from "@/lib/auth/server-functions";
 import { sessionChangeCount } from "@/lib/auth/shared-session";
@@ -6,7 +6,7 @@ import { OFFLINE_SHELL_PATH, offlineShellRootContext } from "@/lib/offline-shell
 import { readRequestContext } from "@/lib/request-context";
 
 interface RootBeforeLoadOptions {
-    context: { lunoraClient: { getAuthToken: () => string | null; setAuthToken: (token: string | null) => void } };
+    context: { lunoraClient: { getAuthToken: () => string | null; setAuthToken: (token: string | null, subject: string | null) => void } };
     location: { pathname: string };
 }
 
@@ -111,9 +111,9 @@ const rootBeforeLoad = async (options: RootBeforeLoadOptions) => {
     const isNewest = import.meta.env.SSR || readNumber === confirmed.started;
 
     if (isNewest && token) {
-        options.context.lunoraClient.setAuthToken(token);
+        installBearer(options.context.lunoraClient, token);
     } else if (isNewest && authStatus === "unauthenticated") {
-        options.context.lunoraClient.setAuthToken(null);
+        options.context.lunoraClient.setAuthToken(null, null);
     }
 
     // Only a signed-in answer is reused; `unknown` and `unauthenticated` are asked again next time.

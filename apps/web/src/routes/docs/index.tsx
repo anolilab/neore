@@ -5,7 +5,7 @@ import { useFumadocsLoader } from "fumadocs-core/source/client";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import { Suspense } from "react";
 
-import docsClientLoader from "@/lib/docs-client-loader";
+import { DocsContent } from "@/lib/docs-client-loader";
 // Static import — TanStack Start's Vite plugin tree-shakes this from the client bundle
 // because it's only referenced inside a createServerFn handler.
 import docsSource from "@/lib/source";
@@ -19,18 +19,22 @@ const serverIndexLoader = createServerFn({ method: "GET" }).handler(async () => 
     }
 
     return {
+        description: page.data.description,
         path: page.path,
         pageTree: await docsSource.serializePageTree(docsSource.getPageTree()),
+        title: page.data.title ?? "",
     };
 });
 
 const DocsIndexComponent = () => {
     const { t } = useLingui();
-    const { path, pageTree } = useFumadocsLoader(Route.useLoaderData());
+    const { description, path, pageTree, title } = useFumadocsLoader(Route.useLoaderData());
 
     return (
         <DocsLayout nav={{ title: t`Documentation` }} tree={pageTree}>
-            <Suspense>{docsClientLoader.useContent(path)}</Suspense>
+            <Suspense>
+                <DocsContent description={description} path={path} title={title} />
+            </Suspense>
         </DocsLayout>
     );
 };
@@ -40,9 +44,9 @@ export const Route = createFileRoute("/docs/")({
         const data = await serverIndexLoader();
 
         // Dynamic, so the loader (which is not code-split) does not pull fumadocs onto every route.
-        const { default: loader } = await import("@/lib/docs-client-loader");
+        const { preloadDocsContent } = await import("@/lib/docs-client-loader");
 
-        await loader.preload(data.path);
+        await preloadDocsContent(data.path);
 
         return data;
     },

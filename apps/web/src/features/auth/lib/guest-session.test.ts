@@ -177,7 +177,7 @@ describe("adoptSessionToken", () => {
 
         await adoptSessionToken(client, async () => "jwt-1");
 
-        expect(setAuthToken.mock.calls).toStrictEqual([["jwt-1"]]);
+        expect(setAuthToken.mock.calls).toStrictEqual([["jwt-1", "jwt-1"]]);
     });
 
     it("clears then re-sets an UNCHANGED token, so the identity is probed again", async () => {
@@ -185,7 +185,10 @@ describe("adoptSessionToken", () => {
 
         await adoptSessionToken(client, async () => "jwt-1");
 
-        expect(setAuthToken.mock.calls).toStrictEqual([[null], ["jwt-1"]]);
+        expect(setAuthToken.mock.calls).toStrictEqual([
+            [null, null],
+            ["jwt-1", "jwt-1"],
+        ]);
         expect(state.token).toBe("jwt-1");
     });
 

@@ -42,7 +42,7 @@ jobs:
             timings-key: "${{ steps.timings.outputs.cache-matched-key }}"
         steps:
             - name: "Harden Runner"
-              uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
               with:
                   egress-policy: "audit"
 
@@ -88,7 +88,7 @@ jobs:
             CODECOV_TOKEN: "${{ secrets.CODECOV_TOKEN }}"
         steps:
             - name: "Harden Runner"
-              uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
               with:
                   egress-policy: "audit"
 
@@ -116,10 +116,10 @@ jobs:
 
             - name: "Setup resources and environment"
               id: "setup"
-              uses: "anolilab/workflows/step/setup@1f3a7f7e561f7690fe19dea5d2ed225def53c908" # v26.0.6
+              uses: "anolilab/workflows/step/setup@24c7a0fcf8d2b5c679592b083229f6abf2fda0e0" # v26.1.0
               with:
                   enable-nx-cache: "false" # no Nx in this repo: the cache never hits
-                  node-version: "24.22.1"
+                  node-version: "24.24.0"
                   npm-version: "11"
             # services/document-parser is a Rust Worker: its `build:worker`
             # (which `test` depends on, and `lunora dev` runs on start) needs
@@ -263,7 +263,7 @@ jobs:
                       shard: "2/2"
         steps:
             - name: "Harden Runner"
-              uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
               with:
                   egress-policy: "audit"
 
@@ -275,10 +275,10 @@ jobs:
                   persist-credentials: false
 
             - name: "Setup resources and environment"
-              uses: "anolilab/workflows/step/setup@1f3a7f7e561f7690fe19dea5d2ed225def53c908" # v26.0.6
+              uses: "anolilab/workflows/step/setup@24c7a0fcf8d2b5c679592b083229f6abf2fda0e0" # v26.1.0
               with:
                   enable-nx-cache: "false" # no Nx in this repo: the cache never hits
-                  node-version: "24.22.1"
+                  node-version: "24.24.0"
                   npm-version: "11"
                   # The browsers come from the cache below (or its miss install), not from setup.
                   skip-playwright: "true"
@@ -351,7 +351,7 @@ jobs:
         timeout-minutes: 45
         steps:
             - name: "Harden Runner"
-              uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
               with:
                   egress-policy: "audit"
 
@@ -362,9 +362,9 @@ jobs:
                   persist-credentials: false
 
             - name: "Setup resources and environment"
-              uses: "anolilab/workflows/step/setup@1f3a7f7e561f7690fe19dea5d2ed225def53c908" # v26.0.6
+              uses: "anolilab/workflows/step/setup@24c7a0fcf8d2b5c679592b083229f6abf2fda0e0" # v26.1.0
               with:
-                  node-version: "24.22.1"
+                  node-version: "24.24.0"
                   npm-version: "11"
                   skip-playwright: "true"
 
@@ -421,10 +421,10 @@ jobs:
 
             - name: "Setup resources and environment"
               id: "setup"
-              uses: "anolilab/workflows/step/setup@1f3a7f7e561f7690fe19dea5d2ed225def53c908" # v26.0.6
+              uses: "anolilab/workflows/step/setup@24c7a0fcf8d2b5c679592b083229f6abf2fda0e0" # v26.1.0
               with:
                   enable-nx-cache: "false" # no Nx in this repo: the cache never hits
-                  node-version: "24.22.1"
+                  node-version: "24.24.0"
                   npm-version: "11"
                   # The browsers come from the cache below (or its miss install), not from setup.
                   skip-playwright: "true"
@@ -548,24 +548,6 @@ jobs:
                   NODE_OPTIONS: "--max-old-space-size=4096"
               run: "pnpm --filter @neore/backend run codegen"
 
-            # `apps/web/.source` holds the `fumadocs-mdx:collections/*` virtual
-            # modules and is gitignored, so a fresh checkout has none. `vite build`
-            # is fine — the mdx plugin generates them during the build — but
-            # `vite dev` is not: the dependency SCAN runs before the plugin, so it
-            # reports
-            #
-            #   Failed to run dependency scan. Skipping dependency pre-bundling.
-            #   fumadocs-mdx:collections/browser (imported by src/routes/docs/$.tsx)
-            #
-            # and that "Skipping" is the part that matters — without pre-bundling
-            # React is no longer deduped to one instance, SSR dies on
-            # "Invalid hook call", the dev server goes down, and all 26 e2e tests
-            # fail with ERR_CONNECTION_REFUSED at localhost:5173. Generating up
-            # front costs ~3ms and is deterministic.
-            - name: "Generate fumadocs sources"
-              shell: "bash"
-              run: "pnpm --filter @neore/web exec fumadocs-mdx"
-
             - name: "Resolve the Playwright version"
               id: "playwright"
               shell: "bash"
@@ -611,7 +593,7 @@ jobs:
             #
             # NODE_OPTIONS: the backend's `lunora dev` runs codegen in-process
             # on start, and that holds ~4.0 GB of live heap before the server is
-            # ready (measured 2026-11-21 on Node 24.22.1: main 4001 MB, a PR
+            # ready (measured 2026-11-21 on Node 24.24.0: main 4001 MB, a PR
             # with +900 backend lines 4014 MB). Node's default limit on this
             # 16 GB runner is ~4096 MB, so a run that lands a little high dies
             # with "JavaScript heap out of memory" and Playwright reports
@@ -669,7 +651,7 @@ jobs:
                 os: ["ubuntu-22.04", "windows-latest", "macos-latest"]
         steps:
             - name: "Harden Runner"
-              uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
               with:
                   egress-policy: "audit"
 
@@ -829,7 +811,7 @@ jobs:
         timeout-minutes: 45
         steps:
             - name: "Harden Runner"
-              uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
               with:
                   egress-policy: "audit"
 
@@ -839,7 +821,7 @@ jobs:
                   persist-credentials: false
 
             - name: "Setup resources and environment"
-              uses: "anolilab/workflows/step/setup@1f3a7f7e561f7690fe19dea5d2ed225def53c908" # v26.0.6
+              uses: "anolilab/workflows/step/setup@24c7a0fcf8d2b5c679592b083229f6abf2fda0e0" # v26.1.0
               with:
                   enable-nx-cache: "false" # no Nx in this repo: the cache never hits
                   node-version: "22"
@@ -885,7 +867,7 @@ jobs:
         timeout-minutes: 45
         steps:
             - name: "Harden Runner"
-              uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
               with:
                   egress-policy: "audit"
 
@@ -895,7 +877,7 @@ jobs:
                   persist-credentials: false
 
             - name: "Setup resources and environment"
-              uses: "anolilab/workflows/step/setup@1f3a7f7e561f7690fe19dea5d2ed225def53c908" # v26.0.6
+              uses: "anolilab/workflows/step/setup@24c7a0fcf8d2b5c679592b083229f6abf2fda0e0" # v26.1.0
               with:
                   enable-nx-cache: "false" # no Nx in this repo: the cache never hits
                   node-version: "22"
@@ -941,7 +923,7 @@ jobs:
         timeout-minutes: 60
         steps:
             - name: "Harden Runner"
-              uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
               with:
                   egress-policy: "audit"
 
@@ -951,7 +933,7 @@ jobs:
                   persist-credentials: false
 
             - name: "Setup resources and environment"
-              uses: "anolilab/workflows/step/setup@1f3a7f7e561f7690fe19dea5d2ed225def53c908" # v26.0.6
+              uses: "anolilab/workflows/step/setup@24c7a0fcf8d2b5c679592b083229f6abf2fda0e0" # v26.1.0
               with:
                   enable-nx-cache: "false" # no Nx in this repo: the cache never hits
                   node-version: "22"
@@ -1007,7 +989,7 @@ jobs:
         timeout-minutes: 5
         steps:
             - name: "Harden Runner"
-              uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
               with:
                   egress-policy: "audit"
 

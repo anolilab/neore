@@ -83,7 +83,7 @@ describe("rootBeforeLoad", () => {
                 token: "tok",
             });
             expect(getSessionAuthState).toHaveBeenCalledOnce();
-            expect(page.context.lunoraClient.setAuthToken).toHaveBeenCalledWith("tok");
+            expect(page.context.lunoraClient.setAuthToken).toHaveBeenCalledWith("tok", "tok");
         });
     });
 
@@ -107,7 +107,7 @@ describe("rootBeforeLoad", () => {
             await expect(rootBeforeLoad(page)).resolves.toMatchObject({ authStatus: "authenticated", isAuthenticated: true, token: held });
             await expect(rootBeforeLoad(options("/chat/def", held))).resolves.toMatchObject({ authStatus: "authenticated", token: held });
             expect(getSessionAuthState).toHaveBeenCalledOnce();
-            expect(page.context.lunoraClient.setAuthToken).toHaveBeenCalledExactlyOnceWith(held);
+            expect(page.context.lunoraClient.setAuthToken).toHaveBeenCalledExactlyOnceWith(held, "user-1");
         });
 
         it("reads the session again once the last signed-in read is older than the max age", async () => {
@@ -202,7 +202,7 @@ describe("rootBeforeLoad", () => {
                 .mockResolvedValueOnce({ status: "authenticated", token: "new" });
 
             await expect(rootBeforeLoad(navigation)).resolves.toMatchObject({ authStatus: "authenticated", token: "new" });
-            expect(navigation.context.lunoraClient.setAuthToken).not.toHaveBeenCalledWith(null);
+            expect(navigation.context.lunoraClient.setAuthToken).not.toHaveBeenCalledWith(null, null);
             expect(getSessionAuthState).toHaveBeenCalledTimes(2);
         });
 
@@ -237,7 +237,7 @@ describe("rootBeforeLoad", () => {
 
             await rootBeforeLoad(newer);
             // The newer "no session" clears the bearer.
-            expect(newer.context.lunoraClient.setAuthToken).toHaveBeenCalledWith(null);
+            expect(newer.context.lunoraClient.setAuthToken).toHaveBeenCalledWith(null, null);
 
             answerOlder({ status: "authenticated", token: held });
             await older;

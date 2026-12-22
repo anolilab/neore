@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@neore/ui/components/hover-card";
 import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue } from "@neore/ui/components/progress";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import { FileText, Image, Mic, Video } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useState } from "react";

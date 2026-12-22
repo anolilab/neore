@@ -44,7 +44,8 @@ import {
     MEMORY_COMMAND_RATE_LIMITED_NOTICE,
 } from "./lib/memory-command";
 import type { ChatCommand } from "./lib/chat-commands";
-import { isPairedDirectChat, parseChatCommand } from "./lib/chat-commands";
+import { isPairedDirectChat, newCommandReply, parseChatCommand } from "./lib/chat-commands";
+import { failureCause } from "./lib/failure-cause";
 import type { InboundMessage } from "./lib/types";
 import { isFreshInbound, UNSUPPORTED_CONTENT_NOTICE } from "./lib/types";
 import {
@@ -173,9 +174,10 @@ const answerMemoryCommand = async (
 };
 
 /**
- * `/help` or `/status` from the paired contact (`lib/chat-commands.ts`): answered with a fixed text, never by the model.
- * The action decides what the chat gets, from the connection as it reads it just before the send, so a pairing that
- * changed in between sends nothing. What the platform said about the chat travels with the command.
+ * A chat command from the paired contact (`lib/chat-commands.ts`): answered with a fixed text, never by the model. The action
+ * decides what the chat gets, from the connection as it reads it just before the send, so a pairing that changed in between
+ * sends nothing. What the platform said about the chat travels with the command. `/new` is the one that writes, so it runs
+ * here, in arrival order with the messages that follow it, and its mutation schedules the answer.
  */
 const answerChatCommand = async (
     context: HttpActionCtx,
@@ -183,7 +185,15 @@ const answerChatCommand = async (
     message: InboundMessage,
     notice: CommandNotice,
     command: ChatCommand,
+    externalThreadId: string,
+    receivedAt: number,
 ): Promise<void> => {
+    if (command === "new") {
+        await resetChat(context, connection, message, notice, externalThreadId, receivedAt);
+
+        return;
+    }
+
     await httpScheduler(context).runAfter(0, internal.messenger.respond.sendChatCommandReply, {
         ...notice,
         command,
@@ -193,6 +203,43 @@ const answerChatCommand = async (
         platformUserId: message.senderId,
         userId: connection.userId,
     });
+};
+
+/**
+ * `/new`: the web's `/clear` for the chat, claimed by the inbound message so a repeat resets once. The mutation reads the
+ * pairing again at the write and schedules the answer in the same transaction. A reset that throws wrote nothing: it is
+ * logged by its name and code and answered with a notice.
+ */
+const resetChat = async (
+    context: HttpActionCtx,
+    connection: Doc<"messengerConnections">,
+    message: InboundMessage,
+    notice: CommandNotice,
+    externalThreadId: string,
+    receivedAt: number,
+): Promise<void> => {
+    try {
+        await context.runMutation(internal.messenger.functions.resetMessengerChat, {
+            answer: notice,
+            clientId: message.eventId,
+            connectionId: connection._id,
+            externalThreadId,
+            platformUserId: message.senderId,
+            receivedAt,
+            userId: connection.userId,
+        });
+    } catch (error) {
+        console.error("[Messenger] /new failed", failureCause(error));
+
+        await httpScheduler(context).runAfter(0, internal.messenger.respond.sendChatCommandReply, {
+            ...notice,
+            command: "new",
+            connectionId: connection._id,
+            platformUserId: message.senderId,
+            text: newCommandReply("failed", notice.platform),
+            userId: connection.userId,
+        });
+    }
 };
 
 /**
@@ -208,6 +255,9 @@ export const acceptInbound = async (
     if (!isFreshInbound(inbound, maxAgeMs)) {
         return "stale";
     }
+
+    // When the message reached us: a command is refused if a message of its chat was saved after this (`resetMessengerChat`).
+    const receivedAt = Date.now();
 
     // The text is saved into the thread the model continues, so hidden characters (tag block, bidi controls) leave it
     // here, once, for every platform. A text that was nothing else is dropped like a duplicate: nothing to save or answer.
@@ -278,6 +328,7 @@ export const acceptInbound = async (
         return "memory_command";
     }
 
+    const chatThreadId = externalThreadId ?? `${platform}:${message.chatId}`;
     const command = message.kind === "text" ? parseChatCommand(message.text, platform) : undefined;
 
     if (command !== undefined) {
@@ -287,13 +338,15 @@ export const acceptInbound = async (
             message,
             { ...delivery, inboundAt: message.timestampMs, platform, platformChatId: message.chatId },
             command,
+            chatThreadId,
+            receivedAt,
         );
 
         return "chat_command";
     }
 
     const { threadId } = await context.runMutation(internal.messenger.functions.findOrCreateMessengerThread, {
-        externalThreadId: externalThreadId ?? `${platform}:${message.chatId}`,
+        externalThreadId: chatThreadId,
         messengerConnectionId: connection._id,
         source: platform,
         userId: connection.userId,

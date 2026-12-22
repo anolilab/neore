@@ -1,5 +1,5 @@
 import type { Connection, OnConnect, OnEdgesChange, OnNodesChange, Viewport } from "@xyflow/react";
-import { addEdge, applyEdgeChanges, applyNodeChanges } from "@xyflow/react";
+import { addEdge } from "@xyflow/react";
 import { nanoid } from "nanoid";
 import { create } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
@@ -330,19 +330,19 @@ export const useWorkflowStore = create<WorkflowState>()(
 
             onEdgesChange: (changes) => {
                 set({
-                    edges: applyEdgeChanges(changes, get().edges),
-                    isDirty: get().isDirty || isPersistedChange(changes),
+                    edges: changes.applyTo(get().edges),
+                    isDirty: get().isDirty || isPersistedChange(changes.toArray()),
                 });
             },
 
             onNodesChange: (changes) => {
-                const newNodes = applyNodeChanges(changes, get().nodes);
+                const newNodes = changes.applyTo(get().nodes);
                 // Remove orphaned children whose parent group was deleted (avoids extra
                 // removal changes that can cause React Flow nested-update warnings).
                 const existingIds = new Set(newNodes.map((n) => n.id));
                 const clean = newNodes.filter((n) => !n.parentId || existingIds.has(n.parentId));
 
-                set({ isDirty: get().isDirty || isPersistedChange(changes), nodes: clean });
+                set({ isDirty: get().isDirty || isPersistedChange(changes.toArray()), nodes: clean });
             },
 
             pasteNodes: (position) => {
