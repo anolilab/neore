@@ -30,6 +30,7 @@ import { AnimatePresence } from "motion/react";
 import type { FC, ReactNode } from "react";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import RestoreDivider from "@/features/chat/checkpoints/restore-divider";
 import { useChatIsStreaming, useChatMessages, useChatThread } from "@/features/chat/core/context/chat-context";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import type { ScrollToMessageDetail } from "@/features/chat/core/utils/scroll-to-message";
@@ -379,6 +380,7 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
                 tabIndex={-1}
             >
                 {goal && threadId && goal.startMessageId === message.id && <GoalBanner goal={goal} maxWidth={maxWidth} threadId={threadId} />}
+                {message.role === "user" && <RestoreDivider messageId={message.id} />}
                 {renderMessage(message, index)}
                 {reviewNotes.get(message.id)?.map((reason, noteIndex) => (
                     <GoalReviewNote key={`${message.id}-review-${String(noteIndex)}`} maxWidth={maxWidth} reason={reason} />

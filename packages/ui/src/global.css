@@ -130,6 +130,8 @@
     --surface-edge: rgb(40 32 16 / 0.09);
     --surface-edge-top: rgb(255 255 255 / 0.9);
     --surface-drop: 0 1px 1px rgb(0 0 0 / 0.04), 0 6px 16px -10px rgb(0 0 0 / 0.14);
+    /* A card on the chat panel: the panel's own fill, told apart by the hairline `--border` alone. */
+    --surface-flat: var(--surface-panel);
     /* The open thread's card: the accent fading from its top-left corner. */
     --surface-glow: radial-gradient(90% 140% at 0% 0%, color-mix(in oklab, var(--primary) 22%, transparent), transparent 70%);
     /* Text and icons for "needs you": 5:1 on white and on the row surface. */
@@ -213,6 +215,8 @@
     --surface-edge: rgb(214 224 255 / 0.075);
     --surface-edge-top: rgb(255 255 255 / 0.035);
     --surface-drop: 0 1px 1px rgb(0 0 0 / 0.3), 0 8px 20px -12px rgb(0 0 0 / 0.7);
+    /* Dark mode tells a card from the panel by a background step, as a hairline barely shows there. */
+    --surface-flat: var(--surface-row-active);
     --surface-glow: radial-gradient(90% 140% at 0% 0%, color-mix(in oklab, var(--primary) 8%, transparent), transparent 70%);
     --attention: #f5b84a;
 }
@@ -318,6 +322,34 @@
         inset 0 1px 0 var(--surface-edge-top),
         inset 0 0 0 1px var(--surface-edge),
         var(--surface-drop);
+
+    @media (forced-colors: active) {
+        outline: 1px solid CanvasText;
+        outline-offset: -1px;
+    }
+}
+
+/*
+ * A flat surface for the chat shell's cards (the composer, the user's message, tool cards): a fill and the hairline `--border`,
+ * no highlight and no drop. Popovers, dialogs and menus keep `surface-raised` / `surface-edge` and their overlay shadow.
+ */
+@utility surface-flat {
+    background-color: var(--surface-flat);
+    box-shadow: inset 0 0 0 1px var(--border);
+
+    @media (forced-colors: active) {
+        outline: 1px solid CanvasText;
+        outline-offset: -1px;
+    }
+}
+
+/*
+ * A one-pixel hairline for a pressed, active or card surface that sets its own fill: an inset ring in `--hairline-color` (the
+ * `--border` token unless the element sets another, such as `[--hairline-color:var(--surface-edge)]`), no drop. Forced colours drop
+ * box-shadow, so the edge is an outline there.
+ */
+@utility surface-hairline {
+    box-shadow: inset 0 0 0 1px var(--hairline-color, var(--border));
 
     @media (forced-colors: active) {
         outline: 1px solid CanvasText;

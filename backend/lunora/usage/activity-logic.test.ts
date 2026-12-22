@@ -4,12 +4,14 @@ import { GATEWAY_COST_METADATA_KEY } from "../agent/message-cost";
 import {
     addDays,
     DEFAULT_SKILL_KEY,
+    exportedUsageRow,
     foldDayTotals,
     foldProjectTotals,
     attributionRows,
     foldSkillTotals,
     HEATMAP_DAYS,
     isDayKey,
+    reasoningOfUsage,
     PROJECT_SKILL_KEY,
     remainderOf,
     repliesByOrder,
@@ -68,6 +70,17 @@ describe("summariseReply", () => {
 
     it("counts a reply without cost metadata as zero cost", () => {
         expect(summariseReply([{ message: { role: "assistant" } }])).toStrictEqual({ costMicrodollars: 0, tokens: 0 });
+    });
+
+    it("sums the thinking tokens the steps reported, and leaves them unset when none did", () => {
+        const usage = summariseReply([
+            { message: { role: "assistant" }, usage: { reasoningTokens: 7, totalTokens: 50 } },
+            { message: { role: "assistant" }, usage: { totalTokens: 10 } },
+            { message: { role: "assistant" }, usage: { reasoningTokens: 3, totalTokens: 10 } },
+        ]);
+
+        expect(usage).toStrictEqual({ costMicrodollars: 0, reasoningTokens: 10, tokens: 70 });
+        expect(summariseReply([{ message: { role: "assistant" }, usage: { totalTokens: 5 } }])).not.toHaveProperty("reasoningTokens");
     });
 
     it("counts nothing when no reply row was saved", () => {
@@ -160,6 +173,54 @@ describe("replyUsageArgs", () => {
     it("records nothing for a run that saved no reply row", () => {
         expect(replyUsageArgs([{ _id: "m_prompt", message: { role: "user" } }], { at, userId: "u1" })).toBeUndefined();
         expect(replyUsageArgs([{ message: { role: "assistant" } }], { at, userId: "u1" })).toBeUndefined();
+    });
+});
+
+describe("thinking tokens in a reply's record", () => {
+    it("rides on the record only when a step reported them", () => {
+        const options = { at: 1, userId: "u" };
+        const known = replyUsageArgs([{ _id: "r1", message: { role: "assistant" }, usage: { reasoningTokens: 4, totalTokens: 9 } }], options);
+        const unknown = replyUsageArgs([{ _id: "r1", message: { role: "assistant" }, usage: { totalTokens: 9 } }], options);
+
+        expect(known?.reasoningTokens).toBe(4);
+        expect(unknown).not.toHaveProperty("reasoningTokens");
+    });
+
+    it("folds into the day, skill and project rows, unset while no increment had any", () => {
+        const days = withDayTotals([
+            { costMicrodollars: 1, date: "2026-09-01", reasoningTokens: 2, replies: 1, skillKey: DEFAULT_SKILL_KEY, tokens: 5 },
+            { costMicrodollars: 1, date: "2026-09-01", replies: 1, skillKey: "sk_1", tokens: 5 },
+            { costMicrodollars: 1, date: "2026-09-01", reasoningTokens: 3, replies: 1, skillKey: "sk_1", tokens: 5 },
+        ]);
+        const byKey = new Map(days.map((day) => [day.skillKey, day.reasoningTokens]));
+
+        expect(byKey.get(DEFAULT_SKILL_KEY)).toBe(2);
+        expect(byKey.get("sk_1")).toBe(3);
+        expect(byKey.get(TOTAL_SKILL_KEY)).toBe(5);
+
+        const projects = attributionRows([
+            { costMicrodollars: 1, date: "2026-09-01", projectKey: "p", replies: 1, tokens: 5 },
+            { costMicrodollars: 1, date: "2026-09-01", projectKey: "p", reasoningTokens: 6, replies: 1, tokens: 5 },
+        ]);
+
+        expect(projects).toHaveLength(1);
+        expect(projects[0]?.reasoningTokens).toBe(6);
+        expect(attributionRows([{ costMicrodollars: 1, date: "2026-09-01", projectKey: "q", replies: 1, tokens: 5 }])[0]).not.toHaveProperty("reasoningTokens");
+    });
+
+    it("is read from a model call's usage by the paths that bypass the saved rows, absent when not reported", () => {
+        expect(reasoningOfUsage({ outputTokenDetails: { reasoningTokens: 12 } })).toStrictEqual({ reasoningTokens: 12 });
+        expect(reasoningOfUsage({ outputTokenDetails: { reasoningTokens: 0 } })).toStrictEqual({ reasoningTokens: 0 });
+        expect(reasoningOfUsage({ outputTokenDetails: {} })).toStrictEqual({});
+        expect(reasoningOfUsage({})).toStrictEqual({});
+        expect(reasoningOfUsage(undefined)).toStrictEqual({});
+    });
+
+    it("is in the account export only for a row that has it", () => {
+        const base = { costMicrodollars: 1, date: "2026-09-01", replies: 1, skillKey: DEFAULT_SKILL_KEY, tokens: 5 };
+
+        expect(exportedUsageRow({ ...base, reasoningTokens: 2 })).toHaveProperty("reasoningTokens", 2);
+        expect(exportedUsageRow(base)).not.toHaveProperty("reasoningTokens");
     });
 });
 

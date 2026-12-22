@@ -5,7 +5,7 @@ import { lstat, mkdir, mkdtemp, open, readdir, readlink, rm, writeFile } from "n
 import path from "node:path";
 
 import type { SecretTest } from "./exclude";
-import { awkwardName, GIT_ENTRY, MAX_FILE_BYTES, MAX_FILES, MAX_NEW_BYTES, MAX_RULES_BYTES } from "./exclude";
+import { awkwardName, GIT_ENTRY, MAX_FILE_BYTES, MAX_FILES, MAX_NEW_BYTES, MAX_PATH_BYTES, MAX_RULES_BYTES } from "./exclude";
 import type { RunGit } from "./git";
 import { GitError } from "./git";
 import { orUndefined } from "./quiet";
@@ -16,13 +16,37 @@ import type { NotRecordedReason, Stamp } from "./types";
 
 /** A capture that could not be made. `reason` is the fixed token that goes into the state's record. */
 export class CaptureRefused extends Error {
+    /** For `too_large`: the one top-level name of the folder that held most of what went over. Stays on this computer; never part of a record or a post. */
+    public readonly directory: string | undefined;
+
     public readonly reason: NotRecordedReason;
 
-    public constructor(reason: NotRecordedReason) {
+    public constructor(reason: NotRecordedReason, directory?: string) {
         super(reason);
+        this.directory = directory;
         this.reason = reason;
     }
 }
+
+/** The top-level name a relative path sits under, or `undefined` for a file of the folder itself. */
+const topLevelOf = (relativePath: string): string | undefined => {
+    const slash = relativePath.indexOf("/");
+
+    return slash === -1 ? undefined : relativePath.slice(0, slash);
+};
+
+/** The top-level directory with the largest share, so a notice can name where the weight is. */
+const heaviest = (shares: ReadonlyMap<string, number>): string | undefined => [...shares].toSorted(([, left], [, right]) => right - left)[0]?.[0];
+
+const addShare = (shares: Map<string, number>, relativePath: string, amount: number): void => {
+    const top = topLevelOf(relativePath);
+
+    if (top === undefined) {
+        return;
+    }
+
+    shares.set(top, (shares.get(top) ?? 0) + amount);
+};
 
 /** A file's identity as the last capture saw it: while it is the same and old enough, its blob is not read again. */
 export interface CacheEntry {
@@ -274,7 +298,8 @@ const candidatesOf = async (walk: Walk, folder: string, listing: ReadonlyArray<D
 
         if (item.name === GIT_ENTRY) {
             skipped.set(relativePath, "git");
-        } else if (awkwardName(item.name)) {
+        } else if (awkwardName(item.name) || Buffer.byteLength(relativePath) > MAX_PATH_BYTES) {
+            // The writer refuses a path that long, and the core would not sign a list that held one: it is not recorded, so it is never a row.
             skipped.set(relativePath, "name");
         } else if (options.isSecret(relativePath)) {
             skipped.set(relativePath, "secret");
@@ -424,7 +449,13 @@ const takeFile = async (walk: Walk, looking: Looking, intake: Intake, seen: Seen
     seen.push(result.seen);
 
     if (seen.length > MAX_FILES) {
-        throw new CaptureRefused("too_large");
+        const shares = new Map<string, number>();
+
+        for (const file of seen) {
+            addShare(shares, file.relativePath, 1);
+        }
+
+        throw new CaptureRefused("too_large", heaviest(shares));
     }
 
     await intake.add(result.seen);
@@ -482,6 +513,7 @@ interface Intake {
 const makeIntake = (walk: Walk): Intake => {
     const pending: Seen[] = [];
     const written = new Set<string>();
+    const weight = new Map<string, number>();
     let bytes = 0;
 
     const flush = async (): Promise<void> => {
@@ -497,9 +529,10 @@ const makeIntake = (walk: Walk): Intake => {
 
             if (file.content !== undefined && !present.has(oid) && !written.has(oid)) {
                 bytes += file.size;
+                addShare(weight, file.relativePath, file.size);
 
                 if (bytes > MAX_NEW_BYTES) {
-                    throw new CaptureRefused("too_large");
+                    throw new CaptureRefused("too_large", heaviest(weight));
                 }
 
                 await writeBlob(walk.options.store.gitDir, oid, file.content);

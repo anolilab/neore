@@ -3,7 +3,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { isLunoraId } from "@neore/client-runtime";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@neore/ui/components/resizable";
-import cn from "@neore/ui/utils/cn";
 import { useNavigate } from "@tanstack/react-router";
 import type { FC } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -30,8 +29,8 @@ import { ActiveTabSync, LockedTabSync, TabInfoSync, TabThreadReaders } from "./t
 import { createPendingRoute, usePaneCloseFocus, useRegisterTabRoute } from "./tab-strip-focus";
 import { useTabShortcuts } from "./use-tab-shortcuts";
 
-/** The space between two panes: the resize handle itself, so there is no line between them. */
-const GAP_PX = 8;
+/** The width between two panes: the resize handle itself, one hairline. */
+const GAP_PX = 1;
 
 /**
  * Makes the focused pane's chat the one the global model state describes. Every pane's provider loads its chat's model into
@@ -57,8 +56,6 @@ const FocusModelSync: FC<{ isFocused: boolean }> = ({ isFocused }) => {
 
 interface PaneProps {
     canClose: boolean;
-    /** Where the focused pane's header goes; the page's header slot. */
-    headerSlot: HTMLElement | null;
     initialMessage?: string;
     initialThread?: Parameters<typeof ChatProvider>[0]["initialThread"];
     isFocused: boolean;
@@ -86,7 +83,6 @@ const Pane: FC<PaneProps> = ({
     canClose,
     initialMessage,
     initialThread,
-    headerSlot,
     isFocused,
     isRouteThread,
     jwtToken,
@@ -107,6 +103,10 @@ const Pane: FC<PaneProps> = ({
     const setTitle = useSplitLayoutStore((state) => state.setTitle);
     const clearTitle = useSplitLayoutStore((state) => state.clearTitle);
     const paneRef = useRef<HTMLElement>(null);
+    // Where this pane's chat header is drawn while the pane has focus: its actions in its strip, its title in a row above its chat.
+    const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
+    const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
+    const headerSlots = { actions: actionsSlot, title: titleSlot };
     // Set when the stub handed focus over: the composer is not there yet, so the focus follows once it is.
     const focusComposerRef = useRef(false);
     // A chat shared with the person lives on its owner's shard, and the page only settled the one in the URL.
@@ -168,15 +168,13 @@ const Pane: FC<PaneProps> = ({
     return (
         <section
             aria-label={tabLabel}
-            className={cn(
-                "border-border bg-card flex h-full min-w-0 flex-col overflow-hidden rounded-[14px] border outline-2 -outline-offset-2",
-                isFocused ? "outline-ring/40" : "outline-transparent",
-            )}
+            className="flex h-full min-w-0 flex-col overflow-hidden"
             data-focused={isFocused ? "" : undefined}
             data-pane-thread-id={threadId}
             ref={paneRef}
         >
             <PaneTabStrip
+                actionsSlotRef={setActionsSlot}
                 canClosePane={canClose}
                 info={info}
                 isFocused={isFocused}
@@ -189,7 +187,9 @@ const Pane: FC<PaneProps> = ({
                 paneKey={headingId}
                 panelId={panelId}
             />
-            <div aria-labelledby={`${headingId}-tab-${threadId}`} className="relative min-h-0 flex-1" id={panelId} role="tabpanel">
+            <div aria-labelledby={`${headingId}-tab-${threadId}`} className="relative flex min-h-0 flex-1 flex-col" id={panelId} role="tabpanel">
+                {/* The row (the title row's height, with its 8px below) keeps its height in a pane without focus, so the chat does not move when focus does. */}
+                <div className="min-h-[calc(var(--header-height)+0.5rem)] shrink-0" ref={setTitleSlot} />
                 {paneReadFailed && (
                     <p className="bg-card text-destructive absolute inset-x-0 top-0 z-10 px-3 py-2 text-sm" role="alert">
                         {t`Could not load this chat's details.`}
@@ -207,7 +207,7 @@ const Pane: FC<PaneProps> = ({
                         lockedExtras={
                             <>
                                 <LockedTabSync threadId={threadId} />
-                                {isFocused && headerSlot && createPortal(<LockedChatSiteHeader />, headerSlot)}
+                                {isFocused && <LockedChatSiteHeader split={headerSlots} />}
                                 {isFocused && sidebarSlot && createPortal(<LockedThreadSidebar />, sidebarSlot)}
                             </>
                         }
@@ -216,9 +216,15 @@ const Pane: FC<PaneProps> = ({
                         <ChatProvider initialThread={initialThread} jwtToken={jwtToken} splitPane threadId={threadId}>
                             <FocusModelSync isFocused={isFocused} />
                             <ActiveTabSync />
-                            {isFocused && headerSlot && createPortal(<ChatSiteHeader threadId={threadId} />, headerSlot)}
+                            {isFocused && <ChatSiteHeader split={headerSlots} threadId={threadId} />}
                             {isFocused && sidebarSlot && createPortal(<ThreadSidebar threadId={threadId} />, sidebarSlot)}
-                            <Thread className="h-full" composerActive={isFocused} initialMessage={initialMessage} onActivateComposer={activate} splitPane />
+                            <Thread
+                                className="h-full min-h-0 flex-1"
+                                composerActive={isFocused}
+                                initialMessage={initialMessage}
+                                onActivateComposer={activate}
+                                splitPane
+                            />
                         </ChatProvider>
                     </LockedChatGate>
                 )}
@@ -227,13 +233,13 @@ const Pane: FC<PaneProps> = ({
     );
 };
 
-/** A panel with the keyboard-operable divider to its left. The divider is the gap: it has no line. */
+/** A panel with the keyboard-operable divider to its left. The divider is the one hairline between two panes of the chat panel. */
 const PaneSlot: FC<{ children: React.ReactNode; index: number; label: string; threadId: string }> = ({ children, index, label, threadId }) => (
     <>
         {index > 0 && (
             <ResizableHandle
                 aria-label={label}
-                className="hover:bg-border/60 focus-visible:bg-border/60 focus-visible:ring-ring bg-transparent focus-visible:ring-2 focus-visible:ring-offset-0 aria-[orientation=vertical]:w-2"
+                className="hover:bg-ring/50 focus-visible:bg-ring/50 focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-0 after:aria-[orientation=vertical]:top-0! after:aria-[orientation=vertical]:left-1/2! after:aria-[orientation=vertical]:h-full! after:aria-[orientation=vertical]:w-3! after:aria-[orientation=vertical]:-translate-x-1/2! after:aria-[orientation=vertical]:translate-y-0!"
             />
         )}
         <ResizablePanel id={threadId} minSize={MIN_PANE_PX}>
@@ -243,8 +249,6 @@ const PaneSlot: FC<{ children: React.ReactNode; index: number; label: string; th
 );
 
 interface ChatSplitViewProps {
-    /** Where the focused pane's header goes; the page's header wrapper. Without one no header shows. */
-    headerSlot?: HTMLElement | null;
     /** The route's `initialMessage`, for the chat in the URL only. */
     initialMessage?: string;
     initialThread?: PaneProps["initialThread"];
@@ -259,7 +263,7 @@ interface ChatSplitViewProps {
  * Up to three chats side by side. The URL names one chat and stays put while focus moves between panes, so everything a pane
  * does is keyed on the pane's own thread id, never on the route. Below 768px the split is off: the focused chat shows alone.
  */
-const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessage, initialThread, jwtToken, routeThreadId, sidebarSlot }) => {
+const ChatSplitView: FC<ChatSplitViewProps> = ({ initialMessage, initialThread, jwtToken, routeThreadId, sidebarSlot }) => {
     const { t } = useLingui();
     const layout = useSplitLayoutStore((state) => state.layout);
     const dispatch = useSplitLayoutStore((state) => state.dispatch);
@@ -438,7 +442,6 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
     const renderPane = (threadId: string, index: number) => (
         <Pane
             canClose={layout.panes.length > 1}
-            headerSlot={headerSlot}
             initialMessage={threadId === routeThreadId ? initialMessage : undefined}
             initialThread={threadId === routeThreadId ? initialThread : undefined}
             isFocused={index === layout.focus}
@@ -495,7 +498,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
     const minWidth = layout.panes.length * MIN_PANE_PX + (layout.panes.length - 1) * GAP_PX;
 
     return (
-        <div className="h-full min-h-0 overflow-x-auto p-2 pt-0" data-split-view="" ref={containerRef}>
+        <div className="h-full min-h-0 overflow-x-auto" data-split-view="" ref={containerRef}>
             <ResizablePanelGroup
                 className="h-full"
                 defaultLayout={hasSizes ? layout.sizes : undefined}

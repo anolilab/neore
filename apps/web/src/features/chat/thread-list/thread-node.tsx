@@ -73,7 +73,7 @@ import { THREAD_CATEGORY_LABELS } from "@/features/chat/tags/thread-categories";
 import ThreadTagChips from "@/features/chat/tags/thread-tag-chips";
 import { ThreadTagsMenuItems } from "@/features/chat/tags/thread-tags-menu";
 import { usePullRequestCount } from "@/features/develop/components/pull-request-counts";
-import { focusThreadSearchToggle } from "@/features/keyboard/lib/thread-search-target";
+import { focusThreadListEntry } from "@/features/keyboard/lib/thread-search-target";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import useCachedModelName from "@/hooks/use-cached-model-name";
 import { useHasOpened } from "@/hooks/use-has-opened";
@@ -521,7 +521,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         () =>
             cn(
                 "web:hover:bg-foreground/5 has-[a:focus-visible]:ring-ring cursor-pointer rounded-[10px] bg-transparent has-[a:focus-visible]:ring-2",
-                isActive && "bg-surface-row-active web:hover:bg-surface-row-active surface-edge bg-(image:--surface-glow)",
+                isActive && "bg-surface-row-active web:hover:bg-surface-row-active surface-hairline [--hairline-color:var(--surface-edge)]",
                 isKeyboardSelected && "ring-ring ring-2",
                 isSelectionMode && isSelected && "bg-surface-row-active web:hover:bg-surface-row-active",
                 !isRootThread && "ml-4",
@@ -538,11 +538,11 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
             return;
         }
 
-        // The row leaves at once and takes this menu with it, so focus goes to the search toggle first, which stays. The menu returns
-        // focus to its trigger as it closes, so the toggle gets it again once that has happened.
-        focusThreadSearchToggle();
+        // The row leaves at once and takes this menu with it, so focus goes to the New Thread button first, which stays. The menu returns
+        // focus to its trigger as it closes, so the button gets it again once that has happened.
+        focusThreadListEntry();
         handleDeleteThread(node.threadId);
-        globalThis.setTimeout(focusThreadSearchToggle, 0);
+        globalThis.setTimeout(focusThreadListEntry, 0);
     };
 
     const handleConvertToPermanent = async () => {
@@ -1265,8 +1265,8 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
 
                         handleDeleteThread(node.threadId);
                         setShowDeleteDialog(false);
-                        // The dialog returns focus to the item that opened it on close, and that item leaves with the row: the toggle gets focus after the return.
-                        globalThis.setTimeout(focusThreadSearchToggle, 0);
+                        // The dialog returns focus to the item that opened it on close, and that item leaves with the row: the New Thread button gets focus after the return.
+                        globalThis.setTimeout(focusThreadListEntry, 0);
                     }}
                     onOpenChange={setShowDeleteDialog}
                     open={showDeleteDialog}

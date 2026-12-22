@@ -125,7 +125,7 @@ const ComposerBase = ({
             {/* Main composer container: one raised panel, the input sits on it without a box of its own. */}
             <motion.div
                 className={clsx(
-                    "surface-raised w-full overflow-hidden rounded-[20px]",
+                    "surface-flat w-full overflow-hidden rounded-[20px]",
                     "data-[dragging=true]:outline-ring data-[dragging=true]:bg-accent/50 data-[dragging=true]:-outline-offset-2 data-[dragging=true]:outline-2 data-[dragging=true]:outline-dashed",
                     "relative z-10",
                 )}

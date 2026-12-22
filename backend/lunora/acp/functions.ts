@@ -10,6 +10,7 @@ import { internalMutation } from "../_generated/server";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
 import { isLocalBrowserModel, loadCustomProviders } from "../chat/lib/local-turn";
 import { authQuery } from "../lib/crpc";
+import { isThreadLocked } from "../lib/thread-lock";
 import { vCapabilityReport } from "../lib/capability-report";
 import { MAX_LENGTH } from "../lib/validators";
 import { eraseCheckpointsOfThread } from "./lib/checkpoint-rows";
@@ -63,6 +64,9 @@ const vHostSessionDetail = v.object({
     // The host turn running now, so a client can stop that turn and no other.
     liveStreamId: v.optional(v.string()),
     optionResult: v.optional(vAcpOptionResult),
+    // Set when the session never opened because the agent is signed out on the computer (`start_failed`). `locked`: the chat is locked, so the
+    // web says only to open the device settings. Only the owner gets this read at all.
+    signedOut: v.optional(v.union(v.literal("locked"), v.literal("sign_in"))),
     status: vAcpSessionStatus,
     threadId: v.string(),
     // Present for a thread that runs in its own git worktree. `state` is unset until the computer reports; `reason` is one of the fixed phrases
@@ -157,6 +161,11 @@ export const getHostSession = authQuery
         const last = await ctx.db.persistentStreams.findFirst({ orderBy: [{ _creationTime: "desc" }], where: { producer: "host", threadId } });
         const ended = await newestHostStream(ctx, threadId, ["done", "error", "timeout"]);
         const live = await newestHostStream(ctx, threadId, ["pending", "streaming"]);
+        // Read only for a session that failed this way, so no other chat pays for the thread row.
+        const thread =
+            row.startFailure === "agent_signed_out" && row.status === "ended"
+                ? await ctx.db.threads.findFirst({ where: { _id: threadId, userId: ctx.user.userId } })
+                : null;
 
         return {
             ...toView(row),
@@ -174,6 +183,7 @@ export const getHostSession = authQuery
             ...(ended?.hostEndReason !== undefined && { lastEndedReason: ended.hostEndReason }),
             ...(live && { liveStreamId: String(live._id) }),
             ...(row.optionResult !== undefined && { optionResult: row.optionResult }),
+            ...(thread && { signedOut: isThreadLocked(thread) ? ("locked" as const) : ("sign_in" as const) }),
         };
     });
 

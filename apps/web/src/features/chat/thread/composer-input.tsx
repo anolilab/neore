@@ -57,7 +57,7 @@ import { MIN_COMPARISON_MODELS, useModelStore } from "@/features/chat/core/store
 import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { captureScreenFrame, isScreenCaptureSupported } from "@/features/chat/core/utils/capture-screen";
 import type { ComposerRestoreFile } from "@/features/chat/core/utils/composer-restore";
-import { loadRestoreFile, onComposerRestore, textAfterRestore } from "@/features/chat/core/utils/composer-restore";
+import { loadRestoreFile, onComposerRestore, takenByCloudComposer, textAfterRestore } from "@/features/chat/core/utils/composer-restore";
 import { onComposerAttachRequest, onComposerSubmitRequest, SIGNED_OUT } from "@/features/chat/core/utils/composer-submit";
 import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { composerDraftFrom, draftFromField, markComposerDraft } from "@/features/chat/core/utils/draft-origin";
@@ -2183,6 +2183,7 @@ const ComposerInput = ({
         [addAttachment, attachmentAdapter, updateAttachment, t, describeUploadError],
     );
 
+    // `takenByCloudComposer` leaves a request that quotes lines of a file to the coding-agent composer: this draft is stored and synced.
     useEffect(
         () =>
             onComposerRestore((payload) => {
@@ -2208,7 +2209,7 @@ const ComposerInput = ({
 
                 void Promise.all(payload.files.map((file, index) => restoreFile(file, index)));
                 inputAreaRef.current?.focus();
-            }),
+            }, takenByCloudComposer),
         [getComposerText, promptHistory, restoreFile, setText],
     );
 

@@ -804,6 +804,11 @@ msgstr "{0} sur {MAX_TERMS} termes"
 msgid "{0} of {maxReferences} selected"
 msgstr "{0} sélectionnés sur {maxReferences}"
 
+#. placeholder {0}: selection.size
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "{0} of {total} selected"
+msgstr "{0} sur {total} sélectionnés"
+
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.deviceName
 #. placeholder {2}: offer.folderLabel
@@ -941,6 +946,10 @@ msgstr "{address} : {reason}"
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "{agentLabel} on {repo}"
 msgstr "{agentLabel} sur {repo}"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
+msgstr "{agentName} est déconnecté sur {computerName}. Ouvre Neore sur cet ordinateur et connecte-toi dans Appareils."
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
@@ -1589,6 +1598,10 @@ msgstr "{requestCount} req."
 msgid "{requestNoun} views"
 msgstr "Vues : {requestNoun}"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "{restored, plural, one {# file restored} other {# files restored}}"
+msgstr "{restored, plural, one {# fichier restauré} other {# fichiers restaurés}}"
+
 #: src/components/settings/settings-search.tsx
 msgid "{resultCount, plural, one {# result} other {# results}}"
 msgstr "{resultCount, plural, one {# résultat} other {# résultats}}"
@@ -1648,6 +1661,10 @@ msgstr "{shown}. {queuedNote}"
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "{skipped, plural, one {# file could not be imported and was} other {# files could not be imported and were}} left out"
 msgstr "{skipped, plural, one {# fichier n’a pas pu être importé et a été ignoré} other {# fichiers n’ont pas pu être importés et ont été ignorés}}"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "{skipped, plural, one {# file skipped} other {# files skipped}}"
+msgstr "{skipped, plural, one {# fichier ignoré} other {# fichiers ignorés}}"
 
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "{skipped, plural, one {# file} other {# files}} could not be included in the export"
@@ -2375,6 +2392,10 @@ msgstr "Une page partagée depuis Neore."
 msgid "A passcode keeps this chat closed to anyone using a browser you are already signed in to. It is not end-to-end encryption: the service can still read the chat. If you forget the passcode, the only way out is to delete the chat."
 msgstr "Un code d’accès garde ce chat fermé à toute personne qui utilise un navigateur où vous êtes déjà connecté. Ce n’est pas un chiffrement de bout en bout : le service peut toujours lire le chat. Si vous oubliez le code d’accès, la seule issue est de supprimer le chat."
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "A path lies outside the shared folder, so the restore was refused."
+msgstr "Un chemin se trouve en dehors du dossier partagé, la restauration a donc été refusée."
+
 #: src/features/workflow/components/nodes/text-node.tsx
 msgid "A placeholder or @mention outside quotes is read as null here, so this error may come from it until a run fills it in"
 msgstr "Un marqueur ou une @mention hors guillemets est lu comme null ici ; cette erreur peut donc en venir tant qu’une exécution ne l’a pas rempli"
@@ -2431,6 +2452,10 @@ msgstr "Une réponse est en cours. Envoyez un message une fois qu’elle est ter
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A reply that used memories shows a \"Memories used\" list, so you can see exactly what it was given."
 msgstr "Une réponse qui a utilisé des souvenirs affiche la liste « Souvenirs utilisés », pour voir exactement ce qui lui a été fourni."
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "A restore of this chat was interrupted. Finish this on your computer."
+msgstr "Une restauration de ce chat a été interrompue. Terminez-la sur votre ordinateur."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A routed or mentioned turn has at most three speakers. A parallel turn has up to four answers and a synthesis, and a debate runs up to three rounds."
@@ -2547,6 +2572,10 @@ msgstr "Un outil qui nécessite votre approbation met le tour en pause avec une 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "A tool you typed was not added. Add it or clear the field first."
 msgstr "Un outil que vous avez saisi n’a pas été ajouté. Ajoutez-le ou videz d’abord le champ."
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "A turn, a commit or another restore is running on this chat. Try again when it ends."
+msgstr "Un tour, un commit ou une autre restauration est en cours dans ce chat. Réessayez quand elle sera terminée."
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "A unique webhook URL and secret will be generated when you create this trigger. Use the URL as the target for external services (Zapier, n8n, your own code, etc.)."
@@ -4304,6 +4333,10 @@ msgstr "Une autre action utilise cette combinaison de touches, elle n'exécute d
 msgid "Another assistant"
 msgstr "Un autre assistant"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Another session of this folder is running. Stop it, then try again."
+msgstr "Une autre session de ce dossier est en cours. Arrêtez-la, puis réessayez."
+
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Another snapshot link was being made at the same time. Try again."
 msgstr "Un autre lien d'instantané était en cours de création en même temps. Réessayez."
@@ -5460,6 +5493,11 @@ msgstr "Portail Azure → votre ressource OpenAI → Clés et point de terminais
 msgid "Back"
 msgstr "Retour"
 
+#: src/features/layout/components/native-nav.tsx
+msgctxt "history navigation"
+msgid "Back"
+msgstr "Retour"
+
 #: src/features/connection/components/offline-banner.tsx
 msgid "Back online"
 msgstr "De retour en ligne"
@@ -6490,6 +6528,7 @@ msgstr "Canada"
 #: src/features/auth/components/team/leave-team-dialog.tsx
 #: src/features/auth/components/team/team-settings-dialog.tsx
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
 #: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
 #: src/features/chat/forward/forward-dialog.tsx
@@ -6857,6 +6896,10 @@ msgstr "Modifié par un administrateur"
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Changed on {hostLabel}"
 msgstr "Modifié sur {hostLabel}"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Changed since this turn"
+msgstr "Modifié depuis ce tour"
 
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "Changes from the last refinement"
@@ -7329,6 +7372,10 @@ msgstr "Choisissez le système de caméra pour votre plan"
 msgid "Choose the project's folder, or type a path."
 msgstr "Choisissez le dossier du projet, ou saisissez un chemin."
 
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "Choose which files to put back as they were before this message was sent."
+msgstr "Choisissez les fichiers à remettre dans l'état où ils étaient avant l'envoi de ce message."
+
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Choose which files to show and add to. New uploads go into the collection you pick."
 msgstr "Choisissez les fichiers à afficher et où ajouter. Les nouveaux envois vont dans la collection choisie."
@@ -7684,6 +7731,7 @@ msgstr "Votre ordinateur clone le dépôt. Cela peut prendre une minute."
 #: src/features/admin/components/user-sessions-dialog.tsx
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/canvas/pdf-preview-panel.tsx
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
 #: src/features/chat/files/host-file-panel.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-clone.tsx
@@ -7748,7 +7796,6 @@ msgstr "Fermer l’amélioration du prompt"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
-#: src/features/chat/thread-list/search-bar.tsx
 msgid "Close search"
 msgstr "Fermer la recherche"
 
@@ -7763,6 +7810,7 @@ msgid "Close the document open in another chat to view this one."
 msgstr "Fermez le document ouvert dans une autre conversation pour afficher celle-ci."
 
 #: src/features/chat/files/files-tab.tsx
+#: src/features/chat/host/host-quote-chips.tsx
 msgid "Close the open document to view this file in the panel."
 msgstr "Fermez le document ouvert pour afficher ce fichier dans le panneau."
 
@@ -7964,6 +8012,7 @@ msgstr "Collaborez avec des workflows d’IA partagés."
 
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 #: ../../packages/ui/src/components/sidebar.tsx
+#: src/features/layout/components/shell-rail-top.tsx
 #: src/features/workflow/components/canvas/workflow-toolbar.tsx
 #: src/features/workflow/components/nodes/group-node.tsx
 msgid "Collapse"
@@ -11354,6 +11403,7 @@ msgstr "Le travail de {0} délégué s’exécute sur ce modèle."
 #: src/features/auth/components/settings/api-key/api-key-cell.tsx
 #: src/features/auth/components/settings/api-key/api-key-delete-dialog.tsx
 #: src/features/auth/components/settings/passkey/passkey-cell.tsx
+#: src/features/chat/checkpoints/restore-copy.ts
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/develop/components/draft-comment-card.tsx
@@ -14367,6 +14417,7 @@ msgid "Exited with code {0}"
 msgstr "Quitté avec le code {0}"
 
 #: ../../packages/ui/src/components/sidebar.tsx
+#: src/features/layout/components/shell-rail-top.tsx
 #: src/features/workflow/components/nodes/group-node.tsx
 msgid "Expand"
 msgstr "Développer"
@@ -15976,6 +16027,10 @@ msgstr "Fichier « {fileName} » supprimé avec succès"
 msgid "File access and AI-powered universal search across work apps"
 msgstr "Accès aux fichiers et recherche universelle par IA dans vos applications de travail"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "File checkpoints are not turned on for this folder."
+msgstr "Les points de contrôle de fichiers ne sont pas activés pour ce dossier."
+
 #. placeholder {0}: shown.title
 #: src/features/chat/thread/composer-project-hint.tsx
 msgid "File in {0}"
@@ -16087,9 +16142,21 @@ msgstr "Fichiers trouvés"
 msgid "Files not imported"
 msgstr "Fichiers non importés"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Files partly restored to before this message"
+msgstr "Fichiers partiellement restaurés à l'état précédant ce message"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Files restored to before this message"
+msgstr "Fichiers restaurés à l'état précédant ce message"
+
 #: src/features/chat/files/files-notice.tsx
 msgid "Files that often hold keys or passwords are listed but never opened."
 msgstr "Les fichiers qui contiennent souvent des clés ou des mots de passe sont listés, mais jamais ouverts."
+
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "Files that would change"
+msgstr "Fichiers qui seraient modifiés"
 
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Files:"
@@ -16620,6 +16687,11 @@ msgstr "Le formatage modifierait des valeurs"
 #: src/features/chat/forward/forward-selection-bar.tsx
 msgid "Forward"
 msgstr "Transférer"
+
+#: src/features/layout/components/native-nav.tsx
+msgctxt "history navigation"
+msgid "Forward"
+msgstr "Suivant"
 
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "Forward to a new chat"
@@ -17291,6 +17363,10 @@ msgstr "Git n'a pas terminé à temps."
 msgid "Git is not installed on this computer."
 msgstr "Git n'est pas installé sur cet ordinateur."
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Git was not found on your computer, so files cannot be restored."
+msgstr "Git est introuvable sur votre ordinateur, les fichiers ne peuvent donc pas être restaurés."
+
 #: src/features/appearance/components/appearance-controls.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
@@ -17421,6 +17497,7 @@ msgstr "Aller à la page précédente"
 msgid "Go to Prompts"
 msgstr "Aller aux prompts"
 
+#: src/features/chat/host/host-quote-chips.tsx
 #: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 msgid "Go to reply"
 msgstr "Aller à la réponse"
@@ -21628,6 +21705,10 @@ msgstr "Recherche d’Ollama sur {baseUrl}…"
 msgid "Looking for your computers…"
 msgstr "Recherche de vos ordinateurs…"
 
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "Looking up what would change…"
+msgstr "Recherche de ce qui serait modifié…"
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Looking..."
 msgstr "Recherche..."
@@ -22493,7 +22574,7 @@ msgstr "Message..."
 
 #: src/components/command-palette.tsx
 #: src/features/chat/sharing/shared-thread-page.tsx
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/chat/thread-list/search-type-switch.tsx
 msgid "Messages"
 msgstr "Messages"
 
@@ -24016,7 +24097,7 @@ msgid "New thread"
 msgstr "Nouvelle conversation"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/thread-list-dock.tsx
+#: src/features/chat/thread-list/new-thread-button.tsx
 msgid "New Thread"
 msgstr "Nouvelle conversation"
 
@@ -24436,6 +24517,10 @@ msgstr "Aucun fichier ici pour l’instant."
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "No files in your knowledge base yet. Upload documents above to get started."
 msgstr "Aucun fichier dans votre base de connaissances pour l’instant. Téléversez des documents ci-dessus pour commencer."
+
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "No files would change."
+msgstr "Aucun fichier ne serait modifié."
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "No focal length selected"
@@ -25538,6 +25623,10 @@ msgstr "Ollama ou LM Studio sur localhost, appelé par votre navigateur. Texte u
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "On {0}"
 msgstr "Le {0}"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "On disk, but in no saved state"
+msgstr "Sur le disque, mais dans aucun état enregistré"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "On this computer"
@@ -26932,6 +27021,10 @@ msgstr "Remplacez le fournisseur d’IA par défaut par votre propre clé API. V
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Override the default search and retrieval providers with your own API keys for web search and URL content extraction."
 msgstr "Remplacez les fournisseurs de recherche et d’extraction par défaut par vos propres clés API pour la recherche web et l’extraction du contenu des URL."
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Overwrite"
+msgstr "Écraser"
 
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "Overwrite with mine"
@@ -29131,17 +29224,30 @@ msgstr "Citation"
 msgid "Quote Card"
 msgstr "Carte citation"
 
+#: src/features/chat/files/file-quote-bar.tsx
+msgid "Quote in message"
+msgstr "Citer dans le message"
+
 #: src/features/chat/thread/text-selection-menu.tsx
 msgid "Quote in reply"
 msgstr "Citer dans la réponse"
+
+#: src/features/chat/files/use-file-quote-messages.ts
+msgid "Quote up to {maxLines} lines or {maxKiB} KiB at a time. Select less and try again."
+msgstr "Vous pouvez citer au plus {maxLines} lignes ou {maxKiB} Kio à la fois. Sélectionnez moins et réessayez."
 
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "Quoted diff lines will be shortened to fit; your comments are sent in full."
 msgstr "Les lignes de diff citées seront raccourcies pour tenir ; vos commentaires sont envoyés en entier."
 
+#: src/features/chat/files/file-quote-bar.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
 msgid "Quoted in composer"
 msgstr "Cité dans la zone de saisie"
+
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "Quotes in your message"
+msgstr "Citations dans votre message"
 
 #: src/lib/model-descriptions.ts
 msgid "Qwen's advanced instruct LLM"
@@ -29608,6 +29714,10 @@ msgstr "Recraft V4 Pro — un vrai goût visuel pour les systèmes de marque et 
 #: src/lib/model-descriptions.ts
 msgid "Recraft's text-to-image model with long text generation, vector art, and brand-style images"
 msgstr "Le modèle texte-vers-image de Recraft avec génération de textes longs, art vectoriel et images au style de marque"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Recreate"
+msgstr "Recréer"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Rectangle"
@@ -30161,6 +30271,10 @@ msgstr "Retirer le message en file d'attente {0}"
 msgid "Remove queued message {position}"
 msgstr "Retirer le message en file d’attente {position}"
 
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "Remove quote"
+msgstr "Retirer la citation"
+
 #: src/features/workflow/components/nodes/character-ref-node.tsx
 msgid "Remove reference image"
 msgstr "Retirer l’image de référence"
@@ -30658,6 +30772,15 @@ msgstr "restaurer"
 msgid "Restore all"
 msgstr "Tout restaurer"
 
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "Restore files"
+msgstr "Restaurer les fichiers"
+
+#: src/features/chat/checkpoints/restore-files-action.tsx
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "Restore files to before this turn"
+msgstr "Restaurer les fichiers à l'état précédant ce tour"
+
 #: src/features/pages/components/page-version-panel.tsx
 msgid "Restore this version"
 msgstr "Restaurer cette version"
@@ -30688,6 +30811,14 @@ msgstr "{restored} restaurés"
 #: src/features/prompts/components/prompt-history-dialog.tsx
 msgid "Restored to version {0}"
 msgstr "Version {0} restaurée"
+
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "Restoring files…"
+msgstr "Restauration des fichiers…"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Restoring puts files back. Commands the agent ran are not undone, and a commit the agent made stays."
+msgstr "La restauration ne remet que les fichiers. Les commandes exécutées par l'agent ne sont pas annulées, et un commit fait par l'agent est conservé."
 
 #: src/features/prompts/components/prompt-history-dialog.tsx
 msgid "Restoring..."
@@ -31805,7 +31936,6 @@ msgstr "recherche"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/thread-list-dock.tsx
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Search"
 msgstr "Rechercher"
@@ -31834,6 +31964,10 @@ msgstr "La recherche par sens n'est pas disponible avec les règles de modèles 
 #: src/features/admin/components/users-management-card.tsx
 msgid "Search by name or email..."
 msgstr "Rechercher par nom ou e-mail..."
+
+#: src/features/chat/thread-list/search-bar.tsx
+msgid "Search chats"
+msgstr "Rechercher des discussions"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "Search columns..."
@@ -31890,7 +32024,7 @@ msgstr "Rechercher les dernières actualités sur l’exploration spatiale"
 msgid "Search GitHub repositories and code"
 msgstr "Rechercher des dépôts et du code GitHub"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/chat/thread-list/search-type-switch.tsx
 msgid "Search in"
 msgstr "Rechercher dans"
 
@@ -31911,12 +32045,12 @@ msgid "Search message content..."
 msgstr "Rechercher dans le contenu des messages..."
 
 #: src/features/chat/thread-list/thread-list-dock.tsx
-msgid "Search messages"
-msgstr "Rechercher dans les messages"
+#~ msgid "Search messages"
+#~ msgstr "Rechercher dans les messages"
 
 #: src/features/chat/thread-list/thread-list-dock.tsx
-msgid "Search messages ({focusSearchShortcut})"
-msgstr "Rechercher dans les messages ({focusSearchShortcut})"
+#~ msgid "Search messages ({focusSearchShortcut})"
+#~ msgstr "Rechercher dans les messages ({focusSearchShortcut})"
 
 #: ../../packages/ui/src/components/ai-elements/mic-selector.tsx
 msgid "Search microphones..."
@@ -32016,12 +32150,12 @@ msgid "Search settings..."
 msgstr "Rechercher dans les paramètres..."
 
 #: src/features/chat/thread-list/thread-list-dock.tsx
-msgid "Search shared chats"
-msgstr "Rechercher dans les discussions partagées"
+#~ msgid "Search shared chats"
+#~ msgstr "Rechercher dans les discussions partagées"
 
 #: src/features/chat/thread-list/thread-list-dock.tsx
-msgid "Search shared chats ({focusSearchShortcut})"
-msgstr "Rechercher dans les discussions partagées ({focusSearchShortcut})"
+#~ msgid "Search shared chats ({focusSearchShortcut})"
+#~ msgstr "Rechercher dans les discussions partagées ({focusSearchShortcut})"
 
 #: src/features/chat/thread-list/search-bar.tsx
 msgid "Search shared chats by title or owner"
@@ -32065,18 +32199,17 @@ msgid "Search thread titles and summaries"
 msgstr "Rechercher dans les titres et résumés des fils"
 
 #: src/features/chat/thread-list/search-bar.tsx
-msgid "Search thread titles..."
-msgstr "Rechercher dans les titres des conversations..."
+#~ msgid "Search thread titles..."
+#~ msgstr "Rechercher dans les titres des conversations..."
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/thread-list-dock.tsx
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Search threads"
 msgstr "Rechercher des conversations"
 
 #: src/features/chat/thread-list/thread-list-dock.tsx
-msgid "Search threads ({focusSearchShortcut})"
-msgstr "Rechercher des fils ({focusSearchShortcut})"
+#~ msgid "Search threads ({focusSearchShortcut})"
+#~ msgstr "Rechercher des fils ({focusSearchShortcut})"
 
 #: src/components/command-palette.tsx
 msgid "Search threads, navigate, or perform actions..."
@@ -32428,6 +32561,14 @@ msgstr "{requestNoun} sélectionné(e)"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Selected account"
 msgstr ""
+
+#: src/features/chat/files/file-quote-bar.tsx
+msgid "Selected line {startLine}"
+msgstr "Ligne {startLine} sélectionnée"
+
+#: src/features/chat/files/file-quote-bar.tsx
+msgid "Selected lines {startLine}-{endLine}"
+msgstr "Lignes {startLine}-{endLine} sélectionnées"
 
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Selected reference"
@@ -33152,6 +33293,10 @@ msgstr "Afficher toutes les tâches"
 #: ../../packages/chat-ui/src/chat/page-context-chip.tsx
 msgid "Show attached content"
 msgstr "Afficher le contenu joint"
+
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "Show file"
+msgstr "Afficher le fichier"
 
 #: src/features/chat/thread/composer-followup-suggestions.tsx
 msgid "Show follow-up suggestions"
@@ -36511,6 +36656,10 @@ msgstr "L'adresse de ce dépôt n'a pas pu être lue ici. La branche est poussé
 msgid "That request is no longer waiting."
 msgstr "Cette demande n’est plus en attente."
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "That request was not valid. Close this and try again."
+msgstr "Cette demande n'était pas valide. Fermez cette fenêtre et réessayez."
+
 #: src/features/chat/host/host-options.tsx
 msgid "that session no longer exists"
 msgstr "cette session n’existe plus"
@@ -36617,6 +36766,14 @@ msgstr "L’agent a terminé sans fournir de guide. Rédigez-le à nouveau."
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "L'agent termine une action dans le navigateur, ce qui peut prendre plus d'une minute. Réessayez sous peu."
 
+#: src/features/chat/host/host-composer.tsx
+msgid "The agent is not available."
+msgstr "L’agent n’est pas disponible."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "The agent is signed out. Open the device settings to sign it in."
+msgstr "L’agent est déconnecté. Ouvre les réglages des appareils pour le connecter."
+
 #: src/features/chat/files/files-notice.tsx
 msgid "The agent is starting"
 msgstr "L'agent démarre"
@@ -36656,6 +36813,10 @@ msgstr "L’agent n’a modifié aucun fichier."
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent on your computer is reading the change…"
 msgstr "L’agent sur votre ordinateur lit la modification…"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
+msgstr "L'agent se souvient toujours de toute la conversation, y compris des tours suivants. Votre prochain message lui indiquera que des fichiers ont été restaurés."
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent's browser closed while the page loaded."
@@ -37028,6 +37189,10 @@ msgstr "La description n’a pas été enregistrée : {hostLabel} l’a raccourc
 msgid "The desktop app is too old"
 msgstr "L'application de bureau est trop ancienne"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The desktop app on your computer is too old for this. Update it, then try again."
+msgstr "L'application de bureau sur votre ordinateur est trop ancienne pour cela. Mettez-la à jour, puis réessayez."
+
 #: src/features/download/components/download-page.tsx
 msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."
 msgstr "L'application de bureau fonctionne sous macOS, Windows et Linux. Les programmes d'installation sont joints à une version de bureau sur GitHub et y apparaissent une fois cette version publiée."
@@ -37151,6 +37316,10 @@ msgstr "Les fichiers restent sur votre ordinateur ; seule l'application de burea
 msgid "The files view is off for this folder"
 msgstr "La vue des fichiers est désactivée pour ce dossier"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The files were not recorded before this turn."
+msgstr "Les fichiers n'ont pas été enregistrés avant ce tour."
+
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "The filters and the signature come from the event. Only the provider's own deliveries for it run."
 msgstr "Les filtres et la signature proviennent de l’événement. Seules les livraisons propres au fournisseur pour cet événement s’exécutent."
@@ -37162,6 +37331,10 @@ msgstr "Le texte final de chaque échange est enregistré dans votre historique,
 #: src/features/chat/group/group-mode-options.tsx
 msgid "The first two other participants debate, for and against, in list order."
 msgstr "Les deux premiers autres participants débattent, pour et contre, dans l’ordre de la liste."
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The folder changed since the list was made. Check again."
+msgstr "Le dossier a changé depuis la création de la liste. Vérifiez à nouveau."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The folder for worktrees could not be made."
@@ -37331,6 +37504,10 @@ msgstr "Les touches que vous avez définies actuellement."
 msgid "The last deletion request failed. You can request it again."
 msgstr "La dernière demande de suppression a échoué. Vous pouvez la renouveler."
 
+#: src/features/chat/files/use-file-quote-messages.ts
+msgid "The last line is cut off in this preview, so it cannot be quoted. Select the lines above it."
+msgstr "La dernière ligne est coupée dans cet aperçu et ne peut pas être citée. Sélectionnez les lignes au-dessus."
+
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "the last time"
 msgstr "la dernière fois"
@@ -37362,6 +37539,10 @@ msgstr "Le lien est peut-être erroné, ou son propriétaire a rendu la conversa
 #: src/features/pages/components/public-page-view.tsx
 msgid "The link may be wrong, or its owner has unpublished or deleted the page."
 msgstr "Le lien est peut-être erroné, ou son propriétaire a dépublié ou supprimé la page."
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The list is not available any more. Try again."
+msgstr "La liste n'est plus disponible. Réessayez."
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The live view could not be opened."
@@ -37720,6 +37901,14 @@ msgstr "La requête a été refusée avant d’atteindre {hostLabel}. Rien n’a
 msgid "The resource endpoint from Keys and Endpoint — *.openai.azure.com or *.cognitiveservices.azure.com."
 msgstr "Le point de terminaison de la ressource, sous Clés et point de terminaison — *.openai.azure.com ou *.cognitiveservices.azure.com."
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The restore did not run. Try again."
+msgstr "La restauration n'a pas été exécutée. Réessayez."
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The result is not available. Check your files before trying again."
+msgstr "Le résultat n'est pas disponible. Vérifiez vos fichiers avant de réessayer."
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "The retry is taking longer than expected"
 msgstr "La nouvelle tentative prend plus de temps que prévu"
@@ -37740,6 +37929,14 @@ msgstr "Le dossier de règles contient {0, plural, one {# fichier de plus} other
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The run goes where you chose: a new chat each time, the same chat as before, or the same chat with a fresh context."
 msgstr "L’exécution va là où vous l’avez choisi : une nouvelle conversation à chaque fois, la même conversation qu’auparavant, ou la même conversation avec un contexte neuf."
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The saved state for this turn has expired."
+msgstr "L'état enregistré pour ce tour a expiré."
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The saved state for this turn is gone."
+msgstr "L'état enregistré pour ce tour n'existe plus."
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "The screenshot could not be saved."
@@ -37929,6 +38126,10 @@ msgstr "Aucun élément à afficher."
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There are too many worktrees; remove one first."
 msgstr "Il y a trop de worktrees ; supprimez-en un d'abord."
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "There is no saved state for this turn."
+msgstr "Il n'y a pas d'état enregistré pour ce tour."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There is not enough free disk space for another worktree."
@@ -38241,6 +38442,10 @@ msgstr "Cette conversation est trop longue pour être copiée."
 msgid "This chat is too long to share as a snapshot."
 msgstr "Cette discussion est trop longue pour être partagée sous forme d'instantané."
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
+msgstr "Ce chat s'exécute désormais dans un autre dossier ou sur un autre ordinateur que l'état enregistré, il ne peut donc pas être restauré ici."
+
 #: src/features/chat/header/commit-reasons.ts
 msgid "This chat was locked or removed before the computer took the commit."
 msgstr "Ce chat a été verrouillé ou supprimé avant que l'ordinateur ne prenne le commit."
@@ -38252,6 +38457,10 @@ msgstr "Cette discussion est introuvable."
 #: src/features/chat/host/host-clone.tsx
 msgid "This chat's computer cannot clone repositories."
 msgstr "L'ordinateur de cette conversation ne peut pas cloner de dépôts."
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "This chat's computer cannot restore files from here."
+msgstr "L'ordinateur de ce chat ne peut pas restaurer de fichiers depuis ici."
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "This check can no longer be read here."
@@ -38296,6 +38505,10 @@ msgstr "Ce code n’est pas valide ou a déjà été utilisé. Relancez `neore l
 #: src/features/auth/components/device-approval.tsx
 msgid "This code was opened with a different account. Sign in with that account, or run `neore login --device` or `neore-host pair` again."
 msgstr "Ce code a été ouvert avec un autre compte. Connectez-vous avec ce compte, ou relancez `neore login --device` ou `neore-host pair`."
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "This coding session has ended."
+msgstr "Cette session de codage est terminée."
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "This collection is shared with you by a member of your organization. You can attach it to chats and projects; only its owner can change its files."
@@ -39090,6 +39303,10 @@ msgstr "Ce worktree a été conservé"
 msgid "Thorough"
 msgstr "Approfondie"
 
+#: src/features/chat/files/use-file-quote-messages.ts
+msgid "Those lines could not be quoted."
+msgstr "Ces lignes n’ont pas pu être citées."
+
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 msgid "Thought for a few seconds"
 msgstr "A réfléchi quelques secondes"
@@ -39211,7 +39428,7 @@ msgstr "La conversation sera supprimée automatiquement dans {0}"
 #: src/components/command-palette.tsx
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/chat/thread-list/search-type-switch.tsx
 msgid "Threads"
 msgstr "Conversations"
 
@@ -39405,6 +39622,7 @@ msgid "Toggle right sidebar ({0})"
 msgstr "Afficher/masquer la barre latérale droite ({0})"
 
 #: ../../packages/ui/src/components/sidebar.tsx
+#: src/features/layout/components/shell-rail-top.tsx
 msgid "Toggle Sidebar"
 msgstr "Afficher/masquer la barre latérale"
 
@@ -39498,6 +39716,10 @@ msgstr "Trop de modifications. Réessayez dans un instant."
 #: src/features/chat/thread/sandbox-files.tsx
 msgid "too many files"
 msgstr "trop de fichiers"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Too many files changed to list here (more than 200)."
+msgstr "Trop de fichiers modifiés pour les lister ici (plus de 200)."
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Too many files to name in one question. Pick fewer agents."
@@ -39942,6 +40164,7 @@ msgstr "Essayez d’ajuster vos termes de recherche."
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/browser-live-view/browser-live-view.tsx
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/header/direct-commit.tsx
@@ -43418,6 +43641,10 @@ msgstr "Votre ordinateur le clone dans un nouveau dossier à l'intérieur de {fo
 msgid "Your computer did not accept the account guidance for this message. Check that sharing is on in the Neore app there, then send again."
 msgstr "Votre ordinateur n'a pas accepté les consignes du compte pour ce message. Vérifiez que le partage est activé dans l'app Neore là-bas, puis renvoyez le message."
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Your computer did not answer. Check that the desktop app is open, then try again."
+msgstr "Votre ordinateur n'a pas répondu. Vérifiez que l'application de bureau est ouverte, puis réessayez."
+
 #: src/features/chat/host/host-clone.tsx
 msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."
 msgstr "Votre ordinateur clone déjà un dépôt. Un seul clonage à la fois : réessayez quand il sera terminé."
@@ -43425,6 +43652,10 @@ msgstr "Votre ordinateur clone déjà un dépôt. Un seul clonage à la fois : r
 #: src/features/chat/host/host-send-errors.ts
 msgid "Your computer is busy. Try again in a moment."
 msgstr "Votre ordinateur est occupé. Réessayez dans un instant."
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Your computer is offline."
+msgstr "Votre ordinateur est hors ligne."
 
 #: src/features/chat/host/host-send-errors.ts
 msgid "Your computer is offline. Open Neore on it and try again."

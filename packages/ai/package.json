@@ -62,6 +62,10 @@
             "types": "./dist/utils/index.d.ts",
             "default": "./dist/utils/index.js"
         },
+        "./utils/secret-redaction": {
+            "types": "./dist/utils/secret-redaction.d.ts",
+            "default": "./dist/utils/secret-redaction.js"
+        },
         "./provenance": {
             "types": "./dist/provenance/index.d.ts",
             "default": "./dist/provenance/index.js"

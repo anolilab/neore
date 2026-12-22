@@ -68,7 +68,7 @@ const sectionButton = async (canvasElement: HTMLElement, name: RegExp) => {
 
 /**
  * The left sidebar of the chat: two-line thread cards grouped by pin, project and date, the section bar that filters them,
- * and the dock with search, the filter menu, Add project and New Thread.
+ * and the dock with New Thread, the filter menu and Add project. The search field is in the window's top bar.
  */
 const meta = {
     args: {
@@ -80,7 +80,7 @@ const meta = {
     },
     // The section choice is saved in this browser; every story starts from the full list.
     beforeEach: () => {
-        useThreadListUIStore.setState({ isSelectionMode: false, searchQuery: "", sectionFilter: ["active"], showSearch: false });
+        useThreadListUIStore.setState({ isSelectionMode: false, searchQuery: "", sectionFilter: ["active"] });
     },
     component: StoryPage,
     parameters: {
@@ -142,7 +142,7 @@ export const SnoozedAndWorking: Story = {
     },
 };
 
-/** The dock's filter menu holds the search scope, category and tags, and the list's other actions. */
+/** The dock's filter menu holds the category and tags, and the list's other actions. */
 export const FilterMenu: Story = {
     play: async ({ canvasElement }) => {
         const root = await sidebar(canvasElement);
@@ -150,14 +150,14 @@ export const FilterMenu: Story = {
         await userEvent.click(await root.findByRole("button", { name: "Search filters" }, PAGE_WAIT));
         const menu = within(document.body);
 
-        await expect(await menu.findByRole("menuitemradio", { name: "Threads" }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(await menu.findByRole("menuitem", { name: /Category/ }, PAGE_WAIT)).toBeInTheDocument();
         await expect(menu.getByRole("menuitem", { name: /New group chat/ })).toBeInTheDocument();
         await expect(menu.getByRole("menuitem", { name: /Select multiple threads/ })).toBeInTheDocument();
         await expect(menu.getByRole("menuitem", { name: /Keyboard shortcuts/ })).toBeInTheDocument();
     },
 };
 
-/** The search field opens in place in the dock; a title search finds the launch thread. */
+/** The top bar's search field filters the list below; a title search finds the launch thread. */
 export const Search: Story = {
     // Flaky missing-element timeout in the play; kept out of the test run until the wait is fixed. Tracked in #1189.
     tags: ["!test"],
@@ -174,7 +174,6 @@ export const Search: Story = {
     play: async ({ canvasElement }) => {
         const root = await sidebar(canvasElement);
 
-        await userEvent.click(await root.findByRole("button", { name: /^Search threads/ }, PAGE_WAIT));
         const field = await root.findByRole("textbox", { name: "Search thread titles and summaries" }, PAGE_WAIT);
 
         await userEvent.type(field, "launch");
@@ -605,8 +604,9 @@ export const PullRequestsInHeaderWhilePanelClosed: Story = {
         await setDetailsPanel(canvasElement, false);
 
         // The closed panel keeps its box in the page, so the header is looked at on its own: it is where the pull requests show now.
+        // The window's top bar is a `<header>` too and comes first in the page; the chat panel's own row is the one without `data-shell-bar`.
         const header = await waitFor(() => {
-            const element = canvasElement.querySelector<HTMLElement>(":scope header");
+            const element = canvasElement.querySelector<HTMLElement>("header:not([data-shell-bar])");
 
             expect(element).not.toBeNull();
 

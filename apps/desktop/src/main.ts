@@ -72,7 +72,11 @@ const QUICK_COMPOSER_SHORTCUT = "CommandOrControl+Shift+Space";
 /**
  * macOS draws the page under a hidden title bar: the traffic lights sit inside the
  * page's top-left corner, and a strip at the top stays draggable. The page's own
- * top bar starts below the strip, so its controls are not covered.
+ * top bar starts below the strip, so its controls are not covered. A page that has
+ * its own window bar (the chat shell's, marked `data-shell-bar`) needs neither the
+ * strip nor the inset: that bar is the title bar (`native-shell.css`), so the rules
+ * step aside while it is on the page. `data-native-titlebar` tells the page the
+ * traffic lights are there, for the room it leaves for them.
  */
 const TITLE_BAR_HEIGHT = 28;
 const macTitleBar: BrowserWindowConstructorOptions = process.platform === "darwin" ? { titleBarStyle: "hidden", trafficLightPosition: { x: 16, y: 12 } } : {};
@@ -80,6 +84,7 @@ const TITLE_BAR_SCRIPT = `(() => {
     if (document.getElementById("neore-titlebar")) {
         return;
     }
+    document.documentElement.setAttribute("data-native-titlebar", "");
     const strip = document.createElement("div");
     strip.id = "neore-titlebar";
     strip.setAttribute("aria-hidden", "true");
@@ -91,9 +96,10 @@ const TITLE_BAR_SCRIPT = `(() => {
     // Content starts below the title bar, so the traffic lights never sit on the page's own controls.
     // Full-height elements shrink by the same amount; without this the page is taller than the window.
     const style = document.createElement("style");
-    style.textContent = \`html { padding-top: ${TITLE_BAR_HEIGHT}px !important; }
-.h-dvh, .h-screen, .h-svh { height: calc(100dvh - ${TITLE_BAR_HEIGHT}px) !important; }
-.min-h-svh, .min-h-screen { min-height: calc(100dvh - ${TITLE_BAR_HEIGHT}px) !important; }\`;
+    style.textContent = \`html:not(:has([data-shell-bar])) { padding-top: ${TITLE_BAR_HEIGHT}px !important; }
+html:not(:has([data-shell-bar])) :is(.h-dvh, .h-screen, .h-svh) { height: calc(100dvh - ${TITLE_BAR_HEIGHT}px) !important; }
+html:not(:has([data-shell-bar])) :is(.min-h-svh, .min-h-screen) { min-height: calc(100dvh - ${TITLE_BAR_HEIGHT}px) !important; }
+html:has([data-shell-bar]) #neore-titlebar { display: none; }\`;
     document.head.append(style);
 })();`;
 

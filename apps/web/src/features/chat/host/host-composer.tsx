@@ -17,12 +17,15 @@ import cn from "@neore/ui/utils/cn";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { Loader2, ShieldQuestion, Square } from "lucide-react";
 import type { FC, KeyboardEvent } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { allowPromptQueueRestore, selectThreadQueue, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
+import { onComposerRestore } from "@/features/chat/core/utils/composer-restore";
 import { cleanPromptText } from "@/features/chat/core/utils/prompt-queue";
+import { carriesFileQuote } from "@/features/chat/files/file-quote";
+import { useFileQuoteMessages } from "@/features/chat/files/use-file-quote-messages";
 import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
 import ContextUsageMeter from "@/features/chat/thread/context-usage-meter";
@@ -49,6 +52,9 @@ import {
     stepHostQueue,
     waitDeadline,
 } from "./host-queue";
+import HostQuoteChips from "./host-quote-chips";
+import type { HostQuote } from "./host-quotes";
+import { addHostQuote, composeHostPrompt, quotedBlock } from "./host-quotes";
 import { MAX_HOST_PROMPT_CHARS, sendHostMessage } from "./host-send";
 import useHostSendErrorMessages from "./host-send-errors";
 import type { AgentCommand } from "./host-slash";
@@ -231,6 +237,20 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const refusals = useRef(0);
     // The box's text as the last change left it, read by a send that finishes after the person has typed.
     const boxText = useRef(seed);
+    // The quotes beside the box (`host-quotes.ts`): they go into the prompt ahead of the typed text. The ref is the truth, written
+    // synchronously like `boxText`, so a quote added while a send is finishing is not lost to a render.
+    const [quotes, setQuotes] = useState<HostQuote[]>([]);
+    const quotesRef = useRef<HostQuote[]>([]);
+    const changeQuotes = (next: HostQuote[]) => {
+        quotesRef.current = next;
+        setQuotes(next);
+    };
+    /** Takes out the chips a send carried (by id): a chip added while it was in flight stays. */
+    const dropQuotes = (ids: ReadonlyArray<string>) => {
+        if (ids.length > 0) {
+            changeQuotes(quotesRef.current.filter((quote) => !ids.includes(quote.id)));
+        }
+    };
     // The fix prompts added while a direct send runs (`null` when none runs): they were not sent, so they outlast it.
     const prefillsDuringSend = useRef<string[] | null>(null);
     // `mayBeTaken`: a send under the id failed in a way that does not say the backend refused it, so it may have started a turn.
@@ -312,6 +332,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const answer = useMutation(crpc.acp.remote.answerHostPermission.mutationOptions());
 
     const messages = useHostSendErrorMessages();
+    const fileQuoteMessages = useFileQuoteMessages();
 
     const queue = usePromptQueueStore(selectThreadQueue(threadId));
     const enqueue = usePromptQueueStore((state) => state.enqueue);
@@ -419,19 +440,39 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const interrupting = phase.kind === "awaiting-stop";
 
     const trimmed = cleanPromptText(text);
+    // What a send carries: the quotes, then the typed text. The limit and the empty check are on this, not on the box alone.
+    const composed = composeHostPrompt(quotes, trimmed);
     const status = session?.status;
+    // A read that answered with no session is a chat that is not this person's (a participant's: `getHostSession` answers only its owner), never a
+    // session that is still being made, since the row is written with the thread.
+    const unavailable = sessionFresh && session === null;
     // A fork that ended before its agent opened still takes a message: the backend opens a fresh session in the chat for it
     // (`canResumeFork`, the condition `acp/send.ts` reopens on). Any other ended session takes none.
-    const blocked = status === "ended" && session?.canResumeFork !== true;
+    const blocked = unavailable || (status === "ended" && session?.canResumeFork !== true);
+    // Why the box is shut, in words: the agent is signed out on that computer (told to the owner only; a locked chat gets no flow, only a pointer to
+    // the device settings), the chat is not this person's, or the session simply ended.
+    const agentName = session?.agentLabel ?? "";
+    const computerName = deviceName ?? "";
+    let blockedText = t`This session has ended. Start a new one from the desktop app.`;
+
+    if (unavailable) {
+        blockedText = t`The agent is not available.`;
+    } else if (session?.signedOut === "sign_in" && computerName !== "") {
+        blockedText = t`${agentName} is signed out on ${computerName}. Open Neore on that computer and sign in under Devices.`;
+    } else if (session?.signedOut !== undefined) {
+        // A locked chat, or a computer whose name is not known (removed, or the list has not answered): no name to put in a sentence.
+        blockedText = t`The agent is signed out. Open the device settings to sign it in.`;
+    }
+
     const starting = status === "starting";
-    const overLimit = trimmed.length > MAX_HOST_PROMPT_CHARS;
+    const overLimit = composed.length > MAX_HOST_PROMPT_CHARS;
     const limitNote = overLimit || refusedPaste;
     const usage = session?.agentState?.usage;
     const lastEnd = session?.lastEndReason;
     // With messages queued, Continue would wait behind them, so the queue's own Send next is the way on.
     const offerContinue = !running && !blocked && lastEnd !== undefined && CONTINUABLE.has(lastEnd) && queue.items.length === 0;
     // A refused paste keeps the draft it replaced, so the field shows the error and nothing may send that draft.
-    const canWrite = trimmed !== "" && !overLimit && !refusedPaste && !blocked;
+    const canWrite = composed !== "" && !overLimit && !refusedPaste && !blocked;
     const queuedLabel = t`Queued messages`;
     const queuedTotal = queue.items.length;
     // One whole message, so a translation can place the number where its language needs it.
@@ -497,8 +538,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     }, [phase]);
 
     // `draft` is the editable text a direct send came from, as it was when the send began: a success clears the box only if
-    // the person has not typed since.
-    const send = async (prompt: string, queuedId?: string, draft?: string) => {
+    // the person has not typed since. `sentQuotes` are the ids of the quote chips the prompt carries: they go with the text.
+    const send = async (prompt: string, queuedId?: string, draft?: string, sentQuotes: ReadonlyArray<string> = []) => {
         // A queued message is sent under its queue id, which is stored with it, so a retry after a lost answer finds the
         // first try, even across a reload, and two queued messages with the same text stay two messages. A direct send
         // keeps the id of its text's previous try: a different text is a different message and gets its own.
@@ -543,6 +584,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             // A direct send's retry id is spent when it lands; a queued message never used it, so the draft's id is kept.
             if (queuedId === undefined) {
                 setAttempt(undefined);
+                // The chips this send carried went with it, whatever was typed meanwhile: a quote that was sent is not sent again.
+                dropQuotes(sentQuotes);
             } else {
                 remove(threadId, queuedId);
             }
@@ -672,7 +715,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     }, [head, queue.paused, machine, blocked, running, liveStreamId, starting, editing]);
 
     /** A message typed now goes behind the queue while a turn runs, and is sent at once otherwise. */
-    const submit = (prompt: string, draft?: string) => {
+    const submit = (prompt: string, draft?: string, sentQuotes: ReadonlyArray<string> = []) => {
         if (queueing) {
             // A draft whose direct send failed is retried, not new: the first queued retry keeps that send's id, so a send the
             // backend already took is recognised as the same message. The id is handed over once; a later submission is new.
@@ -689,10 +732,13 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 setText("");
             }
 
+            // The quotes are in the queued text now, so they leave the chips whatever was typed meanwhile.
+            dropQuotes(sentQuotes);
+
             return;
         }
 
-        void send(prompt, undefined, draft);
+        void send(prompt, undefined, draft, sentQuotes);
     };
 
     // While a turn runs, a send depends on the interrupt setting: nothing is sent until the setting has loaded. A failed read
@@ -719,15 +765,16 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         // Not the id of a direct send whose answer was lost: the reply stopped here may be that very send, and a resend under
         // its id would come back as a duplicate of the stopped turn, so the text would never run. The text gets a new id, and
         // the lost send's id is spent, so a later send of the same text is not taken for it either.
-        if (attempt.current?.text === trimmed) {
+        if (attempt.current?.text === composed) {
             setAttempt(undefined);
         }
 
-        enqueueNext(threadId, { attachments: [], text: trimmed });
+        enqueueNext(threadId, { attachments: [], text: composed });
         const interruptId = usePromptQueueStore.getState().queues[threadId]?.items[0]?.id;
 
         boxText.current = "";
         setText("");
+        dropQuotes(quotes.map((quote) => quote.id));
 
         if (interruptId !== undefined) {
             stopFor(interruptId, wasPaused);
@@ -802,7 +849,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
-        submit(trimmed, text);
+        submit(
+            composed,
+            text,
+            quotes.map((quote) => quote.id),
+        );
     };
 
     const slash = slashAtCursor(text, cursor);
@@ -840,8 +891,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
         const next = insertCommand(text, slash, command);
 
-        // A pick that would make the draft too long to send is refused, so the draft stays one the person can send.
-        if (next.text.length > MAX_HOST_PROMPT_CHARS) {
+        // A pick that would make the draft too long to send is refused, so the draft stays one the person can send. The quotes count: they are sent too.
+        if (composeHostPrompt(quotes, next.text).length > MAX_HOST_PROMPT_CHARS) {
             toast.error(t`That command would make the message too long to send.`);
 
             return;
@@ -874,7 +925,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         if (!current.includes(prompt)) {
             const { text: clean } = stripHiddenText(current.trim() === "" ? prompt : `${current.trimEnd()}\n${prompt}`, { keepTrailingJoiner: true });
 
-            if (clean.length > MAX_HOST_PROMPT_CHARS) {
+            if (quotedBlock(quotesRef.current).length + clean.length > MAX_HOST_PROMPT_CHARS) {
                 toast.error(messages.too_large);
 
                 return;
@@ -888,6 +939,60 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
         boxRef.current?.focus();
     });
+
+    // A quote chosen in a message of this thread (the selection menu's "Quote in reply"): a chip beside the box, not text in it. Only
+    // quotes are taken here; a restore of a message's text stays pending for the cloud composer, as before. A box that is shut (a session
+    // that has ended, an agent that is signed out, a chat that is not the person's) takes none, and says why, rather than letting the request
+    // wait for a composer of another chat.
+    const takeQuote = useEffectEvent((incoming: Parameters<typeof addHostQuote>[1], onQuoted?: (added: boolean) => void) => {
+        if (blocked) {
+            toast.error(blockedText);
+            onQuoted?.(false);
+
+            return;
+        }
+
+        const added = addHostQuote(
+            { quotes: quotesRef.current, typed: cleanPromptText(boxText.current) },
+            incoming,
+            crypto.randomUUID(),
+            MAX_HOST_PROMPT_CHARS,
+        );
+
+        if (added.kind === "added") {
+            changeQuotes(added.quotes);
+        } else {
+            // A duplicate or an empty selection says nothing: there is nothing to add and nothing wrong.
+            const reasons: Partial<Record<typeof added.kind, string>> = {
+                invalid: fileQuoteMessages.invalid,
+                too_large: fileQuoteMessages.tooLarge,
+                too_long: messages.too_large,
+            };
+            const reason = reasons[added.kind];
+
+            if (reason !== undefined) {
+                toast.error(reason);
+            }
+        }
+
+        // A quote that was already a chip is in the draft: that is what the sender asked for.
+        onQuoted?.(added.kind === "added" || added.kind === "duplicate");
+        boxRef.current?.focus();
+    });
+
+    useEffect(
+        () =>
+            onComposerRestore(
+                (payload) => {
+                    if (payload.quote !== undefined) {
+                        takeQuote(payload.quote, payload.onQuoted);
+                    }
+                },
+                // A quote of a file's lines is taken only by the composer of the thread whose folder it came from.
+                (payload) => payload.quote !== undefined && (payload.quote.file === undefined || payload.quote.file.threadId === threadId),
+            ),
+        [threadId],
+    );
 
     // A caret move that lands in another slash query lists other commands: the highlight starts again at the first, as an edit does.
     // A move within the same query keeps it.
@@ -1021,7 +1126,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             {blocked && (
                 // Focusable by script: where focus lands when a handoff opens this chat, whose input is disabled.
                 <p className="text-muted-foreground text-sm" data-focus-fallback="" role="status" tabIndex={-1}>
-                    {t`This session has ended. Start a new one from the desktop app.`}
+                    {blockedText}
                 </p>
             )}
             {computerOutdated && (
@@ -1052,7 +1157,14 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 <section aria-label={queuedLabel} className="flex flex-col gap-2">
                     <ol className="flex flex-col gap-1">
                         {queue.items.map((item, index) => (
-                            <li className="bg-muted flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm" key={item.id}>
+                            // A queued prompt that quotes lines of a file is kept out of analytics capture, its edit box included.
+                            <li
+                                className={cn(
+                                    "bg-muted flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm",
+                                    carriesFileQuote(item.text) && "ph-no-capture",
+                                )}
+                                key={item.id}
+                            >
                                 {editing?.id === item.id ? (
                                     <div className="flex min-w-0 flex-1 flex-col gap-2">
                                         <textarea
@@ -1201,6 +1313,14 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 threadId={threadId}
             />
             <HostFork capabilities={session?.capabilities} disabled={starting} inWorktree={session?.worktree?.state === "active"} threadId={threadId} />
+            <HostQuoteChips
+                onRemove={(quoteId) => {
+                    dropQuotes([quoteId]);
+                    // The chip that had focus is gone: focus goes back to the box, not to the page.
+                    boxRef.current?.focus();
+                }}
+                quotes={quotes}
+            />
             <div className="flex items-end gap-2">
                 <div className="relative min-w-0 flex-1">
                     {menuOpen && (

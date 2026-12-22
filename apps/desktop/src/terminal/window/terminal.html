@@ -13,6 +13,14 @@
     </head>
     <body>
         <div id="terminal" role="application" aria-label="Terminal"></div>
+        <form id="find" role="search" aria-label="Find in terminal" hidden>
+            <input id="find-text" type="text" aria-label="Find in terminal" placeholder="Find" autocomplete="off" spellcheck="false" />
+            <label><input id="find-case" type="checkbox" /> Match case</label>
+            <button type="button" id="find-previous" aria-label="Previous match">Previous</button>
+            <button type="submit" id="find-next" aria-label="Next match">Next</button>
+            <button type="button" id="find-close" aria-label="Close find">Close</button>
+            <span id="find-status" role="status" aria-live="polite"></span>
+        </form>
         <div id="notice" role="status" aria-live="polite" hidden>
             <span id="notice-text"></span>
         </div>

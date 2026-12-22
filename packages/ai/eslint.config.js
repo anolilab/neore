@@ -74,4 +74,19 @@ export default createConfig(
             "sonarjs/redundant-type-aliases": "off",
         },
     },
+    {
+        files: ["src/utils/secret-redaction*.ts"],
+        rules: {
+            /**
+             * The detector moved here from `backend/` unchanged: the same settings
+             * `backend/eslint.config.js` uses for these rules. `oxfmt` formats the call
+             * lists that `antfu/consistent-list-newline` would reflow, so it stays off.
+             */
+            "@typescript-eslint/no-use-before-define": ["error", { classes: true, enums: true, functions: false, typedefs: false, variables: false }],
+            "antfu/consistent-list-newline": "off",
+            "no-bitwise": "off",
+            "unicorn/max-nested-calls": ["error", { max: 9 }],
+            "unicorn/prefer-iterator-to-array": "off",
+        },
+    },
 );

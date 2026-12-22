@@ -11,6 +11,7 @@ import type { RemovalOutcome } from "../../acp/worktree-registry";
 import type { CleanupView } from "../../acp/worktree-sweep";
 import type { Availability } from "../../terminal/shell";
 import type { InterruptedRestore, ResumeRequest, ResumeResult } from "../checkpoint-resume";
+import type { TooLargeFolder } from "../checkpoints-too-large";
 import type { CommandsResult, CommandsView } from "../mcp-commands";
 import type { ReviewView } from "../mcp-import";
 import type { Download, FileRead, FilesPage, HostProbe, HostUpgrade, Prompt, SettingsView } from "../types";
@@ -85,6 +86,8 @@ export interface DeviceWindowApi {
     checkpointsInterrupted: () => Promise<Record<string, InterruptedRestore[]>>;
     /** Finishes or undoes one of them after a native confirmation (Cancel by default); a fixed sentence with counts comes back. */
     checkpointsResume: (request: ResumeRequest) => Promise<ResumeResult>;
+    /** The folders whose latest copy was too large to make, by folder id, with the one top-level name that held most of it when there is one. */
+    checkpointsTooLarge: () => Promise<Record<string, TooLargeFolder>>;
     confirm: (message: string) => Promise<boolean>;
     /** Puts the diagnostics of this computer (no id) or of one server on the clipboard. The text holds no secret. */
     copyDiagnostics: (deviceId?: string) => Promise<void>;

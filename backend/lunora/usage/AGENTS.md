@@ -38,6 +38,10 @@
   day (`RETRY_COUNTS_WITHIN_MS`; keys are pruned after two); past that it notes
   its project on the key (`awaitingTotal`) for a first record still to come.
   Replies outside a project write none: "No project" is total − projects.
+- **Thinking tokens** — `usageDaily.reasoningTokens` is the thinking part of `tokens`, summed over the replies of a day that
+  reported it, and UNSET (never 0) while none did: a provider that sends no breakdown is unknown. It rides the record
+  (`ReplyUsageArgs`, `recordReplyUsage`, `forwardReplyUsage`) into the total, skill and project rows and the account export. The
+  organization ledger, the backfill and the usage page do not carry it yet.
 - **Erasure and export** — the export's steps, budgets and retries are documented
   once, in `gdpr/README.md` (account deletion and the usage export). Keep the rules
   here to what a change to `usage/` must keep: deletion checks on every write

@@ -167,6 +167,28 @@ describe("recordReplyUsage + getActivityHeatmap", () => {
         expect(theirs.days).toHaveLength(1);
     });
 
+    it("keeps a day's thinking tokens on its rows, unset until a reply reports them", async () => {
+        const rowFor = async (skillKey: string): Promise<{ reasoningTokens?: number } | undefined> => {
+            const found = await harness.run(async (ctx: any) => await ctx.db.usageDaily.findFirst({ where: { skillKey, userId: USER } }));
+
+            return found as { reasoningTokens?: number } | undefined;
+        };
+
+        await record({});
+
+        expect(await rowFor("__total__")).not.toHaveProperty("reasoningTokens");
+
+        await record({ reasoningTokens: 4 });
+        await record({ reasoningTokens: 3.6, skillKey: "sk_1", skillName: "/writer" });
+        await record({ reasoningTokens: -5 });
+
+        const total = await rowFor("__total__");
+        const skill = await rowFor("sk_1");
+
+        expect(total?.reasoningTokens).toBe(8);
+        expect(skill?.reasoningTokens).toBe(4);
+    });
+
     it("refuses a date that is not YYYY-MM-DD", async () => {
         await expect(heatmap(USER, "2026-9-25")).rejects.toThrow();
     });

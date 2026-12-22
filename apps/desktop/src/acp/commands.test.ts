@@ -13,6 +13,33 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AcpCommand, Answered, AppliedCall, Held } from "./commands";
 import { acceptedWith, COMMIT_INTERRUPTED, HELD, HostCommands, isAcpEnvelope, RESTORE_INTERRUPTED } from "./commands";
 
+/** Set by a test to make the sync of the receipt's folder fail, the last step of a write, after the new receipt has been renamed into place. */
+const injected = vi.hoisted(() => {
+    return { directorySync: false, refuseTemporary: false, thenRefuseTemporary: false };
+});
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+    const original = await importOriginal<typeof import("node:fs/promises")>();
+
+    return {
+        ...original,
+        open: (async (...arguments_: Parameters<typeof original.open>) => {
+            if (injected.directorySync && arguments_[1] === "r") {
+                // From here on the next write cannot even start: its temporary file is refused.
+                injected.refuseTemporary = injected.thenRefuseTemporary;
+
+                throw new Error("EIO");
+            }
+
+            if (injected.refuseTemporary && String(arguments_[0]).endsWith(".tmp")) {
+                throw new Error("ENOSPC");
+            }
+
+            return await original.open(...arguments_);
+        }) as typeof original.open,
+    };
+});
+
 const SEND: AcpCommand = { kind: "send", sessionId: "s1", text: "fix it", turnId: "u1" };
 
 let directory: string;
@@ -1229,6 +1256,72 @@ describe("a restore", () => {
         expect(applied).toEqual([]);
     });
 
+    it("answers interrupted, and leaves interrupted on disk, when the folder sync fails after the new receipt was renamed into place", async () => {
+        const APPLIED = JSON.stringify({ counts: { restored: 3, skipped: 1 }, phrase: "restored" });
+        const command = { ...RESTORE, dryRun: false, planToken: "a".repeat(64) };
+        const commands = make([], {
+            apply: () => {
+                injected.directorySync = true;
+
+                return { keep: true, list: APPLIED };
+            },
+        });
+
+        try {
+            const first = await commands.execute(restore("r8", command), "sig");
+
+            expect(outcomeOf(first)).toBe(RESTORE_INTERRUPTED);
+        } finally {
+            injected.directorySync = false;
+        }
+
+        // What a restart reads is what was answered: the file does not hold the success the answer refused to advertise.
+        expect(open()).not.toContain("restored");
+
+        const restarted = make([]);
+
+        await restarted.recover();
+
+        const afterRestart = await restarted.execute(restore("r8", command), "sig");
+
+        expect(outcomeOf(afterRestart)).toBe(RESTORE_INTERRUPTED);
+        expect(listOf(afterRestart)).toBeUndefined();
+    });
+
+    it("answers with the result the disk holds when the folder sync failed and the second write could not start, so a restart reads what was answered", async () => {
+        const APPLIED = JSON.stringify({ counts: { restored: 3, skipped: 1 }, phrase: "restored" });
+        const command = { ...RESTORE, dryRun: false, planToken: "a".repeat(64) };
+        const commands = make([], {
+            apply: () => {
+                injected.directorySync = true;
+                injected.thenRefuseTemporary = true;
+
+                return { keep: true, list: APPLIED };
+            },
+        });
+
+        try {
+            const first = await commands.execute(restore("r9", command), "sig");
+            const again = await commands.execute(restore("r9", command), "sig");
+
+            expect(outcomeOf(first)).toBe("accepted");
+            expect(listOf(first)).toBe(APPLIED);
+            expect(listOf(again)).toBe(APPLIED);
+        } finally {
+            injected.directorySync = false;
+            injected.refuseTemporary = false;
+            injected.thenRefuseTemporary = false;
+        }
+
+        const restarted = make([]);
+
+        await restarted.recover();
+
+        const afterRestart = await restarted.execute(restore("r9", command), "sig");
+
+        expect(listOf(afterRestart)).toBe(APPLIED);
+    });
+
     it("is refused with a word the backend reads as a failure when the core will not sign the document", async () => {
         const failing = {
             ...fakeCore({}),
@@ -1248,6 +1341,44 @@ describe("a restore", () => {
         const signed = await commands.execute(restore("r5"), "sig");
 
         expect(outcomeOf(signed)).toBe("failed");
+
+        // A redelivery after a lost answer signs the same refusal, not a bare `accepted` the backend could take for a plan that was never made.
+        const again = await commands.execute(restore("r5"), "sig");
+
+        expect(outcomeOf(again)).toBe("failed");
+        expect(listOf(again)).toBeUndefined();
+        expect(open()).toContain("failed");
+    });
+
+    it("does not advertise an apply's result when its receipt could not be written, and answers interrupted now, on a redelivery and after a restart", async () => {
+        const APPLIED = JSON.stringify({ counts: { restored: 3, skipped: 1 }, phrase: "restored" });
+        const command = { ...RESTORE, dryRun: false, planToken: "a".repeat(64) };
+        const commands = make([], {
+            apply: () => {
+                // The log cannot be written any more once the files are back: the temporary file's place is taken by a folder.
+                mkdirSync(`${receiptFile}.tmp`);
+
+                return { keep: true, list: APPLIED };
+            },
+        });
+
+        const first = await commands.execute(restore("r7", command), "sig");
+        const again = await commands.execute(restore("r7", command), "sig");
+
+        expect(outcomeOf(first)).toBe(RESTORE_INTERRUPTED);
+        expect(listOf(first)).toBeUndefined();
+        expect(outcomeOf(again)).toBe(RESTORE_INTERRUPTED);
+
+        rmSync(`${receiptFile}.tmp`, { recursive: true });
+
+        const restarted = make([]);
+
+        await restarted.recover();
+
+        const afterRestart = await restarted.execute(restore("r7", command), "sig");
+
+        expect(outcomeOf(afterRestart)).toBe(RESTORE_INTERRUPTED);
+        expect(listOf(afterRestart)).toBeUndefined();
     });
 });
 

@@ -38,7 +38,7 @@ import { AgentRegistry } from "../acp/registry";
 import { RemoteAgents } from "../acp/remote-process";
 import { runRequestedStart } from "../acp/requested-start";
 import { ServerAgents } from "../acp/servers";
-import { beginCommitInWorktree, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
+import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
 import { AgentSignIn } from "../acp/sign-in";
 import { coreTerminals } from "../acp/terminals";
 import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, SpawnPlan } from "../acp/types";
@@ -54,6 +54,7 @@ import { backendOrigin } from "../site";
 import type { TerminalOpener } from "../terminal/index";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
 import { interruptedRestores, resumeRestore } from "./checkpoint-resume";
+import { tooLargeFolders } from "./checkpoints-too-large";
 import { deviceDiagnostics, serverDiagnostics } from "./diagnostics";
 import { createAddProjectMachines } from "./machines";
 import { McpCommands } from "./mcp-commands";
@@ -466,7 +467,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         (message) => console.error(message),
     );
 
-    /** Switches a folder's checkpoints off after its first capture was too large (the plan's fixed outcome): switching off needs no pairing epoch. Never throws. */
+    /** Switches a folder's checkpoints off after what is kept went over its size budget with nothing older left to drop: switching off needs no pairing epoch. Never throws. */
     const switchCheckpointsOff = (folderId: string): void => {
         try {
             requireTransport().settingsUpdate(JSON.stringify({ folderFeatures: { checkpoints: false, folderId } }));
@@ -486,7 +487,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             hold: (root) => state.acp?.holdHooks(root) ?? (() => {}),
             locks: worktreeLocks,
             log: (line) => console.error(line),
-            onTooLarge: switchCheckpointsOff,
+            onOverBudget: switchCheckpointsOff,
             // A commit of the root is under way (it stages and reads the same files) as well as a session's turn.
             rootBusy: (root) => state.acp?.rootBusy(root) === true || cloneRuns.isRunningIn(root.path),
             shared: () => view().consents.map((consent) => consent.folderPath),
@@ -622,6 +623,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         server?: { acp: AcpManager; early: EarlySends },
     ): Promise<void> => {
         await runRequestedStart(command, {
+            agentSignedOut: (sessionId) => {
+                // A server's own start is not reported this way (its session row is the server's); the chat there keeps the agent's words.
+                if (server === undefined) {
+                    // Never throws, and nothing waits for it.
+                    requireHost(requireCore()).agentSignedOut(sessionId);
+                }
+            },
             early: () => server?.early ?? requireEarly(),
             finished: async () => await state.commands?.finished(call.callId),
             // The repository's folder is held while a worktree is found or made: the container is shared, and the removal of the last worktree takes it away.
@@ -747,6 +755,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
      */
     const contextAllowed = (deviceId: string | undefined): boolean => !unpairing && requireCore().acpContextAllowed(deviceId);
 
+    /** Whether the pairing a prepared call was judged under has changed since: an unpair, or a new pairing. */
+    const pairingMoved = (call: AppliedCall): boolean => call.guidanceEpoch !== undefined && requireCore().guidanceEpoch(call.deviceId) !== call.guidanceEpoch;
+
     /**
      * Whether guidance may still go with a call: the switch is on, and the consent it was prepared under has not changed since (an off and
      * on again of its own target, a pairing or an unpair while its receipt was written is a new consent, which the call was not judged
@@ -852,7 +863,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             }
             case "commit": {
                 // The pairing it was prepared under has changed since its receipt was written (an unpair, or a new pairing): it is not made.
-                if (call.guidanceEpoch !== undefined && requireCore().guidanceEpoch(call.deviceId) !== call.guidanceEpoch) {
+                if (pairingMoved(call)) {
                     throw new Error(PAIRING_CHANGED);
                 }
 
@@ -866,11 +877,22 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
                 // Like a clone, the call stays open until git ends (the receipt says it was cut off until then): the signed detail is the answer.
                 return (async () => {
-                    // Kept under the folder git runs in, so taking away that folder's cover (not only the repository's) stops it.
-                    const signal =
-                        command.worktree === undefined
-                            ? beginRun(call.callId, root)
-                            : await beginCommitInWorktree(worktreeLocks, command, () => JSON.parse(core.acpView()) as AcpView, (folder) => beginRun(call.callId, folder));
+                    // Kept under the folder git runs in, so taking away that folder's cover (not only the repository's) stops it. Registered inside the root's
+                    // lock: a restore, or the finishing or undoing of one, that holds it finishes first, and one that starts later finds this run.
+                    const signal = await beginCommitInRoot(
+                        worktreeLocks,
+                        command,
+                        () => JSON.parse(core.acpView()) as AcpView,
+                        (folder) => {
+                            // Judged again now that the lock is held: a commit that waited behind a restore or another run may have outlived an unpair, which clears
+                            // `unpairing` and aborts only the runs already registered, so one registering after it would reach git under a pairing that is gone.
+                            if (pairingMoved(call)) {
+                                throw new Error(PAIRING_CHANGED);
+                            }
+
+                            return beginRun(call.callId, folder);
+                        },
+                    );
 
                     if (signal === undefined) {
                         throw new Error(FOLDER_NOT_APPROVED);
@@ -1195,6 +1217,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     // The restores the app stopped in, by folder id, and the two ways out of one. Both are this window's alone: the page never reaches them. The person
     // is asked in a native dialog with Cancel as the default; what comes back is a fixed sentence with counts (`checkpoint-resume.ts`).
     local(LOCAL_CHANNEL.checkpointsInterrupted, async () => await interruptedRestores(requireCheckpoints(), JSON.parse(requireCore().acpView()) as AcpView));
+    // The folders whose latest copy was too large to make (the switch stays on and the next turn tries again): one top-level name at most, never a path.
+    local(LOCAL_CHANNEL.checkpointsTooLarge, () => tooLargeFolders(requireCheckpoints().tooLargeNow(), JSON.parse(requireCore().acpView()) as AcpView));
     local(LOCAL_CHANNEL.checkpointsResume, async (request) => {
         const outcome = await resumeRestore(
             { checkpoints: requireCheckpoints(), confirm: askNative, view: () => JSON.parse(requireCore().acpView()) as AcpView },

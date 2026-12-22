@@ -4,3 +4,8 @@ export { findHiddenText, hasHiddenText, showHidden, stripHiddenText } from "./hi
  * Utility exports
  */
 export { getRegionFromHeaders, isEURegion, isEURequest } from "./region";
+
+/**
+ * The one secret detector, shared by the backend and the clients. The import-only helpers stay on `./secret-redaction`.
+ */
+export { containsSecret, REDACTED, redactMultilineSecrets, redactSecrets } from "./secret-redaction";

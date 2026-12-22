@@ -86,7 +86,7 @@ export const HostPlan: FC<{ entries: HostPlanEntry[] }> = memo(({ entries }) => 
     const current = entries.find((entry) => entry.status === "in_progress");
 
     return (
-        <section aria-label={t`The agent's plan`} className="surface-raised mb-4 rounded-xl p-3">
+        <section aria-label={t`The agent's plan`} className="surface-flat mb-4 rounded-xl p-3">
             <h3 className="mb-2 text-xs font-medium text-gray-700 dark:text-gray-300">{t`Plan`}</h3>
             {/* Only the progress is spoken, so a change is announced without reading the whole list again. */}
             <span className="sr-only" role="status">

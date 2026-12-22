@@ -72,7 +72,7 @@ const SectionBar: FC = () => {
                                         aria-pressed={isPressed}
                                         className={cn(
                                             "@container/section text-muted-foreground hover:text-foreground focus-visible:ring-ring flex h-[30px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg text-[12.5px] font-medium tabular-nums focus-visible:ring-2 focus-visible:outline-none",
-                                            isPressed && "bg-surface-row-active surface-edge text-foreground",
+                                            isPressed && "bg-surface-row-active surface-hairline text-foreground",
                                         )}
                                         onClick={(event) => handleClick(key, event)}
                                         type="button"

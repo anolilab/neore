@@ -94,6 +94,19 @@ vi.mock("@/lib/lunora/crpc", () => {
                         };
                     }
 
+                    if (query.startsWith("delta")) {
+                        // A prompt that quotes lines of a file, found by a word inside the quoted lines.
+                        const quoted = "> `src/lib/a.ts`, lines 12-13, as viewed at 14:32:\n> const delta = 1;\n> const rows = 2;\n\nwhy two rows?";
+
+                        return {
+                            continueCursor: "",
+                            isDone: true,
+                            page: [
+                                { _id: "thread-3", relevantMessages: [{ _id: "message-11", order: 3, stepOrder: 0, text: quoted }], title: "Billing worker" },
+                            ],
+                        };
+                    }
+
                     const [id, text] = query.startsWith("beta")
                         ? ["message-7", "The beta cohort starts in May"]
                         : ["message-9", "We agreed on the alpha rollout date"];
@@ -139,7 +152,19 @@ vi.mock("@/lib/lunora/crpc", () => {
             return harness.meaning;
         },
         useCRPC: () => {
-            return { chat: { functions: { getPinnedThreads: pinned, searchMessages } }, source_control: { pr_threads: { findThreadsByReference } } };
+            return {
+                chat: {
+                    composite: {
+                        getResumableThreadIds: {
+                            queryOptions: () => {
+                                return { queryFn: skipToken, queryKey: ["resumable"] };
+                            },
+                        },
+                    },
+                    functions: { getPinnedThreads: pinned, searchMessages },
+                },
+                source_control: { pr_threads: { findThreadsByReference } },
+            };
         },
         useLunoraAuth: () => {
             return { isAuthenticated: true, isLoading: false };
@@ -333,6 +358,24 @@ describe("command palette message search", () => {
         expect(isBefore(title, messagesLabel)).toBe(true);
         expect(isBefore(title, hit)).toBe(true);
         expect(screen.getByText("Launch notes")).toBeTruthy();
+    });
+
+    it("keeps the hit of a prompt that quotes lines of a file out of analytics capture, and leaves an ordinary hit as it was", async () => {
+        renderPalette();
+
+        const input = await openPalette();
+
+        fireEvent.change(input, { target: { value: "alpha" } });
+
+        const ordinary = await screen.findByRole("option", { name: (name) => RESULT_TEXT.test(name) }, { timeout: 3000 });
+
+        expect(ordinary.className).not.toContain("ph-no-capture");
+
+        fireEvent.change(input, { target: { value: "delta" } });
+
+        const quoted = await screen.findByRole("option", { name: (name) => name.includes("const delta = 1;") }, { timeout: 3000 });
+
+        expect(quoted.className).toContain("ph-no-capture");
     });
 
     it("opens the hit's thread at the message", async () => {

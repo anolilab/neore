@@ -23,8 +23,14 @@ const AppSidebar: FC<
         content: ReactNode;
         footer?: ReactNode;
         header?: ReactNode;
+
+        /**
+         * Given, the sidebar sits under the chat shell's top bar: its rail starts below the bar with this as its top cluster, and the
+         * list and its handle start below it too. Absent, the rail and the list run the full height of the window.
+         */
+        railTop?: ReactNode;
     }
-> = ({ className, content, footer, header }) => {
+> = ({ className, content, footer, header, railTop }) => {
     const { t } = useLingui();
     const { isAnonymous } = useIsAnonymous();
     const isMobile = useMediaMatch(MOBILE_BREAKPOINT_QUERY);
@@ -32,16 +38,26 @@ const AppSidebar: FC<
 
     return (
         <>
-            <SidebarShortcut />
+            <SidebarShortcut top={railTop} />
             <Sidebar
-                className={cn("left-16 [--sidebar-offset:4rem] [&>div]:flex-row", className)}
+                className={cn("left-16 [--sidebar-offset:4rem] [&>div]:flex-row", railTop && "top-(--shell-top) h-[calc(100svh-var(--shell-top))]", className)}
                 collapsible="offcanvas"
                 data-focus-area="sidebar"
                 name="left"
-                rail={<SidebarRail className="in-data-[side=left]:left-[calc(var(--sidebar-width)+4.1rem)]" name="left" side="left" />}
+                rail={
+                    <SidebarRail
+                        className={cn(
+                            "in-data-[side=left]:left-[calc(var(--sidebar-width)+4.1rem)]",
+                            // Centred in the room under the bar.
+                            railTop && "top-[calc((100%+var(--shell-top))/2)]",
+                        )}
+                        name="left"
+                        side="left"
+                    />
+                }
                 variant="inset"
             >
-                <div className="bg-sidebar relative z-10 flex w-(--sidebar-width) flex-col rounded-l-xl">
+                <div className="bg-sidebar relative z-10 flex w-(--sidebar-width) flex-col rounded-l-xl max-md:min-h-0 max-md:flex-1">
                     {header && <SidebarHeader className="px-3 pt-3 pb-0 empty:hidden">{header}</SidebarHeader>}
                     {/* Room above the first group when there is no switcher above it. */}
                     <SidebarContent className="pt-2">

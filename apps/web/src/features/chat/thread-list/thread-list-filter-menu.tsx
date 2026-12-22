@@ -33,14 +33,12 @@ import { useThreadListUIStore } from "./stores/thread-list-ui-store";
 const ALL_CATEGORIES = "all";
 const CATEGORY_IDS = Object.keys(THREAD_CATEGORY_LABELS);
 
-const isSearchType = (value: unknown): value is "threads" | "messages" => value === "threads" || value === "messages";
-
 interface ThreadListFilterMenuProperties {
     /** Opens the "New group chat" dialog. The dialog lives outside this menu, which unmounts its content on close. */
     onNewGroupChat: () => void;
 }
 
-/** The dock's filter menu: what to search in, the category and tag filters, and the list-wide actions. */
+/** The dock's filter menu: the category and tag filters, and the list-wide actions. What to search in is the top bar's switch. */
 const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupChat }) => {
     const { i18n, t } = useLingui();
     const tags = useThreadTags() ?? [];
@@ -48,10 +46,8 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupCh
     const { isShared: isSharedView } = useSharedView();
     const {
         enterSelectionMode,
-        searchType,
         selectedCategory,
         selectedTagIds: rawSelectedTagIds,
-        setSearchType,
         setSelectedCategory,
         setSelectedTagIds,
         setShowManageTagsDialog,
@@ -60,10 +56,8 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupCh
         useShallow((state) => {
             return {
                 enterSelectionMode: state.enterSelectionMode,
-                searchType: state.searchType,
                 selectedCategory: state.selectedCategory,
                 selectedTagIds: state.selectedTagIds,
-                setSearchType: state.setSearchType,
                 setSelectedCategory: state.setSelectedCategory,
                 setSelectedTagIds: state.setSelectedTagIds,
                 setShowManageTagsDialog: state.setShowManageTagsDialog,
@@ -99,23 +93,7 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupCh
                 <TooltipContent>{t`Search filters`}</TooltipContent>
             </Tooltip>
             <DropdownMenuContent align="end" className="w-64" side="top" sideOffset={8}>
-                {!isSharedView && (
-                    <DropdownMenuGroup>
-                        <DropdownMenuLabel>{t`Search in`}</DropdownMenuLabel>
-                        <DropdownMenuRadioGroup
-                            onValueChange={(value) => {
-                                if (isSearchType(value)) {
-                                    setSearchType(value);
-                                }
-                            }}
-                            value={searchType}
-                        >
-                            <DropdownMenuRadioItem value="threads">{t`Threads`}</DropdownMenuRadioItem>
-                            <DropdownMenuRadioItem value="messages">{t`Messages`}</DropdownMenuRadioItem>
-                        </DropdownMenuRadioGroup>
-                    </DropdownMenuGroup>
-                )}
-                {/* The Mine list's filters and searches: the Shared view has nothing they would act on. */}
+                {/* The Mine list's filters: the Shared view has nothing they would act on. */}
                 {!isSharedView && (
                     <>
                         <DropdownMenuSub>

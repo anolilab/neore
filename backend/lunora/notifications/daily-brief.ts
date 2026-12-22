@@ -53,7 +53,7 @@ import {
 import { toRedactedNotificationViews } from "./functions";
 import { notify } from "./notify";
 import { sumMessageCosts } from "../agent/message-cost";
-import { DAILY_BRIEF_SKILL_KEY } from "../usage/activity-logic";
+import { DAILY_BRIEF_SKILL_KEY, reasoningOfUsage } from "../usage/activity-logic";
 import { scheduleReplyUsage } from "../usage/schedule";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -333,7 +333,7 @@ export const runDailyBrief = internalAction
         }
 
         let summary = "";
-        let usage: { costMicrodollars: number; tokens: number } | undefined;
+        let usage: { costMicrodollars: number; reasoningTokens?: number; tokens: number } | undefined;
 
         try {
             const result = await generateText({
@@ -351,6 +351,7 @@ export const runDailyBrief = internalAction
             usage = {
                 costMicrodollars: Math.round(sumMessageCosts(result.steps.map((step) => step.providerMetadata))?.microdollars ?? 0),
                 tokens: result.totalUsage.totalTokens ?? 0,
+                ...reasoningOfUsage(result.totalUsage),
             };
         } catch (error) {
             console.warn("[notifications/daily-brief] Model call failed, writing the counts instead:", error);

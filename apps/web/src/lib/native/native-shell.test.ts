@@ -211,3 +211,51 @@ describe("thread title fields under the shell's spellcheck=false", () => {
         },
     );
 });
+
+describe("native-shell.css shell bar drag region", () => {
+    // The rule that makes the bar stop being a drag region while a dialog is open.
+    const dialogRule = CSS.split("}")
+        .map((rule) => rule.split("{"))
+        .find(([selector, body]) => selector?.includes(":has(") && body?.includes("-webkit-app-region"));
+    const selector = (dialogRule?.[0] ?? "").replaceAll(WHITESPACE, " ").trim();
+
+    beforeEach(() => {
+        document.documentElement.dataset.native = "";
+        document.body.innerHTML = `<div data-shell-bar="" id="bar"></div><div id="host"></div>`;
+    });
+
+    afterEach(() => {
+        delete document.documentElement.dataset.native;
+        document.body.replaceChildren();
+    });
+
+    const barIsNoDrag = (): boolean => document.documentElement.querySelector(selector) !== null;
+    const host = (): Element => document.querySelector("#host") as Element;
+
+    it("finds the rule", () => {
+        expect(selector).toContain("[data-shell-bar]");
+    });
+
+    it("does not count a closed popup that stays mounted (data-closed, in a hidden positioner)", () => {
+        host().innerHTML = `<div hidden="" data-closed=""><div role="dialog" data-closed=""></div></div>`;
+
+        expect(barIsNoDrag()).toBe(false);
+    });
+
+    it("counts an open dialog and a plain role=dialog viewer", () => {
+        host().innerHTML = `<div role="dialog" data-open=""></div>`;
+
+        expect(barIsNoDrag()).toBe(true);
+
+        host().innerHTML = `<div role="alertdialog"></div>`;
+
+        expect(barIsNoDrag()).toBe(true);
+    });
+
+    it("does not apply outside the shell", () => {
+        delete document.documentElement.dataset.native;
+        host().innerHTML = `<div role="dialog"></div>`;
+
+        expect(barIsNoDrag()).toBe(false);
+    });
+});

@@ -3,10 +3,11 @@
  * on another site: nothing is registered or stored until the user confirms the
  * hosts, and the confirmed hosts travel with the flow to the grant.
  */
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { beginOAuthFlow, providerFailure } from "./begin-flow";
 import { OAuthError } from "./mcp-oauth";
+import type { ResourceMismatchKind } from "./mcp-oauth";
 
 const mocks = vi.hoisted(() => {
     return {
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => {
         registerClient: vi.fn(async () => {
             return { clientId: "dyn", tokenEndpointAuthMethod: "none" as const };
         }),
+        resourceMismatch: undefined as ResourceMismatchKind | undefined,
     };
 });
 
@@ -27,10 +29,18 @@ vi.mock("./mcp-oauth", async (importOriginal) => {
     return {
         ...actual,
         discoverOAuth: async (mcpUrl: string) => {
-            return { authorizationServer: mocks.authorizationServer, resource: mcpUrl };
+            return {
+                authorizationServer: mocks.authorizationServer,
+                resource: mcpUrl,
+                ...(mocks.resourceMismatch && { resourceMismatch: mocks.resourceMismatch }),
+            };
         },
         registerClient: mocks.registerClient,
     };
+});
+
+afterEach(() => {
+    mocks.resourceMismatch = undefined;
 });
 
 beforeAll(() => {
@@ -46,8 +56,9 @@ const NOTION = {
 
 const context = () => {
     const runMutation = vi.fn(async () => null);
+    const event = vi.fn();
 
-    return { ctx: { runMutation, user: { userId: "alice" } } as never, runMutation };
+    return { ctx: { log: { event }, runMutation, user: { userId: "alice" } } as never, event, runMutation };
 };
 
 const start = async (ctx: never, options: { kind: "connector" | "mcp"; trusted?: string[] }) =>
@@ -111,6 +122,27 @@ describe("beginOAuthFlow for a user's own server", () => {
         mocks.authorizationServer = NOTION;
 
         await expect(start(context().ctx, { kind: "connector" })).resolves.toMatchObject({ kind: "redirect" });
+    });
+
+    it("logs a `resource` mismatch from the protected-resource document and still signs in", async () => {
+        mocks.authorizationServer = NOTION;
+        mocks.resourceMismatch = "query";
+
+        const { ctx, event } = context();
+
+        await expect(start(ctx, { kind: "connector" })).resolves.toMatchObject({ kind: "redirect" });
+
+        expect(event).toHaveBeenCalledExactlyOnceWith("connectors.prm_resource_mismatch", { kind: "query" });
+    });
+
+    it("logs nothing when the document's `resource` matches", async () => {
+        mocks.authorizationServer = NOTION;
+
+        const { ctx, event } = context();
+
+        await start(ctx, { kind: "connector" });
+
+        expect(event).not.toHaveBeenCalled();
     });
 });
 

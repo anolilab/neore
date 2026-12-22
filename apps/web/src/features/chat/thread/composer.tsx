@@ -180,7 +180,7 @@ export const ComposerModeSwitcher: FC<{
                 <ToggleGroupItem
                     className={cn(
                         "text-muted-foreground hover:text-foreground h-6 gap-1.5 rounded-[9px] px-2 text-xs font-normal hover:bg-transparent aria-pressed:bg-transparent",
-                        "aria-pressed:surface-raised aria-pressed:text-foreground",
+                        "aria-pressed:surface-flat aria-pressed:text-foreground",
                     )}
                     key={id}
                     value={id}

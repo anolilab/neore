@@ -56,8 +56,10 @@ import useAllThreadsData from "@/features/chat/core/hooks/use-all-threads-data";
 import useCurrentModel from "@/features/chat/core/hooks/use-current-model";
 import { useThreadManager } from "@/features/chat/core/hooks/use-thread-manager";
 import { useCurrentThreadId, useThreadMetadata } from "@/features/chat/core/stores/thread-store-hooks";
+import { carriesFileQuote } from "@/features/chat/files/file-quote";
 import { errorCode } from "@/features/chat/guest-links/error-code";
 import { scrollToMessage } from "@/features/chat/thread/message-list";
+import { useResumableThreadIds } from "@/features/chat/thread-list/hooks/use-resumable-thread-ids";
 import useThreadHandlers from "@/features/chat/thread-list/hooks/use-thread-handlers";
 import type { ThreadState } from "@/features/chat/thread-list/lib/derived-sections";
 import { nextSnoozeWake, threadStateOf } from "@/features/chat/thread-list/lib/derived-sections";
@@ -199,6 +201,7 @@ interface Item {
     icon?: React.ReactNode;
     isCurrent?: boolean;
     isLinkedHit?: boolean;
+    isMasked?: boolean;
     isMeaningHit?: boolean;
     isMessageHit?: boolean;
     label: string;
@@ -256,6 +259,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
     const allThreadsData = useAllThreadsData(shouldQuery);
     const { deleteBranch, switchToBranch } = useThreadManager(shouldQuery);
     const { data: pinnedThreads } = useQuery(crpc.chat.functions.getPinnedThreads.queryOptions(shouldQuery ? {} : skipToken));
+    const resumableThreadIds = useResumableThreadIds(shouldQuery);
 
     // The palette's input text: message search follows it, and picking a project clears it.
     const [searchInput, setSearchInput] = useState("");
@@ -437,7 +441,6 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                     awaitingInput?: "approval" | "question";
                     lastReplyAt?: number;
                     lastUserMessageAt?: number;
-                    scheduled?: boolean;
                     snoozedUntil?: number;
                     status?: string;
                 };
@@ -452,7 +455,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                             awaitingInput: row.awaitingInput,
                             lastReplyAt: row.lastReplyAt,
                             lastUserMessageAt: row.lastUserMessageAt,
-                            scheduled: row.scheduled,
+                            scheduled: resumableThreadIds === undefined ? undefined : resumableThreadIds.has(threadId),
                             snoozedUntil: row.snoozedUntil,
                             // An archived thread counts as archived when its metadata says so, even if the row does not yet.
                             status: metadata?.status === "archived" || row.status === "archived" ? "archived" : (row.status ?? "active"),
@@ -856,6 +859,8 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                         detail: hit.threadTitle || t`Untitled Thread`,
                         icon: <CornerDownRightIcon aria-hidden="true" className="size-4" />,
                         isMessageHit: true,
+                        // A prompt that quotes lines of a file: the snippet is a cut of those lines, so the row is kept out of capture.
+                        isMasked: carriesFileQuote(hit.message.text),
                         label: buildMatchSnippet(hit.message.text, debouncedSearch),
                         onClick: () => handleOpenMessage(hit.threadId, hit.message),
                         value: `message-${hit.message._id}`,
@@ -1064,7 +1069,12 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                                             <CommandGroupLabel>{group.value}</CommandGroupLabel>
                                             <CommandCollection>
                                                 {(item: Item) => (
-                                                    <CommandItem key={item.value} onClick={item.onClick} value={item.value}>
+                                                    <CommandItem
+                                                        className={item.isMasked ? "ph-no-capture" : undefined}
+                                                        key={item.value}
+                                                        onClick={item.onClick}
+                                                        value={item.value}
+                                                    >
                                                         {item.icon}
                                                         <span className={item.isMessageHit ? "ml-2 line-clamp-2 flex-1 break-words" : "ml-2 flex-1"}>
                                                             {item.label}

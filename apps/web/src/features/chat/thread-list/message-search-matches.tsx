@@ -1,8 +1,10 @@
 import { useLingui } from "@lingui/react/macro";
+import cn from "@neore/ui/utils/cn";
 import { useRouter } from "@tanstack/react-router";
 import { CornerDownRightIcon } from "lucide-react";
 import type { FC } from "react";
 
+import { carriesFileQuote } from "@/features/chat/files/file-quote";
 import { scrollToMessage } from "@/features/chat/thread/message-list";
 
 import { useShownSearchQuery } from "./contexts/search-query-context";
@@ -52,7 +54,11 @@ const MessageSearchMatches: FC<MessageSearchMatchesProps> = ({ matches, threadId
                     <li key={match._id}>
                         <button
                             aria-label={t`Go to message: ${snippet}`}
-                            className="text-muted-foreground web:hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-ring/50 flex w-full min-w-0 items-start gap-1 rounded px-1.5 py-0.5 text-left text-xs outline-none focus-visible:ring-2"
+                            className={cn(
+                                "text-muted-foreground web:hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-ring/50 flex w-full min-w-0 items-start gap-1 rounded px-1.5 py-0.5 text-left text-xs outline-none focus-visible:ring-2",
+                                // A prompt that quotes lines of a file: the snippet is a cut of those lines, so the row is kept out of capture.
+                                carriesFileQuote(match.text ?? "") && "ph-no-capture",
+                            )}
                             onClick={() => handleOpen(match)}
                             type="button"
                         >

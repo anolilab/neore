@@ -3754,6 +3754,13 @@
           "optional": true,
           "unique": false
         },
+        "startFailure": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "\"agent_signed_out\""
+        },
         "status": {
           "kind": "union",
           "nullable": false,
@@ -22961,6 +22968,28 @@
               "optional": false,
               "unique": false,
               "fields": {
+                "code": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"agent_signed_out\""
+                },
+                "kind": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"start_failed\""
+                }
+              }
+            },
+            {
+              "kind": "object",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "fields": {
                 "command": {
                   "kind": "string",
                   "nullable": false,
@@ -37986,6 +38015,12 @@
         },
         "projectKey": {
           "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "reasoningTokens": {
+          "kind": "number",
           "nullable": false,
           "optional": true,
           "unique": false

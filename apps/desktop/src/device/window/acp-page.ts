@@ -10,9 +10,10 @@ import type { RegistryListing } from "../../acp/registry";
 import type { SignInStatus } from "../../acp/sign-in";
 import type { AcpConsent, AcpView, AcpWorktree, ImportSummary, NativeSessionView, PermissionView, SessionSnapshot, SessionSummary, ToolStatus } from "../../acp/types";
 import type { InterruptedRestore, ResumeAction } from "../checkpoint-resume";
+import type { TooLargeFolder } from "../checkpoints-too-large";
 import type { CleanupWindow } from "./api";
-import { restoreRows } from "./checkpoint-restores";
-import { checkpointsConfirmation, checkpointsLabel as checkpointsText } from "./checkpoints-text";
+import { newestOnly, restoreRows } from "./checkpoint-restores";
+import { checkpointsAvailable, checkpointsConfirmation, checkpointsLabel as checkpointsText, tooLargeNotice } from "./checkpoints-text";
 import type { CardAction } from "./cleanup-card";
 import { CLEANUP_EMPTY, cleanupActionKey, cleanupRows, cleanupSignature, parseCleanupDate } from "./cleanup-card";
 import { HooksPanelModel } from "./hooks-panel";
@@ -75,8 +76,10 @@ const state: {
     signIn: Record<string, { config: string; status: SignInStatus }>;
     /** The sign-in request running for an agent, by key: one at a time (`askSignIn`). */
     signInPending: Map<string, SignInRequest>;
+    /** The folders whose latest turn was too large to copy (`checkpointsTooLarge`), by folder id. */
+    tooLarge: Record<string, TooLargeFolder>;
     view: AcpView;
-} = { filesLast: {}, interrupted: {}, listings: [], reports: {}, requests: [], searchSerial: 0, sessions: [], signature: "", signIn: {}, signInPending: new Map(), view: { agents: [], consents: [], envNames: [] } };
+} = { filesLast: {}, interrupted: {}, listings: [], reports: {}, requests: [], searchSerial: 0, sessions: [], signature: "", signIn: {}, signInPending: new Map(), tooLarge: {}, view: { agents: [], consents: [], envNames: [] } };
 
 const showError = (error: unknown): void => {
     $("acp-error").textContent = String(error instanceof Error ? error.message : error).replace(IPC_PREFIX, "");
@@ -490,15 +493,34 @@ const deleteCheckpoints = (folder: Pick<AcpConsent, "folderId" | "folderLabel">)
     });
 };
 
-/** Reads the restores the app stopped in, and draws the folders again when they changed. Not through `guarded`: it must not clear a message the person has not read. */
-const refreshInterrupted = async (): Promise<void> => {
-    const found = await globalThis.neoreDevice.checkpointsInterrupted();
+/**
+ * Reads the restores the app stopped in, and draws the folders again when they changed. Not through `guarded`: it must not clear a message the person
+ * has not read. Overlapping reads (a change event while the person's own finish refreshes) keep the newest answer only.
+ */
+const refreshInterrupted = newestOnly(
+    async () => await globalThis.neoreDevice.checkpointsInterrupted(),
+    (found) => {
+        if (JSON.stringify(found) === JSON.stringify(state.interrupted)) {
+            return;
+        }
 
-    if (JSON.stringify(found) !== JSON.stringify(state.interrupted)) {
         state.interrupted = found;
         renderFolders();
-    }
-};
+    },
+);
+
+/** Reads which folders' latest turn was too large to copy, and draws the folders again when that changed. Same rules as {@link refreshInterrupted}. */
+const refreshTooLarge = newestOnly(
+    async () => await globalThis.neoreDevice.checkpointsTooLarge(),
+    (found) => {
+        if (JSON.stringify(found) === JSON.stringify(state.tooLarge)) {
+            return;
+        }
+
+        state.tooLarge = found;
+        renderFolders();
+    },
+);
 
 /**
  * Finishes or undoes a restore the app stopped in. The main process asks the person (a native question, Cancel by default) and answers with one
@@ -569,11 +591,18 @@ const renderFolders = (): void => {
                 const checkpointsBox = document.createElement("input");
                 const checkpointsLabel = document.createElement("label");
 
+                // eslint-disable-next-line n/no-unsupported-features/node-builtins -- this is a page in a window, not Node: it has `navigator`
+                const available = checkpointsAvailable(navigator.userAgent);
+
                 checkpointsBox.type = "checkbox";
-                checkpointsBox.checked = view.folderFeatures?.[folder.folderId]?.checkpoints === true;
-                checkpointsBox.addEventListener("change", () => setFolderFeature("checkpoints", folder.folderId, checkpointsConfirmation(folder.folderLabel), checkpointsBox.checked));
-                checkpointsLabel.append(checkpointsBox, checkpointsText(checkpointsBox.checked));
-                checkpointsLabel.setAttribute("aria-label", `Checkpoints for ${folder.folderPath}, ${checkpointsBox.checked ? "on" : "off"}`);
+                checkpointsBox.checked = available && view.folderFeatures?.[folder.folderId]?.checkpoints === true;
+                checkpointsBox.disabled = !available;
+
+                const switchWord = checkpointsBox.checked ? "on" : "off";
+
+                checkpointsBox.addEventListener("change", () => setFolderFeature("checkpoints", folder.folderId, checkpointsConfirmation(folder.folderLabel, available), checkpointsBox.checked));
+                checkpointsLabel.append(checkpointsBox, checkpointsText(checkpointsBox.checked, available));
+                checkpointsLabel.setAttribute("aria-label", `Checkpoints for ${folder.folderPath}, ${available ? switchWord : "not available on Windows"}`);
 
                 const row = item(folder.folderPath);
 
@@ -593,8 +622,11 @@ const renderFolders = (): void => {
                     ),
                 );
 
+                const tooLarge = state.tooLarge[folder.folderId];
+
                 return [
                     row,
+                    ...tooLarge === undefined ? [] : [item(tooLargeNotice(tooLarge.directory))],
                     ...stopped,
                     ...(view.worktrees ?? [])
                         .filter((worktree) => worktree.folderId === folder.folderId)
@@ -1712,7 +1744,7 @@ export const initAcp = async (): Promise<void> => {
 
     globalThis.neoreDevice.onAcpChanged(async () => {
         try {
-            await Promise.all([refreshRequests(), refreshSessions(), refreshReports(), refreshCleanup(), refreshInterrupted()]);
+            await Promise.all([refreshRequests(), refreshSessions(), refreshReports(), refreshCleanup(), refreshInterrupted(), refreshTooLarge()]);
         } catch (error) {
             showError(error);
         }
@@ -1722,7 +1754,7 @@ export const initAcp = async (): Promise<void> => {
         state.view = await globalThis.neoreDevice.acpView();
         state.filesLast = await globalThis.neoreDevice.hostFilesLast();
         renderAgents();
-        await Promise.all([refreshRequests(), refreshSessions(), refreshReports(), refreshCleanup(), refreshInterrupted()]);
+        await Promise.all([refreshRequests(), refreshSessions(), refreshReports(), refreshCleanup(), refreshInterrupted(), refreshTooLarge()]);
     });
 
     // The window comes back to the front: "Last viewed from the app" may have moved while it was behind. Not through `guarded`, which

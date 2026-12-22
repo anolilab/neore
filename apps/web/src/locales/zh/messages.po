@@ -804,6 +804,11 @@ msgstr "{0} / {MAX_TERMS} 个词语"
 msgid "{0} of {maxReferences} selected"
 msgstr "已选择 {0}/{maxReferences} 个"
 
+#. placeholder {0}: selection.size
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "{0} of {total} selected"
+msgstr "已选择 {0} / {total}"
+
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.deviceName
 #. placeholder {2}: offer.folderLabel
@@ -941,6 +946,10 @@ msgstr "{address}：{reason}"
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "{agentLabel} on {repo}"
 msgstr "{repo} 上的 {agentLabel}"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
+msgstr "{agentName} 已在 {computerName} 上退出登录。请在该电脑上打开 Neore，并在“设备”中登录。"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
@@ -1589,6 +1598,10 @@ msgstr "{requestCount} 次请求"
 msgid "{requestNoun} views"
 msgstr "{requestNoun}视图"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "{restored, plural, one {# file restored} other {# files restored}}"
+msgstr "{restored, plural, other {已恢复 # 个文件}}"
+
 #: src/components/settings/settings-search.tsx
 msgid "{resultCount, plural, one {# result} other {# results}}"
 msgstr "{resultCount, plural, other {# 条结果}}"
@@ -1648,6 +1661,10 @@ msgstr "{shown}。{queuedNote}"
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "{skipped, plural, one {# file could not be imported and was} other {# files could not be imported and were}} left out"
 msgstr "{skipped, plural, other {有 # 个文件无法导入，已被跳过}}"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "{skipped, plural, one {# file skipped} other {# files skipped}}"
+msgstr "{skipped, plural, other {已跳过 # 个文件}}"
 
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "{skipped, plural, one {# file} other {# files}} could not be included in the export"
@@ -2375,6 +2392,10 @@ msgstr "来自 Neore 的分享页面。"
 msgid "A passcode keeps this chat closed to anyone using a browser you are already signed in to. It is not end-to-end encryption: the service can still read the chat. If you forget the passcode, the only way out is to delete the chat."
 msgstr "口令可防止任何使用你已登录浏览器的人打开此聊天。这不是端到端加密：服务仍可读取聊天内容。如果忘记口令，唯一的办法是删除此聊天。"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "A path lies outside the shared folder, so the restore was refused."
+msgstr "有路径位于共享文件夹之外，因此恢复已被拒绝。"
+
 #: src/features/workflow/components/nodes/text-node.tsx
 msgid "A placeholder or @mention outside quotes is read as null here, so this error may come from it until a run fills it in"
 msgstr "引号外的占位符或 @提及 在此处会被读作 null，因此在运行填入之前，此错误可能由它引起"
@@ -2431,6 +2452,10 @@ msgstr "正在生成回复。请在完成后再发送消息。"
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A reply that used memories shows a \"Memories used\" list, so you can see exactly what it was given."
 msgstr "使用了记忆的回复会显示“已使用的记忆”列表，方便你查看它获得了哪些内容。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "A restore of this chat was interrupted. Finish this on your computer."
+msgstr "此聊天的一次恢复被中断。请在你的电脑上完成。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A routed or mentioned turn has at most three speakers. A parallel turn has up to four answers and a synthesis, and a debate runs up to three rounds."
@@ -2547,6 +2572,10 @@ msgstr "需要你批准的工具会以卡片形式暂停本轮。只有所有者
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "A tool you typed was not added. Add it or clear the field first."
 msgstr "你输入的工具尚未添加。请先添加它或清空输入框。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "A turn, a commit or another restore is running on this chat. Try again when it ends."
+msgstr "此聊天正在进行一个回合、一次提交或另一次恢复。请在结束后重试。"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "A unique webhook URL and secret will be generated when you create this trigger. Use the URL as the target for external services (Zapier, n8n, your own code, etc.)."
@@ -4304,6 +4333,10 @@ msgstr "此组合键已被其他操作使用，因此不会运行该命令。请
 msgid "Another assistant"
 msgstr "其他助手"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Another session of this folder is running. Stop it, then try again."
+msgstr "此文件夹的另一个会话正在运行。请先停止它，然后重试。"
+
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Another snapshot link was being made at the same time. Try again."
 msgstr "同时正在创建另一个快照链接。请重试。"
@@ -5460,6 +5493,11 @@ msgstr "Azure 门户 → 你的 OpenAI 资源 → 密钥和终结点。加密存
 msgid "Back"
 msgstr "返回"
 
+#: src/features/layout/components/native-nav.tsx
+msgctxt "history navigation"
+msgid "Back"
+msgstr "后退"
+
 #: src/features/connection/components/offline-banner.tsx
 msgid "Back online"
 msgstr "已恢复在线"
@@ -6490,6 +6528,7 @@ msgstr "加拿大"
 #: src/features/auth/components/team/leave-team-dialog.tsx
 #: src/features/auth/components/team/team-settings-dialog.tsx
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
 #: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
 #: src/features/chat/forward/forward-dialog.tsx
@@ -6857,6 +6896,10 @@ msgstr "已由管理员更改"
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Changed on {hostLabel}"
 msgstr "已在 {hostLabel} 上更改"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Changed since this turn"
+msgstr "自此回合以来已更改"
 
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "Changes from the last refinement"
@@ -7329,6 +7372,10 @@ msgstr "为你的镜头选择相机系统"
 msgid "Choose the project's folder, or type a path."
 msgstr "选择项目文件夹，或输入路径。"
 
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "Choose which files to put back as they were before this message was sent."
+msgstr "选择要恢复到发送此消息之前状态的文件。"
+
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Choose which files to show and add to. New uploads go into the collection you pick."
 msgstr "选择要显示的文件以及添加到哪里。新上传的文件会放进你选择的集合。"
@@ -7684,6 +7731,7 @@ msgstr "你的电脑正在克隆，可能需要一分钟。"
 #: src/features/admin/components/user-sessions-dialog.tsx
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/canvas/pdf-preview-panel.tsx
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
 #: src/features/chat/files/host-file-panel.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-clone.tsx
@@ -7748,7 +7796,6 @@ msgstr "关闭提示词优化"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
-#: src/features/chat/thread-list/search-bar.tsx
 msgid "Close search"
 msgstr "关闭搜索"
 
@@ -7763,6 +7810,7 @@ msgid "Close the document open in another chat to view this one."
 msgstr "请关闭在其他聊天中打开的文档，以查看此文档。"
 
 #: src/features/chat/files/files-tab.tsx
+#: src/features/chat/host/host-quote-chips.tsx
 msgid "Close the open document to view this file in the panel."
 msgstr "请先关闭已打开的文档，再在面板中查看此文件。"
 
@@ -7964,6 +8012,7 @@ msgstr "通过共享的 AI 工作流协作。"
 
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 #: ../../packages/ui/src/components/sidebar.tsx
+#: src/features/layout/components/shell-rail-top.tsx
 #: src/features/workflow/components/canvas/workflow-toolbar.tsx
 #: src/features/workflow/components/nodes/group-node.tsx
 msgid "Collapse"
@@ -11354,6 +11403,7 @@ msgstr "委派的{0}工作在此模型上运行。"
 #: src/features/auth/components/settings/api-key/api-key-cell.tsx
 #: src/features/auth/components/settings/api-key/api-key-delete-dialog.tsx
 #: src/features/auth/components/settings/passkey/passkey-cell.tsx
+#: src/features/chat/checkpoints/restore-copy.ts
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/develop/components/draft-comment-card.tsx
@@ -14367,6 +14417,7 @@ msgid "Exited with code {0}"
 msgstr "已退出，退出码 {0}"
 
 #: ../../packages/ui/src/components/sidebar.tsx
+#: src/features/layout/components/shell-rail-top.tsx
 #: src/features/workflow/components/nodes/group-node.tsx
 msgid "Expand"
 msgstr "展开"
@@ -15976,6 +16027,10 @@ msgstr "文件“{fileName}”已成功删除"
 msgid "File access and AI-powered universal search across work apps"
 msgstr "跨工作应用的文件访问和 AI 驱动的通用搜索"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "File checkpoints are not turned on for this folder."
+msgstr "此文件夹未启用文件检查点。"
+
 #. placeholder {0}: shown.title
 #: src/features/chat/thread/composer-project-hint.tsx
 msgid "File in {0}"
@@ -16087,9 +16142,21 @@ msgstr "找到的文件"
 msgid "Files not imported"
 msgstr "未导入的文件"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Files partly restored to before this message"
+msgstr "文件已部分恢复到此消息之前的状态"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Files restored to before this message"
+msgstr "文件已恢复到此消息之前的状态"
+
 #: src/features/chat/files/files-notice.tsx
 msgid "Files that often hold keys or passwords are listed but never opened."
 msgstr "常包含密钥或密码的文件会显示在列表中，但绝不会被打开。"
+
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "Files that would change"
+msgstr "将被更改的文件"
 
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Files:"
@@ -16620,6 +16687,11 @@ msgstr "格式化会改变值"
 #: src/features/chat/forward/forward-selection-bar.tsx
 msgid "Forward"
 msgstr "转发"
+
+#: src/features/layout/components/native-nav.tsx
+msgctxt "history navigation"
+msgid "Forward"
+msgstr "前进"
 
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "Forward to a new chat"
@@ -17291,6 +17363,10 @@ msgstr "Git 未能在规定时间内完成。"
 msgid "Git is not installed on this computer."
 msgstr "这台电脑上没有安装 Git。"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Git was not found on your computer, so files cannot be restored."
+msgstr "在你的电脑上找不到 Git，因此无法恢复文件。"
+
 #: src/features/appearance/components/appearance-controls.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
@@ -17421,6 +17497,7 @@ msgstr "上一页"
 msgid "Go to Prompts"
 msgstr "前往提示词"
 
+#: src/features/chat/host/host-quote-chips.tsx
 #: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 msgid "Go to reply"
 msgstr "转到回复"
@@ -21628,6 +21705,10 @@ msgstr "正在 {baseUrl} 查找 Ollama…"
 msgid "Looking for your computers…"
 msgstr "正在查找你的电脑…"
 
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "Looking up what would change…"
+msgstr "正在查找将发生的更改…"
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Looking..."
 msgstr "正在查找..."
@@ -22493,7 +22574,7 @@ msgstr "输入消息..."
 
 #: src/components/command-palette.tsx
 #: src/features/chat/sharing/shared-thread-page.tsx
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/chat/thread-list/search-type-switch.tsx
 msgid "Messages"
 msgstr "消息"
 
@@ -24016,7 +24097,7 @@ msgid "New thread"
 msgstr "新建对话"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/thread-list-dock.tsx
+#: src/features/chat/thread-list/new-thread-button.tsx
 msgid "New Thread"
 msgstr "新建对话"
 
@@ -24436,6 +24517,10 @@ msgstr "这里还没有文件。"
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "No files in your knowledge base yet. Upload documents above to get started."
 msgstr "你的知识库中还没有文件。在上方上传文档即可开始。"
+
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "No files would change."
+msgstr "没有文件会被更改。"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "No focal length selected"
@@ -25538,6 +25623,10 @@ msgstr "本机上的 Ollama 或 LM Studio，由你的浏览器调用。仅支持
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "On {0}"
 msgstr "{0}"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "On disk, but in no saved state"
+msgstr "在磁盘上，但不在任何已保存的状态中"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "On this computer"
@@ -26932,6 +27021,10 @@ msgstr "用你自己的 API 密钥替代默认的 AI 提供商。你的密钥将
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Override the default search and retrieval providers with your own API keys for web search and URL content extraction."
 msgstr "用你自己的 API 密钥替代默认的搜索和检索提供商，用于网络搜索和 URL 内容提取。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Overwrite"
+msgstr "覆盖"
 
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "Overwrite with mine"
@@ -29131,17 +29224,30 @@ msgstr "引用"
 msgid "Quote Card"
 msgstr "引言卡片"
 
+#: src/features/chat/files/file-quote-bar.tsx
+msgid "Quote in message"
+msgstr "引用到消息中"
+
 #: src/features/chat/thread/text-selection-menu.tsx
 msgid "Quote in reply"
 msgstr "引用到回复"
+
+#: src/features/chat/files/use-file-quote-messages.ts
+msgid "Quote up to {maxLines} lines or {maxKiB} KiB at a time. Select less and try again."
+msgstr "一次最多可引用 {maxLines} 行或 {maxKiB} KiB。请缩小选择范围后重试。"
 
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "Quoted diff lines will be shortened to fit; your comments are sent in full."
 msgstr "被引用的差异行将缩短以适应；你的评论会完整发送。"
 
+#: src/features/chat/files/file-quote-bar.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
 msgid "Quoted in composer"
 msgstr "已引用到输入框"
+
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "Quotes in your message"
+msgstr "你的消息中的引用"
 
 #: src/lib/model-descriptions.ts
 msgid "Qwen's advanced instruct LLM"
@@ -29608,6 +29714,10 @@ msgstr "Recraft V4 Pro — 面向品牌系统和生产级工作流的真正视�
 #: src/lib/model-descriptions.ts
 msgid "Recraft's text-to-image model with long text generation, vector art, and brand-style images"
 msgstr "Recraft 的文生图模型，支持长文本生成、矢量图和品牌风格图像"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Recreate"
+msgstr "重新创建"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Rectangle"
@@ -30161,6 +30271,10 @@ msgstr "移除排队的消息 {0}"
 msgid "Remove queued message {position}"
 msgstr "移除排队消息 {position}"
 
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "Remove quote"
+msgstr "移除引用"
+
 #: src/features/workflow/components/nodes/character-ref-node.tsx
 msgid "Remove reference image"
 msgstr "移除参考图像"
@@ -30658,6 +30772,15 @@ msgstr "恢复"
 msgid "Restore all"
 msgstr "全部恢复"
 
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "Restore files"
+msgstr "恢复文件"
+
+#: src/features/chat/checkpoints/restore-files-action.tsx
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "Restore files to before this turn"
+msgstr "将文件恢复到此回合之前的状态"
+
 #: src/features/pages/components/page-version-panel.tsx
 msgid "Restore this version"
 msgstr "恢复此版本"
@@ -30688,6 +30811,14 @@ msgstr "已恢复 {restored} 个"
 #: src/features/prompts/components/prompt-history-dialog.tsx
 msgid "Restored to version {0}"
 msgstr "已恢复到版本 {0}"
+
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
+msgid "Restoring files…"
+msgstr "正在恢复文件…"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Restoring puts files back. Commands the agent ran are not undone, and a commit the agent made stays."
+msgstr "恢复只会还原文件。代理已运行的命令不会被撤销，代理所做的提交也会保留。"
 
 #: src/features/prompts/components/prompt-history-dialog.tsx
 msgid "Restoring..."
@@ -31805,7 +31936,6 @@ msgstr "搜索"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/thread-list-dock.tsx
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Search"
 msgstr "搜索"
@@ -31834,6 +31964,10 @@ msgstr "根据你账户的模型规则，按含义搜索不可用，因此未列
 #: src/features/admin/components/users-management-card.tsx
 msgid "Search by name or email..."
 msgstr "按名称或邮箱搜索..."
+
+#: src/features/chat/thread-list/search-bar.tsx
+msgid "Search chats"
+msgstr "搜索聊天"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "Search columns..."
@@ -31890,7 +32024,7 @@ msgstr "搜索太空探索的最新消息"
 msgid "Search GitHub repositories and code"
 msgstr "搜索 GitHub 仓库和代码"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/chat/thread-list/search-type-switch.tsx
 msgid "Search in"
 msgstr "搜索范围"
 
@@ -31911,12 +32045,12 @@ msgid "Search message content..."
 msgstr "搜索消息内容..."
 
 #: src/features/chat/thread-list/thread-list-dock.tsx
-msgid "Search messages"
-msgstr "搜索消息"
+#~ msgid "Search messages"
+#~ msgstr "搜索消息"
 
 #: src/features/chat/thread-list/thread-list-dock.tsx
-msgid "Search messages ({focusSearchShortcut})"
-msgstr "搜索消息（{focusSearchShortcut}）"
+#~ msgid "Search messages ({focusSearchShortcut})"
+#~ msgstr "搜索消息（{focusSearchShortcut}）"
 
 #: ../../packages/ui/src/components/ai-elements/mic-selector.tsx
 msgid "Search microphones..."
@@ -32016,12 +32150,12 @@ msgid "Search settings..."
 msgstr "搜索设置..."
 
 #: src/features/chat/thread-list/thread-list-dock.tsx
-msgid "Search shared chats"
-msgstr "搜索共享聊天"
+#~ msgid "Search shared chats"
+#~ msgstr "搜索共享聊天"
 
 #: src/features/chat/thread-list/thread-list-dock.tsx
-msgid "Search shared chats ({focusSearchShortcut})"
-msgstr "搜索共享聊天 ({focusSearchShortcut})"
+#~ msgid "Search shared chats ({focusSearchShortcut})"
+#~ msgstr "搜索共享聊天 ({focusSearchShortcut})"
 
 #: src/features/chat/thread-list/search-bar.tsx
 msgid "Search shared chats by title or owner"
@@ -32065,18 +32199,17 @@ msgid "Search thread titles and summaries"
 msgstr "搜索对话标题和摘要"
 
 #: src/features/chat/thread-list/search-bar.tsx
-msgid "Search thread titles..."
-msgstr "搜索对话标题..."
+#~ msgid "Search thread titles..."
+#~ msgstr "搜索对话标题..."
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/thread-list-dock.tsx
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Search threads"
 msgstr "搜索对话"
 
 #: src/features/chat/thread-list/thread-list-dock.tsx
-msgid "Search threads ({focusSearchShortcut})"
-msgstr "搜索对话（{focusSearchShortcut}）"
+#~ msgid "Search threads ({focusSearchShortcut})"
+#~ msgstr "搜索对话（{focusSearchShortcut}）"
 
 #: src/components/command-palette.tsx
 msgid "Search threads, navigate, or perform actions..."
@@ -32428,6 +32561,14 @@ msgstr "已选{requestNoun}"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Selected account"
 msgstr ""
+
+#: src/features/chat/files/file-quote-bar.tsx
+msgid "Selected line {startLine}"
+msgstr "已选中第 {startLine} 行"
+
+#: src/features/chat/files/file-quote-bar.tsx
+msgid "Selected lines {startLine}-{endLine}"
+msgstr "已选中第 {startLine}-{endLine} 行"
 
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Selected reference"
@@ -33152,6 +33293,10 @@ msgstr "显示所有任务"
 #: ../../packages/chat-ui/src/chat/page-context-chip.tsx
 msgid "Show attached content"
 msgstr "显示附加内容"
+
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "Show file"
+msgstr "显示文件"
 
 #: src/features/chat/thread/composer-followup-suggestions.tsx
 msgid "Show follow-up suggestions"
@@ -36511,6 +36656,10 @@ msgstr "无法在此读取该仓库的地址。分支已推送。"
 msgid "That request is no longer waiting."
 msgstr "该请求已不再等待处理。"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "That request was not valid. Close this and try again."
+msgstr "该请求无效。请关闭后重试。"
+
 #: src/features/chat/host/host-options.tsx
 msgid "that session no longer exists"
 msgstr "该会话已不存在"
@@ -36617,6 +36766,14 @@ msgstr "智能体已结束，但未给出指南。请重新撰写。"
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "智能体正在完成一项浏览器操作，可能需要一分钟以上。请稍后再试。"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "The agent is not available."
+msgstr "智能体不可用。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "The agent is signed out. Open the device settings to sign it in."
+msgstr "智能体已退出登录。请打开设备设置进行登录。"
+
 #: src/features/chat/files/files-notice.tsx
 msgid "The agent is starting"
 msgstr "智能体正在启动"
@@ -36656,6 +36813,10 @@ msgstr "智能体未更改任何文件。"
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent on your computer is reading the change…"
 msgstr "你电脑上的智能体正在读取此变更…"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
+msgstr "代理仍然记得整个对话，包括之后的回合。你的下一条消息会告知它文件已被恢复。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent's browser closed while the page loaded."
@@ -37028,6 +37189,10 @@ msgstr "描述未保存：{hostLabel} 已将其截短，因此无法从这里发
 msgid "The desktop app is too old"
 msgstr "桌面应用版本过旧"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The desktop app on your computer is too old for this. Update it, then try again."
+msgstr "你电脑上的桌面应用版本过旧，无法执行此操作。请更新后重试。"
+
 #: src/features/download/components/download-page.tsx
 msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."
 msgstr "桌面应用支持 macOS、Windows 和 Linux。安装包附在 GitHub 上的桌面版发布中，发布后会在那里显示。"
@@ -37151,6 +37316,10 @@ msgstr "文件保留在你的电脑上，因此只有 Neore 桌面应用才能�
 msgid "The files view is off for this folder"
 msgstr "此文件夹的文件视图已关闭"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The files were not recorded before this turn."
+msgstr "此回合之前没有记录文件。"
+
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "The filters and the signature come from the event. Only the provider's own deliveries for it run."
 msgstr "筛选条件和签名来自事件。只有提供方自己的相关投递才会运行。"
@@ -37162,6 +37331,10 @@ msgstr "每轮对话的最终文本都会像其他聊天一样保存到你的聊
 #: src/features/chat/group/group-mode-options.tsx
 msgid "The first two other participants debate, for and against, in list order."
 msgstr "按列表顺序，其他参与者中的前两位分别持正方和反方进行辩论。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The folder changed since the list was made. Check again."
+msgstr "自创建列表以来文件夹已发生变化。请重新检查。"
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The folder for worktrees could not be made."
@@ -37331,6 +37504,10 @@ msgstr "你当前设置的按键。"
 msgid "The last deletion request failed. You can request it again."
 msgstr "上次删除请求失败。你可以再次请求。"
 
+#: src/features/chat/files/use-file-quote-messages.ts
+msgid "The last line is cut off in this preview, so it cannot be quoted. Select the lines above it."
+msgstr "此预览中的最后一行被截断，无法引用。请选择它上面的行。"
+
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "the last time"
 msgstr "登录"
@@ -37362,6 +37539,10 @@ msgstr "链接可能有误，或者所有者已将该对话设为私有或删除
 #: src/features/pages/components/public-page-view.tsx
 msgid "The link may be wrong, or its owner has unpublished or deleted the page."
 msgstr "链接可能有误，或者所有者已取消发布或删除该页面。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The list is not available any more. Try again."
+msgstr "该列表已不可用。请重试。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The live view could not be opened."
@@ -37720,6 +37901,14 @@ msgstr "请求在到达 {hostLabel} 之前就被拒绝。未做任何更改。"
 msgid "The resource endpoint from Keys and Endpoint — *.openai.azure.com or *.cognitiveservices.azure.com."
 msgstr "“密钥和终结点”中的资源终结点：*.openai.azure.com 或 *.cognitiveservices.azure.com。"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The restore did not run. Try again."
+msgstr "恢复未执行。请重试。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The result is not available. Check your files before trying again."
+msgstr "结果不可用。重试前请先检查你的文件。"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "The retry is taking longer than expected"
 msgstr "重试耗时比预期更长"
@@ -37740,6 +37929,14 @@ msgstr "规则文件夹中还有 {0, plural, other {# 个}}文件未在此列表
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The run goes where you chose: a new chat each time, the same chat as before, or the same chat with a fresh context."
 msgstr "运行将按你的选择进行：每次新建聊天、沿用之前的聊天，或沿用同一聊天但使用全新上下文。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The saved state for this turn has expired."
+msgstr "此回合的已保存状态已过期。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "The saved state for this turn is gone."
+msgstr "此回合的已保存状态已不存在。"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "The screenshot could not be saved."
@@ -37929,6 +38126,10 @@ msgstr "没有可显示的项目。"
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There are too many worktrees; remove one first."
 msgstr "工作树太多了，请先删除一个。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "There is no saved state for this turn."
+msgstr "此回合没有已保存的状态。"
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There is not enough free disk space for another worktree."
@@ -38241,6 +38442,10 @@ msgstr "此聊天太长，无法复制。"
 msgid "This chat is too long to share as a snapshot."
 msgstr "此聊天过长，无法作为快照分享。"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
+msgstr "此聊天现在运行在与已保存状态不同的文件夹或电脑上，因此无法在此恢复。"
+
 #: src/features/chat/header/commit-reasons.ts
 msgid "This chat was locked or removed before the computer took the commit."
 msgstr "在电脑接收该提交之前，此聊天已被锁定或删除。"
@@ -38252,6 +38457,10 @@ msgstr "未找到此聊天。"
 #: src/features/chat/host/host-clone.tsx
 msgid "This chat's computer cannot clone repositories."
 msgstr "此聊天所用的电脑无法克隆代码仓库。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "This chat's computer cannot restore files from here."
+msgstr "此聊天所在的电脑无法从这里恢复文件。"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "This check can no longer be read here."
@@ -38296,6 +38505,10 @@ msgstr "此验证码无效或已被使用。请重新运行 `neore login --devic
 #: src/features/auth/components/device-approval.tsx
 msgid "This code was opened with a different account. Sign in with that account, or run `neore login --device` or `neore-host pair` again."
 msgstr "此验证码是用其他账户打开的。请使用该账户登录，或重新运行 `neore login --device` 或 `neore-host pair`。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "This coding session has ended."
+msgstr "此编码会话已结束。"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "This collection is shared with you by a member of your organization. You can attach it to chats and projects; only its owner can change its files."
@@ -39090,6 +39303,10 @@ msgstr "此工作树已保留"
 msgid "Thorough"
 msgstr "深入"
 
+#: src/features/chat/files/use-file-quote-messages.ts
+msgid "Those lines could not be quoted."
+msgstr "无法引用这些行。"
+
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 msgid "Thought for a few seconds"
 msgstr "思考了几秒钟"
@@ -39211,7 +39428,7 @@ msgstr "对话将在 {0} 后自动删除"
 #: src/components/command-palette.tsx
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/chat/thread-list/search-type-switch.tsx
 msgid "Threads"
 msgstr "对话"
 
@@ -39405,6 +39622,7 @@ msgid "Toggle right sidebar ({0})"
 msgstr "切换右侧边栏（{0}）"
 
 #: ../../packages/ui/src/components/sidebar.tsx
+#: src/features/layout/components/shell-rail-top.tsx
 msgid "Toggle Sidebar"
 msgstr "切换侧边栏"
 
@@ -39498,6 +39716,10 @@ msgstr "更改过于频繁，请稍后重试。"
 #: src/features/chat/thread/sandbox-files.tsx
 msgid "too many files"
 msgstr "文件过多"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Too many files changed to list here (more than 200)."
+msgstr "更改的文件过多，无法在此列出（超过 200 个）。"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Too many files to name in one question. Pick fewer agents."
@@ -39942,6 +40164,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/browser-live-view/browser-live-view.tsx
+#: src/features/chat/checkpoints/restore-files-dialog.tsx
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/header/direct-commit.tsx
@@ -43418,6 +43641,10 @@ msgstr "你的电脑会将其克隆为 {folderLabel} 内的新文件夹，智能
 msgid "Your computer did not accept the account guidance for this message. Check that sharing is on in the Neore app there, then send again."
 msgstr "你的电脑没有接受这条消息的账户指引。请在该电脑上的 Neore 应用中确认已开启共享，然后重新发送。"
 
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Your computer did not answer. Check that the desktop app is open, then try again."
+msgstr "你的电脑没有响应。请确认桌面应用已打开，然后重试。"
+
 #: src/features/chat/host/host-clone.tsx
 msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."
 msgstr "你的电脑正在克隆一个代码仓库。一次只能克隆一个：完成后请重试。"
@@ -43425,6 +43652,10 @@ msgstr "你的电脑正在克隆一个代码仓库。一次只能克隆一个：
 #: src/features/chat/host/host-send-errors.ts
 msgid "Your computer is busy. Try again in a moment."
 msgstr "你的电脑正忙。请稍后重试。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+msgid "Your computer is offline."
+msgstr "你的电脑已离线。"
 
 #: src/features/chat/host/host-send-errors.ts
 msgid "Your computer is offline. Open Neore on it and try again."

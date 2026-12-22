@@ -112,6 +112,8 @@ export interface OAuthDiscovery {
     authorizationServer: AuthorizationServerMetadata;
     /** RFC 8707 resource indicator: the canonical MCP server URI. */
     resource: string;
+    /** Set when the protected-resource document names a `resource` that differs from the server URL beyond its origin. */
+    resourceMismatch?: ResourceMismatchKind;
     scopesSupported?: string[];
 }
 
@@ -154,13 +156,44 @@ export const parseResourceMetadataHeader = (header: string | null): string | und
     return match?.[1] ?? match?.[2];
 };
 
-/** RFC 9728 §3.1: path-inserted well-known first, then the origin root. */
+/**
+ * RFC 9728 §3.1: the well-known string goes between the host and the path and/or query. A
+ * server URL with a query is therefore looked up with that query first, then by its path
+ * alone (a server that only answers there keeps working), then at the origin root.
+ */
 export const protectedResourceMetadataUrls = (mcpUrl: string): string[] => {
-    const { origin, pathname } = new URL(mcpUrl);
+    const { origin, pathname, search } = new URL(mcpUrl);
     const path = pathname === "/" ? "" : pathname;
-    const urls = [`${origin}/.well-known/oauth-protected-resource${path}`, `${origin}/.well-known/oauth-protected-resource`];
+    const base = `${origin}/.well-known/oauth-protected-resource`;
+    // Without a query the first two are the same string, which the Set below drops.
+    const urls = [`${base}${path}${search}`, `${base}${path}`, base];
 
     return [...new Set(urls)];
+};
+
+/** How a protected-resource document's `resource` differs from the server URL we connected to (same origin). */
+export type ResourceMismatchKind = "case" | "path" | "path_and_query" | "query";
+
+/** RFC 9728 §3.3 asks for an identical `resource`; the origin is all we enforce, so this only classifies the rest. */
+export const describeResourceMismatch = (serverUrl: string, documentResource: string): ResourceMismatchKind | undefined => {
+    const ours = new URL(canonicalResourceUri(serverUrl));
+    const theirs = new URL(canonicalResourceUri(documentResource));
+    const samePath = ours.pathname === theirs.pathname;
+    const sameQuery = ours.search === theirs.search;
+
+    if (samePath && sameQuery) {
+        return undefined;
+    }
+
+    if (sameQuery && ours.pathname.toLowerCase() === theirs.pathname.toLowerCase()) {
+        return "case";
+    }
+
+    if (samePath) {
+        return "query";
+    }
+
+    return sameQuery ? "path" : "path_and_query";
 };
 
 /**
@@ -302,6 +335,7 @@ export const discoverOAuth = async (mcpUrl: string, fetchImpl: OAuthFetch = defa
 
     let issuer: string;
     let resource = canonicalResourceUri(serverUrl);
+    let resourceMismatch: ResourceMismatchKind | undefined;
     let scopesSupported: string[] | undefined;
 
     if (prmJson === undefined) {
@@ -316,6 +350,7 @@ export const discoverOAuth = async (mcpUrl: string, fetchImpl: OAuthFetch = defa
                 throw new OAuthError("invalid_metadata", "Protected resource metadata is for a different origin");
             }
 
+            resourceMismatch = describeResourceMismatch(serverUrl, prm.resource);
             resource = canonicalResourceUri(prm.resource);
         }
 
@@ -333,7 +368,7 @@ export const discoverOAuth = async (mcpUrl: string, fetchImpl: OAuthFetch = defa
     };
     const authorizationServer = parseAuthorizationServerMetadata(metadata, issuer);
 
-    return { authorizationServer, resource, ...(scopesSupported && { scopesSupported }) };
+    return { authorizationServer, resource, ...(resourceMismatch && { resourceMismatch }), ...(scopesSupported && { scopesSupported }) };
 };
 
 /**

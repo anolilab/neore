@@ -40,10 +40,12 @@ import { memo, useCallback, useState } from "react";
 import { toast } from "sonner";
 
 import { findModelById } from "@/components/model-picker/utilities";
+import RestoreFilesAction from "@/features/chat/checkpoints/restore-files-action";
 import { useChatActions, useChatThreadIdentity } from "@/features/chat/core/context/chat-context";
 import { useThreadManager } from "@/features/chat/core/hooks/use-thread-manager";
 import { isValidThreadId } from "@/features/chat/core/hooks/use-validated-thread";
 import { useChatUIStore, useMessageInteractionState } from "@/features/chat/core/stores/chat-ui-store";
+import { carriesFileQuote } from "@/features/chat/files/file-quote";
 import MessageSelectCheckbox from "@/features/chat/forward/message-select-checkbox";
 import SelectMessagesAction from "@/features/chat/forward/select-messages-action";
 import { MessageSpeakerLabel } from "@/features/chat/group/speaker-label";
@@ -184,7 +186,7 @@ const DefaultUserMessage: FC<UserMessageRendererProps> = ({ actionBar, children,
     >
         <UserMessageLead message={message} />
         {/* Attachments would go here */}
-        <MessageContentWrapper className="message-text group-[.is-user]:bg-surface-panel group-[.is-user]:surface-raised col-start-2 row-start-2 rounded-3xl px-5 py-(--density-bubble-py) wrap-break-word group-[.is-user]:rounded-[14px] group-[.is-user]:px-3.5 group-[.is-user]:py-2.5">
+        <MessageContentWrapper className="message-text group-[.is-user]:surface-flat col-start-2 row-start-2 rounded-3xl px-5 py-(--density-bubble-py) wrap-break-word group-[.is-user]:rounded-[14px] group-[.is-user]:bg-(--surface-flat) group-[.is-user]:px-3.5 group-[.is-user]:py-2.5">
             {children}
         </MessageContentWrapper>
         {!isPending && actionBar}
@@ -344,6 +346,8 @@ const DefaultActionBar: FC<ActionBarProps> = memo(({ isCopied, isHovered, isStre
 
     const isAssistant = message.role === "assistant";
     const isUser = message.role === "user";
+    // A pin keeps its text on the server, where nothing marks it as lines of a file: such a prompt is not offered for pinning.
+    const canPin = !(isUser && carriesFileQuote(messageText));
 
     return (
         <>
@@ -385,7 +389,7 @@ const DefaultActionBar: FC<ActionBarProps> = memo(({ isCopied, isHovered, isStre
                     </DropdownMenu>
                 )}
 
-                {(isAssistant || isUser) && isTextModel && (
+                {(isAssistant || isUser) && isTextModel && canPin && (
                     <MessageAction onClick={handlePin} tooltip={t`Pin message`}>
                         <PinIcon className="size-4" />
                     </MessageAction>
@@ -404,6 +408,8 @@ const DefaultActionBar: FC<ActionBarProps> = memo(({ isCopied, isHovered, isStre
                 )}
 
                 {isUser && <RestoreToInputAction message={message} />}
+
+                {isUser && <RestoreFilesAction messageId={message.id} />}
 
                 {isUser && <CopyPromptLinkAction message={message} />}
 
@@ -568,9 +574,14 @@ const MessageItem: FC<MessageItemProps> = memo(
             />
         );
 
+        // A prompt that quotes lines of a file is kept out of analytics capture whole: its bubble, its edit box, its translation and its
+        // select box are all inside this element. `data-file-quote` lets a selection in it be told apart (`text-selection-menu.tsx`).
+        const carriesQuote = message.role === "user" && carriesFileQuote(getVisibleUserText(message));
+
         // Container props
         const containerProps = {
-            className: cn("message-item", className),
+            className: cn("message-item", carriesQuote && "ph-no-capture", className),
+            "data-file-quote": carriesQuote ? "" : undefined,
             "data-message-id": message.id,
             "data-message-index": index,
             "data-message-role": message.role,

@@ -124,6 +124,9 @@ export const vAcpOptionResult = v.object({
     valueId: v.string().max(128),
 });
 
+/** Why a session never opened, when the computer says so with a code instead of words: the agent is not signed in on that computer. */
+export const vStartFailure = v.literal("agent_signed_out");
+
 /** Where a session's worktree stands. Unset on a session that never asked for one, and until the computer reports. */
 export const vWorktreeState = v.union(v.literal("active"), v.literal("removed"), v.literal("kept"), v.literal("failed"));
 
@@ -210,6 +213,12 @@ export const vHostEvent = v.union(
     v.object({
         kind: v.literal("worktree_failed"),
         reason: v.string().max(200),
+    }),
+    // The computer could not start the agent because it is signed out (`start_failed`, posted turn-less on its own, like `worktree_failed`). The
+    // code is one of a fixed list, never the agent's own words.
+    v.object({
+        code: vStartFailure,
+        kind: v.literal("start_failed"),
     }),
     // An import (S6) of an agent's saved session: `import_open` finds or makes the thread, each `import_turn` is one
     // prompt and its reply, `import_end` closes the transcript. Posted as session-level (`import_open`) or turn-level posts.
