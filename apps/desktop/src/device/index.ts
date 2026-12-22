@@ -61,6 +61,9 @@ import { createAddProjectMachines } from "./machines";
 import { McpCommands } from "./mcp-commands";
 import { McpImport } from "./mcp-import";
 import { isSettingsRequest, promptHeading } from "./prompt-origin";
+import { HERE, SavedSessionIds } from "./saved-session-ids";
+import type { KeptServer, ServerRef, ServerRemoval } from "./saved-sessions";
+import { SavedSessions } from "./saved-sessions";
 import { readSshConfig } from "./ssh-config";
 import type { HostTransport } from "./transport";
 import { createLocalTransport } from "./transport";
@@ -146,6 +149,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         local?: BrowserWindowInstance;
         registry?: AgentRegistry;
         remote?: RemoteAgents;
+        saved?: SavedSessions;
         servers?: ServerAgents;
         signIn?: AgentSignIn;
         sweep?: WorktreeSweep;
@@ -521,6 +525,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 send(state.local?.webContents, LOCAL_EVENT.acp);
                 sessionsChanged();
             },
+            onSavedSession: (nativeSessionId) => requireSavedSessions().record(HERE, nativeSessionId),
             openPreviewWindow,
             openSessions: { closed: (sessionId) => core.acpSessionClosed(sessionId), opened: (sessionId) => core.acpSessionOpened(sessionId) },
             // Off the main thread: the plan hashes an installed npm agent's files before it answers.
@@ -583,6 +588,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             guidanceEpoch: (deviceId) => core.guidanceEpoch(deviceId),
             log: (message) => console.error(message),
             onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
+            onSavedSession: (deviceId, nativeSessionId) => requireSavedSessions().record(deviceId, nativeSessionId),
             remote: state.remote,
             servers: () =>
                 (JSON.parse(core.settingsGet()) as SettingsView).hosts.map((host) => {
@@ -782,15 +788,58 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
-    /** Said once the update that caused a failed cleanup is done: the copies are still on the computer, and "Delete checkpoints" tries again. */
-    const raiseCheckpointCleanupFailure = (): void => {
+    /** What a failed cleanup says once the update that caused it is done: the copies are still on the computer, and "Delete checkpoints" tries again. Said once. */
+    const takeCheckpointNote = (): string | undefined => {
         if (!checkpointCleanupFailed) {
-            return;
+            return undefined;
         }
 
         checkpointCleanupFailed = false;
 
-        throw new Error(CHECKPOINTS_NOT_DELETED);
+        return CHECKPOINTS_NOT_DELETED;
+    };
+
+    const raiseCheckpointCleanupFailure = (): void => {
+        const note = takeCheckpointNote();
+
+        if (note !== undefined) {
+            throw new Error(note);
+        }
+    };
+
+    /** Where the ids of this app's own saved sessions are listed, fixed when the handlers are registered. */
+    const savedIdsFile = path.join(app.getPath("userData"), "saved-session-ids.json");
+
+    /** The paired servers, for what names one: a removal, an unpair, a delete of its saved sessions. */
+    const pairedServers = (): ServerRef[] =>
+        requireTransport()
+            .settingsGet()
+            .hosts.map((host) => {
+                return { deviceId: host.deviceId, name: host.name };
+            });
+
+    /**
+     * The deletes of Neore's own agent's saved sessions (`saved-sessions.ts`): this app's own ids per place, a server only over the connection that
+     * is up (never a new one, so a removal or an unpair waits for no person), and this computer's through the core.
+     */
+    const requireSavedSessions = (): SavedSessions => {
+        state.saved ??= new SavedSessions({
+            endFirstParty: async () => {
+                await state.acp?.closeFirstParty(JSON.parse(requireCore().acpView()) as AcpView);
+            },
+            firstParty: (deviceId) =>
+                deviceId === undefined
+                    ? (JSON.parse(requireCore().acpView()) as AcpView).agents.some((agent) => agent.firstParty)
+                    : requireTransport().settingsGet().hosts.some((host) => host.deviceId === deviceId && host.acpAgents.some((agent) => agent.firstParty)),
+            forgetAllHere: async () => await requireTransport().forgetAllSessions(),
+            forgetAllOn: async (deviceId) => await requireTransport().hostForgetAllSessions(deviceId),
+            forgetHere: async (ids) => await requireTransport().forgetSessions(ids),
+            forgetOn: async (deviceId, ids) => await requireTransport().hostForgetSessions(deviceId, ids),
+            ids: new SavedSessionIds(savedIdsFile),
+            log: (message) => console.error(message),
+        });
+
+        return state.saved;
     };
 
     /**
@@ -1021,6 +1070,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
 
         try {
+            // What an unpair marked as to be deleted and did not finish (the app quit in between) is deleted now.
+            await requireSavedSessions().retryPending();
+        } catch (error) {
+            console.error(`[neore-desktop] the saved sessions marked for deletion could not be read: ${error instanceof Error ? error.message : String(error)}`);
+        }
+
+        try {
             requireSweep().start();
         } catch (error) {
             console.error(`[neore-desktop] the worktree cleanup did not start: ${error instanceof Error ? error.message : String(error)}`);
@@ -1076,6 +1132,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     const pairAndOpenSessions = async (deviceId: string, secret: string, accountLabel: string): Promise<boolean> =>
         await exclusive(async () => {
+            const pairedBefore = requireTransport().status().deviceId;
             const paired = await requireTransport().pair(deviceId, secret, accountLabel);
 
             // Sessions opened before pairing stayed on this computer; they open on the backend now.
@@ -1097,6 +1154,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     await state.acp?.closeUnapproved(covered);
                 } catch (error) {
                     console.error(`[acp-host] a session in a worktree could not be ended after pairing: ${(error as Error).message}`);
+                }
+
+                // A pairing to another device ends the first account's: its conversations do not stay on this computer for the next one to find (the servers
+                // it kept are gone from the core by now). A pairing again of the same device keeps everything. The marker survives a quit.
+                if (pairedBefore !== null && pairedBefore !== undefined && pairedBefore !== deviceId) {
+                    const notes = await requireSavedSessions().retireForNewPairing();
+
+                    for (const note of notes) {
+                        console.error(`[saved-sessions] ${note}`);
+                    }
                 }
 
                 state.host?.paired();
@@ -1351,12 +1418,38 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return result.canceled || result.filePath === "" ? null : requireTransport().hostDownload(id, serverPath, result.filePath);
     });
 
-    local(LOCAL_CHANNEL.hostRemove, async (deviceId) => {
+    local(LOCAL_CHANNEL.hostRemove, async (deviceId): Promise<ServerRemoval> => {
+        const id = readDeviceId(deviceId);
+        const server = pairedServers().find((candidate) => candidate.deviceId === id) ?? { deviceId: id, name: id };
+        // Held until the core has forgotten the server, not only while its sessions end: a start the backend sends in between would write a record the delete did not see.
+        const releaseServer = requireServers().hold([id]);
+
+        try {
+            // The server's sessions end while the core still holds its secret: the end of each live turn is signed with it.
+            await state.servers?.remove(id);
+
+            // Then the saved agent sessions this app opened there, best effort over the connection that is up: a server that cannot be reached never stops
+            // the removal, and the window says so (`removalNote`).
+            const savedSessions = await requireSavedSessions().removeServer(server);
+
+            requireTransport().hostRemove(id);
+            requireSavedSessions().forgetServer(id);
+
+            return { savedSessions };
+        } finally {
+            releaseServer();
+        }
+    });
+
+    // Neore's own agent's saved sessions: local window only, by the app's session id (the id of a record never comes from the window).
+    local(LOCAL_CHANNEL.savedSessionForget, async (sessionId) => await requireSavedSessions().forgetSession(requireAcp().savedRecordOf(readSessionId(sessionId))));
+
+    local(LOCAL_CHANNEL.savedSessionsForget, async () => await requireSavedSessions().forgetAllHere());
+
+    local(LOCAL_CHANNEL.hostSavedSessionsForget, async (deviceId) => {
         const id = readDeviceId(deviceId);
 
-        // The server's sessions end while the core still holds its secret: the end of each live turn is signed with it.
-        await state.servers?.remove(id);
-        requireTransport().hostRemove(id);
+        return await requireSavedSessions().forgetAllOn(pairedServers().find((candidate) => candidate.deviceId === id) ?? { deviceId: id, name: id });
     });
 
     local(LOCAL_CHANNEL.settingsGet, () => requireTransport().settingsGet());
@@ -1376,6 +1469,35 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         await Promise.all([moved.computer ? computer() : undefined, ...moved.servers.map(async (deviceId) => await state.servers?.closeFirstParty(deviceId))]);
     };
 
+    /**
+     * The saved agent sessions of an unpair (`saved-sessions.ts`), kept apart from `apply`: after the servers' sessions ended and before the core forgets
+     * them, each server's own ids are deleted over its live connection (best effort); this computer's are written down as pending directly before the
+     * unpair and, once it has happened, deleted, the computer's first-party sessions having ended first.
+     */
+    const removeSavedOnServers = async (): Promise<KeptServer[]> => await requireSavedSessions().removeServers(pairedServers());
+
+    const finishSavedUnpair = async (kept: ReadonlyArray<KeptServer>): Promise<string[]> => await requireSavedSessions().finishUnpair(kept);
+
+    /** An unpair that threw: if it happened, the saved sessions are deleted all the same and the error says what became of them; if not, they are listed again. */
+    const savedUnpairFailed = async (error: unknown, unpaired: boolean, kept: ReadonlyArray<KeptServer>): Promise<unknown> => {
+        if (state.saved === undefined) {
+            return error;
+        }
+
+        if (!unpaired) {
+            state.saved.cancelUnpair();
+
+            return error;
+        }
+
+        // Said either way: a person who reads an error after an unpair should not have to wonder what became of the conversations on this computer.
+        const notes = await state.saved.finishUnpair(kept);
+
+        const said = notes.length === 0 ? "Saved agent sessions on this computer were deleted." : notes.join(" ");
+
+        return error instanceof Error ? new Error(`${error.message} ${said}`, { cause: error }) : error;
+    };
+
     local(LOCAL_CHANNEL.settingsUpdate, async (update) => {
         const json = readSettingsUpdate(update);
         const { acpContext, folderFeatures, host, unpair } = JSON.parse(json) as {
@@ -1387,6 +1509,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const enabling = acpContext === true || host?.acpContext === true;
 
         const apply = async (): Promise<SettingsView> => {
+            // The saved agent sessions an unpair could not delete on the servers (`beginSavedUnpair`), whether the unpair has happened, and the guard on the servers.
+            let keptOnServers: KeptServer[] = [];
+            let unpaired = false;
+            let releaseServers = (): void => {};
+            // What the update answers, and what the cleanup after it has to say: said once the servers are released, outside the handling of a failure.
+            let current: SettingsView;
+            let notes: string[];
+
             // Before the first wait of the sweep below: from here no guided message is accepted or released until the unpair has ended.
             if (unpair === true) {
                 unpairing = true;
@@ -1401,14 +1531,27 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 if (unpair === true) {
                     await Promise.all([state.early?.withdrawContext(CONTEXT_SWITCHED_OFF), state.servers?.withdrawAllContext(CONTEXT_SWITCHED_OFF)]);
                     await state.commands?.settleRevocations();
+                    // Held from here to the core's forgetting of the servers, with no await in between (the ends of the withdrawn turns above still need a runtime):
+                    // a start accepted after their sessions end would write a record the delete did not see.
+                    releaseServers = requireServers().hold();
                     await state.servers?.removeAll();
+                    keptOnServers = await removeSavedOnServers();
                     await flushHost();
                 }
 
                 // What the shell policy was before: a session of Neore's own agent was started under it.
                 const shellBefore = requireTransport().settingsGet();
+
+                // The marker for this computer's saved sessions goes down directly before the unpair, no await in between: an app that quits before it
+                // is paired still, and one that quits after it deletes at its next start.
+                if (unpair === true) {
+                    requireSavedSessions().beginUnpair();
+                }
+
                 // The core emits `changed` itself, so the site resends its manifest (this computer's and each server's, which reports `acpContext`).
                 const view = requireTransport().settingsUpdate(json);
+
+                unpaired = unpair === true;
 
                 try {
                     // Guidance off for this computer or a server (switched off, or reset by an unpair): a message still held for its session with
@@ -1449,16 +1592,26 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
                 // The answer is read again: the one the update returned is from before the cleanup above, which can have taken long
                 // enough for a pairing or another update to change a switch, and the window draws what this says.
-                const current = requireTransport().settingsGet();
+                current = requireTransport().settingsGet();
 
-                raiseCheckpointCleanupFailure();
-
-                return current;
+                // What the unpair could not clean up: the checkpoint copies, and the saved agent sessions (`finishSavedUnpair`).
+                notes = [takeCheckpointNote(), ...unpair === true ? await finishSavedUnpair(keptOnServers) : []].filter((note) => note !== undefined);
+            } catch (error) {
+                // Whatever failed after the marker, this computer's saved sessions have an owner: deleted if the unpair happened, listed again if not.
+                throw await savedUnpairFailed(error, unpaired, keptOnServers);
             } finally {
+                releaseServers();
+
                 if (unpair === true) {
                     unpairing = false;
                 }
             }
+
+            if (notes.length > 0) {
+                throw new Error(notes.join(" "));
+            }
+
+            return current;
         };
 
         // An unpair does not overlap a pairing: it drains first, so it cannot clear the pairing that lands meanwhile, and that one waits.

@@ -85,6 +85,25 @@ export declare class DeviceCore {
   hostBrowse(deviceId: string, path: string, after?: string | undefined | null): Promise<string>
   /** Creates an absolute folder on a connected server (`{ path, created, … }`, JSON). */
   hostMakeDir(deviceId: string, path: string): Promise<string>
+  /**
+   * Deletes the saved sessions of Neore's own agent on THIS computer that have these ids. Resolves how many went. Local
+   * window and the unpair only; the mechanism and its limits are those of `agent_sessions::delete`. On the blocking pool: a
+   * file that something holds is retried a moment apart.
+   */
+  agentSessionsForget(ids: Array<string>): Promise<number>
+  /**
+   * Deletes every saved session of Neore's own agent on THIS computer, whoever opened it: only the local window's explicit
+   * button asks for this.
+   */
+  agentSessionsForgetAll(): Promise<number>
+  /**
+   * The same for the ids named, on a connected server, through its host connection (`forget_sessions`). Nothing is connected
+   * for it: a server that is not connected rejects with `unreachable`, an older host with `outdated` and a host that could not
+   * delete with `failed` (the whole message, no path).
+   */
+  hostForgetSessions(deviceId: string, ids: Array<string>): Promise<number>
+  /** Every saved session on a connected server, whoever opened it (same rejections). */
+  hostForgetAllSessions(deviceId: string): Promise<number>
   /** A file of a connected server as text (`{ text, truncated, host, path }`, JSON). */
   hostFileRead(deviceId: string, path: string): Promise<string>
   /**

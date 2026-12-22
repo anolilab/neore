@@ -1072,6 +1072,11 @@ pub trait HostLink: Send + Sync {
     fn make_dir(&self, _params: &Value, _wait: Duration) -> Result<Value, String> {
         Err("this connection cannot create folders".into())
     }
+    /// Deletes Neore's own agent's saved sessions on the server (`forget_sessions`, `host::ForgetSessionsParams` as JSON):
+    /// answers `{ removed }`. A host that predates the request answers "unknown op".
+    fn forget_sessions(&self, _params: &Value, _wait: Duration) -> Result<Value, String> {
+        Err("this connection cannot delete saved sessions".into())
+    }
     /// Starts a coding agent on the server (`agent_host::AgentParams` as JSON). Its output and its end go to `sink`;
     /// the returned handle names it for [`Self::agent_write`] and [`Self::agent_stop`].
     fn agent_start(&self, _params: &Value, _sink: Arc<dyn AgentSink>) -> Result<u64, String> {
@@ -1446,6 +1451,10 @@ impl HostLink for HostConnection {
 
     fn make_dir(&self, params: &Value, wait: Duration) -> Result<Value, String> {
         self.request("mkdir", params, wait)
+    }
+
+    fn forget_sessions(&self, params: &Value, wait: Duration) -> Result<Value, String> {
+        self.request("forget_sessions", params, wait)
     }
 
     fn download(

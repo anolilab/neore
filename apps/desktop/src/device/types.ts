@@ -283,6 +283,10 @@ export interface DeviceCore {
     acpWorktreeRegister: (request: string) => string;
     /** Forgets a worktree once its folder is gone; `false` when none was registered under that folder and id. */
     acpWorktreeUnregister: (folderId: string, id: string) => boolean;
+    /** Deletes the saved sessions of Neore's own agent on THIS computer that have these ids: how many went; rejects with a fixed phrase, never a path. */
+    agentSessionsForget: (ids: string[]) => Promise<number>;
+    /** Deletes every saved session of Neore's own agent on this computer, whoever opened it: how many went. */
+    agentSessionsForgetAll: () => Promise<number>;
     auditTail: () => string[];
     /** The confined writer of file checkpoints (`checkpoint*`): the folder comes from the approval, never from the caller, and only while its switch is on. Each throws a fixed phrase. */
     checkpointRemove: (folderId: string, worktreeId: string | undefined, relativePath: string, expect: string) => void;
@@ -310,7 +314,11 @@ export interface DeviceCore {
     hostDownload: (deviceId: string, path: string, destination: string) => Promise<string>;
     hostFileRead: (deviceId: string, path: string) => Promise<string>;
     hostFilesList: (deviceId: string, path: string, after?: string) => Promise<string>;
+    /** Every saved session on a connected server, whoever opened it (the same rejections). */
+    hostForgetAllSessions: (deviceId: string) => Promise<number>;
     hostForgetKey: (deviceId: string) => void;
+    /** The same for the ids named on a connected server, over its live connection only (never a new one): how many went. Rejects with one word: `unreachable`, `outdated` or `failed`. */
+    hostForgetSessions: (deviceId: string, ids: string[]) => Promise<number>;
     hostMakeDir: (deviceId: string, path: string) => Promise<string>;
     hostPair: (spec: string, deviceId: string, secret: string) => Promise<boolean>;
     hostProbe: (spec: string) => Promise<string>;

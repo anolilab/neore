@@ -15,6 +15,7 @@ import { AcpManager } from "./manager";
 import { firstExisting, portsSupported } from "./ports/system";
 import { spawnAgent } from "./process";
 import { openNewSession } from "./protocol";
+import { NO_SAVED_RECORD } from "./saved-record";
 import { AgentSignedOutError } from "./signed-out";
 import { alive, expectGone, Scratch } from "./testing/harness";
 import type { AcpUpdate, SessionSnapshot, SpawnPlan } from "./types";
@@ -32,12 +33,13 @@ const plans: { env: Record<string, string>; folder: string | null; key: string }
 
 const make = (
     env: Record<string, string> = {},
-    options: { cancelGraceMs?: number; onChange?: () => void; plan?: (key: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan } = {},
+    options: { cancelGraceMs?: number; onChange?: () => void; onSavedSession?: (id: string) => void; plan?: (key: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan } = {},
 ): AcpManager =>
     new AcpManager({
         appVersion: "9.9.9",
         cancelGraceMs: options.cancelGraceMs ?? 400,
         onChange: options.onChange ?? (() => {}),
+        ...options.onSavedSession !== undefined && { onSavedSession: options.onSavedSession },
         plan:
             options.plan ??
             ((key, folder) => {
@@ -99,6 +101,69 @@ describe("a session", () => {
         expect(snapshot(first).status).toBe("ended");
         // Only the thread's own earlier session is closed.
         expect(snapshot(other).status).toBe("idle");
+        expect(scratch.violations()).toEqual([]);
+    });
+
+    it("gives the id of the record Neore's own agent saved of a session, exactly its own, and nothing for another agent's", async () => {
+        const listed: string[] = [];
+
+        manager.killAll();
+        manager = make(
+            {},
+            {
+                onSavedSession: (id) => {
+                    listed.push(id);
+                },
+                plan: (key, folder) => {
+                    // The same fake agent, registered as Neore's own for one key.
+                    return { ...scratch.plan({}, folder), firstParty: key === "first" };
+                },
+            },
+        );
+
+        const own = await manager.startSession("first", "Neore", scratch.work);
+        const other = await manager.startSession("fake", "Fake", scratch.work);
+
+        await idle(own);
+        await idle(other);
+
+        // The agent's id, not the app's: the window names only the app's session.
+        const record = manager.savedRecordOf(own);
+
+        expect(record).not.toBe("");
+        expect(record).not.toBe(own);
+        expect(listed).toEqual([record]);
+        expect(snapshot(own).saved).toBe(true);
+        expect(snapshot(other)).not.toHaveProperty("saved");
+        expect(() => manager.savedRecordOf(other)).toThrow(NO_SAVED_RECORD);
+        expect(() => manager.savedRecordOf("no-such-session")).toThrow("that session no longer exists");
+        expect(scratch.violations()).toEqual([]);
+    });
+
+    it("starts a session whose id could not be listed, and says so in the log", async () => {
+        const logged: string[] = [];
+
+        manager.killAll();
+        manager = new AcpManager({
+            appVersion: "9.9.9",
+            log: (message) => {
+                logged.push(message);
+            },
+            onChange: () => {},
+            onSavedSession: () => {
+                throw new Error("the list could not be written");
+            },
+            plan: (_key, folder) => { return { ...scratch.plan({}, folder), firstParty: true }; },
+            spawn: spawnAgent,
+            startupTimeoutMs: 8000,
+        });
+
+        const id = await manager.startSession("first", "Neore", scratch.work);
+
+        await idle(id);
+
+        expect(snapshot(id).status).toBe("idle");
+        expect(logged.some((line) => line.includes("could not be listed: the list could not be written"))).toBe(true);
         expect(scratch.violations()).toEqual([]);
     });
 

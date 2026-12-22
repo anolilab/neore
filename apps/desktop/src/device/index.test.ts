@@ -280,6 +280,8 @@ const makeCore = () => {
         ),
         acpWorktreeRegister: vi.fn((_request: string) => "{}"),
         acpWorktreeUnregister: vi.fn((_folderId: string, _id: string) => true),
+        agentSessionsForget: vi.fn(async (_ids: string[]) => 0),
+        agentSessionsForgetAll: vi.fn(async () => 0),
         auditTail: vi.fn(() => ["{}"]),
         denyPrompts: vi.fn(),
         execute: vi.fn(async () => JSON.stringify({ payload: "{}", signature: "s" })),
@@ -306,7 +308,9 @@ const makeCore = () => {
         hostFilesList: vi.fn(async (_deviceId: string, _path: string, _after?: string) =>
             JSON.stringify({ entries: [], host: "build-box", next: null, path: "/srv/app", truncated: false }),
         ),
+        hostForgetAllSessions: vi.fn(async (_deviceId: string) => 0),
         hostForgetKey: vi.fn(),
+        hostForgetSessions: vi.fn(async (_deviceId: string, _ids: string[]) => 0),
         hostMakeDir: vi.fn(async (_deviceId: string, folder: string) => JSON.stringify({ created: true, path: folder })),
         hostPair: vi.fn(async (_spec: string, _deviceId: string, _secret: string) => true),
         hostProbe: vi.fn(async (_spec: string) => JSON.stringify({ platform: "linux", sandboxAvailable: true, sandboxDetail: "Landlock", version: "0.1.0" })),
@@ -391,6 +395,10 @@ afterEach(() => {
     rmSync(fake.userData, { force: true, recursive: true });
 });
 
+const OLDER_HOST = /build-box.*older than this app/su;
+const KEPT_ON_BOTH =
+    "Saved agent sessions on this computer could not all be deleted; Neore tries again the next time it starts. build-box: its saved agent sessions were not deleted, because the server could not be reached.";
+const DELETE_ERROR_TEXT = /saved sessions could not be deleted|not connected/u;
 const ACP_ENVELOPE = JSON.stringify({ callId: "c1", tool: "acp_permission_answer" });
 const ACP_SIGNATURE = "a".repeat(64);
 
@@ -1706,6 +1714,326 @@ describe("coding agents on a server", () => {
         } finally {
             remove.mockRestore();
         }
+    });
+
+    describe("saved sessions of Neore's own agent", () => {
+        const A = `neore-${"a".repeat(32)}`;
+        const B = `neore-${"b".repeat(32)}`;
+        const C = `neore-${"c".repeat(32)}`;
+        const IDS_FILE = (): string => path.join(fake.userData, "saved-session-ids.json");
+        /** The list this app kept, as the file holds it. */
+        const stored = (): { ids: Record<string, string[]>; pending: Record<string, string[]> } =>
+            JSON.parse(readFileSync(IDS_FILE(), "utf8")) as { ids: Record<string, string[]>; pending: Record<string, string[]> };
+        const writeIds = (ids: Record<string, string[]>, pending: Record<string, string[]> = {}): void => {
+            writeFileSync(IDS_FILE(), JSON.stringify({ ids, pending, version: 1 }));
+        };
+        const unpairAt = (): number => (core.settingsUpdate.mock.calls as unknown[][]).findIndex(([update]) => String(update).includes("unpair"));
+        const order = (mock: { mock: { invocationCallOrder: number[] } }, at = 0): number => mock.mock.invocationCallOrder[at] ?? 0;
+        const rejectionOf = async (work: unknown): Promise<string> => {
+            try {
+                await (work as Promise<unknown>);
+
+                return "";
+            } catch (error) {
+                return (error as Error).message;
+            }
+        };
+
+        /**
+         * Another instance of the module over a list the test wrote: the one the outer setup made has already read an empty file. A server
+         * is paired as `SERVER_VIEW` says, unless the test gives its own.
+         */
+        const open = (ids?: Record<string, string[]>, pending: Record<string, string[]> = {}, view: unknown = SERVER_VIEW): void => {
+            core.settingsGet.mockReturnValue(JSON.stringify(view));
+            writeIds(ids ?? { computer: [A, B], "srv-1": [C] }, pending);
+            registerDeviceIpc(options);
+            invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        };
+
+        it("deletes a removed server's own sessions, exactly those ids, after its sessions ended and before the core drops it", async () => {
+            open();
+
+            const remove = vi.spyOn(ServerAgents.prototype, "remove");
+
+            try {
+                await expect(invoke(LOCAL_CHANNEL.hostRemove, localEvent(), "srv-1")).resolves.toStrictEqual({ savedSessions: "deleted" });
+
+                expect(core.hostForgetSessions).toHaveBeenCalledTimes(1);
+                expect(core.hostForgetSessions).toHaveBeenCalledWith("srv-1", [C]);
+                // Never everything the account has there: the list is the app's own.
+                expect(core.hostForgetAllSessions).not.toHaveBeenCalled();
+                expect(order(remove)).toBeLessThan(order(core.hostForgetSessions));
+                expect(order(core.hostForgetSessions)).toBeLessThan(order(core.hostRemove));
+                expect(stored().ids["srv-1"]).toBeUndefined();
+            } finally {
+                remove.mockRestore();
+            }
+        });
+
+        it("keeps the server held from the end of its sessions until the core has forgotten it, and lets go when the removal fails", async () => {
+            open();
+
+            const release = vi.fn();
+            const hold = vi.spyOn(ServerAgents.prototype, "hold").mockReturnValue(release);
+            const heldAt: boolean[] = [];
+
+            try {
+                core.hostRemove.mockImplementationOnce(() => {
+                    heldAt.push(release.mock.calls.length === 0);
+                });
+                await invoke(LOCAL_CHANNEL.hostRemove, localEvent(), "srv-1");
+
+                expect(hold).toHaveBeenCalledWith(["srv-1"]);
+                expect(heldAt).toEqual([true]);
+                expect(release).toHaveBeenCalledTimes(1);
+
+                core.hostRemove.mockImplementationOnce(() => {
+                    throw new Error("the core could not remove it");
+                });
+
+                await expect(invoke(LOCAL_CHANNEL.hostRemove, localEvent(), "srv-1")).rejects.toThrow("could not remove");
+                expect(release).toHaveBeenCalledTimes(2);
+            } finally {
+                hold.mockRestore();
+            }
+        });
+
+        it.each([
+            ["unreachable", "unreachable"],
+            ["outdated", "outdated"],
+            ["failed", "failed"],
+        ] as const)("removes a server it cannot reach (%s) and says why its saved sessions stay on it", async (word, why) => {
+            open({ "srv-1": [C] });
+            core.hostForgetSessions.mockRejectedValueOnce(new Error(word));
+
+            await expect(invoke(LOCAL_CHANNEL.hostRemove, localEvent(), "srv-1")).resolves.toStrictEqual({ savedSessions: why });
+            expect(core.hostRemove).toHaveBeenLastCalledWith("srv-1");
+        });
+
+        it("deletes nothing on a server it has no list for, says so, and does not fall back to all", async () => {
+            const view = structuredClone(SERVER_VIEW);
+
+            (view.hosts[0]?.acpAgents[0] as Record<string, unknown>).firstParty = true;
+            open({ computer: [A] }, {}, view);
+
+            await expect(invoke(LOCAL_CHANNEL.hostRemove, localEvent(), "srv-1")).resolves.toStrictEqual({ savedSessions: "unlisted" });
+            expect(core.hostForgetSessions).not.toHaveBeenCalled();
+            expect(core.hostForgetAllSessions).not.toHaveBeenCalled();
+            expect(core.hostRemove).toHaveBeenCalledWith("srv-1");
+        });
+
+        it("deletes an unpair's own ids on each server before the core forgets it and on this computer after, never all, with the marker written first", async () => {
+            open();
+
+            let markerBeforeTheUnpair: unknown;
+
+            core.settingsUpdate.mockImplementationOnce(() => {
+                markerBeforeTheUnpair = stored().pending;
+
+                return JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] });
+            });
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+
+            expect(core.hostForgetSessions).toHaveBeenCalledWith("srv-1", [C]);
+            expect(order(core.hostForgetSessions)).toBeLessThan(order(core.settingsUpdate, unpairAt()));
+            expect(markerBeforeTheUnpair).toEqual({ computer: [A, B] });
+            expect(core.agentSessionsForget).toHaveBeenCalledWith([A, B]);
+            expect(order(core.agentSessionsForget)).toBeGreaterThan(order(core.settingsUpdate, unpairAt()));
+            expect(core.agentSessionsForgetAll).not.toHaveBeenCalled();
+            expect(core.hostForgetAllSessions).not.toHaveBeenCalled();
+            expect(stored().pending).toEqual({});
+        });
+
+        it("writes the marker for this computer's sessions directly before the unpair, not before the servers are dealt with or the flush of the posts", async () => {
+            const { HostPoster } = await import("../acp/ingest");
+            const markerWhen: boolean[] = [];
+            const busy = vi.spyOn(HostPoster.prototype, "busy", "get").mockImplementation(() => {
+                // Read by the flush that waits for the posts: busy twice, so the wait is a real one.
+                markerWhen.push(Object.keys(stored().pending).length > 0);
+
+                return markerWhen.length < 3;
+            });
+
+            try {
+                open();
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+
+                expect(markerWhen.length).toBeGreaterThan(1);
+                // A quit during the wait leaves the computer paired and its sessions alone: no marker yet.
+                expect(markerWhen.every((written) => !written)).toBe(true);
+                expect(stored().pending).toEqual({});
+                expect(core.agentSessionsForget).toHaveBeenCalledWith([A, B]);
+            } finally {
+                busy.mockRestore();
+            }
+        });
+
+        it("holds every server for the whole of an unpair and lets go on every path", async () => {
+            open();
+
+            const release = vi.fn();
+            const hold = vi.spyOn(ServerAgents.prototype, "hold").mockReturnValue(release);
+            const removeAll = vi.spyOn(ServerAgents.prototype, "removeAll");
+            const withdrawn = vi.spyOn(ServerAgents.prototype, "withdrawAllContext");
+
+            try {
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+
+                // After the ends of the withdrawn turns (they need a runtime a held server would refuse), directly before the sessions end.
+                expect(order(withdrawn)).toBeLessThan(order(hold));
+                expect(order(hold)).toBeLessThan(order(removeAll));
+                expect(hold).toHaveBeenCalledWith();
+                expect(release).toHaveBeenCalledTimes(1);
+                expect(order(release)).toBeGreaterThan(order(core.settingsUpdate, unpairAt()));
+
+                core.settingsUpdate.mockImplementationOnce(() => {
+                    throw new Error("the core refused");
+                });
+                await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true })).rejects.toThrow("refused");
+                expect(release).toHaveBeenCalledTimes(2);
+            } finally {
+                hold.mockRestore();
+                removeAll.mockRestore();
+                withdrawn.mockRestore();
+            }
+        });
+
+        it("does not delete anything on an update that is not an unpair", async () => {
+            open();
+
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { roots: ["/x"] });
+
+            expect(core.hostForgetSessions).not.toHaveBeenCalled();
+            expect(core.agentSessionsForget).not.toHaveBeenCalled();
+            expect(stored().pending).toEqual({});
+        });
+
+        it("lists the ids again, and deletes none here, when the unpair itself fails", async () => {
+            open();
+
+            core.settingsUpdate.mockImplementationOnce(() => {
+                throw new Error("the core refused");
+            });
+
+            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true })).rejects.toThrow("refused");
+
+            expect(core.agentSessionsForget).not.toHaveBeenCalled();
+            expect(stored().ids.computer).toEqual([A, B]);
+            expect(stored().pending).toEqual({});
+        });
+
+        it("finishes an unpair and says which saved sessions it could not delete, a server it cannot reach among them, and keeps the marker for the next start", async () => {
+            open();
+
+            core.hostForgetSessions.mockRejectedValueOnce(new Error("unreachable"));
+            core.agentSessionsForget.mockRejectedValueOnce(new Error("saved sessions could not be deleted"));
+
+            const said = await rejectionOf(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true }));
+
+            // The unpair itself happened; the words only say what stays.
+            expect(core.settingsUpdate).toHaveBeenCalledWith(JSON.stringify({ unpair: true }));
+            // Each sentence once, and nothing of the delete's own error text.
+            expect(said).toBe(KEPT_ON_BOTH);
+            expect(said).not.toMatch(DELETE_ERROR_TEXT);
+            expect(stored().pending).toEqual({ computer: [A, B] });
+        });
+
+        it("deletes this computer's sessions when the cleanup after the unpair fails, and the error says what became of them", async () => {
+            open();
+
+            core.settingsUpdate.mockImplementationOnce(() => {
+                // From here the window's view of the agents cannot be read: the cleanup that follows rejects.
+                core.acpView.mockImplementation(() => {
+                    throw new Error("the cleanup failed");
+                });
+
+                return JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] });
+            });
+
+            const said = await rejectionOf(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true }));
+
+            expect(said).toContain("the cleanup failed");
+            expect(said).toContain("Saved agent sessions on this computer were deleted");
+            expect(core.agentSessionsForget).toHaveBeenCalledWith([A, B]);
+            expect(stored().pending).toEqual({});
+        });
+
+        it("deletes what an unpair marked and the app quit before it finished, at the next start", async () => {
+            core.agentSessionsForget.mockClear();
+            open({}, { computer: [A] });
+
+            await vi.waitFor(() => expect(core.agentSessionsForget).toHaveBeenCalledWith([A]), { timeout: 8000 });
+            await vi.waitFor(() => expect(stored().pending).toEqual({}), { timeout: 8000 });
+        });
+
+        it("treats a pairing to another device as an unpair of this computer's sessions, and a pairing again of the same device as nothing", async () => {
+            open();
+
+            core.status.mockReturnValue(JSON.stringify({ accountLabel: "me", deviceId: "desk-1", platform: "macos" }));
+
+            await invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "me", deviceId: "desk-1", secret: "a".repeat(64) });
+
+            expect(core.agentSessionsForget).not.toHaveBeenCalled();
+
+            await invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "you", deviceId: "desk-2", secret: "a".repeat(64) });
+
+            expect(core.agentSessionsForget).toHaveBeenCalledWith([A, B]);
+            expect(core.agentSessionsForgetAll).not.toHaveBeenCalled();
+            // The servers it kept are gone with the pairing: their lists go, and nothing of them was asked.
+            expect(core.hostForgetSessions).not.toHaveBeenCalled();
+        });
+
+        it("keeps the window's delete commands out of the page's reach and deletes one session by the id of its own record only", async () => {
+            open();
+
+            for (const channel of [LOCAL_CHANNEL.savedSessionForget, LOCAL_CHANNEL.savedSessionsForget, LOCAL_CHANNEL.hostSavedSessionsForget]) {
+                expect(() => invoke(channel, siteEvent(), "srv-1")).toThrow("device: not the device window");
+                expect(() => invoke(channel, foreignEvent(), "srv-1")).toThrow("device: not the device window");
+            }
+
+            // A session the app does not have, and a device id that is not one: nothing reaches the core.
+            await expect(invoke(LOCAL_CHANNEL.savedSessionForget, localEvent(), "no-such-session")).rejects.toThrow("no longer exists");
+            await expect(invoke(LOCAL_CHANNEL.hostSavedSessionsForget, localEvent(), 7)).rejects.toThrow("device: deviceId is invalid");
+            expect(core.agentSessionsForget).not.toHaveBeenCalled();
+            expect(core.hostForgetAllSessions).not.toHaveBeenCalled();
+
+            // A session of Neore's own agent: exactly the id of its record, and only that, never "all".
+            const { AcpManager } = await import("../acp/manager");
+            const record = vi.spyOn(AcpManager.prototype, "savedRecordOf").mockReturnValue(C);
+
+            try {
+                await invoke(LOCAL_CHANNEL.savedSessionForget, localEvent(), "app-session-1");
+
+                expect(record).toHaveBeenCalledWith("app-session-1");
+                expect(core.agentSessionsForget).toHaveBeenCalledTimes(1);
+                expect(core.agentSessionsForget).toHaveBeenCalledWith([C]);
+                expect(core.agentSessionsForgetAll).not.toHaveBeenCalled();
+
+                // The core says the id names no record: the window's words, not the core's.
+                core.agentSessionsForget.mockRejectedValueOnce(new Error("not a saved session id"));
+
+                await expect(invoke(LOCAL_CHANNEL.savedSessionForget, localEvent(), "app-session-1")).rejects.toThrow("no saved record");
+            } finally {
+                record.mockRestore();
+            }
+        });
+
+        it("deletes all of them only from the explicit buttons, and words a server that could not", async () => {
+            open();
+
+            await invoke(LOCAL_CHANNEL.savedSessionsForget, localEvent());
+            await invoke(LOCAL_CHANNEL.hostSavedSessionsForget, localEvent(), "srv-1");
+
+            expect(core.agentSessionsForgetAll).toHaveBeenCalledTimes(1);
+            expect(core.hostForgetAllSessions).toHaveBeenCalledWith("srv-1");
+            expect(core.agentSessionsForget).not.toHaveBeenCalled();
+
+            core.hostForgetAllSessions.mockRejectedValueOnce(new Error("outdated"));
+
+            const said = await rejectionOf(invoke(LOCAL_CHANNEL.hostSavedSessionsForget, localEvent(), "srv-1"));
+
+            expect(said).toMatch(OLDER_HOST);
+        });
     });
 
     it("ends every server's sessions before the computer is unpaired, and only then", async () => {

@@ -15,6 +15,12 @@
 //!   (the user's own local application data, which a roaming profile does not copy).
 //! * A record is removed 30 days after the last write at the latest ([`RETENTION`]); a removal of a file that another process
 //!   holds open is retried, and on Windows a file open for append can be deleted (Rust opens with all share modes).
+//! * **Which folder.** The agent saves in the folder named by [`FOLDER_VARIABLE`] in its own environment, else the person's
+//!   own ([`Folder::default_location`]). Both starters (the computer's core and a server's host) put the folder THEY would
+//!   delete from into that variable when they start the agent (`agent_policy::prepare`), so a `HOME` the person sets for the
+//!   agent's tools moves neither. [`delete`] is the one delete the host (`forget_sessions`) and the desktop's addon share: it
+//!   reads the same variable from its own process, so a save and a delete cannot name two folders. Its answers are fixed
+//!   phrases, never a path.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -35,6 +41,15 @@ pub const MAX_FILE: u64 = 32 * 1024 * 1024;
 pub const STOP_ROOM: u64 = 16 * 1024;
 /// The version of the file format, in every header.
 pub const FORMAT: u64 = 1;
+
+/// The variable that names the folder of saved sessions the agent saves in (see the module's "Which folder").
+pub const FOLDER_VARIABLE: &str = "NEORE_AGENT_SESSIONS_DIR";
+/// The most ids one delete names.
+pub const MAX_IDS: usize = 1000;
+/// What a delete answers when it fails: fixed phrases, since an operating-system message would carry a path.
+pub const NOT_AN_ID: &str = "not a saved session id";
+pub const NOT_DELETED: &str = "saved sessions could not be deleted";
+pub const TOO_MANY: &str = "too many saved sessions named";
 
 const PREFIX: &str = "neore-";
 const SUFFIX: &str = ".jsonl";
@@ -103,6 +118,27 @@ impl Folder {
     /// A folder at `path` (a test, or a starter that names one).
     pub fn at(path: impl Into<PathBuf>) -> Folder {
         Folder { path: path.into() }
+    }
+
+    /// The one choice of where saved sessions are, for the agent that writes them and for every delete: `dir` (the value of
+    /// [`FOLDER_VARIABLE`]) when given, else the person's own folder, else none. A folder that is not an absolute path is an
+    /// error, never a relative place.
+    pub fn choose(dir: Option<&str>) -> Result<Option<Folder>, String> {
+        match dir {
+            Some(dir) if Path::new(dir).is_absolute() => Ok(Some(Folder::at(dir))),
+            Some(_) => Err(format!("{FOLDER_VARIABLE}: expected an absolute path")),
+            None => Ok(Folder::default_location()),
+        }
+    }
+
+    /// [`Folder::choose`] with the variable of this process: what every delete uses, and what a starter hands the agent.
+    pub(crate) fn of_this_process() -> Result<Option<Folder>, String> {
+        // A blank value is no value, as the agent reads its settings (`Vars::get`), so both choose the same place.
+        let value = std::env::var(FOLDER_VARIABLE)
+            .ok()
+            .filter(|value| !value.trim().is_empty());
+
+        Folder::choose(value.as_deref())
     }
 
     pub fn path(&self) -> &Path {
@@ -253,17 +289,24 @@ impl Folder {
 
     /// The ids of the saved sessions here.
     pub fn ids(&self) -> Vec<String> {
-        self.entries().into_iter().map(|(id, _, _)| id).collect()
+        self.entries()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(id, _, _)| id)
+            .collect()
     }
 
     /// The saved sessions of this folder: id, path and the time of the last write. Only regular files with a name of the shape;
-    /// a link is not followed and not listed.
-    fn entries(&self) -> Vec<(String, PathBuf, SystemTime)> {
-        let Ok(entries) = fs::read_dir(&self.path) else {
-            return Vec::new();
+    /// a link is not followed and not listed. A folder that is not there holds none; one that cannot be read is an error, so a
+    /// delete of "everything" never reports success for a folder it could not look into.
+    fn entries(&self) -> io::Result<Vec<(String, PathBuf, SystemTime)>> {
+        let entries = match fs::read_dir(&self.path) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error),
         };
 
-        entries
+        Ok(entries
             .flatten()
             .filter_map(|entry| {
                 let name = entry.file_name().into_string().ok()?;
@@ -279,13 +322,13 @@ impl Folder {
                     )
                 })
             })
-            .collect()
+            .collect())
     }
 
     fn remove_where(&self, wanted: impl Fn(SystemTime) -> bool) -> io::Result<usize> {
         let (mut removed, mut first_error) = (0, None);
 
-        for (_, path, modified) in self.entries() {
+        for (_, path, modified) in self.entries()? {
             if !wanted(modified) {
                 continue;
             }
@@ -300,6 +343,54 @@ impl Folder {
         }
 
         first_error.map_or(Ok(removed), Err)
+    }
+}
+
+/// What a delete takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Which<'a> {
+    /// The sessions with these ids (every one must be of the shape this agent makes, or nothing is deleted).
+    Ids(&'a [String]),
+    /// Every saved session in the folder.
+    All,
+}
+
+/// Deletes saved sessions from the folder this process chooses (the module's "Which folder") and returns how many went.
+/// Through [`Folder::remove`] / [`Folder::remove_all`], so a file something holds is retried. The errors are the fixed
+/// phrases above.
+pub fn delete(which: Which<'_>) -> Result<usize, String> {
+    let folder = Folder::of_this_process()?;
+
+    delete_in(folder.as_ref(), which)
+}
+
+/// [`delete`] in a folder that is already chosen; `None` is a machine with no place for saved sessions, where nothing is saved.
+fn delete_in(folder: Option<&Folder>, which: Which<'_>) -> Result<usize, String> {
+    let Some(folder) = folder else {
+        return Ok(0);
+    };
+
+    match which {
+        Which::Ids(ids) if ids.len() > MAX_IDS => Err(TOO_MANY.into()),
+        Which::Ids(ids) if !ids.iter().all(|id| is_session_id(id)) => Err(NOT_AN_ID.into()),
+        Which::Ids(ids) => {
+            let (mut removed, mut failed) = (0, false);
+
+            // Every id is tried: one that cannot go does not keep the others.
+            for id in ids {
+                match folder.remove(id) {
+                    Ok(went) => removed += usize::from(went),
+                    Err(_) => failed = true,
+                }
+            }
+
+            if failed {
+                Err(NOT_DELETED.into())
+            } else {
+                Ok(removed)
+            }
+        }
+        Which::All => folder.remove_all().map_err(|_| NOT_DELETED.into()),
     }
 }
 
@@ -554,6 +645,179 @@ mod tests {
         assert!(folder.ids().is_empty());
         assert!(other.exists() && nested.is_dir());
         assert!(strangers.iter().all(|stranger| stranger.exists()));
+    }
+
+    fn ids_of(ids: &[&String]) -> Vec<String> {
+        ids.iter().map(|id| (*id).clone()).collect()
+    }
+
+    #[test]
+    fn a_delete_takes_exactly_the_named_sessions_and_a_delete_of_all_only_this_folder() {
+        let (dir, folder) = folder();
+        let (one, two, three) = (new_session_id(), new_session_id(), new_session_id());
+
+        for id in [&one, &two, &three] {
+            folder.create(id, &json!({})).unwrap();
+        }
+
+        // Another agent's folder beside this one holds a file with the very name of a session: it is not this folder's.
+        let sibling = dir.path().join("other-agent");
+
+        fs::create_dir(&sibling).unwrap();
+        fs::write(sibling.join(format!("{two}.jsonl")), "keep").unwrap();
+        // And one in the folder above, which a delete that stepped out of this folder would take.
+        let above = dir.path().join(format!("{one}.jsonl"));
+
+        fs::write(&above, "keep").unwrap();
+
+        let named = ids_of(&[&two]);
+
+        assert_eq!(delete_in(Some(&folder), Which::Ids(&named)), Ok(1));
+
+        let mut left = folder.ids();
+
+        left.sort();
+
+        let mut wanted = vec![one.clone(), three.clone()];
+
+        wanted.sort();
+
+        assert_eq!(left, wanted);
+        // A second delete of it finds nothing, and says so as a count; an id that is not here is no error.
+        assert_eq!(delete_in(Some(&folder), Which::Ids(&named)), Ok(0));
+        assert_eq!(
+            delete_in(Some(&folder), Which::Ids(&ids_of(&[&one, &two]))),
+            Ok(1)
+        );
+        assert_eq!(folder.ids(), vec![three.clone()]);
+        assert_eq!(delete_in(Some(&folder), Which::All), Ok(1));
+        assert!(folder.ids().is_empty());
+        assert!(sibling.join(format!("{two}.jsonl")).exists() && above.exists());
+    }
+
+    #[test]
+    fn a_delete_refuses_anything_but_ids_and_deletes_nothing_when_one_is_not() {
+        let (dir, folder) = folder();
+        let id = new_session_id();
+
+        folder.create(&id, &json!({})).unwrap();
+
+        let outside = dir.path().join("precious.jsonl");
+
+        fs::write(&outside, "keep").unwrap();
+
+        for bad in [
+            "",
+            "../precious",
+            "../precious.jsonl",
+            &outside.to_string_lossy(),
+            "neore-0123456789ABCDEF0123456789abcdef",
+        ] {
+            // One good id beside the bad one: the good one stays too.
+            assert_eq!(
+                delete_in(Some(&folder), Which::Ids(&[id.clone(), bad.to_owned()])),
+                Err(NOT_AN_ID.to_owned()),
+                "{bad}"
+            );
+        }
+
+        assert!(outside.exists() && folder.ids() == vec![id]);
+        assert_eq!(
+            delete_in(
+                Some(&folder),
+                Which::Ids(&vec![new_session_id(); MAX_IDS + 1])
+            ),
+            Err(TOO_MANY.to_owned())
+        );
+        // A machine with no place for saved sessions has nothing to delete.
+        assert_eq!(delete_in(None, Which::All), Ok(0));
+        assert_eq!(delete_in(None, Which::Ids(&["neore-x".to_owned()])), Ok(0));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_delete_that_fails_says_so_in_a_fixed_phrase_that_holds_no_path() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let (dir, folder) = folder();
+        let id = new_session_id();
+
+        folder.create(&id, &json!({})).unwrap();
+
+        // A folder nothing may be removed from: the file stays, and so does everything the answer says about it.
+        fs::set_permissions(folder.path(), fs::Permissions::from_mode(0o500)).unwrap();
+
+        let (named, all) = (
+            delete_in(Some(&folder), Which::Ids(std::slice::from_ref(&id))),
+            delete_in(Some(&folder), Which::All),
+        );
+
+        fs::set_permissions(folder.path(), fs::Permissions::from_mode(0o700)).unwrap();
+
+        // A process that may remove anyway (root) has nothing to refuse, and this check is not about it.
+        if folder.ids().is_empty() {
+            return;
+        }
+
+        let root = dir.path().to_string_lossy().into_owned();
+
+        assert_eq!(
+            (named.clone(), all.clone()),
+            (Err(NOT_DELETED.to_owned()), Err(NOT_DELETED.to_owned()))
+        );
+        assert!(!format!("{named:?}{all:?}").contains(&root));
+        assert_eq!(folder.ids(), vec![id]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_cannot_be_read_is_an_error_and_not_nothing_to_delete() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let (_dir, folder) = folder();
+
+        folder.create(&new_session_id(), &json!({})).unwrap();
+        // Not even listable: a folder a `sudo` run left behind with the owner's name on it.
+        fs::set_permissions(folder.path(), fs::Permissions::from_mode(0o000)).unwrap();
+
+        let all = delete_in(Some(&folder), Which::All);
+        let readable = fs::read_dir(folder.path()).is_ok();
+
+        fs::set_permissions(folder.path(), fs::Permissions::from_mode(0o700)).unwrap();
+
+        // A process that may list it anyway (root) has nothing to refuse.
+        if readable {
+            return;
+        }
+
+        assert_eq!(all, Err(NOT_DELETED.to_owned()));
+        assert_eq!(folder.ids().len(), 1);
+        // A folder that is simply not there holds nothing, and that is not an error.
+        assert_eq!(
+            delete_in(Some(&Folder::at(folder.path().join("missing"))), Which::All),
+            Ok(0)
+        );
+    }
+
+    #[test]
+    fn the_folder_is_chosen_one_way_for_the_agent_and_for_a_delete() {
+        assert_eq!(
+            Folder::choose(Some(&std::env::temp_dir().to_string_lossy()))
+                .unwrap()
+                .unwrap()
+                .path(),
+            std::env::temp_dir()
+        );
+        assert_eq!(
+            Folder::choose(Some("relative/sessions")).unwrap_err(),
+            "NEORE_AGENT_SESSIONS_DIR: expected an absolute path"
+        );
+        assert_eq!(
+            Folder::choose(None)
+                .unwrap()
+                .map(|folder| folder.path().to_owned()),
+            Folder::default_location().map(|folder| folder.path().to_owned())
+        );
     }
 
     #[cfg(unix)]

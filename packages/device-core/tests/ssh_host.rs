@@ -195,7 +195,7 @@ impl Server {
         fs::write(
             &wrapper,
             format!(
-                "#!/bin/sh\nenv > '{dir}/remote-env.txt'\nNEORE_HOST_RUN_DIR='{dir}/run'\nexport NEORE_HOST_RUN_DIR\nexec '{host}' \"$@\"\n",
+                "#!/bin/sh\nenv > '{dir}/remote-env.txt'\nNEORE_HOST_RUN_DIR='{dir}/run'\nNEORE_AGENT_SESSIONS_DIR='{dir}/sessions'\nexport NEORE_HOST_RUN_DIR NEORE_AGENT_SESSIONS_DIR\nexec '{host}' \"$@\"\n",
                 dir = dir.display(),
                 host = env!("CARGO_BIN_EXE_neore-host")
             ),
@@ -421,6 +421,51 @@ fn it_connects_pins_the_key_and_runs_an_action_on_the_server() {
             "{leaked} reached the server:\n{environment}"
         );
     }
+
+    finish(&connection, &target, &paths);
+}
+
+#[test]
+fn saved_sessions_on_a_server_are_deleted_over_its_connection_by_id_or_all_of_them() {
+    let Some(sshd) = sshd_binary() else { return };
+    let server = Server::start(&sshd, "forget");
+    let (target, paths) = (server.target("client"), server.paths("a"));
+    let connection = connect(&server, &target, &paths, &trusting()).unwrap();
+    // The folder the wrapper names for the host: never the home of whoever runs the test.
+    let sessions = device_core::agent_sessions::Folder::at(server.dir.join("sessions"));
+    let ids: Vec<String> = (0..4)
+        .map(|_| device_core::agent_sessions::new_session_id())
+        .collect();
+
+    for id in &ids {
+        sessions.create(id, &json!({ "kind": "header" })).unwrap();
+    }
+
+    let wait = Duration::from_secs(30);
+
+    assert_eq!(
+        connection
+            .forget_sessions(&json!({ "sessions": [ids[1], ids[2]] }), wait)
+            .unwrap(),
+        json!({ "removed": 2 })
+    );
+    assert_eq!(sessions.ids().len(), 2);
+    assert!(!sessions.ids().contains(&ids[1]) && !sessions.ids().contains(&ids[2]));
+
+    // An id that is not one is refused by the host, with a phrase and not a path, and nothing goes.
+    let refused = connection
+        .forget_sessions(&json!({ "sessions": [ids[0], "../precious"] }), wait)
+        .unwrap_err();
+
+    assert_eq!(refused, "not a saved session id");
+    assert_eq!(sessions.ids().len(), 2);
+    assert_eq!(
+        connection
+            .forget_sessions(&json!({ "all": true }), wait)
+            .unwrap(),
+        json!({ "removed": 2 })
+    );
+    assert!(sessions.ids().is_empty());
 
     finish(&connection, &target, &paths);
 }

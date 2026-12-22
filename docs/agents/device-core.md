@@ -406,3 +406,53 @@ What `packages/device-core/AGENTS.md` summarises. S3b of the first-party agent p
 - **Not saved**: reasoning blocks (their signatures bind them to the exact request), the person's variables, a server's environment, the first standard-input line, `session/new`'s `mcpServers`. Strings over 512 KiB are cut with a note. A line over 2 MiB or a file over 32 MiB ends the saving of that session (said once on standard error) with a `stopped` line, kept room for; `session/load` refuses such a record, so the host opens a new session and the backend falls back to a full handover.
 - **Loading**: only a session of the exact id shape; another is ACP's not-found error (`-32002`). A model that is not offered any more gives way to the first one, and the answer's `_meta["neore/modelChanged"]` says so; a model whose provider is set up and whose list did not arrive is kept. The answer has the options and modes (`session_result`), no `sessionId`.
 - **Removed**: after 30 days without a write (`RETENTION`, swept at every start of the agent), by the delete of one session or of all (`Folder::remove`, `remove_all`: only regular files of the id shape in that one folder, never a link, a removal that fails is tried again, so a scan or an index holding a file open on Windows does not block it) and, from the desktop, by an unpair and the removal of a server. A thread deleted on the web and a computer unpaired from the web are not signalled to the desktop: their records stay until one of those.
+
+## Privacy: saved sessions
+
+The statement plan 046 requires for S3b. No page of this repository states what a coding agent keeps on a paired computer
+(`docs/privacy.mdx` is the account-data and consent page and says nothing about the computer; `docs/devices.mdx` says only how
+each way of unpairing treats saved sessions; `docs/agents/acp-context.md`, `review-checklist.md` and the `backend/lunora/acp` and
+`devices` AGENTS files state nothing about what stays on a computer), so the statement lives here until the user-facing page is
+written (that page is outside S3b, and it must carry every sentence below, in the words of the person reading it). The window's own
+text (`window/device.html`) says the same in short; `device/saved-sessions-text.test.ts` ties the number of days in both to `RETENTION`.
+
+- **What is kept.** Neore's own agent saves each session as one file on the machine the agent runs on: the conversation (what
+  you wrote, what the agent said, the tools it called and what they returned), the folder, and three settings. It never saves
+  your variables, the token of a Neore-served model, or a server's environment. **Keys the agent itself holds are removed from
+  what it writes. A key you paste into a prompt, or one an approved read of a file such as `.env` shows the agent, is saved as it
+  is, in clear text.** It exists so a thread can pick the conversation up again.
+- **Where.** On the computer: `~/.neore/agent/sessions` (Windows: `%LOCALAPPDATA%\Neore\agent\sessions`). For a server session:
+  the same folder in the server's home. **Never on Neore's servers**: the backend keeps what it keeps for any host thread and
+  none of this.
+- **How long.** Deleted when the agent next starts on that machine after 30 days without a change to the file (`RETENTION`; the
+  sweep runs at each start of the agent, not on a timer, so a machine where it does not start keeps them longer).
+- **How you delete it.** In the desktop's local window: one session ("Delete saved record" on a session of Neore's own agent),
+  every session on this computer ("Delete all saved sessions", which also takes those opened by another copy of the app or
+  another profile of the same user: the confirmation says so), and every session on a connected server (the server's row, the same
+  warning). **Unpairing this computer in the desktop app, and removing a server there, delete only the sessions THIS app opened**
+  (it lists their ids, `saved-session-ids.json` in its data folder), on this computer and, over each connection that is up, on the
+  servers: a second computer or another build that reaches the same account on a server keeps its own. With no list for a place
+  (sessions opened before the list was kept) nothing is deleted there and the window says so. **A server that cannot be reached
+  keeps them**, and so does one whose host software is older than the request or that failed to delete: the window says which, and
+  names the server. A pairing to a different device is an unpair of the account's sessions on this computer, and the servers it
+  kept are gone with it (their sessions stay on them); a pairing again of the same device keeps everything.
+- **What does not delete them.** Two signals the desktop does not get: a thread **deleted on the web** (the desktop learns only
+  from the answer to its own `session_open`), and a computer **unpaired from the web** (`revokeDevice`; there is no signal to the
+  desktop for it). Records of either stay until one of the removals above or the 30 days; delete them in the local window. The
+  removal of an account does not reach a computer either.
+- **A session that is still running** when its record is deleted keeps going and is not saved any more; it is not made again. An
+  unpair ends this computer's sessions of Neore's own agent before it deletes, so none writes a new record afterwards.
+
+**How a delete works** (so a change to it keeps these properties). The mechanism is described once, in the module header of
+`agent_sessions.rs` ("Which folder"). The desktop never names a path: the local window names the app's session id, the main
+process maps it to the record's id (`AcpManager.savedRecordOf`, a session of Neore's own agent only) and the core judges the id
+(`not a saved session id` is the window's "no saved record"). The host request is `forget_sessions` of `neore-host --stdio` (not a
+signed device call and not a backend route; `PROTOCOL_VERSION` is not moved for it); it takes `{ sessions: [ids] }` or
+`{ all: true }`, never a path. A server is reached over its **live** connection only (`host_forget_sessions`): a removal or an unpair
+must never wait for a passphrase, so a server that is not connected is `unreachable`; an older host answers "unknown op" (`outdated`),
+a host that could not delete `failed`: one word each, never the host's text. A removal or an unpair holds the server (`ServerAgents.hold`)
+from the end of its sessions to the core's forgetting of it, so a start the backend sends meanwhile cannot write a record the delete did
+not see. An unpair writes this computer's ids as pending before it changes the pairing and deletes them after, and a start retries a
+marker that was left: a quit in between loses nothing. `NEORE_AGENT_SESSIONS_DIR` is set by the starters (`agent_policy::prepare`), not by
+the person: every `NEORE_` name is reserved against the variables they give an agent (`agent_env.rs#is_reserved_env_name`), so a `HOME`
+they set for the agent's tools moves the agent's tools and not its records. A blank value is no value for both.

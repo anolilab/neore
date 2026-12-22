@@ -14,6 +14,7 @@ import type { InterruptedRestore, ResumeRequest, ResumeResult } from "../checkpo
 import type { TooLargeFolder } from "../checkpoints-too-large";
 import type { CommandsResult, CommandsView } from "../mcp-commands";
 import type { ReviewView } from "../mcp-import";
+import type { ServerRemoval } from "../saved-sessions";
 import type { Download, FileRead, FilesPage, HostProbe, HostUpgrade, Prompt, SettingsView } from "../types";
 
 /** What the cleanup card needs: the held-back worktrees, and whether this is a development build. */
@@ -109,7 +110,10 @@ export interface DeviceWindowApi {
     hostFilesLast: () => Promise<Record<string, number>>;
     hostFilesList: (deviceId: string, path: string, after?: string) => Promise<FilesPage>;
     hostForgetKey: (deviceId: string) => Promise<void>;
-    hostRemove: (deviceId: string) => Promise<void>;
+    /** Removes a server from this computer, after deleting its saved agent sessions over its live connection when it has one (best effort): says what became of them. */
+    hostRemove: (deviceId: string) => Promise<ServerRemoval>;
+    /** Deletes Neore's own agent's saved sessions on a connected server, all of them: how many went. */
+    hostSavedSessionsForget: (deviceId: string) => Promise<number>;
     hostUpgrade: (deviceId: string) => Promise<HostUpgrade>;
     /** Hands over the ticked command servers of the open review, once each is confirmed; returns what was added. */
     mcpCommandsAdd: (reviewId: string, ids: string[]) => Promise<CommandsResult>;
@@ -139,6 +143,10 @@ export interface DeviceWindowApi {
     promptCurrent: () => Promise<Prompt | null>;
     /** The text typed for a passphrase prompt. */
     promptSecret: (id: number, secret: string) => Promise<void>;
+    /** Deletes the saved record of one session of Neore's own agent on this computer (the app's session id; the id of the record is the main process's): resolves how many files went. */
+    savedSessionForget: (sessionId: string) => Promise<number>;
+    /** Deletes every saved session of Neore's own agent on this computer: how many went. */
+    savedSessionsForget: () => Promise<number>;
     settingsGet: () => Promise<SettingsView>;
     settingsUpdate: (update: Record<string, unknown>) => Promise<SettingsView>;
     terminalAvailability: () => Promise<Availability>;

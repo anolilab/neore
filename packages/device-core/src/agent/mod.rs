@@ -218,13 +218,7 @@ fn record(config: &mut Config, path: &str, scrubber: &Scrubber) -> Result<(), St
 /// Where saved sessions go: `NEORE_AGENT_SESSIONS_DIR` (a starter's choice: the eval, a test), else the person's folder
 /// (`agent_sessions::Folder::default_location`), else none, and then the agent saves nothing and does not offer `loadSession`.
 fn saved_sessions(vars: &Vars) -> Result<Option<agent_sessions::Folder>, String> {
-    match vars.get("NEORE_AGENT_SESSIONS_DIR") {
-        Some(dir) if std::path::Path::new(&dir).is_absolute() => {
-            Ok(Some(agent_sessions::Folder::at(dir)))
-        }
-        Some(_) => Err("NEORE_AGENT_SESSIONS_DIR: expected an absolute path".into()),
-        None => Ok(agent_sessions::Folder::default_location()),
-    }
+    agent_sessions::Folder::choose(vars.get(agent_sessions::FOLDER_VARIABLE).as_deref())
 }
 
 #[cfg(unix)]

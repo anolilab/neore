@@ -19,6 +19,11 @@ use crate::ssh::{
 const MAX_HOSTS: usize = 10;
 /// How long a page of a folder or a file may take.
 const FILES_WAIT: Duration = Duration::from_secs(30);
+/// Why a delete of saved sessions on a server did not happen (the whole error of `host_forget_sessions`): the server could not
+/// be asked, its host software is older than the request, or the host answered that it could not delete them.
+pub const FORGET_UNREACHABLE: &str = "unreachable";
+pub const FORGET_OUTDATED: &str = "outdated";
+pub const FORGET_FAILED: &str = "failed";
 
 /// What a page asks to connect to. Validated here: it is the only thing of the connection a page supplies. Agent
 /// forwarding is not part of it: that is turned on for a paired server in the local window alone.
@@ -1522,6 +1527,43 @@ impl DeviceState {
         created
     }
 
+    /// Deletes Neore's own agent's saved sessions on a server: one by its id, or all of them. Local window only, like the rest of
+    /// this file: no signed call, no prompt (the person at the window asked), and the page cannot reach it. Over the LIVE
+    /// connection only: a new connection could ask for a passphrase or a key, and a removal must not wait for a person. The
+    /// answer is how many went; an error is a fixed phrase, and the audit line holds no path.
+    pub fn host_forget_sessions(&self, device_id: &str, ids: &[String]) -> Result<usize, String> {
+        self.forget_on(device_id, json!({ "sessions": ids }))
+    }
+
+    /// Every saved session on a connected server, whoever opened it: only the explicit button of the local window asks for this.
+    pub fn host_forget_all_sessions(&self, device_id: &str) -> Result<usize, String> {
+        self.forget_on(device_id, json!({ "all": true }))
+    }
+
+    /// One `forget_sessions` request. A failure is one of three words (`FORGET_*`), so the desktop can say which: it never
+    /// carries the host's text, a path or an address.
+    fn forget_on(&self, device_id: &str, params: Value) -> Result<usize, String> {
+        let (host, link) = self
+            .files_link(device_id)
+            .map_err(|_| FORGET_UNREACHABLE.to_owned())?;
+        let removed = link
+            .forget_sessions(&params, FILES_WAIT)
+            .map_err(|error| forget_failure(&error).to_owned())
+            .and_then(|answer| {
+                answer["removed"]
+                    .as_u64()
+                    .map(|count| count as usize)
+                    .ok_or_else(|| FORGET_FAILED.to_owned())
+            });
+
+        self.audit(json!({
+            "at": now_ms(), "decision": "window", "host": host.name,
+            "status": if removed.is_ok() { "completed" } else { "failed" }, "tool": "sessions_forget",
+        }));
+
+        removed
+    }
+
     /// Records what was done on a server. `decision` says who decided: "window" when the local window confirmed
     /// or ran it itself, "page" when the web page asked through the desktop bridge with no native prompt.
     fn audit_files(&self, host: &Host, tool: &str, path: &str, decision: &str, completed: bool) {
@@ -1810,9 +1852,32 @@ fn run_on_host(
     }
 }
 
+/// Which of the `FORGET_*` words an error of a `forget_sessions` request is: an older host does not know the request, the
+/// host's own refusals are its fixed phrases, and anything else is the connection.
+fn forget_failure(error: &str) -> &'static str {
+    use crate::agent_sessions::{NOT_AN_ID, NOT_DELETED, TOO_MANY};
+
+    if error.starts_with("unknown op") {
+        FORGET_OUTDATED
+    } else if [
+        NOT_AN_ID,
+        NOT_DELETED,
+        TOO_MANY,
+        "name saved sessions or all of them",
+        "invalid forget_sessions params",
+    ]
+    .contains(&error)
+    {
+        FORGET_FAILED
+    } else {
+        FORGET_UNREACHABLE
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent_sessions::{NOT_AN_ID, NOT_DELETED};
     use crate::lifecycle::Phase;
     use crate::ssh::{RemoteOutcome, RemoteSandbox};
     use crate::store::test_keychain;
@@ -1843,6 +1908,9 @@ mod tests {
         listed: Mutex<Vec<Value>>,
         /// What `download` writes, or the error it fails with after writing half of it.
         archive: Mutex<Result<Vec<u8>, String>>,
+        /// What `forget_sessions` answers, and what it was asked.
+        forgetting: Mutex<Result<Value, String>>,
+        forgotten: Mutex<Vec<Value>>,
         /// Makes the first `hello()` rendezvous twice with the test, which acts in between.
         gate: Mutex<Option<Arc<Barrier>>>,
         target: Option<Target>,
@@ -1861,6 +1929,8 @@ mod tests {
                 listed: Mutex::default(),
                 listing: Mutex::new(Ok(json!({ "entries": [], "next": null }))),
                 closed: AtomicUsize::new(0),
+                forgetting: Mutex::new(Ok(json!({ "removed": 2 }))),
+                forgotten: Mutex::default(),
                 gate: Mutex::default(),
                 launch: launch.map(str::to_owned),
                 master_exits: AtomicUsize::new(0),
@@ -1943,6 +2013,11 @@ mod tests {
         fn list_files(&self, params: &Value, _wait: Duration) -> Result<Value, String> {
             self.listed.lock().unwrap().push(params.clone());
             self.listing.lock().unwrap().clone()
+        }
+
+        fn forget_sessions(&self, params: &Value, _wait: Duration) -> Result<Value, String> {
+            self.forgotten.lock().unwrap().push(params.clone());
+            self.forgetting.lock().unwrap().clone()
         }
 
         fn download(
@@ -3785,6 +3860,63 @@ mod tests {
             .unwrap_err()
             .contains("not connected"));
         assert!(state.host_files_list("nobody", "", None).is_err());
+    }
+
+    #[test]
+    fn saved_sessions_on_a_server_are_deleted_over_its_live_connection_only_and_the_audit_holds_no_path(
+    ) {
+        let link = FakeLink::new(true);
+        let (state, _dir, _) = engine("saved-sessions", &link);
+        let id = host_id("saved-sessions");
+        let named = vec!["neore-0123456789abcdef0123456789abcdef".to_owned()];
+
+        assert_eq!(state.host_forget_all_sessions(&id), Ok(2));
+        assert_eq!(state.host_forget_sessions(&id, &named), Ok(2));
+        assert_eq!(
+            link.forgotten.lock().unwrap().as_slice(),
+            [
+                json!({ "all": true }),
+                json!({ "sessions": ["neore-0123456789abcdef0123456789abcdef"] })
+            ]
+        );
+
+        let audit = state.audit_tail().join("\n");
+
+        assert!(audit.contains("sessions_forget") && !audit.contains("path"));
+
+        // Why it did not happen is one of three words, whatever the host or the connection said.
+        let said = |answer: Result<Value, String>| {
+            *link.forgetting.lock().unwrap() = answer;
+
+            state.host_forget_all_sessions(&id).unwrap_err()
+        };
+
+        assert_eq!(
+            said(Err("unknown op forget_sessions".into())),
+            FORGET_OUTDATED
+        );
+        assert_eq!(said(Err(NOT_DELETED.into())), FORGET_FAILED);
+        assert_eq!(said(Err(NOT_AN_ID.into())), FORGET_FAILED);
+        assert_eq!(
+            said(Err("/home/me/.ssh: timed out".into())),
+            FORGET_UNREACHABLE
+        );
+        assert_eq!(said(Ok(json!({ "removed": "many" }))), FORGET_FAILED);
+
+        // A server that is not connected is not connected again for this: the request never leaves.
+        let before = link.forgotten.lock().unwrap().len();
+
+        link.close();
+
+        assert_eq!(
+            state.host_forget_all_sessions(&id),
+            Err(FORGET_UNREACHABLE.to_owned())
+        );
+        assert_eq!(
+            state.host_forget_sessions("nobody", &named),
+            Err(FORGET_UNREACHABLE.to_owned())
+        );
+        assert_eq!(link.forgotten.lock().unwrap().len(), before);
     }
 
     #[test]

@@ -14,6 +14,10 @@ export interface HostTransport {
     denyPrompts: () => void;
     /** Verifies, asks about, runs and signs one relayed call. */
     execute: (envelope: string, signature: string) => Promise<Signed>;
+    /** Deletes every saved session of Neore's own agent on THIS computer, whoever opened it: how many went. */
+    forgetAllSessions: () => Promise<number>;
+    /** Deletes the saved sessions of Neore's own agent on THIS computer that have these ids: how many went. */
+    forgetSessions: (ids: string[]) => Promise<number>;
     /** One page of the folder names inside an absolute path on a connected server; not confined to its shared folders. */
     hostBrowse: (deviceId: string, path: string, after?: string) => Promise<BrowsePage>;
     /** Connects a paired server again. */
@@ -26,8 +30,12 @@ export interface HostTransport {
     hostFileRead: (deviceId: string, path: string) => Promise<FileRead>;
     /** One page of a folder on a connected server, in name order; `after` is the previous page's `next`. */
     hostFilesList: (deviceId: string, path: string, after?: string) => Promise<FilesPage>;
+    /** Every saved session on a connected server, whoever opened it. */
+    hostForgetAllSessions: (deviceId: string) => Promise<number>;
     /** Drops the pinned host key, so the next connection asks to trust whatever the server presents. */
     hostForgetKey: (deviceId: string) => void;
+    /** Deletes Neore's own agent's saved sessions on a connected server (one by id, or all), over its live connection only: how many went. */
+    hostForgetSessions: (deviceId: string, ids: string[]) => Promise<number>;
     /** Creates an absolute folder (and its parents) on a connected server. */
     hostMakeDir: (deviceId: string, path: string) => Promise<CreatedFolder>;
     /** Stores a probed server as a device of its own, after a local confirmation. */
@@ -70,13 +78,17 @@ export const createLocalTransport = (dataDirectory: string, onEvent: (event: Cor
         core,
         denyPrompts: () => core.denyPrompts(),
         execute: async (envelope, signature) => JSON.parse(await core.execute(envelope, signature)) as Signed,
+        forgetAllSessions: async () => await core.agentSessionsForgetAll(),
+        forgetSessions: async (ids) => await core.agentSessionsForget(ids),
         hostBrowse: async (deviceId, path, after) => JSON.parse(await core.hostBrowse(deviceId, path, after)) as BrowsePage,
         hostConnect: async (deviceId, retry) => JSON.parse(await core.hostConnect(deviceId, retry)) as HostProbe,
         hostDisconnect: (deviceId) => core.hostDisconnect(deviceId),
         hostDownload: async (deviceId, path, destination) => JSON.parse(await core.hostDownload(deviceId, path, destination)) as Download,
         hostFileRead: async (deviceId, path) => JSON.parse(await core.hostFileRead(deviceId, path)) as FileRead,
         hostFilesList: async (deviceId, path, after) => JSON.parse(await core.hostFilesList(deviceId, path, after)) as FilesPage,
+        hostForgetAllSessions: async (deviceId) => await core.hostForgetAllSessions(deviceId),
         hostForgetKey: (deviceId) => core.hostForgetKey(deviceId),
+        hostForgetSessions: async (deviceId, ids) => await core.hostForgetSessions(deviceId, ids),
         hostMakeDir: async (deviceId, path) => JSON.parse(await core.hostMakeDir(deviceId, path)) as CreatedFolder,
         hostPair: (spec, deviceId, secret) => core.hostPair(JSON.stringify(spec), deviceId, secret),
         hostProbe: async (spec) => JSON.parse(await core.hostProbe(JSON.stringify(spec))) as HostProbe,

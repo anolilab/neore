@@ -50,6 +50,8 @@ export interface ServerAgentsOptions {
     guidanceEpoch?: (deviceId: string) => number;
     log?: (message: string) => void;
     onChange: () => void;
+    /** A session of Neore's own agent is open on a server, with the id of the record the agent saves there. */
+    onSavedSession?: (deviceId: string, nativeSessionId: string) => void;
     remote: RemoteAgents;
     /** The paired servers. */
     servers: () => ServerRecord[];
@@ -89,11 +91,14 @@ export class ServerAgents {
     /** The removal of each server that is under way: an overlapping call joins it instead of running a second one. */
     private readonly removals = new Map<string, Promise<void>>();
 
+    /** Servers a removal or an unpair holds from its first step to its last (`hold`): no command may start a turn on them meanwhile. */
+    private readonly held = new Set<string>();
+
     public constructor(private readonly options: ServerAgentsOptions) {}
 
     /** The runtime of a paired server; throws for any other device, so no command can conjure one. */
     public get(deviceId: string): ServerRuntime {
-        if (this.removing.has(deviceId)) {
+        if (this.removing.has(deviceId) || this.held.has(deviceId)) {
             throw new Error("that server is being removed");
         }
 
@@ -112,6 +117,24 @@ export class ServerAgents {
         this.runtimes.set(deviceId, runtime);
 
         return runtime;
+    }
+
+    /**
+     * Refuses every command for these servers (all the paired ones when none is named) until the returned function is called: a removal
+     * or an unpair holds them across all its steps, the end of the sessions, the delete of their saved records and the core's forgetting of
+     * the server. `remove` lifts its own guard once the runtime is gone, and a start accepted after that would write a record the delete
+     * did not see. The caller releases on success and on failure, so the servers work as before when the removal does not happen.
+     */
+    public hold(deviceIds: ReadonlyArray<string> = this.options.servers().map((server) => server.deviceId)): () => void {
+        for (const deviceId of deviceIds) {
+            this.held.add(deviceId);
+        }
+
+        return () => {
+            for (const deviceId of deviceIds) {
+                this.held.delete(deviceId);
+            }
+        };
     }
 
     /** Whether `deviceId` is one of this computer's servers. */
@@ -364,6 +387,7 @@ export class ServerAgents {
             log: options.log,
             observer: poster,
             onChange: options.onChange,
+            ...options.onSavedSession !== undefined && { onSavedSession: (nativeSessionId: string) => options.onSavedSession?.(deviceId, nativeSessionId) },
             plan: async (agentKey, folder) => {
                 if (folder === null) {
                     throw new Error("a coding agent on a server starts in a folder");

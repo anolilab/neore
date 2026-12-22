@@ -200,6 +200,57 @@ fn the_host_starts_the_agent_from_the_sentinel_with_its_keys_on_standard_input()
 }
 
 #[test]
+fn the_agent_saves_where_the_host_deletes_whatever_home_the_person_gives_it() {
+    let root = TestDir::new("agent-host-stdio-save").canonical();
+    let home = TestDir::new("agent-host-stdio-save-home").canonical();
+    // A `HOME` the person sets for the agent's tools, as one of their variables.
+    let persons = TestDir::new("agent-host-stdio-save-persons").canonical();
+    let mock = Mock::start(vec![a_text("done", "end_turn")]);
+    let mut acp = Acp::start(
+        &root,
+        &home,
+        "@neore-host",
+        &["agent"],
+        &json!({
+            "ANTHROPIC_API_KEY": KEY, "ANTHROPIC_BASE_URL": mock.url,
+            "HOME": persons.path().to_str().unwrap(),
+        }),
+    );
+    let session = acp.open(&root);
+    let id = acp.request(
+        "session/prompt",
+        json!({ "sessionId": session, "prompt": [{ "type": "text", "text": "hello" }] }),
+    );
+
+    assert_eq!(acp.answer(id)["result"]["stopReason"], "end_turn");
+
+    // Saved where the host looks, and nowhere under the person's own home for the agent.
+    let saved = home.join(".neore").join("agent").join("sessions");
+
+    assert_eq!(std::fs::read_dir(&saved).unwrap().count(), 1);
+    // (The agent's scratch folder follows that `HOME`, as the tools do; its saved sessions do not.)
+    assert!(!persons
+        .join(".neore")
+        .join("agent")
+        .join("sessions")
+        .exists());
+
+    acp.host
+        .request(9, "forget_sessions", json!({ "all": true }));
+
+    let answer = loop {
+        let frame = acp.host.next();
+
+        if frame["kind"] == "response" && frame["id"] == 9 {
+            break frame;
+        }
+    };
+
+    assert_eq!(answer["result"], json!({ "removed": 1 }), "{answer}");
+    assert_eq!(std::fs::read_dir(&saved).unwrap().count(), 0);
+}
+
+#[test]
 fn the_sentinel_with_other_arguments_is_refused_and_starts_nothing() {
     let root = TestDir::new("agent-host-stdio-args").canonical();
 
