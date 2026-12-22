@@ -4,7 +4,7 @@ use std::io::Read;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::net;
 
@@ -37,10 +37,88 @@ pub enum Block {
     },
 }
 
+impl Block {
+    /// The block as a recording and a saved session hold it. One codec for both, so a new kind of block is added once.
+    pub fn to_json(&self) -> Value {
+        match self {
+            Block::Text(text) => json!({ "type": "text", "text": text }),
+            Block::Thinking { text, signature } => {
+                json!({ "type": "thinking", "text": text, "signature": signature })
+            }
+            Block::RedactedThinking { data } => {
+                json!({ "type": "redacted_thinking", "data": data })
+            }
+            Block::ToolUse { id, name, input } => {
+                json!({ "type": "tool_use", "id": id, "name": name, "input": input })
+            }
+            Block::ToolResult {
+                id,
+                content,
+                is_error,
+            } => {
+                json!({ "type": "tool_result", "id": id, "content": content, "is_error": is_error })
+            }
+        }
+    }
+
+    /// The block [`Block::to_json`] made, or `None` for anything else.
+    pub fn from_json(value: &Value) -> Option<Block> {
+        let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
+
+        Some(match value.get("type")?.as_str()? {
+            "text" => Block::Text(text("text")?),
+            "thinking" => Block::Thinking {
+                text: text("text")?,
+                signature: text("signature")?,
+            },
+            "redacted_thinking" => Block::RedactedThinking {
+                data: text("data")?,
+            },
+            "tool_use" => Block::ToolUse {
+                id: text("id")?,
+                name: text("name")?,
+                input: value.get("input")?.clone(),
+            },
+            "tool_result" => Block::ToolResult {
+                id: text("id")?,
+                content: text("content")?,
+                is_error: value.get("is_error")?.as_bool()?,
+            },
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Message {
     pub role: Role,
     pub blocks: Vec<Block>,
+}
+
+impl Message {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "role": if self.role == Role::User { "user" } else { "assistant" },
+            "blocks": self.blocks.iter().map(Block::to_json).collect::<Vec<_>>(),
+        })
+    }
+
+    /// The message [`Message::to_json`] made; a block it does not know is left out.
+    pub fn from_json(value: &Value) -> Option<Message> {
+        let role = match value.get("role")?.as_str()? {
+            "user" => Role::User,
+            "assistant" => Role::Assistant,
+            _ => return None,
+        };
+        let blocks = value
+            .get("blocks")?
+            .as_array()?
+            .iter()
+            .filter_map(Block::from_json)
+            .collect();
+
+        Some(Message { role, blocks })
+    }
 }
 
 /// A tool as the model sees it.

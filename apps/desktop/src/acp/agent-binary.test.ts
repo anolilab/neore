@@ -6,7 +6,7 @@
  * (or point `NEORE_HOST_BIN` at one). With `NEORE_REQUIRE_AGENT_BIN=1` (CI) a missing binary fails instead.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { createServer } from "node:http";
 import type { AddressInfo, Socket } from "node:net";
@@ -138,6 +138,9 @@ const homeEnvironment: Record<string, string> = Object.fromEntries(
     ["HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP"].flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]])),
 );
 
+/** Where the first-party agent of a test keeps the sessions it saves: inside the test's scratch folder. */
+const sessionsFolder = (): string => path.join(scratch.dir, "agent-sessions");
+
 /**
  * The plan the core makes for the first-party agent: the registered `["agent"]` with `--policy <json>` appended, the person's key out of the environment
  * and in `secrets` (the first line of the agent's input), and the flag. The folder is the one root, a host's `dataDir` is `null`, and "Require sandbox"
@@ -149,7 +152,8 @@ const firstPartyPlan = (cwd: string): SpawnPlan => {
         command: binary ?? "",
         cwd,
         // The home folder is in a plan's environment (the core builds it from the app's own): the agent keeps its scratch folder there.
-        env: { ANTHROPIC_BASE_URL: modelUrl, PATH: process.env.PATH ?? "", ...homeEnvironment, ...systemRoot },
+        // Its saved sessions go to the test's own folder, which is removed with it, and never to the person's home.
+        env: { ANTHROPIC_BASE_URL: modelUrl, NEORE_AGENT_SESSIONS_DIR: sessionsFolder(), PATH: process.env.PATH ?? "", ...homeEnvironment, ...systemRoot },
         firstParty: true,
         scratch: false,
         secretNames: ["ANTHROPIC_API_KEY"],
@@ -319,6 +323,8 @@ describe.skipIf(binary === undefined && !required)("neore-host agent", () => {
             await expect.poll(() => manager.snapshot(id).turns[0]?.stopReason, { timeout: 15_000 }).toBe("end_turn");
 
             expect(manager.snapshot(id).turns[0]?.text).toBe("Hello from the agent");
+            // The session was saved, in the test's folder: the person's own is left alone.
+            expect(readdirSync(sessionsFolder())).toHaveLength(1);
         } finally {
             await endAgents(manager);
         }

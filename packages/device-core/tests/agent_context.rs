@@ -22,6 +22,7 @@ use std::sync::Arc;
 
 use acp_client::{stop_reason, Client};
 use device_core::agent::{Catalog, Config, ContextPolicy, Scrubber};
+use device_core::agent_sessions::Folder;
 use model_mock::{a_text, a_tool, config, event, tool_text, Mock, Reply};
 use serde_json::{json, Value};
 use toolkit::{agent, folder, kit};
@@ -899,4 +900,111 @@ fn the_catalogs_cached_price_prices_a_cached_turn_unless_the_starter_named_one()
 
     assert!((amount(&routed) - (1_510.0 * 1e-6 + 5.0 * 4e-6)).abs() < 1e-12);
     assert!(routed["_meta"]["neore/costApproximate"].is_string());
+}
+
+#[test]
+fn a_compaction_is_in_the_record_and_a_new_agent_loads_the_history_the_live_one_had() {
+    let dir = workspace("ctx-saved");
+    let record = folder("ctx-saved-record");
+    let (live_record, loaded_record) = (
+        Folder::at(record.join("live")),
+        Folder::at(record.join("loaded")),
+    );
+    // Two compactions' worth of reads, and then a prompt that is answered at once.
+    let model = model(vec![40, 80, 82], Summary::Written);
+    let policy = ContextPolicy {
+        keep_recent: 40,
+        ..ContextPolicy::default()
+    };
+    let kit = kit(&dir);
+    let mut config: Config = agent(&model.mock, &kit, Scrubber::default());
+
+    config.step_cap = 500;
+    config.cache = true;
+    config.context_policy = Some(policy.clone());
+    config.sessions = Some(live_record.clone());
+
+    let mut live = Client::start(config);
+    let session = live.open_in(&dir.to_string_lossy());
+
+    for prompt in ["first: read it", "latest request: read it forty more times"] {
+        assert_eq!(stop_reason(&live.drive(&session, prompt, true)), "end_turn");
+    }
+
+    assert!(
+        model.mock.posts().iter().any(is_summary_request),
+        "the session was compacted"
+    );
+
+    // The record holds the splice, as a line of its own.
+    let file =
+        std::fs::read_to_string(live_record.path().join(format!("{session}.jsonl"))).unwrap();
+
+    assert!(
+        file.lines().any(|line| line.contains(r#""t":"splice""#)),
+        "no splice in the record"
+    );
+
+    // A copy of the record as it is now is what a new agent loads; the live one goes on with the next prompt.
+    std::fs::create_dir_all(loaded_record.path()).unwrap();
+    std::fs::copy(
+        live_record.path().join(format!("{session}.jsonl")),
+        loaded_record.path().join(format!("{session}.jsonl")),
+    )
+    .unwrap();
+    assert_eq!(
+        stop_reason(&live.drive(&session, "and now say done", true)),
+        "end_turn"
+    );
+
+    let first_after = |model: &Model| {
+        model
+            .mock
+            .posts()
+            .into_iter()
+            .find(|body| {
+                !is_summary_request(body)
+                    && texts(body).last().map(String::as_str) == Some("and now say done")
+            })
+            .expect("a request with the next prompt")
+    };
+    let live_next = first_after(&model);
+
+    // The new agent is given the copy and the same prompt: it sends the model what the live one did.
+    let again = self::model(vec![0], Summary::Written);
+    let kit = self::kit(&dir);
+    let mut config: Config = agent(&again.mock, &kit, Scrubber::default());
+
+    config.step_cap = 500;
+    config.cache = true;
+    config.context_policy = Some(policy);
+    config.sessions = Some(loaded_record);
+
+    let mut loaded = Client::start(config);
+    let id = loaded.request(
+        "initialize",
+        json!({ "protocolVersion": 1, "clientCapabilities": {} }),
+    );
+
+    loaded.response(id);
+
+    let id = loaded.request(
+        "session/load",
+        json!({ "sessionId": session, "cwd": dir.to_string_lossy(), "mcpServers": [] }),
+    );
+
+    assert!(loaded.response(id)["result"].is_object());
+    assert_eq!(
+        stop_reason(&loaded.drive(&session, "and now say done", true)),
+        "end_turn"
+    );
+
+    let loaded_next = first_after(&again);
+
+    assert_eq!(pairs(&loaded_next), Ok(()));
+    assert_eq!(
+        unmarked(&loaded_next["messages"]),
+        unmarked(&live_next["messages"]),
+        "what a new agent sends is what the live one sent"
+    );
 }

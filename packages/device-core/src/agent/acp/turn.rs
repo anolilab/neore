@@ -60,30 +60,39 @@ impl Agent {
             open: Vec::new(),
         };
 
-        self.sessions
+        let prompt = text.join("\n");
+        let session = self
+            .sessions
             .get_mut(session_id)
-            .expect("the session was just found")
-            .history
-            .push(Message {
-                role: Role::User,
-                blocks: vec![Block::Text(text.join("\n"))],
-            });
+            .expect("the session was just found");
+        // A loaded session whose turn was cut off goes on with it: the words join the last message.
+        let join = std::mem::take(&mut session.join_next_prompt);
+
+        saved::add_prompt(&mut session.history, &prompt, join);
+        self.save(session_id, Record::Prompt { text: prompt });
 
         let end = self.run_turn(&mut turn);
 
+        // The pipe closed: nothing can be answered, and the turn has no `End` in the record, which is how a load knows it was
+        // cut off.
         if matches!(end, End::Closed) {
-            self.close_turn(&mut turn);
+            return self.close_turn(&mut turn);
         }
 
         // Whatever ended the turn, what it still shows as running is closed first, so the transcript is not left open.
-        if !matches!(end, End::Closed) {
-            for open in std::mem::take(&mut turn.open) {
-                self.tool_update(&mut turn, &open, ToolStatus::Failed, None);
-            }
+        for open in std::mem::take(&mut turn.open) {
+            self.tool_update(&mut turn, &open, ToolStatus::Failed, None);
         }
 
+        self.save(
+            session_id,
+            Record::End {
+                why: end.why().to_owned(),
+            },
+        );
+
         match end {
-            End::Closed => {}
+            End::Closed => unreachable!("handled above"),
             End::Done(reason) => self
                 .out
                 .send(json!({ "id": id, "result": { "stopReason": reason } })),
@@ -177,10 +186,19 @@ impl Agent {
                 });
             }
 
-            self.session(turn).history.push(Message {
+            let reply = Message {
                 role: Role::Assistant,
                 blocks,
-            });
+            };
+
+            // Written before the calls run: a call that is recorded and has no result is how a crash in it is told.
+            self.save(
+                &turn.session.clone(),
+                Record::Reply {
+                    message: reply.clone(),
+                },
+            );
+            self.session(turn).history.push(reply);
 
             if prepared.is_empty() {
                 return End::Done(if cut_off { "max_tokens" } else { "end_turn" });

@@ -34,6 +34,7 @@ pub mod agent;
 pub mod agent_env;
 pub mod agent_host;
 pub mod agent_policy;
+pub mod agent_sessions;
 #[cfg(feature = "keychain")]
 pub mod approval;
 pub mod archive;

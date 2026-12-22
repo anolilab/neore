@@ -13,13 +13,12 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
+use crate::launch::unique_hex;
 use crate::ssh::{exec, Interact, SshPaths, Target, HOST_VERSION};
 
 /// The platforms `neore-host` is built for, as Rust target triples. Linux is musl, so the binary is static.
@@ -368,21 +367,6 @@ pub(crate) fn desktop_tag() -> String {
 /// The id of one `neore-host` launch (`launch.rs`): 32 hex characters.
 pub(crate) fn launch_id() -> String {
     unique_hex(16)
-}
-
-fn unique_hex(bytes: usize) -> String {
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_nanos());
-    let mut digest = Sha256::new();
-
-    digest.update(now.to_le_bytes());
-    digest.update(std::process::id().to_le_bytes());
-    digest.update(COUNTER.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-
-    hex(&digest.finalize()[..bytes])
 }
 
 /// Where a run goes and who answers its questions.

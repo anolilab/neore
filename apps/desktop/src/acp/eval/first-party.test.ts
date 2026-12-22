@@ -5,7 +5,7 @@
  */
 /* eslint-disable sonarjs/no-clear-text-protocols -- the addresses a test feeds the parser are invented or loopback */
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -22,6 +22,9 @@ import { PATCH_TOOL, patchScriptOf, scriptOf } from "./scripted-model";
 import { loadTasks, tasksOfSet } from "./tasks";
 import { failureOf, required } from "./test-support";
 import { prepareWorkdir, removeWorkdir } from "./workspace";
+
+/** The name of the core's data folder in the system's temp folder (`first-party.ts`). */
+const EVAL_CORE_FOLDER = /^neore-eval-core-/u;
 
 const PLANTED = "sk-test-planted";
 const tasks = loadTasks();
@@ -184,7 +187,14 @@ describe("the first-party arm starts the agent from the core's spawn plan", () =
         // What the core is told: the key under its provider's name and the address. A key is never in a plan's environment.
         expect(core.variables).toEqual({ OPENAI_API_KEY: PLANTED, OPENAI_BASE_URL: "http://127.0.0.1:9/v1" });
         // What the eval adds to the core's plan: the two settings it may not name to the core, so the agent can work out a dollar cost.
-        expect(plan.env).toEqual({ NEORE_AGENT_MODEL: "openai:a-model", NEORE_AGENT_PRICE: "3,15", PATH: "/bin" });
+        const { NEORE_AGENT_SESSIONS_DIR: sessions, ...rest } = plan.env;
+
+        expect(rest).toEqual({ NEORE_AGENT_MODEL: "openai:a-model", NEORE_AGENT_PRICE: "3,15", PATH: "/bin" });
+        // The saved sessions of a run go inside the eval's own data folder, which is removed with it: never the person's home.
+        expect(sessions).toBeDefined();
+        expect(path.basename(path.dirname(sessions as string))).toMatch(EVAL_CORE_FOLDER);
+        expect(path.basename(sessions as string)).toBe("agent-sessions");
+        expect((sessions as string).startsWith(homedir())).toBe(false);
         // The rest of the plan is the core's, untouched.
         expect(plan.args).toEqual(["agent", "--policy", "a-policy-only-the-core-writes"]);
         await arm.close?.();

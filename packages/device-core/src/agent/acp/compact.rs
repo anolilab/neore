@@ -162,12 +162,14 @@ impl Agent {
                 let session = self.session(turn);
 
                 session.fold.spots = spots;
-                session.fold.lead = Some(lead);
+                session.fold.lead = Some(lead.clone());
                 session.fold.stalled = None;
                 session.fold.compact_stalled = None;
                 session.fold.edited_at = next.len();
                 session.history = next;
 
+                // The record keeps every message; the splice is what the model's history became.
+                self.save(&turn.session.clone(), Record::Splice { cut, lead });
                 self.progress(
                     turn,
                     format!(

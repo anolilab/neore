@@ -119,6 +119,28 @@ impl Mock {
 
     /// Every POST is answered by `answer`, which sees the request's body: a model whose reply depends on what it was sent.
     pub fn start_with(answer: impl Fn(&Value) -> Reply + Send + Sync + 'static) -> Mock {
+        Mock::start_listing(answer, true)
+    }
+
+    /// [`Mock::start`] whose list of models is down (an error for every GET): a provider whose list did not arrive.
+    pub fn start_unlisted(replies: Vec<Reply>) -> Mock {
+        let replies = Mutex::new(replies.into_iter().collect::<VecDeque<_>>());
+
+        Mock::start_listing(
+            move |_| {
+                replies.lock().unwrap().pop_front().unwrap_or(Reply::Error(
+                    500,
+                    r#"{"error":{"message":"the script is exhausted"}}"#,
+                ))
+            },
+            false,
+        )
+    }
+
+    fn start_listing(
+        answer: impl Fn(&Value) -> Reply + Send + Sync + 'static,
+        listed: bool,
+    ) -> Mock {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let posts = Arc::new(Mutex::new(Vec::new()));
@@ -137,7 +159,15 @@ impl Mock {
                     if request.first_line.starts_with("GET") {
                         let list = r#"{"data":[{"id":"m1","display_name":"Model One","name":"Model One","max_input_tokens":100000}]}"#;
 
-                        respond(stream, Reply::Error(200, list), &halt);
+                        respond(
+                            stream,
+                            if listed {
+                                Reply::Error(200, list)
+                            } else {
+                                Reply::Error(503, r#"{"error":{"message":"the list is down"}}"#)
+                            },
+                            &halt,
+                        );
 
                         return;
                     }

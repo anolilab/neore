@@ -34,15 +34,22 @@
 //! | `NEORE_AGENT_CACHE_PRICE` | `<read>,<write>` US dollars per million tokens for what a provider's prompt cache serves and takes: without it, cached tokens are priced at the input rate (or, with arm `s3a` and a catalog price for the model, its cached-input price for a read) and the usage update says so |
 //! | `NEORE_AGENT_CONTEXT` | the context size in tokens reported when the provider's list gives none; with arm `s3a` it goes before the model catalog's window (`catalog.rs`); default 128000 |
 //! | `NEORE_AGENT_RECORD` | a file to which every request and reply is written as JSON lines, scrubbed ([`replay`]) |
+//! | `NEORE_AGENT_SESSIONS_DIR` | an absolute folder for saved sessions instead of the person's own (`agent_sessions`); a starter's choice (the eval, a test) |
 //! | `NEORE_AGENT_ARMS` | a comma list of arms to switch on, none by default (`s4a`: `apply_patch`; `s3a`: folding, compaction, prompt-cache markers, a cap on tool results and the model catalog: `acp/fold.rs`, `toolkit/spill.rs`, `catalog.rs`); an unknown name ends the start. Set by whoever starts the agent: the eval |
 //!
 //! Without a provider the handshake still works and `session/new` fails with the ACP code `-32000` (signed out). A base
 //! URL with a login, a query or a fragment is refused at start, and its text is never printed. A provider's error
 //! text is reduced to its own message, without the key, before it reaches a frame or standard error.
 //!
+//! # Saved sessions
+//!
+//! A session is saved from its first prompt as an append-only record on this machine (`acp/saved.rs`, in the folder of
+//! `agent_sessions::Folder::default_location`), and the agent offers `loadSession`: `session/load` replays the whole
+//! conversation and goes on from it. The record is removed after 30 days without a write, at every start.
+//!
 //! # What it does not do yet
 //!
-//! No `loadSession` (S3b), and no notes on tool results (S2).
+//! No notes on tool results (S2).
 
 mod acp;
 mod anthropic;
@@ -67,6 +74,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::agent_policy::{clean_path, AgentPolicy, Secrets};
+use crate::agent_sessions;
 use crate::launch;
 use secrets::{read_preamble, Vars};
 
@@ -207,6 +215,18 @@ fn record(config: &mut Config, path: &str, scrubber: &Scrubber) -> Result<(), St
     Ok(())
 }
 
+/// Where saved sessions go: `NEORE_AGENT_SESSIONS_DIR` (a starter's choice: the eval, a test), else the person's folder
+/// (`agent_sessions::Folder::default_location`), else none, and then the agent saves nothing and does not offer `loadSession`.
+fn saved_sessions(vars: &Vars) -> Result<Option<agent_sessions::Folder>, String> {
+    match vars.get("NEORE_AGENT_SESSIONS_DIR") {
+        Some(dir) if std::path::Path::new(&dir).is_absolute() => {
+            Ok(Some(agent_sessions::Folder::at(dir)))
+        }
+        Some(_) => Err("NEORE_AGENT_SESSIONS_DIR: expected an absolute path".into()),
+        None => Ok(agent_sessions::Folder::default_location()),
+    }
+}
+
 #[cfg(unix)]
 const STOP_SIGNALS: &[libc::c_int] = &[libc::SIGTERM, libc::SIGHUP, libc::SIGINT];
 #[cfg(not(unix))]
@@ -301,6 +321,23 @@ pub fn main() -> ExitCode {
     }
 
     config.context = Some(kit.session_context_fn());
+
+    // Saved sessions (`acp/saved.rs`): the person's own folder, or the one the starter names. The retention cap is applied here,
+    // at every start, whatever else is on.
+    match saved_sessions(&vars) {
+        Ok(folder) => {
+            if let Some(folder) = &folder {
+                folder.sweep(std::time::SystemTime::now(), agent_sessions::RETENTION);
+            }
+
+            config.sessions = folder;
+        }
+        Err(reason) => {
+            eprintln!("neore-host agent: {reason}");
+
+            return ExitCode::from(2);
+        }
+    }
 
     // The host stops an agent with SIGTERM (its tools' commands are in groups of their own, so they would outlive it):
     // what they started goes first.

@@ -9,10 +9,11 @@ mod exec;
 mod fold;
 mod model;
 mod out;
+mod saved;
 mod session;
 mod turn;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,6 +28,7 @@ pub use self::exec::{read_outcome, Outcome};
 pub use self::fold::ContextPolicy;
 use self::fold::FoldState;
 use self::out::*;
+use self::saved::{Record, Saving};
 use self::session::*;
 use super::catalog::Catalog;
 use super::provider::{
@@ -35,6 +37,7 @@ use super::provider::{
 };
 use super::secrets::Scrubber;
 use super::tools::{self, Ctx, Preview, Shown, Tool, Tools};
+use crate::agent_sessions::Folder;
 
 pub const PROTOCOL_VERSION: u64 = 1;
 
@@ -85,6 +88,9 @@ pub struct Config {
     pub cache_price: Option<(f64, f64)>,
     /// What the arm `s3a` takes a model's window and prices from when the provider's list and the starter name none.
     pub catalog: Arc<Catalog>,
+    /// Where saved sessions are kept. `None` (the default) saves nothing and does not advertise `loadSession`; the binary's
+    /// `main` sets the person's own folder.
+    pub sessions: Option<Folder>,
 }
 
 impl Config {
@@ -114,6 +120,7 @@ impl Config {
             cache: false,
             cache_price: None,
             catalog: Catalog::bundled(),
+            sessions: None,
         }
     }
 }
@@ -171,6 +178,17 @@ struct Turn {
 }
 
 impl End {
+    /// What the record's `End` line says: a stop reason, a failure's code, or that the pipe closed.
+    fn why(&self) -> &str {
+        match self {
+            End::Done(reason) => reason,
+            End::Cancelled => "cancelled",
+            End::Cap => "max_turn_requests",
+            End::Failed { code, .. } => code,
+            End::Closed => "closed",
+        }
+    }
+
     fn failed(code: &'static str, message: impl Into<String>) -> End {
         End::Failed {
             code,
@@ -188,6 +206,8 @@ struct Agent {
     input_ended: bool,
     sessions: HashMap<String, Session>,
     models: Option<Arc<Vec<ModelEntry>>>,
+    /// The providers whose model list arrived (set with `models`).
+    listed: HashSet<&'static str>,
     next_session: u64,
     next_request: u64,
     next_call: u64,
@@ -235,6 +255,7 @@ pub fn run<R: BufRead + Send + 'static, W: Write + Send + 'static>(
         input_ended: false,
         sessions: HashMap::new(),
         models: None,
+        listed: HashSet::new(),
         next_session: 0,
         next_request: 0,
         next_call: 0,
@@ -335,6 +356,7 @@ impl Agent {
             }
             (Some("initialize"), Some(id)) => self.initialize(id),
             (Some("session/new"), Some(id)) => self.new_session(id, &params),
+            (Some("session/load"), Some(id)) => self.load_session(id, &params, turn.is_some()),
             (Some("session/set_mode"), Some(id)) => self.set_mode(id, &params),
             (Some("session/set_config_option"), Some(id)) => self.set_option(id, &params),
             (Some("session/prompt"), Some(id)) if turn.is_some() => {

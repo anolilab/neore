@@ -52,6 +52,17 @@ pub fn read_outcome(response: &Value, allow_id: &str) -> Outcome {
 }
 
 impl Agent {
+    fn save_result(&mut self, session: &str, id: &str, content: &str, is_error: bool) {
+        self.save(
+            session,
+            Record::Result {
+                id: id.to_owned(),
+                content: content.to_owned(),
+                is_error,
+            },
+        );
+    }
+
     /// Runs the calls of one reply in order. Every call gets a result, also those a cancel or a failure cut short.
     pub(super) fn run_tools(
         &mut self,
@@ -62,28 +73,50 @@ impl Agent {
         let mut ended = None;
 
         for (id, name, input) in &calls {
-            if ended.is_some() {
+            let session = turn.session.clone();
+
+            if let Some(end) = &ended {
+                let content = "cancelled before it ran";
+
                 results.push(Block::ToolResult {
                     id: id.clone(),
-                    content: "cancelled before it ran".into(),
+                    content: content.into(),
                     is_error: true,
                 });
+
+                // A pipe that closed ended the process: what never started has no result in the record, and a load tells the
+                // model that it was not run.
+                if !matches!(end, End::Closed) {
+                    self.save_result(&session, id, content, true);
+                }
 
                 continue;
             }
 
             match self.run_tool(turn, id, name, input) {
-                Ok((content, is_error)) => results.push(Block::ToolResult {
-                    id: id.clone(),
-                    content,
-                    is_error,
-                }),
-                Err(end) => {
+                Ok((content, is_error)) => {
+                    self.save_result(&session, id, &content, is_error);
                     results.push(Block::ToolResult {
                         id: id.clone(),
-                        content: "cancelled before it finished".into(),
+                        content,
+                        is_error,
+                    });
+                }
+                Err(end) => {
+                    let content = "cancelled before it finished";
+
+                    results.push(Block::ToolResult {
+                        id: id.clone(),
+                        content: content.into(),
                         is_error: true,
                     });
+
+                    // A cancel is an answer. A pipe that closed while the call ran is not: the call may have finished, so it
+                    // has no result in the record, and a load marks its outcome unknown instead of saying it did not finish.
+                    if !matches!(end, End::Closed) {
+                        self.save_result(&session, id, content, true);
+                    }
+
                     ended = Some(end);
                 }
             }
@@ -172,6 +205,8 @@ impl Agent {
         }
 
         self.tool_update(turn, id, ToolStatus::InProgress, None);
+        // Before the tool starts: a call with this line and no result is one whose effect is not known.
+        self.save(&turn.session.clone(), Record::Start { id: id.to_owned() });
 
         // What the person is shown, what is recorded and what the model reads are all this text. A tool that cuts its
         // output (`bash`) scrubs it first, so a key that straddles the cut is not left whole in either half.

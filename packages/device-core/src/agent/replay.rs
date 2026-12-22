@@ -22,69 +22,14 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 
 use super::provider::{
-    Block, Completion, Delta, Message, ModelInfo, Provider, ProviderError, Request, Role, Stop,
+    Block, Completion, Delta, Message, ModelInfo, Provider, ProviderError, Request, Stop,
 };
 #[cfg(any(test, feature = "test-support"))]
 use super::provider::{ToolCall, Usage};
 use super::secrets::Scrubber;
 
-fn block_json(block: &Block) -> Value {
-    match block {
-        Block::Text(text) => json!({ "type": "text", "text": text }),
-        Block::Thinking { text, signature } => {
-            json!({ "type": "thinking", "text": text, "signature": signature })
-        }
-        Block::RedactedThinking { data } => json!({ "type": "redacted_thinking", "data": data }),
-        Block::ToolUse { id, name, input } => {
-            json!({ "type": "tool_use", "id": id, "name": name, "input": input })
-        }
-        Block::ToolResult {
-            id,
-            content,
-            is_error,
-        } => json!({ "type": "tool_result", "id": id, "content": content, "is_error": is_error }),
-    }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-fn block_from(value: &Value) -> Option<Block> {
-    let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
-
-    Some(match value.get("type")?.as_str()? {
-        "text" => Block::Text(text("text")?),
-        "thinking" => Block::Thinking {
-            text: text("text")?,
-            signature: text("signature")?,
-        },
-        "redacted_thinking" => Block::RedactedThinking {
-            data: text("data")?,
-        },
-        "tool_use" => Block::ToolUse {
-            id: text("id")?,
-            name: text("name")?,
-            input: value.get("input")?.clone(),
-        },
-        "tool_result" => Block::ToolResult {
-            id: text("id")?,
-            content: text("content")?,
-            is_error: value.get("is_error")?.as_bool()?,
-        },
-        _ => return None,
-    })
-}
-
 fn messages_json(messages: &[Message]) -> Value {
-    Value::Array(
-        messages
-            .iter()
-            .map(|message| {
-                json!({
-                    "role": if message.role == Role::User { "user" } else { "assistant" },
-                    "blocks": message.blocks.iter().map(block_json).collect::<Vec<_>>(),
-                })
-            })
-            .collect(),
-    )
+    Value::Array(messages.iter().map(Message::to_json).collect())
 }
 
 /// What a request is compared on (the model is not: a replay answers as whatever model it is given).
@@ -100,7 +45,7 @@ fn reply_json(completion: &Completion) -> Value {
     json!({
         "kind": "reply",
         "text": completion.text,
-        "thinking": completion.thinking.iter().map(block_json).collect::<Vec<_>>(),
+        "thinking": completion.thinking.iter().map(Block::to_json).collect::<Vec<_>>(),
         "tool_calls": completion.tool_calls.iter().map(|call| json!({ "id": call.id, "name": call.name, "raw": call.raw })).collect::<Vec<_>>(),
         "stop": match completion.stop { Stop::End => "end", Stop::ToolUse => "tool_use", Stop::Length => "length" },
         "usage": { "input": completion.usage.input, "output": completion.usage.output },
@@ -115,7 +60,7 @@ fn completion_from(value: &Value) -> Option<Completion> {
             .get("thinking")?
             .as_array()?
             .iter()
-            .filter_map(block_from)
+            .filter_map(Block::from_json)
             .collect(),
         tool_calls: value
             .get("tool_calls")?

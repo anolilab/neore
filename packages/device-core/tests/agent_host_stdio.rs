@@ -35,8 +35,9 @@ struct Acp {
 }
 
 impl Acp {
-    fn start(root: &Path, command: &str, args: &[&str], env: &Value) -> Acp {
-        let mut host = Host::start();
+    /// `home` is the host's `HOME`, which is where the agent keeps its saved sessions: never the person's own.
+    fn start(root: &Path, home: &Path, command: &str, args: &[&str], env: &Value) -> Acp {
+        let mut host = Host::start_with(&[("HOME", home.to_str().unwrap())]);
 
         host.send(json!({
             "kind": "request", "id": 1, "op": "agent",
@@ -150,6 +151,7 @@ impl Acp {
 #[test]
 fn the_host_starts_the_agent_from_the_sentinel_with_its_keys_on_standard_input() {
     let root = TestDir::new("agent-host-stdio").canonical();
+    let home = TestDir::new("agent-host-stdio-home").canonical();
 
     std::fs::write(root.join("present.txt"), "x").unwrap();
 
@@ -160,6 +162,7 @@ fn the_host_starts_the_agent_from_the_sentinel_with_its_keys_on_standard_input()
     // The person's key variable and a setting, as the desktop sends them: the host moves the key, never the desktop.
     let mut acp = Acp::start(
         &root,
+        &home,
         "@neore-host",
         &["agent"],
         &json!({ "ANTHROPIC_API_KEY": KEY, "ANTHROPIC_BASE_URL": mock.url }),
@@ -185,6 +188,15 @@ fn the_host_starts_the_agent_from_the_sentinel_with_its_keys_on_standard_input()
         !String::from_utf8_lossy(&acp.err).contains(KEY),
         "the key was echoed on the agent's standard error"
     );
+
+    // The session was saved under the host's own home, which is the test's, and the key is not in it.
+    let saved = home.join(".neore").join("agent").join("sessions");
+    let files: Vec<_> = std::fs::read_dir(&saved).unwrap().flatten().collect();
+
+    assert_eq!(files.len(), 1);
+    assert!(!std::fs::read_to_string(files[0].path())
+        .unwrap()
+        .contains(KEY));
 }
 
 #[test]
