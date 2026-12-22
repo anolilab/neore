@@ -345,7 +345,7 @@ catalogs:
     "@visulima/health-check": 6.0.0
     creem: 2.5.0
     cookie-es: 3.1.1
-    hono: 4.13.24
+    hono: 4.13.26
   state:
     zustand: 5.1.0
   style:
@@ -652,7 +652,7 @@ overrides:
   "@effect/platform-node>@effect/platform-node-shared": 4.0.5
   # One copy, in step with the `server` catalog: `@lunora/*` pins hono exactly, and
   # `@visulima/pail`'s middleware typed against another copy fails `app.use` (TS2769).
-  hono: 4.13.24
+  hono: 4.13.26
   # GHSA-238p-pmpm-9mq7 (prototype pollution bypassing trust). Mermaid and the math
   # plugins pin katex 0.16.x; the catalog only covers the direct dependency.
   katex@<0.18.2: ">=0.18.2"
