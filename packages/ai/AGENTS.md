@@ -45,7 +45,7 @@ The rules for working in `packages/ai/`. The detail and reasoning (including the
 
 ## INVARIANTS (moved from the root AGENTS.md)
 
-- **Secret detector** — `utils/secret-redaction.ts` is the one detector (`containsSecret`, `redactSecrets`), shared by the backend (re-exported at `backend/lunora/lib/secret-redaction.ts`) and the web app. Add a shape there with a keep-case test; never a second pattern list.
+- **Secret detector** — `utils/secret-redaction.ts` is the one detector (`containsSecret`, `redactSecrets`), shared by the backend (re-exported at `backend/lunora/lib/secret-redaction.ts`) and the web app. Add a shape there with a keep-case test; never a second pattern list. `secretSpans` / `removeSecretSpans` (`utils/secret-spans.ts`) take the span from the detector's own rewrite, plus one keep-case (an inline base64 file); its test pins the false-positive and true-positive table.
 - **AI model registry** — `registry.ts` is the single source; `listed: true` = marketing catalogs, `enabled: false` hides everywhere, `provider: "external"` is listed-only and skipped by agents. Catalogs derive via `deriveCatalog()`.
 - Text and embedding defaults are Workers AI, which any region rule refuses: a run on a default moves under the user's rules (`defaultModelUnderRules`).
 - **Multi-reference images** — `maxReferenceImages` (1/2/4) is the source of truth; enforce the cap at all three boundaries (backend action, gateway request schema, gateway media middleware). FAL always gets `image_url`; multi-ref adds `image_urls` via `buildFalReferenceImageInput`.

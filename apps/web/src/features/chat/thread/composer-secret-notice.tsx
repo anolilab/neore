@@ -1,0 +1,35 @@
+import { useLingui } from "@lingui/react/macro";
+import { Button } from "@neore/ui/components/button";
+
+import { useOpenSettings } from "@/components/settings/settings-link";
+
+interface ComposerSecretNoticeProps {
+    /** Removes the flagged text from the draft. */
+    onRemove: () => void;
+    /** Sends the draft as it is. */
+    onSendAnyway: () => void;
+}
+
+/**
+ * Says the draft holds what looks like a secret and offers a way out, before the message leaves the device. It names no value and
+ * no kind: the detector answers yes or no, and the text a screen reader hears must not carry the secret either.
+ */
+export const ComposerSecretNotice = ({ onRemove, onSendAnyway }: ComposerSecretNoticeProps) => {
+    const { t } = useLingui();
+    const openSettings = useOpenSettings();
+
+    return (
+        <div className="flex flex-wrap items-center gap-2 px-3 pb-2 text-sm text-amber-700 dark:text-amber-400">
+            <span role="alert">{t`This looks like a secret. Save it, remove it, or send it anyway.`}</span>
+            <Button onClick={() => openSettings("chat-api-keys")} size="sm" type="button" variant="outline">
+                {t`Save it`}
+            </Button>
+            <Button onClick={onRemove} size="sm" type="button" variant="outline">
+                {t`Remove it`}
+            </Button>
+            <Button onClick={onSendAnyway} size="sm" type="button" variant="outline">
+                {t`Send anyway`}
+            </Button>
+        </div>
+    );
+};

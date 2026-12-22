@@ -139,6 +139,8 @@ interface ComposerInputAreaProps {
     placeholder?: string;
     /** Ghost-text autocomplete source; omit to turn it off. See `ComposerTiptapEditor`. */
     requestCompletion?: GhostRequest;
+    /** Shown under the input when the draft looks like a secret; see `ComposerSecretNotice`. */
+    secretNotice?: ReactNode;
     /** Slash commands, @ mentions and variable suggestions (they read the user's data). Default on. */
     suggestions?: boolean;
     /** The over-the-cap draft would not fit even as a file, so the notice offers none. */
@@ -194,6 +196,7 @@ const ComposerInputArea = ({
     placeholder,
     ref,
     requestCompletion,
+    secretNotice,
     suggestions = true,
     tooLongForFile = false,
     value,
@@ -481,6 +484,7 @@ const ComposerInputArea = ({
                 {isSendWaiting ? t`Sending once uploads finish…` : null}
             </div>
             <ComposerLengthNotice chars={value.length} id={lengthNoticeId} onAttachAsFile={onAttachDraftAsFile} tooLongForFile={tooLongForFile} />
+            {secretNotice}
         </>
     );
 };

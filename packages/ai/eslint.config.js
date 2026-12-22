@@ -75,7 +75,7 @@ export default createConfig(
         },
     },
     {
-        files: ["src/utils/secret-redaction*.ts"],
+        files: ["src/utils/secret-*.ts"],
         rules: {
             /**
              * The detector moved here from `backend/` unchanged: the same settings
