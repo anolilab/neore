@@ -9,7 +9,7 @@
 import { cleanPromptText } from "@/features/chat/core/utils/prompt-queue";
 import { formatQuote } from "@/features/chat/core/utils/quote-selection";
 import type { FileQuoteSource } from "@/features/chat/files/file-quote";
-import { cleanFileText, formatFileQuote, refuseFileQuote } from "@/features/chat/files/file-quote";
+import { cleanFileText, formatFileQuote, formatFileTextQuote, refuseFileQuote } from "@/features/chat/files/file-quote";
 
 export interface HostQuote {
     /** Lines of a file, not a message's text: `messageId` is then empty. */
@@ -24,14 +24,23 @@ export interface HostQuote {
     text: string;
 }
 
-/** One quote as the prompt carries it: `>` lines with a blank line after them. */
-const quoteText = ({ file, text }: Pick<HostQuote, "file" | "text">): string => (file === undefined ? formatQuote(text) : formatFileQuote(file, text));
+/** What a quote needs to be written into a prompt. */
+type QuoteContent = Pick<HostQuote, "file" | "fileText" | "text">;
+
+/** One quote as the prompt carries it: `>` lines with a blank line after them, under a line that names the file when the lines are a file's. */
+const quoteText = ({ file, fileText, text }: QuoteContent): string => {
+    if (file !== undefined) {
+        return formatFileQuote(file, text);
+    }
+
+    return fileText === true ? formatFileTextQuote(text) : formatQuote(text);
+};
 
 /** The quotes as the prompt carries them, in the order they were added. */
-export const quotedBlock = (quotes: ReadonlyArray<Pick<HostQuote, "file" | "text">>): string => quotes.map((quote) => quoteText(quote)).join("");
+export const quotedBlock = (quotes: ReadonlyArray<QuoteContent>): string => quotes.map((quote) => quoteText(quote)).join("");
 
 /** The prompt the person sends: the quotes, then what they typed (cleaned, as the box's text is). With no typed text it is the quotes alone. */
-export const composeHostPrompt = (quotes: ReadonlyArray<Pick<HostQuote, "file" | "text">>, typed: string): string => `${quotedBlock(quotes)}${typed}`.trim();
+export const composeHostPrompt = (quotes: ReadonlyArray<QuoteContent>, typed: string): string => `${quotedBlock(quotes)}${typed}`.trim();
 
 export type AddedQuote =
     | { kind: "added"; quotes: HostQuote[] }

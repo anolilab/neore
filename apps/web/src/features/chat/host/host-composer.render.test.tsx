@@ -3685,6 +3685,47 @@ describe("quotes of a file's lines in the coding-agent composer", () => {
         expect(rows[1]?.className).not.toContain("ph-no-capture");
     });
 
+    it("keeps a selection taken from a prompt that quoted a file known as such once queued: its row is masked and nothing is stored", async () => {
+        mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        act(() => {
+            requestComposerRestore({ append: true, files: [], quote: { fileText: true, messageId: "m1", text: "const hiddenTotal = 1;" }, text: "" });
+        });
+        await screen.findByRole("list", QUOTES);
+        fireEvent.change(box, { target: { value: "why one?" } });
+        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+
+        const [row] = await waitFor(() => {
+            const queued = within(screen.getByRole("region", { name: "Queued messages" })).getAllByRole("listitem");
+
+            expect(queued).toHaveLength(1);
+
+            return queued;
+        });
+
+        expect(row?.textContent).toContain("from lines of a file quoted earlier");
+        expect(row?.className).toContain("ph-no-capture");
+        expect(sessionStorage.getItem("neore:prompt-queue:thread-1")).toBeNull();
+    });
+
+    it("sends a selection taken from a prompt that quoted a file under the line that says what the lines are", async () => {
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        act(() => {
+            requestComposerRestore({ append: true, files: [], quote: { fileText: true, messageId: "m1", text: "const hiddenTotal = 1;" }, text: "" });
+        });
+        await screen.findByRole("list", QUOTES);
+        fireEvent.change(box, { target: { value: "why one?" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+        await waitFor(() => expect(harness.calls).toHaveLength(1));
+        expect((harness.calls[0]?.[1] as { text: string }).text).toBe("> (from lines of a file quoted earlier):\n> const hiddenTotal = 1;\n\nwhy one?");
+    });
+
     it("keeps the chip of a selection from a prompt that quoted a file out of capture, and a chip of an ordinary reply not", async () => {
         mount(session());
         await screen.findByLabelText("Message to the coding agent");

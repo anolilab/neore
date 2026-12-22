@@ -139,6 +139,22 @@ describe("a selection from a prompt that quoted lines of a file", () => {
     });
 });
 
+describe("a selection from a prompt that quoted a file, in the prompt", () => {
+    it("is written under a line that says what the lines are, so the prompt is known for what it holds", () => {
+        const prompt = composeHostPrompt([{ fileText: true, text: "const a = 1;" }], "why?");
+
+        expect(prompt).toBe("> (from lines of a file quoted earlier):\n> const a = 1;\n\nwhy?");
+        expect(carriesFileQuote(prompt)).toBe(true);
+    });
+
+    it("leaves an ordinary quote of a message exactly as it was", () => {
+        const prompt = composeHostPrompt([{ text: "a reply" }], "why?");
+
+        expect(prompt).toBe("> a reply\n\nwhy?");
+        expect(carriesFileQuote(prompt)).toBe(false);
+    });
+});
+
 describe("what a prompt with a file quote looks like to the marker check", () => {
     const file = { endLine: 3, path: "src/a.ts", startLine: 2, threadId: "thread-1", viewedAt: new Date(2026, 11, 21, 14, 32).getTime() };
 

@@ -6,6 +6,7 @@ import {
     FILE_QUOTE_MAX_BYTES,
     FILE_QUOTE_MAX_LINES,
     formatFileQuote,
+    formatFileTextQuote,
     incompleteLineOf,
     isFileLineRange,
     isFolderRelativePath,
@@ -156,6 +157,8 @@ describe("carriesFileQuote", () => {
         ["a path with spaces", formatFileQuote({ ...source, path: "dir/with space.md" }, "x")],
         ["lines of a Windows text", quote.replaceAll("\n", "\r\n")],
         ["a blank first quoted line", formatFileQuote(source, "\nafter")],
+        ["a quote selected from a prompt that quoted a file", formatFileTextQuote("const a = 1;\nconst b = 2;")],
+        ["that quote after a quote of a message and before typed text", `> something the agent said\n\n${formatFileTextQuote("const a = 1;")}why?`],
     ])("is true for %s", (_label, text) => {
         expect(carriesFileQuote(text)).toBe(true);
     });
@@ -176,11 +179,21 @@ describe("carriesFileQuote", () => {
         ["a time without the colon after it", "> `src/lib/a.ts`, lines 12-18, as viewed at 14:32\n> x"],
         ["another wording", "> `src/lib/a.ts`, lines 12-18, seen at 14:32:\n> x"],
         ["a header split over two lines", "> `src/lib/a.ts`, lines 12-18,\nas viewed at 14:32:\n> x"],
+        ["the selection header without its colon", "> (from lines of a file quoted earlier)\n> x"],
+        ["the selection header without its quote marker", "(from lines of a file quoted earlier):\n> x"],
+        ["the selection header with no quoted line after it", "> (from lines of a file quoted earlier):\nnot quoted"],
+        ["another wording of the selection header", "> (from a file quoted earlier):\n> x"],
     ])("is false for %s", (_label, text) => {
         expect(carriesFileQuote(text)).toBe(false);
     });
 
     it("is true for a typed line in the same shape: over-matching only keeps it out of capture", () => {
         expect(carriesFileQuote("> `notes.md`, line 3, as viewed at 09:05:\n> hello")).toBe(true);
+    });
+});
+
+describe("formatFileTextQuote", () => {
+    it("puts an ordinary quote under a line that says the lines are a file's", () => {
+        expect(formatFileTextQuote("one\ntwo")).toBe("> (from lines of a file quoted earlier):\n> one\n> two\n\n");
     });
 });

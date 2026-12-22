@@ -5,6 +5,8 @@
  */
 import { stripHiddenText } from "@neore/ai/utils";
 
+import { formatQuote } from "@/features/chat/core/utils/quote-selection";
+
 /** The most lines one quote holds. */
 export const FILE_QUOTE_MAX_LINES = 60;
 /** The most text, in bytes, one quote holds. */
@@ -102,18 +104,28 @@ export const incompleteLineOf = (text: string, truncated: boolean): number | und
     return lines;
 };
 
+/** The line a quote starts with when it was selected from a prompt that quoted lines of a file: the original header is not in the selection. */
+const FILE_TEXT_HEADER = "> (from lines of a file quoted earlier):";
+
 /**
- * The line `formatFileQuote` writes first, with the line after it: `> \`path\`, lines 12-18, as viewed at 14:32:` and a line that starts
- * with `>`. Anchored to the start of a line, not of the text: the quotes of a prompt come in the order they were added, so a file quote
- * can follow a quote of a message.
+ * The line `formatFileQuote` writes first (`> \`path\`, lines 12-18, as viewed at 14:32:`), or `FILE_TEXT_HEADER`, each with the line after
+ * it, which starts with `>`. Anchored to the start of a line, not of the text: the quotes of a prompt come in the order they were added, so
+ * a file quote can follow a quote of a message.
  */
 const FILE_QUOTE_HEADER = /^> `[^\n]*`, (?:line \d+|lines \d+-\d+), as viewed at (?:[01]\d|2[0-3]):[0-5]\d:\r?\n>/mu;
+const FILE_TEXT_QUOTE_HEADER = /^> \(from lines of a file quoted earlier\):\r?\n>/mu;
 
 /**
  * Whether a prompt quotes lines of a file, read from the text alone, so any place that shows a prompt can tell. It over-matches by
  * design: a typed line in the same shape is taken for a quote too, which only means it is kept out of analytics capture.
  */
-export const carriesFileQuote = (text: string): boolean => FILE_QUOTE_HEADER.test(text);
+export const carriesFileQuote = (text: string): boolean => FILE_QUOTE_HEADER.test(text) || FILE_TEXT_QUOTE_HEADER.test(text);
+
+/**
+ * A quote selected from a prompt that quoted lines of a file, as the prompt carries it: an ordinary quote under a line that says what
+ * the lines are. The selection holds no header of its own, so without this line the prompt would not be known for what it holds.
+ */
+export const formatFileTextQuote = (text: string): string => `${FILE_TEXT_HEADER}\n${formatQuote(text)}`;
 
 /** The quoted lines as the draft keeps them: without hidden characters, with the lines' own indentation and no trailing line breaks. */
 export const cleanFileText = (text: string): string => {

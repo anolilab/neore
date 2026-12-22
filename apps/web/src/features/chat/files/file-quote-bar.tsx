@@ -56,7 +56,9 @@ const FileQuoteBar: FC<{ incompleteLine?: number; path: string; readAt: number; 
             return;
         }
 
-        // Only a composer that took the quote says so: with none mounted, or one that refused it, the status stays as it was.
+        // Only a composer that took this quote says so: an earlier success is cleared first, so a later attempt that none takes, or one that
+        // is refused, does not keep saying it.
+        setQuoted(undefined);
         requestComposerRestore({
             append: true,
             files: [],

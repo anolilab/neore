@@ -42,6 +42,7 @@ purpose (a typed look-alike is masked too); it never needs the file.
 | Where the prompt is shown or kept | What is done |
 | --- | --- |
 | The composer's chip | `ph-no-capture` (a selection from such a prompt keeps the mark: `quote.fileText`) |
+| A quote selected from such a prompt | written under the line `> (from lines of a file quoted earlier):`, so the prompt it makes is known for what it holds (`formatFileTextQuote`) |
 | A queued message, its edit box included | `ph-no-capture` on the row; left out of the `sessionStorage` copy (`serializePromptQueue`), so a reload drops it |
 | The message row in the thread | `ph-no-capture` on the row (bubble, edit box, translation, select box inside it) and `data-file-quote` |
 | Search results in the sidebar, the palette | `ph-no-capture` on the hit; the snippet is built from the full text on the page |
@@ -50,3 +51,12 @@ purpose (a typed look-alike is masked too); it never needs the file.
 Checked and not a surface: a host chat's title is the agent and folder (`acp/remote.ts`), never cut from a prompt; title jobs run
 only at `/chat/start`; a host chat cannot be shared; the saved prompt history is written by cloud chats only. A selection from such a
 prompt quoted into a reply goes only to a coding-agent composer (`isFileQuoteRequest`).
+
+## Known limits
+
+- A queued prompt that quotes a file is not mirrored to `sessionStorage`, so it is gone after a reload. Its `tried` bit (a send whose
+  answer was lost) goes with it, and a later ordinary item can then offer "Send now" over a turn the quote started. Keeping the bit
+  without the text needs a stored form for it: a restored row that cannot be sent, or a flag on the mirror.
+- The text check also decides what is not stored, so an ordinary queued prompt typed in exactly the header's shape is not restored
+  after a reload, with its attachments. Storing it would store the file text the check exists to keep out; a stored marker would tell
+  the two apart.

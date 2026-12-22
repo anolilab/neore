@@ -87,6 +87,39 @@ describe("the quote bar of the Files view", () => {
         expect(screen.getByRole("status").textContent).toBe("Selected lines 2-3");
     });
 
+    it("stops saying the lines were quoted when a later attempt is refused, or taken by no composer", async () => {
+        const accepting = composer(true);
+
+        mount({ endLine: 3, startLine: 2, text: "one\ntwo" });
+
+        const quote = screen.getByRole("button", { name: "Quote in message" });
+
+        await userEvent.click(quote);
+        accepting.stop();
+
+        expect(screen.getByRole("status").textContent).toBe("Quoted in composer");
+
+        // The chip was taken out and the lines are quoted again, over the limit: the composer says no.
+        const refusing = composer(false);
+
+        await userEvent.click(quote);
+        refusing.stop();
+
+        expect(screen.getByRole("status").textContent).toBe("Selected lines 2-3");
+
+        const again = composer(true);
+
+        await userEvent.click(quote);
+        again.stop();
+
+        expect(screen.getByRole("status").textContent).toBe("Quoted in composer");
+
+        // No composer answers this time.
+        await userEvent.click(quote);
+
+        expect(screen.getByRole("status").textContent).toBe("Selected lines 2-3");
+    });
+
     it("does not say the lines were quoted while no composer has taken them", async () => {
         mount({ endLine: 3, startLine: 2, text: "one\ntwo" });
         await userEvent.click(screen.getByRole("button", { name: "Quote in message" }));
