@@ -28,8 +28,7 @@ const NativeNav = lazyShellChunk(async () => await import("./native-nav"));
  * window's title bar (`native-shell.css`: drag region, room for the traffic lights). A phone has no bar: its sidebar
  * sheet carries the search (`ThreadListHeader`), so the two fields are never mounted together.
  */
-const ShellTopBar: FC = () => {
-    const isMobile = useMediaMatch(MOBILE_BREAKPOINT_QUERY);
+const DesktopShellTopBar: FC = () => {
     const { isOpen, setState } = useSidebar("left");
     const { isShared } = useSharedView();
     const hint = useShortcutHint("focusSearch");
@@ -40,10 +39,6 @@ const ShellTopBar: FC = () => {
             return { searchQuery: state.searchQuery, searchType: state.searchType, setSearchQuery: state.setSearchQuery };
         }),
     );
-
-    if (isMobile) {
-        return null;
-    }
 
     return (
         // `max-md:hidden` keeps a phone's first paint free of the bar until the query above has settled.
@@ -87,6 +82,13 @@ const ShellTopBar: FC = () => {
             <div />
         </header>
     );
+};
+
+// The Shared view's read (`useSharedView`) lives in the desktop bar only, so a phone's closed sheet starts no shared-chat fetch.
+const ShellTopBar: FC = () => {
+    const isMobile = useMediaMatch(MOBILE_BREAKPOINT_QUERY);
+
+    return isMobile ? null : <DesktopShellTopBar />;
 };
 
 export default ShellTopBar;

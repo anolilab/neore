@@ -12,6 +12,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const sharedView = vi.hoisted(() => {
     return { isShared: false };
 });
+const sharedViewReads = vi.hoisted(() => {
+    return { count: 0 };
+});
 const viewport = vi.hoisted(() => {
     return { isMobile: false };
 });
@@ -83,7 +86,13 @@ vi.mock("@/features/auth/hooks/use-auth-session", () => {
 });
 
 vi.mock("@/features/chat/shared/use-shared-threads", () => {
-    return { useSharedView: () => sharedView };
+    return {
+        useSharedView: () => {
+            sharedViewReads.count += 1;
+
+            return sharedView;
+        },
+    };
 });
 
 const { SidebarProvider, useSidebar } = await import("@neore/ui/components/sidebar");
@@ -229,6 +238,18 @@ describe("ShellTopBar", () => {
         renderShell(true);
 
         expect(screen.queryByRole("banner")).toBeNull();
+    });
+
+    it("starts no shared-chat read on a phone, where the closed sheet shows nothing", () => {
+        viewport.isMobile = true;
+        sharedViewReads.count = 0;
+        render(
+            <SidebarProvider defaultOpen={[]} sidebarNames={["left"]}>
+                <ShellTopBar />
+            </SidebarProvider>,
+        );
+
+        expect(sharedViewReads.count).toBe(0);
     });
 
     it("has no Back and Forward on the web, and the logo is there", () => {
