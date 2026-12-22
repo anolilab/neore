@@ -1,0 +1,16 @@
+{
+  "object": "list",
+  "version": 5,
+  "data": [
+    { "id": "openai/gpt-4.1", "mode": "text", "provider": "openrouter", "modelApiId": "openai/gpt-4.1", "name": "GPT-4.1", "enabled": true, "context_window": 1047576, "pricing": { "input_per_million": 2, "output_per_million": 8, "cached_input_per_million": 0.5 } },
+    { "id": "anthropic/claude-sonnet-4", "mode": "text", "provider": "openrouter", "modelApiId": "anthropic/claude-sonnet-4", "name": "Claude Sonnet 4", "enabled": true, "context_window": 200000, "pricing": { "input_per_million": 3, "output_per_million": 15 } },
+    { "id": "vendor/no-price", "mode": "text", "provider": "openrouter", "modelApiId": "vendor/no-price", "enabled": true, "context_window": 32000 },
+    { "id": "vendor/half-price", "mode": "text", "provider": "openrouter", "modelApiId": "vendor/half-price", "enabled": true, "context_window": 64000, "pricing": { "input_per_million": 1 } },
+    { "id": "vendor/free-looking", "mode": "text", "provider": "openrouter", "modelApiId": "vendor/free-looking", "enabled": true, "context_window": 64000, "pricing": { "input_per_million": 0, "output_per_million": 0 } },
+    { "id": "vendor/disabled", "mode": "text", "enabled": false, "context_window": 100000 },
+    { "id": "vendor/no-window", "mode": "text", "enabled": true },
+    { "id": "vendor/picture-maker", "mode": "image", "enabled": true, "context_window": 4096 },
+    { "id": "openai/gpt-4.1", "mode": "text", "enabled": true, "context_window": 5 },
+    { "mode": "text", "context_window": 1000 }
+  ]
+}

@@ -28,6 +28,7 @@ pub use self::fold::ContextPolicy;
 use self::fold::FoldState;
 use self::out::*;
 use self::session::*;
+use super::catalog::Catalog;
 use super::provider::{
     Block, Completion, Delta, Effort, Message, ModelInfo, Provider, ProviderError, Request, Role,
     Stop, ToolSpec,
@@ -64,6 +65,8 @@ pub struct Config {
     pub max_tokens: u32,
     /// The context size reported when the provider's list says none.
     pub default_context: u64,
+    /// `default_context` was named by whoever started the agent, not just the default: it then goes before the catalog's.
+    pub default_context_named: bool,
     /// US dollars per token, input and output, for a model whose list gives no price.
     pub price: Option<(f64, f64)>,
     /// Removes the agent's keys from every tool result before the model sees it.
@@ -80,6 +83,8 @@ pub struct Config {
     /// US dollars per token a provider charges for tokens read from its prompt cache and for tokens written to it. Where
     /// it is not known, cached tokens are priced at the input rate and the usage update says so.
     pub cache_price: Option<(f64, f64)>,
+    /// What the arm `s3a` takes a model's window and prices from when the provider's list and the starter name none.
+    pub catalog: Arc<Catalog>,
 }
 
 impl Config {
@@ -101,12 +106,14 @@ impl Config {
             list_timeout: Duration::from_secs(4),
             max_tokens: 16_384,
             default_context: 128_000,
+            default_context_named: false,
             price: None,
             scrub: Scrubber::default(),
             context: None,
             context_policy: None,
             cache: false,
             cache_price: None,
+            catalog: Catalog::bundled(),
         }
     }
 }

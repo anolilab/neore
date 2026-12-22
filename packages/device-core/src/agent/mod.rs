@@ -30,11 +30,11 @@
 //! | `OPENAI_API_KEY` | an OpenAI-compatible Chat Completions API is offered |
 //! | `OPENAI_BASE_URL` | its address, default `https://api.openai.com/v1`; set alone (no key) for a local or LAN server |
 //! | `NEORE_AGENT_MODEL` | a model id, `anthropic:<id>` or `openai:<id>` (a bare id when one provider is set up), for a provider with no list-models call; it leads the list |
-//! | `NEORE_AGENT_PRICE` | `<input>,<output>` US dollars per million tokens: the only price a cost is computed from when the provider's list gives none |
-//! | `NEORE_AGENT_CACHE_PRICE` | `<read>,<write>` US dollars per million tokens for what a provider's prompt cache serves and takes: without it, cached tokens are priced at the input rate and the usage update says so |
-//! | `NEORE_AGENT_CONTEXT` | the context size in tokens reported when the provider's list gives none (default 128000) |
+//! | `NEORE_AGENT_PRICE` | `<input>,<output>` US dollars per million tokens: the price a cost is computed from when the provider's list gives none; with arm `s3a` it also goes before the catalog's price (`model-catalog.json`) |
+//! | `NEORE_AGENT_CACHE_PRICE` | `<read>,<write>` US dollars per million tokens for what a provider's prompt cache serves and takes: without it, cached tokens are priced at the input rate (or, with arm `s3a` and a catalog price for the model, its cached-input price for a read) and the usage update says so |
+//! | `NEORE_AGENT_CONTEXT` | the context size in tokens reported when the provider's list gives none; with arm `s3a` it goes before the model catalog's window (`catalog.rs`); default 128000 |
 //! | `NEORE_AGENT_RECORD` | a file to which every request and reply is written as JSON lines, scrubbed ([`replay`]) |
-//! | `NEORE_AGENT_ARMS` | a comma list of arms to switch on, none by default (`s4a`: `apply_patch`; `s3a`: folding, compaction and prompt-cache markers, `acp/fold.rs`); an unknown name ends the start. Set by whoever starts the agent: the eval |
+//! | `NEORE_AGENT_ARMS` | a comma list of arms to switch on, none by default (`s4a`: `apply_patch`; `s3a`: folding, compaction, prompt-cache markers, a cap on tool results and the model catalog: `acp/fold.rs`, `toolkit/spill.rs`, `catalog.rs`); an unknown name ends the start. Set by whoever starts the agent: the eval |
 //!
 //! Without a provider the handshake still works and `session/new` fails with the ACP code `-32000` (signed out). A base
 //! URL with a login, a query or a fragment is refused at start, and its text is never printed. A provider's error
@@ -47,6 +47,7 @@
 mod acp;
 mod anthropic;
 mod arms;
+mod catalog;
 mod context;
 mod git;
 mod harden;
@@ -73,6 +74,7 @@ use secrets::{read_preamble, Vars};
 pub use acp::{read_outcome, run, Config, ContextPolicy, Outcome};
 pub use anthropic::Anthropic;
 pub use arms::Arms;
+pub use catalog::{Catalog, Known};
 pub use git::{branch as git_branch, hardened as git_hardened};
 pub use openai::OpenAi;
 pub use provider::{Limits, ToolSpec};
@@ -156,6 +158,7 @@ fn config_from(vars: &Vars) -> Result<Config, String> {
             .trim()
             .parse()
             .map_err(|_| "NEORE_AGENT_CONTEXT: expected a number")?;
+        config.default_context_named = true;
     }
 
     Ok(config)
@@ -290,6 +293,9 @@ pub fn main() -> ExitCode {
     config.scrub = scrubber.clone();
 
     if arms.s3a {
+        // Leftovers of agents that ended without cleaning up go by age; a running agent's folder is never one (its process
+        // is alive), this one's included.
+        Toolkit::sweep_stale_scratch();
         config.context_policy = Some(ContextPolicy::default());
         config.cache = true;
     }

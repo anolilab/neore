@@ -207,14 +207,15 @@ impl Agent {
         }
 
         let size = self.window(turn);
-        let (fallback_price, cache_price) = (self.cfg.price, self.cfg.cache_price);
+        let (fallback_price, named_cache_price) = (self.cfg.price, self.cfg.cache_price);
         let session = self.session(turn);
-        let price = session
+        let entry = session
             .models
             .iter()
-            .find(|entry| entry.value == session.model)
-            .and_then(|entry| entry.price)
-            .or(fallback_price);
+            .find(|entry| entry.value == session.model);
+        let price = entry.and_then(|entry| entry.price).or(fallback_price);
+        // A cache price the starter named goes before the catalog's.
+        let cache_price = named_cache_price.or(entry.and_then(|entry| entry.cache_price));
         let mut update = json!({
             "sessionUpdate": "usage_update",
             "used": input + output,

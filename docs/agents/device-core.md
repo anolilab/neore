@@ -361,8 +361,11 @@ is bound to the conversation before it, and a changed history is refused with a 
 **Compaction.** Past `compact_at` (80%, after folding) `fold::plan_compact` says where to cut: before an assistant message, with at
 least `tail` (25%) of the room after it. The model writes a summary of the stored messages before the cut (no tools, nothing shown, at
 most a quarter of the window in output) and the history is replaced once by `[the lead, the messages after the cut]`. The lead keeps
-the summary and, when the cut removed it, the person's latest request as separate fields (`fold::Lead`), so a second compaction
-never nests a summary in a request. The swap is made only if every call still pairs with its result and it gives back 5% of the
+the summary and every prompt of the person that a compaction has taken out, as separate fields (`fold::Lead`), so a second compaction
+never nests a summary in a request and the task and each rule they gave outlive the messages that carried them. They are restated
+oldest first: the opening prompt cut at `OPENING_CHARS`, those in the middle at `PROMPT_CHARS` each and `PROMPTS_BUDGET` bytes
+together (the newest kept, and the header says how many are only in the summary), and the last one never cut, since it is the request
+the work is on. The swap is made only if every call still pairs with its result and it gives back 5% of the
 room; a reply that did not end the normal way (`Completion::clean_end`: the output limit, a refusal, a filter), an empty one, a failed
 call or a cancel leaves the history as it was, and no new attempt is made before 8 more messages. The summary call counts against the
 50 calls of a prompt and in the usage and cost.
@@ -371,3 +374,22 @@ call or a cancel leaves the history as it was, and no new attempt is made before
 (never a reasoning block). Tokens the provider's cache read or wrote are carried apart (`Usage::cache_read`, `cache_creation`) and
 priced at `NEORE_AGENT_CACHE_PRICE` (`<read>,<write>` dollars per million tokens) when given; otherwise at the input rate, and the
 usage update's `_meta` says so (`neore/costApproximate`) with the counts (`neore/cacheTokens`). The context meter counts them all.
+
+**Result cap** (`toolkit/spill.rs`). A tool result over `ContextPolicy::result_cap` (`cap_share` of the window at three bytes to a
+token, within `cap_floor` and `cap_ceiling`) reaches the model as its head, its tail and the path of a file that holds the whole.
+The floor is the most a shell result is (`SHELL_RESULT_MAX`, from `bash`'s own cut), so `bash` cuts once. The text is scrubbed
+before it is cut and before it is written; the cut is on characters and whole lines and never between a CR and its LF; the file is
+in the agent's scratch folder (private, under the person's home, never in an approved folder, made again if it is gone), which
+`read_file` may read, and its own read is cut without a second copy. `Kept` bounds the files in total (`MAX_TOTAL`, oldest first) with
+the arm on, and `bash` saves through the same `keep_whole` (its files, and its cut, are as they were with the arm off). A read the
+cap cut covers no lines and blocks nothing, so it cannot license `write_file`. At start `sweep_stale_scratch` removes the folders of
+agents that are gone (no process with the id in `agent-<pid>-…`) and untouched for `STALE_AFTER`. A fold note of a kept result
+names the file and the whole size (`fold::kept_whole`).
+
+**Catalog** (`catalog.rs`, `model-catalog.json`). The window, the price and the cached-input price of the models the gateway lists,
+compiled in and written by `pnpm --filter @neore/desktop catalog:snapshot` (the file as checked in is a seed with no prices; the
+gateway's own test ties its windows to the gateway's table). `Config::catalog` fills what is still missing after the provider's list
+and the starter's own values: the window unless `NEORE_AGENT_CONTEXT` was set, and the price, with its cache price, unless
+`NEORE_AGENT_PRICE` was. A name that more than one entry answers to is the smallest window and no price; a model not listed has the
+default window and no cost line. One validity rule for an entry, in `Catalog::parse` and in `model-catalog.ts`: a window of at least
+`MIN_WINDOW`, and a price only with both halves above zero.

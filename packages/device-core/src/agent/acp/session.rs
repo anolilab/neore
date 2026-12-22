@@ -15,6 +15,8 @@ pub(super) struct ModelEntry {
     pub(super) name: String,
     pub(super) context: Option<u64>,
     pub(super) price: Option<(f64, f64)>,
+    /// What the provider's prompt cache charges for a read and a write, from the catalog (arm `s3a`).
+    pub(super) cache_price: Option<(f64, f64)>,
 }
 
 pub(super) struct Session {
@@ -117,6 +119,7 @@ impl Agent {
                     name: info.name,
                     context: info.context,
                     price: info.price,
+                    cache_price: None,
                 });
             }
         }
@@ -150,17 +153,50 @@ impl Agent {
                 }
             };
 
-            // The typed id leads, so it is the one a new session starts with.
-            entries.retain(|entry| entry.value != value);
+            // The typed id leads, so it is the one a new session starts with. Without the arm it replaces its list entry as it
+            // always did; with it, what the provider's list said of the model stays (its window, and its price unless the
+            // starter named one: the route's price is the price that ran).
+            let listed = entries
+                .iter()
+                .position(|entry| entry.value == value)
+                .map(|at| entries.remove(at))
+                .filter(|_| self.cfg.context_policy.is_some());
+
             entries.insert(
                 0,
                 ModelEntry {
                     name: value.clone(),
                     value,
-                    context: None,
-                    price: None,
+                    context: listed.as_ref().and_then(|entry| entry.context),
+                    price: listed
+                        .as_ref()
+                        .and_then(|entry| entry.price)
+                        .filter(|_| self.cfg.price.is_none()),
+                    cache_price: None,
                 },
             );
+        }
+
+        // Arm `s3a` fills what is still missing from the catalog, after the provider's list and what the starter named: the
+        // window unless `NEORE_AGENT_CONTEXT` was set, and the price (with its cache price) unless `NEORE_AGENT_PRICE` was.
+        if self.cfg.context_policy.is_some() {
+            for entry in &mut entries {
+                let model = entry
+                    .value
+                    .split_once(':')
+                    .map_or(&*entry.value, |(_, id)| id);
+
+                if let Some(known) = self.cfg.catalog.find(model) {
+                    if !self.cfg.default_context_named {
+                        entry.context = entry.context.or(Some(known.context));
+                    }
+
+                    if entry.price.is_none() && self.cfg.price.is_none() && known.price.is_some() {
+                        entry.price = known.price;
+                        entry.cache_price = known.cache_price;
+                    }
+                }
+            }
         }
 
         if entries.is_empty() {

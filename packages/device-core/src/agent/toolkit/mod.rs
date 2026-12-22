@@ -10,6 +10,11 @@ mod bash;
 pub(super) mod edit;
 mod hunks;
 mod patch;
+mod spill;
+
+/// The most a shell result can be with the notes around its cut (`bash` cuts at its own limit and saves the whole): the cap
+/// of arm `s3a` never goes under it, so a shell result is cut once.
+pub(super) const SHELL_RESULT_MAX: usize = bash::INLINE_BYTES + 2_048;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -109,7 +114,9 @@ pub struct Toolkit {
     reads: Mutex<HashMap<(String, PathBuf), Reading>>,
     pub(super) group: Group,
     pub(super) scrubber: Scrubber,
-    pub(super) spills: AtomicU64,
+    spills: AtomicU64,
+    /// The files that hold the whole of a result the arm `s3a` cut (`spill.rs`).
+    kept: Mutex<spill::Kept>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -146,12 +153,16 @@ fn number_arg(input: &Value, key: &str) -> Option<usize> {
         .map(|number| number as usize)
 }
 
-/// A new private folder for one agent, under the person's home folder.
-fn make_scratch() -> Result<TempDir, String> {
-    let home =
-        sandbox::home().ok_or("there is no home folder to keep the agent's scratch folder in")?;
+/// The folder every agent's own scratch folder is made in, under the person's home folder.
+fn scratch_base() -> Result<PathBuf, String> {
+    sandbox::home()
+        .map(|home| home.join(".neore").join("agent").join("tmp"))
+        .ok_or_else(|| "there is no home folder to keep the agent's scratch folder in".into())
+}
 
-    TempDir::new_in(&home.join(".neore").join("agent").join("tmp"), "agent")
+/// A new private folder for one agent.
+fn make_scratch() -> Result<TempDir, String> {
+    TempDir::new_in(&scratch_base()?, "agent")
 }
 
 impl Toolkit {
@@ -182,7 +193,17 @@ impl Toolkit {
             group: Group::default(),
             scrubber,
             spills: AtomicU64::new(0),
+            kept: Mutex::default(),
         })
+    }
+
+    /// Removes the scratch folders that agents which ended without cleaning up (a crash, a kill) left behind, by age. Called
+    /// once by a real start with arm `s3a` (`agent::main`), never by building a toolkit, so a test touches nothing of the
+    /// person's own folder.
+    pub fn sweep_stale_scratch() {
+        if let Ok(base) = scratch_base() {
+            spill::sweep_stale(&base, std::time::SystemTime::now(), spill::STALE_AFTER);
+        }
     }
 
     pub fn tools(self: &Arc<Self>) -> Tools {
@@ -451,11 +472,6 @@ impl Toolkit {
         // The model is shown the scrubbed text, so a file it sees with a secret left out is not one it may write back.
         let hides_secrets = self.scrubber.scrub(&text) != text;
         let too_long = size > fs::MAX_FILE_BYTES;
-        let complete = !cut_line && !hides_secrets && !too_long;
-
-        // Reads that together cover the file whole make it known whole, in as many calls as it takes.
-        self.note_read(ctx, &path, &text, (from, end, total), complete);
-
         let mut out = body.join("\n");
 
         if too_long {
@@ -471,13 +487,26 @@ impl Toolkit {
             out.push_str("[the file is empty]");
         }
 
+        let complete = !cut_line && !hides_secrets && !too_long;
+
         if !complete {
             out.push_str(
                 "\n[this file cannot be known whole from what is shown here (a long line, a file over 1 MiB, or text the agent hides): change it with edit_file, not write_file]",
             );
         }
 
-        Ok(out)
+        // A kept result is read in parts: its own read is cut without a second copy (`spill.rs`).
+        let (shown, cut) =
+            self.cap_result(ctx, out, !path.starts_with(self.active()?.scratch.path()));
+
+        // A read the result cap cut (arm `s3a`) shows the model only a head and a tail: it covers nothing and blocks nothing,
+        // since the lines can still be read in parts that fit. Reads that together cover the file whole make it known whole,
+        // in as many calls as it takes.
+        if !(cut && complete) {
+            self.note_read(ctx, &path, &text, (from, end, total), complete);
+        }
+
+        Ok(shown)
     }
 
     fn write_file(&self, ctx: &Ctx, input: &Value) -> Result<String, String> {
@@ -773,14 +802,25 @@ impl Tool for Builtin {
     }
 
     fn run(&self, ctx: &Ctx, input: Value, cancel: &AtomicBool) -> Result<String, String> {
-        match self.kind {
+        let result = match self.kind {
             Kind::Patch => self.kit.apply_patch(ctx, &input),
-            Kind::Read => self.kit.read_file(ctx, &input),
+            // A read caps its own result (it knows what a cut makes of the read); an error is capped like any other.
+            Kind::Read => {
+                return self
+                    .kit
+                    .read_file(ctx, &input)
+                    .map_err(|text| self.kit.cap_result(ctx, text, true).0)
+            }
             Kind::Write => self.kit.write_file(ctx, &input),
             Kind::Edit => self.kit.edit_file(ctx, &input),
             Kind::List => self.kit.list(ctx, &input),
             Kind::Bash => self.kit.bash(ctx, &input, cancel),
-        }
+        };
+
+        // The same cap on every other result, an error too (with no cap in the call this changes nothing).
+        result
+            .map(|text| self.kit.cap_result(ctx, text, true).0)
+            .map_err(|text| self.kit.cap_result(ctx, text, true).0)
     }
 
     fn cancel_all(&self) {

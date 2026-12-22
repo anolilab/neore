@@ -21,8 +21,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use acp_client::{stop_reason, Client};
-use device_core::agent::{Config, ContextPolicy, Scrubber};
-use model_mock::{a_text, a_tool, event, Mock, Reply};
+use device_core::agent::{Catalog, Config, ContextPolicy, Scrubber};
+use model_mock::{a_text, a_tool, config, event, tool_text, Mock, Reply};
 use serde_json::{json, Value};
 use toolkit::{agent, folder, kit};
 
@@ -381,6 +381,10 @@ fn compaction_replaces_the_oldest_messages_by_a_summary_and_keeps_the_latest_req
             .any(|text| text == "latest request: read it forty more times"),
         "the latest request is kept whole"
     );
+    assert!(
+        text.iter().any(|text| text == "first: read it"),
+        "the opening request is kept whole, though the cut took its message"
+    );
 
     for body in posts.iter().filter(|body| !is_summary_request(body)) {
         assert_eq!(pairs(body), Ok(()));
@@ -637,4 +641,262 @@ fn cached_tokens_are_priced_apart_and_the_update_says_when_they_are_not() {
     assert_eq!(unpriced["_meta"]["neore/cacheTokens"]["read"], 1_000);
     assert_eq!(unpriced["_meta"]["neore/cacheTokens"]["creation"], 500);
     assert!(unpriced["_meta"]["neore/costApproximate"].is_string());
+}
+
+#[test]
+fn after_two_compactions_every_prompt_is_still_there_once_and_the_opening_one_leads() {
+    let dir = workspace("ctx-twice");
+    let model = model(vec![30, 60, 90], Summary::Written);
+    let policy = ContextPolicy {
+        keep_recent: 200,
+        ..ContextPolicy::default()
+    };
+    let _client = run(
+        &model,
+        &dir,
+        Some(policy),
+        &[
+            "OPENING: the task is to read big.txt",
+            "RULE: keep reading it",
+            "LAST: and again",
+        ],
+    );
+    let posts = model.mock.posts();
+    let summaries = posts.iter().filter(|body| is_summary_request(body)).count();
+
+    assert!(summaries >= 2, "two compactions: {summaries}");
+    assert_eq!(model.overflows.load(Ordering::SeqCst), 0);
+
+    let text = texts(posts.last().unwrap());
+    let count = |wanted: &str| text.iter().filter(|text| text.as_str() == wanted).count();
+
+    for prompt in [
+        "OPENING: the task is to read big.txt",
+        "RULE: keep reading it",
+        "LAST: and again",
+    ] {
+        assert_eq!(count(prompt), 1, "{prompt}: {text:?}");
+    }
+
+    // One list of the person's prompts, not one inside another; the summary of the first round is not taken for a prompt.
+    assert_eq!(
+        text.iter()
+            .filter(|text| text.starts_with("[What the person asked"))
+            .count(),
+        1
+    );
+    assert!(
+        text.iter()
+            .position(|text| text == "OPENING: the task is to read big.txt")
+            < text.iter().position(|text| text == "RULE: keep reading it")
+    );
+}
+
+#[test]
+fn the_request_the_work_is_on_is_restated_whole_however_long_it_is() {
+    let dir = workspace("ctx-live");
+    let model = model(vec![5, 70], Summary::Written);
+    // Instructions at the very end of a request far longer than any earlier one may be.
+    let live = format!(
+        "{} AND FINALLY: never touch tests/",
+        "make it faster. ".repeat(700)
+    );
+    let policy = ContextPolicy {
+        keep_recent: 200,
+        ..ContextPolicy::default()
+    };
+    let _client = run(&model, &dir, Some(policy), &["OPENING: read it", &live]);
+    let posts = model.mock.posts();
+
+    assert!(live.len() > 10_000);
+    assert!(
+        posts.iter().filter(|body| is_summary_request(body)).count() >= 1,
+        "the live request was taken out of the history by a compaction"
+    );
+
+    let text = texts(posts.last().unwrap());
+
+    assert_eq!(
+        text.iter().filter(|text| **text == live).count(),
+        1,
+        "the whole request is there once"
+    );
+}
+
+/// A session in which one read returns about 120,000 bytes, as the model saw it.
+fn a_big_read(arm: Option<ContextPolicy>, name: &str) -> String {
+    let dir = folder(name);
+    let text: String = (0..4000)
+        .map(|n| format!("row {n:05} of a big file\n"))
+        .collect();
+
+    std::fs::write(dir.join("huge.txt"), text).unwrap();
+
+    let mock = Mock::start(vec![
+        a_tool(
+            "t0",
+            "read_file",
+            r#"{"path":"huge.txt","limit":2000}"#,
+            "tool_use",
+        ),
+        a_text("done", "end_turn"),
+    ]);
+    let kit = kit(&dir);
+    let mut config: Config = agent(&mock, &kit, Scrubber::default());
+
+    config.context_policy = arm;
+
+    let mut client = Client::start(config);
+    let session = client.open_in(&dir.to_string_lossy());
+    let answer = client.drive(&session, "read it", true);
+
+    assert_eq!(stop_reason(&answer), "end_turn", "{answer}");
+
+    tool_text(&mock)
+}
+
+#[test]
+fn only_the_arm_caps_what_a_tool_gives_back() {
+    let off = a_big_read(None, "ctx-cap-off");
+    let on = a_big_read(Some(ContextPolicy::default()), "ctx-cap-on");
+
+    assert!(
+        off.len() > 50_000 && !off.contains("left out of the middle"),
+        "{}",
+        off.len()
+    );
+    // The window the mock list reports is 100,000 tokens: a cap of 10% of it, three bytes to a token, is under the floor.
+    let cap = ContextPolicy::default().result_cap(WINDOW);
+
+    assert!(on.len() <= cap, "{} over {cap}", on.len());
+    assert!(on.contains("bytes left out of the middle") && on.contains("is in "));
+}
+
+/// A catalog that prices one model and gives another a window the provider's own list contradicts.
+fn catalog() -> Arc<Catalog> {
+    Arc::new(
+        Catalog::parse(
+            r#"{"schema":1,"generatedAt":"2026-01-02","models":[
+            {"id":"vendor/claude-x","modelApiId":"vendor/claude-x","context_window":200000,
+             "pricing":{"input_per_million":3,"output_per_million":15,"cached_input_per_million":0.3}},
+            {"id":"vendor/m1","modelApiId":"vendor/m1","context_window":1047576,
+             "pricing":{"input_per_million":3,"output_per_million":15}}]}"#,
+        )
+        .unwrap(),
+    )
+}
+
+/// The usage update of one turn that used 10 tokens in, 1,000 read from the cache, 500 written to it and 5 out (`cached`), or
+/// 10 in and 5 out, for the model the agent was started with, as `start` sets the agent up.
+fn usage_of(cached: bool, arm: bool, start: impl FnOnce(&mut Config)) -> Value {
+    let mock = Mock::start(vec![if cached {
+        a_cached_text()
+    } else {
+        a_text("ok", "end_turn")
+    }]);
+    let mut config = config(&mock);
+
+    config.catalog = catalog();
+    config.context_policy = arm.then(ContextPolicy::default);
+    start(&mut config);
+
+    let mut client = Client::start(config);
+    let session = client.open();
+    let id = client.prompt(&session, "hi");
+
+    client.response(id);
+
+    client
+        .updates()
+        .into_iter()
+        .find(|update| update["sessionUpdate"] == "usage_update")
+        .unwrap()
+}
+
+fn amount(update: &Value) -> f64 {
+    update["cost"]["amount"].as_f64().expect("a cost")
+}
+
+#[test]
+fn the_catalog_fills_what_the_list_and_the_starter_left_out_and_nothing_else() {
+    let typed =
+        |name: &'static str| move |config: &mut Config| config.typed_model = Some(name.into());
+
+    // Not listed by the provider: the catalog's window and price (10 in, 5 out at 3 and 15 dollars per million).
+    let unlisted = usage_of(false, true, typed("anthropic:claude-x"));
+
+    assert_eq!(unlisted["size"], 200_000);
+    assert!((amount(&unlisted) - (10.0 * 3e-6 + 5.0 * 15e-6)).abs() < 1e-12);
+
+    // Listed by the provider (the mock lists `m1` with 100,000): its own window stays, whatever the catalog says of it.
+    let listed = usage_of(false, true, typed("anthropic:m1"));
+
+    assert_eq!(listed["size"], 100_000);
+
+    // Without the arm the typed model replaces its list entry as it always did: the default window.
+    assert_eq!(
+        usage_of(false, false, typed("anthropic:m1"))["size"],
+        128_000
+    );
+
+    // A window the starter named goes before the catalog's; without one the catalog's holds.
+    let named = usage_of(false, true, |config| {
+        config.typed_model = Some("anthropic:claude-x".into());
+        config.default_context = 50_000;
+        config.default_context_named = true;
+    });
+
+    assert_eq!(named["size"], 50_000);
+
+    // The route's price is the price that ran, and it is exactly its own, not the catalog's.
+    let routed = usage_of(false, true, |config| {
+        config.typed_model = Some("anthropic:claude-x".into());
+        config.price = Some((1e-6, 4e-6));
+    });
+
+    assert!((amount(&routed) - (10.0 * 1e-6 + 5.0 * 4e-6)).abs() < 1e-12);
+
+    // A model the catalog does not list: the default window and no cost line. Without the arm the catalog is not read.
+    let unknown = usage_of(false, true, typed("anthropic:nobody-listed-this"));
+
+    assert_eq!(unknown["size"], 128_000);
+    assert!(unknown.get("cost").is_none());
+
+    let off = usage_of(false, false, typed("anthropic:claude-x"));
+
+    assert_eq!(off["size"], 128_000);
+    assert!(off.get("cost").is_none());
+}
+
+#[test]
+fn the_catalogs_cached_price_prices_a_cached_turn_unless_the_starter_named_one() {
+    let typed = |config: &mut Config| config.typed_model = Some("anthropic:claude-x".into());
+    // 10 fresh tokens, 1,000 read at 0.3 dollars per million, 500 written at the input price, 5 out.
+    let from_catalog = usage_of(true, true, typed);
+
+    assert!(
+        (amount(&from_catalog) - (10.0 * 3e-6 + 1_000.0 * 0.3e-6 + 500.0 * 3e-6 + 5.0 * 15e-6))
+            .abs()
+            < 1e-12
+    );
+    assert!(from_catalog.get("_meta").is_none());
+
+    let named = usage_of(true, true, |config| {
+        config.typed_model = Some("anthropic:claude-x".into());
+        config.cache_price = Some((0.1e-6, 9e-6));
+    });
+
+    assert!(
+        (amount(&named) - (10.0 * 3e-6 + 1_000.0 * 0.1e-6 + 500.0 * 9e-6 + 5.0 * 15e-6)).abs()
+            < 1e-12
+    );
+
+    // A route price is not the catalog's: its cache price does not go with it, so cached tokens cost the input rate.
+    let routed = usage_of(true, true, |config| {
+        config.typed_model = Some("anthropic:claude-x".into());
+        config.price = Some((1e-6, 4e-6));
+    });
+
+    assert!((amount(&routed) - (1_510.0 * 1e-6 + 5.0 * 4e-6)).abs() < 1e-12);
+    assert!(routed["_meta"]["neore/costApproximate"].is_string());
 }

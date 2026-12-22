@@ -193,6 +193,12 @@ impl Agent {
 
     /// What a call is made in: the session and the mode, from the agent's own state.
     pub(super) fn ctx(&mut self, turn: &Turn) -> Ctx {
+        // With arm `s3a` a result is capped at a share of the model's window.
+        let result_cap = self
+            .cfg
+            .context_policy
+            .clone()
+            .map(|policy| policy.result_cap(self.window(turn)));
         let session = self.session(turn);
 
         Ctx {
@@ -200,6 +206,7 @@ impl Agent {
             cwd: session.cwd.clone(),
             read_only: session.mode == "plan",
             approved: None,
+            result_cap,
         }
     }
 

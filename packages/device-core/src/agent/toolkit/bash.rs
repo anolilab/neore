@@ -15,7 +15,7 @@ use crate::agent::tools::Ctx;
 /// How much of a command's output is captured at most; the rest is dropped and the result says so.
 const CAPTURE_BYTES: usize = 8 * 1024 * 1024;
 /// The most that goes back to the model; a longer output is cut in the middle (the head and the tail matter most).
-const INLINE_BYTES: usize = 30_000;
+pub(super) const INLINE_BYTES: usize = 30_000;
 
 impl Toolkit {
     pub(super) fn bash(
@@ -76,9 +76,6 @@ impl Toolkit {
         if output.len() <= INLINE_BYTES {
             text.push_str(&output);
         } else {
-            let n = self.spills.fetch_add(1, Ordering::SeqCst) + 1;
-            let file = active.scratch.path().join(format!("bash-{n}.txt"));
-
             text.push_str(&cap_utf8(&output, INLINE_BYTES / 2).0);
             text.push_str(&format!(
                 "\n[… {} bytes of output left out …]\n",
@@ -86,8 +83,8 @@ impl Toolkit {
             ));
             text.push_str(tail_utf8(&output, INLINE_BYTES / 2));
 
-            match std::fs::write(&file, &output) {
-                Ok(()) => text.push_str(&format!(
+            match self.keep_whole("bash", &output) {
+                Ok(file) => text.push_str(&format!(
                     "\n[the whole output ({} bytes{}) is in {}; read it with read_file and an offset]",
                     output.len(),
                     if outcome.truncated {

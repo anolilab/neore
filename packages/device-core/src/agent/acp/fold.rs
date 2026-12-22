@@ -17,6 +17,7 @@ use std::collections::HashSet;
 
 use serde_json::Value;
 
+use super::super::toolkit::SHELL_RESULT_MAX;
 use super::model::{estimate, tokens};
 use super::{Block, Message, Role};
 
@@ -37,6 +38,13 @@ pub struct ContextPolicy {
     pub tail: f64,
     /// The most output tokens of the summary (less where the window is small).
     pub summary_tokens: u32,
+    /// A tool result may carry this share of the model's window back (three bytes to a token, like every estimate here):
+    /// more is kept as its head and tail with the whole text in a file.
+    pub cap_share: f64,
+    /// The cap never goes under this many bytes: the most a shell result is (it is cut once, by `bash`, at its own limit),
+    /// so the two cuts never meet, and never over `cap_ceiling`.
+    pub cap_floor: usize,
+    pub cap_ceiling: usize,
 }
 
 impl Default for ContextPolicy {
@@ -49,7 +57,20 @@ impl Default for ContextPolicy {
             min_reclaim: 0.05,
             tail: 0.25,
             summary_tokens: 16_384,
+            cap_share: 0.10,
+            cap_floor: SHELL_RESULT_MAX,
+            cap_ceiling: 160_000,
         }
+    }
+}
+
+impl ContextPolicy {
+    /// The most bytes one tool result carries back for a model with a window of `window` tokens: `cap_share` of it, within
+    /// the floor and the ceiling (38,400 bytes at the default 128,000).
+    pub fn result_cap(&self, window: usize) -> usize {
+        ((window as f64 * self.cap_share * 3.0) as usize)
+            .max(self.cap_floor)
+            .min(self.cap_ceiling)
     }
 }
 
@@ -62,11 +83,12 @@ pub(super) type Title<'a> = &'a dyn Fn(&str, &Value) -> String;
 
 /// What a compaction left at the front of the history, kept apart from the messages so that the next compaction does not
 /// have to tell a summary from something the person wrote.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Lead {
     pub(super) summary: String,
-    /// What the person last asked, as they wrote it, when the compaction removed it from the history (else empty).
-    pub(super) prompt: Vec<Block>,
+    /// Every prompt of the person that the compactions so far took out of the history, as they wrote it, oldest first. The
+    /// first is the task; [`leading`] restates them within bounds.
+    pub(super) prompts: Vec<String>,
 }
 
 /// What a session has folded, and when it last gave up.
@@ -107,18 +129,47 @@ fn clip(text: &str, chars: usize) -> String {
     }
 }
 
-/// The note for a folded result. The same call and the same text always give the same note.
-pub(super) fn note(title: &str, content: &str) -> String {
-    let head = content.lines().find(|line| !line.trim().is_empty());
+/// Where the whole of a result is, when an earlier cut kept it in a file: such a result ends with a line that reads
+/// `[the whole result (N bytes) is in PATH; read it with …]` (`bash` says `output`, and may add `, cut at 8 MiB`). Returns
+/// the size of the whole and the path.
+fn kept_whole(content: &str) -> Option<(usize, &str)> {
+    let line = content.lines().last()?.strip_prefix("[the whole ")?;
+    let size = line
+        .split_once(" (")?
+        .1
+        .split_once(" bytes")?
+        .0
+        .parse()
+        .ok()?;
+    let path = line
+        .split_once(" is in ")?
+        .1
+        .split_once("; read it with")?
+        .0;
 
-    format!(
-        "[folded: {} gave {} bytes in {} lines{}. Run the tool again if you need it.]",
-        clip(title, TITLE_CHARS),
-        content.len(),
-        content.lines().count(),
-        head.map(|line| format!(", it began \"{}\"", clip(line, HEAD_CHARS)))
-            .unwrap_or_default(),
-    )
+    Some((size, path))
+}
+
+/// The note for a folded result. The same call and the same text always give the same note. A result that was cut and kept
+/// whole in a file keeps its path and its whole size in the note, not the size of what was shown.
+pub(super) fn note(title: &str, content: &str) -> String {
+    let head = content
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .map(|line| format!(", it began \"{}\"", clip(line, HEAD_CHARS)))
+        .unwrap_or_default();
+    let title = clip(title, TITLE_CHARS);
+
+    match kept_whole(content) {
+        Some((size, path)) => format!(
+            "[folded: {title} gave {size} bytes{head}, and the whole is in {path}. Read that file or run the tool again if you need it.]"
+        ),
+        None => format!(
+            "[folded: {title} gave {} bytes in {} lines{head}. Run the tool again if you need it.]",
+            content.len(),
+            content.lines().count(),
+        ),
+    }
 }
 
 /// Whether a result tells of a failure: one the tool marked, or a command that ended with a non-zero exit code (`bash`
@@ -323,41 +374,87 @@ pub(super) fn plan_compact(
         .map_or(Compaction::Stalled, Compaction::Cut)
 }
 
-/// The last message the person wrote after the first `skip` (one with text; a message of tool results has none).
-pub(super) fn latest_prompt(history: &[Message], skip: usize) -> Option<usize> {
-    history
+/// The text of each message the person wrote among `messages` (a message of tool results has none).
+fn prompts_in(messages: &[Message]) -> Vec<String> {
+    messages
         .iter()
-        .enumerate()
-        .skip(skip)
-        .rev()
-        .find(|(_, message)| {
-            message.role == Role::User
-                && message
-                    .blocks
-                    .iter()
-                    .any(|block| matches!(block, Block::Text(_)))
+        .filter(|message| message.role == Role::User)
+        .filter_map(|message| {
+            let texts: Vec<&str> = message
+                .blocks
+                .iter()
+                .filter_map(|block| match block {
+                    Block::Text(text) => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect();
+
+            (!texts.is_empty()).then(|| texts.join("\n"))
         })
-        .map(|(index, _)| index)
+        .collect()
 }
 
-/// What leads the history once the first `cut` messages are replaced by `summary`: the person's latest request is kept
-/// whole when it is among them, and what an earlier compaction kept stays only while no later request has replaced it.
+/// What leads the history once the first `cut` messages are replaced by `summary`: every prompt of the person that was
+/// among them joins those an earlier compaction kept, so the task and each rule they gave outlive the messages that
+/// carried them.
 pub(super) fn next_lead(
     summary: &str,
     history: &[Message],
     lead: Option<&Lead>,
     cut: usize,
 ) -> Lead {
-    let prompt = match latest_prompt(history, usize::from(lead.is_some())) {
-        Some(at) if at < cut => history[at].blocks.clone(),
-        Some(_) => Vec::new(),
-        None => lead.map(|lead| lead.prompt.clone()).unwrap_or_default(),
-    };
+    let skip = usize::from(lead.is_some());
+    let mut prompts = lead.map(|lead| lead.prompts.clone()).unwrap_or_default();
+
+    prompts.extend(prompts_in(&history[skip..cut]));
 
     Lead {
         summary: summary.to_owned(),
-        prompt,
+        prompts,
     }
+}
+
+/// The most characters of the opening prompt and of each prompt between the opening one and the last, and the most bytes
+/// of those in the middle together. The last prompt is the request the work is on: it is never cut. A prompt over its
+/// limit is cut at its end (`…[cut]`).
+const OPENING_CHARS: usize = 8_000;
+const PROMPT_CHARS: usize = 4_000;
+const PROMPTS_BUDGET: usize = 16_000;
+
+fn cut_text(text: &str, chars: usize) -> String {
+    match text.char_indices().nth(chars) {
+        Some((cut, _)) => format!("{}…[cut]", &text[..cut]),
+        None => text.to_owned(),
+    }
+}
+
+/// The prompts as they are restated, oldest first, and how many from the middle the budget left out (the newest of those
+/// are kept first).
+fn restated(prompts: &[String]) -> (Vec<String>, usize) {
+    let [first, middle @ .., last] = prompts else {
+        return (prompts.to_vec(), 0);
+    };
+    let mut kept: Vec<String> = Vec::new();
+    let mut room = PROMPTS_BUDGET;
+
+    for prompt in middle.iter().rev() {
+        let text = cut_text(prompt, PROMPT_CHARS);
+
+        if text.len() > room {
+            break;
+        }
+
+        room -= text.len();
+        kept.push(text);
+    }
+
+    let left_out = middle.len() - kept.len();
+
+    kept.push(cut_text(first, OPENING_CHARS));
+    kept.reverse();
+    kept.push(last.clone());
+
+    (kept, left_out)
 }
 
 /// The first message of a compacted history.
@@ -366,12 +463,18 @@ pub(super) fn leading(lead: &Lead) -> Message {
         "[The earlier part of this conversation was summarised by you so the work could go on. The summary:]\n{}",
         lead.summary
     ))];
+    let (shown, left_out) = restated(&lead.prompts);
 
-    if !lead.prompt.is_empty() {
-        blocks.push(Block::Text(
-            "[The person's latest request, as they wrote it:]".into(),
-        ));
-        blocks.extend(lead.prompt.iter().cloned());
+    if !shown.is_empty() {
+        blocks.push(Block::Text(format!(
+            "[What the person asked, as they wrote it, oldest first{}:]",
+            if left_out == 0 {
+                String::new()
+            } else {
+                format!(" ({left_out} more in the middle are only in the summary)")
+            }
+        )));
+        blocks.extend(shown.into_iter().map(Block::Text));
     }
 
     Message {
@@ -395,10 +498,8 @@ pub(super) fn transcript(
     if let Some(lead) = lead {
         out.push_str(&format!("Earlier summary: {}\n", lead.summary));
 
-        for block in &lead.prompt {
-            if let Block::Text(text) = block {
-                out.push_str(&format!("Person (their latest request then): {text}\n"));
-            }
+        for text in &lead.prompts {
+            out.push_str(&format!("Person (asked earlier): {}\n", clip(text, 1_000)));
         }
     }
 
@@ -568,6 +669,32 @@ mod tests {
             first,
             "[folded: Read src/main.rs gave 25 bytes in 2 lines, it began \"fn main() {}\". Run the tool again if you need it.]"
         );
+    }
+
+    #[test]
+    fn a_result_that_was_cut_keeps_its_file_and_its_whole_size_in_the_note() {
+        let cut = "head of it\n[… 91000 bytes left out of the middle …]\ntail of it\n[the whole result (91234 bytes) is in /home/p/.neore/agent/tmp/agent-1-2-3/result-7.txt; read it with read_file and an offset and a limit]";
+        let note = note("Read big.txt", cut);
+
+        assert_eq!(
+            note,
+            "[folded: Read big.txt gave 91234 bytes, it began \"head of it\", and the whole is in /home/p/.neore/agent/tmp/agent-1-2-3/result-7.txt. Read that file or run the tool again if you need it.]"
+        );
+        // `bash` words its line its own way.
+        let bash = "out\n[… 5 bytes of output left out …]\nend\n[the whole output (40000 bytes, cut at 8 MiB) is in /tmp/x/bash-2.txt; read it with read_file and an offset]";
+
+        assert!(
+            note_of(bash).contains("gave 40000 bytes")
+                && note_of(bash).contains("/tmp/x/bash-2.txt")
+        );
+        // Text that only looks like it, anywhere but the last line, is not a kept result.
+        let lookalike = note_of("[the whole result (9 bytes) is in /a; read it with x]\nmore");
+
+        assert!(lookalike.contains("in 2 lines") && !lookalike.contains("and the whole is in"));
+    }
+
+    fn note_of(content: &str) -> String {
+        note("t", content)
     }
 
     #[test]
@@ -852,33 +979,115 @@ mod tests {
         ]
     }
 
-    #[test]
-    fn the_latest_request_is_kept_whole_when_the_cut_removes_it() {
-        let mut history = long_conversation(10, &"x".repeat(900));
-        let last = history.len() - 1;
-
-        // The latest request is followed by more work, so it falls before the cut.
-        for index in 0..4 {
-            history.extend(pair(&format!("late{index}")));
-        }
-
-        let Compaction::Cut(cut) = compaction(&history, &FoldState::default(), 600, 0) else {
-            panic!("a cut");
-        };
-
-        assert!(cut > last, "the cut is after the latest request");
-        assert_eq!(latest_prompt(&history, 0), Some(last));
-        assert!(leading(&next_lead("so far", &history, None, cut))
+    fn text_blocks(message: &Message) -> Vec<&str> {
+        message
             .blocks
-            .contains(&Block::Text("thanks, now the docs".into())));
+            .iter()
+            .filter_map(|block| match block {
+                Block::Text(text) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn asked(history: &mut Vec<Message>, text: &str) {
+        history.push(Message {
+            role: Role::User,
+            blocks: vec![Block::Text(text.into())],
+        });
     }
 
     #[test]
-    fn two_compactions_under_one_request_leave_one_summary_and_one_request() {
-        let mut history = vec![Message {
-            role: Role::User,
-            blocks: vec![Block::Text("do X".into())],
-        }];
+    fn every_prompt_the_cut_removes_is_restated_the_opening_one_first_and_the_last_whole() {
+        let mut history = vec![];
+
+        for (index, text) in ["the task", "rule one", "rule two"].into_iter().enumerate() {
+            asked(&mut history, text);
+            history.extend(pair(&format!("a{index}")));
+        }
+
+        asked(&mut history, "now do the docs");
+        history.extend(pair("late"));
+
+        // The cut is after "now do the docs": all four are among the messages replaced.
+        let lead = next_lead("so far", &history, None, 10);
+
+        assert_eq!(
+            lead.prompts,
+            ["the task", "rule one", "rule two", "now do the docs"]
+        );
+
+        let shown = leading(&lead);
+        let texts = text_blocks(&shown);
+
+        assert!(texts[0].contains("so far"));
+        assert_eq!(
+            &texts[2..],
+            ["the task", "rule one", "rule two", "now do the docs"]
+        );
+        assert_eq!(shown.role, Role::User);
+
+        // A cut before the last prompt leaves that one in the history, so it is not restated.
+        assert_eq!(next_lead("s", &history, None, 9).prompts.len(), 3);
+    }
+
+    #[test]
+    fn restated_prompts_are_bounded_but_the_last_one_is_never_cut() {
+        let mut prompts = vec!["T".repeat(20_000)];
+
+        prompts.extend((0..20).map(|n| format!("{n:02}{}", "p".repeat(3_000))));
+        // Instructions at the very end of a long request must reach the model.
+        prompts.push(format!(
+            "{} AND FINALLY: do not touch tests/",
+            "q".repeat(10_000)
+        ));
+
+        let lead = Lead {
+            summary: "s".into(),
+            prompts: prompts.clone(),
+        };
+        let shown = leading(&lead);
+        let texts = text_blocks(&shown);
+        let body = &texts[2..];
+
+        // The opening prompt is first and cut to its own limit; the last is whole.
+        assert!(body[0].starts_with("TTT") && body[0].ends_with("…[cut]"));
+        assert!(body[0].chars().count() <= OPENING_CHARS + "…[cut]".len());
+        assert_eq!(body.last().unwrap(), prompts.last().unwrap());
+        assert!(body.last().unwrap().ends_with("do not touch tests/"));
+
+        // The middle ones fit the budget, the newest kept, and the header says how many are only in the summary.
+        let middle: usize = body[1..body.len() - 1].iter().map(|text| text.len()).sum();
+
+        assert!(middle <= PROMPTS_BUDGET, "{middle}");
+        assert!(
+            body[body.len() - 2].starts_with("19"),
+            "the newest of them is kept"
+        );
+        assert!(texts[1].contains("more in the middle are only in the summary"));
+
+        // A middle prompt over its own limit is cut at its end.
+        let long = Lead {
+            summary: "s".into(),
+            prompts: vec!["a".into(), "b".repeat(9_000), "c".into()],
+        };
+        let shown = leading(&long);
+
+        assert!(text_blocks(&shown)[3].ends_with("…[cut]") && text_blocks(&shown)[3].len() < 4_100);
+        // The only prompt is both the opening one and the last: whole.
+        let only = Lead {
+            summary: "s".into(),
+            prompts: vec!["x".repeat(30_000)],
+        };
+
+        assert_eq!(text_blocks(&leading(&only))[2].len(), 30_000);
+    }
+
+    #[test]
+    fn two_compactions_under_one_request_leave_one_summary_and_every_request_once() {
+        let mut history = vec![];
+
+        asked(&mut history, "do X");
 
         for index in 0..8 {
             history.extend(pair(&format!("a{index}")));
@@ -888,58 +1097,31 @@ mod tests {
         let mut next = vec![leading(&first)];
 
         next.extend(history[9..].iter().cloned());
+        asked(&mut next, "then Y");
 
         for index in 0..4 {
             next.extend(pair(&format!("b{index}")));
         }
 
-        // The first message is the lead, not something the person wrote.
-        assert_eq!(latest_prompt(&next, 1), None);
+        // The first message is the lead, not something the person wrote: the second cut takes "then Y" and not the lead.
+        let second = next_lead("S2", &next, Some(&first), 11);
 
-        let second = next_lead("S2", &next, Some(&first), 9);
+        assert_eq!(second.prompts, ["do X", "then Y"]);
+
         let text = format!("{:?}", leading(&second));
 
         assert_eq!(text.matches("S2").count(), 1);
         assert!(!text.contains("S1"));
         assert_eq!(text.matches("do X").count(), 1);
+        assert_eq!(text.matches("then Y").count(), 1);
         assert_eq!(text.matches("summarised by you").count(), 1);
 
         // The earlier summary reaches the new one as a summary, never as the person's words.
         let told = transcript(Some(&first), &next[1..9], 10_000, &titled);
 
         assert!(told.starts_with("Earlier summary: S1\n"));
+        assert!(told.contains("Person (asked earlier): do X\n"));
         assert!(!told.contains("Person: S1") && !told.contains("Person: [The earlier"));
-    }
-
-    #[test]
-    fn a_request_written_after_a_compaction_replaces_the_one_it_kept() {
-        let mut history = vec![Message {
-            role: Role::User,
-            blocks: vec![Block::Text("do X".into())],
-        }];
-
-        for index in 0..6 {
-            history.extend(pair(&format!("a{index}")));
-        }
-
-        let first = next_lead("S1", &history, None, 7);
-        let mut next = vec![leading(&first)];
-
-        next.extend(history[7..].iter().cloned());
-        next.push(Message {
-            role: Role::User,
-            blocks: vec![Block::Text("now Y".into())],
-        });
-        next.extend(pair("c0"));
-        next.extend(pair("c1"));
-
-        // Cut after "now Y": the lead then keeps it, and "do X" is only in the summary the model writes.
-        let second = next_lead("S2", &next, Some(&first), 8);
-
-        assert_eq!(second.prompt, vec![Block::Text("now Y".into())]);
-
-        // Cut before it: it stays in the history and the lead keeps no request.
-        assert!(next_lead("S2", &next, Some(&first), 3).prompt.is_empty());
     }
 
     #[test]

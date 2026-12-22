@@ -82,6 +82,11 @@ required-features = ["agent"]
 name = "agent_context"
 required-features = ["agent"]
 
+# The result cap of the same arm: a long result as its head, its tail and the path of a file that holds the whole.
+[[test]]
+name = "agent_result_cap"
+required-features = ["agent"]
+
 [[test]]
 name = "agent_hardening"
 required-features = ["agent"]

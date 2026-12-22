@@ -6,8 +6,9 @@
 pub struct Arms {
     /// `apply_patch`: several files changed in one call, all or none.
     pub s4a: bool,
-    /// Context that lasts a day: folding and compaction of a long conversation, and prompt-cache markers. It adds no tool;
-    /// `main` turns it into `Config::context_policy` and `Config::cache`.
+    /// Context that lasts a day: folding and compaction of a long conversation, prompt-cache markers, a cap on tool results
+    /// kept whole in files, and a model's window and prices from the catalog. It adds no tool; `main` turns it into
+    /// `Config::context_policy` and `Config::cache`, and the toolkit and the session read it too.
     pub s3a: bool,
 }
 
