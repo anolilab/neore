@@ -174,14 +174,24 @@ arms of each first-party agent (`firstParty.arms`).
 | Arm   | Adds                                                                                                                                                                                                                           | Judged on (turns, tokens) | Bar |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | --- |
 | `s4a` | `apply_patch` (several files in one call, all or none, with a diff), `search` and `find_files` (bounded, `.gitignore`-aware), `outline` (the declarations of one file) and `plan` (the model's checklist, shown to the person) | the four `s4a-*` tasks    | 10% |
-| `s4b` | `process` (a command started in the background in the confinement of the command tool, read in parts, stopped, owned by the session and ended with a cancel) | the four `s4b-*` tasks    | 10% |
+| `s4b` | `process` (a command started in the background, read in parts, stopped, ended with its session's cancel) and the calls of one reply run together (up to four; see below)                                                       | the four `s4b-*` tasks    | 10% |
+
+The `s4b` arm is judged like every arm: on turns and tokens. A reply of several calls counts as many turns as it has calls, so the arm cannot
+show a saving in turns from calls made in one reply; the wall time of every run is recorded (`wallMs`, summarised per task as `wallMsMedian` in the
+baseline file) and can be read beside the decision, but the keep rule does not decide on it (making it a decided metric is a change to rule 6 of the plan).
+What the arm's parallel calls really do: reads, scans (`list`, `search`, `find_files`) and the checklist run at the same time; writes to different
+files do **not** (each write asks the person, and a call that asks waits until no call holds a file, so they run one after the other, in call order);
+calls on one file, a command and every `process` call are in call order with everything else. The scripted model on a task tagged `parallel` makes the
+look and the reads in one reply and the writes in one reply (several calls in one reply: the agent then asks about and runs the writes one after the other);
+on one tagged `long-running` it starts, reads and stops a background process. Either way they are the same calls as the plain script, so the checks decide as
+before and the numbers are the script's, not a measurement.
 
 `EVAL_ACP_AGENT_KIND=first-party EVAL_ACP_ARM=s4a pnpm --filter @neore/desktop eval:acp` is the dry run of the pair: the agent as it is
 (`first-party`) and with the arm on (`first-party-s4a`), each behind a scripted model, compared by rule 6. When the agent offers the arm's tools
 the scripted model finds files by name, sends a checklist on the task tagged `plan`, outlines the first file it changes on the task tagged `outline`,
 searches for a line of the first file it changes, and makes the whole reference answer in one patch (no read first), so the tools run for real and the task's own check decides; the numbers are the script's, not a measurement. A live comparison names two entries in the agents file and `EVAL_ACP_COMPARE`.
 
-With the `s4b` arm the scripted model offers the plain script, and on the two `long-running` tasks starts a background process after its command (a stand-in, `echo neore-eval-background; sleep 60`, not the task's own slow command), reads it and stops it at the end, so the tool runs for real and the task's own check decides; on the other `s4b` tasks it changes nothing.
+With the `s4b` arm the scripted model offers the plain script, regrouped on the tasks tagged `parallel` (the look and the reads in one reply, then the command, then the writes in one reply), and on the two `long-running` tasks it starts a background process after its command (a stand-in, `echo neore-eval-background; sleep 60`, not the task's own slow command), reads it and stops it at the end, so the tools run for real and the task's own check decides; on any other `s4b` task it changes nothing. The only `parallel` task a scripted run can pass is `s4b-py-parallel-count` (its look and one read go together; no reply of several writes is ever made), because the other, `s4b-ts-exports`, writes into a folder the working copy lacks.
 
 ## What a run records
 

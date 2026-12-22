@@ -64,7 +64,7 @@ impl Tool for TestTool {
         }
     }
 
-    fn cancel_all(&self) {
+    fn cancel_session(&self, _session: &str) {
         self.probe.cancelled.fetch_add(1, Ordering::SeqCst);
         self.probe
             .told_to_stop

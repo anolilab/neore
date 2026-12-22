@@ -48,6 +48,7 @@ mod anthropic;
 mod context;
 mod git;
 mod harden;
+mod locks;
 mod openai;
 mod provider;
 mod replay;
@@ -71,6 +72,7 @@ use secrets::{read_preamble, Vars};
 pub use acp::{read_outcome, run, Config, Outcome};
 pub use anthropic::Anthropic;
 pub use git::{branch as git_branch, hardened as git_hardened};
+pub use locks::Footprint;
 pub use openai::OpenAi;
 pub use provider::{Limits, ToolSpec};
 pub use replay::Recording;
@@ -195,6 +197,16 @@ const STOP_SIGNALS: &[i32] = &[];
 const USAGE: &str =
     "usage: neore-host agent [--policy <json>] (the model and its key come from the policy's start line or the environment)";
 
+/// What the configuration takes from the tools and the arms the starter named: the tools, whether the calls of one reply run
+/// together (the `s4b` arm), the scrubber and what a session is told of its folder. `main` calls this and a test calls it, so
+/// an arm cannot be left unwired without a test failing.
+fn equip(config: &mut Config, kit: &Arc<Toolkit>, scrubber: &Scrubber, arms: Arms) {
+    config.tools = kit.tools();
+    config.parallel = arms.parallel_calls();
+    config.scrub = scrubber.clone();
+    config.context = Some(kit.session_context_fn());
+}
+
 pub fn main() -> ExitCode {
     // First of all, before a key is read or a thread exists.
     for failure in harden::harden() {
@@ -269,10 +281,7 @@ pub fn main() -> ExitCode {
         }
     };
 
-    config.tools = kit.tools();
-    config.scrub = scrubber.clone();
-
-    config.context = Some(kit.session_context_fn());
+    equip(&mut config, &kit, &scrubber, arms);
 
     // The host stops an agent with SIGTERM (its tools' commands are in groups of their own, so they would outlive it):
     // what they started goes first.
@@ -293,4 +302,41 @@ pub fn main() -> ExitCode {
     run(input, io::stdout(), config);
 
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn equipped(arms: Arms) -> Config {
+        let mut config = Config::new(Vec::new());
+
+        equip(
+            &mut config,
+            &Toolkit::with_arms(Err("no policy".into()), Scrubber::default(), arms),
+            &Scrubber::default(),
+            arms,
+        );
+
+        config
+    }
+
+    #[test]
+    fn the_calls_of_a_reply_run_together_only_with_the_s4b_arm() {
+        let arms = |s4a, s4b| Arms { s4a, s4b };
+
+        assert!(!Config::new(Vec::new()).parallel);
+        assert!(!equipped(Arms::default()).parallel);
+        assert!(!equipped(arms(true, false)).parallel);
+        assert!(equipped(arms(false, true)).parallel);
+        assert!(equipped(arms(true, true)).parallel);
+    }
+
+    #[test]
+    fn the_tools_and_the_context_come_with_the_arms() {
+        let config = equipped(Arms::default());
+
+        assert_eq!(config.tools.len(), 5);
+        assert!(config.context.is_some());
+    }
 }

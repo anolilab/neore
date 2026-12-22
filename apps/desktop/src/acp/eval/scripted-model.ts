@@ -14,10 +14,11 @@
  * file as its content), with no read first. So the arm's tools are run for real, and the same check decides.
  *
  * When the agent offers `process` (the `s4b` arm) the plain script is used with a background process around the work on a task tagged
- * `long-running`: the process is started after the command, read and stopped at the end (`withProcess`).
+ * `long-running`: the process is started after the command, read and stopped at the end; on a task tagged `parallel` the independent calls
+ * (the look and the reads, then the writes) are made in one reply each (`withProcess`).
  *
- * Each run has its own address (`/run/<n>/v1`), which is how one server serves a task per run. The script is stateless: the step is how many
- * tool results the conversation holds, so a retried request is answered the same way.
+ * Each run has its own address (`/run/<n>/v1`), which is how one server serves a task per run. The script is stateless: the reply is found
+ * from how many tool results the conversation holds (a reply of several calls adds several), so a retried request is answered the same way.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
@@ -36,6 +37,8 @@ export const COMPLETION_TOKENS = 20;
 export const SCRIPTED_COMMAND = "echo neore-eval-scripted";
 
 export interface ScriptedStep {
+    /** More calls the model makes in the same reply (the `s4b` arm's parallel calls): independent of each other and of this one. */
+    alongside?: ScriptedStep[];
     arguments: Record<string, unknown>;
     /** The tool to call; `shell` is whichever command tool the request offers (`bash`, or `powershell` on Windows). */
     tool: "apply_patch" | "find_files" | "list" | "outline" | "plan" | "process" | "read_file" | "search" | "shell" | "write_file";
@@ -96,23 +99,63 @@ export const SCRIPTED_BACKGROUND = "echo neore-eval-background; sleep 60";
 const FIRST_PROCESS = "p1";
 
 /**
- * The plain script of a task for an agent that offers the `s4b` arm's tool. A task tagged `long-running` starts a process after the
- * command and works while it runs, then reads its output and stops it; any other task is the plain script, as the arm changes nothing there.
+ * The plain script regrouped as a model that makes several calls in one reply would: the look and the reads of every file of the answer
+ * in one reply, then the command, then every write in one reply (a file must be read before it is replaced, so the reads come first). The
+ * same calls, so the check decides as before. What this measures is replies, not overlap: the reads run at the same time, but the agent
+ * asks about each write and runs the writes one after the other, so a task with many files saves model replies and little else.
  */
-export const withProcess = (task: EvalTask, plain: ScriptedStep[]): ScriptedStep[] => {
-    if (!task.tags.includes("long-running")) {
-        return plain;
-    }
-
-    const afterCommand = plain.findIndex((step) => step.tool === "shell") + 1;
+const togetherOf = (plain: ScriptedStep[]): ScriptedStep[] => {
+    const named = (tool: ScriptedStep["tool"]): ScriptedStep[] => plain.filter((step) => step.tool === tool);
+    const [look] = named("list");
+    const [command] = named("shell");
+    const [firstWrite, ...otherWrites] = named("write_file");
 
     return [
-        ...plain.slice(0, afterCommand),
+        { ...look, alongside: named("read_file") },
+        command,
+        ...(firstWrite === undefined ? [] : [{ ...firstWrite, alongside: otherWrites }]),
+    ];
+};
+
+/**
+ * The plain script of a task for an agent that offers the `s4b` arm. A task tagged `parallel` makes its independent calls in the same
+ * reply (`togetherOf`); one tagged `long-running` starts a process after the command and works while it runs, then reads its output and
+ * stops it; any other task is the plain script, as the arm changes nothing there.
+ */
+export const withProcess = (task: EvalTask, plain: ScriptedStep[]): ScriptedStep[] => {
+    const script = task.tags.includes("parallel") ? togetherOf(plain) : plain;
+
+    if (!task.tags.includes("long-running")) {
+        return script;
+    }
+
+    const afterCommand = script.findIndex((step) => step.tool === "shell") + 1;
+
+    return [
+        ...script.slice(0, afterCommand),
         { arguments: { action: "start", command: SCRIPTED_BACKGROUND }, tool: PROCESS_TOOL },
-        ...plain.slice(afterCommand),
+        ...script.slice(afterCommand),
         { arguments: { action: "read", id: FIRST_PROCESS }, tool: PROCESS_TOOL },
         { arguments: { action: "stop", id: FIRST_PROCESS }, tool: PROCESS_TOOL },
     ];
+};
+
+/** Every call of a script, the ones made in one reply included, in the order the model makes them. */
+export const callsOf = (script: ReadonlyArray<ScriptedStep>): ScriptedStep[] => script.flatMap((step) => [step, ...(step.alongside ?? [])]);
+
+/** The reply a conversation with `done` tool results is at: the step whose calls start there (none once the script is over). */
+const replyAt = (script: ReadonlyArray<ScriptedStep>, done: number): ScriptedStep | undefined => {
+    let consumed = 0;
+
+    for (const step of script) {
+        if (consumed === done) {
+            return step;
+        }
+
+        consumed += 1 + (step.alongside?.length ?? 0);
+    }
+
+    return undefined;
 };
 
 type PatchChange = { content: string; path: string } | { edits: { new_string: string; old_string: string }[]; path: string };
@@ -212,11 +255,15 @@ const answerFrames = (step: ScriptedStep | undefined, index: number, shellTool: 
         return [{ choices: [{ delta: { content: "Done.", role: "assistant" }, finish_reason: null, index: 0 }] }, { choices: [{ delta: {}, finish_reason: "stop", index: 0 }] }, usage];
     }
 
-    const name = step.tool === "shell" ? (shellTool ?? "bash") : step.tool;
-    const call = { function: { arguments: JSON.stringify(step.arguments), name }, id: `call_${String(index)}`, index: 0, type: "function" };
+    // One call, or several when the step has calls alongside it: they share one reply, each with its own id and position.
+    const calls = [step, ...(step.alongside ?? [])].map((entry, position) => {
+        const name = entry.tool === "shell" ? (shellTool ?? "bash") : entry.tool;
+
+        return { function: { arguments: JSON.stringify(entry.arguments), name }, id: `call_${String(index)}_${String(position)}`, index: position, type: "function" };
+    });
 
     return [
-        { choices: [{ delta: { role: "assistant", tool_calls: [call] }, finish_reason: null, index: 0 }] },
+        { choices: [{ delta: { role: "assistant", tool_calls: calls }, finish_reason: null, index: 0 }] },
         { choices: [{ delta: {}, finish_reason: "tool_calls", index: 0 }] },
         usage,
     ];
@@ -280,7 +327,7 @@ export const startScriptedModel = async (options: ScriptedModelOptions = {}): Pr
         const script = scriptFor(offered, scripted);
 
         seen.push({ authorization: request.headers.authorization ?? "", model: body.model ?? "", path: pathname, step: index, toolResults, tools: offered });
-        sendStream(response, answerFrames(script[index], index, shellTool));
+        sendStream(response, answerFrames(replyAt(script, index), index, shellTool));
     };
 
     const server: Server = createServer(async (request, response) => {

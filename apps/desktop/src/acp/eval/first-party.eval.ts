@@ -352,10 +352,12 @@ describe("the s4a arm against the real agent", () => {
 });
 
 describe("the s4b arm against the real agent", () => {
-    const runnable = tasksOfSet(loadTasks(), "s4b").filter((entry) => entry.tags.includes("long-running") && toolProblem(entry) === undefined);
+    // `s4b-ts-exports` writes into a folder the working copy lacks, which the scripted model cannot make (`write_file` makes none): no
+    // scripted run of it passes, with the arm on or off (its script is pinned in `first-party.test.ts`).
+    const runnable = tasksOfSet(loadTasks(), "s4b").filter((entry) => (entry.tags.includes("long-running") || entry.tags.includes("parallel")) && entry.id !== "s4b-ts-exports" && toolProblem(entry) === undefined);
 
     it.skipIf(why !== undefined)(
-        `offers process only with the arm on, and the scripted run starts, reads and stops a real background process and passes the checks${skipped}`,
+        `offers process only with the arm on, and the scripted run makes several calls in one reply, starts, reads and stops a real background process and passes the checks${skipped}`,
         async () => {
             const seen: Record<"off" | "on", ScriptedModel[]> = { off: [], on: [] };
             const options = { allowUnconfined: unconfinedOk, key: PLANTED };
@@ -387,6 +389,18 @@ describe("the s4b arm against the real agent", () => {
             expect(results.some((result) => result.startsWith("started process p1 "))).toBe(true);
             expect(results.some((result) => PROCESS_READ.test(result))).toBe(true);
             expect(results.some((result) => result.startsWith("stopped p1: it was ended by "))).toBe(true);
+
+            // The model made several calls in one reply (a request that follows such a reply holds all their results, so its step jumps
+            // by more than one), on the arm and never without it. That the agent ran them together is pinned in device-core's
+            // `agent_parallel` tests, not here. The one parallel task a scripted run can pass (`s4b-py-parallel-count`) issues the look and one
+            // read together; no reply of several writes is made.
+            const several = (models: ScriptedModel[]) => models.some((model) => model.requests().some((request, at, all) => at > 0 && request.step - all[at - 1].step > 1));
+
+            if (runnable.some((entry) => entry.tags.includes("parallel"))) {
+                expect(several(seen.on)).toBe(true);
+            }
+
+            expect(several(seen.off)).toBe(false);
         },
     );
 });

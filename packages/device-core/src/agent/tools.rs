@@ -6,6 +6,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::locks::Footprint;
 use super::provider::ToolSpec;
 
 /// What a call is made in. It comes from the agent's own state (the session the client opened, the mode the person
@@ -127,17 +128,27 @@ pub trait Tool: Send + Sync {
         None
     }
 
+    /// What the call touches, so that the calls of one reply that touch the same file run in the order they were written and the
+    /// others together (`locks.rs`; only when the agent runs a reply's calls together, the `s4b` arm). Judged when the call is
+    /// about to begin, after every earlier call it could depend on has finished. A tool that does not say runs alone.
+    fn footprint(&self, _ctx: &Ctx, _input: &Value) -> Footprint {
+        Footprint::Exclusive
+    }
+
     /// Runs the call, on a thread of its own. `cancel` is set when the turn is cancelled.
     fn run(&self, ctx: &Ctx, input: Value, cancel: &AtomicBool) -> Result<String, String>;
 
-    /// Ends everything this tool started (its process tree), called first on a cancel, before anything else is done.
-    fn cancel_all(&self) {}
+    /// Ends what this tool started for `session` (its process tree), called first on a cancel of that session's turn, before
+    /// anything else is done. What another session started in an earlier turn (a background process) is not touched: a
+    /// cancel is one session's. The command runs of the turn are the exception, and safe to end whole: they all belong to
+    /// the one turn that runs, because only one turn runs at a time.
+    fn cancel_session(&self, _session: &str) {}
 
     /// A `session/cancel` came while no turn of that session runs: whatever the tool keeps running for the session ends.
     fn cancel_idle(&self, _session: &str) {}
 
     /// The agent's input ended and it is stopping: whatever the tool holds beyond a call (a scratch folder) is let go.
-    /// A call still running was ended by `cancel_all` first.
+    /// A call still running was ended by `cancel_session` first.
     fn shutdown(&self) {}
 }
 

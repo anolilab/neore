@@ -9,6 +9,7 @@
 mod bash;
 mod confined;
 pub(super) mod edit;
+mod footprint;
 mod gitignore;
 mod hunks;
 mod outline;
@@ -27,6 +28,7 @@ use sha2::{Digest, Sha256};
 
 use super::acp::ContextFn;
 use super::context::session_context;
+use super::locks::Footprint;
 use super::provider::ToolSpec;
 use super::secrets::{looks_secret, Scrubber};
 use super::tools::{Ctx, PlanEntry, Preview, Tool, Tools};
@@ -114,11 +116,18 @@ pub struct Arms {
     /// bounded, `.gitignore`-aware), `outline` (the declarations of a file) and `plan` (the model's checklist, shown to the
     /// person as ACP `plan` updates). One arm: the eval judges them together.
     pub s4a: bool,
-    /// `process`: a command started in the background, read in parts and stopped.
+    /// `process` (a command started in the background, read in parts and stopped) and, in the agent's loop, the calls of one
+    /// reply run together, with calls on one file one after the other (`agent/locks.rs`, `acp/together.rs`). One arm: the eval
+    /// judges them together.
     pub s4b: bool,
 }
 
 impl Arms {
+    /// Whether the agent runs the calls of one reply together.
+    pub fn parallel_calls(&self) -> bool {
+        self.s4b
+    }
+
     /// The agent's variable that names the arms, a comma list. The starter sets it (the eval adds it to the plan's
     /// environment, as it adds the model); the model and the folder cannot.
     pub const VARIABLE: &'static str = "NEORE_AGENT_ARMS";
@@ -885,9 +894,15 @@ impl Tool for Builtin {
         self.kit.with_process_notes(ctx, result)
     }
 
-    fn cancel_all(&self) {
+    fn footprint(&self, ctx: &Ctx, input: &Value) -> Footprint {
+        self.kit.footprint(self.kind, ctx, input)
+    }
+
+    /// The command runs of the group are the turn's own (one turn runs at a time), so they all end; the background processes
+    /// are kept between turns, so only the cancelled session's end.
+    fn cancel_session(&self, session: &str) {
         self.kit.group.kill_all();
-        self.kit.processes.kill_all();
+        self.kit.processes.kill_session(session);
     }
 
     fn cancel_idle(&self, session: &str) {

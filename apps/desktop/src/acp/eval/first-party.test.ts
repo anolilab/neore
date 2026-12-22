@@ -18,7 +18,7 @@ import type { CoreSeam, FirstPartyOptions } from "./first-party";
 import { firstPartyArm, hostBundleFrom } from "./first-party";
 import { armOf, parseLiveAgents } from "./live";
 import type { AgentFacts, RunRecord } from "./runner";
-import { FIND_TOOL, OUTLINE_TOOL, PATCH_TOOL, patchScriptOf, PLAN_TOOL, PROCESS_TOOL, SCRIPTED_BACKGROUND, scriptOf, SEARCH_TOOL, withProcess } from "./scripted-model";
+import { callsOf, FIND_TOOL, OUTLINE_TOOL, PATCH_TOOL, patchScriptOf, PLAN_TOOL, PROCESS_TOOL, SCRIPTED_BACKGROUND, scriptOf, SEARCH_TOOL, withProcess } from "./scripted-model";
 import { loadTasks, tasksOfSet } from "./tasks";
 import { failureOf, required } from "./test-support";
 import { prepareWorkdir, removeWorkdir } from "./workspace";
@@ -784,7 +784,10 @@ describe("the s4b arm", () => {
             const script = withProcess(entry, scriptOf(entry));
 
             if (!slow.includes(entry)) {
-                expect(script, entry.id).toEqual(scriptOf(entry));
+                // A task tagged `parallel` is regrouped (below); any other is the plain script.
+                if (!entry.tags.includes("parallel")) {
+                    expect(script, entry.id).toEqual(scriptOf(entry));
+                }
 
                 continue;
             }
@@ -800,6 +803,33 @@ describe("the s4b arm", () => {
             ]);
             // The work between is the plain script's: the same files are written.
             expect(script.filter((step) => step.tool !== PROCESS_TOOL), entry.id).toEqual(scriptOf(entry));
+        }
+    });
+
+    it("makes the independent calls of a task tagged parallel in one reply each, the same calls as the plain script, and the reads before the writes", () => {
+        const parallel = s4bTasks.filter((entry) => entry.tags.includes("parallel"));
+
+        expect(parallel.length).toBeGreaterThan(0);
+
+        for (const entry of parallel) {
+            const script = withProcess(entry, scriptOf(entry));
+            const sorted = (steps: ReadonlyArray<{ arguments: unknown; tool: string }>) => steps.map((step) => JSON.stringify([step.tool, step.arguments])).toSorted((a, b) => a.localeCompare(b));
+
+            // A pair at least in the first reply, and the same calls as the plain script, regrouped.
+            expect(script[0].alongside?.length, entry.id).toBeGreaterThanOrEqual(1);
+            expect(sorted(callsOf(script)), entry.id).toEqual(sorted(scriptOf(entry)));
+            expect(script.length, entry.id).toBeLessThan(scriptOf(entry).length);
+
+            const order = callsOf(script).map((step) => step.tool);
+
+            expect(order.lastIndexOf("read_file"), entry.id).toBeLessThan(order.indexOf("write_file"));
+        }
+
+        // A task not tagged parallel is not regrouped.
+        const unregrouped = s4bTasks.filter((other) => !other.tags.includes("parallel"));
+
+        for (const entry of unregrouped) {
+            expect(withProcess(entry, scriptOf(entry)).every((step) => step.alongside === undefined), entry.id).toBe(true);
         }
     });
 });

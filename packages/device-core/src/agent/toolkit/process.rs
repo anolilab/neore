@@ -6,8 +6,8 @@
 //! What the model cannot do, by design: send input (tool processes have their standard input closed, rule 1) or get a
 //! terminal. What bounds it: [`MAX_PROCESSES`] kept per session (and [`MAX_TOTAL`] across the agent), [`TAIL_BYTES`] of output
 //! each, a lifetime that ends the process whatever it is doing. Every process belongs to the session that started it and is
-//! read, listed and stopped only there. A turn's cancel, however, is not per session (`Tool::cancel_all` names none): it ends
-//! the processes of every session of the agent. A `session/cancel` while no turn runs ends those of the session it names. The
+//! read, listed and stopped only there. A cancel (`Tool::cancel_session`, or `Tool::cancel_idle` while no turn runs) ends
+//! the processes of the session it was sent for and no other's. The
 //! agent's stop ends all of them, and so does the agent's end, however it comes (a lifeline each process holds, see
 //! `shell::LIFELINE_WATCHDOG`; on Windows the job the agent joined).
 
@@ -275,13 +275,6 @@ impl Processes {
             .ok_or_else(|| {
                 format!("there is no process p{id} in this session (process list shows them)")
             })
-    }
-
-    /// Ends every process of every session, now, from the calling thread (a cancel). Nothing waits for the watchers.
-    pub(super) fn kill_all(&self) {
-        for entry in std::mem::take(&mut self.table.lock().unwrap().entries).values() {
-            entry.terminal.signal_now();
-        }
     }
 
     /// Ends the processes of one session, now (a `session/cancel` while no turn runs).

@@ -16,6 +16,7 @@ use std::path::Path;
 use serde_json::{json, Value};
 
 use super::{digest, edit, hunks, Toolkit};
+use crate::agent::locks;
 use crate::agent::tools::{Ctx, Preview, Shown};
 use crate::fs::{self, batch::Change};
 use crate::hmac::to_hex;
@@ -29,17 +30,6 @@ const MAX_EDITS: usize = 100;
 const WHOLE_BYTES: usize = 4 * 1024;
 /// The most of a new file's text shown when it is too large to show whole.
 const NEW_FILE_SHOWN_BYTES: usize = 4 * 1024;
-
-/// What two paths are compared by to tell whether a patch names one file twice.
-fn name_key(path: &Path, fold: bool) -> String {
-    let text = path.to_string_lossy();
-
-    if fold {
-        text.to_lowercase()
-    } else {
-        text.into_owned()
-    }
-}
 
 /// What the model is offered: the tool's name, what it says of itself and its arguments. The limits in the schema are the
 /// ones the planner enforces.
@@ -165,6 +155,13 @@ fn parse(input: &Value) -> Result<Vec<(&str, Body<'_>)>, String> {
         .collect()
 }
 
+/// The paths a patch names, as written, or `None` when its shape is wrong (it will refuse, so it touches nothing).
+pub(super) fn raw_paths(input: &Value) -> Option<Vec<&str>> {
+    parse(input)
+        .ok()
+        .map(|changes| changes.into_iter().map(|(path, _)| path).collect())
+}
+
 /// `text` with the replacements of `edits` applied in order. The summary says how many places changed. A text may pass the
 /// file limit between two edits and come back under it ([`edit::apply`] stops one that grows far past it); the limit of the
 /// file itself is judged on the result.
@@ -214,7 +211,7 @@ impl Toolkit {
             .map(|(raw, body)| {
                 let file = self.plan_one(ctx, &cwd, raw, &body).and_then(|file| {
                     // Two names for one file would make the second change start from text the first has not written.
-                    let key = name_key(&file.change.path, fs::FOLDS_CASE);
+                    let key = locks::key(&file.change.path, fs::FOLDS_CASE);
 
                     if seen.contains(&key) {
                         return Err(format!(
@@ -561,14 +558,6 @@ mod tests {
             "{text}"
         );
         assert!(text.len() < NEW_FILE_SHOWN_BYTES + 100);
-    }
-
-    #[test]
-    fn a_name_is_folded_only_where_the_volume_folds_it() {
-        let (upper, lower) = (Path::new("/w/A.txt"), Path::new("/w/a.txt"));
-
-        assert_eq!(name_key(upper, true), name_key(lower, true));
-        assert_ne!(name_key(upper, false), name_key(lower, false));
     }
 
     #[test]

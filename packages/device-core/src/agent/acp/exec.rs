@@ -51,20 +51,39 @@ pub fn read_outcome(response: &Value, allow_id: &str) -> Outcome {
     }
 }
 
+/// What a call named, once the tool is found and the arguments read.
+pub(super) enum Lookup {
+    /// There is nothing to run: the call's answer.
+    Answer(Answer),
+    Call(Arc<dyn Tool>, Value),
+}
+
+/// What a call comes to once the person has been asked.
+pub(super) enum Begun {
+    Answer(Answer),
+    /// Approved (or nothing to ask): run it in this context, which carries what the person said yes to.
+    Run(Ctx),
+}
+
 impl Agent {
-    /// Runs the calls of one reply in order. Every call gets a result, also those a cancel or a failure cut short.
+    /// Runs the calls of one reply: together when the arm is on (`together.rs`), else one at a time, in order. Every call
+    /// gets a result, also those a cancel or a failure cut short.
     pub(super) fn run_tools(
         &mut self,
         turn: &mut Turn,
-        calls: Vec<(String, String, Result<Value, String>)>,
+        calls: Vec<Call>,
     ) -> (Vec<Block>, Option<End>) {
+        if self.cfg.parallel && calls.len() > 1 {
+            return self.run_together(turn, calls);
+        }
+
         let mut results: Vec<Block> = Vec::new();
         let mut ended = None;
 
-        for (id, name, input) in &calls {
+        for call in &calls {
             if ended.is_some() {
                 results.push(Block::ToolResult {
-                    id: id.clone(),
+                    id: call.id.clone(),
                     content: "cancelled before it ran".into(),
                     is_error: true,
                 });
@@ -72,15 +91,15 @@ impl Agent {
                 continue;
             }
 
-            match self.run_tool(turn, id, name, input) {
-                Ok((content, is_error)) => results.push(Block::ToolResult {
-                    id: id.clone(),
-                    content,
-                    is_error,
+            match self.run_tool(turn, &call.id, &call.name, &call.input) {
+                Ok(answer) => results.push(Block::ToolResult {
+                    id: call.id.clone(),
+                    content: answer.text,
+                    is_error: answer.is_error,
                 }),
                 Err(end) => {
                     results.push(Block::ToolResult {
-                        id: id.clone(),
+                        id: call.id.clone(),
                         content: "cancelled before it finished".into(),
                         is_error: true,
                     });
@@ -98,7 +117,32 @@ impl Agent {
         id: &str,
         name: &str,
         input: &Result<Value, String>,
-    ) -> Result<(String, bool), End> {
+    ) -> Result<Answer, End> {
+        let (tool, input) = match self.lookup(turn, id, name, input) {
+            Lookup::Answer(answer) => return Ok(answer),
+            Lookup::Call(tool, input) => (tool, input),
+        };
+        let asks = tool.needs_permission(&self.ctx(turn), &input);
+        let ctx = match self.begin_call(turn, id, &tool, &input, asks)? {
+            Begun::Answer(answer) => return Ok(answer),
+            Begun::Run(ctx) => ctx,
+        };
+
+        self.tool_update(turn, id, ToolStatus::InProgress, None);
+
+        let result = self.run_on_thread(turn, Arc::clone(&tool), ctx, input.clone())?;
+
+        Ok(self.end_tool(turn, id, tool.as_ref(), &input, result))
+    }
+
+    /// The tool a call names and its arguments, or the answer when there is no such tool or the arguments were not read.
+    pub(super) fn lookup(
+        &mut self,
+        turn: &mut Turn,
+        id: &str,
+        name: &str,
+        input: &Result<Value, String>,
+    ) -> Lookup {
         let Some(tool) = tools::find(&self.cfg.tools, name).cloned() else {
             let known: Vec<String> = self.cfg.tools.iter().map(|tool| tool.spec().name).collect();
             let message = format!(
@@ -115,7 +159,7 @@ impl Agent {
                 None,
             );
 
-            return Ok((message, true));
+            return Lookup::Answer(Answer::error(message));
         };
         let input = match input {
             Ok(input) => input.clone(),
@@ -129,10 +173,25 @@ impl Agent {
                     None,
                 );
 
-                return Ok((message.clone(), true));
+                return Lookup::Answer(Answer::error(message.clone()));
             }
         };
-        let title = tool.title(&input);
+
+        Lookup::Call(tool, input)
+    }
+
+    /// Everything before a call runs that the person is part of: the call is shown as pending and, when it needs it, asked
+    /// about (`asks`: the caller already asked the tool whether it does). It is either answered here (declined) or approved to run. Judged on the files as they are now, so a call that
+    /// depends on an earlier one is begun only after that one has finished.
+    pub(super) fn begin_call(
+        &mut self,
+        turn: &mut Turn,
+        id: &str,
+        tool: &Arc<dyn Tool>,
+        input: &Value,
+        asks: bool,
+    ) -> Result<Begun, End> {
+        let title = tool.title(input);
         let mut ctx = self.ctx(turn);
 
         self.tool_call(
@@ -141,19 +200,21 @@ impl Agent {
             &title,
             tool.kind(),
             ToolStatus::Pending,
-            Some(&input),
+            Some(input),
         );
 
-        if tool.needs_permission(&ctx, &input) {
-            let preview = match tool.preview(&ctx, &input) {
+        if asks {
+            let preview = match tool.preview(&ctx, input) {
                 Ok(preview) => preview,
                 // A call that cannot be made is answered with the reasons, not asked about.
-                Err(reason) => return Ok(self.refuse_unasked(turn, id, &reason)),
+                Err(reason) => {
+                    return Ok(Begun::Answer(self.refuse_unasked(turn, id, &reason)));
+                }
             };
-            let request = self.request_call(id, &title, tool.kind(), &input, preview.as_ref());
+            let request = self.request_call(id, &title, tool.kind(), input, preview.as_ref());
 
             if preview.is_some() && details_len(&request) > DETAILS_SHOWN_BYTES {
-                return Ok(self.refuse_unasked(turn, id, "this call is too large for the person to be shown in full before it is made, so it was not made: split it into smaller calls (fewer files, or fewer changes in each)"));
+                return Ok(Begun::Answer(self.refuse_unasked(turn, id, "this call is too large for the person to be shown in full before it is made, so it was not made: split it into smaller calls (fewer files, or fewer changes in each)")));
             }
 
             match self.ask(turn, request)? {
@@ -162,28 +223,32 @@ impl Agent {
                 Outcome::Reject | Outcome::Cancelled => {
                     self.tool_update(turn, id, ToolStatus::Failed, Some("declined"));
 
-                    return Ok((
-                        "the person declined this call; do not repeat it, ask what to do instead"
-                            .into(),
-                        true,
-                    ));
+                    return Ok(Begun::Answer(Answer::error(
+                        "the person declined this call; do not repeat it, ask what to do instead",
+                    )));
                 }
             }
         }
 
-        self.tool_update(turn, id, ToolStatus::InProgress, None);
+        Ok(Begun::Run(ctx))
+    }
 
-        let plan = tool.plan_update(&input);
-
-        // What the person is shown, what is recorded and what the model reads are all this text. A tool that cuts its
-        // output (`bash`) scrubs it first, so a key that straddles the cut is not left whole in either half.
-        let result = self
-            .run_on_thread(turn, tool, ctx, input)?
+    /// What a call that ran comes to. What the person is shown, what is recorded and what the model reads are all this text. A
+    /// tool that cuts its output (`bash`) scrubs it first, so a key that straddles the cut is not left whole in either half.
+    pub(super) fn end_tool(
+        &mut self,
+        turn: &mut Turn,
+        id: &str,
+        tool: &dyn Tool,
+        input: &Value,
+        result: Result<String, String>,
+    ) -> Answer {
+        let result = result
             .map(|text| self.cfg.scrub.scrub(&text))
             .map_err(|text| self.cfg.scrub.scrub(&text));
 
         // The checklist of a call that worked, sent before the call's own end so a client shows it with the call.
-        if let (Ok(_), Some(entries)) = (&result, plan) {
+        if let (Ok(_), Some(entries)) = (&result, tool.plan_update(input)) {
             self.plan_update(&turn.session.clone(), &entries);
         }
 
@@ -192,10 +257,10 @@ impl Agent {
             Err(text) => self.tool_update(turn, id, ToolStatus::Failed, Some(text)),
         }
 
-        Ok(match result {
-            Ok(text) => (text, false),
-            Err(text) => (text, true),
-        })
+        match result {
+            Ok(text) => Answer::ok(text),
+            Err(text) => Answer::error(text),
+        }
     }
 
     /// What a call is made in: the session and the mode, from the agent's own state.
@@ -217,12 +282,36 @@ impl Agent {
         ctx: Ctx,
         input: Value,
     ) -> Result<Result<String, String>, End> {
+        let run = self.spawn_tool(turn, tool, ctx, input);
+
+        loop {
+            if let Some(at) = turn.done.iter().position(|(ended, _)| *ended == run) {
+                return Ok(turn.done.remove(at).1);
+            }
+
+            match self.wait(turn, None) {
+                Wake::Cancelled => return Err(End::Cancelled),
+                Wake::Closed => return Err(End::Closed),
+                _ => {}
+            }
+        }
+    }
+
+    /// Starts a call on a thread of its own and returns its number; its end comes back as `Ev::Tool`, and `wait` puts the
+    /// result in `turn.done`.
+    pub(super) fn spawn_tool(
+        &mut self,
+        turn: &mut Turn,
+        tool: Arc<dyn Tool>,
+        ctx: Ctx,
+        input: Value,
+    ) -> u64 {
         self.next_call += 1;
 
         let run = self.next_call;
         let (tx, cancel) = (self.tx.clone(), Arc::clone(&turn.cancel));
 
-        turn.tool = run;
+        turn.tools.insert(run);
 
         thread::spawn(move || {
             crate::thread_hardening::this_thread();
@@ -232,18 +321,7 @@ impl Agent {
             let _ = tx.send(Ev::Tool(run, result));
         });
 
-        loop {
-            match self.wait(turn, None) {
-                Wake::Tool(result) => {
-                    turn.tool = 0;
-
-                    return Ok(result);
-                }
-                Wake::Cancelled => return Err(End::Cancelled),
-                Wake::Closed => return Err(End::Closed),
-                _ => {}
-            }
-        }
+        run
     }
 
     /// The call a permission request shows. A tool that has a preview adds the files it names and what changes in each, as
@@ -282,12 +360,12 @@ impl Agent {
 
     /// Answers a call that is not asked about because the person could not be told what it does: it cannot be made, or it
     /// is too large to show.
-    fn refuse_unasked(&mut self, turn: &mut Turn, id: &str, reason: &str) -> (String, bool) {
+    fn refuse_unasked(&mut self, turn: &mut Turn, id: &str, reason: &str) -> Answer {
         let reason = self.cfg.scrub.scrub(reason);
 
         self.tool_update(turn, id, ToolStatus::Failed, Some(&reason));
 
-        (reason, true)
+        Answer::error(reason)
     }
 
     /// `session/request_permission`: always an allow-once and a reject-once, never an "always".

@@ -284,7 +284,7 @@ impl Agent {
                 }
                 Wake::Cancelled => break Err(CallError::Cancelled),
                 Wake::Closed => break Err(CallError::Closed),
-                Wake::Tool(_) | Wake::Input => {}
+                Wake::Tool | Wake::Input => {}
             }
         };
 

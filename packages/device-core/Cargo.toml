@@ -86,6 +86,14 @@ name = "agent_process"
 required-features = ["agent"]
 
 [[test]]
+name = "agent_parallel"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_parallel_tools"
+required-features = ["agent"]
+
+[[test]]
 name = "agent_session"
 required-features = ["agent"]
 

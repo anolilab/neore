@@ -416,7 +416,7 @@ fn a_cancel_ends_every_process_and_what_it_started_and_a_start_whose_turn_is_alr
 
     assert!(alive(&pid));
 
-    tool(&kit, "process").cancel_all();
+    tool(&kit, "process").cancel_session(&ctx(&dir).session);
     wait_for("the child to end", || !alive(&pid));
 
     assert_eq!(
@@ -433,6 +433,55 @@ fn a_cancel_ends_every_process_and_what_it_started_and_a_start_whose_turn_is_alr
     ));
 
     assert_eq!(error, "cancelled");
+
+    kit.shutdown();
+}
+
+#[test]
+fn a_cancel_of_one_session_ends_its_processes_and_leaves_every_other_sessions_running() {
+    let dir = folder("process-cancel-scope");
+    let kit = armed(&dir);
+    let (mine, other) = (
+        ctx(&dir),
+        Ctx {
+            session: "s2".into(),
+            ..ctx(&dir)
+        },
+    );
+    // The length of the sleep tells the two apart in the process list.
+    let started = |ctx: &Ctx, seconds: u32| {
+        ok(process(
+            &kit,
+            ctx,
+            json!({ "action": "start", "command": format!("sleep {seconds}") }),
+        ))
+    };
+
+    started(&mine, 7361);
+    started(&other, 7362);
+    wait_for("both to run", || {
+        wait::running("sleep 7361") && wait::running("sleep 7362")
+    });
+
+    tool(&kit, "process").cancel_session("s2");
+
+    wait_for("the cancelled session's process to end", || {
+        !wait::running("sleep 7362")
+    });
+    assert!(
+        wait::running("sleep 7361"),
+        "another session's process was ended"
+    );
+    assert_eq!(
+        ok(process(&kit, &other, json!({ "action": "list" }))),
+        "no processes"
+    );
+    assert!(ok(process(&kit, &mine, json!({ "action": "list" }))).contains("p1"));
+
+    tool(&kit, "process").cancel_session("s1");
+    wait_for("the first session's process to end", || {
+        !wait::running("sleep 7361")
+    });
 
     kit.shutdown();
 }
@@ -763,9 +812,10 @@ fn a_start_that_a_cancel_overtakes_after_its_check_is_ended_and_not_kept() {
     // The cancel comes between the start's cancel check and the spawn, which nothing in the start can see: only the epoch of the
     // owner it took notices.
     let cancel = Arc::clone(&process_tool);
+    let session = ctx(&dir).session;
     let result = device_core::shell::with_spawn_gate(
         move || {
-            cancel.cancel_all();
+            cancel.cancel_session(&session);
 
             Ok(())
         },
