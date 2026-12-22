@@ -427,6 +427,71 @@ export const HostThreadHeader: Story = {
     },
 };
 
+const FILE_QUOTE_PROMPT = ["> `src/lib/a.ts`, lines 12-13, as viewed at 14:32:", "> const total = 1;", "> const rows = 2;", "", "why two rows?"].join("\n");
+
+/** Selects the text of `element` the way a drag does, and lets the selection menu see it. */
+const selectText = (element: Element) => {
+    globalThis.getSelection()?.selectAllChildren(element);
+    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+};
+
+/**
+ * A prompt in a chat on a paired computer that quotes lines of a file: its whole row is kept out of analytics capture, it is not offered
+ * for pinning, and a selection in it is not either. A prompt that does not quote a file is as before.
+ */
+export const HostThreadFileQuote: Story = {
+    parameters: {
+        // The host composer's textarea carries `role="combobox"` (axe `aria-allowed-role`): it predates this story, as in `HostThreadHeader` (#548).
+        a11y: { test: "todo" },
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({
+                        messages: [
+                            userMessage("Why is the build slow?", 0),
+                            assistantMessage("The cache is cold on every run.", 1),
+                            userMessage(FILE_QUOTE_PROMPT, 2),
+                            assistantMessage("Two rows come from the join.", 3),
+                        ],
+                        thread: thread({ _id: THREAD_IDS.main, runner: "host", title: "Refactor the billing worker" } as Parameters<typeof thread>[0]),
+                    }),
+                ),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        const quotedText = await canvas.findByText(/const total = 1;/u, undefined, STATE_WAIT);
+        const plainText = await canvas.findByText("Why is the build slow?", undefined, STATE_WAIT);
+        const quoted = quotedText.closest("[data-message-id]");
+        const plain = plainText.closest("[data-message-id]");
+
+        if (quoted === null || plain === null) {
+            throw new Error("a prompt is not in a message row");
+        }
+
+        await expect(quoted).toHaveClass("ph-no-capture");
+        await expect(quoted).toHaveAttribute("data-file-quote");
+        await expect(plain).not.toHaveClass("ph-no-capture");
+        await expect(plain).not.toHaveAttribute("data-file-quote");
+
+        // The row's own pin action: offered for the plain prompt, not for the one that quotes a file.
+        await expect(within(plain as HTMLElement).queryAllByRole("button", { name: "Pin message" })).not.toHaveLength(0);
+        await expect(within(quoted as HTMLElement).queryAllByRole("button", { name: "Pin message" })).toHaveLength(0);
+
+        // The selection menu: Quote and Copy for both, Pin only for the plain one.
+        const menu = within(document.body);
+
+        selectText(plain);
+        await expect(await menu.findByRole("button", { name: "Pin" })).toBeVisible();
+        selectText(quoted);
+        await menu.findByRole("button", { name: "Quote in reply" });
+        await waitFor(async () => await expect(menu.queryByRole("button", { name: "Pin" })).toBeNull());
+    },
+};
+
 const PROJECT_Q1 = { _creationTime: ago(20 * DAY), _id: "project_q1", createdAt: ago(20 * DAY), title: "Q1 Launch", updatedAt: ago(DAY), userId: "user-pro" };
 
 /** A chat on a paired computer: the composer names the computer, the folder and the coding agent in a row under the message box. */

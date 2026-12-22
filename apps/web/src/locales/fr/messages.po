@@ -7810,6 +7810,7 @@ msgid "Close the document open in another chat to view this one."
 msgstr "Fermez le document ouvert dans une autre conversation pour afficher celle-ci."
 
 #: src/features/chat/files/files-tab.tsx
+#: src/features/chat/host/host-quote-chips.tsx
 msgid "Close the open document to view this file in the panel."
 msgstr "Fermez le document ouvert pour afficher ce fichier dans le panneau."
 
@@ -29223,14 +29224,23 @@ msgstr "Citation"
 msgid "Quote Card"
 msgstr "Carte citation"
 
+#: src/features/chat/files/file-quote-bar.tsx
+msgid "Quote in message"
+msgstr "Citer dans le message"
+
 #: src/features/chat/thread/text-selection-menu.tsx
 msgid "Quote in reply"
 msgstr "Citer dans la réponse"
+
+#: src/features/chat/files/use-file-quote-messages.ts
+msgid "Quote up to {maxLines} lines or {maxKiB} KiB at a time. Select less and try again."
+msgstr "Vous pouvez citer au plus {maxLines} lignes ou {maxKiB} Kio à la fois. Sélectionnez moins et réessayez."
 
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "Quoted diff lines will be shortened to fit; your comments are sent in full."
 msgstr "Les lignes de diff citées seront raccourcies pour tenir ; vos commentaires sont envoyés en entier."
 
+#: src/features/chat/files/file-quote-bar.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
 msgid "Quoted in composer"
 msgstr "Cité dans la zone de saisie"
@@ -32552,6 +32562,14 @@ msgstr "{requestNoun} sélectionné(e)"
 msgid "Selected account"
 msgstr ""
 
+#: src/features/chat/files/file-quote-bar.tsx
+msgid "Selected line {startLine}"
+msgstr "Ligne {startLine} sélectionnée"
+
+#: src/features/chat/files/file-quote-bar.tsx
+msgid "Selected lines {startLine}-{endLine}"
+msgstr "Lignes {startLine}-{endLine} sélectionnées"
+
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Selected reference"
 msgstr "Référence sélectionnée"
@@ -33275,6 +33293,10 @@ msgstr "Afficher toutes les tâches"
 #: ../../packages/chat-ui/src/chat/page-context-chip.tsx
 msgid "Show attached content"
 msgstr "Afficher le contenu joint"
+
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "Show file"
+msgstr "Afficher le fichier"
 
 #: src/features/chat/thread/composer-followup-suggestions.tsx
 msgid "Show follow-up suggestions"
@@ -37482,6 +37504,10 @@ msgstr "Les touches que vous avez définies actuellement."
 msgid "The last deletion request failed. You can request it again."
 msgstr "La dernière demande de suppression a échoué. Vous pouvez la renouveler."
 
+#: src/features/chat/files/use-file-quote-messages.ts
+msgid "The last line is cut off in this preview, so it cannot be quoted. Select the lines above it."
+msgstr "La dernière ligne est coupée dans cet aperçu et ne peut pas être citée. Sélectionnez les lignes au-dessus."
+
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "the last time"
 msgstr "la dernière fois"
@@ -39276,6 +39302,10 @@ msgstr "Ce worktree a été conservé"
 #: src/features/chat/thread/composer-research-depth.tsx
 msgid "Thorough"
 msgstr "Approfondie"
+
+#: src/features/chat/files/use-file-quote-messages.ts
+msgid "Those lines could not be quoted."
+msgstr "Ces lignes n’ont pas pu être citées."
 
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 msgid "Thought for a few seconds"

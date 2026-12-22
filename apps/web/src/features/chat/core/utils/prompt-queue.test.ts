@@ -645,3 +645,24 @@ describe("reordering queued prompts", () => {
         expect(restored && ids(restored)).toEqual(["c", "a", "b", "d"]);
     });
 });
+
+describe("the stored copy of a queue", () => {
+    const quote = "> `src/lib/a.ts`, line 12, as viewed at 14:32:\n> const hidden = 1;\n\nwhy?";
+
+    it("leaves out a prompt that quotes lines of a file, and keeps the others", () => {
+        const stored = serializePromptQueue({
+            items: [
+                { attachments: [], id: "a", text: "plain" },
+                { attachments: [], id: "b", text: quote },
+            ],
+            paused: false,
+        });
+
+        expect(stored).not.toContain("const hidden");
+        expect(restorePromptQueue(stored)?.items.map((queued) => queued.id)).toEqual(["a"]);
+    });
+
+    it("stores nothing for a queue of only such prompts", () => {
+        expect(serializePromptQueue({ items: [{ attachments: [], id: "b", text: quote }], paused: false })).toBeUndefined();
+    });
+});

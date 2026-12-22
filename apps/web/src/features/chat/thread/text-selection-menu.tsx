@@ -261,6 +261,8 @@ interface TextSelectionMenuProps {
 }
 
 interface SelectionState {
+    /** The message is a prompt that quotes lines of a file (`data-file-quote`): a selection in it is those lines too. */
+    fileText: boolean;
     messageId: string;
     messageRole: string;
     rect: DOMRect;
@@ -307,7 +309,7 @@ const TextSelectionMenu: FC<TextSelectionMenuProps> = ({ isTextModel = true, thr
         const text = resolveSelectionText(range, plainText);
 
         setActiveIndex(0);
-        setSelection({ messageId, messageRole, rect, text });
+        setSelection({ fileText: messageElement.dataset.fileQuote !== undefined, messageId, messageRole, rect, text });
     }, []);
 
     const handleMouseUp = useCallback(() => {
@@ -421,7 +423,12 @@ const TextSelectionMenu: FC<TextSelectionMenuProps> = ({ isTextModel = true, thr
             return;
         }
 
-        requestComposerRestore({ append: true, files: [], quote: { messageId: selection.messageId, text: selection.text }, text: "" });
+        requestComposerRestore({
+            append: true,
+            files: [],
+            quote: { ...(selection.fileText && { fileText: true }), messageId: selection.messageId, text: selection.text },
+            text: "",
+        });
         setAnnouncement(t`Quoted in composer`);
         setSelection(null);
         globalThis.getSelection()?.removeAllRanges();
@@ -469,8 +476,10 @@ const TextSelectionMenu: FC<TextSelectionMenuProps> = ({ isTextModel = true, thr
     const top = selection ? selection.rect.top - 44 : 0;
     const left = selection ? selection.rect.left + selection.rect.width / 2 : 0;
 
+    // A pin keeps its text on the server, where nothing marks it as lines of a file: a selection in a prompt that quotes some is not pinned.
+    const canPin = isTextModel && selection?.fileText !== true;
     // Roving tabindex positions follow the buttons actually rendered (Pin is absent for non-text models).
-    const quoteIndex = isTextModel ? 1 : 0;
+    const quoteIndex = canPin ? 1 : 0;
 
     const menu = (
         <>
@@ -492,7 +501,7 @@ const TextSelectionMenu: FC<TextSelectionMenuProps> = ({ isTextModel = true, thr
                         style={{ left, top }}
                         transition={{ duration: 0.12, ease: "easeOut" }}
                     >
-                        {isTextModel && (
+                        {canPin && (
                             <Button
                                 className="h-7 gap-1.5 px-2 text-xs"
                                 onClick={handlePinSelection}

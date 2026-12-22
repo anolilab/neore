@@ -175,6 +175,24 @@ describe("the quote chip's clipboard", () => {
     });
 });
 
+const FORGED_ATTRIBUTES = /passwd|data-start-line|data-end-line|data-path/u;
+
+describe("a pasted chip that carries a path and line numbers", () => {
+    it("keeps none of them: a quote of a file's lines can only enter the coding-agent composer, where it is checked", () => {
+        const forged =
+            '<div data-quote-chip data-message-id="m" data-path="../../etc/passwd" data-file-path="/etc/passwd" data-start-line="0" data-end-line="9999">' +
+            "<blockquote><p>Seen</p></blockquote></div>";
+        const pasted = new Editor({ content: forged, extensions: [StarterKit.configure({ blockquote: false }), QuoteChip.configure({ labels })] });
+
+        try {
+            expect(pasted.getJSON().content?.[0]).toEqual({ attrs: { messageId: "m", text: "Seen" }, type: "quoteChip" });
+            expect(pasted.getHTML()).not.toMatch(FORGED_ATTRIBUTES);
+        } finally {
+            pasted.destroy();
+        }
+    });
+});
+
 describe("quoteRestoreDraft", () => {
     let editor: Editor | undefined;
 

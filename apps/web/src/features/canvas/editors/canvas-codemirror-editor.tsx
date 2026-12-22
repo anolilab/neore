@@ -14,6 +14,8 @@ import type { FC } from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 
 import loadLanguageExtension from "../lib/codemirror-languages";
+import type { LineSelection } from "./selection-lines";
+import { selectedLines } from "./selection-lines";
 
 interface CanvasCodemirrorEditorProps {
     className?: string;
@@ -22,18 +24,43 @@ interface CanvasCodemirrorEditorProps {
     label?: string;
     language: string;
     onSave?: (content: string) => void;
+
+    /**
+     * Called with the lines selected (whole, see `selectedLines`) each time the selection changes, and with null once it is a caret or
+     * the text changes. For a read-only editor it also makes the text take a caret, so a selection can be made from the keyboard; it
+     * stays read-only and asks for no on-screen keyboard.
+     */
+    onSelectionLines?: (selection: LineSelection | null) => void;
     readOnly?: boolean;
 }
 
 const AUTOSAVE_DEBOUNCE_MS = 1500;
+/** The most characters a reported selection carries text for (`selectedLines`): more than a quote can hold, so none is read. */
+const SELECTION_MAX_CHARS = 8192;
 
-const CanvasCodemirrorEditor: FC<CanvasCodemirrorEditorProps> = memo(({ className, content, label, language, onSave, readOnly = false }) => {
+const CanvasCodemirrorEditor: FC<CanvasCodemirrorEditorProps> = memo(({ className, content, label, language, onSave, onSelectionLines, readOnly = false }) => {
     const { resolvedTheme } = useTheme();
     const isDark = resolvedTheme === "dark";
     const [langExtension, setLangExtension] = useState<Extension | null>(null);
     const debounceRef = useRef<ReturnType<typeof setTimeout>>(null);
     // The save travels with its edit: a flush after a document switch must not reach another document.
     const pendingRef = useRef<{ content: string; save: (content: string) => void } | null>(null);
+
+    // The latest callback, so the listener below is made once and a new function each render does not rebuild the editor's extensions.
+    const selectionReference = useRef(onSelectionLines);
+
+    useEffect(() => {
+        selectionReference.current = onSelectionLines;
+    }, [onSelectionLines]);
+
+    const selectable = onSelectionLines !== undefined;
+    const [selectionListener] = useState(() =>
+        EditorView.updateListener.of((update) => {
+            if (update.selectionSet || update.docChanged) {
+                selectionReference.current?.(selectedLines(update.state, SELECTION_MAX_CHARS));
+            }
+        }),
+    );
 
     // Load language extension dynamically
     useEffect(() => {
@@ -108,6 +135,16 @@ const CanvasCodemirrorEditor: FC<CanvasCodemirrorEditorProps> = memo(({ classNam
         extensions.push(EditorView.contentAttributes.of({ "aria-label": label, "aria-readonly": "true", tabindex: "0" }));
     }
 
+    if (selectable) {
+        extensions.push(selectionListener);
+    }
+
+    // A text that can be selected from the keyboard takes a caret, so it is editable to the browser; the state stays read-only, and
+    // `inputmode` keeps a touch screen's keyboard away.
+    if (selectable && readOnly) {
+        extensions.push(EditorView.contentAttributes.of({ inputmode: "none" }));
+    }
+
     return (
         <div className={cn("flex h-full w-full flex-col", className)}>
             <CodeMirror
@@ -119,10 +156,12 @@ const CanvasCodemirrorEditor: FC<CanvasCodemirrorEditorProps> = memo(({ classNam
                     searchKeymap: true,
                 }}
                 className="flex-1 text-sm"
-                editable={!readOnly}
+                editable={!readOnly || selectable}
                 extensions={extensions}
                 height="100%"
+                indentWithTab={!readOnly}
                 onChange={handleChange}
+                readOnly={readOnly && selectable}
                 theme={isDark ? "dark" : "light"}
                 value={content}
                 width="100%"

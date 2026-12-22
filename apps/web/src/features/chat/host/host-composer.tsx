@@ -24,6 +24,8 @@ import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { allowPromptQueueRestore, selectThreadQueue, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { onComposerRestore } from "@/features/chat/core/utils/composer-restore";
 import { cleanPromptText } from "@/features/chat/core/utils/prompt-queue";
+import { carriesFileQuote } from "@/features/chat/files/file-quote";
+import { useFileQuoteMessages } from "@/features/chat/files/use-file-quote-messages";
 import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
 import ContextUsageMeter from "@/features/chat/thread/context-usage-meter";
@@ -330,6 +332,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const answer = useMutation(crpc.acp.remote.answerHostPermission.mutationOptions());
 
     const messages = useHostSendErrorMessages();
+    const fileQuoteMessages = useFileQuoteMessages();
 
     const queue = usePromptQueueStore(selectThreadQueue(threadId));
     const enqueue = usePromptQueueStore((state) => state.enqueue);
@@ -938,11 +941,13 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     });
 
     // A quote chosen in a message of this thread (the selection menu's "Quote in reply"): a chip beside the box, not text in it. Only
-    // quotes are taken here; a restore of a message's text stays pending for the cloud composer, as before. A session that has ended
-    // takes none, and says so rather than letting the request wait for a composer of another chat.
-    const takeQuote = useEffectEvent((incoming: { messageId: string; text: string }) => {
+    // quotes are taken here; a restore of a message's text stays pending for the cloud composer, as before. A box that is shut (a session
+    // that has ended, an agent that is signed out, a chat that is not the person's) takes none, and says why, rather than letting the request
+    // wait for a composer of another chat.
+    const takeQuote = useEffectEvent((incoming: Parameters<typeof addHostQuote>[1], onQuoted?: (added: boolean) => void) => {
         if (blocked) {
             toast.error(blockedText);
+            onQuoted?.(false);
 
             return;
         }
@@ -956,10 +961,22 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
         if (added.kind === "added") {
             changeQuotes(added.quotes);
-        } else if (added.kind === "too_long") {
-            toast.error(messages.too_large);
+        } else {
+            // A duplicate or an empty selection says nothing: there is nothing to add and nothing wrong.
+            const reasons: Partial<Record<typeof added.kind, string>> = {
+                invalid: fileQuoteMessages.invalid,
+                too_large: fileQuoteMessages.tooLarge,
+                too_long: messages.too_large,
+            };
+            const reason = reasons[added.kind];
+
+            if (reason !== undefined) {
+                toast.error(reason);
+            }
         }
 
+        // A quote that was already a chip is in the draft: that is what the sender asked for.
+        onQuoted?.(added.kind === "added" || added.kind === "duplicate");
         boxRef.current?.focus();
     });
 
@@ -968,12 +985,13 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             onComposerRestore(
                 (payload) => {
                     if (payload.quote !== undefined) {
-                        takeQuote(payload.quote);
+                        takeQuote(payload.quote, payload.onQuoted);
                     }
                 },
-                (payload) => payload.quote !== undefined,
+                // A quote of a file's lines is taken only by the composer of the thread whose folder it came from.
+                (payload) => payload.quote !== undefined && (payload.quote.file === undefined || payload.quote.file.threadId === threadId),
             ),
-        [],
+        [threadId],
     );
 
     // A caret move that lands in another slash query lists other commands: the highlight starts again at the first, as an edit does.
@@ -1139,7 +1157,14 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 <section aria-label={queuedLabel} className="flex flex-col gap-2">
                     <ol className="flex flex-col gap-1">
                         {queue.items.map((item, index) => (
-                            <li className="bg-muted flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm" key={item.id}>
+                            // A queued prompt that quotes lines of a file is kept out of analytics capture, its edit box included.
+                            <li
+                                className={cn(
+                                    "bg-muted flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm",
+                                    carriesFileQuote(item.text) && "ph-no-capture",
+                                )}
+                                key={item.id}
+                            >
                                 {editing?.id === item.id ? (
                                     <div className="flex min-w-0 flex-1 flex-col gap-2">
                                         <textarea

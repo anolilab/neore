@@ -22,6 +22,7 @@ import { parseNotTypedDraft } from "@neore/backend/not-typed-text";
 
 import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
 import type { SearchMode } from "@/features/chat/core/stores/model-store";
+import { carriesFileQuote } from "@/features/chat/files/file-quote";
 
 /**
  * What a queued message may carry in place of the composer's choice at the time it is sent. Absent means the message follows
@@ -328,6 +329,11 @@ export const serializePromptQueue = <A>(
         const attachments = item.attachments.flatMap((attachment) => toStored(attachment) ?? []);
 
         if (item.text.trim().length === 0 && attachments.length === 0) {
+            return [];
+        }
+
+        // Lines of a file the person quoted stay in memory: the mirror is browser storage, and a file's text is kept out of it.
+        if (carriesFileQuote(item.text)) {
             return [];
         }
 
