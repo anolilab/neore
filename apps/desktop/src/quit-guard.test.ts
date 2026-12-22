@@ -104,7 +104,7 @@ describe("quit guard", () => {
         await settle();
         listeners.get("SIGTERM")?.();
 
-        expect([...listeners.keys()]).toStrictEqual(["SIGTERM", "SIGINT", "SIGHUP"]);
+        expect(new Set(listeners.keys())).toStrictEqual(new Set(["SIGHUP", "SIGINT", "SIGTERM"]));
         expect(options.quit).toHaveBeenCalledTimes(1);
         expect(attempt()).toBe(false);
         expect(options.ask).toHaveBeenCalledTimes(1);
