@@ -186,6 +186,34 @@ The rules are summarized in `backend/lunora/chat/AGENTS.md`, which agents load a
   only that prompt's reply.
   The card sends the server address it showed (`expectedUrl`); the answer is refused if the saved server's URL differs.
 
+## Media Stop and refunds
+
+The rules are in `backend/lunora/chat/AGENTS.md`; this is how they work and why.
+
+- An image, video or audio job is no stream, so `abortStreamByMessageId` and `abortThreadStream` reach nothing of it. `stopMediaGeneration`
+  claims `media-stop` `<thread>:<caller>` (an idempotency claim) and ends the caller's pending rows whose stamp names the caller. A job reads
+  that claim against the time `/chat/media` took its request, so an earlier stop never stops a later run.
+- A job asks whether it was stopped (`watchMediaStop(...).stopped()`) before the provider call and again after its preparation (no call
+  yet), and before it stores the result. A stop seen before the provider call settles the row as "Stopped" without calling it. A stop seen
+  after the call drops the result (the unit stays charged). `agent/messages.ts` refuses to write a result over a row marked stopped, so a
+  late save cannot undo a Stop.
+- Stop is cooperative. The job reads the stop state, then calls the provider: a Stop that commits in between is not seen, the provider is
+  called, the charge is kept and the result is dropped at the next check. Nothing cancels a call already sent to a provider.
+- `/chat/media` charges the day's units BEFORE it queues the job and hands the job the `chargeDailyLimit` receipt. `mediaRunRefund` gives the
+  units back, at most once per run, when the run ends WITHOUT the provider having been called (`markProviderCalled` runs just before the
+  call): a stop, and any failure of the whole job, setup before its row included (a reference the recheck refuses, a masking read that
+  throws, a plan that cannot be read). The failure stays the job's outcome. A job with no receipt (an admin, a tier with no limit, a tool's
+  or workflow's call) gives back nothing.
+- The refund is best-effort. `refundDailyUnits` catches a failed refund and logs it (`Could not refund a daily quota unit`); nothing retries
+  it, so a person can lose a unit when the refund write fails.
+- The stamp (`neoreMedia.runBy`) is the owner's account id: the job asks for it only when it carries `requestedAt`, so a tool's or workflow's
+  run has no author and Stop never ends its row. It is dropped when the run settles and stripped from an organization reader's projection
+  (`org-reader-projection.ts`).
+- An image, video or speech model has no chat model: `getAgent(model, { media: true })` returns its client as `agent.options.mediaModel` (its
+  `languageModel` is the id). Without `media` a text run gets "is not a text model". Callers that only save or list with the thread's own model
+  (`createThread`, `updateThread`, `getThreadMessages`, `getFullThreadForExport`, the `/chat/start` prompt save) pass `media`, so an image or
+  video chat can be renamed, archived, listed and exported; every caller that runs a model keeps the refusal.
+
 ## Resending a send (`clientMessageId`)
 
 What `backend/lunora/chat/AGENTS.md` states as the rule, in detail:

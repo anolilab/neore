@@ -131,15 +131,16 @@ afterAll(() => {
     server.close();
 });
 
-const holder: { send?: (text: string) => Promise<unknown> } = {};
+const holder: { cancel?: () => Promise<void>; send?: (text: string) => Promise<unknown> } = {};
 
 const Probe = () => {
-    const { sendMessage } = useChatActions();
+    const { cancelStream, sendMessage } = useChatActions();
     const { isMediaRunStoppable, isStreaming } = useChatIsStreaming();
 
     useEffect(() => {
         holder.send = sendMessage;
-    }, [sendMessage]);
+        holder.cancel = cancelStream;
+    }, [cancelStream, sendMessage]);
 
     return (
         <p data-stoppable={String(isMediaRunStoppable)} data-testid="state">
@@ -197,6 +198,22 @@ const sendMediaRun = async () => {
     });
 
     return view;
+};
+
+/** A text send: `/v1/chat` makes the reply and its stream; the live query of the test never shows it, so the send stays pending. */
+const sendTextTurn = async () => {
+    server.use(
+        http.post("https://gateway.test/v1/chat", () =>
+            HttpResponse.json({ contentType: "text", gatewayUrl: "https://gateway.test", messageId: "m2", streaming: true, threadId: "thread-1" }),
+        ),
+    );
+
+    await act(async () => {
+        useModelStore.setState({ threadModes: new Map([["thread-1", "text"]]) });
+    });
+    await act(async () => {
+        await holder.send?.("hello");
+    });
 };
 
 beforeEach(() => {
@@ -259,5 +276,58 @@ describe("a media run's pending state follows its placeholder row", () => {
         view.rerender(tree());
 
         expect(screen.getByTestId("state").dataset.stoppable).toBe("false");
+    });
+
+    it("keeps a later text turn pending when an old media wait's deadline passes after Stop", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        await sendMediaRun();
+
+        await act(async () => {
+            await holder.cancel?.();
+        });
+
+        expect(streaming()).toBe("false");
+
+        await act(async () => {
+            vi.advanceTimersByTime(MEDIA_PLACEHOLDER_WAIT_MS - 1000);
+        });
+        await sendTextTurn();
+
+        expect(streaming()).toBe("true");
+
+        await act(async () => {
+            vi.advanceTimersByTime(2000);
+        });
+
+        expect(streaming()).toBe("true");
+    });
+
+    it("keeps a text turn that replaced the media run pending when the media wait's deadline passes", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        await sendMediaRun();
+        await act(async () => {
+            vi.advanceTimersByTime(MEDIA_PLACEHOLDER_WAIT_MS - 1000);
+        });
+        await sendTextTurn();
+        await act(async () => {
+            vi.advanceTimersByTime(2000);
+        });
+
+        expect(streaming()).toBe("true");
+    });
+
+    it("does not end a later turn when a settled placeholder's wait was already cleared by Stop", async () => {
+        const view = await sendMediaRun();
+
+        harness.messages = [placeholder];
+        view.rerender(tree());
+        await act(async () => {
+            await holder.cancel?.();
+        });
+        await sendTextTurn();
+        harness.messages = [settled.stopped];
+        view.rerender(tree());
+
+        expect(streaming()).toBe("true");
     });
 });

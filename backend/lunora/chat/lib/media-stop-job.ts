@@ -2,13 +2,14 @@
  * The media jobs' side of the allowance and of Stop (`chat/media-stop.ts`).
  *
  * The allowance: `/chat/media` charges the day's units BEFORE it queues the job and hands the job the receipt. A job that ends without
- * having called the provider gives them back, once ({@link mediaRunRefund}): when its person stopped it, and also when ANY failure ends it
- * first (a reference the recheck refuses, a masking read that throws, a plan that cannot be read, a setup step before its reply row exists). A
- * run that did call the provider keeps the charge, whatever happens to its result. A job with no receipt (an admin, a tier with no limit, a
- * tool's or workflow's call) gives back nothing.
+ * having called the provider tries to give them back, once ({@link mediaRunRefund}): when its person stopped it, and also when ANY failure
+ * ends it first (a reference the recheck refuses, a masking read that throws, a plan that cannot be read, a setup step before its reply row
+ * exists). The refund is best-effort: one that fails is logged and not retried. A run that did call the provider keeps the charge, whatever
+ * happens to its result. A job with no receipt (an admin, a tier with no limit, a tool's or workflow's call) gives back nothing.
  *
- * Stop: a job asks whether its person stopped it since `/chat/media` took the request, before the provider's call and again before it stores
- * the result, and settles the pending row as "Stopped" when they did. A job from anywhere else (the chat tools, the workflows) carries no
+ * Stop is cooperative: a job asks whether its person stopped it since `/chat/media` took the request, before the provider's call and again
+ * before it stores the result, and settles the pending row as "Stopped" when they did. A Stop that commits after the job's last read, before
+ * the provider call, still lets the call happen: the charge is kept and the result dropped. A job from anywhere else (the chat tools, the workflows) carries no
  * `requestedAt`: nobody can stop it from here, and its row is not stamped with an author, so Stop never ends its pending row.
  */
 import { internal } from "../../_generated/internal";
@@ -22,8 +23,8 @@ export interface MediaRun {
     /** Call just before the provider is called: from then on the charge is spent and nothing gives it back. */
     markProviderCalled: () => void;
     /**
-     * Gives the charge back when the provider was not called: once however often it is asked, and never throws (a refund that fails is
-     * logged by `refundDailyUnits`, the failure that led here stays the job's outcome).
+     * Tries to give the charge back when the provider was not called: once however often it is asked, and never throws (best-effort: a
+     * refund that fails is logged by `refundDailyUnits`, not retried; the failure that led here stays the job's outcome).
      */
     refundUnused: () => Promise<void>;
 }

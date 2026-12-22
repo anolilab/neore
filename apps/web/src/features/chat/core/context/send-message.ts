@@ -842,9 +842,13 @@ const runSendMessageBody = async (
             // Fire-and-forget to avoid waterfall - we don't need to wait for this
             if (data.contentType && data.contentType !== "text" && data.streamingConfig) {
                 // `threadId` routes the call to the thread owner's shard.
-                void kickOffMedia({ messageId: data.messageId, streamingConfig: data.streamingConfig, threadId: data.threadId }, () => {
-                    setIsRegenerating(false);
-                });
+                void kickOffMedia(
+                    { messageId: data.messageId, streamingConfig: data.streamingConfig, threadId: data.threadId },
+                    () => {
+                        setIsRegenerating(false);
+                    },
+                    turn,
+                );
             }
         }
     } catch (error_) {

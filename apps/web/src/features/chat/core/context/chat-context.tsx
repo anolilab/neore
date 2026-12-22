@@ -609,9 +609,12 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     // Without the reset, a regenerate after a short reply the live query never saw
     // fell back to the PREVIOUS send's stream id and replayed that reply.
     const turnRef = useRef(0);
+    const [mediaWait, setMediaWait] = useState<{ seen: boolean; turn: number } | null>(null);
     const startTurn = useCallback((): number => {
         turnRef.current += 1;
         setGatewayInfo(NO_GATEWAY_INFO);
+        // A new turn owns the pending state now: the wait of an earlier media run (and its timer) ends.
+        setMediaWait(null);
 
         return turnRef.current;
     }, []);
@@ -709,7 +712,8 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     // A media run is no stream, so nothing ends the optimistic `isRegenerating` of its send when the job is done. It follows the data
     // instead: from the kick-off until the job's placeholder row (an `__IMAGE_GENERATING__` marker) has appeared and then settled (success,
     // failed or stopped: no marker any more). A job that fails before it saves a placeholder leaves no row to settle, so the wait is bounded.
-    const [mediaWait, setMediaWait] = useState<{ seen: boolean } | null>(null);
+    // The wait belongs to the turn that kicked the run off (`turn`): Stop and every later turn end it, and nothing it does reaches a newer
+    // turn's pending state.
     const mediaPlaceholderPending = useMemo(
         () =>
             messages.some(
@@ -725,8 +729,15 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
             return;
         }
 
+        // A wait of an earlier turn has nothing to say about this one.
+        if (mediaWait.turn !== turnRef.current) {
+            setMediaWait(null);
+
+            return;
+        }
+
         if (mediaPlaceholderPending && !mediaWait.seen) {
-            setMediaWait({ seen: true });
+            setMediaWait({ seen: true, turn: mediaWait.turn });
         } else if (!mediaPlaceholderPending && mediaWait.seen) {
             setMediaWait(null);
             setIsRegenerating(false);
@@ -738,9 +749,13 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
             return undefined;
         }
 
+        const { turn } = mediaWait;
         const timer = setTimeout(() => {
             setMediaWait(null);
-            setIsRegenerating(false);
+
+            if (turn === turnRef.current) {
+                setIsRegenerating(false);
+            }
         }, MEDIA_PLACEHOLDER_WAIT_MS);
 
         return () => {
@@ -754,16 +769,20 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
         (
             media: { messageId: string; streamingConfig: { contentType: string; imageSize?: string; model: string }; threadId: string },
             onRefused?: () => void,
+            turn: number = turnRef.current,
         ) => {
-            // The run has no stream to end `isRegenerating`: it ends with its placeholder row (below).
-            setMediaWait({ seen: false });
+            // The run has no stream to end `isRegenerating`: it ends with its placeholder row (below), unless a newer turn has started
+            // since the send began, which then owns the pending state.
+            if (turn === turnRef.current) {
+                setMediaWait({ seen: false, turn });
+            }
 
             return kickOffMediaGeneration(
                 media,
                 authHeader(),
                 () => t`Could not reach the server to start generating. Check your connection and try again.`,
                 () => {
-                    setMediaWait(null);
+                    setMediaWait((current) => (current?.turn === turn ? null : current));
                     onRefused?.();
                 },
             );
@@ -869,6 +888,8 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     const cancelStream = useCallback(async () => {
         // Clear optimistic streaming state immediately so the placeholder disappears
         setIsRegenerating(false);
+        // The wait of a media run (and its timer) ends with the Stop: a later turn's pending state is not its to clear.
+        setMediaWait(null);
 
         // A local reply is stopped in the browser; what arrived so far is still saved.
         if (cancelLocalTurn()) {

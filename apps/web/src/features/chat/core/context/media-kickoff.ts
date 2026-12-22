@@ -19,7 +19,7 @@ export interface MediaKickOff {
 }
 
 /** Posts the media kick-off of a reply; a refusal reaches the thread's chat error UI. `onRefused` clears the caller's sending state. */
-export type KickOffMedia = (media: MediaKickOff, onRefused?: () => void) => Promise<void>;
+export type KickOffMedia = (media: MediaKickOff, onRefused?: () => void, turn?: number) => Promise<void>;
 
 /** The error for a media kick-off that failed: the server's own words for a refusal (the daily limit reads as it does from `/v1/chat`), a connection error otherwise. */
 const mediaGenerationError = (failure: MediaGenerationFailure, networkMessage: string): Error => {
