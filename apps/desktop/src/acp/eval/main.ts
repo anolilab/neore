@@ -2,8 +2,10 @@
 import { evalCommand } from "./command";
 
 try {
-    await evalCommand(process.env, (line) => {
-        process.stdout.write(`${line}\n`);
+    await evalCommand(process.env, {
+        log: (line) => {
+            process.stdout.write(`${line}\n`);
+        },
     });
 } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);

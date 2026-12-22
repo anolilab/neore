@@ -2,12 +2,13 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync,
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Scratch } from "../testing/harness";
 import type { BaselineFile } from "./baseline";
 import { evalCommand, selectTasks } from "./command";
 import { dryArms } from "./dry-run";
+import type { LiveAgent } from "./live";
 import { liveArm, parseLiveAgents } from "./live";
 import type { EvalArm, EvalConfig } from "./runner";
 import { evalGate, EvalStopError, plannedRuns, ran, runEval, seedOf, toSamples } from "./runner";
@@ -69,9 +70,14 @@ describe("the dry run, end to end through the fake agent", () => {
     it("writes a baseline file with a row per task and agent, and the variance of each set", async () => {
         const out = scratchFolder("neore-eval-out-");
         const lines: string[] = [];
-        const { file, path: written } = await evalCommand({ EVAL_ACP_OUT: out, EVAL_ACP_RUNS: "2", EVAL_ACP_TASKS: "ts-01-tag-case" }, (line) => {
-            lines.push(line);
-        });
+        const { file, path: written } = await evalCommand(
+            { EVAL_ACP_OUT: out, EVAL_ACP_RUNS: "2", EVAL_ACP_TASKS: "ts-01-tag-case" },
+            {
+                log: (line) => {
+                    lines.push(line);
+                },
+            },
+        );
 
         expect(readdirSync(out)).toHaveLength(1);
         expect(file.mode).toBe("dry");
@@ -185,6 +191,7 @@ describe("the run budget stops the eval, it never cuts it silently", () => {
                 command: path.join(tmpdir(), "neore-eval-no-such-agent"),
                 cwd: workdir,
                 env: { PATH: process.env.PATH ?? "" },
+                firstParty: false,
                 scratch: false,
                 secretNames: [],
             };
@@ -266,12 +273,41 @@ describe("a check that cannot run is this machine's failure, not the agent's", (
         expect((stop as EvalStopError).records).toHaveLength(2);
     });
 
+    it("returns the record of a run whose working copy will not go (a folder still in use on Windows), instead of throwing from the clean-up", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const removed: string[] = [];
+        const records = await runEval({
+            arms: quiet,
+            budget: { maxRuns: 10 },
+            removeFolder: (folder) => {
+                removed.push(folder);
+
+                throw new Error("EBUSY: resource busy or locked");
+            },
+            requireCost: true,
+            runs: 2,
+            tasks: [byId("ts-01-tag-case")],
+        });
+
+        // Both runs finished and were recorded; each tried to remove its folder and said it could not.
+        expect(records).toHaveLength(2);
+        expect(records.every((record) => ran(record) && record.turns > 0)).toBe(true);
+        expect(removed).toHaveLength(2);
+        expect(warn).toHaveBeenCalledTimes(2);
+
+        for (const folder of removed) {
+            rmSync(folder, { force: true, recursive: true });
+        }
+
+        warn.mockRestore();
+    });
+
     it("refuses to start when a selected task's tool is missing here, before any run", async () => {
         const out = scratchFolder("neore-eval-out-");
         const noTools = () => false;
 
         await expect(
-            evalCommand({ EVAL_ACP_OUT: out, EVAL_ACP_RUNS: "1", EVAL_ACP_TASKS: "py-01-negative-stock,rs-01-count-words,ts-01-tag-case" }, undefined, noTools),
+            evalCommand({ EVAL_ACP_OUT: out, EVAL_ACP_RUNS: "1", EVAL_ACP_TASKS: "py-01-negative-stock,rs-01-count-words,ts-01-tag-case" }, { probe: noTools }),
         ).rejects.toThrow(
             "python3 is not installed or does not run (needed by 1 of the selected tasks, such as py-01-negative-stock); cargo is not installed or does not run (needed by 1 of the selected tasks, such as rs-01-count-words)",
         );
@@ -281,7 +317,7 @@ describe("a check that cannot run is this machine's failure, not the agent's", (
 
 describe("an eval run on Windows", () => {
     it("is refused up front: the checks run there, an agent does not start yet", async () => {
-        await expect(evalCommand({}, undefined, undefined, "win32")).rejects.toThrow("not supported on Windows yet");
+        await expect(evalCommand({}, { platform: "win32" })).rejects.toThrow("not supported on Windows yet");
     });
 });
 
@@ -294,7 +330,7 @@ describe("a live run takes nothing for granted", () => {
         await expect(evalCommand({ EVAL_ACP_MODE: "weekly" })).rejects.toThrow("dry or live");
     });
 
-    it("reads agents from a file, hands each only the variables it names, and fails before a run when one is unset", () => {
+    it("reads agents from a file, hands each only the variables it names, and fails before a run when one is unset", async () => {
         const agents = parseLiveAgents(
             JSON.stringify({
                 agents: [
@@ -302,26 +338,31 @@ describe("a live run takes nothing for granted", () => {
                     { command: "/bin/two", id: "two" },
                 ],
             }),
-        );
+        ) as LiveAgent[];
 
         expect(agents.map((agent) => agent.id)).toEqual(["one", "two"]);
         expect(() => liveArm(agents[0], { PATH: "/bin" })).toThrow("AGENT_KEY is not set");
 
-        const { plan } = liveArm(agents[0], { AGENT_KEY: "secret-value", OTHER_KEY: "not for it", PATH: "/bin" }).spawn({
+        const { plan } = await liveArm(agents[0], { AGENT_KEY: "secret-value", OTHER_KEY: "not for it", PATH: "/bin" }).spawn({
             run: 1,
             seed: 1,
             task: tasks[0],
             workdir: "/work",
         });
 
+        // A third-party agent starts from the command in the file, as it always did: no core, no `--policy`, no keys line.
         expect(plan).toMatchObject({
             args: ["--acp"],
             command: "/bin/agent",
             cwd: "/work",
             env: { AGENT_KEY: "secret-value", PATH: "/bin" },
+            firstParty: false,
             secretNames: ["AGENT_KEY"],
         });
         expect(plan.env.OTHER_KEY).toBeUndefined();
+        expect(plan.secretsLine).toBeUndefined();
+        expect(plan.secrets).toBeUndefined();
+        expect(plan.args.join(" ")).not.toContain("--policy");
         expect(() => parseLiveAgents('{"agents":[]}')).toThrow("non-empty");
         expect(() => parseLiveAgents('{"agents":[{"id":"Bad Id","command":"x"}]}')).toThrow("unique id");
         expect(() => parseLiveAgents('{"agents":[{"id":"a","command":"x"},{"id":"a","command":"y"}]}')).toThrow("unique id");

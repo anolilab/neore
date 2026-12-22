@@ -1122,8 +1122,8 @@ jobs:
 
     # The coding eval's checks (`evals/coding`): every task's check (Node, Python, cargo) must fail on the untouched copy and
     # pass with the reference answer, on Linux and on Windows. No model, no key. `NEORE_REQUIRE_EVAL_TOOLS` turns a toolchain
-    # that does not run into a failure, so the job cannot go green while it skips the checks it names. The Windows row runs the
-    # checks only: the desktop starts no coding agent on Windows yet, so `eval:acp` itself is not run there.
+    # that does not run into a failure, so the job cannot go green while it skips the checks it names. These rows run the checks
+    # only (no addon, no host bundle); the first-party agent's start path, on Windows too, runs in `eval-first-party`.
     eval-checks:
         name: "Coding eval checks (${{ matrix.os }})"
         if: "needs.files-changed.outputs.eval == 'true'"
@@ -1162,6 +1162,89 @@ jobs:
                   NEORE_REQUIRE_EVAL_TOOLS: "1"
               run: "pnpm --filter @neore/desktop run eval:acp:verify"
 
+    # The coding eval's first-party start path (`pnpm eval:acp:first-party`, `src/acp/eval/first-party.eval.ts`): the real `device-core` addon loaded in the eval's own Node
+    # process, the real `neore-host agent` from a host bundle built here, and a scripted model on 127.0.0.1, so no model and no key.
+    # `NEORE_REQUIRE_FIRST_PARTY_EVAL` turns a missing addon or bundle into a failure. Linux and macOS run it sandboxed; Windows has
+    # no shell sandbox until S1w-b, so its run says `EVAL_ACP_ALLOW_UNCONFINED` out loud and records the agent's commands as unconfined.
+    eval-first-party:
+        name: "Coding eval, first-party start path (${{ matrix.os }})"
+        if: "needs.files-changed.outputs.eval == 'true'"
+        needs: "files-changed"
+        runs-on: "${{ matrix.os }}"
+        timeout-minutes: 45
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - os: "ubuntu-24.04"
+                      target: "x86_64-unknown-linux-musl"
+                    - os: "macos-latest"
+                      target: "aarch64-apple-darwin"
+                    - os: "windows-latest"
+                      target: "x86_64-pc-windows-msvc"
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
+              with:
+                  egress-policy: "audit"
+
+            - name: "Git checkout"
+              uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: "Setup resources and environment"
+              uses: "anolilab/workflows/step/setup@1f3a7f7e561f7690fe19dea5d2ed225def53c908" # v26.0.6
+              with:
+                  enable-nx-cache: "false" # no Nx in this repo: the cache never hits
+                  node-version: "22"
+                  skip-playwright: "true"
+
+            - name: "Install Rust (stable)"
+              uses: "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31" # v1
+              with:
+                  toolchain: "stable"
+                  targets: "${{ matrix.target }}"
+
+            - name: "Cache Rust build"
+              uses: "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0" # v2.9.3
+              with:
+                  workspaces: |
+                      packages/device-core -> target
+                      packages/device-core-node -> target
+
+            # The addon links libdbus for the Linux keyring; the agent's static host build needs a C compiler for musl (aws-lc).
+            - name: "Install libdbus and a musl C compiler"
+              if: "runner.os == 'Linux'"
+              shell: "bash"
+              run: |
+                  bash .github/scripts/apt-retry.sh sudo apt-get install -y libdbus-1-dev pkg-config musl-tools
+                  bash .github/scripts/musl-cross.sh
+
+            - name: "Build the device-execution addon"
+              run: "pnpm --filter @neore/device-core-node run build"
+
+            - name: "Build the host bundle for this machine"
+              shell: "bash"
+              env:
+                  CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: "rust-lld"
+              run: |
+                  set -euo pipefail
+                  node apps/desktop/scripts/host-bundle.mjs build "${{ matrix.target }}"
+                  node apps/desktop/scripts/host-bundle.mjs manifest --allow-partial
+
+            # The eval's own packages (the runner drives the desktop's ACP client, which imports them).
+            - name: "Build the workspace packages"
+              run: "pnpm build:packages"
+
+            - name: "Run the first-party start path"
+              shell: "bash"
+              env:
+                  NEORE_REQUIRE_FIRST_PARTY_EVAL: "1"
+                  # Windows has no shell sandbox yet (S1w-b): the run goes on unconfined and the baseline file says so.
+                  EVAL_ACP_ALLOW_UNCONFINED: "${{ runner.os == 'Windows' && '1' || '' }}"
+              run: "pnpm --filter @neore/desktop run eval:acp:first-party"
+
     test-required-check:
         needs:
             [
@@ -1175,6 +1258,7 @@ jobs:
                 "desktop-macos-check",
                 "desktop-windows-check",
                 "eval-checks",
+                "eval-first-party",
             ]
         name: "Check Test Run"
         # `always()` and nothing else: a job skipped by its own `if:` reports

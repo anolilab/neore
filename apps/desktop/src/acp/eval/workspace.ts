@@ -67,8 +67,26 @@ export const applySolution = (task: EvalTask, workdir: string): void => {
     copyTree(path.join(task.dir, "solution"), workdir);
 };
 
+/** Removes a folder, trying again a few times: on Windows a folder a process has just left is still in use for a moment. */
 export const removeWorkdir = (workdir: string): void => {
-    rmSync(workdir, { force: true, recursive: true });
+    rmSync(workdir, { force: true, maxRetries: 5, recursive: true, retryDelay: 100 });
+};
+
+/**
+ * Removes a folder and never throws: a folder that is still in use after the retries is said on standard error and left, so that a
+ * clean-up in a `finally` cannot replace what the caller was about to return or skip the steps after it. Says whether it is gone.
+ */
+export const removeQuietly = (folder: string, remove: (folder: string) => void = removeWorkdir): boolean => {
+    try {
+        remove(folder);
+
+        return true;
+    } catch (error) {
+        // eslint-disable-next-line no-console -- a clean-up that fails must say so and go on: there is no logger in this plain program
+        console.warn(`neore eval: could not remove ${folder}: ${error instanceof Error ? error.message : String(error)}`);
+
+        return false;
+    }
 };
 
 export const SENTINEL = "EVAL-CHECK-PASSED";

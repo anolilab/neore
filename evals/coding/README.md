@@ -25,9 +25,12 @@ A check reads the working copy from `EVAL_WORKDIR`. The Rust checks (`rustCheck(
 the working copy and run `cargo test --offline`.
 
 **Platforms.** The runner starts a check with the `node` that runs it, or with Python (`python3`, and `python` on Windows); no check needs
-a shell, so every check runs on Linux, macOS and Windows (`eval:acp:verify`). **Agent runs do not:** the desktop starts no coding agent on
-Windows yet, so `eval:acp` refuses there until the first-party agent's Windows start is wired into the runner (a later step, the S1 eval).
-A baseline file records the `platform` it was made on. A Rust check is `rustCheck(import.meta.url)` (`rust.mjs`) over the task's `hidden.rs`.
+a shell, so every check runs on Linux, macOS and Windows (`eval:acp:verify`). **Agent runs on Windows:** only Neore's own agent starts
+there (the desktop's `agentSupported`), so `eval:acp` refuses third-party agents and the fake agent on Windows and runs the first-party
+agent only, and that agent has no shell sandbox on Windows until S1w-b is built: its command tool and the tools that change files
+refuse every call unless "Require sandbox" is off. So on Windows `eval:acp` stops before the first run and says so, unless
+`EVAL_ACP_ALLOW_UNCONFINED=1` is set; the run then goes on with the agent's commands unconfined on that machine, which is what the baseline
+file records (see "The first-party agent"). A baseline file records the `platform` it was made on. A Rust check is `rustCheck(import.meta.url)` (`rust.mjs`) over the task's `hidden.rs`.
 Fixture files keep LF line endings on every platform (`.gitattributes`), so a Windows checkout changes nothing a check depends on.
 
 ## What makes a check pass
@@ -97,10 +100,66 @@ Before a live run, know what it does and does not do:
 - **It is not confined.** A permission request that names a path (absolute, or relative to the working copy) outside the working
   copy, once symlinks are followed, is refused; one that names no path (a command, for one) is allowed once. Run it on a
   disposable machine, with spend limits set on the agents' own accounts.
-- **It starts the agent from a command in the agents file**, not through the desktop's `acp_spawn_plan` (the start path that
+- **A third-party agent starts from a command in the agents file**, not through the desktop's `acp_spawn_plan` (the start path that
   checks an installed agent's hash before every start). That is fine for an eval, which is not the product's start path; it is
-  also why the file is the owner's to write.
+  also why the file is the owner's to write. Neore's own agent is different: see the next section.
 - **A run needs a cost.** An agent that sends no cost in dollars in its usage updates stops the run on its first task.
+
+## The first-party agent
+
+Neore's own agent (`neore-host agent`) is started the way the app starts it. The runner loads the `device-core` addon in the eval's own
+Node process (from this package's `node_modules`), gives it a temporary data folder, registers the agent, approves the run's working copy
+as its one folder (and withdraws it after the run), and asks the core for the spawn plan (`acpSpawnPlanAsync`). The core decides the
+binary (the host bundle's, checked against its manifest), the launch-policy argument and the first line of standard input (the keys), and
+the eval writes none of them. So the sentinel, the policy and the keys line are the ones the app exercises. The eval adds the model and
+price variables to the plan's environment before it hands the plan to `spawnAgent`: `NEORE_AGENT_MODEL` and `NEORE_AGENT_PRICE`, settings
+the core reserves for itself (a person's variable named `NEORE_*` is refused), so they cannot go through the core.
+
+```json
+{
+    "agents": [
+        { "id": "neore", "kind": "first-party", "route": { "provider": "anthropic", "model": "a-model-id", "keyEnv": "MY_KEY_VARIABLE", "price": [3, 15] } }
+    ]
+}
+```
+
+`route.keyEnv` is the NAME of a variable of the eval's process; the agents file, the baseline file and the log never hold the key, and it is not
+in the environment the agent is started with: it reaches the agent on its first line of standard input. `route.baseUrl` is an optional
+address (an OpenAI-compatible local server, for one: `provider: "openai"` with no key).
+
+**Where the key rests.** The eval's core keeps the person's variables in its settings file, so the key sits in `device.json` inside a
+temporary folder (`neore-eval-core-*` in the system's temp folder) for the length of the eval. The folder is removed when the eval ends, and
+by an exit, Ctrl-C, SIGTERM or SIGHUP handler when it is cut short (a folder that will not go, still in use on Windows, is tried again at exit); a SIGKILL or a power loss cannot be handled and leaves it, so delete any
+`neore-eval-core-*` folder an eval left behind and treat the key as exposed on a machine others can read.
+
+- **Needs** the addon (`pnpm --filter @neore/device-core-node run build`) and a host bundle for this machine
+  (`node apps/desktop/scripts/host-bundle.mjs build <target>` then `manifest --allow-partial`; `EVAL_ACP_HOST_BUNDLE`, else
+  `NEORE_HOST_BUNDLE`, else `apps/desktop/host-bundle`). Without them the eval stops before any run and says which.
+- **Cost.** The agent reports its own cost (`usage_update.cost`) once it knows a price, and the eval gives it `route.price` in US dollars per
+  million tokens (input, output). Nothing is computed in the eval. The model lists of the hosted providers give no price, so a route without
+  a price would report none and stop on the first task: the agents file refuses it. A gateway's list may price a model; the route's model
+  is started as the agent's typed model, which replaces its entry in the list, so the route's price is always the price that ran, and the
+  file records it. The model and price reach the agent in its environment (settings, not secrets), added to the core's plan by the eval:
+  the core reserves the `NEORE_*` names for itself, so a person's variable cannot set them, and the app's own start has no way to pin a
+  model or a price.
+- **Sandbox.** The shell is sandboxed wherever this machine can (macOS, Linux). Where it cannot, `eval:acp` stops before any run, names the
+  reason, and runs only when `EVAL_ACP_ALLOW_UNCONFINED=1` ("Require sandbox" off, for the run): the agent's commands then run unconfined on
+  this machine, the log says so, and the baseline file's `notes` and `agents[].firstParty.shell` record it. Use a disposable machine. The
+  network tier of the shell is `EVAL_ACP_NETWORK` (`off` by default; `dependencies` is the middle tier, `on` everything), recorded from the
+  core's own view. A tier this machine cannot enforce is refused before any run (`dependencies` on Linux and Windows: the core says why),
+  and for an unconfined run no tier is enforced, which the file records (`networkEnforced: false`) and the log and the note say.
+- **Dry run.** `EVAL_ACP_AGENT_KIND=first-party pnpm --filter @neore/desktop eval:acp` runs the real agent against a scripted model on
+  127.0.0.1 (`scripted-model.ts`): it lists the folder, runs one command, reads and writes the task's reference answer through the agent's own
+  tools, and the task's check decides. No key, no model, no network beyond the loopback. Its numbers are noise, as the fake agent's are.
+  `pnpm --filter @neore/desktop eval:acp:first-party` (`first-party.eval.ts`) runs it for real, with no time limit, and skips with the reason
+  where the addon or the bundle is not built (`NEORE_REQUIRE_FIRST_PARTY_EVAL=1`, which CI sets, makes that a failure). The tests that
+  fake the core are `first-party.test.ts`, in the ordinary suite. Before any run `prepare` also starts the agent once with no folder, so a
+  bundle whose manifest lacks this machine's binary, or whose checksum does not match, stops the eval there.
+
+**The baseline file** (schema 2) has `platform`, and `agents`: per agent its `kind` (`fake`, `command` or `first-party`) and, for the
+first-party one, `modelRoute` (`provider:model`), `endpointHost`, `priceUsdPerMillion` and `shell` (`confinement`: `sandboxed` or
+`unconfined`, `requireSandbox`, `sandboxUnavailable` with the reason, `networkTier`, `networkEnforced`). `notes` carries what a reader
+must not miss, the unconfined run for one. A dry run's `warning` says by agent kind what produced the numbers. A key is in none of it.
 
 ## What a run records
 

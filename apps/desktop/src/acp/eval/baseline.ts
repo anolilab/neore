@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { BARS, canGate, NO_LOWER_POINTS, POLICY, reductionBarOf, SUCCESS_JUDGED_ON } from "./policy";
-import type { RunRecord } from "./runner";
+import type { AgentFacts, RunRecord } from "./runner";
 import { ran, toSamples } from "./runner";
 import type { Decision, DetectParams, Metric, RunSample } from "./stats";
 import {
@@ -102,13 +102,20 @@ export interface Comparison {
     wholeSetSuccessNoLower: boolean;
 }
 
+/** An agent the file knows only by its id (a caller that did not say how it was started). */
+export type AgentFactsOf = AgentFacts | { id: string; kind: "unspecified"; label: string };
+
 export interface BaselineFile {
+    /** How each agent was started: its kind and, for Neore's own, the model route, the shell sandbox and the network tier. Never a key. */
+    agents: AgentFactsOf[];
     comparisons: Comparison[];
     complete: boolean;
     createdAt: string;
     definitions: Record<string, string>;
     detect: DetectParams & { method: string };
     mode: Mode;
+    /** What a reader must not miss: a first-party agent that ran with its commands unconfined, for one. */
+    notes: string[];
     /** The operating system the checks ran on (`process.platform`). */
     platform: NodeJS.Platform;
     /** The bars, the set each is judged on, the success rule and the gateable limit this file was made under (`policy.ts`). */
@@ -118,7 +125,7 @@ export interface BaselineFile {
     records: RunRecord[];
     rows: BaselineRow[];
     runsPerTask: number;
-    schema: 1;
+    schema: 2;
     sets: BaselineSet[];
     stoppedBecause?: string;
     taskCount: number;
@@ -326,6 +333,8 @@ export const compareArms = (
 };
 
 export interface BuildInput {
+    /** How each agent was started (`EvalArm.describe`); an agent left out is recorded as `unspecified`. */
+    agents?: ReadonlyArray<AgentFacts>;
     comparison?: { baseline: string; feature: string };
     complete?: boolean;
     detect?: DetectParams;
@@ -426,10 +435,35 @@ export const validateBaseline = (file: Omit<BaselineFile, "problems">): string[]
     return [...problems, ...problemsOfRows(file.rows), ...problemsOfSets(file.sets)];
 };
 
+const agentFactsOf = (input: BuildInput): AgentFactsOf[] => [
+    ...agentsOf(input.records).map((id): AgentFactsOf => input.agents?.find((agent) => agent.id === id) ?? { id, kind: "unspecified", label: id }),
+    ...(input.agents ?? []).filter((agent) => input.records.every((record) => record.arm !== agent.id)),
+];
+
+const notesOf = (agents: ReadonlyArray<AgentFactsOf>): string[] =>
+    agents.flatMap((agent) =>
+        "firstParty" in agent && agent.firstParty?.shell.confinement === "unconfined"
+            ? [
+                  `${agent.id}: the first-party agent ran with its commands UNCONFINED: this machine has no shell sandbox (${agent.firstParty.shell.sandboxUnavailable ?? "no reason given"}) and "Require sandbox" was off for the run, so its network tier (${agent.firstParty.shell.networkTier}) was not enforced`,
+              ]
+            : [],
+    );
+
+/** What a dry-run file says of its numbers, by what produced them: the fake agent, or the real first-party agent against a scripted model. */
+const dryWarning = (agents: ReadonlyArray<AgentFactsOf>): string => {
+    const real = agents.some((agent) => agent.kind === "first-party");
+    const fake = real ? agents.some((agent) => agent.kind !== "first-party") : true;
+    const made = [fake && "the fake agent", real && "the real first-party agent against a scripted model"].filter(Boolean).join(" and ");
+
+    return `DRY RUN: ${made} produced these numbers. They show the pipeline${real ? " and the start path" : ""} work${real ? "" : "s"}; they say nothing about any agent or model.`;
+};
+
 export const buildBaseline = (input: BuildInput): BaselineFile => {
     const detect = input.detect ?? DEFAULT_DETECT_PARAMS;
     const unstartedRuns = input.records.filter((record) => !ran(record)).length;
+    const agents = agentFactsOf(input);
     const file: Omit<BaselineFile, "problems"> = {
+        agents,
         comparisons: input.comparison === undefined ? [] : compareArms(input.records, input.tasks, input.comparison.baseline, input.comparison.feature, detect),
         complete: (input.complete ?? true) && unstartedRuns === 0,
         createdAt: (input.now ?? new Date()).toISOString(),
@@ -439,12 +473,13 @@ export const buildBaseline = (input: BuildInput): BaselineFile => {
             method: "the plan's keep rule simulated on log-normal task levels and run noise; the smallest true reduction on a grid kept in `power` of the experiments",
         },
         mode: input.mode,
+        notes: notesOf(agents),
         platform: process.platform,
         policy: POLICY,
         records: [...input.records],
         rows: rowsOf(input.records, input.tasks),
         runsPerTask: input.runsPerTask,
-        schema: 1,
+        schema: 2,
         sets: setsOf(input.records, input.tasks, detect),
         taskCount: input.tasks.length,
         totals: agentsOf(input.records).map((agent) => {
@@ -455,9 +490,7 @@ export const buildBaseline = (input: BuildInput): BaselineFile => {
         }),
         unstartedRuns,
         ...(input.stoppedBecause !== undefined && { stoppedBecause: input.stoppedBecause }),
-        ...(input.mode === "dry" && {
-            warning: "DRY RUN: the fake agent produced these numbers. They show the pipeline works; they say nothing about any agent.",
-        }),
+        ...(input.mode === "dry" && { warning: dryWarning(agents) }),
     };
 
     return { ...file, problems: validateBaseline(file) };

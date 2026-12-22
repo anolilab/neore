@@ -25,7 +25,7 @@ import { AgentSession } from "../session";
 import type { SpawnPlan } from "../types";
 import type { RunSample } from "./stats";
 import type { EvalTask } from "./tasks";
-import { prepareWorkdir, removeWorkdir, runCheck } from "./workspace";
+import { prepareWorkdir, removeQuietly, runCheck } from "./workspace";
 
 export interface AgentSpawn {
     /** Called once the run is over, whatever its outcome (removes what the plan made). */
@@ -42,11 +42,46 @@ export interface SpawnContext {
     workdir: string;
 }
 
+/** What starts the agent: the scripted fake one, a command from the agents file (a third-party agent), or Neore's own agent through the core's start path. */
+export type ArmKind = "command" | "fake" | "first-party";
+
+/** What a baseline file says about one agent: how it was started and, for the first-party agent, under what shell policy and model route. Never a key. */
+export interface AgentFacts {
+    /** Neore's own agent only. */
+    firstParty?: {
+        /** The host (and port) of the model's address when the route names one; never its path or a login. */
+        endpointHost: string | null;
+        /** `provider:model`. */
+        modelRoute: string;
+        priceUsdPerMillion: { input: number; output: number };
+        shell: {
+            /** `unconfined`: this machine has no shell sandbox and the run went on anyway ("Require sandbox" off). */
+            confinement: "sandboxed" | "unconfined";
+            /** The tier the core was given. False when the run was unconfined: with no sandbox nothing limits the shell's network, whatever the tier says. */
+            networkEnforced: boolean;
+            networkTier: string;
+            requireSandbox: boolean;
+            /** Why this machine has no sandbox; null when it has one. */
+            sandboxUnavailable: string | null;
+        };
+    };
+    id: string;
+    kind: ArmKind;
+    label: string;
+}
+
 /** What is being compared: a third-party agent, or one configuration of the agent under test. */
 export interface EvalArm {
+    /** Runs once the eval is over, whatever its outcome: removes what the arm made for the whole eval. */
+    close?: () => Promise<void> | void;
+    /** What the baseline file records of this agent; for an arm with a `prepare` it is complete only once that has run. */
+    describe?: () => AgentFacts;
     id: string;
+    kind?: ArmKind;
     label?: string;
-    spawn: (context: SpawnContext) => AgentSpawn;
+    /** Called once before the first run: starts what the arm needs, and throws when the agent cannot start as asked, before anything is paid for. */
+    prepare?: () => Promise<AgentFacts>;
+    spawn: (context: SpawnContext) => AgentSpawn | Promise<AgentSpawn>;
 }
 
 export interface RunRecord {
@@ -102,6 +137,8 @@ export interface EvalConfig {
     onRecord?: (record: RunRecord, done: number, total: number) => void;
     /** How long one prompt may take before it is cancelled and the run counts as failed. */
     promptTimeoutMs?: number;
+    /** How a run's working copy is removed; a test replaces it with one that fails. The default removes it, with a few retries. */
+    removeFolder?: (folder: string) => void;
     /** A run whose agent reports no cost stops the eval. On for a live run: S0 records the cost of every run. */
     requireCost: boolean;
     /** Runs per task per arm (the plan's rule 6 says five). */
@@ -153,7 +190,8 @@ const canonicalOf = (target: string): string => {
         existing = path.dirname(existing);
     }
 
-    return path.join(realpathSync(existing), ...rest);
+    // `native` expands a Windows 8.3 short name (`RUNNER~1`), which the JavaScript walk leaves as it is: the agent names the long form.
+    return path.join(realpathSync.native(existing), ...rest);
 };
 
 /**
@@ -163,7 +201,7 @@ const canonicalOf = (target: string): string => {
  * a machine where an allowed command may do harm.
  */
 export const evalGate = (workdir: string): PermissionGate & { counts: { approvals: number; refusals: number } } => {
-    const root = realpathSync(workdir);
+    const root = realpathSync.native(workdir);
     const counts = { approvals: 0, refusals: 0 };
 
     return {
@@ -356,7 +394,7 @@ const play = async (task: EvalTask, arm: EvalArm, run: number, config: EvalConfi
     let session: AgentSession | undefined;
 
     try {
-        spawned = arm.spawn({ run, seed: seedOf(config.seed ?? 1, task.id, arm.id, run), task, workdir });
+        spawned = await arm.spawn({ run, seed: seedOf(config.seed ?? 1, task.id, arm.id, run), task, workdir });
 
         const gate = evalGate(workdir);
         const seen = recorder();
@@ -423,7 +461,8 @@ export const runOnce = async (task: EvalTask, arm: EvalArm, run: number, config:
         record = { ...record, checkError: error instanceof Error ? error.message : String(error) };
     } finally {
         if (workdir !== undefined) {
-            removeWorkdir(workdir);
+            // A folder still in use must not replace the record this run is about to return.
+            removeQuietly(workdir, config.removeFolder);
         }
     }
 
