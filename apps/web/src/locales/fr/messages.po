@@ -30223,6 +30223,10 @@ msgstr "Retirer l’étoile"
 msgid "Remove header"
 msgstr "Retirer l’en-tête"
 
+#: src/features/chat/thread/composer-secret-notice.tsx
+msgid "Remove it"
+msgstr "Le retirer"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Remove key"
 msgstr "Supprimer la clé"
@@ -31658,6 +31662,10 @@ msgstr "Échec de l’enregistrement"
 msgid "Save Image"
 msgstr "Enregistrer l’image"
 
+#: src/features/chat/thread/composer-secret-notice.tsx
+msgid "Save it"
+msgstr "L’enregistrer"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Save learned procedures"
 msgstr "Enregistrer les procédures apprises"
@@ -32660,6 +32668,10 @@ msgstr "Envoyer et ouvrir la conversation suivante"
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Send answer"
 msgstr "Envoyer la réponse"
+
+#: src/features/chat/thread/composer-secret-notice.tsx
+msgid "Send anyway"
+msgstr "Envoyer quand même"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Send Backward"
@@ -38864,6 +38876,10 @@ msgstr "Cet identifiant a été modifié ailleurs et a été rechargé. Vos modi
 #: src/features/vault/components/site-logins.tsx
 msgid "This login was changed elsewhere. Reload the page to see it before saving again."
 msgstr "Cet identifiant a été modifié ailleurs. Rechargez la page pour le voir avant d'enregistrer à nouveau."
+
+#: src/features/chat/thread/composer-secret-notice.tsx
+msgid "This looks like a secret. Save it, remove it, or send it anyway."
+msgstr "Cela ressemble à un secret. Enregistrez-le, retirez-le ou envoyez-le quand même."
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This machine is not ready yet."

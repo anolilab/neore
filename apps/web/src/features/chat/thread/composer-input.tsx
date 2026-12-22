@@ -28,6 +28,7 @@ import { AlertTriangleIcon, EditIcon, InfoIcon, XIcon } from "lucide-react";
 import type { ChangeEvent, DragEvent, FC } from "react";
 import { memo, startTransition, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { useOpenSettings } from "@/components/settings/settings-link";
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import useInviteOnly from "@/features/auth/hooks/use-invite-only";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
@@ -94,6 +95,7 @@ import { prefillThreadOf, useComposerPrefill } from "./composer-prefill";
 import ComposerPromptQueue from "./composer-prompt-queue";
 import type { PickedPrompt } from "./composer-prompt-search";
 import ComposerPromptSearch from "./composer-prompt-search";
+import { ComposerSecretNotice } from "./composer-secret-notice";
 import { composerSubmitIntent } from "./composer-submit-intent";
 import { isEditable, TextAttachmentEditorDialog } from "./composer-text-attachment-editor";
 import { quoteRestoreDraft } from "./composer-tiptap/extensions/quote-chip";
@@ -105,6 +107,7 @@ import TurnStepAnnouncement from "./turn-step-announcement";
 import type { UploadWait } from "./upload-send-wait";
 import { settleUploadWait, startUploadWait } from "./upload-send-wait";
 import { useAttachmentExtraction } from "./use-attachment-extraction";
+import { useComposerSecretGuard } from "./use-composer-secret-guard";
 import useNextPromptSuggestion from "./use-next-prompt-suggestion";
 import { usePasteGuard } from "./use-paste-guard";
 import { PromptHistorySource, usePromptHistory } from "./use-prompt-history";
@@ -842,6 +845,14 @@ const ComposerInput = ({
 
     // Composer state from store
     const { addAttachment, attachments, clear, removeAttachment, setText, text, updateAttachment } = useComposerState();
+    const {
+        allow: allowSecretDraft,
+        hasSecret,
+        holdsSend: holdsSecretSend,
+        notePaste: noteSecretPaste,
+        remove: removeSecret,
+    } = useComposerSecretGuard({ setText, text });
+    const openSettings = useOpenSettings();
     // Ctrl+R opens the search over the person's sent prompts (`composer-prompt-search.tsx`). Only a thread composer has one.
     // The chat the search was opened in; `null` while it is closed. It belongs to that chat: the composer stays mounted when
     // another chat opens, and a pick must not land in that chat's draft.
@@ -1302,6 +1313,9 @@ const ComposerInput = ({
             const { items } = e.clipboardData;
             const files: File[] = [];
 
+            // A secret in the pasted text shows its notice now, before any send. The paste itself goes on as it would.
+            noteSecretPaste(e.clipboardData.getData("text/plain"));
+
             // Check for files first
             for (const item of items) {
                 if (item.kind !== "file") {
@@ -1436,7 +1450,7 @@ const ComposerInput = ({
                 setDraft: setText,
             });
         },
-        [handleFileSelect, announcePasteAttached, attachTextAsFile, disabled, getChatKey, pasteSelection, removeAttachment, setText, t],
+        [handleFileSelect, announcePasteAttached, attachTextAsFile, disabled, getChatKey, pasteSelection, noteSecretPaste, removeAttachment, setText, t],
     );
 
     // Handle text change — clear banned content error when user edits.
@@ -1483,6 +1497,11 @@ const ComposerInput = ({
             return;
         }
 
+        // A draft that looks like a secret waits for the person's answer first, as a send does.
+        if (holdsSecretSend(steerText)) {
+            return;
+        }
+
         if (isOffline) {
             showInfo(t`You are offline. Your message stays here; send it once you are back online.`, { id: "composer-offline-send" });
 
@@ -1526,7 +1545,7 @@ const ComposerInput = ({
             .then(() => settleSteer(threadId, steerId, "accepted"))
             .catch((error: unknown) => settleSteer(threadId, steerId, wasRefused(error) ? "refused" : "accepted"))
             .finally(() => clearTimeout(unanswered));
-    }, [canSteer, cancelStream, clear, isOffline, disabled, followUp, promptHistory, sseStreamState, steerRun, t, threadId]);
+    }, [canSteer, cancelStream, clear, isOffline, disabled, followUp, holdsSecretSend, promptHistory, sseStreamState, steerRun, t, threadId]);
 
     const notifyFailedUpload = useCallback(
         (fileName: string) => {
@@ -1572,6 +1591,11 @@ const ComposerInput = ({
 
             // The notice under the input says why; the server would answer with its size limit.
             if (draftText.length > MAX_PROMPT_CHARS) {
+                return false;
+            }
+
+            // A draft that looks like a secret is held once, with the choices under the input; the same draft goes on the next press.
+            if (holdsSecretSend(draftText)) {
                 return false;
             }
 
@@ -1826,8 +1850,15 @@ const ComposerInput = ({
             accountId,
             sendTarget,
             converting,
+            holdsSecretSend,
         ],
     );
+
+    // "Send anyway" on the secret notice: this draft is marked as the person's choice, so the send that follows goes out.
+    const handleSendSecretAnyway = useCallback((): void => {
+        allowSecretDraft(useChatUIStore.getState().composerText);
+        handleSubmit();
+    }, [allowSecretDraft, handleSubmit]);
 
     // The queue button queues explicitly: it never takes the default steer.
     const queueMessage = useCallback((): void => {
@@ -2565,6 +2596,11 @@ const ComposerInput = ({
                 placeholder={placeholder ?? t`Type your message...`}
                 ref={inputAreaRef}
                 requestCompletion={compact ? undefined : requestCompletion}
+                secretNotice={
+                    hasSecret ? (
+                        <ComposerSecretNotice onRemove={removeSecret} onSave={() => openSettings("chat-api-keys")} onSendAnyway={handleSendSecretAnyway} />
+                    ) : undefined
+                }
                 tooLongForFile={!draftFitsFile}
                 value={text}
             />

@@ -30226,6 +30226,10 @@ msgstr "Remove from starred"
 msgid "Remove header"
 msgstr "Remove header"
 
+#: src/features/chat/thread/composer-secret-notice.tsx
+msgid "Remove it"
+msgstr "Remove it"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Remove key"
 msgstr "Remove key"
@@ -31661,6 +31665,10 @@ msgstr "Save failed"
 msgid "Save Image"
 msgstr "Save Image"
 
+#: src/features/chat/thread/composer-secret-notice.tsx
+msgid "Save it"
+msgstr "Save it"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Save learned procedures"
 msgstr "Save learned procedures"
@@ -32663,6 +32671,10 @@ msgstr "Send and Open Next Thread"
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Send answer"
 msgstr "Send answer"
+
+#: src/features/chat/thread/composer-secret-notice.tsx
+msgid "Send anyway"
+msgstr "Send anyway"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Send Backward"
@@ -38867,6 +38879,10 @@ msgstr "This login was changed elsewhere and has been reloaded. Your username, l
 #: src/features/vault/components/site-logins.tsx
 msgid "This login was changed elsewhere. Reload the page to see it before saving again."
 msgstr "This login was changed elsewhere. Reload the page to see it before saving again."
+
+#: src/features/chat/thread/composer-secret-notice.tsx
+msgid "This looks like a secret. Save it, remove it, or send it anyway."
+msgstr "This looks like a secret. Save it, remove it, or send it anyway."
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This machine is not ready yet."

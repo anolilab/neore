@@ -30223,6 +30223,10 @@ msgstr "Aus Markierungen entfernen"
 msgid "Remove header"
 msgstr "Header entfernen"
 
+#: src/features/chat/thread/composer-secret-notice.tsx
+msgid "Remove it"
+msgstr "Entfernen"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Remove key"
 msgstr "Schlüssel entfernen"
@@ -31658,6 +31662,10 @@ msgstr "Speichern fehlgeschlagen"
 msgid "Save Image"
 msgstr "Bild speichern"
 
+#: src/features/chat/thread/composer-secret-notice.tsx
+msgid "Save it"
+msgstr "Speichern"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Save learned procedures"
 msgstr "Gelernte Vorgehen speichern"
@@ -32660,6 +32668,10 @@ msgstr "Senden und nächsten Thread öffnen"
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Send answer"
 msgstr "Antwort senden"
+
+#: src/features/chat/thread/composer-secret-notice.tsx
+msgid "Send anyway"
+msgstr "Trotzdem senden"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Send Backward"
@@ -38864,6 +38876,10 @@ msgstr "Dieser Login wurde an anderer Stelle geändert und neu geladen. Deine Ä
 #: src/features/vault/components/site-logins.tsx
 msgid "This login was changed elsewhere. Reload the page to see it before saving again."
 msgstr "Dieser Login wurde an anderer Stelle geändert. Lade die Seite neu, um ihn zu sehen, bevor du erneut speicherst."
+
+#: src/features/chat/thread/composer-secret-notice.tsx
+msgid "This looks like a secret. Save it, remove it, or send it anyway."
+msgstr "Das sieht nach einem Geheimnis aus. Speichere es, entferne es oder sende es trotzdem."
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This machine is not ready yet."
