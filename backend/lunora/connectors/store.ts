@@ -546,7 +546,7 @@ export const storeRefreshedTokens = internalMutation
  */
 export const claimRefreshLease = internalMutation
     .input({ expectedEncryptedTokens: v.string(), grant: vGrantRef })
-    .output(v.object({ claimed: v.boolean(), current: v.union(v.string(), v.null()) }))
+    .output(v.object({ claimed: v.boolean(), current: v.union(v.string(), v.null()), leaseUntil: v.optional(v.number()) }))
     .mutation(async ({ args: { expectedEncryptedTokens, grant }, ctx }) => {
         const row = await getGrantRow(ctx, grant);
 
@@ -560,19 +560,25 @@ export const claimRefreshLease = internalMutation
             return { claimed: false, current };
         }
 
-        await patchRow(ctx.db, grant.table, row, { refreshLeaseUntil: ctx.now + REFRESH_LEASE_MS });
+        // The lease's end doubles as its owner's token: a later claim ends later, so one caller's release never matches another's.
+        const leaseUntil = ctx.now + REFRESH_LEASE_MS;
 
-        return { claimed: true, current };
+        await patchRow(ctx.db, grant.table, row, { refreshLeaseUntil: leaseUntil });
+
+        return { claimed: true, current, leaseUntil };
     });
 
-/** The exchange failed: give the grant back at once instead of at the lease's end. */
+/**
+ * The exchange failed: give the grant back at once instead of at the lease's end. Only the lease this caller claimed, on the pair
+ * it claimed it for: a sign-in that replaced the pair, or a later claim after this one lapsed, is left alone.
+ */
 export const releaseRefreshLease = internalMutation
-    .input({ grant: vGrantRef })
+    .input({ expectedEncryptedTokens: v.string(), grant: vGrantRef, leaseUntil: v.optional(v.number()) })
     .output(v.null())
-    .mutation(async ({ args: { grant }, ctx }) => {
+    .mutation(async ({ args: { expectedEncryptedTokens, grant, leaseUntil }, ctx }) => {
         const row = await getGrantRow(ctx, grant);
 
-        if (row?.refreshLeaseUntil !== undefined) {
+        if (row?.refreshLeaseUntil !== undefined && row.refreshLeaseUntil === leaseUntil && row.encryptedTokens === expectedEncryptedTokens) {
             await patchRow(ctx.db, grant.table, row, { refreshLeaseUntil: undefined });
         }
 

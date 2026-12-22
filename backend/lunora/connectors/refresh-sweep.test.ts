@@ -27,7 +27,7 @@ const { default: schema } = await import("../schema");
 const { oauthHooksFor, obtainAccessToken } = await import("./lib/grant-runtime");
 const { deferredAttemptAt, isDueForBackgroundRefresh } = await import("./lib/refresh-timing");
 const { decryptConnectorTokens, encryptConnectorTokens } = await import("./lib/token-crypto");
-const { deferGrants, markGrantSignedOut, refreshGrantInBackground, runRefreshJob, sweepConnectorRefresh } = await import("./refresh-sweep");
+const { deferGrants, getGrantForRefresh, markGrantSignedOut, refreshGrantInBackground, runRefreshJob, sweepConnectorRefresh } = await import("./refresh-sweep");
 const { claimRefreshLease, getCurrentEncryptedTokens, markConnectorStatus, releaseRefreshLease, saveMcpServerGrant, storeRefreshedTokens, touchGrantUsed } =
     await import("./store");
 
@@ -91,12 +91,6 @@ describe("isDueForBackgroundRefresh", () => {
 // ---------------------------------------------------------------------------
 // The race: one grant, a run and the sweep, a provider that rotates its refresh token
 // ---------------------------------------------------------------------------
-
-const macrotask = async (): Promise<void> => {
-    await new Promise<void>((resolve) => {
-        setTimeout(resolve, 0);
-    });
-};
 
 interface World {
     ctx: Parameters<typeof obtainAccessToken>[0];
@@ -231,33 +225,31 @@ describe("a run and the sweep refreshing one grant at once", () => {
     // Each caller's request waits at its own gate once it holds the right to exchange, so the test chooses who is mid-exchange.
     const gatedCallers = (world: World) => {
         const gates = { run: Promise.withResolvers<void>(), sweep: Promise.withResolvers<void>() };
+        const arrived = { run: Promise.withResolvers<void>(), sweep: Promise.withResolvers<void>() };
         const reached: string[] = [];
         const through = (caller: "run" | "sweep") => async (url: string, init: RequestInit) => {
             reached.push(caller);
+            arrived[caller].resolve();
             await gates[caller].promise;
 
             return await world.fetchImpl(url, init);
         };
 
-        return { gates, reached, through };
+        return { arrived, gates, reached, through };
     };
 
     it("sends the refresh token once: the caller that holds the lease exchanges, the other never reaches the provider (run first)", async () => {
         const world = await makeWorld();
-        const { gates, reached, through } = gatedCallers(world);
+        const { arrived, gates, reached, through } = gatedCallers(world);
 
         const run = obtainAccessToken(world.ctx, world.record, through("run"));
 
-        await macrotask();
+        // The run is at the provider, so it holds the lease.
+        await arrived.run.promise;
 
-        const sweep = refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: through("sweep") });
-
-        await macrotask();
-        await macrotask();
+        // The sweep finds a run mid-exchange and the grant's own token still alive: it changes nothing, and needs no gate to finish.
+        await expect(refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: through("sweep") })).resolves.toBe("transient");
         gates.run.resolve();
-
-        // The sweep finds a run mid-exchange and the grant's own token still alive: it changes nothing.
-        await expect(sweep).resolves.toBe("transient");
         await expect(run).resolves.toStrictEqual({ accessToken: "a1", encryptedTokens: expect.any(String) });
         expect(reached).toStrictEqual(["run"]);
         expect(world.provider.exchanges).toBe(1);
@@ -270,20 +262,19 @@ describe("a run and the sweep refreshing one grant at once", () => {
 
     it("the run does not exchange, expire or drop the grant when the sweep is mid-exchange (sweep first)", async () => {
         const world = await makeWorld();
-        const { gates, reached, through } = gatedCallers(world);
+        const { arrived, gates, reached, through } = gatedCallers(world);
 
         const sweep = refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: through("sweep") });
 
-        await macrotask();
-
-        const run = obtainAccessToken(world.ctx, world.record, through("run"));
-
-        await macrotask();
-        await macrotask();
-        gates.sweep.resolve();
+        await arrived.sweep.promise;
 
         // The run takes the token it holds, which still lives, instead of sending the refresh token a second time.
-        await expect(run).resolves.toStrictEqual({ accessToken: "a0", encryptedTokens: expect.any(String), stale: true });
+        await expect(obtainAccessToken(world.ctx, world.record, through("run"))).resolves.toStrictEqual({
+            accessToken: "a0",
+            encryptedTokens: expect.any(String),
+            stale: true,
+        });
+        gates.sweep.resolve();
         await expect(sweep).resolves.toBe("refreshed");
         expect(reached).toStrictEqual(["sweep"]);
         expect(world.provider.exchanges).toBe(1);
@@ -295,11 +286,11 @@ describe("a run and the sweep refreshing one grant at once", () => {
 
     it("a run whose token the server refused waits for the sweep's pair and uses it", async () => {
         const world = await makeWorld();
-        const { gates, through } = gatedCallers(world);
+        const { arrived, gates, through } = gatedCallers(world);
 
         const sweep = refreshGrantInBackground(world.ctx, world.ref, { fetchImpl: through("sweep") });
 
-        await macrotask();
+        await arrived.sweep.promise;
 
         // The forced refresh cannot fall back to the refused token; its pause is where the sweep finishes.
         const run = await obtainAccessToken(world.ctx, world.record, world.fetchImpl, {
@@ -313,6 +304,51 @@ describe("a run and the sweep refreshing one grant at once", () => {
         expect(run).toStrictEqual({ accessToken: "a1", encryptedTokens: expect.any(String) });
         expect(world.provider.exchanges).toBe(1);
         expect(world.row.signedOut).toBe(0);
+    });
+
+    it("never sends the refresh token when the lease cannot be claimed, and keeps a token that still lives", async () => {
+        const world = await makeWorld();
+        const failing = {
+            ...world.ctx,
+            runMutation: async (reference: { __lunoraRef: string }, args: unknown) => {
+                if (procedureName(reference) === "claimRefreshLease") {
+                    throw new Error("storage unavailable");
+                }
+
+                return await (world.ctx.runMutation as (reference: unknown, args: unknown) => Promise<unknown>)(reference, args);
+            },
+        } as unknown as World["ctx"];
+
+        await expect(obtainAccessToken(failing, world.record, world.fetchImpl)).resolves.toStrictEqual({
+            accessToken: "a0",
+            encryptedTokens: expect.any(String),
+            stale: true,
+        });
+        // A token the server just refused cannot be kept: that run reports a transient error, never throws.
+        await expect(obtainAccessToken(failing, world.record, world.fetchImpl, { force: true })).resolves.toStrictEqual({
+            error: "The refresh of this connection could not be started",
+            expired: false,
+        });
+        expect(world.provider.exchanges).toBe(0);
+        expect(world.provider.rejected).toBe(0);
+    });
+
+    it("reports a transient error, not a rejection, when waiting for the holder cannot read the grant", async () => {
+        const world = await makeWorld();
+        const failing = {
+            ...world.ctx,
+            runQuery: async () => {
+                throw new Error("storage unavailable");
+            },
+        } as unknown as World["ctx"];
+
+        world.row.lease = true;
+
+        await expect(obtainAccessToken(failing, world.record, world.fetchImpl, { force: true, sleep: async () => {} })).resolves.toStrictEqual({
+            error: "The connection could not be read",
+            expired: false,
+        });
+        expect(world.provider.exchanges).toBe(0);
     });
 
     it("gives up with a transient error when the holder never finishes", async () => {
@@ -667,6 +703,7 @@ describe("the refresh lease", () => {
         await expect(mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef(id) })).resolves.toStrictEqual({
             claimed: true,
             current: "c1:first",
+            leaseUntil: expect.any(Number),
         });
         await expect(mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef(id) })).resolves.toStrictEqual({
             claimed: false,
@@ -693,9 +730,40 @@ describe("the refresh lease", () => {
 
         await expect(mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef(lapsed) })).resolves.toMatchObject({ claimed: true });
 
-        await mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef(failed) });
-        await mutate(releaseRefreshLease, { grant: grantRef(failed) });
+        const { leaseUntil } = await mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef(failed) });
+
+        await mutate(releaseRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef(failed), leaseUntil });
         await expect(mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef(failed) })).resolves.toMatchObject({ claimed: true });
+    });
+
+    it("is given back only by its owner, on the pair it was claimed for", async () => {
+        const id = await insertServerGrant();
+        const a = await mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef(id) });
+
+        // A's exchange is still pending when a sign-in replaces the pair (which ends A's lease) and B claims the new pair.
+        await mutate(saveMcpServerGrant, {
+            encryptedTokens: "c1:signed-in-again",
+            hasRefreshToken: true,
+            oauthClient,
+            scopes: [],
+            serverName: await fieldOf("mcpServerGrants", id, "serverName"),
+            serverUrl: "https://mcp.example.com/mcp",
+            userId: "alice",
+        });
+        const b = await mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:signed-in-again", grant: grantRef(id) });
+
+        expect(b.claimed).toBe(true);
+
+        // A fails and cleans up: B's lease stays, so no third caller can claim the pair B is exchanging.
+        await mutate(releaseRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef(id), leaseUntil: a.leaseUntil });
+        expect(await fieldOf("mcpServerGrants", id, "refreshLeaseUntil")).toBe(b.leaseUntil);
+        await expect(mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:signed-in-again", grant: grantRef(id) })).resolves.toMatchObject({
+            claimed: false,
+        });
+
+        // Nor does a lease of the right pair but another claim's end release it.
+        await mutate(releaseRefreshLease, { expectedEncryptedTokens: "c1:signed-in-again", grant: grantRef(id), leaseUntil: (a.leaseUntil as number) - 1 });
+        expect(await fieldOf("mcpServerGrants", id, "refreshLeaseUntil")).toBe(b.leaseUntil);
     });
 
     it("is not claimed for a grant that is gone", async () => {
@@ -724,7 +792,9 @@ describe("the refusal handler of a grant's oauth hooks", () => {
     const procedures: Record<string, unknown> = {
         claimRefreshLease,
         getCurrentEncryptedTokens,
+        getGrantForRefresh,
         markConnectorStatus,
+        markGrantSignedOut,
         releaseRefreshLease,
         storeRefreshedTokens,
     };
@@ -735,6 +805,33 @@ describe("the refusal handler of a grant's oauth hooks", () => {
     } as unknown as Parameters<typeof oauthHooksFor>[0];
     const hooksFor = (id: string) =>
         oauthHooksFor(ctx, { encryptedTokens: "c1:first", oauthClient, ref: { id, table: "mcpServerGrants" } as never }, "Sign in to Linear again");
+
+    it("tells the person when a run learns first that the provider revoked the grant", async () => {
+        const first = await encryptConnectorTokens({ accessToken: "a0", refreshToken: "r0" });
+        const id = await insertServerGrant({ encryptedTokens: first, serverName: "Linear" });
+        const refused = async () => Response.json({ error: "invalid_grant" }, { status: 400 });
+        const hooks = oauthHooksFor(
+            ctx,
+            { encryptedTokens: first, oauthClient, ref: { id, table: "mcpServerGrants" } as never },
+            "Sign in to Linear again",
+            refused,
+        );
+
+        await expect(hooks.refresh()).resolves.toBeNull();
+
+        expect(await fieldOf("mcpServerGrants", id, "status")).toBe("expired");
+
+        const sent = await harness.run(async (context: any) => {
+            const found = await context.db.notifications.findMany({ where: { type: "connector_sign_in", userId: "alice" } });
+
+            return found.page;
+        });
+
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toMatchObject({ link: "/dashboard/settings/chat/mcp", title: "Linear" });
+        // The queued job that was already on its way finds the grant expired and the person already told.
+        await expect(refreshGrantInBackground(ctx as never, { id, table: "mcpServerGrants" } as never, { fetchImpl: refused })).resolves.toBe("skipped");
+    });
 
     it("marks the grant expired when it still holds the pair that was refused", async () => {
         const id = await insertServerGrant({ serverName: "Linear" });

@@ -150,8 +150,15 @@ const refreshOrReuse = async (
             : { accessToken: tokens.accessToken, encryptedTokens: grant.encryptedTokens };
     }
 
-    // Only an explicit refusal means another caller holds the exchange; anything else is the claim.
-    const claim = await ctx.runMutation(internal.connectors.store.claimRefreshLease, { expectedEncryptedTokens: grant.encryptedTokens, grant: grant.ref });
+    // Only an explicit refusal means another caller holds the exchange; anything else is the claim. A claim that cannot be made
+    // at all is transient, and the refresh token is never sent without it.
+    let claim: { claimed?: boolean; current?: string | null; leaseUntil?: number } | null | undefined;
+
+    try {
+        claim = await ctx.runMutation(internal.connectors.store.claimRefreshLease, { expectedEncryptedTokens: grant.encryptedTokens, grant: grant.ref });
+    } catch {
+        return transientOutcome(grant, tokens, { force, message: "The refresh of this connection could not be started", now });
+    }
 
     if (claim?.claimed === false) {
         return await takeWhoeverIsRefreshing(ctx, grant, { current: claim.current ?? null, force, now, sleep: options.sleep ?? pause, tokens });
@@ -185,7 +192,7 @@ const refreshOrReuse = async (
 
         return { accessToken: winner.accessToken, encryptedTokens: result.current };
     } catch (error) {
-        await releaseLease(ctx, grant.ref);
+        await releaseLease(ctx, grant, claim?.leaseUntil);
 
         if (error instanceof OAuthError && error.code === "invalid_grant") {
             const current = await ctx.runQuery(internal.connectors.store.getCurrentEncryptedTokens, { grant: grant.ref });
@@ -200,14 +207,15 @@ const refreshOrReuse = async (
             return { error: "The provider revoked this connection; reconnect it", expired: true, revoked: true };
         }
 
-        const message = error instanceof Error ? error.message : String(error);
-
-        // Transient: keep the grant, and use the old token while it still lives.
-        return !force && grant.tokenExpiresAt !== undefined && grant.tokenExpiresAt > now
-            ? { accessToken: tokens.accessToken, encryptedTokens: grant.encryptedTokens, stale: true }
-            : { error: message, expired: false };
+        return transientOutcome(grant, tokens, { force, message: error instanceof Error ? error.message : String(error), now });
     }
 };
+
+/** Transient: keep the grant, and use the old token while it still lives (never one the server just refused). */
+const transientOutcome = (grant: GrantRecord, tokens: ConnectorTokens, state: { force: boolean; message: string; now: number }): RefreshOutcome =>
+    !state.force && grant.tokenExpiresAt !== undefined && grant.tokenExpiresAt > state.now
+        ? { accessToken: tokens.accessToken, encryptedTokens: grant.encryptedTokens, stale: true }
+        : { error: state.message, expired: false };
 
 const pause = async (ms: number): Promise<void> => {
     await new Promise<void>((resolve) => {
@@ -215,10 +223,14 @@ const pause = async (ms: number): Promise<void> => {
     });
 };
 
-/** Best effort: a lease that is not given back lapses on its own. */
-const releaseLease = async (ctx: Pick<ActionCtx, "runMutation">, grant: GrantRef): Promise<void> => {
+/** Best effort, and only the lease this call claimed: one that is not given back lapses on its own. */
+const releaseLease = async (ctx: Pick<ActionCtx, "runMutation">, grant: GrantRecord, leaseUntil: number | undefined): Promise<void> => {
     try {
-        await ctx.runMutation(internal.connectors.store.releaseRefreshLease, { grant });
+        await ctx.runMutation(internal.connectors.store.releaseRefreshLease, {
+            expectedEncryptedTokens: grant.encryptedTokens,
+            grant: grant.ref,
+            ...(leaseUntil !== undefined && { leaseUntil }),
+        });
     } catch {
         // The lease ends by itself within `REFRESH_LEASE_MS`.
     }
@@ -259,16 +271,31 @@ const takeWhoeverIsRefreshing = async (
         }
 
         await state.sleep(LEASE_POLL_MS);
-        current = await ctx.runQuery(internal.connectors.store.getCurrentEncryptedTokens, { grant: grant.ref });
+
+        try {
+            current = await ctx.runQuery(internal.connectors.store.getCurrentEncryptedTokens, { grant: grant.ref });
+        } catch {
+            return { error: "The connection could not be read", expired: false };
+        }
     }
 };
 
+/**
+ * Records that a grant is unusable, for the pair that failed. The provider's own refusal (`revoked`) goes through the sign-out that
+ * also tells the person (`markGrantSignedOut`), so a run that learns of it first does not leave them unnotified.
+ */
 const markGrant = async (
     ctx: Pick<ActionCtx, "runMutation">,
     grant: GrantRef,
-    outcome: { error: string; expired: boolean },
+    outcome: { error: string; expired: boolean; revoked?: true },
     expectedEncryptedTokens?: string,
 ): Promise<void> => {
+    if (outcome.revoked && expectedEncryptedTokens !== undefined) {
+        await ctx.runMutation(internal.connectors.refresh_sweep.markGrantSignedOut, { expectedEncryptedTokens, grant });
+
+        return;
+    }
+
     await ctx.runMutation(internal.connectors.store.markConnectorStatus, {
         ...(expectedEncryptedTokens !== undefined && { expectedEncryptedTokens }),
         grant,
@@ -314,7 +341,12 @@ export const oauthHooksFor = (
             const outcome = await obtainAccessToken(ctx, { ...grant, encryptedTokens: current }, fetchImpl, { force: true });
 
             if ("error" in outcome) {
-                await markGrant(ctx, grant.ref, outcome.expired ? { error: reconnectHint, expired: true } : outcome, current);
+                await markGrant(
+                    ctx,
+                    grant.ref,
+                    outcome.expired ? { error: reconnectHint, expired: true, ...(outcome.revoked && { revoked: true as const }) } : outcome,
+                    current,
+                );
 
                 return null;
             }
@@ -461,7 +493,12 @@ export const withMcpServerGrants = async (
             const outcome = await obtainAccessToken(ctx, record, fetchImpl, { touch: true });
 
             if ("error" in outcome) {
-                await markGrant(ctx, record.ref, outcome.expired ? { error: reconnectHint, expired: true } : outcome, record.encryptedTokens);
+                await markGrant(
+                    ctx,
+                    record.ref,
+                    outcome.expired ? { error: reconnectHint, expired: true, ...(outcome.revoked && { revoked: true as const }) } : outcome,
+                    record.encryptedTokens,
+                );
 
                 return server;
             }
