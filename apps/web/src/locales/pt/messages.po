@@ -7919,6 +7919,10 @@ msgstr "Código"
 msgid "Code block"
 msgstr "Bloco de código"
 
+#: src/features/chat/thread/streamed-reply-announcement.tsx
+msgid "Code block."
+msgstr "Bloco de código."
+
 #: src/features/marketing/components/landing-page.tsx
 msgid "Code execution"
 msgstr "Execução de código"
@@ -30666,6 +30670,10 @@ msgstr "Resposta em pausa"
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Reply ready"
 msgstr "Resposta pronta"
+
+#: src/features/chat/thread/streamed-reply-announcement.tsx
+msgid "Reply text"
+msgstr "Texto da resposta"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Reply tools are off by default. You switch them on per connection and choose which groups they may use."

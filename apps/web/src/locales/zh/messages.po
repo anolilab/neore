@@ -7919,6 +7919,10 @@ msgstr "代码"
 msgid "Code block"
 msgstr "代码块"
 
+#: src/features/chat/thread/streamed-reply-announcement.tsx
+msgid "Code block."
+msgstr "代码块。"
+
 #: src/features/marketing/components/landing-page.tsx
 msgid "Code execution"
 msgstr "代码执行"
@@ -30666,6 +30670,10 @@ msgstr "回复已暂停"
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Reply ready"
 msgstr "回复已就绪"
+
+#: src/features/chat/thread/streamed-reply-announcement.tsx
+msgid "Reply text"
+msgstr "回复内容"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Reply tools are off by default. You switch them on per connection and choose which groups they may use."

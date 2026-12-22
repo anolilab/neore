@@ -602,6 +602,8 @@ interface StreamingPlaceholderProps {
     /** Gateway URL for edge streaming. Omit to read the persisted stream body instead. */
     gatewayUrl?: string;
     maxWidth?: string;
+    /** Told the answer text so far on each change, for the list's screen reader announcement. */
+    onText?: (streamId: string, text: string) => void;
     streamId: string;
     /** HMAC stream token for gateway auth. Omit to read the persisted stream body instead. */
     streamToken?: string;
@@ -641,144 +643,153 @@ const HostStateLine: FC<{ state: HostState | undefined }> = ({ state }) => {
     }
 };
 
-export const StreamingPlaceholder: FC<StreamingPlaceholderProps> = memo(({ className, compact, gatewayUrl, maxWidth = "65ch", streamId, streamToken }) => {
-    // Gateway edge streaming URL. Absent when the caller has no stream token for this
-    // stream (comparison columns), in which case the persisted body is polled instead.
-    // Relative join: `gatewayUrl` may carry a path (`/llm-gateway` behind the dev
-    // proxy), which an absolute "/v1/stream" would silently drop.
-    const sseUrl = useMemo(() => {
-        if (!gatewayUrl) {
-            return undefined;
+export const StreamingPlaceholder: FC<StreamingPlaceholderProps> = memo(
+    ({ className, compact, gatewayUrl, maxWidth = "65ch", onText, streamId, streamToken }) => {
+        // Gateway edge streaming URL. Absent when the caller has no stream token for this
+        // stream (comparison columns), in which case the persisted body is polled instead.
+        // Relative join: `gatewayUrl` may carry a path (`/llm-gateway` behind the dev
+        // proxy), which an absolute "/v1/stream" would silently drop.
+        const sseUrl = useMemo(() => {
+            if (!gatewayUrl) {
+                return undefined;
+            }
+
+            const base = gatewayUrl.endsWith("/") ? gatewayUrl : `${gatewayUrl}/`;
+
+            return new URL("v1/stream", base);
+        }, [gatewayUrl]);
+        const isDriven = Boolean(gatewayUrl && streamToken);
+
+        // Timing refs — initialized in layout effects to avoid impure calls during render
+        const startTimeRef = useRef<number | null>(null);
+        const firstTokenTimeRef = useRef<number | null>(null);
+
+        // Initialize the start time once after mount (avoids performance.now() during render)
+        useLayoutEffect(() => {
+            if (startTimeRef.current === null) {
+                startTimeRef.current = performance.now();
+            }
+        }, []);
+
+        // Stable creation time for the synthetic UIMessage (computed once)
+        const [creationTime] = useState(() => Date.now());
+
+        const handleFirstToken = useCallback(() => {
+            if (firstTokenTimeRef.current === null) {
+                firstTokenTimeRef.current = performance.now();
+            }
+        }, []);
+
+        // Use the streaming hook - isDriven=true to trigger the gateway SSE connection
+        const { hostActivity, hostState, isReconnecting, reasoning, speaker, status, text, toolProgress } = useStream(sseUrl, isDriven, streamId as StreamId, {
+            onFirstToken: handleFirstToken,
+            streamToken,
+        });
+
+        // Consider streaming active if status is pending, streaming, or undefined (initial state)
+        const isStreaming = status !== "done";
+        const displayText = text || "";
+        const displayReasoning = reasoning || "";
+
+        // Keep a stable ref to displayText so the metrics interval doesn't need to restart on each token
+        const displayTextRef = useRef(displayText);
+
+        useLayoutEffect(() => {
+            displayTextRef.current = displayText;
+        });
+
+        useEffect(() => {
+            onText?.(streamId, displayText);
+        }, [displayText, onText, streamId]);
+
+        // Create a minimal UIMessage for MessageContent
+        // Including required fields from the UIMessage type
+        const streamingMessage = useMemo((): UIMessage => {
+            return {
+                _creationTime: creationTime,
+                id: `streaming-${streamId}`,
+                key: `streaming-${streamId}`,
+                order: Number.MAX_SAFE_INTEGER,
+                // Reasoning first, and only non-empty parts: chat-ui treats a reasoning part as
+                // still streaming only while it is the LAST part, so the panel collapses as
+                // soon as answer text arrives.
+                parts: [
+                    ...(displayReasoning
+                        ? [{ text: displayReasoning, type: "reasoning", ...(hostState !== undefined && { providerMetadata: HOST_RUN_METADATA }) }]
+                        : []),
+                    // A coding agent's text is untrusted: its Markdown images are not loaded (`chat-ui/utils/host-run-text.ts`).
+                    ...(displayText ? [{ text: displayText, type: "text", ...(hostState !== undefined && { providerMetadata: HOST_RUN_METADATA }) }] : []),
+                ] as UIMessage["parts"],
+                role: "assistant",
+                status: isStreaming ? "streaming" : "success",
+                stepOrder: 0,
+                text: displayText,
+            };
+        }, [streamId, isStreaming, displayText, displayReasoning, creationTime, hostState]);
+
+        // Hide if stream is done AND we have no content (error case)
+        // Normal case: parent unmounts us when activeStreamId becomes null
+        if (status === "done" && !displayText && !displayReasoning) {
+            return null;
         }
 
-        const base = gatewayUrl.endsWith("/") ? gatewayUrl : `${gatewayUrl}/`;
-
-        return new URL("v1/stream", base);
-    }, [gatewayUrl]);
-    const isDriven = Boolean(gatewayUrl && streamToken);
-
-    // Timing refs — initialized in layout effects to avoid impure calls during render
-    const startTimeRef = useRef<number | null>(null);
-    const firstTokenTimeRef = useRef<number | null>(null);
-
-    // Initialize the start time once after mount (avoids performance.now() during render)
-    useLayoutEffect(() => {
-        if (startTimeRef.current === null) {
-            startTimeRef.current = performance.now();
-        }
-    }, []);
-
-    // Stable creation time for the synthetic UIMessage (computed once)
-    const [creationTime] = useState(() => Date.now());
-
-    const handleFirstToken = useCallback(() => {
-        if (firstTokenTimeRef.current === null) {
-            firstTokenTimeRef.current = performance.now();
-        }
-    }, []);
-
-    // Use the streaming hook - isDriven=true to trigger the gateway SSE connection
-    const { hostActivity, hostState, isReconnecting, reasoning, speaker, status, text, toolProgress } = useStream(sseUrl, isDriven, streamId as StreamId, {
-        onFirstToken: handleFirstToken,
-        streamToken,
-    });
-
-    // Consider streaming active if status is pending, streaming, or undefined (initial state)
-    const isStreaming = status !== "done";
-    const displayText = text || "";
-    const displayReasoning = reasoning || "";
-
-    // Keep a stable ref to displayText so the metrics interval doesn't need to restart on each token
-    const displayTextRef = useRef(displayText);
-
-    useLayoutEffect(() => {
-        displayTextRef.current = displayText;
-    });
-
-    // Create a minimal UIMessage for MessageContent
-    // Including required fields from the UIMessage type
-    const streamingMessage = useMemo((): UIMessage => {
-        return {
-            _creationTime: creationTime,
-            id: `streaming-${streamId}`,
-            key: `streaming-${streamId}`,
-            order: Number.MAX_SAFE_INTEGER,
-            // Reasoning first, and only non-empty parts: chat-ui treats a reasoning part as
-            // still streaming only while it is the LAST part, so the panel collapses as
-            // soon as answer text arrives.
-            parts: [
-                ...(displayReasoning
-                    ? [{ text: displayReasoning, type: "reasoning", ...(hostState !== undefined && { providerMetadata: HOST_RUN_METADATA }) }]
-                    : []),
-                // A coding agent's text is untrusted: its Markdown images are not loaded (`chat-ui/utils/host-run-text.ts`).
-                ...(displayText ? [{ text: displayText, type: "text", ...(hostState !== undefined && { providerMetadata: HOST_RUN_METADATA }) }] : []),
-            ] as UIMessage["parts"],
-            role: "assistant",
-            status: isStreaming ? "streaming" : "success",
-            stepOrder: 0,
-            text: displayText,
-        };
-    }, [streamId, isStreaming, displayText, displayReasoning, creationTime, hostState]);
-
-    // Hide if stream is done AND we have no content (error case)
-    // Normal case: parent unmounts us when activeStreamId becomes null
-    if (status === "done" && !displayText && !displayReasoning) {
-        return null;
-    }
-
-    const metricsBar = (
-        <StreamingMetricsBar
-            firstTokenTimeRef={firstTokenTimeRef}
-            isReconnecting={isReconnecting}
-            isStreaming={isStreaming}
-            startTimeRef={startTimeRef}
-            textRef={displayTextRef}
-        />
-    );
-
-    if (compact) {
-        return (
-            <div className={cn("streaming-placeholder-compact", className)}>
-                <div className="message-text">
-                    <ImageOpenContext value={null}>
-                        <MessageContent isStreaming={isStreaming} message={streamingMessage} pinImages={false} />
-                    </ImageOpenContext>
-                </div>
-                {isStreaming && <ToolProgressRows state={toolProgress} />}
-                {isStreaming && <HostActivity activity={hostActivity} key={streamId} />}
-                {metricsBar}
-            </div>
+        const metricsBar = (
+            <StreamingMetricsBar
+                firstTokenTimeRef={firstTokenTimeRef}
+                isReconnecting={isReconnecting}
+                isStreaming={isStreaming}
+                startTimeRef={startTimeRef}
+                textRef={displayTextRef}
+            />
         );
-    }
 
-    return (
-        <div
-            className={cn("message-item", className)}
-            data-message-role="assistant"
-            data-streaming-placeholder="true"
-            style={{ "--thread-max-width": maxWidth } as React.CSSProperties}
-        >
-            <Message className="relative grid w-full max-w-(--thread-max-width) grid-cols-[auto_auto_1fr] grid-rows-[auto_1fr] gap-y-2 pb-6" from="assistant">
-                <span className="sr-only">
-                    <Trans>Assistant Reply:</Trans>{" "}
-                </span>
-                <MessageContentWrapper className="text-foreground col-span-2 col-start-2 row-start-1 text-[length:var(--assistant-body-size)] leading-(--assistant-body-leading) wrap-break-word dark:text-white">
-                    {speaker && <SpeakerChip className="mb-1" name={speaker.name} />}
-                    <div className="message-text text-[length:var(--assistant-body-size)] leading-(--assistant-body-leading)">
+        if (compact) {
+            return (
+                <div className={cn("streaming-placeholder-compact", className)}>
+                    <div className="message-text">
                         <ImageOpenContext value={null}>
                             <MessageContent isStreaming={isStreaming} message={streamingMessage} pinImages={false} />
                         </ImageOpenContext>
                     </div>
                     {isStreaming && <ToolProgressRows state={toolProgress} />}
                     {isStreaming && <HostActivity activity={hostActivity} key={streamId} />}
-                    {isStreaming && <HostStateLine state={hostState} />}
                     {metricsBar}
-                </MessageContentWrapper>
-            </Message>
-            <SpeakerAnnouncement name={isStreaming ? speaker?.name : undefined} />
-        </div>
-    );
-});
+                </div>
+            );
+        }
+
+        return (
+            <div
+                className={cn("message-item", className)}
+                data-message-role="assistant"
+                data-streaming-placeholder="true"
+                style={{ "--thread-max-width": maxWidth } as React.CSSProperties}
+            >
+                <Message
+                    className="relative grid w-full max-w-(--thread-max-width) grid-cols-[auto_auto_1fr] grid-rows-[auto_1fr] gap-y-2 pb-6"
+                    from="assistant"
+                >
+                    <span className="sr-only">
+                        <Trans>Assistant Reply:</Trans>{" "}
+                    </span>
+                    <MessageContentWrapper className="text-foreground col-span-2 col-start-2 row-start-1 text-[length:var(--assistant-body-size)] leading-(--assistant-body-leading) wrap-break-word dark:text-white">
+                        {speaker && <SpeakerChip className="mb-1" name={speaker.name} />}
+                        <div className="message-text text-[length:var(--assistant-body-size)] leading-(--assistant-body-leading)">
+                            <ImageOpenContext value={null}>
+                                <MessageContent isStreaming={isStreaming} message={streamingMessage} pinImages={false} />
+                            </ImageOpenContext>
+                        </div>
+                        {isStreaming && <ToolProgressRows state={toolProgress} />}
+                        {isStreaming && <HostActivity activity={hostActivity} key={streamId} />}
+                        {isStreaming && <HostStateLine state={hostState} />}
+                        {metricsBar}
+                    </MessageContentWrapper>
+                </Message>
+                <SpeakerAnnouncement name={isStreaming ? speaker?.name : undefined} />
+            </div>
+        );
+    },
+);
 
 StreamingPlaceholder.displayName = "StreamingPlaceholder";
 
