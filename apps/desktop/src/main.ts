@@ -37,7 +37,16 @@ import type { TerminalController } from "./terminal/index.js";
 import { registerTerminalIpc } from "./terminal/index.js";
 import { pageWindowUrl, threadWindowUrl } from "./thread-window.js";
 import { classifyUrl, isDraftTarget, isLocalPage, isTrustedUrl } from "./trust.js";
-import { clearPendingUpdate, decideUpdateOutcome, PENDING_UPDATE_FILE, readPendingUpdate, writePendingUpdate } from "./update-notice.js";
+import {
+    clearPendingUpdate,
+    createUpdateStart,
+    decideUpdateOutcome,
+    FAILED_STARTS_BEFORE_NOTICE,
+    PENDING_UPDATE_FILE,
+    readPendingUpdate,
+    UPDATE_FAILURES_FILE,
+    writePendingUpdate,
+} from "./update-notice.js";
 import { createDebouncer, DEFAULT_SIZE, readWindowState, restorableState, SAVE_DEBOUNCE_MS, WINDOW_STATE_FILE, writeWindowState } from "./window-state.js";
 
 interface ShellState {
@@ -1524,6 +1533,33 @@ const noticeUnappliedUpdate = (): void => {
     }
 };
 
+/** Records how this start's update went. A check or download that keeps failing is said once, not on each offline start. */
+const createUpdateReport = (): { failed: () => void; succeeded: () => void } => {
+    const start = createUpdateStart(path.join(app.getPath("userData"), UPDATE_FAILURES_FILE));
+
+    return {
+        failed: () => {
+            try {
+                if (start.failed()) {
+                    notifier.system(
+                        "Neore could not update",
+                        `The update has failed on the last ${String(FAILED_STARTS_BEFORE_NOTICE)} starts. Install the latest version from github.com/anolilab/neore/releases.`,
+                    );
+                }
+            } catch (error) {
+                log(`could not record the failed update: ${String(error)}`);
+            }
+        },
+        succeeded: () => {
+            try {
+                start.succeeded();
+            } catch (error) {
+                log(`could not clear the failed update count: ${String(error)}`);
+            }
+        },
+    };
+};
+
 /**
  * Checks GitHub Releases on start and downloads a found update; it is applied on
  * the next launch. Dev builds never check: they have no release to compare with.
@@ -1536,21 +1572,31 @@ const checkForUpdates = async (): Promise<void> => {
 
     noticeUnappliedUpdate();
 
+    const report = createUpdateReport();
+
     try {
         const { autoUpdater } = await import("electron-updater");
 
+        // A found update only counts as working once it is downloaded, so a check alone does not end the streak.
+        autoUpdater.on("update-not-available", report.succeeded);
         autoUpdater.on("update-downloaded", (info) => {
+            report.succeeded();
             rememberDownloadedUpdate(info.version);
             // Applied on the next launch; a restart mid-reply would lose the stream.
             notifier.system("Neore update installed", `Version ${info.version} will be used after you restart Neore.`);
         });
         autoUpdater.on("error", (error) => {
             log(`update failed: ${error.message}`);
+            report.failed();
         });
 
-        await autoUpdater.checkForUpdates();
+        const result = await autoUpdater.checkForUpdates();
+
+        // The download runs on after the check; awaited so that its failure is caught here too.
+        await result?.downloadPromise;
     } catch (error) {
         log(`update check failed: ${String(error)}`);
+        report.failed();
     }
 };
 
