@@ -43,6 +43,8 @@ import {
     MEMORY_COMMAND_OTHER_CHAT_NOTICE,
     MEMORY_COMMAND_RATE_LIMITED_NOTICE,
 } from "./lib/memory-command";
+import type { ChatCommand } from "./lib/chat-commands";
+import { parseChatCommand, statusNotice } from "./lib/chat-commands";
 import type { InboundMessage } from "./lib/types";
 import { isFreshInbound, UNSUPPORTED_CONTENT_NOTICE } from "./lib/types";
 import { discordSignedAt, parseDiscordEvent, validateDiscordSignature } from "./platforms/discord";
@@ -121,6 +123,13 @@ export const resolveConnectionAndKeys = async <Key extends string>(
     return { connection, isPaused: connection.status === "paused", keys: keys as Record<Key, string> };
 };
 
+/** Where a command's reply goes, and what the platform needs to send it. */
+type CommandNotice = NonNullable<AcceptOptions["delivery"]> & { inboundAt: number; platform: MessengerPlatform; platformChatId: string };
+
+/** The paired chat, when the platform says it is one-to-one: the only chat that may show what is private to the owner. */
+const isPairedDirectChat = (message: InboundMessage, connection: Doc<"messengerConnections">): boolean =>
+    message.direct === true && message.chatId === connection.platformChatId;
+
 /**
  * `/memory` from the paired contact: the digest only in the paired chat, and only when the platform says that chat is
  * one-to-one (`direct`), so it never reaches a group; anywhere else a notice only. The action re-checks the pairing.
@@ -129,7 +138,7 @@ const answerMemoryCommand = async (
     context: HttpActionCtx,
     connection: Doc<"messengerConnections">,
     message: InboundMessage,
-    notice: NonNullable<AcceptOptions["delivery"]> & { inboundAt: number; platform: MessengerPlatform; platformChatId: string },
+    notice: CommandNotice,
     tier: "free" | "premium",
 ): Promise<void> => {
     const scheduler = httpScheduler(context);
@@ -137,7 +146,7 @@ const answerMemoryCommand = async (
         await scheduler.runAfter(0, internal.messenger.respond.sendNotice, { ...notice, text, userId: connection.userId });
     };
 
-    if (message.direct !== true || message.chatId !== connection.platformChatId) {
+    if (!isPairedDirectChat(message, connection)) {
         await sendNotice(message.directUnknown === true ? MEMORY_COMMAND_DISCORD_MESSAGE_NOTICE : MEMORY_COMMAND_OTHER_CHAT_NOTICE);
 
         return;
@@ -161,6 +170,39 @@ const answerMemoryCommand = async (
 };
 
 /**
+ * `/help` or `/status` from the paired contact (`lib/chat-commands.ts`): answered with a fixed text, never by the model.
+ * `/help` goes to the paired contact in any chat; `/status` only in the paired chat when the platform says it is
+ * one-to-one, anywhere else a notice. The action re-reads the connection before it sends.
+ */
+const answerChatCommand = async (
+    context: HttpActionCtx,
+    connection: Doc<"messengerConnections">,
+    message: InboundMessage,
+    notice: CommandNotice,
+    command: ChatCommand,
+): Promise<void> => {
+    const scheduler = httpScheduler(context);
+
+    if (command === "status" && !isPairedDirectChat(message, connection)) {
+        await scheduler.runAfter(0, internal.messenger.respond.sendNotice, {
+            ...notice,
+            text: statusNotice(message, notice.platform),
+            userId: connection.userId,
+        });
+
+        return;
+    }
+
+    await scheduler.runAfter(0, internal.messenger.respond.sendChatCommandReply, {
+        ...notice,
+        command,
+        connectionId: connection._id,
+        platformUserId: message.senderId,
+        userId: connection.userId,
+    });
+};
+
+/**
  * Run a parsed message through the shared rules and, if it passes, persist it
  * and schedule the reply. Returns what happened, for logs and tests.
  */
@@ -169,7 +211,7 @@ export const acceptInbound = async (
     connection: Doc<"messengerConnections">,
     inbound: InboundMessage,
     { delivery, externalThreadId, maxAgeMs, platform }: AcceptOptions,
-): Promise<"accepted" | "duplicate" | "just_paired" | "memory_command" | "rate_limited" | "stale" | "unpaired"> => {
+): Promise<"accepted" | "chat_command" | "duplicate" | "just_paired" | "memory_command" | "rate_limited" | "stale" | "unpaired"> => {
     if (!isFreshInbound(inbound, maxAgeMs)) {
         return "stale";
     }
@@ -243,6 +285,20 @@ export const acceptInbound = async (
         return "memory_command";
     }
 
+    const command = message.kind === "text" ? parseChatCommand(message.text, platform) : undefined;
+
+    if (command !== undefined) {
+        await answerChatCommand(
+            context,
+            connection,
+            message,
+            { ...delivery, inboundAt: message.timestampMs, platform, platformChatId: message.chatId },
+            command,
+        );
+
+        return "chat_command";
+    }
+
     const { threadId } = await context.runMutation(internal.messenger.functions.findOrCreateMessengerThread, {
         externalThreadId: externalThreadId ?? `${platform}:${message.chatId}`,
         messengerConnectionId: connection._id,
@@ -289,7 +345,7 @@ export const acceptInbound = async (
 };
 
 const logOutcome = (platform: MessengerPlatform, outcome: Awaited<ReturnType<typeof acceptInbound>>): void => {
-    if (outcome !== "accepted" && outcome !== "just_paired" && outcome !== "memory_command") {
+    if (outcome !== "accepted" && outcome !== "chat_command" && outcome !== "just_paired" && outcome !== "memory_command") {
         console.warn(`[Messenger] ${platform} message not processed: ${outcome}`);
     }
 };

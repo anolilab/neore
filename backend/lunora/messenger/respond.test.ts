@@ -142,7 +142,7 @@ vi.mock("../lib/storage-read", () => {
     };
 });
 
-const { answerMemoryCommand, memoryDigestText, respondToInbound } = await import("./respond");
+const { answerChatCommand, answerMemoryCommand, memoryDigestText, respondToInbound } = await import("./respond");
 
 const NOW = 1_800_000_000_000;
 const HOUR = 3_600_000;
@@ -543,5 +543,76 @@ describe("/memory answer", () => {
         expect(state.sentText).toStrictEqual([{ chatId: "chat-1", platform: "telegram", text: MEMORY_DIGEST_FAILED_NOTICE }]);
         expect(logged).toHaveBeenCalledWith(expect.stringContaining("memory_digest"), { code: "TRANSACTION_LIMIT_EXCEEDED", name: "Error" });
         logged.mockRestore();
+    });
+});
+
+describe("/help and /status answers", () => {
+    const answerCommand = async (command: "help" | "status", fields: { inboundAt?: number; platform?: string; platformChatId?: string } = {}) =>
+        await answerChatCommand(ctx(), {
+            command,
+            connectionId: "connection-1" as never,
+            inboundAt: fields.inboundAt ?? NOW - 1000,
+            platform: fields.platform ?? "telegram",
+            platformChatId: fields.platformChatId ?? "chat-1",
+            platformUserId: "contact-1",
+            userId: "owner",
+        });
+
+    it("sends /help to the paired contact in any chat, and /status only in the paired chat", async () => {
+        await answerCommand("help", { platformChatId: "group-1" });
+        await answerCommand("status", { platformChatId: "group-1" });
+
+        expect(state.sentText).toStrictEqual([{ chatId: "group-1", platform: "telegram", text: expect.stringContaining("/status") }]);
+
+        await answerCommand("status");
+
+        expect(state.sentText.at(-1)).toStrictEqual({ chatId: "chat-1", platform: "telegram", text: expect.stringContaining("Tools: off") });
+    });
+
+    it.each([
+        ["off", { enabled: false, groups: ["webSearch"] }, "Tools: off"],
+        ["on with no group left", { enabled: true, groups: [] }, "Tools: off"],
+        ["on with every group", { enabled: true }, "Tools: on (web search, reading links, code, knowledge, date and time, connectors)"],
+        ["on with some groups, in the usual order", { enabled: true, groups: ["knowledge", "webSearch", "nonsense"] }, "Tools: on (web search, knowledge)"],
+    ])("reads the tool setting from the connection row: %s", async (_case, replyTools, line) => {
+        state.memoryConnection = { ...state.memoryConnection, replyTools };
+
+        await answerCommand("status");
+
+        expect(state.sentText.map((entry) => entry.text.split("\n", 1)[0])).toStrictEqual([line]);
+        // Reading the setting costs nothing: no headless round is charged and no thread is looked up.
+        expect(state.mutations).toStrictEqual([]);
+        expect(state.settingArgs).toStrictEqual([]);
+    });
+
+    it("sends Slack the note that the slash is optional, and Telegram not", async () => {
+        state.memoryConnection = { ...state.memoryConnection, platform: "slack" };
+        await answerCommand("help", { platform: "slack" });
+        state.memoryConnection = { ...state.memoryConnection, platform: "telegram" };
+        await answerCommand("help");
+
+        expect(state.sentText[0]!.text).toContain("the slash is optional");
+        expect(state.sentText[1]!.text).not.toContain("optional");
+    });
+
+    it.each(["help", "status"] as const)("sends %s nothing once the connection is unpaired, paired to another contact, or paused", async (command) => {
+        for (const change of [{ platformUserId: undefined }, { platformUserId: "contact-2" }, { status: "paused" }]) {
+            state.memoryConnection = { ...state.memoryConnection, ...change };
+            await answerCommand(command);
+            state.memoryConnection = { platform: "telegram", platformChatId: "chat-1", platformUserId: "contact-1", status: "active", userId: "owner" };
+        }
+
+        state.memoryConnection = null;
+        await answerCommand(command);
+
+        expect(state.sentText).toStrictEqual([]);
+    });
+
+    it("sends nothing after WhatsApp's reply window closed", async () => {
+        state.memoryConnection = { ...state.memoryConnection, platform: "whatsapp" };
+
+        await answerCommand("help", { inboundAt: NOW - 25 * HOUR, platform: "whatsapp" });
+
+        expect(state.sentText).toStrictEqual([]);
     });
 });

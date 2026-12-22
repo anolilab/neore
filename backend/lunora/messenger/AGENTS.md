@@ -37,6 +37,10 @@
   digest. It shares the download's `memory/export` limit. The action re-reads the connection before it reads and again
   before it sends, and answers nothing if the pairing changed since the command was queued. A memory whose source chat
   is locked, in the trash or gone is left out of the digest (`readHiddenSourceThreads`), unlike the download.
+  **Chat commands** (`lib/chat-commands.ts`, `respond.ts#answerChatCommand`): `/help` and `/status` follow `/memory`'s path (after the
+  rate limits, no thread row, no model run) but need no digest, so `/help` goes to the paired contact in any chat and `/status` only
+  in the paired one-to-one chat. The slash is required except on Slack and Teams (they keep it for their own commands) and Discord (an application
+  command arrives as its bare name; a typed Discord message cannot show `/status`, so it gets a notice). An unknown `/word`, one with trailing text, and `/new` or `/stop` (no slice answers them yet) go to the model; `/status` reads the connection row, never `resolveReplyTools`, which charges a round.
 - **Delivery of a finished run** (`outbound.ts`, `delivery-target.ts`, `notifications/messenger-delivery.ts`; reasoning and
   the platform table in `docs/agents/messenger-delivery.md`): a routine or task names one of the owner's own connections
   (`deliverTo`) and gets ONE generic text and a link per finished run, to that connection's paired chat only, only while

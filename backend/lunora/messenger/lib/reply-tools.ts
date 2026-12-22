@@ -119,16 +119,16 @@ export const normalizeReplyToolGroups = (groups: ReadonlyArray<string> | undefin
     return MESSENGER_REPLY_TOOL_GROUPS.filter((group) => picked.has(group));
 };
 
+/** The groups a reply on this connection may use: none when tools are off, absent, or no known group is left. */
+export const activeReplyToolGroups = (setting: StoredReplyTools | null | undefined): MessengerReplyToolGroup[] =>
+    setting?.enabled ? normalizeReplyToolGroups(setting.groups) : [];
+
 /**
  * The tools a reply on this connection gets, from the connection row ONLY.
  * Off, absent, or with no group left: `null`, a text-only reply.
  */
 export const planReplyTools = (setting: StoredReplyTools | null | undefined): ReplyToolPlan | null => {
-    if (!setting?.enabled) {
-        return null;
-    }
-
-    const groups = normalizeReplyToolGroups(setting.groups);
+    const groups = activeReplyToolGroups(setting);
 
     if (groups.length === 0) {
         return null;
