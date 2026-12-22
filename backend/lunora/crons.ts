@@ -279,7 +279,7 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
     {
         name: "sweepUnfinishedProjectNoteErasures",
         ref: internal.project_notes.gdpr.sweepUnfinishedProjectNoteErasures,
-        schedule: { hourUTC: 4, kind: "daily", minuteUTC: 50 },
+        schedule: { hourUTC: 4, kind: "daily", minuteUTC: 40 },
     },
     // Snapshot links past their expiry (`chat/snapshots.ts`); reads already refuse them, this reclaims the rows.
     { name: "sweepExpiredSnapshots", ref: internal.chat.snapshots.sweepExpiredSnapshots, schedule: { everyMinutes: 30, kind: "interval" } },
