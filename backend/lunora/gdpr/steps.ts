@@ -340,6 +340,21 @@ export const collectSnapshotPlaces = internalAction
             await readAllPages(async (cursor) => await context.runQuery(internal.chat.snapshots.listSnapshotSlotsForExport, { cursor, userId })),
     );
 
+/**
+ * The rows of the sharing history where the user is the actor or the subject: what happened, when, and at which level. The other person
+ * is "another member", never a name or an id; no title, address or token is in the history at all (`sharing-history/gdpr.ts`).
+ */
+export const collectSharingHistory = internalAction.input({ userId: v.string() }).action(async ({ args: { userId }, ctx: context }) => {
+    const asActor = await readAllPages(
+        async (cursor) => await context.runQuery(internal.sharing_history.gdpr.listSharingEventsForExport, { cursor, role: "actor", userId }),
+    );
+    const asSubject = await readAllPages(
+        async (cursor) => await context.runQuery(internal.sharing_history.gdpr.listSharingEventsForExport, { cursor, role: "subject", userId }),
+    );
+
+    return [...asActor, ...asSubject].toSorted((left, right) => left.at - right.at);
+});
+
 export const collectConversations = internalAction.input({ userId: v.string() }).action(async ({ args: { userId }, ctx: context }) => {
     // OPTIMIZED: Use paginated approach to handle large datasets safely
     // Process threads in batches to prevent memory exhaustion and timeouts
@@ -980,6 +995,8 @@ export const generateExportFile = internalAction
         // The pins the caller made on threads shared with them, read from each owner's shard (`collectSharedPins`). Optional for
         // the same in-flight-replay reason as `threadTags`.
         sharedThreadPins: v.optional(v.any()),
+        // The sharing history the user is part of (`collectSharingHistory`). Optional for the same in-flight-replay reason.
+        sharingHistory: v.optional(v.any()),
         // The places the user holds in their cap of snapshot links (`collectSnapshotPlaces`). Optional for the same reason.
         snapshotPlaces: v.optional(v.any()),
         // Goals and tasks with their run history (`tasks/gdpr.ts`). Optional for
@@ -1291,6 +1308,7 @@ export const generateExportFile = internalAction
             settings: args.settings,
             shareCards: { cards: shareCards.section.follows, truncated: shareCards.section.truncated },
             sharedThreadPins: args.sharedThreadPins ?? [],
+            sharingHistory: args.sharingHistory ?? [],
             snapshotPlaces: args.snapshotPlaces ?? [],
             subAgentRuns: activity?.subAgentRuns ?? [],
             // The suggestion history is added below, once what the rest of the file leaves for it is known.

@@ -9,6 +9,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
+import { compareStrings } from "../lib/collections";
 import { ADMIN, asText, createSnapshotKit, IMPERSONATING, LEAKED_KEY, MEMBER, NOW, ORG, OWNER, STRANGER, WRITER } from "../../test/snapshot-test-kit";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
@@ -370,6 +371,29 @@ describe("expiry, revocation and the one answer", () => {
         expect(await read(made.token)).toBeNull();
         expect(await read(other.token)).toBeNull();
         expect(await rows("chatSnapshotBodies")).toHaveLength(0);
+    });
+
+    it("records the making and the revoking in the sharing history: who, which chat, never the token or its hash", async () => {
+        await seedChat();
+        await harness.run(
+            async (ctx: any) => await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "admin", threadId, userId: ADMIN }),
+        );
+
+        // A refused create writes no link and no row.
+        await expect(create({}, STRANGER)).rejects.toBeDefined();
+        expect(await rows("sharingEvents")).toHaveLength(0);
+
+        const made = await create({}, ADMIN);
+
+        await as(OWNER).mutation(snapshots.revokeSnapshot as never, { snapshotId: made.id } as never);
+
+        const history = (await rows("sharingEvents")) as { actorId: string; itemId: string; kind: string; ownerId: string }[];
+
+        expect(history.map((row) => row.kind).toSorted(compareStrings)).toEqual(["thread.snapshot_created", "thread.snapshot_revoked"]);
+        expect(history.find((row) => row.kind === "thread.snapshot_created")).toMatchObject({ actorId: ADMIN, itemId: threadId, ownerId: OWNER });
+        expect(history.find((row) => row.kind === "thread.snapshot_revoked")).toMatchObject({ actorId: OWNER, itemId: threadId, ownerId: OWNER });
+        expect(JSON.stringify(history)).not.toContain(made.token);
+        expect(JSON.stringify(history)).not.toContain(await hashSnapshotToken(made.token));
     });
 
     it("lists the links the caller made or owns, unexpired, with no token", async () => {

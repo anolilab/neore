@@ -16,6 +16,7 @@ import { withoutUndefined } from "../lib/patch";
 import { storedRow, storedRows } from "../lib/stored-row";
 import { mergedGuestTarget } from "../lib/shard-routes";
 import { isThreadLocked } from "../lib/thread-lock";
+import { recordSharingEvent } from "../sharing-history/record";
 import {
     advanceGrantRevision,
     GRANT_PAGE_STATEMENTS,
@@ -364,12 +365,20 @@ export const createThreadAccess = internalMutation
 export const updateThreadAccess = internalMutation
     .input({
         accessId: v.id("threadAccess"),
+        /** Who changed the grant, for the sharing history: this mutation has no session. */
+        actorId: v.string(),
         expiresAt: v.optional(v.number()),
         permission: v.optional(v.union(v.literal("read"), v.literal("write"), v.literal("admin"))),
+        /** The caller ran as an administrator acting as the user. */
+        viaAdmin: v.optional(v.boolean()),
     })
     // The revision the change was written at.
     .output(v.number())
     .mutation(async ({ args, ctx }) => {
+        // The role before the change, for the history row; a lost race writes again from the row it reads, so this is the role the row held when read.
+        const before =
+            args.permission === undefined ? null : storedRow(await ctx.db.threadAccess.findFirst({ consistency: "primary", where: { _id: args.accessId } }));
+
         // Conditional on the revision it read, claimed again on a lost race: a concurrent change never ends up older.
         const written = await writeGrant(ctx, args.accessId, {
             ...(args.expiresAt !== undefined && { expiresAt: args.expiresAt }),
@@ -377,6 +386,21 @@ export const updateThreadAccess = internalMutation
         });
 
         assert(written !== false, `Thread access ${args.accessId} not found`);
+
+        // Only a real change of role is history: the expiry moving, or the same role written again, is not.
+        if (before?.ownerId !== undefined && args.permission !== undefined && before.permission !== args.permission) {
+            await recordSharingEvent(ctx, {
+                actorId: args.actorId,
+                itemId: before.threadId,
+                itemKind: "thread",
+                kind: "thread.access_changed",
+                levelFrom: before.permission,
+                levelTo: args.permission,
+                ownerId: before.ownerId,
+                subjectId: before.userId,
+                viaAdmin: args.viaAdmin,
+            });
+        }
 
         return written;
     });
@@ -558,7 +582,7 @@ export const dropThreadPurgeMark = internalMutation
  * deleted for good, whose grant revisions go too. Ends its organization share inline.
  */
 export const revokeThreadGrants = async (
-    ctx: Pick<MutationCtx, "db" | "scheduler">,
+    ctx: Pick<MutationCtx, "db" | "now" | "scheduler">,
     threadId: Id<"threads">,
     options: { purge?: boolean; shareEnded?: boolean } = {},
 ): Promise<void> => {
@@ -726,6 +750,8 @@ export const createThreadInvite = internalMutation
         ownerId: v.string(),
         permission: v.union(v.literal("read"), v.literal("write"), v.literal("admin")),
         threadId: v.id("threads"),
+        /** The inviter ran as an administrator acting as the user, for the sharing history. */
+        viaAdmin: v.optional(v.boolean()),
     })
     .output(v.id("threadInvites"))
     .mutation(async ({ args, ctx }) => {
@@ -747,6 +773,18 @@ export const createThreadInvite = internalMutation
             permission: args.permission,
             status: "pending",
             threadId: args.threadId,
+        });
+
+        // The one place an invite is made, so the one place it is logged. No subject and no address: the invitee has no account yet,
+        // and the person appears on `thread.invite_accepted`.
+        await recordSharingEvent(ctx, {
+            actorId: args.invitedBy,
+            itemId: args.threadId,
+            itemKind: "thread",
+            kind: "thread.invited",
+            levelTo: args.permission,
+            ownerId: args.ownerId,
+            viaAdmin: args.viaAdmin,
         });
 
         return insertedId as Id<"threadInvites">;

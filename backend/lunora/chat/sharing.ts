@@ -35,6 +35,7 @@ import { admitThread, systemDb } from "../lib/rls/scope";
 import { loadNsfwStatuses, MAX_PUBLIC_THREAD_ROWS, toPublicThreadMessages, vPublicThreadMessage } from "./lib/public-thread";
 import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
+import { recordSharingEvent, viaAdminOf } from "../sharing-history/record";
 
 // Helper function to generate unique tokens
 const generateToken = (): string => crypto.randomUUID();
@@ -319,7 +320,8 @@ export const setThreadOrgShare = authMutation
         const thread = await requireOwnedThreadIgnoringLock(context, threadId, userId);
 
         if (!share) {
-            await revokeOrgShare(context, threadId, { force: true });
+            // The history row (`thread.org_unshared`, the owner as actor) is written by the revoke itself, and only for a share that really ended.
+            await revokeOrgShare(context, threadId, { actor: { actorId: userId, viaAdmin: viaAdminOf(context.user) }, force: true });
             context.log.event("chat.set_thread_org_share", { shared: false });
 
             return { organizationId: null, shared: false };
@@ -349,6 +351,16 @@ export const setThreadOrgShare = authMutation
         }
 
         await writeOrgShare(context, threadId, organizationId);
+        await recordSharingEvent(context, {
+            actorId: userId,
+            itemId: threadId,
+            itemKind: "thread",
+            kind: "thread.org_shared",
+            levelTo: "read",
+            organizationId,
+            ownerId: userId,
+            viaAdmin: viaAdminOf(context.user),
+        });
 
         context.log.event("chat.set_thread_org_share", { shared: true });
 
@@ -415,6 +427,7 @@ export const createThreadInvite = authMutation
             ownerId: accessResult.thread.userId,
             permission,
             threadId,
+            viaAdmin: viaAdminOf(context.user),
         });
 
         context.log.event("chat.create_thread_invite", { expirationType, permission });
@@ -508,6 +521,20 @@ export const revokeThreadInvite = authMutation
             inviteId,
             status: "revoked",
         });
+
+        // Only a pending invite was ended by this call; a used or expired one revoked again changes nothing.
+        if (invite.status === "pending" && invite.ownerId !== undefined) {
+            await recordSharingEvent(context, {
+                actorId: userId,
+                itemId: invite.threadId,
+                itemKind: "thread",
+                kind: "thread.invite_revoked",
+                levelFrom: invite.permission,
+                ownerId: invite.ownerId,
+                viaAdmin: viaAdminOf(context.user),
+            });
+        }
+
         context.log.event("chat.revoke_thread_invite", { revoked: true });
     });
 
@@ -630,6 +657,20 @@ export const acceptThreadInvite = authMutation
             status: "accepted",
         });
 
+        // After the invite is marked accepted and past the merge's undo above: the grant stands. The person appears here, and nowhere on
+        // the invite itself; the address it was sent to never does.
+        await recordSharingEvent(context, {
+            actorId: userId,
+            itemId: invite.threadId,
+            itemKind: "thread",
+            kind: "thread.invite_accepted",
+            levelFrom: existingAccess?.permission,
+            levelTo: keptPermission ?? invite.permission,
+            ownerId,
+            subjectId: userId,
+            viaAdmin: viaAdminOf(context.user),
+        });
+
         context.log.event("chat.accept_thread_invite", {
             alreadyHadAccess: Boolean(existingAccess),
             kept: keptPermission !== undefined,
@@ -700,6 +741,20 @@ export const removeThreadAccess = authMutation
                 await context.runMutation(internal.agent.sharing.deleteThreadAccess, {
                     accessId: access._id,
                 });
+
+                // Only a grant that existed was removed. The owner's id is the thread's, never the caller's: an admin grantee removes too.
+                if (accessResult.thread.userId !== undefined) {
+                    await recordSharingEvent(context, {
+                        actorId: userId,
+                        itemId: threadId,
+                        itemKind: "thread",
+                        kind: "thread.access_removed",
+                        levelFrom: access.permission,
+                        ownerId: accessResult.thread.userId,
+                        subjectId: targetUserId,
+                        viaAdmin: viaAdminOf(context.user),
+                    });
+                }
             }
 
             // Again once the grant is gone: a change the member made between the two writes wrote a row back, and with no grant
@@ -749,9 +804,11 @@ export const toggleThreadVisibility = authMutation
 
         // Update thread visibility using component function
         await context.runMutation(internal.agent.threads.updateThreadVisibility, {
+            actorId: userId,
             isPublic,
             publicAccessToken: newToken,
             threadId: threadId as Id<"threads">,
+            viaAdmin: viaAdminOf(context.user),
         });
 
         // The anonymous share page resolves its token to this thread's shard

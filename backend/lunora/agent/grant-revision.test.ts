@@ -103,10 +103,10 @@ describe("a thread grant's revision", () => {
         await run(createThreadAccess, create);
         expect(await revisionOf()).toBe(1);
 
-        await run(updateThreadAccess, { accessId: await grantId(), expiresAt: Date.now() + 60_000 });
+        await run(updateThreadAccess, { accessId: await grantId(), actorId: "test-actor", expiresAt: Date.now() + 60_000 });
         expect(await revisionOf()).toBe(2);
 
-        await run(updateThreadAccess, { accessId: await grantId(), permission: "write" });
+        await run(updateThreadAccess, { accessId: await grantId(), actorId: "test-actor", permission: "write" });
         expect(await revisionOf()).toBe(3);
 
         // A removal advances before and after the delete: its revision is past any a change racing it put on the row.
@@ -741,7 +741,7 @@ describe("a thread grant's revision", () => {
                 await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, ownerId: OWNER, permission: "read", threadId, userId: READER }),
         );
 
-        await run(updateThreadAccess, { accessId: await grantId(), permission: "write" });
+        await run(updateThreadAccess, { accessId: await grantId(), actorId: "test-actor", permission: "write" });
         expect(await revisionOf()).toBe(1);
     });
 });
@@ -1041,7 +1041,7 @@ describe("an account merge's grants", () => {
         // The merge has read both copies and chosen the new account's wider one; then the owner widens the guest's.
         await mergeRacing(
             ({ args, method }) => method === "findMany" && args[0].where.userId === READER,
-            async (ctx) => await ctx.runMutation(updateThreadAccess, { accessId: guestGrant, permission: "admin" }),
+            async (ctx) => await ctx.runMutation(updateThreadAccess, { accessId: guestGrant, actorId: "test-actor", permission: "admin" }),
         );
 
         const rows = await grants();
@@ -1057,7 +1057,7 @@ describe("an account merge's grants", () => {
 
         await mergeRacing(
             ({ args, method }) => method === "findMany" && args[0].where.userId === READER,
-            async (ctx) => await ctx.runMutation(updateThreadAccess, { accessId: ownGrant, permission: "admin" }),
+            async (ctx) => await ctx.runMutation(updateThreadAccess, { accessId: ownGrant, actorId: "test-actor", permission: "admin" }),
         );
 
         const rows = await grants();
@@ -1092,7 +1092,9 @@ describe("an account merge's grants", () => {
         await mergeRacing(
             ({ args, method, result }) => method === "patchIf" && args[1] === ownGrant && args[2].patch.revision < 0 && result.applied,
             async (ctx) => {
-                refused = await ctx.runMutation(updateThreadAccess, { accessId: ownGrant, permission: "admin" }).catch((error: unknown) => error);
+                refused = await ctx
+                    .runMutation(updateThreadAccess, { accessId: ownGrant, actorId: "test-actor", permission: "admin" })
+                    .catch((error: unknown) => error);
             },
         );
 
@@ -1103,7 +1105,7 @@ describe("an account merge's grants", () => {
         expect(rows.map((row) => [row.userId, row.permission])).toStrictEqual([[READER, "write"]]);
 
         // Applied again, to the grant the merge kept: nothing the upgrade gives is lost.
-        await run(updateThreadAccess, { accessId: rows[0]._id, permission: "admin" });
+        await run(updateThreadAccess, { accessId: rows[0]._id, actorId: "test-actor", permission: "admin" });
 
         await expect(grants()).resolves.toMatchObject([{ permission: "admin", userId: READER }]);
     });
