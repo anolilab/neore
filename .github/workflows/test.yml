@@ -737,7 +737,7 @@ jobs:
               shell: "bash"
               env:
                   NEORE_REQUIRE_SANDBOX: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
-              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent --test agent_robustness --test agent_binary --test agent_tools --test agent_guard --test agent_session --test agent_hardening --test agent_standalone && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --lib -- agent:: net::"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent --test agent_robustness --test agent_binary --test agent_tools --test agent_guard --test agent_session --test agent_hardening --test agent_standalone --test agent_conformance && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --lib -- agent:: net::"
 
             # Records whether this runner's OpenSSH can multiplex (ControlMaster), for the plan's S5 note. The
             # step fails when it cannot reach a verdict (no sshd, no login), so a broken setup gets fixed.

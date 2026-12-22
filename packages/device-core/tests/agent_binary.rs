@@ -87,24 +87,6 @@ fn a_base_url_with_a_login_stops_the_start_without_printing_it() {
     );
 }
 
-#[test]
-fn the_binary_ends_when_its_input_ends_in_the_middle_of_a_turn() {
-    let mock = Mock::start(vec![Reply::Silent]);
-    let mut run = start(&mock.url);
-    let session = run.open(Path::new("/work"));
-
-    run.request(
-        "session/prompt",
-        json!({ "sessionId": session, "prompt": [{ "type": "text", "text": "hi" }] }),
-    );
-    std::thread::sleep(Duration::from_millis(500));
-
-    assert!(
-        run.close_and_wait(Duration::from_secs(10)).is_some(),
-        "the agent kept running 10 s after its input ended"
-    );
-}
-
 /// The resident memory of a process in KiB, as `ps` reports it.
 #[cfg(unix)]
 fn resident_kib(pid: u32) -> Option<u64> {

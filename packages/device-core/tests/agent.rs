@@ -468,6 +468,10 @@ fn only_the_allow_option_is_approval() {
         Outcome::Reject
     );
     assert_eq!(
+        read_outcome(&json!({ "result": {} }), "allow"),
+        Outcome::Reject
+    );
+    assert_eq!(
         read_outcome(&answer(json!({ "outcome": "cancelled" })), "allow"),
         Outcome::Cancelled
     );
