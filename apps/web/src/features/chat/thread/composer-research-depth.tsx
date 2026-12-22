@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import { Gauge } from "lucide-react";
 import type { FC } from "react";
 

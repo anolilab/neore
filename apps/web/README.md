@@ -66,7 +66,7 @@ Notes that bite:
   nothing about the client bundle.
 - The first `.global()` D1 access in a backend isolate costs about 3 s, so the
   first request after a restart is slow.
-- `postinstall` runs `wrangler types` and `fumadocs-mdx`; do not commit
+- `postinstall` runs `wrangler types`; do not commit
   `worker-configuration.d.ts` churn.
 
 ## Test and lint

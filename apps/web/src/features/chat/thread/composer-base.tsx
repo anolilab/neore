@@ -8,7 +8,7 @@
  */
 
 import cn from "@neore/ui/utils/cn";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
 import { useImperativeHandle, useRef } from "react";

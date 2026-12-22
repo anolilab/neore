@@ -165,12 +165,12 @@ describe(createAuthTokenSync, () => {
         expect(setAuthToken.mock.calls).toEqual([]);
 
         sync.start("user-2");
-        expect(setAuthToken.mock.calls).toEqual([[null]]);
+        expect(setAuthToken.mock.calls).toEqual([[null, null]]);
         await vi.advanceTimersByTimeAsync(0);
         expect(setAuthToken).toHaveBeenLastCalledWith(jwt(600, "user-2"), "user-2");
 
         sync.signOut();
-        expect(setAuthToken).toHaveBeenLastCalledWith(null);
+        expect(setAuthToken).toHaveBeenLastCalledWith(null, null);
     });
 
     it("keeps the bearer a loop installed for another account when that account's own session starts", async () => {
@@ -184,7 +184,7 @@ describe(createAuthTokenSync, () => {
         stop();
         sync.start("user-2");
 
-        expect(setAuthToken).not.toHaveBeenCalledWith(null);
+        expect(setAuthToken).not.toHaveBeenCalledWith(null, null);
     });
 
     it("stops the running loop on sign-out, so a refresh never reinstalls the bearer while the grant is still stored", async () => {
@@ -198,7 +198,7 @@ describe(createAuthTokenSync, () => {
         await vi.advanceTimersByTimeAsync(600_000);
 
         expect(getToken).toHaveBeenCalledTimes(1);
-        expect(setAuthToken).toHaveBeenLastCalledWith(null);
+        expect(setAuthToken).toHaveBeenLastCalledWith(null, null);
     });
 
     it("suspends without clearing the bearer, then clears it on finish", async () => {
@@ -213,10 +213,10 @@ describe(createAuthTokenSync, () => {
 
         await vi.advanceTimersByTimeAsync(600_000);
         expect(getToken).toHaveBeenCalledTimes(1);
-        expect(setAuthToken).not.toHaveBeenCalledWith(null);
+        expect(setAuthToken).not.toHaveBeenCalledWith(null, null);
 
         suspended.finish();
-        expect(setAuthToken).toHaveBeenLastCalledWith(null);
+        expect(setAuthToken).toHaveBeenLastCalledWith(null, null);
     });
 
     it("restarts the loop for the same user on restore, keeping the bearer", async () => {
@@ -231,7 +231,7 @@ describe(createAuthTokenSync, () => {
         await vi.advanceTimersByTimeAsync(0);
 
         expect(getToken).toHaveBeenCalledTimes(2);
-        expect(setAuthToken).not.toHaveBeenCalledWith(null);
+        expect(setAuthToken).not.toHaveBeenCalledWith(null, null);
         expect(setAuthToken).toHaveBeenLastCalledWith(jwt(600), "user-1");
 
         // The session's own stop still ends the restored loop.

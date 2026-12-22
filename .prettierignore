@@ -23,7 +23,6 @@ backend/lunora-bindings.json
 # the working tree, so a local `pnpm test:e2e` would otherwise fail the lint.
 **/e2e/.results/
 **/.alchemy/
-**/.source/
 **/.eslint.cache.json
 
 # Lingui-compiled message catalogues. Minified single-line output carrying an

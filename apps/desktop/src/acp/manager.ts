@@ -1395,7 +1395,11 @@ export class AcpManager {
     }
 
     private changed(): void {
-        this.changeTimer ??= setTimeout(() => {
+        if (this.changeTimer !== undefined) {
+            return;
+        }
+
+        this.changeTimer = setTimeout(() => {
             this.changeTimer = undefined;
             this.options.onChange();
         }, CHANGE_INTERVAL_MS);

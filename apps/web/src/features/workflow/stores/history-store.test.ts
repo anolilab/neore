@@ -1,3 +1,4 @@
+import { NodeChangeset } from "@xyflow/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { WorkflowContent, WorkflowNode } from "../types";
@@ -29,7 +30,7 @@ const content = (...nodes: WorkflowNode[]): WorkflowContent => {
 };
 
 const moveNode = (x: number): void => {
-    useWorkflowStore.getState().onNodesChange([{ dragging: true, id: "a", position: { x, y: 0 }, type: "position" }]);
+    useWorkflowStore.getState().onNodesChange(new NodeChangeset([{ dragging: true, id: "a", position: { x, y: 0 }, type: "position" }]));
 };
 
 const positionOf = (id: string): number | undefined => useWorkflowStore.getState().nodes.find((n) => n.id === id)?.position.x;
@@ -57,7 +58,7 @@ describe("workflow history recording", () => {
             vi.advanceTimersByTime(50);
         }
 
-        useWorkflowStore.getState().onNodesChange([{ dragging: false, id: "a", type: "position" }]);
+        useWorkflowStore.getState().onNodesChange(new NodeChangeset([{ dragging: false, id: "a", type: "position" }]));
         vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS);
 
         expect(useHistoryStore.getState().entries).toHaveLength(2);
@@ -72,14 +73,14 @@ describe("workflow history recording", () => {
         moveNode(10);
         vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS * 3);
         moveNode(40);
-        useWorkflowStore.getState().onNodesChange([{ dragging: false, id: "a", type: "position" }]);
+        useWorkflowStore.getState().onNodesChange(new NodeChangeset([{ dragging: false, id: "a", type: "position" }]));
         vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS);
 
         expect(useHistoryStore.getState().entries).toHaveLength(2);
     });
 
     it("ignores select-only changes", () => {
-        useWorkflowStore.getState().onNodesChange([{ id: "a", selected: true, type: "select" }]);
+        useWorkflowStore.getState().onNodesChange(new NodeChangeset([{ id: "a", selected: true, type: "select" }]));
         vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS);
 
         expect(useHistoryStore.getState().entries).toHaveLength(0);

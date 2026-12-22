@@ -17,7 +17,7 @@
         "test:coverage": "vitest run --coverage --coverage.reporter=lcov --coverage.reporter=text-summary"
     },
     "dependencies": {
-        "@cloudflare/playwright": "^1.4.0",
+        "@cloudflare/playwright": "^1.5.0",
         "hono": "catalog:server",
         "parse5": "catalog:utils",
         "zod": "catalog:utils"

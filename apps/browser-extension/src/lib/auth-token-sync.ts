@@ -1,38 +1,10 @@
 import type { LunoraClient } from "@lunora/client";
-import { tokenSubject } from "@neore/client-runtime";
+import { installBearer } from "@neore/client-runtime";
 
 import { tokenExpiresAt } from "./access-token";
 
 /** Never refresh more often than this, whatever `exp` says. */
 export const MIN_REFRESH_DELAY_MS = 30_000;
-
-/**
- * Installs `token` under its own `sub`, the user id of the grant it was minted
- * for. Another account's token goes in under that account, so Lunora reads the
- * switch at once: it drops the writes queued under the old subject and the old
- * account's cached reads. Left without one, the old subject would stick to the
- * new token, and Lunora would hold the queue and suppress the cached reads until
- * a session read names the user.
- *
- * A `null` subject means nobody signed in to Lunora, so a token with no `sub`
- * (the backend mints none) is never given one: the bearer is cleared first,
- * which drops the sticky subject, and the token then goes in bare, keyed on its
- * own hash. Returns the subject it installed, `undefined` for a bare token.
- */
-const installBearer = (client: Pick<LunoraClient, "setAuthToken">, token: string): string | undefined => {
-    const sub = tokenSubject(token);
-
-    if (sub === null || sub === token) {
-        client.setAuthToken(null);
-        client.setAuthToken(token);
-
-        return undefined;
-    }
-
-    client.setAuthToken(token, sub);
-
-    return sub;
-};
 
 /**
  * Keeps `client`'s bearer in step with the stored grant until the returned stop
@@ -83,7 +55,8 @@ export const keepAuthToken = (
 
         const sub = installBearer(client, token);
 
-        if (sub !== undefined) {
+        // A token that names no user is keyed on itself, which is nobody to record.
+        if (sub !== null && sub !== token) {
             onInstall?.(sub);
         }
 
@@ -158,14 +131,14 @@ export const createAuthTokenSync = (
         generation += 1;
         stop();
         lastUserId = undefined;
-        client.setAuthToken(null);
+        client.setAuthToken(null, null);
     };
 
     return {
         signOut,
         start: (userId) => {
             if (lastUserId !== undefined && lastUserId !== userId) {
-                client.setAuthToken(null);
+                client.setAuthToken(null, null);
             }
 
             lastUserId = userId;
