@@ -126,6 +126,7 @@ import TurnStepAnnouncement from "./turn-step-announcement";
 import type { UploadWait } from "./upload-send-wait";
 import { settleUploadWait, startUploadWait } from "./upload-send-wait";
 import { useAttachmentExtraction } from "./use-attachment-extraction";
+import { useComposerSecretAttach } from "./use-composer-secret-attach";
 import { useComposerSecretGuard } from "./use-composer-secret-guard";
 import useNextPromptSuggestion from "./use-next-prompt-suggestion";
 import { usePasteGuard } from "./use-paste-guard";
@@ -249,6 +250,9 @@ const captureScreenOrReport = async (failedText: string): Promise<File | null> =
         return null;
     }
 };
+
+// The dialog is rarely opened: it stays out of the composer's own chunk.
+const AttachSecretDialog = lazy(async () => await import("./attach-secret-dialog"));
 
 const noopSubscribe = () => () => {};
 const getServerScreenCaptureSupport = () => false;
@@ -940,9 +944,18 @@ const ComposerInput = ({
         allow: allowSecretDraft,
         hasSecret,
         holdsSend: holdsSecretSend,
+        flaggedText: flaggedSecretText,
         notePaste: noteSecretPaste,
         remove: removeSecret,
     } = useComposerSecretGuard({ setText, text });
+    const {
+        close: closeAttachSecret,
+        isEnabled: canAttachSecret,
+        open: attachSecret,
+        openEmpty: openAttachSecret,
+        openFromDraft: saveFlaggedSecret,
+        saved: secretAttached,
+    } = useComposerSecretAttach({ flaggedText: flaggedSecretText, setText });
     // Ctrl+R opens the search over the person's sent prompts (`composer-prompt-search.tsx`). Only a thread composer has one.
     // The chat the search was opened in; `null` while it is closed. It belongs to that chat: the composer stays mounted when
     // another chat opens, and a pick must not land in that chat's draft.
@@ -2721,6 +2734,7 @@ const ComposerInput = ({
                 nextPromptSuggestion={compact || !suggestPrompt ? null : nextPromptSuggestion}
                 onAddAttachment={compact ? undefined : handleAddAttachment}
                 onAttachDraftAsFile={draftFitsFile ? handleAttachDraftAsFile : undefined}
+                onAttachSecret={compact || !canAttachSecret ? undefined : openAttachSecret}
                 onCancel={handleCancel}
                 onCaptureScreen={compact || !canCaptureScreen ? undefined : handleCaptureScreen}
                 onChange={handleTextChange}
@@ -2739,10 +2753,32 @@ const ComposerInput = ({
                 placeholder={placeholder ?? t`Type your message...`}
                 ref={inputAreaRef}
                 requestCompletion={compact ? undefined : requestCompletion}
-                secretNotice={hasSecret ? <ComposerSecretNotice onRemove={removeSecret} onSendAnyway={handleSendSecretAnyway} /> : undefined}
+                secretNotice={
+                    hasSecret ? (
+                        <ComposerSecretNotice
+                            onRemove={removeSecret}
+                            onSave={canAttachSecret ? saveFlaggedSecret : undefined}
+                            onSendAnyway={handleSendSecretAnyway}
+                        />
+                    ) : undefined
+                }
                 tooLongForFile={!draftFitsFile}
                 value={text}
             />
+
+            {attachSecret && (
+                <Suspense fallback={null}>
+                    <AttachSecretDialog
+                        initialValue={attachSecret.secret}
+                        onOpenChange={(isOpen) => {
+                            if (!isOpen) {
+                                closeAttachSecret();
+                            }
+                        }}
+                        onSaved={secretAttached}
+                    />
+                </Suspense>
+            )}
 
             {/* Drag overlay */}
             {isDragging && (
