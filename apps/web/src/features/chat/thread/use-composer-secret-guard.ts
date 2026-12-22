@@ -6,6 +6,9 @@ import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 
 export const SECRET_GUARD_FLAG = "composer-secret-guard";
 
+/** The button that was held: "Send anyway" does what that press would have done. A plain send is `undefined`. */
+export type HeldPress = "queue" | "steer" | undefined;
+
 interface ComposerSecretGuardOptions {
     /** Replaces the draft. */
     setText: (text: string) => void;
@@ -21,32 +24,38 @@ interface ComposerSecretGuardOptions {
  */
 export const useComposerSecretGuard = ({ setText, text }: ComposerSecretGuardOptions) => {
     const isEnabled = useFeatureFlagEnabled(SECRET_GUARD_FLAG) === true;
-    // The draft is looked at only once a paste or a send has found something, and only while it is not empty, so a plain draft
-    // is never scanned as it is typed.
+    // The draft is looked at only once a paste or a send has found something, so a plain draft is never scanned as it is typed.
+    // It stops being looked at once what was found is gone (removed, or the draft emptied).
     const [isWatching, setIsWatching] = useState(false);
-    const noted = useRef<string | null>(null);
+    const noted = useRef<{ draft: string; press: HeldPress } | null>(null);
+    const hasFoundSecret = useRef(false);
     const watched = useDeferredValue(text);
-    const spans = useMemo(() => (isEnabled && isWatching ? secretSpans(watched) : []), [isEnabled, isWatching, watched]);
+    const spans = useMemo(() => (isEnabled && isWatching && watched.length <= MAX_PROMPT_CHARS ? secretSpans(watched) : []), [isEnabled, isWatching, watched]);
 
-    // An edit makes a new draft: what was noted about the old one no longer holds, and an empty composer is done being watched.
+    // An edit makes a new draft: what was noted about the old one no longer holds.
     useEffect(() => {
-        if (noted.current !== text) {
+        if (noted.current?.draft !== text) {
             noted.current = null;
-        }
-
-        if (text === "") {
-            setIsWatching(false);
         }
     }, [text]);
 
+    useEffect(() => {
+        if (spans.length > 0) {
+            hasFoundSecret.current = true;
+        } else if (isWatching && (text === "" || (hasFoundSecret.current && watched === text))) {
+            hasFoundSecret.current = false;
+            setIsWatching(false);
+        }
+    }, [isWatching, spans, text, watched]);
+
     /** True when `draft` must not go out yet: it looks like a secret and the person has not been told about this draft. */
     const holdsSend = useCallback(
-        (draft: string): boolean => {
-            if (!isEnabled || noted.current === draft || secretSpans(draft).length === 0) {
+        (draft: string, press?: HeldPress): boolean => {
+            if (!isEnabled || noted.current?.draft === draft || secretSpans(draft).length === 0) {
                 return false;
             }
 
-            noted.current = draft;
+            noted.current = { draft, press };
             setIsWatching(true);
 
             return true;
@@ -64,9 +73,13 @@ export const useComposerSecretGuard = ({ setText, text }: ComposerSecretGuardOpt
         [isEnabled],
     );
 
-    /** Marks `draft` as one the person chose to send as it is. */
-    const allow = useCallback((draft: string): void => {
-        noted.current = draft;
+    /** Marks `draft` as the person's choice to send as it is, and returns the press that was held for it. */
+    const allow = useCallback((draft: string): HeldPress => {
+        const press = noted.current?.draft === draft ? noted.current.press : undefined;
+
+        noted.current = { draft, press };
+
+        return press;
     }, []);
 
     // Read again from the draft as it is now: the watched copy can be a keystroke behind.

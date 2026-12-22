@@ -73,8 +73,10 @@ const FALSE_POSITIVES: ReadonlyArray<[string, string]> = [
 
 describe("the false-positive and true-positive table", () => {
     it.each(TRUE_POSITIVES)("flags %s", (_label, text) => {
-        expect(containsSecret(text)).toBe(true);
-        expect(secretSpans(text).length).toBeGreaterThan(0);
+        const spans = secretSpans(text);
+
+        expect(spans.length).toBeGreaterThan(0);
+        expect(containsSecret(removeSecretSpans(text, spans))).toBe(false);
     });
 
     it.each(FALSE_POSITIVES)("leaves %s alone", (_label, text) => {
@@ -92,12 +94,12 @@ describe("secretSpans", () => {
         expect(removeSecretSpans(text, spans)).toBe("use for staging");
     });
 
-    it("finds each of two keys", () => {
+    it("takes two keys on one line, and the text between them with them", () => {
         const first = join("sk", "-", randomLike(40));
         const second = join("gh", "p_", randomLike(36));
         const text = `a ${first}, b ${second}`;
 
-        expect(secretSpans(text)).toHaveLength(2);
+        expect(secretSpans(text)).toHaveLength(1);
         const removed = removeSecretSpans(text, secretSpans(text));
 
         expect(removed).not.toContain(first);
@@ -124,6 +126,18 @@ describe("secretSpans", () => {
         const removed = removeSecretSpans(text, secretSpans(text));
 
         expect(containsSecret(removed)).toBe(false);
+    });
+
+    it.each([
+        ["a value the detector reads to the end of its clause", join("DB_PASS", "WORD=", "correct horse battery staple")],
+        ["the same inside a sentence", join("set WIFI_PASS", "WORD=", "correct horse battery staple to the park tonight")],
+        ["a quoted key holding several words", join("api_", 'key="', "correct horse battery staple", '"')],
+    ])("takes all of %s", (_label, text) => {
+        const removed = removeSecretSpans(text, secretSpans(text));
+
+        for (const word of ["correct", "horse", "battery", "staple"]) {
+            expect(removed).not.toContain(word);
+        }
     });
 
     it("keeps an inline image beside a key", () => {

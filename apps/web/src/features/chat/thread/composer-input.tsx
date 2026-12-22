@@ -28,7 +28,6 @@ import { AlertTriangleIcon, EditIcon, InfoIcon, XIcon } from "lucide-react";
 import type { ChangeEvent, DragEvent, FC } from "react";
 import { memo, startTransition, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { useOpenSettings } from "@/components/settings/settings-link";
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import useInviteOnly from "@/features/auth/hooks/use-invite-only";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
@@ -852,7 +851,6 @@ const ComposerInput = ({
         notePaste: noteSecretPaste,
         remove: removeSecret,
     } = useComposerSecretGuard({ setText, text });
-    const openSettings = useOpenSettings();
     // Ctrl+R opens the search over the person's sent prompts (`composer-prompt-search.tsx`). Only a thread composer has one.
     // The chat the search was opened in; `null` while it is closed. It belongs to that chat: the composer stays mounted when
     // another chat opens, and a pick must not land in that chat's draft.
@@ -1498,7 +1496,7 @@ const ComposerInput = ({
         }
 
         // A draft that looks like a secret waits for the person's answer first, as a send does.
-        if (holdsSecretSend(steerText)) {
+        if (holdsSecretSend(steerText, "steer")) {
             return;
         }
 
@@ -1595,7 +1593,7 @@ const ComposerInput = ({
             }
 
             // A draft that looks like a secret is held once, with the choices under the input; the same draft goes on the next press.
-            if (holdsSecretSend(draftText)) {
+            if (holdsSecretSend(draftText, explicitQueue === true ? "queue" : undefined)) {
                 return false;
             }
 
@@ -1854,11 +1852,16 @@ const ComposerInput = ({
         ],
     );
 
-    // "Send anyway" on the secret notice: this draft is marked as the person's choice, so the send that follows goes out.
+    // "Send anyway" on the secret notice: this draft is marked as the person's choice, and the press that was held goes out as it was.
     const handleSendSecretAnyway = useCallback((): void => {
-        allowSecretDraft(useChatUIStore.getState().composerText);
-        handleSubmit();
-    }, [allowSecretDraft, handleSubmit]);
+        const press = allowSecretDraft(useChatUIStore.getState().composerText);
+
+        if (press === "steer") {
+            handleSteer();
+        } else {
+            handleSubmit(press === "queue");
+        }
+    }, [allowSecretDraft, handleSteer, handleSubmit]);
 
     // The queue button queues explicitly: it never takes the default steer.
     const queueMessage = useCallback((): void => {
@@ -2596,11 +2599,7 @@ const ComposerInput = ({
                 placeholder={placeholder ?? t`Type your message...`}
                 ref={inputAreaRef}
                 requestCompletion={compact ? undefined : requestCompletion}
-                secretNotice={
-                    hasSecret ? (
-                        <ComposerSecretNotice onRemove={removeSecret} onSave={() => openSettings("chat-api-keys")} onSendAnyway={handleSendSecretAnyway} />
-                    ) : undefined
-                }
+                secretNotice={hasSecret ? <ComposerSecretNotice onRemove={removeSecret} onSendAnyway={handleSendSecretAnyway} /> : undefined}
                 tooLongForFile={!draftFitsFile}
                 value={text}
             />

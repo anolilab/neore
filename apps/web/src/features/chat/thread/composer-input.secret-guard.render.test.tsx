@@ -9,16 +9,23 @@ import { useImperativeHandle } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 
 import type { ComposerInputAreaRef } from "./composer-input-area";
 
 const harness = vi.hoisted(() => {
     return {
         flag: true as boolean | undefined,
+        followUpSteer: false,
+        isStreaming: false,
         openSettings: vi.fn(),
+        /** The runner's report: `steer` gives the composer its steer control. */
+        runner: null as unknown,
         sendMessage: vi.fn(async () => undefined),
         showError: vi.fn(),
         showInfo: vi.fn(),
+        sseStreamState: null as string | null,
+        threadId: undefined as string | undefined,
     };
 });
 
@@ -72,9 +79,9 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
         useChatActions: () => {
             return { cancelStream: vi.fn(), jwtToken: "", sendMessage: harness.sendMessage };
         },
-        useChatIsRunning: () => false,
+        useChatIsRunning: () => harness.isStreaming,
         useChatIsStreaming: () => {
-            return { isStreaming: false, sseStreamState: null };
+            return { isStreaming: harness.isStreaming, sseStreamState: harness.sseStreamState };
         },
         useChatLunora: () => {
             return {};
@@ -83,7 +90,7 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
             return { isStreaming: false, messages: [], messagesStatus: "loaded" };
         },
         useChatThread: () => {
-            return { isNewThread: true, threadId: undefined };
+            return { isNewThread: harness.threadId === undefined, threadId: harness.threadId };
         },
     };
 });
@@ -105,7 +112,15 @@ vi.mock("@/features/chat/core/hooks/use-comparison-chat", () => {
 });
 
 vi.mock("@/features/chat/core/hooks/use-runner-capabilities", () => {
-    return { default: () => null };
+    return { default: () => harness.runner };
+});
+
+vi.mock("@/features/auth/hooks/use-user-settings", () => {
+    return {
+        useUserSettings: () => {
+            return { data: harness.followUpSteer ? { followUpSteer: true } : null };
+        },
+    };
 });
 
 vi.mock("@/lib/auth/server-functions", () => {
@@ -143,11 +158,15 @@ vi.mock("./composer-tiptap/use-composer-autocomplete", () => {
 // The input row stands in with its contract: a send control, a paste control that hands the composer a clipboard, and the notice slot.
 const InputArea = ({
     onPaste,
+    onQueue,
+    onSteer,
     onSubmit,
     ref,
     secretNotice,
 }: {
     onPaste?: (event: unknown) => void;
+    onQueue?: () => void;
+    onSteer?: () => void;
     onSubmit: () => void;
     ref?: Ref<ComposerInputAreaRef>;
     secretNotice?: ReactNode;
@@ -169,6 +188,16 @@ const InputArea = ({
             <button onClick={onSubmit} type="button">
                 Send
             </button>
+            {onQueue && (
+                <button onClick={onQueue} type="button">
+                    Queue
+                </button>
+            )}
+            {onSteer && (
+                <button onClick={onSteer} type="button">
+                    Steer
+                </button>
+            )}
             <button onClick={() => paste(useChatUIStore.getState().composerText)} type="button">
                 Paste the draft
             </button>
@@ -347,5 +376,55 @@ describe("ComposerInput with a secret in the draft", () => {
         pressSend();
 
         expect(harness.sendMessage).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("ComposerInput with a secret in the draft while a reply streams", () => {
+    beforeEach(() => {
+        harness.flag = true;
+        harness.isStreaming = true;
+        harness.sseStreamState = "stream-1";
+        harness.threadId = "thread-1";
+        harness.runner = { groups: { turns: { followUp: { kind: "steer" } } } };
+        usePromptQueueStore.setState({ offlineHolds: {}, queues: {} });
+        useChatUIStore.getState().setComposerText(SECRET_DRAFT);
+    });
+
+    afterEach(() => {
+        harness.followUpSteer = false;
+        harness.isStreaming = false;
+        harness.runner = null;
+        harness.sseStreamState = null;
+        harness.threadId = undefined;
+        useChatUIStore.getState().clearComposer();
+        vi.clearAllMocks();
+    });
+
+    const queued = () => usePromptQueueStore.getState().queues["thread-1"]?.items ?? [];
+
+    it("holds the steer button, and Send anyway steers", () => {
+        renderComposer();
+        fireEvent.click(screen.getByRole("button", { name: "Steer" }));
+
+        expect(queued()).toHaveLength(0);
+        expect(screen.getByRole("alert")).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "Send anyway" }));
+
+        expect(queued()).toHaveLength(1);
+        expect(queued()[0]).toMatchObject({ steer: { pending: true, streamId: "stream-1" } });
+    });
+
+    it("holds the queue button, and Send anyway queues without steering even when steering is the default", () => {
+        harness.followUpSteer = true;
+        renderComposer();
+        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+
+        expect(queued()).toHaveLength(0);
+
+        fireEvent.click(screen.getByRole("button", { name: "Send anyway" }));
+
+        expect(queued()).toHaveLength(1);
+        expect(queued()[0]?.steer).toBeUndefined();
     });
 });
