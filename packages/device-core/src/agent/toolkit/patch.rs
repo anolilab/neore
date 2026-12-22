@@ -30,9 +30,6 @@ const WHOLE_BYTES: usize = 4 * 1024;
 /// The most of a new file's text shown when it is too large to show whole.
 const NEW_FILE_SHOWN_BYTES: usize = 4 * 1024;
 
-/// Whether this platform's usual volume has one file for `A.txt` and `a.txt` (as `protect.rs` judges names).
-const FOLDS_CASE: bool = cfg!(any(windows, target_os = "macos"));
-
 /// What two paths are compared by to tell whether a patch names one file twice.
 fn name_key(path: &Path, fold: bool) -> String {
     let text = path.to_string_lossy();
@@ -217,7 +214,7 @@ impl Toolkit {
             .map(|(raw, body)| {
                 let file = self.plan_one(ctx, &cwd, raw, &body).and_then(|file| {
                     // Two names for one file would make the second change start from text the first has not written.
-                    let key = name_key(&file.change.path, FOLDS_CASE);
+                    let key = name_key(&file.change.path, fs::FOLDS_CASE);
 
                     if seen.contains(&key) {
                         return Err(format!(

@@ -20,9 +20,7 @@ use serde::Serialize;
 
 use crate::fs;
 use crate::media::{self, Kind as MediaKind};
-use crate::secret_names::is_secret_name;
-#[cfg(windows)]
-use crate::secret_names::is_secret_path;
+use crate::secret_names::{is_secret_name, is_secret_path};
 
 /// The longest relative path taken, in bytes.
 pub const MAX_PATH_BYTES: usize = 1024;
@@ -217,26 +215,6 @@ fn open_error(error: &std::io::Error) -> Reason {
     }
 }
 
-/// Whether the file the open handle really is sits under a secret name. Windows opens `CREDEN~1.JSO` and `GIT~1` through the
-/// short names of NTFS, which the request's own text does not show: the real path of the handle does. A path that cannot be read
-/// or does not lie under the root counts as secret. Elsewhere the names a request spells are the names the walk opened.
-#[cfg(windows)]
-fn names_a_secret(file: &File, roots: &[PathBuf]) -> bool {
-    let Ok(real) = fs::handle_path(file) else {
-        return true;
-    };
-    let Some(below) = roots.iter().find_map(|root| real.strip_prefix(root).ok()) else {
-        return true;
-    };
-
-    is_secret_path(&below.to_string_lossy().replace('\\', "/"))
-}
-
-#[cfg(not(windows))]
-fn names_a_secret(_file: &File, _roots: &[PathBuf]) -> bool {
-    false
-}
-
 /// One page of the folder at `rel` (`""` is the root), name-sorted, after the name `after`.
 pub fn list(root: &Path, rel: &str, after: Option<&str>, limit: usize) -> Result<ListPage, Reason> {
     let (roots, path) = locate(root, rel)?;
@@ -291,24 +269,18 @@ fn read_checked(root: &Path, rel: &str) -> Result<FileRead, Reason> {
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or(Reason::Path)?;
-    let mut file = fs::open_confined(&roots, &path).map_err(|error| open_error(&error))?;
-    let meta = file.metadata().map_err(|_| Reason::Unreadable)?;
-
-    if !meta.is_file() {
-        return Err(Reason::Unreadable);
-    }
-
     // A hard link to a file outside the folder, or to a key file, passes the name lists and the link-free walk, and only the
-    // count of names on the open handle shows it. A count that cannot be read is not "one".
-    if fs::file_has_other_names(&file).unwrap_or(true) {
-        return Err(Reason::HardLinked);
-    }
-
-    if names_a_secret(&file, &roots) {
-        return Err(Reason::Secret);
-    }
-
-    let size = meta.len();
+    // count of names on the open handle shows it; on Windows its real path is judged against the secret list too.
+    let mut file = fs::open_regular(&roots, &path, &|below| {
+        is_secret_path(&below.to_string_lossy().replace('\\', "/"))
+    })
+    .map_err(|refusal| match refusal {
+        fs::Refusal::Open(error) => open_error(&error),
+        fs::Refusal::NotAFile => Reason::Unreadable,
+        fs::Refusal::HardLinked => Reason::HardLinked,
+        fs::Refusal::Closed => Reason::Secret,
+    })?;
+    let size = file.metadata().map_err(|_| Reason::Unreadable)?.len();
     let mut bytes = Vec::new();
 
     read_more(&mut file, &mut bytes, HEAD_BYTES as u64).map_err(|_| Reason::Unreadable)?;

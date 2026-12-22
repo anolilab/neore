@@ -221,6 +221,17 @@ pub fn looks_secret(path: &std::path::Path) -> bool {
         || inside(".gnupg")
 }
 
+/// Whether a path BELOW an approved folder is one the search tools never open or list: any segment on the files view's
+/// list of credential names (`.git` too, which `read_file` reads but a search has no business in), or a path
+/// [`looks_secret`] asks about. Judged below the folder, so a project that lives under a folder with such a name
+/// (`~/gcloud/app`) can still be searched; the question for the folder itself is the caller's.
+pub fn closed_to_search(below: &std::path::Path) -> bool {
+    below
+        .components()
+        .any(|part| crate::secret_names::is_secret_name(&part.as_os_str().to_string_lossy()))
+        || looks_secret(below)
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Cursor;

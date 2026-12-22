@@ -7,9 +7,10 @@
  * reference answer read it (the agent's write tool refuses to replace a file it has not read) and write the answer over it, and
  * finally say it is done. The task's own check then decides whether the run succeeded, as for a live agent.
  *
- * When the agent offers `apply_patch` (the `s4a` arm, `arms.ts`) the script uses it instead: after the look and the command, ONE patch that
- * changes every file of the reference answer (a file of the working copy as a whole-text replacement, a new file as its content), with no
- * read first. So the arm's tool is run for real, and the same check decides.
+ * When the agent offers `apply_patch` (the `s4a` arm, `arms.ts`) the script uses the arm's tools instead: a file-name search for the look
+ * (`find_files`), the command, a text search for a line of a file of the working copy (`search`; the first file the patch changes, else
+ * the first file with such a line), then ONE patch that changes every file of the reference answer (a file of the working copy as a whole-text replacement, a new
+ * file as its content), with no read first. So the arm's tools are run for real, and the same check decides.
  *
  * Each run has its own address (`/run/<n>/v1`), which is how one server serves a task per run. The script is stateless: the step is how many
  * tool results the conversation holds, so a retried request is answered the same way.
@@ -33,7 +34,7 @@ export const SCRIPTED_COMMAND = "echo neore-eval-scripted";
 export interface ScriptedStep {
     arguments: Record<string, unknown>;
     /** The tool to call; `shell` is whichever command tool the request offers (`bash`, or `powershell` on Windows). */
-    tool: "apply_patch" | "list" | "read_file" | "shell" | "write_file";
+    tool: "apply_patch" | "find_files" | "list" | "read_file" | "search" | "shell" | "write_file";
 }
 
 /** What the server saw of one request, for a test to check. */
@@ -85,12 +86,18 @@ export const scriptOf = (task: EvalTask): ScriptedStep[] => {
 
 type PatchChange = { content: string; path: string } | { edits: { new_string: string; old_string: string }[]; path: string };
 
-/** The patch tool's name, as the agent offers it. */
+/** The names of the tools the `s4a` arm adds, as the agent offers them (`arms.ts` declares the same list). */
 export const PATCH_TOOL = "apply_patch";
+export const SEARCH_TOOL = "search";
+export const FIND_TOOL = "find_files";
+
+/** A line of `text` the search can look for: the first one with something in it, not too short to be the only hit and not too long to quote. */
+const searchableLine = (text: string): string | undefined => text.split("\n").map((line) => line.trim()).find((line) => line.length >= 6 && line.length <= 80);
 
 /**
- * The script of a task for an agent that offers `apply_patch`: the look, the command, and one patch with a change for each file of the
- * reference answer that differs from the working copy. A file the copy has is replaced by naming its whole text; one it lacks is created.
+ * The script of a task for an agent that offers the `s4a` arm's tools: the look, the command, a search for a line of a file the patch
+ * changes, and one patch with a change for each file of the reference answer that differs from the working copy. A file the copy has is
+ * replaced by naming its whole text; one it lacks is created.
  */
 export const patchScriptOf = (task: EvalTask, workdir: string): ScriptedStep[] => {
     const solution = path.join(task.dir, "solution");
@@ -107,7 +114,15 @@ export const patchScriptOf = (task: EvalTask, workdir: string): ScriptedStep[] =
         return current === wanted ? [] : [{ edits: [{ new_string: wanted, old_string: current }], path: file }];
     });
 
-    return [{ arguments: {}, tool: "list" }, { arguments: { command: SCRIPTED_COMMAND }, tool: "shell" }, ...(changes.length === 0 ? [] : [{ arguments: { changes }, tool: PATCH_TOOL } as const])];
+    const changed = changes.filter((change): change is Extract<PatchChange, { edits: unknown }> => "edits" in change).map((change) => change.path);
+    const line = [...changed, ...filesUnder(workdir).filter((file) => !file.startsWith("."))].map((file) => searchableLine(readFileSync(path.join(workdir, file), "utf8"))).find((found) => found !== undefined);
+
+    return [
+        { arguments: { pattern: "*" }, tool: FIND_TOOL },
+        { arguments: { command: SCRIPTED_COMMAND }, tool: "shell" },
+        { arguments: { pattern: line ?? "" }, tool: SEARCH_TOOL },
+        ...(changes.length === 0 ? [] : [{ arguments: { changes }, tool: PATCH_TOOL } as const]),
+    ];
 };
 
 interface ChatMessage {

@@ -23,7 +23,7 @@ import { defaultHostBundle, hostBundleFrom, loadAddonCore } from "./first-party"
 import type { AgentFacts } from "./runner";
 import { runEval } from "./runner";
 import type { ListedModel, ScriptedModel } from "./scripted-model";
-import { COMPLETION_TOKENS, PATCH_TOOL, PROMPT_TOKENS_BASE, PROMPT_TOKENS_STEP, scriptOf } from "./scripted-model";
+import { COMPLETION_TOKENS, FIND_TOOL, PATCH_TOOL, PROMPT_TOKENS_BASE, PROMPT_TOKENS_STEP, scriptOf, SEARCH_TOOL } from "./scripted-model";
 import { loadTasks, tasksOfSet } from "./tasks";
 import { required } from "./test-support";
 import { toolProblem } from "./workspace";
@@ -271,10 +271,15 @@ describe("the real start path", () => {
     );
 });
 
+/** What `find_files` and `search` answer when they found something (`device-core/src/agent/toolkit/search.rs`). */
+const FILES_FOUND = /^\d+ file\(s\)\n/u;
+const MATCHES_FOUND = /^[1-9]\d* match\(es\) in \d+ file\(s\)\n/u;
+const ARM_TOOLS = [PATCH_TOOL, SEARCH_TOOL, FIND_TOOL];
+
 describe("the s4a arm against the real agent", () => {
     const runnable = tasksOfSet(loadTasks(), "s4a").filter((entry) => toolProblem(entry) === undefined);
 
-    it.skipIf(why !== undefined)(`offers apply_patch only with the arm on, and the scripted patch passes the checks of the tagged tasks in fewer calls${skipped}`, async () => {
+    it.skipIf(why !== undefined)(`offers apply_patch, search and find_files only with the arm on, and the scripted patch passes the checks of the tagged tasks in fewer calls${skipped}`, async () => {
         const seen: Record<"off" | "on", ScriptedModel[]> = { off: [], on: [] };
         const options = { allowUnconfined: unconfinedOk, key: PLANTED };
         const off = dryFirstPartyArm({
@@ -303,12 +308,18 @@ describe("the s4a arm against the real agent", () => {
         const withoutArm = toolsOf(seen.off);
         const withArm = toolsOf(seen.on);
 
-        // Off: the five tools, exactly (the shell tool is `bash` or `powershell`), and none of the patch.
+        // Off: the five tools, exactly (the shell tool is `bash` or `powershell`), and none of the arm's.
         expect(withoutArm.length).toBeGreaterThan(0);
-        expect(withoutArm.every((tools) => tools.length === 5 && !tools.includes(PATCH_TOOL))).toBe(true);
-        // On: the same five and the patch.
-        expect(withArm.every((tools) => tools.length === 6 && tools.includes(PATCH_TOOL))).toBe(true);
-        expect(seen.on.flatMap((model) => model.requests()).some((request) => request.toolResults.some((result) => result.includes("applied ")))).toBe(true);
+        expect(withoutArm.every((tools) => tools.length === 5 && ARM_TOOLS.every((tool) => !tools.includes(tool)))).toBe(true);
+        // On: the same five and the arm's three.
+        expect(withArm.every((tools) => tools.length === 8 && ARM_TOOLS.every((tool) => tools.includes(tool)))).toBe(true);
+
+        // The arm's tools ran and gave real answers, not refusals: files found, matches found, files changed.
+        const results = seen.on.flatMap((model) => model.requests()).flatMap((request) => request.toolResults);
+
+        expect(results.some((result) => FILES_FOUND.test(result))).toBe(true);
+        expect(results.some((result) => MATCHES_FOUND.test(result))).toBe(true);
+        expect(results.some((result) => result.includes("applied "))).toBe(true);
 
         const turns = (arm: string): number => records.filter((record) => record.arm === arm).reduce((sum, record) => sum + record.turns, 0);
 

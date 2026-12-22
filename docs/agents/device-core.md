@@ -342,3 +342,36 @@ name in another folder is never removed). A name taken since the check is not re
 in the middle leaves the files written so far (no journal); a file is emptied before it is written, so a disk that also fails the
 restore can lose it (the reply then names the files that could not be put back); a file another process changes between the check
 and the write is overwritten; planning a patch (up to 50 files) runs on the thread that serves the protocol, so a cancel waits for it.
+
+## The `search` and `find_files` tools
+
+Same arm (`s4a`), in `toolkit/search.rs`, with the `.gitignore` subset in `toolkit/gitignore.rs`. Both run in the process (no shell, no
+program the platform may lack), reach only the approved folders and never follow a link: one walk through `fs::dir_entries`, then,
+for `search`, `fs::open_regular`, the gate the files view uses too (a regular file with one name, and on Windows a real path that is
+not closed, so a short name or a link cannot hide a secret-looking file). Neither records a read, so a file found by a search is still
+one `write_file` wants `read_file` for.
+
+**What a search never opens or lists**: a name or a path `closed_to_search` (`agent/secrets.rs`: the files view's credential names,
+`.git` included, and `looks_secret`), judged below the approved folder, and counted in the reply, never named. A folder that itself
+looks secret (an approved folder at or under `.ssh`, `.aws`, `.gnupg` or `gcloud`) is asked about once per call, as `read_file`
+asks about a path (`Toolkit::search_asks`), not refused: a project under a folder called `gcloud` works after the question. A start
+path that is below the approved folder and closed is refused. A matched line is scrubbed of held keys before it is cut to its width.
+
+**Bounds**, all stated in the reply when they ended it, every one that applied (a skipped deep folder does not hide that the count
+limit was also reached): matches or paths (50 by default, 200 at most), 16 KiB of reply (the byte limit is worded apart from the
+count limit), 20,000 entries (a folder cut by it lists in the volume's own order, so the reply says the listing is incomplete),
+24 folder levels (one folder is passed over, its siblings are not), 5 seconds and the cancel flag (also inside rule matching). A
+file over 1 MiB, or with a NUL anywhere in it, is counted as binary.
+
+**`.gitignore`** is read through the confined open (a link is not followed; text that is not UTF-8 is read lossily; a file over 256 KiB
+is read to its last whole line) and matched by a hand-written subset (`!`, anchored and folder-only patterns, `*`, `?`, `[..]`, `**`,
+nested files and the files of the folders above the start); `.git/info/exclude` and the global file are not read. Rules it cannot use
+(over 256 characters or 6 stars) are counted, a cut file is said, and matching is bounded in steps per entry and per walk, said when
+hit. A model's glob (`find_files`'s pattern, `search`'s `glob`) is read by the same matcher with `{a,b}` (one level), a leading `./`
+dropped and a name with `[` also matched literally; what cannot be read (nested or unclosed braces, an empty alternative, a trailing
+`/`, a leading `!`) is an error, not an empty answer.
+
+**No ignore library.** One was measured (2026-12-22, macOS, release host binary, `--no-default-features --features agent`): 6,117,040
+to 7,429,680 bytes (+1,312,640, +21.5%), eleven more crates, 179 s to 207 s of user CPU for a clean build, licences fine, no keyring or
+dbus; its musl and Windows builds were not tried. About 250 lines do what the tools need, so it was not added; revisit if the subset
+turns out to miss rules people write.

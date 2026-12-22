@@ -18,7 +18,7 @@ import type { CoreSeam, FirstPartyOptions } from "./first-party";
 import { firstPartyArm, hostBundleFrom } from "./first-party";
 import { armOf, parseLiveAgents } from "./live";
 import type { AgentFacts, RunRecord } from "./runner";
-import { PATCH_TOOL, patchScriptOf, scriptOf } from "./scripted-model";
+import { FIND_TOOL, PATCH_TOOL, patchScriptOf, scriptOf, SEARCH_TOOL } from "./scripted-model";
 import { loadTasks, tasksOfSet } from "./tasks";
 import { failureOf, required } from "./test-support";
 import { prepareWorkdir, removeWorkdir } from "./workspace";
@@ -716,15 +716,19 @@ describe("a tool arm is declared once, off by default, and carried to the agent 
 describe("the scripted model's patch script", () => {
     const s4aTasks = tasksOfSet(tasks, "s4a");
 
-    it("lists, runs one command, then changes every file of the reference answer in ONE patch, with no read first", () => {
+    it("looks by name, runs one command, searches for a line of a file, then changes every file of the reference answer in ONE patch, with no read first", () => {
         for (const entry of s4aTasks) {
             const work = prepareWorkdir(entry);
 
             try {
                 const script = patchScriptOf(entry, work);
 
-                expect(script.map((step) => step.tool), entry.id).toEqual(["list", "shell", PATCH_TOOL]);
-                expect(script.length).toBeLessThan(scriptOf(entry).length);
+                // One look, one command, one search, then ONE patch: no read or write of a file first.
+                expect(
+                    script.map((step) => step.tool),
+                    entry.id,
+                ).toEqual([FIND_TOOL, "shell", SEARCH_TOOL, PATCH_TOOL]);
+                expect((script[2].arguments.pattern as string).length, entry.id).toBeGreaterThan(0);
             } finally {
                 removeWorkdir(work);
             }

@@ -1188,6 +1188,78 @@ pub(crate) fn open_confined(roots: &[PathBuf], path: &Path) -> io::Result<fs::Fi
     confined::open_file(roots, path, Open::Read)
 }
 
+/// Whether this platform's usual volume has one file for `A.txt` and `a.txt` (as `protect.rs` judges names).
+pub(crate) const FOLDS_CASE: bool = cfg!(any(windows, target_os = "macos"));
+
+/// Why a path was not opened as a plain file to read.
+#[derive(Debug)]
+pub(crate) enum Refusal {
+    /// The open itself failed (not found, a link, no permission).
+    Open(io::Error),
+    /// A folder, a pipe or a device.
+    NotAFile,
+    /// The file has another name: a hard link could be a second name for a file that holds a secret.
+    HardLinked,
+    /// Windows: the handle's real path (a short name or a link resolved) is one the caller closes, or is not below a root.
+    Closed,
+}
+
+/// Whether the file an open handle really is lies below a root under a path `closed` refuses. Windows opens `CREDEN~1.JSO`
+/// through the short name of NTFS, which the request's own text does not show; the real path of the handle does. A path
+/// that cannot be read, or does not lie below a root, counts as closed. Elsewhere the names a walk spelled are the names
+/// it opened.
+#[cfg(windows)]
+pub(crate) fn handle_is_closed(
+    file: &fs::File,
+    roots: &[PathBuf],
+    closed: &dyn Fn(&Path) -> bool,
+) -> bool {
+    handle_path(file)
+        .ok()
+        .and_then(|real| {
+            roots
+                .iter()
+                .find_map(|root| real.strip_prefix(root).ok().map(Path::to_path_buf))
+        })
+        .is_none_or(|below| closed(&below))
+}
+
+#[cfg(not(windows))]
+pub(crate) fn handle_is_closed(
+    _file: &fs::File,
+    _roots: &[PathBuf],
+    _closed: &dyn Fn(&Path) -> bool,
+) -> bool {
+    false
+}
+
+/// The one gate of a reader that shows the contents of what a model or a window names inside a shared folder: the open
+/// of [`open_confined`], then the OPEN handle looked at, not the name: a regular file with one name, and (Windows) a real
+/// path `closed` does not refuse. `closed` gets the path below the root.
+pub(crate) fn open_regular(
+    roots: &[PathBuf],
+    path: &Path,
+    closed: &dyn Fn(&Path) -> bool,
+) -> Result<fs::File, Refusal> {
+    let file = open_confined(roots, path).map_err(Refusal::Open)?;
+    let is_file = file.metadata().map_err(Refusal::Open)?.is_file();
+
+    if !is_file {
+        return Err(Refusal::NotAFile);
+    }
+
+    // A count that cannot be read is not "one".
+    if file_has_other_names(&file).unwrap_or(true) {
+        return Err(Refusal::HardLinked);
+    }
+
+    if handle_is_closed(&file, roots, closed) {
+        return Err(Refusal::Closed);
+    }
+
+    Ok(file)
+}
+
 /// The real path of an open handle (Windows), as `confirm` judges it: what short names and links resolved to.
 #[cfg(windows)]
 pub(crate) fn handle_path(file: &fs::File) -> io::Result<PathBuf> {

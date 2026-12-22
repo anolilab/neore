@@ -8,8 +8,10 @@
 
 mod bash;
 pub(super) mod edit;
+mod gitignore;
 mod hunks;
 mod patch;
+mod search;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -104,7 +106,8 @@ impl Reading {
 /// eval shows it pays. **Every switch is off in `Arms::default()`, and then the tool list is the five tools above, exactly.**
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Arms {
-    /// `apply_patch`: several files changed in one call, all or none.
+    /// `apply_patch` (several files changed in one call, all or none), `search` and `find_files` (text and file names,
+    /// bounded, `.gitignore`-aware). One arm: the eval judges them together.
     pub s4a: bool,
 }
 
@@ -152,8 +155,10 @@ enum Kind {
     Edit,
     List,
     Bash,
-    /// Behind [`Arms::s4a`].
+    /// Behind [`Arms::s4a`]: this and the next two.
     Patch,
+    Search,
+    Find,
 }
 
 struct Builtin {
@@ -219,11 +224,11 @@ impl Toolkit {
     }
 
     pub fn tools(self: &Arc<Self>) -> Tools {
-        let patch = self.arms.s4a.then_some(Kind::Patch);
+        let s4a = [Kind::Patch, Kind::Search, Kind::Find];
 
         [Kind::Read, Kind::Write, Kind::Edit, Kind::List, Kind::Bash]
             .into_iter()
-            .chain(patch)
+            .chain(s4a.into_iter().filter(|_| self.arms.s4a))
             .map(|kind| {
                 Arc::new(Builtin {
                     kit: Arc::clone(self),
@@ -720,6 +725,8 @@ impl Tool for Builtin {
                 }, "required": ["command"] }),
             ),
             Kind::Patch => patch::spec_parts(),
+            Kind::Search => search::spec(false),
+            Kind::Find => search::spec(true),
         };
 
         ToolSpec {
@@ -732,6 +739,7 @@ impl Tool for Builtin {
     fn kind(&self) -> &'static str {
         match self.kind {
             Kind::Read | Kind::List => "read",
+            Kind::Search | Kind::Find => "search",
             Kind::Write | Kind::Edit | Kind::Patch => "edit",
             Kind::Bash => "execute",
         }
@@ -746,6 +754,7 @@ impl Tool for Builtin {
             Kind::Edit => format!("Edit {path}"),
             Kind::List => format!("List {}", if path.is_empty() { "." } else { path }),
             Kind::Patch => patch::title(input),
+            Kind::Search | Kind::Find => search::title(self.kind == Kind::Find, input),
             Kind::Bash => {
                 let command = input.get("command").and_then(Value::as_str).unwrap_or("");
                 let lines = command.lines().count();
@@ -769,7 +778,11 @@ impl Tool for Builtin {
     fn needs_permission(&self, ctx: &Ctx, input: &Value) -> bool {
         // A tool that is off, or a call plan mode refuses, runs at once to say so: nothing to ask about.
         if self.kit.active().is_err()
-            || (ctx.read_only && !matches!(self.kind, Kind::Read | Kind::List))
+            || (ctx.read_only
+                && !matches!(
+                    self.kind,
+                    Kind::Read | Kind::List | Kind::Search | Kind::Find
+                ))
         {
             return false;
         }
@@ -777,6 +790,9 @@ impl Tool for Builtin {
         match self.kind {
             Kind::Write | Kind::Edit | Kind::Bash | Kind::Patch => true,
             Kind::List => false,
+            // Below the folder it starts in a search never opens or lists a secret-looking name (it counts them); the
+            // folder itself is asked about as `read_file` asks about a path.
+            Kind::Search | Kind::Find => self.kit.search_asks(ctx, input),
             // A read is silent, except of a file that usually holds secrets: asked before any read, judged on the name
             // as written and on the real file a link leads to.
             Kind::Read => {
@@ -808,6 +824,8 @@ impl Tool for Builtin {
     fn run(&self, ctx: &Ctx, input: Value, cancel: &AtomicBool) -> Result<String, String> {
         match self.kind {
             Kind::Patch => self.kit.apply_patch(ctx, &input),
+            Kind::Search => self.kit.search(ctx, &input, cancel),
+            Kind::Find => self.kit.find_files(ctx, &input, cancel),
             Kind::Read => self.kit.read_file(ctx, &input),
             Kind::Write => self.kit.write_file(ctx, &input),
             Kind::Edit => self.kit.edit_file(ctx, &input),
@@ -854,7 +872,7 @@ mod tests {
         let five = ["read_file", "write_file", "edit_file", "list", SHELL_TOOL];
         let mut with_patch = five.to_vec();
 
-        with_patch.push("apply_patch");
+        with_patch.extend(["apply_patch", "search", "find_files"]);
 
         assert_eq!(names(Arms::default()), five);
         assert_eq!(

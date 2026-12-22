@@ -20,19 +20,11 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use acp_client::{stop_reason, Client};
-use device_core::agent::{Arms, Ctx, Scrubber, Shown, Toolkit};
+use device_core::agent::{Ctx, Scrubber, Shown, Toolkit};
 use device_core::test_dir::TestDir;
 use model_mock::{a_text, a_tool, tool_results, Mock};
 use serde_json::{json, Value};
-use toolkit::{agent, ctx, folder, policy, refused, tool};
-
-fn armed(root: &Path) -> Arc<Toolkit> {
-    Toolkit::with_arms(
-        policy(root).resolve(),
-        Scrubber::default(),
-        Arms { s4a: true },
-    )
-}
+use toolkit::{agent, armed, ctx, folder, refused, tool};
 
 fn patch(kit: &Arc<Toolkit>, ctx: &Ctx, input: Value) -> Result<String, String> {
     tool(kit, "apply_patch").run(ctx, input, &AtomicBool::new(false))

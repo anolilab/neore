@@ -6,7 +6,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use device_core::agent::Scrubber;
-use device_core::agent::{Config, Ctx, Tool, Toolkit};
+use device_core::agent::{Arms, Config, Ctx, Tool, Toolkit};
 use device_core::agent_policy::AgentPolicy;
 use device_core::test_dir::TestDir;
 use serde_json::{json, Value};
@@ -25,6 +25,23 @@ pub fn policy(root: &Path) -> AgentPolicy {
 
 pub fn kit(root: &Path) -> Arc<Toolkit> {
     Toolkit::new(policy(root).resolve(), Scrubber::default())
+}
+
+/// The tools with the `s4a` arm on (`apply_patch`, `search`, `find_files`).
+pub fn armed(root: &Path) -> Arc<Toolkit> {
+    armed_with(root, Scrubber::default())
+}
+
+pub fn armed_with(root: &Path, scrubber: Scrubber) -> Arc<Toolkit> {
+    Toolkit::with_arms(policy(root).resolve(), scrubber, Arms { s4a: true })
+}
+
+/// A file with `text` in it, its folders made.
+pub fn put(dir: &Path, name: &str, text: &str) {
+    let path = dir.join(name);
+
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
 }
 
 /// A call made in the session `s1`, working in `root`.

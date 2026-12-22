@@ -72,6 +72,11 @@ required-features = ["agent"]
 name = "agent_patch"
 required-features = ["agent"]
 
+# `search` and `find_files` of the same arm: bounds, the secret-name rules, links, outside folders, `.gitignore`.
+[[test]]
+name = "agent_search"
+required-features = ["agent"]
+
 [[test]]
 name = "agent_session"
 required-features = ["agent"]
