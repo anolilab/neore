@@ -15,6 +15,7 @@ import { fakeAgentPlan } from "../testing/fake-agent-plan";
 import type { ArmName } from "./arms";
 import type { FirstPartyArm, FirstPartySettings } from "./first-party";
 import { firstPartyArm } from "./first-party";
+import { longSessionRoutes } from "./long-session";
 import type { EvalArm } from "./runner";
 import { hashOf } from "./runner";
 import type { ScriptedModel, ScriptedModelOptions } from "./scripted-model";
@@ -81,8 +82,12 @@ export const dryArm = (settings: DryArmSettings): EvalArm => {
     };
 };
 
+/**
+ * The dry run of Neore's own agent on the long-session tasks (tagged `s3a`) is the 60-call scripted session with a small window (`long-session.ts`),
+ * so that folding, compaction and the size cap have something to do when the `s3a` arm is on; every other task runs its short script.
+ */
 export type DryFirstPartySettings = FirstPartySettings & {
-    /** The tool arm switched on for this agent (`arms.ts`); none by default. */
+    /** The arm switched on for this agent (`arms.ts`); none by default. */
     arms?: ReadonlyArray<ArmName>;
     /** The arm's id in the file; `first-party` by default. */
     id?: string;
@@ -93,6 +98,8 @@ export type DryFirstPartySettings = FirstPartySettings & {
     models?: ScriptedModelOptions["models"];
     /** Called with the scripted model once it is up, so a test can read what it was asked. */
     onModel?: (model: ScriptedModel) => void;
+    /** The window of the long session in tokens (`long-session.ts`); a large one lets the agent with no arm finish the same script. */
+    windowTokens?: number;
 };
 
 /**
@@ -101,10 +108,10 @@ export type DryFirstPartySettings = FirstPartySettings & {
  * the loopback; the numbers it produces still say nothing about the agent, only that the whole start path and the checks work.
  */
 export const dryFirstPartyArm = (settings: DryFirstPartySettings = {}): FirstPartyArm => {
-    const { id, key = "sk-dry-run-key", label, models, onModel, ...own } = settings;
+    const { id, key = "sk-dry-run-key", label, models, onModel, windowTokens, ...own } = settings;
     let started: Promise<ScriptedModel> | undefined;
     const start = async (): Promise<ScriptedModel> => {
-        const running = await startScriptedModel(models === undefined ? {} : { models });
+        const running = await startScriptedModel({ custom: longSessionRoutes(windowTokens === undefined ? {} : { windowTokens }), ...(models !== undefined && { models }) });
 
         onModel?.(running);
 
@@ -142,7 +149,7 @@ export const dryArms = (settings: ReadonlyArray<DryArmSettings> = DEFAULT_DRY_AR
 export const armIdOf = (arm: ArmName): string => `first-party-${arm}`;
 
 /**
- * The two arms of a tool arm's dry run: Neore's own agent as it is (`first-party`) and with `arm` switched on, each its own real agent behind
+ * The two arms of an arm's dry run: Neore's own agent as it is (`first-party`) and with `arm` switched on, each its own real agent behind
  * its own scripted model. Compared by rule 6 on the arm's tagged set (`command.ts`); the numbers are the scripted model's, not a measurement.
  */
 export const dryArmPair = (arm: ArmName, settings: DryFirstPartySettings = {}): [FirstPartyArm, FirstPartyArm] => [

@@ -310,18 +310,233 @@ describe("comparing an arm to the baseline", () => {
         expect(turnsOf(nothing).kept).toBe(false);
     }, 30_000);
 
-    it("judges the long-session set on its success gain, in points", () => {
-        const baseline = synthetic("baseline", 5, { seed: 1, success: (task) => (task.tags.includes("s3a") ? 0.4 : 0.8) });
-        const feature = synthetic("feature", 5, { seed: 2, success: (task) => (task.tags.includes("s3a") ? 0.9 : 0.8) });
-        const long = required(
-            compareArms([...baseline, ...feature], tasks, "baseline", "feature", quick).find((entry) => entry.set === "s3a"),
+    /** Records whose success is exactly what `successOf(task, run)` says (run 1 to 5), every other number fixed: no randomness in a verdict. */
+    const handmade = (arm: string, successOf: (task: EvalTask, run: number) => boolean, turns = 40, runs = 5): RunRecord[] =>
+        tasks.flatMap((task) =>
+            Array.from({ length: runs }, (_, index): RunRecord => {
+                return {
+                    approvals: 0,
+                    arm,
+                    costUsd: 0.01,
+                    peakContextTokens: 1000,
+                    prompts: task.prompts.length,
+                    refusals: 0,
+                    run: index + 1,
+                    success: successOf(task, index + 1),
+                    taskId: task.id,
+                    timedOut: false,
+                    tokens: turns * 500 + index * 10,
+                    toolCalls: turns - task.prompts.length,
+                    turns: turns + (index % 2),
+                    wallMs: 2000,
+                };
+            }),
+        );
+
+    const longOf = (task: EvalTask): boolean => task.tags.includes("s3a");
+
+    const longSet = (built: BaselineFile) =>
+        required(
+            built.sets.find((set) => set.set === "s3a"),
+            "the long-session set",
+        );
+
+    const comparisonOf = (records: RunRecord[], among = tasks) =>
+        required(
+            compareArms(records, among, "baseline", "feature", quick).find((entry) => entry.set === "s3a"),
             "the long-session comparison",
         );
 
+    it("records, for the long-session set, the smallest success difference its tasks detect, and the effective bar from it", () => {
+        const built = buildBaseline({ detect: quick, mode: "dry", records: handmade("agent-a", (task, run) => (longOf(task) ? run <= 2 : true)), runsPerTask: 5, tasks });
+        const long = longSet(built);
+        const detected = long.successGain;
+
+        expect(detected).toMatchObject({ runsPerTask: 5, tasks: 4 });
+        expect(detected?.smallestDetectableGain).not.toBeNull();
+        expect(detected?.smallestDetectableGain ?? 0).toBeGreaterThanOrEqual(0.2);
+        expect(long.bar).toMatchObject({ effectivePoints: Math.max(0.2, detected?.smallestDetectableGain ?? 0), kind: "success-gain", proposedPoints: 0.2 });
+        // Turns and tokens keep their own bar-0 detectability for this set, and only this set carries the success one.
+        expect(long.turns.measured && long.tokens.measured).toBe(true);
+        expect(built.sets.filter((set) => set.successGain !== undefined).map((set) => set.set)).toEqual(["s3a"]);
+        expect(built.problems.filter((problem) => problem.includes("success"))).toEqual([]);
+    });
+
+    it("does not let the order of the records change the bar: a task's rate is read by task id", () => {
+        // Four tasks with four different baseline rates: the simulation assigns draws task by task, so an order that moved with the records would move the bar.
+        const rates = new Map(tasksOfSet(tasks, "s3a").map((task, index) => [task.id, [1, 3, 2, 4][index]]));
+        const records = handmade("agent-a", (task, run) => !longOf(task) || run <= (rates.get(task.id) ?? 0));
+        const forward = longSet(buildBaseline({ detect: quick, mode: "dry", records, runsPerTask: 5, tasks }));
+        const backward = longSet(buildBaseline({ detect: quick, mode: "dry", records: records.toReversed(), runsPerTask: 5, tasks: tasks.toReversed() }));
+
+        expect(forward.successGain?.smallestDetectableGain).not.toBeNull();
+        expect(backward.successGain?.smallestDetectableGain).toBe(forward.successGain?.smallestDetectableGain);
+        expect(backward.bar).toEqual(forward.bar);
+    });
+
+    it("records the policy it was made under, with the limit it can gate to and the third a long-session baseline must fail", () => {
+        const built = buildBaseline({ detect: quick, mode: "dry", records: handmade("agent-a", () => true), runsPerTask: 5, tasks });
+
+        expect(built.policy).toMatchObject({ gateableLimit: 0.5, longSessionMinFailRate: 1 / 3, noLowerPoints: 0.05, successJudgedOn: "all" });
+    });
+
+    it("has no success difference to detect where the baseline passes every long-session run: null, the set cannot be gated, and a comparison says why", () => {
+        const baseline = handmade("baseline", () => true);
+        const built = buildBaseline({ detect: quick, mode: "dry", records: baseline, runsPerTask: 5, tasks });
+        const long = longSet(built);
+
+        expect(long.successGain).toMatchObject({ canGate: false, smallestDetectableGain: null });
+        expect(long.bar).toMatchObject({ effectivePoints: null, gateable: false });
+
+        // Nothing to gain: the bar falls back to the proposal, but the verdict is not "rejected", it is that nothing can be judged.
+        const compared = comparisonOf([...baseline, ...handmade("feature", () => true)]);
+
+        expect(compared.successGain?.verdict).toBe("cannot-be-judged");
+        expect(compared.successGain?.reasons.join(" ")).toContain("no room to gain");
+    });
+
+    it("judges the long-session set by S3a's statistic: kept when every long-session task gains and the rest of the set is no lower", () => {
+        const long = comparisonOf([...handmade("baseline", (task) => !longOf(task)), ...handmade("feature", () => true)]);
+
         expect(tasksOfSet(tasks, "s3a")).toHaveLength(4);
         expect(long.decisions).toEqual([]);
-        expect(long.successGainPoints).toBeGreaterThan(0.2);
-        expect(long.meetsSuccessGain).toBe(true);
+        expect(long.successGain).toMatchObject({ difference: 1, gateable: true, kept: true, lowerAboveZero: true, reasons: [], successNoLower: true, tasks: 4, verdict: "kept" });
+        expect(long.successGain?.interval).toEqual({ high: 1, low: 1 });
+        expect(long.successGain?.skipped).toEqual([]);
+    });
+
+    it("holds a gain to the EFFECTIVE bar: one that meets the proposed 20 points but not the raised bar is rejected", () => {
+        // The baseline succeeds on 2 of 5 runs of every long-session task; the feature on 3 of 5: a gain of exactly 20 points on each.
+        const baseline = handmade("baseline", (task, run) => !longOf(task) || run <= 2);
+        const feature = handmade("feature", (task, run) => !longOf(task) || run <= 3);
+        const { bar } = longSet(buildBaseline({ detect: quick, mode: "dry", records: baseline, runsPerTask: 5, tasks }));
+        const long = comparisonOf([...baseline, ...feature]);
+
+        // The four tasks and five runs cannot detect 20 points: S0's simulation raised the bar, and the comparison is held to the raised one.
+        expect(bar.kind === "success-gain" ? bar.effectivePoints : undefined).toBeGreaterThan(0.2);
+        expect(long.successGain?.difference).toBeCloseTo(0.2, 9);
+        expect(long.successGain?.bar).toBe(bar.kind === "success-gain" ? bar.effectivePoints : undefined);
+        expect(long.successGain).toMatchObject({ meetsBar: false, verdict: "rejected" });
+    });
+
+    it("rejects it when the long-session tasks gain but success on the WHOLE set is lower", () => {
+        const long = comparisonOf([...handmade("baseline", (task) => !longOf(task)), ...handmade("feature", (task, run) => (longOf(task) ? true : run <= 2))]);
+
+        expect(long.successGain?.difference).toBe(1);
+        expect(long.successGain).toMatchObject({ successNoLower: false, verdict: "rejected" });
+        expect(long.wholeSetSuccessNoLower).toBe(false);
+    });
+
+    it("cannot be judged from a run of only the long-session tasks: success on the whole set was not measured, but every number stays", () => {
+        const onlyLong = tasksOfSet(tasks, "s3a");
+        const records = [...handmade("baseline", () => false), ...handmade("feature", () => true)].filter((record) => onlyLong.some((task) => task.id === record.taskId));
+        const long = comparisonOf(records, onlyLong);
+
+        // Four tasks, all paired, a gain on each, nothing else wrong with the file: the one reason is that the rest of the set was not run.
+        expect(long.successGain).toMatchObject({ difference: 1, gateable: true, kept: true, skipped: [], tasks: 4, verdict: "cannot-be-judged" });
+        expect(long.successGain?.reasons).toEqual([expect.stringContaining("success on the whole set was not measured: 4 of the 36 tasks of the set are paired in both arms")]);
+        expect(long.successGain?.interval).toEqual({ high: 1, low: 1 });
+    });
+
+    it("reads success on the whole set as measured when every task of the set is paired in both arms", () => {
+        const long = comparisonOf([...handmade("baseline", (task) => !longOf(task)), ...handmade("feature", () => true)]);
+
+        expect(long.successGain?.reasons.join(" ")).not.toContain("whole set was not measured");
+        expect(long.successGain).toMatchObject({ reasons: [], verdict: "kept" });
+        expect(tasks).toHaveLength(36);
+    });
+
+    it("cannot be judged where the baseline fails fewer than a third of the long-session runs, whatever the gain reads", () => {
+        // The baseline fails 1 of 5 runs of every long-session task (20%): the feature then "gains" the 20 points, but the bar says nothing here.
+        const long = comparisonOf([...handmade("baseline", (task, run) => !longOf(task) || run > 1), ...handmade("feature", () => true)]);
+
+        expect(long.successGain?.verdict).toBe("cannot-be-judged");
+        expect(long.successGain?.reasons.join(" ")).toContain("fewer than a third");
+        expect(long.successGain?.reasons.join(" ")).toContain("20%");
+    });
+
+    it("cannot be judged where these tasks cannot detect a difference the eval can gate on, but every number stays in the file", () => {
+        // Four tasks the baseline fails every time, one run each: the smallest difference they detect is above the 50 points the eval can gate to.
+        const oneRun = (arm: string, successOf: (task: EvalTask) => boolean) => handmade(arm, successOf, 40, 1);
+        const baseline = oneRun("baseline", (task) => !longOf(task));
+        const long = comparisonOf([...baseline, ...oneRun("feature", () => true)]);
+        const { bar } = longSet(buildBaseline({ detect: quick, mode: "dry", records: baseline, runsPerTask: 1, tasks }));
+
+        expect(bar.kind === "success-gain" ? bar.gateable : undefined).toBe(false);
+        expect(bar.kind === "success-gain" ? bar.effectivePoints : undefined).toBeGreaterThan(0.5);
+        expect(long.successGain).toMatchObject({ difference: 1, gateable: false, kept: true, verdict: "cannot-be-judged" });
+        expect(long.successGain?.reasons.join(" ")).toContain("cannot detect a success difference below 50 points");
+        expect(long.successGain?.interval).toEqual({ high: 1, low: 1 });
+    });
+
+    it("cannot be judged from a file that is not complete (a run stopped at the cost budget), but keeps every number", () => {
+        const records = [...handmade("baseline", (task) => !longOf(task)), ...handmade("feature", () => true)];
+        const whole = buildBaseline({ comparison: { baseline: "baseline", feature: "feature" }, detect: quick, mode: "dry", records, runsPerTask: 5, tasks });
+        const stopped = buildBaseline({
+            comparison: { baseline: "baseline", feature: "feature" },
+            complete: false,
+            detect: quick,
+            mode: "dry",
+            records,
+            runsPerTask: 5,
+            stoppedBecause: "budget-cost: the cost of the runs so far passed the budget",
+            tasks,
+        });
+        const gainOf = (file: BaselineFile) => file.comparisons.find((entry) => entry.set === "s3a")?.successGain;
+
+        expect(gainOf(whole)?.verdict).toBe("kept");
+        expect(gainOf(stopped)).toMatchObject({ difference: 1, kept: true, verdict: "cannot-be-judged" });
+        expect(gainOf(stopped)?.reasons.join(" ")).toContain("the file is incomplete");
+    });
+
+    it("cannot be judged when a long-session task is unpaired, and says which, but keeps every number", () => {
+        const dropped = required(tasksOfSet(tasks, "s3a")[0], "a long-session task");
+        const baseline = handmade("baseline", (task) => !longOf(task));
+        const feature = handmade("feature", () => true).filter((record) => record.taskId !== dropped.id);
+        const long = comparisonOf([...baseline, ...feature]);
+
+        expect(long.successGain).toMatchObject({ difference: 1, kept: true, skipped: [dropped.id], tasks: 3, verdict: "cannot-be-judged" });
+        expect(long.successGain?.reasons.join(" ")).toContain(dropped.id);
+        expect(long.successGain?.reasons.join(" ")).toContain("only 3 long-session task(s) are paired");
+    });
+
+    it("cannot be judged on a subset of the long-session tasks (one task, or a machine without a toolchain), but keeps every number", () => {
+        const only = required(tasksOfSet(tasks, "s3a")[0], "a long-session task");
+        const records = [...handmade("baseline", (task) => !longOf(task)), ...handmade("feature", () => true)].filter((record) => record.taskId === only.id);
+        const long = comparisonOf(records, [only]);
+
+        expect(long.successGain).toMatchObject({ difference: 1, skipped: [], tasks: 1, verdict: "cannot-be-judged" });
+        expect(long.successGain?.reasons.join(" ")).toContain("only 1 long-session task(s) are paired");
+    });
+
+    it("writes the file, with no verdict to read, when the two arms' long-session runs share no task", () => {
+        const [first, second, third, fourth] = tasksOfSet(tasks, "s3a");
+        // The feature never started on the first two tasks, the baseline never started on the last two: the runs that did run share no task.
+        const baseline = handmade("baseline", (task) => !longOf(task)).filter((record) => ![fourth.id, third.id].includes(record.taskId));
+        const feature = handmade("feature", () => true).filter((record) => ![first.id, second.id].includes(record.taskId));
+        const built = buildBaseline({ comparison: { baseline: "baseline", feature: "feature" }, detect: quick, mode: "dry", records: [...baseline, ...feature], runsPerTask: 5, tasks });
+        const long = built.comparisons.find((entry) => entry.set === "s3a");
+
+        expect(long?.successGain).toBeUndefined();
+        expect(long?.successGainUnavailable).toContain("nothing to pair");
+        expect(long?.reported).toEqual([]);
+    });
+
+    it("reports turns and tokens on the long-session tasks, with an interval, and gates nothing on them", () => {
+        const long = comparisonOf([...handmade("baseline", (task) => !longOf(task), 60), ...handmade("feature", () => true, 30)]);
+
+        expect(long.reported?.map((entry) => entry.metric)).toEqual(["turns", "tokens"]);
+        expect(long.reported?.[0].reduction).toBeGreaterThan(0.4);
+        expect(long.reported?.[0].interval.high).toBeLessThan(1);
+        expect(long.decisions).toEqual([]);
+    });
+
+    it("notes, per agent, the runs whose cost the agent called approximate", () => {
+        const records = handmade("agent-a", () => true).map((record, index) => (index % 2 === 0 ? { ...record, costApproximate: true as const } : record));
+        const built = buildBaseline({ detect: quick, mode: "dry", records, runsPerTask: 5, tasks });
+
+        expect(built.notes.filter((note) => note.includes("approximate"))).toEqual([expect.stringContaining(`agent-a: the cost of ${String(records.length / 2)} run(s) is approximate`)]);
+        expect(buildBaseline({ detect: quick, mode: "dry", records: handmade("agent-a", () => true), runsPerTask: 5, tasks }).notes).toEqual([]);
     });
 });
 

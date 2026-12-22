@@ -1162,7 +1162,7 @@ jobs:
                   NEORE_REQUIRE_EVAL_TOOLS: "1"
               run: "pnpm --filter @neore/desktop run eval:acp:verify"
 
-    # The coding eval's first-party start path (`pnpm eval:acp:first-party`, `src/acp/eval/first-party.eval.ts`): the real `device-core` addon loaded in the eval's own Node
+    # The coding eval's first-party start path (`pnpm eval:acp:first-party`, `src/acp/eval/first-party.eval.ts` and the 60-turn session of S3a, `long-session.eval.ts`): the real `device-core` addon loaded in the eval's own Node
     # process, the real `neore-host agent` from a host bundle built here, and a scripted model on 127.0.0.1, so no model and no key.
     # `NEORE_REQUIRE_FIRST_PARTY_EVAL` turns a missing addon or bundle into a failure. Linux and macOS run it sandboxed; Windows has
     # no shell sandbox until S1w-b, so its run says `EVAL_ACP_ALLOW_UNCONFINED` out loud and records the agent's commands as unconfined.

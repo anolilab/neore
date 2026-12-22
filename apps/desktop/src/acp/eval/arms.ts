@@ -1,37 +1,44 @@
 /**
- * The tool arms of Neore's own agent: features that are OFF unless the eval switches them on, each judged by rule 6 of the plan as ONE
- * arm (all of its tools on against off) on the tagged tasks of its slice, with success judged on the whole set.
+ * The arms of Neore's own agent: features (a tool, or how it manages a long conversation) that are OFF unless the eval switches them on, each
+ * judged by rule 6 of the plan as ONE arm (all of it on against off) on the tagged tasks of its slice, with success judged on the whole set. An
+ * arm is judged on a reduction of turns or tokens, or (S3a) on a success difference with turns and tokens only reported (`policy.ts`).
  *
  * An arm reaches the agent as `NEORE_AGENT_ARMS`, a comma list in the environment of the plan, set here after the core built the plan (as the
  * model is): the model and the folder cannot set it, and a name the agent's build does not know ends its start, so a run can never be the
  * baseline under a feature's name. Nothing sets it by default and no person's setting does yet.
  */
-import { reductionBarOf } from "./policy";
+import { BARS } from "./policy";
+import type { Metric } from "./stats";
+import { METRICS } from "./stats";
 import type { SetName } from "./tasks";
 
 /** The variable the agent reads the arms from (`device-core/src/agent/arms.rs#Arms`). */
 export const ARMS_VARIABLE = "NEORE_AGENT_ARMS";
 
-export const ARM_NAMES = ["s4a"] as const;
+export const ARM_NAMES = ["s4a", "s3a"] as const;
 
 export type ArmName = (typeof ARM_NAMES)[number];
 
 export interface ArmDeclaration {
-    /** What the reduction is measured in, on the arm's set: the plan names turns (tool calls plus one answer per prompt) and tokens. */
-    metrics: ReadonlyArray<"tokens" | "turns">;
+    /** What is measured on the arm's set: the plan names turns (tool calls plus one answer per prompt) and tokens. A reduction of them is the arm's bar, or (S3a) they are only reported. */
+    metrics: ReadonlyArray<Metric>;
     /** The tagged set the reduction is judged on (`tasks.ts`); success is judged on `all`. The bar is that set's (`policy.ts`). */
     set: SetName;
 }
 
 export const ARMS: Record<ArmName, ArmDeclaration> = {
-    s4a: { metrics: ["turns", "tokens"], set: "s4a" },
+    s3a: { metrics: METRICS, set: "s3a" },
+    s4a: { metrics: METRICS, set: "s4a" },
 };
 
 /** What a run of the arm is judged on, as one line for the log: its set, its metrics and the bar of that set. */
 export const describeArm = (arm: ArmName): string => {
     const { metrics, set } = ARMS[arm];
+    const bar = BARS[set];
 
-    return `arm ${arm}: the reduction in ${metrics.join(" and ")} is judged on the ${set} tasks against a bar of ${String(Math.round(reductionBarOf(set) * 100))}%, success on all of them`;
+    return bar.kind === "reduction"
+        ? `arm ${arm}: the reduction in ${metrics.join(" and ")} is judged on the ${set} tasks against a bar of ${String(Math.round(bar.value * 100))}%, success on all of them`
+        : `arm ${arm}: the paired success difference is judged on the ${set} tasks against a bar of ${String(Math.round(bar.value * 100))} points (and ${metrics.join(" and ")} are only reported), success on all of them`;
 };
 
 export const isArmName = (value: unknown): value is ArmName => typeof value === "string" && (ARM_NAMES as ReadonlyArray<string>).includes(value);

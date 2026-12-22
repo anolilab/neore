@@ -1,9 +1,11 @@
 /** Small helpers for the eval's tests. */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { expect } from "vitest";
+import { afterEach, expect } from "vitest";
 
+import { defaultHostBundle, hostBundleFrom, loadAddonCore } from "./first-party";
 import type { EvalTask } from "./tasks";
 import { applySolution, prepareWorkdir, removeWorkdir, runCheck } from "./workspace";
 
@@ -67,4 +69,51 @@ export const expectExitZeroCheatFails = (task: EvalTask, files: Record<string, s
     } finally {
         removeWorkdir(workdir);
     }
+};
+
+/** A machine with no sandbox runs a real agent only when the person says so, as `eval:acp` does. */
+export const unconfinedOk = process.env.EVAL_ACP_ALLOW_UNCONFINED === "1" || process.platform === "win32";
+
+/** `NEORE_REQUIRE_FIRST_PARTY_EVAL=1` (the CI job sets it) makes a missing addon or host bundle a failure, not a skip. */
+export const mustRun = process.env.NEORE_REQUIRE_FIRST_PARTY_EVAL === "1";
+
+/**
+ * Makes temporary folders that are removed after each test. Call it once at the top of a test file: it registers the clean-up there. Every folder is made
+ * under the temp folder, so a test that must keep the eval's own core folders apart from other files' passes one of these as `tempRoot`.
+ */
+export const scratchFolders = (): ((prefix: string) => string) => {
+    const folders: string[] = [];
+
+    afterEach(() => {
+        for (const folder of folders) {
+            rmSync(folder, { force: true, recursive: true });
+        }
+
+        folders.length = 0;
+    });
+
+    return (prefix) => {
+        const folder = mkdtempSync(path.join(tmpdir(), prefix));
+
+        folders.push(folder);
+
+        return folder;
+    };
+};
+
+/** Why the real start path cannot run here (no host bundle, or the addon does not load), or undefined when it can. */
+export const firstPartyUnavailable = (scratchFolder: (prefix: string) => string): string | undefined => {
+    const bundle = hostBundleFrom(process.env) ?? defaultHostBundle();
+
+    if (!existsSync(path.join(bundle, "manifest.json"))) {
+        return `no host bundle at ${bundle} (node apps/desktop/scripts/host-bundle.mjs build <target>, then manifest --allow-partial)`;
+    }
+
+    try {
+        loadAddonCore(scratchFolder("neore-eval-probe-"), bundle);
+    } catch (error) {
+        return `the device-core addon does not load (pnpm --filter @neore/device-core-node run build): ${error instanceof Error ? error.message : String(error)}`;
+    }
+
+    return undefined;
 };

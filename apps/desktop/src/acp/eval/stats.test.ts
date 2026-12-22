@@ -15,7 +15,6 @@ import {
     quantileOfSorted,
     seededRandom,
     smallestDetectableReduction,
-    successGain,
     successMean,
     successNoLower,
     varianceOf,
@@ -68,7 +67,6 @@ describe("success", () => {
         expect(successNoLower(make(80), make(75), 0.05)).toBe(true);
         expect(successNoLower(make(80), make(74), 0.05)).toBe(false);
         expect(successNoLower(make(80), make(90), 0.05)).toBe(true);
-        expect(successGain(make(40), make(60))).toBeCloseTo(0.2);
     });
 });
 

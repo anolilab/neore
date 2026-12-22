@@ -7,7 +7,7 @@
  * itself and so cannot carry, are put into the plan's environment (`routeSettings`).
  *
  * What the eval chooses:
- * - the tool arms (`arms.ts`): off unless named, and then the agent's environment says so;
+ * - the arms (`arms.ts`): off unless named, and then the agent's environment says so;
  * - the model route: the key and the address as the agent's variables in the core's settings (the key travels in the keys line on
  *   standard input, never the environment; the address stays in the environment), and the model and price (`routeSettings`);
  * - whether the shell is sandboxed. It is whenever this machine can; where it cannot, the eval refuses to start unless
@@ -51,7 +51,7 @@ export interface FirstPartyRoute {
 
 /** One entry of the agents file for the first-party agent (`live.ts`). */
 export interface FirstPartySpec {
-    /** Tool arms switched on for this agent (`arms.ts`); none by default. */
+    /** Arms switched on for this agent (`arms.ts`); none by default. */
     arms?: ArmName[];
     id: string;
     kind: "first-party";
@@ -94,13 +94,15 @@ export const hostBundleFrom = (environment: NodeJS.ProcessEnv): string | undefin
 
 export interface Endpoint {
     baseUrl: string;
+    /** The model's context window in tokens, when the endpoint holds the agent to one (the scripted long session): the agent's `NEORE_AGENT_CONTEXT`, the same for every arm. */
+    contextTokens?: number;
     release?: () => void;
 }
 
 export interface FirstPartyOptions {
     /** Run without a shell sandbox on a machine that has none ("Require sandbox" off). Never silent: the file records it. */
     allowUnconfined?: boolean;
-    /** Tool arms switched on (`arms.ts`); none by default, and then the agent starts exactly as it did before arms existed. */
+    /** Arms switched on (`arms.ts`); none by default, and then the agent starts exactly as it did before arms existed. */
     arms?: ReadonlyArray<ArmName>;
     /** The address of the model for one run, instead of the route's own (the scripted model of the dry run). */
     endpoint?: (context: SpawnContext) => Endpoint | Promise<Endpoint>;
@@ -194,9 +196,10 @@ const guardFolder = (folder: string, removeFolder: ((folder: string) => void) | 
  * Nothing else of the plan changes: the binary, the policy argument and the keys line stay the core's. The agent reads the price
  * to work out the dollar cost it reports; the model leads the list it offers and is the one it starts with.
  */
-const routeSettings = (route: FirstPartyRoute, arms: ReadonlyArray<ArmName> | undefined): Record<string, string> => {
+const routeSettings = (route: FirstPartyRoute, arms: ReadonlyArray<ArmName> | undefined, contextTokens: number | undefined): Record<string, string> => {
     return {
         ...armEnvironment(arms),
+        ...(contextTokens !== undefined && { NEORE_AGENT_CONTEXT: String(contextTokens) }),
         NEORE_AGENT_MODEL: modelRouteName(route),
         NEORE_AGENT_PRICE: `${String(route.price.inputPerMillion)},${String(route.price.outputPerMillion)}`,
     };
@@ -368,7 +371,7 @@ export const firstPartyArm = (options: FirstPartyOptions, environment: NodeJS.Pr
                     throw new Error(`${options.id}: the core's plan is not the first-party agent's (no firstParty flag or keys line)`);
                 }
 
-                return { dispose, plan: { ...plan, env: { ...plan.env, ...routeSettings(route, options.arms) } } };
+                return { dispose, plan: { ...plan, env: { ...plan.env, ...routeSettings(route, options.arms, endpoint?.contextTokens) } } };
             } catch (error) {
                 dispose();
 
