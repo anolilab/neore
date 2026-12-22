@@ -337,7 +337,8 @@ credential store or provider login endpoint (`apps/desktop/AGENTS.md`, "Agent si
   out of another agent's plan, on a computer and on a server. `prepare` puts the token on the first line under
   `NEORE_GATEWAY_TOKEN` and the address into the policy (`gatewayUrl`), and drops anything the person had under that name in
   any letter case, so a token only ever comes from a mint. On a computer the plan's `secrets` holds it, so the desktop's masking
-  covers stderr, permission text and recorded frames (a server's plan holds none: see "Not closed").
+  covers stderr, permission text and recorded frames. A server's plan holds none: the desktop's spawner masks the token it hands the host
+  (`docs/agents/desktop-gateway-token.md`, "Where the token goes").
 - **The address.** `check_gateway_url`: `https://host[:port]`, or `http://` for localhost, `127.0.0.1` or `[::1]`; no user name,
   path, query or fragment. It is a build constant of the desktop (`NEORE_GATEWAY_URL`), checked by the addon and the host
   (`GatewayStart::from_parts`, which also refuses a token without an address and the reverse) and by the policy parser
@@ -366,9 +367,8 @@ credential store or provider login endpoint (`apps/desktop/AGENTS.md`, "Agent si
 - **Not closed.**
   - A token is in the memory of the desktop's main process from the mint until the agent has it and, for a server, crosses the
     ssh connection to the host as part of the request; neither is more protected than the person's keys on those paths.
-  - **A server's plan holds no `secrets`** (the host moves the keys, on its side), so the desktop's masking does not know the
-    token there: output that echoes it on a server is scrubbed by the agent alone (`Scrubber`, which holds it), not by the
-    desktop's stderr, permission text or transcript masking.
+  - **A server's plan holds no `secrets`** (the host moves the keys, on its side), so the token is masked on the desktop by its spawner, which builds the
+    mask from the plan and the token it hands the host (`remote-process.ts`); the agent's own `Scrubber` masks it on the server too.
   - The gateway's guardrail also **masks personal data** (emails, card-like numbers) in every system and user message, in the
     person's prompts and in `AGENTS.md`/`CLAUDE.md` guidance too, on this route, with no notice to the person or the model.
   - The model list is the gateway's, whose tiers and prices are the gateway's own; no list of preferred models is kept here.

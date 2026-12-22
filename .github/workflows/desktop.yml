@@ -161,6 +161,9 @@ jobs:
             # The backend the main process posts coding-agent output to (`/hosts/ingest`). Public
             # as well, and the same origin the web build calls (`VITE_LUNORA_URL`).
             NEORE_BACKEND_URL: "${{ vars.DESKTOP_BACKEND_URL }}"
+            # The gateway's public origin, given to the core with a minted gateway token (plan 046, S5b). A repository
+            # VARIABLE like the two above; empty means the build offers no gateway route.
+            NEORE_GATEWAY_URL: "${{ vars.DESKTOP_GATEWAY_URL }}"
         permissions:
             contents: "read"
         steps:

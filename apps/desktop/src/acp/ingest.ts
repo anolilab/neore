@@ -37,6 +37,7 @@ import type { MediaOptions } from "./media";
 import { collectMedia, imageReferences } from "./media";
 import type { PlanEntry } from "./plan";
 import { SessionLink } from "./session-link";
+import { isRecord, postSigned } from "./signed-post";
 import { MAX_TOOL_OUTPUT_CHARS } from "./tool-output";
 import type { ChannelHost } from "./turn-channel";
 import { TurnChannel } from "./turn-channel";
@@ -146,8 +147,6 @@ export interface RunningTurn {
     threadId: string;
     turnId: string;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The most characters of a pending handoff taken from the backend's answer: the same bound as a prompt, which it is put in front of. */
 const MAX_HANDOFF_CHARS = 100_000;
@@ -299,14 +298,7 @@ export class HostPoster implements SessionObserver {
 
         try {
             const payload = JSON.stringify({ check: "fork_hold", deviceId, issuedAt: this.now(), kind: "turn", sessionId, v: 1 });
-            const response = await (this.options.fetch ?? fetch)(new URL("fork-hold", this.options.endpoint), {
-                body: JSON.stringify({ payload, signature: this.options.sign(payload) }),
-                headers: { "content-type": "application/json" },
-                method: "POST",
-                // The signed body goes to the configured endpoint only: a redirect would resend it elsewhere.
-                redirect: "error",
-                signal: AbortSignal.timeout(FORK_HOLD_TIMEOUT_MS),
-            });
+            const response = await postSigned(this.options, new URL("fork-hold", this.options.endpoint), payload, FORK_HOLD_TIMEOUT_MS);
             let body: unknown = null;
 
             if (response.status === 200) {
@@ -729,13 +721,7 @@ export class HostPoster implements SessionObserver {
     private async forkReservationCall(check: "fork_release" | "fork_renew", sessionId: string, deviceId: string, reservationId: string): Promise<Response> {
         const payload = JSON.stringify({ check, deviceId, issuedAt: this.now(), kind: "turn", reservationId, sessionId, v: 1 });
 
-        return await (this.options.fetch ?? fetch)(new URL("fork-hold", this.options.endpoint), {
-            body: JSON.stringify({ payload, signature: this.options.sign(payload) }),
-            headers: { "content-type": "application/json" },
-            method: "POST",
-            redirect: "error",
-            signal: AbortSignal.timeout(FORK_HOLD_TIMEOUT_MS),
-        });
+        return await postSigned(this.options, new URL("fork-hold", this.options.endpoint), payload, FORK_HOLD_TIMEOUT_MS);
     }
 
     /**
@@ -1187,14 +1173,7 @@ export class HostPoster implements SessionObserver {
 
     /** One signed POST, mapped to what the poster does next. */
     private async request(payload: string): Promise<PostResult> {
-        const response = await (this.options.fetch ?? fetch)(this.options.endpoint, {
-            body: JSON.stringify({ payload, signature: this.options.sign(payload) }),
-            headers: { "content-type": "application/json" },
-            method: "POST",
-            // The signed body goes to the configured endpoint only: a redirect would resend it elsewhere.
-            redirect: "error",
-            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        });
+        const response = await postSigned(this.options, this.options.endpoint, payload, REQUEST_TIMEOUT_MS);
         let body: unknown = null;
 
         try {

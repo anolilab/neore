@@ -226,6 +226,7 @@ export interface SessionObserver {
     child?: (sessionId: string, turnId: string, spawnId: string, event: ChildEvent) => void;
     /** Asks whether a prompt typed on this computer may go to the session now (`HostPoster.forkHold`). Absent: nothing to ask, so it may. */
     forkHold?: (sessionId: string) => Promise<ForkHold | ForkHoldReserved>;
+
     permissionRequested: (sessionId: string, turnId: string, request: PermissionRequestEvent) => void;
     permissionResolved: (sessionId: string, turnId: string, requestId: string, outcome: PermissionOutcomeKind) => void;
     /** The agent's plan for the turn changed; `entries` is the whole list, already scrubbed and cut (`plan.ts`). */

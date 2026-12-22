@@ -85,14 +85,14 @@ describe("a session", () => {
     it("closes the session it still runs for a thread when the backend starts the next one in that thread", async () => {
         // The thread's session and one in another thread start together; the next start in the thread then sees both.
         const [first, other] = await Promise.all([
-            manager.startSession("fake", "Fake", scratch.work, { sessionId: "session-1", threadId: "thread-1" }),
-            manager.startSession("fake", "Fake", scratch.work, { sessionId: "session-3", threadId: "thread-2" }),
+            manager.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" }),
+            manager.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-3", threadId: "thread-2" }),
         ]);
 
         await idle(first);
         await idle(other);
 
-        const second = await manager.startSession("fake", "Fake", scratch.work, { sessionId: "session-2", threadId: "thread-1" });
+        const second = await manager.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-2", threadId: "thread-1" });
 
         await idle(second);
 
@@ -104,7 +104,7 @@ describe("a session", () => {
 
     it("knows a live session by its folder and by its thread, and not once it has ended", async () => {
         const id = await start();
-        const other = await manager.startSession("fake", "Fake", scratch.work, { sessionId: "session-9", threadId: "thread-9" });
+        const other = await manager.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-9", threadId: "thread-9" });
 
         await idle(id);
         await idle(other);
@@ -191,7 +191,7 @@ describe("a session", () => {
 
         it("opens a session the backend started once its agent answered, and closes it when it ends", async () => {
             const { closed, opened, target } = withList();
-            const id = await target.startSession("fake", "Fake", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+            const id = await target.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" });
 
             expect(opened).toHaveBeenCalledExactlyOnceWith("session-1");
             expect(closed).not.toHaveBeenCalled();
@@ -204,7 +204,7 @@ describe("a session", () => {
 
         it("closes a session whose agent crashed in the middle of a turn, once", async () => {
             const { closed, opened, target } = withList();
-            const id = await target.startSession("fake", "Fake", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+            const id = await target.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" });
 
             expect(opened).toHaveBeenCalledExactlyOnceWith("session-1");
 
@@ -220,12 +220,12 @@ describe("a session", () => {
 
         it("tells the core of a second start under the same id when that one ends too", async () => {
             const { closed, target } = withList();
-            const first = await target.startSession("fake", "Fake", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+            const first = await target.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" });
 
             await target.close(first);
             expect(closed).toHaveBeenCalledTimes(1);
 
-            const second = await target.startSession("fake", "Fake", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+            const second = await target.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" });
 
             await target.close(second);
             expect(closed).toHaveBeenCalledTimes(2);
@@ -254,7 +254,7 @@ describe("a session", () => {
                 startupTimeoutMs: 8000,
             });
 
-            await expect(target.startSession("fake", "Fake", scratch.work, { sessionId: "session-9", threadId: "thread-9" })).rejects.toThrow(MISSING_COMMAND);
+            await expect(target.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-9", threadId: "thread-9" })).rejects.toThrow(MISSING_COMMAND);
             expect(opened).not.toHaveBeenCalled();
             expect(closed).toHaveBeenCalledWith("session-9");
         });
@@ -757,7 +757,7 @@ describe("an agent the platform cannot run", () => {
         const target = build(other, "win32");
         const planned = plans.length;
 
-        expect(await messageOf(target.startSession("fake", "Fake", scratch.work, { sessionId: "s2", threadId: "thread-1" }))).toBe(UNSUPPORTED_ON_WINDOWS);
+        expect(await messageOf(target.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "s2", threadId: "thread-1" }))).toBe(UNSUPPORTED_ON_WINDOWS);
         expect(await messageOf(target.probe("fake"))).toBe(UNSUPPORTED_ON_WINDOWS);
         // No plan was made for either.
         expect(plans).toHaveLength(planned);
@@ -778,11 +778,11 @@ describe("an agent the platform cannot run", () => {
             spawn: spawnAgent,
             startupTimeoutMs: 8000,
         });
-        const first = await target.startSession("fake", "Fake", scratch.work, { sessionId: "s1", threadId: "thread-1" });
+        const first = await target.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "s1", threadId: "thread-1" });
 
         options.platform = "win32";
 
-        expect(await messageOf(target.startSession("fake", "Fake", scratch.work, { sessionId: "s2", threadId: "thread-1" }))).toBe(UNSUPPORTED_ON_WINDOWS);
+        expect(await messageOf(target.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "s2", threadId: "thread-1" }))).toBe(UNSUPPORTED_ON_WINDOWS);
         expect(target.snapshot(first).status).toBe("idle");
         target.killAll();
     });

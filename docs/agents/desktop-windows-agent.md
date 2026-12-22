@@ -40,4 +40,3 @@ masking) and `secretsLine` (the finished first line of its standard input, an em
 as it is on the child's own pipe before the session writes anything, and never through the session, so no recording or log holds
 it. `scrub` and `secretLength` read `env` plus `secrets`, so a key the agent echoes on stderr, in a permission title or in its
 reply is masked in the stderr tail, the permission text and the transcript, including a key split across two chunks.
-
