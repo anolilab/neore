@@ -136,11 +136,23 @@
 }
 
 /*
+ * An older macOS client (one that does not set `data-native-titlebar`) draws its own 28px strip and pushes the whole page down
+ * with a padding on <html>. The in-flow bar moves with the page, but a fixed sidebar is placed against the window, so it adds the
+ * same inset to its top offset (`--shell-top` in `shell-layout.ts`). A client that sets `data-native-titlebar` hides the strip while
+ * the bar is on the page and adds no inset, so the value stays 0 there.
+ */
+:root:not([data-native-titlebar]):has(#neore-titlebar) {
+    --shell-legacy-inset: 28px;
+}
+
+/*
  * Electron drag regions ignore stacking order: a full-screen layer (a dialog, the presentation viewer, the canvas in full screen)
  * whose toolbar sits in the top 44px would have its buttons swallowed by the bar beneath. While any modal dialog is on the page the
- * bar stops being a drag region; the window is moved again once it closes.
+ * bar stops being a drag region; the window is moved again once it closes. Only an OPEN dialog counts: a popup kept mounted while
+ * closed (`keepMounted`, as the phone header's menu) keeps `role="dialog"` and carries `data-closed`, inside a positioner that has
+ * `hidden`. A viewer drawn as a plain `role="dialog"` element has neither and counts as open.
  */
-:root[data-native]:has([role="dialog"], [role="alertdialog"]) [data-shell-bar] {
+:root[data-native]:has(:is([role="dialog"], [role="alertdialog"]):not([data-closed], [hidden], [aria-hidden="true"], [hidden] *)) [data-shell-bar] {
     /* eslint-disable-next-line css/no-invalid-properties -- Chromium's window-drag property, which Electron reads */
     -webkit-app-region: no-drag;
 }

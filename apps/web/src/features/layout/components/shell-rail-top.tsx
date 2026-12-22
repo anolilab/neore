@@ -42,7 +42,7 @@ const ShellRailTop: FC = () => {
                             <Button
                                 aria-expanded={isOpen}
                                 aria-label={t`Toggle Sidebar`}
-                                className="text-muted-foreground hover:text-foreground size-10 p-0"
+                                className="text-muted-foreground hover:text-foreground size-10 p-0 any-pointer-coarse:size-11"
                                 onClick={toggle}
                                 ref={toggleReference}
                                 size="sm"

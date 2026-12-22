@@ -305,7 +305,7 @@ export const LockedThreadSidebar: FC = () => {
 
     return (
         <Sidebar
-            className="[&>div]:border-border [&>div]:bg-surface-panel top-(--shell-bar-height) h-[calc(100svh-var(--shell-bar-height))] pr-2 pb-2 [&>div]:rounded-[14px] md:[&>div]:border"
+            className="[&>div]:border-border [&>div]:bg-surface-panel top-(--shell-top) h-[calc(100svh-var(--shell-top))] pr-2 pb-2 [&>div]:rounded-[14px] md:[&>div]:border"
             collapsible="offcanvas"
             data-focus-area="panel"
             name="right"
@@ -343,7 +343,7 @@ const ThreadSidebar: FC<ThreadSidebarProps> = ({ threadId }) => {
 
     return (
         <Sidebar
-            className="[&>div]:border-border [&>div]:bg-surface-panel top-(--shell-bar-height) h-[calc(100svh-var(--shell-bar-height))] pr-2 pb-2 [&>div]:rounded-[14px] md:[&>div]:border"
+            className="[&>div]:border-border [&>div]:bg-surface-panel top-(--shell-top) h-[calc(100svh-var(--shell-top))] pr-2 pb-2 [&>div]:rounded-[14px] md:[&>div]:border"
             collapsible="offcanvas"
             data-focus-area="panel"
             name="right"

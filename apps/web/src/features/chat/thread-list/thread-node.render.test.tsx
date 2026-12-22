@@ -316,6 +316,9 @@ const RowHost = () => {
     );
 };
 
+// jsdom has no layout, so nothing has a client rect; the focus-handoff helpers ask whether a control is drawn (`thread-search-target.ts`).
+Object.defineProperty(Element.prototype, "getClientRects", { configurable: true, value: () => [{}] });
+
 describe("ThreadNode delete confirmation", () => {
     beforeEach(() => {
         userSettings.value = undefined;

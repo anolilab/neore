@@ -119,7 +119,7 @@ const UsageCard: FC<{ className?: string }> = ({ className }) => {
                             }}
                         />
                     </div>
-                    <span className="text-foreground text-[7px] leading-none font-medium tracking-widest uppercase [@media(max-height:700px)]:hidden">{t`Usage`}</span>
+                    <span className="text-foreground text-[7px] leading-none font-medium tracking-widest uppercase [@media(max-height:700px)]:sr-only">{t`Usage`}</span>
                 </div>
                 <div
                     className={clsx(

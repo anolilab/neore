@@ -13,6 +13,12 @@ export const chatSidebarStyle = {
     "--header-height": "calc(var(--spacing) * 10)",
     /** The window-wide top bar of the chat shell (`ShellTopBar`); the sidebars start below it. */
     "--shell-bar-height": "calc(var(--spacing) * 11)",
+
+    /**
+     * Where the bar's bottom edge is in the window, for the fixed sidebars that start under it: the bar's height plus the page inset an
+     * older desktop client adds (`--shell-legacy-inset` in `native-shell.css`; 0 everywhere else, so the fallback is the real value).
+     */
+    "--shell-top": "calc(var(--shell-legacy-inset, 0px) + var(--shell-bar-height))",
     /** The room between the window edge, the rail, the thread list and the chat panel: one gap everywhere they meet. */
     "--shell-gap": "calc(var(--spacing) * 2)",
     /** The corners of the chat panel, which the rail shares on its outer edge. */

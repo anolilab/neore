@@ -40,11 +40,7 @@ const AppSidebar: FC<
         <>
             <SidebarShortcut top={railTop} />
             <Sidebar
-                className={cn(
-                    "left-16 [--sidebar-offset:4rem] [&>div]:flex-row",
-                    railTop && "top-(--shell-bar-height) h-[calc(100svh-var(--shell-bar-height))]",
-                    className,
-                )}
+                className={cn("left-16 [--sidebar-offset:4rem] [&>div]:flex-row", railTop && "top-(--shell-top) h-[calc(100svh-var(--shell-top))]", className)}
                 collapsible="offcanvas"
                 data-focus-area="sidebar"
                 name="left"
@@ -53,7 +49,7 @@ const AppSidebar: FC<
                         className={cn(
                             "in-data-[side=left]:left-[calc(var(--sidebar-width)+4.1rem)]",
                             // Centred in the room under the bar.
-                            railTop && "top-[calc((100%+var(--shell-bar-height))/2)]",
+                            railTop && "top-[calc((100%+var(--shell-top))/2)]",
                         )}
                         name="left"
                         side="left"

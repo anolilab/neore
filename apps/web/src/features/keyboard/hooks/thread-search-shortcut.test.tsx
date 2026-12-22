@@ -59,6 +59,9 @@ const SEARCH_PLACEHOLDER = "Search chats";
 
 const pressFocusSearch = (target: Element = document.body): boolean => fireEvent.keyDown(target, { code: "KeyF", ctrlKey: true, key: "f" });
 
+// jsdom has no layout, so nothing has a client rect; the focus-handoff helpers ask whether a control is drawn (`thread-search-target.ts`).
+Object.defineProperty(Element.prototype, "getClientRects", { configurable: true, value: () => [{}] });
+
 describe("Focus Search shortcut", () => {
     beforeEach(() => {
         useThreadListUIStore.getState().reset();

@@ -42,7 +42,7 @@ const ChatLoadingSkeleton: FC = () => {
                         </div>
                     </div>
                     <Sidebar
-                        className="top-(--shell-bar-height) left-16 h-[calc(100svh-var(--shell-bar-height))] [--sidebar-offset:4rem] [&>div]:flex-row"
+                        className="top-(--shell-top) left-16 h-[calc(100svh-var(--shell-top))] [--sidebar-offset:4rem] [&>div]:flex-row"
                         collapsible="offcanvas"
                         name="left"
                         variant="inset"

@@ -12,10 +12,22 @@ export const THREAD_LIST_ENTRY_SELECTOR = `[${NEW_THREAD_ATTRIBUTE}]`;
 // A collapsed sidebar stays mounted and slides off-canvas, which `checkVisibility` still calls visible.
 const COLLAPSED_SIDEBAR_SELECTOR = '[data-slot="sidebar"][data-state="collapsed"]';
 
+/**
+ * Whether the element is drawn. `checkVisibility` is absent in older engines, where the layout answers instead: a box inside a
+ * `display: none` or `hidden` ancestor has no client rects (a phone's rail button is hidden that way, and the first match for a
+ * selector is often such a button).
+ */
+const isRendered = (element: HTMLElement): boolean => {
+    if (typeof element.checkVisibility === "function") {
+        return element.checkVisibility({ visibilityProperty: true });
+    }
+
+    return element.getClientRects().length > 0 && !element.closest("[hidden]") && getComputedStyle(element).visibility !== "hidden";
+};
+
 const findVisible = <T extends HTMLElement>(selector: string): T | undefined => {
     for (const element of document.querySelectorAll<T>(selector)) {
-        // `checkVisibility` is absent in older engines; assume visible there.
-        if (element.checkVisibility?.({ visibilityProperty: true }) !== false && !element.closest(COLLAPSED_SIDEBAR_SELECTOR)) {
+        if (isRendered(element) && !element.closest(COLLAPSED_SIDEBAR_SELECTOR)) {
             return element;
         }
     }

@@ -192,6 +192,9 @@ const current = (): Handlers => {
     return last[0];
 };
 
+// jsdom has no layout, so nothing has a client rect; the focus-handoff helpers ask whether a control is drawn (`thread-search-target.ts`).
+Object.defineProperty(Element.prototype, "getClientRects", { configurable: true, value: () => [{}] });
+
 describe("chat action confirmations", () => {
     beforeEach(() => {
         calls.length = 0;
